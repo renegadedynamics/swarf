@@ -2022,6 +2022,15 @@ three more `geometry.…` operations, adding to the format and changing nothing 
   sketch in error, its message naming the rule and saying to rename it: a tightening before the freeze, as old files
   needn't load.
 
+*As built (a sketch's Faces from, `import/drawing-made-editable`, draft 32 after the nut traps' 31, 23 November 2026;
+C20's "as built (Faces from)", proposed):* **`sketch.drawn` gains `faces`**, the import's word and argument (D19's "Faces
+from"), a choice (D15): **`regions`** (Every region, the default, which a sketch without the argument has: every sketch before draft 32 means
+it, and reads the same) or **`paths`** (Every closed path, the import's key: a closed curve inside another is a hole, one
+inside that a face again; written `{"faces": {"choice": "paths"}}`). The import's other choices, `automatic` and `filled`,
+aren't a sketch's: they read the file's fills, which a sketch hasn't. Nothing stored before changes: the kept files were
+written again with only the draft changed, and `imports/dxf-slot-made-editable` holds a sketch of `paths`. The solve's
+cache key is the sketch node whole, so a change of it is another key.
+
 ## D12. One operation per idea
 
 **Today.** An operation has one fixed output kind (`Operation.cs:165`), so what works on solids and on sketches exists
@@ -2762,7 +2771,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19). F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); the nut traps take draft 31, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

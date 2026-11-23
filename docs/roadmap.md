@@ -803,13 +803,13 @@ Beside it, in the lanes it leaves free:
   each body its build places named from the file, its transforms applied, its unit converted and said, what isn't
   triangles said, every piece of work bounded first (a zip bomb, an expanding build, a hostile name refused by
   counting); a reference image (PNG, JPEG) on a plane to draw over, scaled by two points and their true distance (kept
-  as asked), drawn under a sketch on its plane, never part of the model. *In (23 November 2026, C28's "Make editable", proposed; no file change):*
+  as asked), drawn under a sketch on its plane, never part of the model. *In (23 November 2026, C28's "Make editable" and C20's "Faces from", proposed; draft 32):*
   **Make editable** turns an imported drawing into an ordinary sketch in its place, each curve exactly the file's (lines,
   arcs, circles, ellipses, Béziers and B-splines as splines of their own points), its ends joined where the file's meet
-  and its exactly level or upright lines held so, checked against the drawing before it is given, and said no longer to
-  follow its file. *Not yet:* a mesh in a Boolean (request 38); a drawing with a hole in a face, or filled shapes it
-  unites, made editable (a sketch's faces are every region its curves enclose: a Sketch would need a choice of which
-  regions are faces, a change to the file), an elliptical arc in a sketch; tracing a picture automatically; a 3MF's bodies hidden one by one in the view
+  and its exactly level or upright lines held so, its holes still holes (the sketch's new **Faces from**, Every closed
+  path, which a sketch drawn by hand takes too), checked against the drawing before it is given, and said no longer to
+  follow its file. *Not yet:* a mesh in a Boolean (request 38); an elliptical arc in a sketch (so a drawing with one
+  isn't made editable); a drawing whose open line crosses a face made editable; tracing a picture automatically; a 3MF's bodies hidden one by one in the view
   (a mesh is one item; made solids, they are bodies); a watch of files kept by path while the document is
   open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
   again). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one

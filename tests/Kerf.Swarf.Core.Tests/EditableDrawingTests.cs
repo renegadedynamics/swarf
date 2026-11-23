@@ -353,6 +353,22 @@ public sealed class EditableDrawingTests
 
     // ----- A sketch drawn by hand takes Faces from too
 
+    [Fact]
+    public async Task By_its_closed_paths_two_squares_drawn_side_by_side_are_two_faces()
+    {
+        // Each square its own four lines, the middle side drawn twice: each counts, so neither square is a hole.
+        static IEnumerable<string> Square(string n, int x) =>
+        [
+            $"line {n}1 ({x}, 0) ({x + 20}, 0)", $"line {n}2 ({x + 20}, 0) ({x + 20}, 20)", $"line {n}3 ({x + 20}, 20) ({x}, 20)", $"line {n}4 ({x}, 20) ({x}, 0)",
+            $"coincident {n}1.end {n}2.start", $"coincident {n}2.end {n}3.start", $"coincident {n}3.end {n}4.start", $"coincident {n}4.end {n}1.start",
+        ];
+        var sketch = SketchNodes.Create(string.Join('\n', Square("a", 0).Concat(Square("b", 20))))
+                                .WithArgument(SketchNodes.FacesFrom, new Literal(new ChoiceValue(SketchNodes.ClosedPaths)));
+        var value = Assert.IsType<SketchValue>((await new Evaluator { Caches = false }.Evaluate(Graph.Of(sketch), Token))[sketch.Id]);
+        Assert.Equal(2, value.Sketch.Faces().Count);
+        Assert.Equal(800, value.Sketch.Area, 6);
+    }
+
     [Theory]
     [InlineData(null, 2, 800)]
     [InlineData("regions", 2, 800)]

@@ -88,6 +88,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
 | (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*) | C28 |
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
@@ -3456,8 +3457,9 @@ node after the selected one, named after the file, one undo step. Every head imp
   drawing, of the one shape (`Editable.Unavailable`: nothing selected, several, not an imported drawing, suppressed, its
   file not read, its sketch not worked out or failed, a sketch open), turns the drawing into an ordinary **Sketch**
   (`sketch.drawn`) **in its place**: its id, name, plane and suppression kept, so whatever used the drawing uses the
-  sketch, one edit, one undo step. No new kind of node and no change to the file: the sketch is one a maker could have
-  drawn. The work (`EditableDrawing`, Core) is done off the UI thread and the store given only the answer, refused where
+  sketch, one edit, one undo step. No new kind of node: the sketch is one a maker could have drawn, its **Faces from**
+  **Every closed path** (C20's "as built (Faces from)", draft 32; *changed* by the lane's second round, the same day), so
+  its faces nest as the drawing's do. The work (`EditableDrawing`, Core) is done off the UI thread and the store given only the answer, refused where
   the node changed meanwhile (`swarf.editable-changed`).
   - **Exactness first, never approximated.** Each curve becomes the geometry that is the same curve: a line a line; a
     circular arc an arc (its centre, and its ends where the file's circle of its major radius puts them, as Kerf makes the
@@ -3479,12 +3481,19 @@ node after the selected one, named after the file, one undo step. Every head imp
     or where any curve, sampled by its own parameter against the file's piece, is further than 10⁻⁹ mm (with the
     joining's 10⁻⁶) from it; and its faces are compared with the drawing's, face for face by area and box, and its open
     curves by their length.
-  - **Faces a sketch can't give, refused** (`swarf.editable-faces`): a sketch's faces are every region its curves enclose
-    (C20), so **a face with a hole** (a plate with holes, a letter O) would gain its hole's inside as a face of its own,
-    **filled shapes the drawing unites** would be their pieces, and **open curves** joined into a loop would enclose a
-    face. Each is refused, saying which, before anything is solved where the plan shows it, else by the comparison.
-    *For the owner:* a sketch holding a face with a hole needs a sketch to say which regions are faces (a choice on the
-    Sketch, every region or nesting even-odd), a change to the file's form, so it isn't made here (the lane's report).
+  - **Faces as the drawing's** (*changed*, 23 November 2026, the lane's second round, by the owner's leave for draft
+    32; the first round refused every drawing with a hole, as a sketch then had only Every region): a **face of a loop
+    and its holes** (a plate with holes, a letter O, an island in a hole) is those loops, the file's own curves, which the
+    sketch's Every closed path nests even-odd as the drawing did; **any other face** (filled shapes the drawing unites,
+    a filled shape crossing itself kept by its fill rule, outlines that cross cut into pieces, a hole touching its
+    outline) is **its outline as Kerf made it**: each edge of the drawing's face taken as the curve it is (a line, an arc
+    or circle, a whole ellipse, a Bézier cut to its part, a B-spline cut to its part and then into its spans), each
+    exactly a piece of the file's curve; the outlines of two faces that touch are each the face's own, so a side they
+    share is drawn twice, once for each. A closed path of a filled shape that bounds no face (a subpath that changes
+    nothing it paints) is left out, said. **Still refused** (`swarf.editable-faces`, by the comparison): an open curve that
+    divides a face, or that joins others into a loop, as a sketch's regions are cut by every curve that isn't
+    construction, where the drawing keeps open curves apart from its faces. So the three kept drawing imports convert
+    (`imports/dxf-slot-made-editable` keeps one), each node's result the same by Kerf's Booleans and the C# the same.
   - **Bounded:** the drawing's own bounds first (C28's), then at most **2,000 curves** (`EditableDrawing.MaxCurves`),
     refused past it with the count (`swarf.editable-too-large`) before anything is solved: a sketch solves, draws and
     offers handles for every curve at each change.
@@ -4550,6 +4559,34 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   a refusal said in the bar.
 - **Not built**: a pattern's or an offset's sizes shown as dimensions in the view and typed over there (they are changed in
   the inspector); copies taking part in the solve (Kerf request 36); an offset of an ellipse or a spline.
+
+*As built (a sketch's Faces from, 23 November 2026, *proposed*; draft 32, `docs/format-4.md` D11's "as built (a
+sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand alike):*
+
+- **One word:** a Sketch's **Faces from** (`faces`, under More options) is the import's (C28): **Every region**
+  (`regions`, the default, as every sketch was: a circle drawn inside a rectangle is a disc and a rectangle with a hole,
+  two faces) or **Every closed path** (`paths`, the import's key and meaning: a closed curve inside another is a hole,
+  one inside that a face again: the rectangle with a hole is one face, a plate to extrude). The import's Automatic and
+  What is filled read the file's fills, which a sketch hasn't, so a sketch doesn't offer them. Named in the inspector by
+  its label, as every choice is (C26); no palette command, as no choice of a node has one.
+- **The rule** (`SketchFaces.EvenOdd`, one file, compiled into Swarf and written as it is into exported C#): Kerf's
+  regions of the sketch's curves (MakeRegions, as before), each kept where a ray from a point inside it (the middle of the
+  largest triangle of Kerf's mesh of it) crosses the sketch's closed curves an odd number of times, each curve as Kerf's
+  points along it within a hundred-thousandth of the sketch's size; open curves (those its joins leave enclosing nothing)
+  and construction aren't counted. Two closed curves drawn along each other each count, so two squares side by side are
+  two faces. *Where it differs from the import's Every closed path:* the import cuts outlines that cross each other
+  into pieces and makes each a face, warning (`swarf.import-drawing-loops-cross`); the even-odd rule makes their overlap
+  a hole. Make editable takes such faces by their outline (C28), so its sketch is the drawing either way.
+- **The solver** is untouched: it solves the same curves, constraints and dimensions, and only which regions are faces
+  follows. The faces shown while dragging follow the same rule (`ConstrainedSketches.Faces`). **Picking a face to
+  extrude** picks among the faces the rule keeps: a hole isn't a face, so it can't be picked or extruded, and an Extrude
+  of the sketch makes the plate with its holes. **The sketch's own SVG and DXF export** (C27) writes its faces'
+  outlines, a hole's curve once as its face's inner edge, so the file reads back, under the import's Automatic, as the
+  same plate (tested). Open curves divide regions as they did, so an open line across a face makes two faces under
+  either rule.
+- **Letting go of a drag** leaves every entity the solve didn't move (each point and size within 10⁻⁹ mm of where it is
+  drawn) exactly as drawn, where every one was rounded to the thousandth: an imported drawing's other curves no longer
+  move when one hole is dragged.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10 and D12, pull request F9, 20 November 2026):
 **one Place, and one frame for a face.** Place on a plane and Place on a face are one **Place** (`sketch.place`): a

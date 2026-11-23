@@ -98,8 +98,12 @@ The sketch follows its file. To change a shape, change the file and take the new
 To move a hole, widen a slot or round a corner of an imported drawing in Swarf itself, select its node and choose **Make
 editable**: in the palette, on the node's menu (right-click), or under its file in the inspector. The drawing becomes an
 ordinary sketch, in the same place, with the same name, and whatever used it now uses the sketch: the model doesn't
-change. One undo puts the drawing back.
+change. One undo puts the drawing back. Then draw in it as in any sketch: drag a hole's centre and the plate's hole moves
+with it, everything else staying exactly where it was.
 
+- **Holes stay holes.** The sketch's **Faces from** (under More options) is **Every closed path**, so a curve inside
+  another is a hole, as in the drawing: a plate with holes, a letter with its counter. Shapes the drawing unites, or a
+  shape kept by its fill rule, come in as the outline of the face the drawing makes of them.
 - **Every curve stays exactly the file's.** A line is a line, an arc an arc, a circle a circle, a whole ellipse an
   ellipse, a Bézier curve or a spline a spline of the same points and degree. Swarf checks this before it changes
   anything: the sketch is solved and compared with the drawing, curve by curve and face by face.
@@ -113,9 +117,8 @@ change. One undo puts the drawing back.
 
 Some drawings can't be made editable yet, and Swarf says which and why rather than give another model:
 
-- **A face with a hole in it** (a plate with holes, a letter O). A sketch's faces are every region its curves enclose,
-  so the inside of a hole would be a face of its own. The same goes for filled shapes the drawing unites, and for open
-  lines that would enclose a face in a sketch.
+- **An open line across a face** (or open lines joined into a loop). In a sketch every curve that isn't construction
+  divides the areas it crosses, where the drawing keeps its open lines apart from its faces.
 - **A curve a sketch can't hold exactly**: an elliptical arc (a sketch holds whole ellipses), a rational spline, or a
   spline of degree four or more. The message names each, where it starts and ends. Swarf never approximates one.
 - **More than 2,000 curves**: a sketch solves and draws every curve at each change, which would be slow.
