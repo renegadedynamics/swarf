@@ -99,11 +99,14 @@ To move a hole, widen a slot or round a corner of an imported drawing in Swarf i
 editable**: in the palette, on the node's menu (right-click), or under its file in the inspector. The drawing becomes an
 ordinary sketch, in the same place, with the same name, and whatever used it now uses the sketch: the model doesn't
 change. One undo puts the drawing back. Then draw in it as in any sketch: drag a hole's centre and the plate's hole moves
-with it, everything else staying exactly where it was.
+with it. Only ends that meet in the file are held together, so dragging a corner of an outline moves the sides that
+meet there and bends the outline with them; what isn't joined to what you drag stays exactly where it was.
 
 - **Holes stay holes.** The sketch's **Faces from** (under More options) is **Every closed path**, so a curve inside
-  another is a hole, as in the drawing: a plate with holes, a letter with its counter. Shapes the drawing unites, or a
-  shape kept by its fill rule, come in as the outline of the face the drawing makes of them.
+  another is a hole, as in the drawing: a plate with holes, a letter with its counter. Where the drawing's faces meet
+  side by side instead (two squares sharing a side, outlines that cross), it is **Every region**, and a side the file
+  draws twice, once for each face, is drawn once. Shapes the drawing unites come in as the outline of the face it makes
+  of them.
 - **Every curve stays exactly the file's.** A line is a line, an arc an arc, a circle a circle, a whole ellipse an
   ellipse, a Bézier curve or a spline a spline of the same points and degree. Swarf checks this before it changes
   anything: the sketch is solved and compared with the drawing, curve by curve and face by face.
@@ -117,10 +120,13 @@ with it, everything else staying exactly where it was.
 
 Some drawings can't be made editable yet, and Swarf says which and why rather than give another model:
 
+- **Faces that both nest and meet side by side** (two plates with holes touching along a side, a star whose points
+  meet only at corners): neither Faces from holds them exactly, and the message says why for each.
 - **An open line across a face** (or open lines joined into a loop). In a sketch every curve that isn't construction
   divides the areas it crosses, where the drawing keeps its open lines apart from its faces.
-- **A curve a sketch can't hold exactly**: an elliptical arc (a sketch holds whole ellipses), a rational spline, or a
-  spline of degree four or more. The message names each, where it starts and ends. Swarf never approximates one.
+- **A curve a sketch can't hold exactly**: an elliptical arc (a sketch holds whole ellipses), a rational spline, a
+  spline of degree four or more, or a Bézier with one handle pulled back onto its end (one with both is straight, and
+  comes in as a line). The message names each, where it starts and ends. Swarf never approximates one.
 - **More than 2,000 curves**: a sketch solves and draws every curve at each change, which would be slow.
 
 For these, keep the drawing fixed to its file and draw what you want to change in a sketch of your own over it.

@@ -3482,22 +3482,37 @@ node after the selected one, named after the file, one undo step. Every head imp
     or where any curve, sampled by its own parameter against the file's piece, is further than 10⁻⁹ mm (with the
     joining's 10⁻⁶) from it; and its faces are compared with the drawing's, face for face by area and box, and its open
     curves by their length.
-  - **Faces as the drawing's** (*changed*, 23 November 2026, the lane's second round, by the owner's leave for draft
-    32; the first round refused every drawing with a hole, as a sketch then had only Every region): a **face of a loop
-    and its holes** (a plate with holes, a letter O, an island in a hole) is those loops, the file's own curves, which the
-    sketch's Every closed path nests even-odd as the drawing did; **any other face** (filled shapes the drawing unites,
-    a filled shape crossing itself kept by its fill rule, outlines that cross cut into pieces, a hole touching its
-    outline) is **its outline as Kerf made it**: each edge of the drawing's face taken as the curve it is (a line, an arc
-    or circle, a whole ellipse, a Bézier cut to its part, a B-spline cut to its part and then into its spans), each
-    exactly a piece of the file's curve; the outlines of two faces that touch are each the face's own, so a side they
-    share is drawn twice, once for each. A closed path of a filled shape that bounds no face (a subpath that changes
-    nothing it paints) is left out, said. **Still refused** (`swarf.editable-faces`, by the comparison): an open curve that
-    divides a face, or that joins others into a loop, as a sketch's regions are cut by every curve that isn't
-    construction, where the drawing keeps open curves apart from its faces. So the three kept drawing imports convert
-    (`imports/dxf-slot-made-editable` keeps one), each node's result the same by Kerf's Booleans and the C# the same.
+  - **Faces as the drawing's, by the Faces from that holds them exactly, nothing drawn twice** (*changed*, 23 November
+    2026: the lane's second round, by the owner's leave for draft 32, made holes convert; *changed again by the review*,
+    which found sides two faces share drawn twice, both copies held Horizontal or Vertical and refused as Swarf's fault,
+    and coming apart when one was dragged). **The curves:** a face of a loop and its holes (a plate with holes, a letter
+    O, an island in a hole), and the faces of outlines that cross or touch, are the file's own loops; a face the drawing
+    makes of filled shapes together (united, or a shape crossing itself kept by its fill rule) is its outline as Kerf
+    made it, each edge exactly a piece of the file's curve (a Bézier or a B-spline cut to its part, then into its spans).
+    **A curve the file draws twice** (a side two of its faces share, each its own closed path) is kept once, said; a
+    closed path of a filled shape that bounds no face is left out, said. **The choice:** **Every closed path** where it
+    gives the drawing's faces exactly (a curve inside another a hole, as a drawing means, and a hole drawn later is one),
+    else **Every region** where that does (faces side by side sharing a side, outlines that cross, each piece a face),
+    each checked by solving the sketch and comparing its faces with the drawing's. **Where neither does,** refused in
+    plain words saying why each can't (`swarf.editable-faces`): faces that both nest and meet side by side (two plates
+    with holes touching along a side; a star by the even-odd rule, whose points meet only at corners, so its outline
+    branches there and its middle would be a region), an open curve that divides a face or joins others into a loop,
+    and seven LINEs of two squares meeting three at a point, which the importer itself leaves as open curves with no
+    face. Never by drawing a side twice. So the three kept drawing imports, the review's four drawings sharing a side
+    or crossing and its two plates sharing an arc convert, each node's result the same by Kerf's Booleans and the C# the
+    same; `swarf.editable-differs` stays only as the self-check of last resort.
+  - **Handles pulled back to their ends** (*added by the review*): a Bézier whose control points lie in order along one
+    line (a cubic with both handles on its ends, a quadratic with one) is that line, exactly as a set of points, and
+    becomes one (measured from the line, by its own pace along it); one with a single handle on its end (two control
+    points at one place, which Kerf's spline can't be solved with) is refused up front, naming it and where it is
+    (`swarf.editable-inexact`), as is a DXF spline with two control points at one place.
+  - **Ends a hair apart, never chained** (*changed by the review*: five ends each 0.9·10⁻⁶ mm from the next were made one
+    point across 3.6·10⁻⁶): a meeting is every end within 10⁻⁶ mm of its first; an end near a meeting's other ends but
+    not its first can't be joined without moving it further, and is refused, naming the place (`swarf.editable-ends`).
   - **Bounded:** the drawing's own bounds first (C28's), then at most **2,000 curves** (`EditableDrawing.MaxCurves`),
-    refused past it with the count (`swarf.editable-too-large`) before anything is solved: a sketch solves, draws and
-    offers handles for every curve at each change.
+    counted from the drawing's plan before Kerf makes any of its faces (*changed by the review*: 20,000 lines in squares
+    were worked into faces before the count refused them), and refused past it with the count
+    (`swarf.editable-too-large`): a sketch solves, draws and offers handles for every curve at each change.
   - **What it no longer is, said** (`Told.Said`, so in the undo history too): what the sketch holds by kind, what holds
     it, that nothing else does, that **it no longer follows its file**, and what became of the file: kept in the document,
     it goes with the node unless another node keeps the same file (said by name); kept by path, the document no longer
@@ -4620,14 +4635,26 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
   one inside that a face again: the rectangle with a hole is one face, a plate to extrude). The import's Automatic and
   What is filled read the file's fills, which a sketch hasn't, so a sketch doesn't offer them. Named in the inspector by
   its label, as every choice is (C26); no palette command, as no choice of a node has one.
-- **The rule** (`SketchFaces.EvenOdd`, one file, compiled into Swarf and written as it is into exported C#): Kerf's
-  regions of the sketch's curves (MakeRegions, as before), each kept where a ray from a point inside it (the middle of the
-  largest triangle of Kerf's mesh of it) crosses the sketch's closed curves an odd number of times, each curve as Kerf's
-  points along it within a hundred-thousandth of the sketch's size; open curves (those its joins leave enclosing nothing)
-  and construction aren't counted. Two closed curves drawn along each other each count, so two squares side by side are
-  two faces. *Where it differs from the import's Every closed path:* the import cuts outlines that cross each other
-  into pieces and makes each a face, warning (`swarf.import-drawing-loops-cross`); the even-odd rule makes their overlap
-  a hole. Make editable takes such faces by their outline (C28), so its sketch is the drawing either way.
+- **The rule** (`SketchFaces.Nested`, one file, compiled into Swarf and written as it is into exported C#; *changed by
+  the review*, 23 November 2026, which found the first rule, a ray through each region's sampled point counting crossings
+  of the curves' sampled polygons, dropping a plate without a word where a hole's polygon didn't quite close level with
+  it, and keeping one half of a rectangle divided by a joined line, by which way the line ran): **decided from the
+  sketch's own loops and Kerf's regions, never from rays through sampled points.** The curves that aren't construction
+  are put end to end (ends within 10⁻⁶ mm are one point). **Where more than two ends meet at a point, the closed paths
+  branch**, and which side is inside means nothing: refused, naming the place (`swarf.sketch-paths-branch`, "3 ends meet
+  at (20, 0)"), never a silent half. Where none branches, a run of curves back to where it began is a **loop** (a circle
+  or an ellipse is one alone), and a run that ends where no other curve does is an **open path**, counted by nothing (it
+  divides what it crosses, as in any sketch). Each loop is made Kerf's face, one that crosses itself refused as having no
+  inside (`swarf.sketch-path-crosses-itself`, naming where it starts); each of Kerf's regions of the curves (MakeRegions,
+  as before) is kept where a point well inside it (inside it by Kerf's own point-in-face, further from its edges than
+  that test blurs: the middle of a large triangle of its mesh, else a point stepped in from an edge's middle, ever
+  closer) lies inside an odd number of those faces, by Kerf's own point-in-face. A region is the unit, so nothing hangs
+  on where a point sits. A region too thin for any such point is refused, naming where (`swarf.sketch-face-too-thin`),
+  never dropped. **Two curves drawn along each other branch** where they end (four ends at a point), so two squares
+  side by side, each its own four lines, are refused by Every closed path and are two faces by Every region. *Where it
+  differs from the import's Every closed path:* the import cuts outlines that cross each other into pieces and makes
+  each a face, warning (`swarf.import-drawing-loops-cross`); here their overlap, inside two loops, is a hole. Make
+  editable takes Every region for such a drawing (C28).
 - **The solver** is untouched: it solves the same curves, constraints and dimensions, and only which regions are faces
   follows. The faces shown while dragging follow the same rule (`ConstrainedSketches.Faces`). **Picking a face to
   extrude** picks among the faces the rule keeps: a hole isn't a face, so it can't be picked or extruded, and an Extrude
@@ -4635,9 +4662,16 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
   outlines, a hole's curve once as its face's inner edge, so the file reads back, under the import's Automatic, as the
   same plate (tested). Open curves divide regions as they did, so an open line across a face makes two faces under
   either rule.
-- **Letting go of a drag** leaves every entity the solve didn't move (each point and size within 10⁻⁹ mm of where it is
-  drawn) exactly as drawn, where every one was rounded to the thousandth: an imported drawing's other curves no longer
-  move when one hole is dragged.
+- **Letting go of a drag** writes to the thousandth of a millimetre only the values the drag changed (each point and
+  size further than 10⁻⁹ mm from where it is drawn), and leaves every other exactly as written, where every value of
+  every entity was rounded (*changed by the review*: a hole's radius 4.123456789 had become 4.123 when its centre was
+  dragged, and a spline's other control points were rounded too).
+- **A large sketch drags its curves alone** (*added by the review*, 23 November 2026, *proposed*): past 150 curves
+  (`ModelView.LargeSketch`) a drag shows the curves following the pointer and works the faces out when let go, said in
+  the view's status line ("This sketch has 1,800 curves: its faces are worked out when you let go"). Measured
+  (`EditableDragCostTests`, Release, this Mac): a step's solve 3 ms at 90 curves and 16 ms at 1,800 (60 frames a second
+  and more); the faces 80 to 100 ms at 90 to 180 curves by Every closed path, 464 ms at 1,800; the grab itself under a
+  millisecond, as the view has already solved the sketch to draw it.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10 and D12, pull request F9, 20 November 2026):
 **one Place, and one frame for a face.** Place on a plane and Place on a face are one **Place** (`sketch.place`): a

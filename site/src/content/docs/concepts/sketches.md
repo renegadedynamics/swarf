@@ -58,7 +58,9 @@ enclose, crossing or dividing each other, largest first. Curves that enclose not
 default: each one, so a circle drawn inside a rectangle is a disc, and the rectangle round it a second face with a hole.
 **Every closed path**: a closed curve inside another is a hole, and one inside that a face again, as a laser cutter reads
 an outline. Choose it to draw a plate with its holes in one sketch and extrude it whole. Open lines and construction are
-never faces, and an open line across a face still divides it.
+never faces, and an open line across a face still divides it. Each curve's end must meet exactly one other: where
+three or more meet (a line joined across the middle of a rectangle, two squares sharing a side), which side is inside
+means nothing, so the sketch says where, and Every region is the choice for it.
 
 ## A sketch's plane and origin
 
