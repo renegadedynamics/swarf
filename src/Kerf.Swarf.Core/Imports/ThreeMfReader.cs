@@ -39,8 +39,8 @@ public sealed record ThreeMfLimits
     /// <summary>The most bytes every part read may decompress to together.</summary>
     public long MaxTotalBytes { get; init; } = 1024L * 1024 * 1024;
 
-    /// <summary>The longest run of characters between XML's delimiters (an attribute's value, a text, spaces): a vertex's
-    /// coordinate is tens of characters, a name or a metadata value hundreds.</summary>
+    /// <summary>The longest run of characters inside a tag (a name, an attribute's value): a vertex's coordinate is tens
+    /// of characters, an object's name hundreds. Text between tags, a comment or CDATA is read past, never held.</summary>
     public int MaxRun { get; init; } = 64 * 1024;
 
     /// <summary>The deepest the XML nests: a 3MF's model is six deep.</summary>
@@ -400,7 +400,7 @@ public static class ThreeMfReader
             if (run > limits.MaxRun)
             {
                 throw Refused("swarf.import-too-large",
-                    Invariant($"{_fileName} holds, in {entry}, a run of more than {limits.MaxRun:N0} characters with no mark of XML in it (a value or a text far longer than a 3MF's), so it isn't read."),
+                    Invariant($"{_fileName} holds, in {entry}, a name or an attribute's value of more than {limits.MaxRun:N0} characters, far longer than any a 3MF holds, so it isn't read."),
                     "It may be a file made to fill memory; save it again from the program that made it.");
             }
         }

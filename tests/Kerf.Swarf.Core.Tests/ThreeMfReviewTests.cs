@@ -211,6 +211,10 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
     {
         var bytes = ThreeMf(Model(BoxObject(1, 1, 1, 1), "<item objectid=\"1\"/>", extra: $" junk=\"{new string('A', 16 * 1024 * 1024)}\""));
         Assert.Equal("swarf.import-too-large", Outcome(bytes));
+        // Said as what it is: a text between tags is read past, never refused, so the words name only what is bounded.
+        var words = Assert.Throws<ImportException>(() => Read(bytes)).Words;
+        Assert.Contains("a name or an attribute's value", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("text", words, StringComparison.Ordinal);
         var cost = Allocated(() => Read(bytes));
         output.WriteLine($"allocated refusing a 16-million-character attribute: {cost / 1e6:0.0} MB");
         Assert.True(cost < 40_000_000, $"{cost:N0} bytes");
@@ -428,24 +432,45 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_name_a_body_cant_hold_is_changed_and_said()
+    public void A_bodys_name_is_a_label_kept_as_the_file_gives_it_but_for_what_no_label_shows()
     {
+        // A body's name is a label (shown, and written as the body's name in an export), never a step of a path, so the
+        // third review's slicer names keep their dots, slashes and brackets, and say nothing.
         var read = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "a/b[1] &amp; &lt;x&gt; &quot;q&quot;"), "<item objectid=\"1\"/>")));
-        // Only what a name of Swarf's can't hold (Commands.CheckName: a dot, a slash, a bracket) is changed; markup it can.
-        Assert.Equal("a b 1 & <x> \"q\"", read.Bodies[0].Name);
-        Assert.Contains("\"a/b[1] & <x> \"q\"\" is \"a b 1 & <x> \"q\"\" (a dot, a slash or a bracket made a space)", Assert.Single(read.Notes, n => n.Code == "swarf.import-name-changed").Message, StringComparison.Ordinal);
-        // Names a body can hold are kept as they are, and nothing is said: Fusion's "Component1:1" among them.
-        var plain = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "Shape-Box (2), Component1:1 &amp; nut"), "<item objectid=\"1\"/>")));
-        Assert.Equal("Shape-Box (2), Component1:1 & nut", plain.Bodies[0].Name);
-        Assert.DoesNotContain(plain.Notes, n => n.Code == "swarf.import-name-changed");
+        Assert.Equal("a/b[1] & <x> \"q\"", read.Bodies[0].Name);
+        Assert.DoesNotContain(read.Notes, n => n.Code == "swarf.import-name-changed");
+        foreach (var (given, kept) in new[]
+        {
+            ("ring 2.5mm", "ring 2.5mm"), ("M2.5", "M2.5"), ("bracket v2.3", "bracket v2.3"), ("a.b.c", "a.b.c"), ("Component1:1", "Component1:1"),
+            ("Shape-Box (2), Component1:1 & nut", "Shape-Box (2), Component1:1 & nut"), ("\u00D86 pin", "\u00D86 pin"),
+            // A model file's extension at the end, as a slicer names an object after its file, is dropped without a word.
+            ("3DBenchy.stl", "3DBenchy"), ("cube.STL", "cube"), ("Plate_1.obj", "Plate_1"), ("model.3mf", "model"), ("part.step", "part"), ("part.stp", "part"),
+            ("bolt.iges", "bolt"), ("bolt.igs", "bolt"), ("vase.amf", "vase"), ("scan.ply", "scan"), ("v1.2.stl", "v1.2"),
+            // Only at the end, and only where something is left.
+            (".stl", ".stl"), ("stl", "stl"), ("my.stl.files", "my.stl.files"),
+        })
+        {
+            Assert.Equal(kept, ImportNames.Body(given, out bool said));
+            Assert.False(said, given);
+        }
+
+        var benchy = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "3DBenchy.stl"), "<item objectid=\"1\"/>")));
+        Assert.Equal("3DBenchy", benchy.Bodies[0].Name);
+        Assert.DoesNotContain(benchy.Notes, n => n.Code == "swarf.import-name-changed");
+
+        // What no label shows, a line's end or a control character, is a space, and said with why.
         Assert.Equal("a b", ImportNames.Body("a\u2028b", out bool changed));
         Assert.True(changed);
+        var marked = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "lid&#x9;left"), "<item objectid=\"1\"/>")));
+        Assert.Equal("lid left", marked.Bodies[0].Name);
+        Assert.Contains("(a control character or a line's end made a space)", Assert.Single(marked.Notes, n => n.Code == "swarf.import-name-changed").Message, StringComparison.Ordinal);
+
         // A name cut short is said to have been cut, not to have held marks (the second review).
         var cut = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: new string('n', 100)), "<item objectid=\"1\"/>")));
         Assert.Equal(ImportNames.MaxLength, cut.Bodies[0].Name.Length);
-        var said = Assert.Single(cut.Notes, n => n.Code == "swarf.import-name-changed").Message;
-        Assert.Contains($"(cut to {ImportNames.MaxLength} characters)", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("made a space", said, StringComparison.Ordinal);
+        var told = Assert.Single(cut.Notes, n => n.Code == "swarf.import-name-changed").Message;
+        Assert.Contains($"(cut to {ImportNames.MaxLength} characters)", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("made a space", told, StringComparison.Ordinal);
     }
 
     [Fact]
