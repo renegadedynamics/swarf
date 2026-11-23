@@ -83,7 +83,7 @@ public sealed partial class ModelView
 
     /// <summary>A click on the drawing plane while scaling: a point on the picture, the first or the second. True where it
     /// was the scaling's.</summary>
-    private bool ScalingClick(Vector3 point)
+    internal bool ScalingClick(Vector3 point)
     {
         if (ScalingPicture() is not { } picture || _scaling is not { } scaling)
         {
