@@ -351,10 +351,13 @@ public static partial class BuiltIn
     {
         var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
         var result = Combined(i, "pattern", joined);
-        if (result is not PartValue)
+        if (result is not PartValue part)
         {
             return result;
         }
+
+        // Where each copy went, so what the shape holds (its threads) goes to each copy by the evaluator's one rule.
+        result = part with { Copies = [.. places.Select(RigidTransform.Of)] };
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
         var warning = list.Count == 0

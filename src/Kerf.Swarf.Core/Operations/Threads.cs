@@ -272,6 +272,66 @@ public static class Threads
     }
 
     /// <summary>
+    /// Where a hole's axis, below its start, enters and leaves the part on a flat face square to it, exactly (the face's own
+    /// plane): each wall a through thread crosses has its entry and its exit (round 5 of the review: a hole through two
+    /// walls had a mouth at the top alone, the faces between carrying the crest's slivers). Probed as
+    /// <see cref="DepthAlong"/> is, then held to the face found there; where the face isn't flat and square, nothing.
+    /// </summary>
+    public static System.Collections.Generic.List<(double Depth, bool Entering)> Crossings(Part target, Location start, double pitch, double most)
+    {
+        var frame = new Plane(start);
+        var step = System.Math.Max(pitch / 4, 0.05);
+        var found = new System.Collections.Generic.List<(double Depth, bool Entering)>();
+        var was = true;
+        var last = 0.0;
+        for (var z = step; z <= most + step; z += step)
+        {
+            var now = target.IsInside(At(frame, 0, 0, -z));
+            if (now != was)
+            {
+                var (a, b) = (last, z);
+                while (b - a > 0.005)
+                {
+                    var mid = (a + b) / 2;
+                    if (target.IsInside(At(frame, 0, 0, -mid)) == was)
+                    {
+                        a = mid;
+                    }
+                    else
+                    {
+                        b = mid;
+                    }
+                }
+
+                // The flat face square to the axis there, and its plane's own depth.
+                var near = (a + b) / 2;
+                foreach (var face in target.Faces())
+                {
+                    var (n, z0) = (face.NormalAt(), frame.ZDir);
+                    if (face.GeomType != GeomType.Plane || System.Math.Abs(System.Math.Abs(n.X * z0.X + n.Y * z0.Y + n.Z * z0.Z) - 1) > 1e-9)
+                    {
+                        continue;
+                    }
+
+                    var c = face.Center();
+                    var depth = -((c.X - frame.Origin.X) * z0.X + (c.Y - frame.Origin.Y) * z0.Y + (c.Z - frame.Origin.Z) * z0.Z);
+                    if (System.Math.Abs(depth - near) < 0.01 && ((Shape)face).DistanceTo(At(frame, 0, 0, -depth)) < 1e-6)
+                    {
+                        found.Add((depth, now));
+                        break;
+                    }
+                }
+
+                was = now;
+            }
+
+            last = z;
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// The tool that cuts a threaded hole, in the hole's own frame (Z out of the material, the hole going down from 0):
     /// the screw whose form is the internal thread's (each diameter the standard's and the allowance); a core filling the
     /// screw's middle; below a thread that stops short, a plain bore at the thread's minor diameter (a hair less: on the
@@ -797,7 +857,8 @@ public static class Threads
     /// </summary>
     public static Part Tapped(Part target, System.Collections.Generic.IReadOnlyList<Location> at, string size, double major, double pitch, double allowance,
                               bool through, double depth, double? threadDepth, bool leftHanded, bool leadIn,
-                              System.Collections.Generic.List<Finding> said)
+                              System.Collections.Generic.List<Finding> said,
+                              System.Collections.Generic.List<(Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>? where = null)
     {
         if (Problem(size, major, pitch, allowance, inside: true) is { } problem)
         {
@@ -866,13 +927,19 @@ public static class Threads
             // Turned to each hole's phase as its screw is, so the mouth's seam lies where a sleeve's does, and the two ways give one
             // result edge for edge.
             var ends = at.Select((l, n) => (Shape)(l * new Part(Turned(mouth.Shape, turns[n]))).Shape).ToList();
-            // At the far face where it is flat and square, by its exact depth (a sleeve's length): the probed depth is a
-            // little short, and a mouth placed by it leaves a sliver of the crest. A face that isn't flat and square has no
-            // "the bottom" a sliver could spoil.
+            // Where the thread leaves a wall and enters the next, on a flat face square to it, by the face's exact depth (the
+            // probed depth is a little short, and a mouth placed by it leaves a sliver of the crest): an exit's mouth, and an
+            // entry's, as at the top, so each such face meets only a plain bore. A face that isn't flat and square has none.
             if (through && threadDepth is null)
             {
-                ends.AddRange(at.Select((l, n) => (l, n)).Where(x => fits[x.n] is not null)
-                    .Select(x => (Shape)(x.l * new Part(Turned(Exit(major, pitch, allowance, fits[x.n]!.Value), turns[x.n]))).Shape));
+                for (var n = 0; n < at.Count; n++)
+                {
+                    foreach (var (wall, entering) in Crossings(target, at[n], pitch, reach + pitch))
+                    {
+                        var end = entering ? Mouth(major, pitch, allowance).Moved(new Location(new Vector3D(0, 0, -wall))) : Exit(major, pitch, allowance, wall);
+                        ends.Add((Shape)(at[n] * new Part(Turned(end, turns[n]))).Shape);
+                    }
+                }
             }
 
             cut = Cut(cut, ends, size).Clean();
@@ -897,6 +964,20 @@ public static class Threads
                 $"{F(2 * rMajor)} mm; or choose a smaller Thread."));
         }
 
+        // Where each thread is, for the app's record of it: its frame, its turn and where the screw's form is anchored (one
+        // helix whichever way it was made), and the span its whole form fills, clear of the mouth or lead-in above and the
+        // run-out or the far face's mouth below.
+        if (where is not null)
+        {
+            var top = leadIn ? -(rMajor + pitch / 4 - rMinor) - pitch / 8 : -pitch / 4 - pitch / 8;
+            for (var n = 0; n < at.Count; n++)
+            {
+                var length = System.Math.Min(threadDepth ?? (through ? deep[n] : depth), through ? deep[n] : depth);
+                var low = System.Math.Max(-length + (through && threadDepth is null ? pitch / 4 : 0), bottom + 1.5 * pitch) + pitch / 8;
+                where.Add((at[n], turns[n], bottom, System.Math.Min(low, top), System.Math.Max(low, top), rMajor, rMinor));
+            }
+        }
+
         return cut;
     }
 
@@ -912,7 +993,8 @@ public static class Threads
     /// free (a thread between two shoulders), the thread stops a hair short of each. Checked as a hole's is.
     /// </summary>
     public static Part Threaded(Part target, ShapeList<Face> faces, string size, double major, double pitch, double allowance, double? length, bool leftHanded,
-                                bool chamfer, System.Collections.Generic.List<Finding> said)
+                                bool chamfer, System.Collections.Generic.List<Finding> said,
+                                System.Collections.Generic.List<(Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>? where = null)
     {
         if (faces.Count != 1 || faces[0].GeomType != GeomType.Cylinder || faces[0].AxisOfRotation is not { } axis || faces[0].Radius is not { } radius)
         {
@@ -1055,6 +1137,14 @@ public static class Threads
             said.Add(new Finding("swarf.thread-wall",
                 $"The solid leaves less than {F(LeastWall)} mm inside the thread's root, {F(2 * rMinor)} mm across: a tube's wall that thin may split when a nut is tightened.",
                 $"Make the bore inside it smaller, so {F(LeastWall)} mm of wall is left under the thread."));
+        }
+
+        // Where the thread is, as a hole's (Tapped): clear of the chamfer at its start and the run-out at its end.
+        if (where is not null)
+        {
+            var top = chamfer && startFree ? -(rMajor - rMinor) - pitch / 8 : -pitch / 4;
+            var end = System.Math.Max(bottom + 1.5 * pitch, -span) + pitch / 8;
+            where.Add((place, phase, bottom, System.Math.Min(end, top), System.Math.Max(end, top), rMajor, rMinor));
         }
 
         return cut;

@@ -13,6 +13,9 @@ public static partial class BuiltIn
     /// <summary>The warning of a Scale of a solid with threads: they are no standard size any more.</summary>
     public const string ScaleThread = "swarf.scale-thread";
 
+    /// <summary>A fillet or a chamfer too large for a threaded hole's mouth with no lead-in (round 5 of the review).</summary>
+    public const string ThreadMouth = "swarf.thread-mouth";
+
     /// <summary>The warning of a mirror of a solid with threads: their hand is turned.</summary>
     public const string MirrorThread = "swarf.mirror-thread";
 
@@ -43,6 +46,22 @@ public static partial class BuiltIn
 
     // A thread's size as a mark names it: a row's key, or "custom" for one typed.
     private static string ThreadName(string size) => size == "this size" ? "custom" : size;
+
+    /// <summary>
+    /// A thread's place (<see cref="ThreadPlace"/>) from where <see cref="Threads"/> cut it: its frame, its turn about the
+    /// axis and where the screw's form is anchored along it (the crest at the turn's angle half a pitch above the screw's
+    /// bottom, as <see cref="Threads.Measure"/> finds it), and the span its whole form fills.
+    /// </summary>
+    internal static ThreadPlace PlaceOf((Kerf.Modeling.Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor) w,
+                                        double pitch, bool inside)
+    {
+        var p = new Kerf.Modeling.Plane(w.Frame);
+        var z0 = w.Bottom + pitch / 2;
+        var o = p.Origin + p.ZDir * z0;
+        var across = p.XDir * Math.Cos(w.Phase) + p.YDir * Math.Sin(w.Phase);
+        return new ThreadPlace((o.X, o.Y, o.Z), (p.ZDir.X, p.ZDir.Y, p.ZDir.Z), (across.X, across.Y, across.Z), w.From - z0, w.To - z0,
+                               pitch, w.Major, w.Minor, inside);
+    }
 
     private static string Telling(IReadOnlyList<string> names) =>
         names.Count == 1 ? names[0] : $"{string.Join("; ", names.Take(names.Count - 1))}; and {names[^1]}";
@@ -111,14 +130,15 @@ public static partial class BuiltIn
             var (size, major, pitch) = ThreadOf(i);
             double? length = i.Choice("extent") == "to-length" ? i.Number("length") : null;
             var said = new List<Threads.Finding>();
+            var where = new List<(Kerf.Modeling.Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>();
             try
             {
                 var cut = Threads.Threaded(solid, i.Faces("face").Faces, size, major, pitch, i.Number("allowance"), length, i.Choice("hand") == "left",
-                    ((BooleanValue)i["chamfer"]).Boolean, said);
+                    ((BooleanValue)i["chamfer"]).Boolean, said, where);
                 var result = new PartValue(cut)
                 {
                     Warnings = [.. said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try })],
-                    Threads = [new ThreadMark("", ThreadName(size), i.Choice("hand") == "left")],
+                    Threads = [.. where.Select(w => new ThreadMark("", ThreadName(size), i.Choice("hand") == "left", 0, PlaceOf(w, pitch, inside: false)))],
                 };
                 return WithRowDoubts(result, i, "thread");
             }

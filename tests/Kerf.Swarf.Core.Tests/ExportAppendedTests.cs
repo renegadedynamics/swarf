@@ -40,8 +40,9 @@ public sealed class ExportAppendedTests(ITestOutputHelper output)
     }
 
     // A kept file with a thread: each of its programs cuts the thread again (each carries its own Threads, so nothing is
-    // shared between them), seconds apiece, so each such file is a case of its own and every case keeps under the run's
-    // two-minute hang limit (23 November 2026: the four in one case with the rest took six minutes).
+    // shared between them), 3 to 4 s apiece compiled and run, as the app's own step takes, so each such file is a case for
+    // each kind of step appended (four programs or two), every case well under the run's two-minute hang limit (23 November
+    // 2026: the four in one case with the rest took six minutes; one case a file, 1 min 5 s to 3 min 30 s on a loaded machine).
     // A kept file of a refusal (under problems/) gives no solid, so nothing is appended to it: it stays with the rest.
     private static bool Threaded(string root, string file) =>
         !file.StartsWith("problems/", StringComparison.Ordinal) && File.ReadAllText(Path.Combine(root, file)) is var text &&
@@ -54,18 +55,27 @@ public sealed class ExportAppendedTests(ITestOutputHelper output)
         return all ? files : [.. files.Where((_, i) => i % 10 == 0)];
     }
 
-    /// <summary>The cases: every kept file without a thread together, then each with one alone.</summary>
-    public static TheoryData<string> Groups()
+    /// <summary>The cases: every kept file without a thread together, then each with one, for each kind of step appended.</summary>
+    public static TheoryData<string, string> Groups()
     {
         var root = ExportSweep.Root();
-        return [Unthreaded, .. ExportSweep.KeptFiles(root).Where(f => Threaded(root, f))];
+        var data = new TheoryData<string, string>();
+        foreach (var file in ExportSweep.KeptFiles(root).Where(f => Threaded(root, f)).Prepend(Unthreaded))
+        {
+            foreach (var step in new[] { "op.cut", "op.join", "op.intersect", "a tapered join" })
+            {
+                data.Add(file, step);
+            }
+        }
+
+        return data;
     }
 
     private const string Unthreaded = "every kept file without a thread";
 
     [Theory]
     [MemberData(nameof(Groups))]
-    public async Task Every_solid_with_Booleans_and_a_taper_appended_exports_code_that_agrees(string group)
+    public async Task Every_solid_with_Booleans_and_a_taper_appended_exports_code_that_agrees(string group, string step)
     {
         var root = ExportSweep.Root();
         var files = Files(root);
@@ -86,7 +96,7 @@ public sealed class ExportAppendedTests(ITestOutputHelper output)
                 continue;
             }
 
-            foreach (var (label, nodes) in Appended(graph.Nodes[^1]))
+            foreach (var (label, nodes) in Appended(graph.Nodes[^1]).Where(a => a.Label.StartsWith(step, StringComparison.Ordinal)))
             {
                 foreach (var off in new[] { false, true })
                 {

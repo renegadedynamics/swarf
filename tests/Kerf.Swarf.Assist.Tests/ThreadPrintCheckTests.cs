@@ -128,6 +128,32 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
         Assert.True(findings.Count <= 2, $"{findings.Count} findings");
     }
 
+    // A plate tapped through from its top, standing on its bottom, so the thread's far-face mouth is just above the bed.
+    private static Graph Through(double thick, params (string, Argument)[] thread)
+    {
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(thick))).WithName("plate");
+        var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version,
+            [("at", Literals.Vector(0, 0, thick)), ("target", new NodeReference(plate.Id)), ("kind", Choice("threaded")), .. thread]).WithName("tapped");
+        return Graph.Of(plate, hole).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M10")!);
+    }
+
+    [Fact]
+    public async Task A_mouth_lower_than_the_first_layer_prints_with_it_and_one_higher_is_said()
+    {
+        // Round 5 of the review: an M10 through a 10 mm plate has a mouth P/16 = 0.09 mm deep at the bed, which read as "A flat
+        // ceiling 10.2 mm across … likely to sag". Lower than the first layer (0.2 mm), it prints as part of it, and is said
+        // among what was left out.
+        var report = PrintChecks.Run(await Worked(Through(10, ("thread", Choice("M10")))), Printer.Default, cancellationToken: Token);
+        Said("M10 through a 10 mm plate", report);
+        Assert.DoesNotContain(report.Findings, f => f.Code is "swarf.print-bridge" or "swarf.print-long-bridge" || f.Region is { Box.Max.Z: < 0.3f } r && r.Kind == PrintRegionKind.Overhang);
+        Assert.Contains(report.LeftOut, l => l.Contains("lower than the first layer, 0.2 mm, above the bed", StringComparison.Ordinal));
+
+        // A pitch of 4 mm: its mouth is 0.25 mm deep, above the first layer, and is said.
+        var coarse = PrintChecks.Run(await Worked(Through(16, ("thread", Choice("custom")), ("major", Mm(24)), ("pitch", Mm(4)))), Printer.Default, cancellationToken: Token);
+        Said("a 24 mm thread of 4 mm pitch through a 16 mm plate", coarse);
+        Assert.Contains(coarse.Findings, f => f.Region is { Box.Max.Z: < 0.3f } r && r.Kind is PrintRegionKind.Bridge or PrintRegionKind.LongBridge or PrintRegionKind.Overhang);
+    }
+
     [Fact]
     public async Task A_tapped_part_put_on_the_bed_by_a_face_exports_closed_with_its_thread_whole()
     {

@@ -58,4 +58,36 @@ public sealed class ThreadCostTests(ITestOutputHelper output)
                              $"{mesh.Triangles.Length / 3} triangles, {part.Faces().Count} faces; made {Kerf.Swarf.Core.Operations.Threads.SleeveUsed}");
         }
     }
+
+    [Fact]
+    public async Task What_judging_threads_costs()
+    {
+        // The review's figure (round 5): a plate of 100 tapped M3 holes, 10 by 10 at 8 mm, cut by a box over a quarter of it.
+        // What the evaluator's judge of the threads left costs, on the cut's result, against what the cut itself costs.
+        if (Environment.GetEnvironmentVariable("SWARF_THREAD_COST") != "1")
+        {
+            return;
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var plate = Node("part.box", ("length", Mm(84)), ("width", Mm(84)), ("height", Mm(5)), ("align", Choice("centre"))).WithName("plate");
+        var points = Node("value.list").WithBlocks(Block.Of("items",
+            [.. Enumerable.Range(0, 100).Select(n => Node("value.vector", ("x", Mm(-36 + 8 * (n % 10))), ("y", Mm(-36 + 8 * (n / 10))), ("z", Mm(2.5))))]));
+        var tapped = Node("op.hole", ("at", Ref(points)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M3"))).WithName("tapped");
+        var box = Node("part.box", ("length", Mm(42)), ("width", Mm(42)), ("height", Mm(20)), ("align", Choice("centre")));
+        var over = Node("op.move", ("shape", Ref(box)), ("by", Vector(21, 21, 0)));
+        var cut = Node("op.cut", ("target", Ref(tapped)), ("tool", Ref(over)));
+        var graph = Linked(plate, points, tapped, box, over, cut) with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var results = await new Evaluator().Evaluate(graph, token);
+        var all = clock.ElapsedMilliseconds;
+        var held = Assert.IsType<PartValue>(results[tapped.Id]);
+        var part = Assert.IsType<PartValue>(results[cut.Id]);
+        clock.Restart();
+        var kept = ThreadsOnSolid.Kept(part.Part, held.Threads);
+        var judged = clock.ElapsedMilliseconds;
+        output.WriteLine($"100 M3 holes, a quarter cut away: whole evaluation {all} ms; the judge alone {judged} ms over {part.Part.Faces().Count} faces; " +
+                         $"{kept.Count} threads kept of {held.Threads.Count} (the result holds {part.Threads.Count})");
+        Assert.Equal(part.Threads.Count, kept.Count);
+    }
 }

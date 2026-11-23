@@ -412,10 +412,11 @@ public static partial class BuiltIn
         var left = i.Choice("hand") == "left";
         var leadIn = ((BooleanValue)i["lead-in"]).Boolean;
         var said = new List<Threads.Finding>();
+        var where = new List<(Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>();
         Part cut;
         try
         {
-            cut = Threads.Tapped(target, locations, size, major, pitch, i.Number("allowance"), through, depth, threadDepth, left, leadIn, said);
+            cut = Threads.Tapped(target, locations, size, major, pitch, i.Number("allowance"), through, depth, threadDepth, left, leadIn, said, where);
         }
         catch (Refused refused)
         {
@@ -426,7 +427,7 @@ public static partial class BuiltIn
         var made = new PartValue(cut)
         {
             Unrecorded = leadIn ? "its lead-in chamfer is cut after the thread, and Kerf's record is of the chamfer's cut alone" : null,
-            Threads = [.. locations.Select((_, n) => new ThreadMark("", ThreadName(size), left, n + 1))],
+            Threads = [.. where.Select((w, n) => new ThreadMark("", ThreadName(size), left, n + 1, PlaceOf(w, pitch, inside: true)))],
         };
         // A threaded hole always cuts (its check measured it), so of the cut's checks only the pieces it may leave are asked,
         // by counting them: measuring the volume of a part with threads again would cost seconds on every edit.

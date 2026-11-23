@@ -135,7 +135,9 @@ public sealed class ThreadMarkTests
         var hole = Tapped(Ref(plate));
         var other = Node("op.move", ("shape", Ref(hole)), ("by", Vector(25, 0, 0)));
         var both = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 0))), Node("op.move", ("shape", Ref(other)), ("by", Vector(0, 0, 0)))));
-        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(both)));
+        // Joined to the tapped plate itself (the plain plate would fill its hole, and the thread would rightly be gone): the
+        // list's first is the tapped plate again, one thread at one place.
+        var joined = Node("op.join", ("target", Ref(hole)), ("tool", Ref(both)));
         var row = Node("op.pattern-line", ("shape", Ref(joined)), ("count", Plain(3)), ("spacing", Mm(60)));
         var said = Said(await Last(Linked(plate, hole, other, both, joined, row, Node("op.mirror", ("shape", Ref(row)), ("plane", PlaneOf("YZ", 200))))));
         Assert.Contains("6 M3 threads of tapped", said.Message);
@@ -254,5 +256,162 @@ public sealed class ThreadMarkTests
         var said = Said(v);
         Assert.Contains("the M5 thread of tapped, now left-hand", said.Message);
         Assert.DoesNotContain("M5 threads", said.Message);
+    }
+
+    // A mirror far off, so its copy meets nothing: the words it says name exactly the threads the solid holds.
+    private static Node Far(Node shape) => Node("op.mirror", ("shape", Ref(shape)), ("plane", PlaneOf("YZ", 100)));
+
+    // What the mirror after a step says of the threads: exactly these, or nothing where there are none.
+    private static async Task Names(Graph graph, Node last, string? exactly)
+    {
+        var given = await Last(graph);
+        Assert.True(given is PartValue, $"{(given as ErrorValue)?.Code}: {(given as ErrorValue)?.Message}");
+        var step = (PartValue)given;
+        var mirrored = await Last(graph with { Nodes = SchematiqList.Create<Node>([.. graph.Nodes, Far(last)]) });
+        if (exactly is null)
+        {
+            Assert.Empty(step.Threads);
+            Quiet(mirrored);
+            return;
+        }
+
+        var said = Said(mirrored);
+        Assert.Contains($"turns the hand of what it mirrors: {exactly}, now left-hand.", said.Message);
+    }
+
+    [Fact]
+    public async Task A_thread_cut_or_split_or_intersected_away_is_gone_and_one_left_is_one()
+    {
+        // Round 5 of the review: a plate 20 × 20 × 5 with an M3, and "other", the tapped plate moved 30 mm, joined; what a Cut,
+        // a Split either way and an Intersect leave of the two threads is one, judged from the solid.
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var other = Node("op.move", ("shape", Ref(hole)), ("by", Vector(30, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(hole)), ("tool", Ref(other)));
+        var overBox = Box(30, 30, 30);
+        var over = Node("op.move", ("shape", Ref(overBox)), ("by", Vector(30, 0, 0)));
+        var cut = Node("op.cut", ("target", Ref(joined)), ("tool", Ref(over)));
+        await Names(Linked(plate, hole, other, joined, overBox, over, cut), cut, "the M3 thread of tapped");
+        foreach (var keep in new[] { "top", "bottom" })
+        {
+            var split = Node("op.split", ("shape", Ref(joined)), ("plane", PlaneOf("YZ", 15)), ("keep", Choice(keep)));
+            await Names(Linked(plate, hole, other, joined, split), split, "the M3 thread of tapped");
+        }
+
+        var round = Box(22, 22, 10);
+        var common = Node("op.intersect", ("target", Ref(joined)), ("tool", Ref(round)));
+        await Names(Linked(plate, hole, other, joined, round, common), common, "the M3 thread of tapped");
+    }
+
+    [Fact]
+    public async Task A_tapped_plate_split_away_from_a_plain_one_leaves_no_thread()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var block = Box(20, 20, 5);
+        var plain = Node("op.move", ("shape", Ref(block)), ("by", Vector(30, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(hole)), ("tool", Ref(plain)));
+        var split = Node("op.split", ("shape", Ref(joined)), ("plane", PlaneOf("YZ", 15)), ("keep", Choice("top")));
+        await Names(Linked(plate, hole, block, plain, joined, split), split, null);
+    }
+
+    [Fact]
+    public async Task A_part_joined_with_itself_or_with_its_own_pattern_counts_what_is_there()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var itself = Node("op.join", ("target", Ref(hole)), ("tool", Ref(hole)));
+        await Names(Linked(plate, hole, itself), itself, "the M3 thread of tapped");
+
+        // The part and its own pattern of 2 (the part, and a copy 30 mm on): two threads, not three.
+        var row = Node("op.pattern-line", ("shape", Ref(hole)), ("count", Plain(2)), ("spacing", Mm(30)));
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(row)), ("by", Vector(0, 0, 0)))));
+        var joined = Node("op.join", ("target", Ref(hole)), ("tool", Ref(list)));
+        await Names(Linked(plate, hole, row, list, joined), joined, "2 M3 threads of tapped");
+    }
+
+    [Fact]
+    public async Task Threads_half_cut_away_stay_and_one_drilled_out_goes()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        // A box over half the hole (its axis at x = 5): the other half's thread is still there.
+        var half = Box(20, 30, 30);
+        var over = Node("op.move", ("shape", Ref(half)), ("by", Vector(15, 0, 0)));
+        var cut = Node("op.cut", ("target", Ref(hole)), ("tool", Ref(over)));
+        await Names(Linked(plate, hole, half, over, cut), cut, "the M3 thread of tapped");
+
+        // A plain bore of 6 mm cut where the M3 was (a Hole can't start in its mouth, which isn't the surface): no thread left.
+        var bore = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("align", Choice("centre")));
+        var at = Node("op.move", ("shape", Ref(bore)), ("by", Vector(5, 0, 0)));
+        var drilled = Node("op.cut", ("target", Ref(hole)), ("tool", Ref(at)));
+        await Names(Linked(plate, hole, bore, at, drilled), drilled, null);
+    }
+
+    [Fact]
+    public async Task A_chamfer_too_large_for_a_mouth_with_no_lead_in_points_to_the_lead_in()
+    {
+        // Round 5 of the review: past P/16 (0.05 mm for an M5) Kerf said "too large for the circular edge of radius 2.605".
+        var plate = Box(20, 20, 5);
+        var hole = Node("op.hole", ("at", Vector(0, 0, 2.5)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M5")),
+            ("lead-in", new Literal(new BooleanValue(false)))).Named("tapped");
+        var rim = Select("select.edges", Ref(hole), ".GroupBy(Axis.Z).Last().Where(GeomType.Circle)");
+        var large = await Last(Linked(plate, hole, Node("op.chamfer", ("edges", rim), ("length", Mm(0.3)))));
+        var error = Assert.IsType<ErrorValue>(large);
+        Assert.Equal(BuiltIn.ThreadMouth, error.Code);
+        Assert.Contains("the mouth of the M5 thread of tapped", error.Message);
+        Assert.Contains("Lead-in chamfer", error.Try);
+        Assert.IsType<PartValue>(await Last(Linked(plate, hole, Node("op.chamfer", ("edges", rim), ("length", Mm(0.03))))));
+    }
+
+    [Fact]
+    public async Task A_thread_on_a_tapped_parts_boss_keeps_both_threads()
+    {
+        // The carry table's plate has no round outer face, so Thread is tried here: a plate with a boss, tapped, then the boss
+        // threaded M8. Both threads are on the result, and a mirror names both.
+        var plate = Box(20, 20, 5);
+        var boss = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(16)));
+        var up = Node("op.move", ("shape", Ref(boss)), ("by", Vector(-5, 0, 2.5)));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(up)));
+        var hole = Tapped(Ref(joined));
+        var bolt = Node("op.thread", ("face", Select("select.faces", Ref(hole), ".Where(GeomType.Cylinder).GroupBy(Axis.Z).Last()")), ("thread", Choice("M8"))).Named("bolt");
+        var graph = Linked(plate, boss, up, joined, hole, bolt);
+        var result = await Last(graph);
+        Assert.True(result is PartValue, (result as ErrorValue)?.Message);
+        Assert.Equal(["M3", "M8"], ((PartValue)result).Threads.Select(t => t.Size).Order());
+        var said = Said(await Last(graph with { Nodes = SchematiqList.Create<Node>([.. graph.Nodes, Far(bolt)]) }));
+        Assert.Contains("the M3 thread of tapped, now left-hand", said.Message);
+        Assert.Contains("the M8 thread of bolt, now left-hand", said.Message);
+    }
+
+    [Fact]
+    public async Task Two_holes_a_function_called_twice_and_a_loop_keep_each_thread()
+    {
+        // Two different holes of one size: two threads, each by its node.
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var again = Node("op.hole", ("at", Vector(-5, 0, 2.5)), ("target", Ref(hole)), ("kind", Choice("threaded")), ("thread", Choice("M3"))).Named("again");
+        var said = Said(await Last(Linked(plate, hole, again, Far(again))));
+        Assert.Contains("the M3 thread of again, now left-hand", said.Message);
+        Assert.Contains("the M3 thread of tapped, now left-hand", said.Message);
+
+        // A function called twice, the part moved between: two threads, named by the function and each call.
+        var inside = Node("op.hole", ("at", Vector(5, 0, 2.5)), ("target", new Input("shape")), ("kind", Choice("threaded")), ("thread", Choice("M3")));
+        var tap = new Function("fn.tap", "Tap", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(inside));
+        var first = Graphs.Node.Create("fn.tap", 1, ("shape", Ref(plate))).Named("first");
+        var moved = Node("op.move", ("shape", Ref(first)), ("by", Vector(5, 0, 0)));
+        var second = Graphs.Node.Create("fn.tap", 1, ("shape", Ref(moved))).Named("second");
+        var twice = Linked(plate, first, moved, second, Far(second)) with { Functions = SchematiqList.Create(tap) };
+        said = Said(await Last(twice));
+        Assert.Contains("the M3 thread of the Hole in Tap, called by first, now left-hand", said.Message);
+        Assert.Contains("the M3 thread of the Hole in Tap, called by second, now left-hand", said.Message);
+
+        // A loop of 3, a long plate moved 5 mm each pass before it is tapped again at the same point: three threads, 5 mm apart.
+        var bar = Box(40, 20, 5);
+        var loop = Node("flow.repeat", ("count", Plain(3)), ("from", Ref(bar))).Named("passes");
+        var pass = Node("op.move", ("shape", Ref(loop)), ("by", Vector(5, 0, 0)));
+        loop = loop.WithBlocks(Block.Of("body", pass, Tapped(Ref(pass))));
+        said = Said(await Last(Linked(bar, loop, Far(loop))));
+        Assert.Contains("3 M3 threads of tapped, now left-hand", said.Message);
     }
 }

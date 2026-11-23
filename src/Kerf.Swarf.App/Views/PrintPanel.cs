@@ -313,6 +313,7 @@ public sealed class PrintPanel : UserControl
         Figure("wall", "Thinnest wall", printer.Limits.WallLimit, "mm", (l, v) => l with { Wall = v });
         Figure("overhang", "Overhangs to", printer.Limits.Overhang, "° from vertical", (l, v) => l with { Overhang = v });
         Figure("bridge", "Bridges to", printer.Limits.Bridge, "mm", (l, v) => l with { Bridge = v });
+        Figure("first layer", "First layer", printer.Limits.FirstLayer, "mm", (l, v) => l with { FirstLayer = v });
         return row;
     }
 

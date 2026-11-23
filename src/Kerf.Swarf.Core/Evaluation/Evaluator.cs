@@ -307,10 +307,12 @@ public sealed class Evaluator
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
-            // The threads this node cut are named by it, so a mirror further on can say whose hand it turned.
+            // The threads this node cut are named by it, so a mirror further on can say whose hand it turned: by its name, or
+            // by its place; in a function's body, an unnamed node's by what it is, and the call names the function (the
+            // review: "2 M3 threads of ycyze96j7e" named a node no maker sees).
             if (result.Value is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.Length == 0))
             {
-                var name = node.Name ?? node.Id.ToString();
+                var name = node.Name ?? (scope.Reported ? $"node {index + 1}" : InBody + (evaluator._registry.Find(node.Operation)?.DisplayName ?? "a step"));
                 result = (Kept(marked with { Threads = [.. marked.Threads.Select(t => t.Node.Length == 0 ? t with { Node = name } : t)] }), result.FromCache);
             }
 
@@ -900,6 +902,17 @@ public sealed class Evaluator
             // A function's body sees its inputs, not the graph's nodes: what it uses comes in through its inputs.
             var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
             var result = await Block(body).ConfigureAwait(false);
+            // The threads an unnamed step of the body cut are named by the function and the call, which the maker sees.
+            if (result is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.StartsWith(InBody, StringComparison.Ordinal)))
+            {
+                var call = node.Name is { } named ? $", called by {named}" : scope.Reported ? $", called by node {index + 1}" : "";
+                result = Kept(marked with
+                {
+                    Threads = [.. marked.Threads.Select(t => t.Node.StartsWith(InBody, StringComparison.Ordinal)
+                        ? t with { Node = $"the {t.Node[InBody.Length..]} in {function.Name}{call}" } : t)],
+                });
+            }
+
             // A failure in the body is the call's own, as the body's nodes aren't the graph's (the call is the nearest
             // node the maker can see, and the message says "In …"); one that came in through an input keeps the graph's
             // node it started at. A call within its own function (recursion) is said once.
@@ -1308,14 +1321,36 @@ public sealed class Evaluator
             return part;
         }
 
-        // The threads a result holds (PartValue.Threads), a mark travelling with the value: what the operation cut itself (a
-        // threaded Hole's, a Thread's), and its inputs' carried on, so a move, a pattern, a join, a loop's pass, a function's
-        // result keep them; a pattern's, once for each copy (its Count, or, as many as fit along a path, its volume over the
-        // solid's). A Mirror turns the hand of what it mirrors (its Shape), never of
-        // its Target, and says so exactly when that holds a thread. (Scale, the other way to mirror, refuses a negative
-        // factor.)
+        // The threads a result holds (PartValue.Threads), each with its place: what the operation cut itself (a threaded
+        // Hole's, a Thread's), and its inputs' carried on by this one rule. A rigid step (Operation.Rigid: a Move, a Rotate,
+        // a Place against, a Mirror or a Scale as a new solid) carries each by its own transform, which a mirror's turns the
+        // hand of and a scale's scales; a pattern carries each to every copy's place (PartValue.Copies); a Mirror joined to
+        // its target carries its shape's mirrored by the same transform. Two of one size and hand at one place are one
+        // thread. After any step that isn't rigid, each carried thread is kept only where it is still on the solid
+        // (ThreadsOnSolid). A Mirror says when it turns a thread that is there; a Scale other than 1, when it scales one.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Part, Judged> JudgedOf = new();
+
+        // What was judged on a solid, by the marks it was handed: a cached result is judged once.
+        private sealed record Judged(string Handed, IReadOnlyList<ThreadMark> Kept);
+
         private static Value Threaded(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Value[] values, Value value)
         {
+            // A fillet or a chamfer Kerf couldn't make on a threaded hole's mouth (round 5 of the review: past a sixteenth of a
+            // pitch, Kerf's "too large for the circular edge"): said in Swarf's words, pointing to the Hole's lead-in.
+            if (value is ErrorValue failed && operation.Id is "op.fillet" or "op.chamfer" && Mouth(values) is { } mouth)
+            {
+                var deep = NumberValue.Format(mouth.Place.Pitch / 16);
+                return failed with
+                {
+                    Code = BuiltIn.ThreadMouth,
+                    Message = $"An edge chosen is the mouth of the {mouth.Size} thread of {mouth.Node}: with no lead-in, the hole opens a hair over the thread's " +
+                              $"major diameter for a sixteenth of its pitch, {deep} mm, so a {operation.DisplayName.ToLowerInvariant()} larger than that can't be cut there.",
+                    Try = $"Give the Hole its Lead-in chamfer, a 90° cone a quarter pitch wider than the thread, made with it; or make the {operation.DisplayName} " +
+                          $"no more than {deep} mm.",
+                    Detail = failed.Message,
+                };
+            }
+
             if (value is not PartValue made)
             {
                 return value;
@@ -1327,72 +1362,163 @@ public sealed class Evaluator
             // target. A new solid an operation makes of its own (a Thicken's or an Extrude's, not joined) takes none.
             var basis = operation.Base(arguments)?.Name;
             var all = operation.Id is "op.join" or "op.cut" or "op.intersect";
+            var inputs = new Inputs(Enumerable.Range(0, values.Length).Where(p => values[p] is not null)
+                .ToDictionary(p => operation.Parameters[p].Name, p => values[p]!, StringComparer.Ordinal));
+            var rigid = operation.Rigid is var (shapeName, transformOf) ? (Shape: shapeName, Transform: Safely(() => transformOf(inputs))) : (Shape: (string?)null, Transform: null);
             // What the operation cut of its own: the result's threads less those it was handed (an operation that gives back
             // its input, a Scale by 1, a Move by nothing, a function returning its argument, already holds them, once).
             var own = new List<ThreadMark>(made.Threads);
-            var carried = new List<ThreadMark>();
-            var turned = new List<ThreadMark>();
-            var scaled = new List<ThreadMark>();
+            var handed = new List<ThreadMark>();
+            var moved = new List<ThreadMark>();
+            var scaling = rigid.Transform is { } scale && Math.Abs(scale.Factor - 1) > 1e-12 ? scale.Factor : (double?)null;
             for (var p = 0; p < values.Length; p++)
             {
                 var name = operation.Parameters[p].Name;
-                if (!all && name != basis && !(operation.Id == "op.mirror" && name is "shape" or "target"))
+                if (!all && name != basis && name != rigid.Shape && !(operation.Id == "op.mirror" && name is "shape" or "target"))
                 {
                     continue;
                 }
 
                 var marks = Marks(values[p]).ToList();
-                foreach (var handed in marks)
+                foreach (var mark in marks)
                 {
-                    own.Remove(handed);
+                    own.RemoveAll(m => m == mark);
                 }
 
-                // A pattern's shape is in its result once for the solid and once for each copy: its Count, or, as many as fit
-                // along a path, its volume over the solid's.
-                if (marks.Count > 0 && name == "shape" && operation.Id.StartsWith("op.pattern", StringComparison.Ordinal) && values[p] is PartValue copied)
+                handed.AddRange(marks);
+                if (marks.Count == 0)
                 {
-                    var count = values.Where((_, k) => operation.Parameters[k].Name == "count").OfType<NumberValue>().FirstOrDefault()?.Number;
-                    var copies = (int)Math.Max(1, count ?? Math.Round(Volumes.Of(made.Part) / Math.Max(1e-12, Volumes.Of(copied.Part))));
-                    marks = [.. Enumerable.Repeat(marks, copies).SelectMany(m => m)];
+                    continue;
                 }
 
-                if (operation.Id == "op.mirror" && name == "shape")
+                if (name == rigid.Shape && rigid.Transform is { } t)
                 {
-                    turned.AddRange(marks.Select(m => m with { LeftHanded = !m.LeftHanded }));
+                    // The result is the shape moved, mirrored or scaled whole: each thread goes where it went.
+                    moved.AddRange(marks.Select(m => Scaled(m.Moved(t), scaling)));
                 }
-                else if (operation.Id == "op.scale" && marks.Count > 0 && values.Where((_, k) => operation.Parameters[k].Name == "factor").OfType<NumberValue>().FirstOrDefault() is
-                         { Number: not 1 } factor)
+                else if (operation.Id == "op.mirror" && name == "shape" && Reflection(operation, inputs) is { } mirror)
                 {
-                    // A thread scaled is no standard thread: its diameter and its pitch both scale. Said, and named so.
-                    scaled.AddRange(marks.Select(m => m with { Size = $"{m.Size} scaled by {NumberValue.Format(factor.Number)}" }));
+                    // Joined to its target, a mirror's copy is the shape reflected by the same transform.
+                    moved.AddRange(marks.Select(m => m.Moved(mirror)));
+                }
+                else if (name == "shape" && made.Copies.Count > 0)
+                {
+                    // A pattern: the shape where it is, and a copy at each place.
+                    moved.AddRange(marks);
+                    moved.AddRange(made.Copies.SelectMany(c => marks.Select(m => m.Moved(c))));
                 }
                 else
                 {
-                    carried.AddRange(marks);
+                    moved.AddRange(marks);
                 }
             }
 
-            if (scaled.Count > 0)
-            {
-                var named = scaled.GroupBy(t => (t.Node, t.Size)).Select(g => $"{(g.Count() == 1 ? "the" : $"{g.Count()}")} thread{(g.Count() == 1 ? "" : "s")} of {g.Key.Node}, now {g.Key.Size}").ToList();
-                return Kept(made with
-                {
-                    Threads = [.. own, .. carried, .. scaled],
-                    Warnings = [.. made.Warnings, new Notice(BuiltIn.ScaleThread, $"Scaling makes {string.Join("; ", named)}: its diameter and its pitch both change, so it fits no standard screw or nut.")
-                    {
-                        Try = "Scale the part before its threads are cut, then cut them at the size meant; or, if a thread of this size is meant, keep it.",
-                    }],
-                });
-            }
-
-            if (turned.Count == 0 && own.Count + carried.Count == made.Threads.Count && own.Concat(carried).OrderBy(t => t.ToString(), StringComparer.Ordinal)
-                    .SequenceEqual(made.Threads.OrderBy(t => t.ToString(), StringComparer.Ordinal)))
+            if (handed.Count == 0 && made.Copies.Count == 0)
             {
                 return Kept(made);
             }
 
-            var result = Kept(made with { Threads = [.. own, .. carried, .. turned] });
-            return turned.Count == 0 ? result : result with { Warnings = [.. result.Warnings, BuiltIn.MirroredThreads(operation.DisplayName, turned)] };
+            // One thread at one place, however it came: a part joined with itself, a list of a part and its own copy.
+            var carried = new List<ThreadMark>();
+            foreach (var mark in moved)
+            {
+                if (!carried.Any(c => c.IsSame(mark)) && !own.Any(c => c.IsSame(mark)))
+                {
+                    carried.Add(mark);
+                }
+            }
+
+            // A step that isn't rigid may have taken a thread away: what is left is judged from the solid, once for a result.
+            if (rigid.Transform is null && carried.Count > 0)
+            {
+                var key = string.Join("|", carried.Select(c => c.ToString()));
+                carried = JudgedOf.TryGetValue(made.Part, out var judged) && judged.Handed == key
+                    ? [.. judged.Kept]
+                    : ThreadsOnSolid.Kept(made.Part, carried);
+                JudgedOf.AddOrUpdate(made.Part, new Judged(key, carried));
+            }
+
+            var threads = (IReadOnlyList<ThreadMark>)[.. own, .. carried];
+            if (threads.Count == made.Threads.Count && threads.SequenceEqual(made.Threads))
+            {
+                return Kept(made);
+            }
+
+            var result = made with { Threads = threads };
+            // A mirror turns the hand of each thread of its shape that is on the result; a scale names each it scaled.
+            var turned = operation.Id == "op.mirror" ? carried.Where(c => !Marks(values[Index("target")]).Any(m => m.IsSame(c))).ToList() : [];
+            if (operation.Id == "op.mirror" && turned.Count > 0)
+            {
+                result = result with { Warnings = [.. result.Warnings, BuiltIn.MirroredThreads(operation.DisplayName, turned)] };
+            }
+
+            if (scaling is { } factor && carried.Count > 0)
+            {
+                var named = carried.GroupBy(t => (t.Node, t.Size)).Select(g => $"{(g.Count() == 1 ? "the" : $"{g.Count()}")} thread{(g.Count() == 1 ? "" : "s")} of {g.Key.Node}, now {g.Key.Size}").ToList();
+                result = result with
+                {
+                    Warnings = [.. result.Warnings, new Notice(BuiltIn.ScaleThread, $"Scaling makes {string.Join("; ", named)}: its diameter and its pitch both change, so it fits no standard screw or nut.")
+                    {
+                        Try = "Scale the part before its threads are cut, then cut them at the size meant; or, if a thread of this size is meant, keep it.",
+                    }],
+                };
+            }
+
+            return Kept(result);
+
+            int Index(string name) => Array.FindIndex(operation.Parameters.ToArray(), q => q.Name == name);
+
+            static ThreadMark Scaled(ThreadMark m, double? factor) =>
+                factor is { } f ? m with { Size = $"{m.Size} scaled by {NumberValue.Format(f)}" } : m;
+
+            static RigidTransform? Safely(Func<RigidTransform?> transform)
+            {
+                try
+                {
+                    return transform();
+                }
+                catch (Exception e) when (e is KeyNotFoundException or InvalidCastException or ArgumentException)
+                {
+                    return null;
+                }
+            }
+
+            // A Mirror's reflection whatever its Result: its own declared transform, asked as for a new solid.
+            static RigidTransform? Reflection(Operation mirror, Inputs given) =>
+                mirror.Rigid is var (_, of)
+                    ? Safely(() => of(new Inputs(given.All.Where(kv => kv.Key != "result").Append(new("result", new ChoiceValue("new")))
+                        .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal))))
+                    : null;
+
+            // A chosen edge that is a threaded hole's mouth: a circle a hair over the thread's major radius, on its axis.
+            static ThreadMark? Mouth(Value[] given)
+            {
+                foreach (var chosen in given.OfType<EdgesValue>())
+                {
+                    if (chosen.Of is not Part of || !ThreadsOf.TryGetValue(of, out var held))
+                    {
+                        continue;
+                    }
+
+                    foreach (var edge in chosen.Edges.Where(e => e.GeomType == Kerf.Modeling.GeomType.Circle))
+                    {
+                        var (r, c) = (edge.Radius, edge.ArcCenter);
+                        foreach (var mark in held.Where(m => m.Place.Inside && Math.Abs(r - (m.Place.Major + Operations.Threads.Hair)) < 1e-4))
+                        {
+                            var (o, z) = (mark.Place.Origin, mark.Place.Axis);
+                            var d = (c.X - o.X, c.Y - o.Y, c.Z - o.Z);
+                            var along = d.Item1 * z.X + d.Item2 * z.Y + d.Item3 * z.Z;
+                            var off = Math.Sqrt(Math.Pow(d.Item1 - along * z.X, 2) + Math.Pow(d.Item2 - along * z.Y, 2) + Math.Pow(d.Item3 - along * z.Z, 2));
+                            if (off < 1e-4)
+                            {
+                                return mark;
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
 
             static IEnumerable<ThreadMark> Marks(Value? given) => given switch
             {
@@ -1914,6 +2040,9 @@ public sealed class Evaluator
 
         // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.
         private static readonly Parameter SelectorShape = new("of", "The selector's shape", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
+
+        // An unnamed step of a function's body, named by what it is until its call names the function.
+        private const string InBody = "\u0001";
 
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
 

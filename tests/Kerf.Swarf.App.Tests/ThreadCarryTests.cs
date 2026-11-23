@@ -52,7 +52,13 @@ public sealed class ThreadCarryTests
             var tapped = Node.Create("op.hole", Registry.Find("op.hole")!.Version, ("at", Literals.Vector(5, 0, 10)), ("target", new NodeReference(plate.Id)),
                 ("kind", new Literal(new ChoiceValue("threaded"))), ("thread", new Literal(new ChoiceValue("M3")))).WithName("tapped");
             var block = Node.Create("part.box", 1, ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4))).WithName("block");
-            var graph = Graph.Of(plate, block, tapped).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M3")!)
+            // Two small sketches, one 20 mm above the other, for the operations that make a solid of sketches and join it on.
+            var low = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(4, 4)).WithName("low");
+            var high = Node.Create("value.list", 1).WithName("sections").WithBlocks(Block.Of("items",
+                Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(4, 4)),
+                Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(4, 4))
+                    .WithArgument("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(20)))))));
+            var graph = Graph.Of(plate, block, low, high, tapped).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M3")!)
                 .WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, "M3")!);
             var s = AppState.Empty with { Graph = graph };
             s = Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, token), evaluating: false) with { Selection = NodeSelection.Of(tapped.Id) };
@@ -65,7 +71,7 @@ public sealed class ThreadCarryTests
             }
 
             // What a maker gives the operations that need more than the plate: a tool, a point, a face to open or draft.
-            foreach (var (name, argument) in Given(op.Id, block, tapped))
+            foreach (var (name, argument) in Given(op.Id, block, tapped, low, high, plate))
             {
                 s = Commands.SetArgument(s, added.Id, name, argument, Registry);
                 added = s.Graph.Find(added.Id)!.Node;
@@ -105,16 +111,60 @@ public sealed class ThreadCarryTests
         }
 
         Assert.True(failures.Count == 0, string.Join("\n", failures));
+        // Only these give no solid, each by what it is; any other that gives none here fails (round 5 of the review: a skip
+        // for any error would let an operation that broke on a tapped plate pass).
         if (none.Count > 0)
         {
-            // An operation that needs more than a maker's first click gives no solid here: said, not passed in silence.
-            Assert.Skip($"no solid with its defaults after the plate: {none[0]}");
+            Assert.True(NoSolid.ContainsKey(id), $"{none[0]}: gives no solid after the tapped plate, and isn't one that gives none");
+            Assert.Skip($"{id} gives no solid: {NoSolid[id]}");
         }
+
+        Assert.False(NoSolid.ContainsKey(id), $"{id} is listed as giving no solid, yet gave one");
     }
 
-    private static IEnumerable<(string Name, Argument Argument)> Given(string op, Node block, Node tapped) => op switch
+    /// <summary>The operations that take a solid's faces or edges but give no solid, so have no thread to carry; and Thread,
+    /// which can hold a tapped solid but not this one: it cuts on a round outer face, which the plate hasn't (its own test
+    /// threads a tapped plate's boss, ThreadMarkTests).</summary>
+    private static readonly IReadOnlyDictionary<string, string> NoSolid = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        "op.cut" or "op.join" or "op.intersect" => [("target", new NodeReference(tapped.Id)), ("tool", new NodeReference(block.Id))],
+        ["axis.of-edge"] = "an axis", ["axis.of-face"] = "an axis", ["plane.between"] = "a plane", ["plane.of-face"] = "a plane",
+        ["select.edges"] = "a selection", ["select.faces"] = "a selection",
+        ["op.thread"] = "the tapped plate has no round outer face to thread (a tapped part with a boss is threaded in ThreadMarkTests)",
+    };
+
+    private static IEnumerable<(string Name, Argument Argument)> Given(string op, Node block, Node tapped, Node low, Node high, Node plate) => op switch
+    {
+        // Solids of sketches, each joined to the tapped plate clear of its hole: a revolve about a line 30 mm off, a loft of the
+        // two sketches, a sweep along the block's upright edge.
+        "op.revolve" =>
+        [
+            ("sketch", new NodeReference(low.Id)),
+            ("axis", new Literal(new AxisValue(new Kerf.Modeling.Axis(new Kerf.Geometry.Point3D(-30, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0))))),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", new NodeReference(tapped.Id)),
+        ],
+        "op.loft" =>
+        [
+            ("sections", new NodeReference(high.Id)),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", new NodeReference(tapped.Id)),
+        ],
+        "op.sweep" =>
+        [
+            ("sketch", new NodeReference(low.Id)), ("path", new Selector(Selects.Edges, new NodeReference(block.Id), SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()"), null)),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", new NodeReference(tapped.Id)),
+        ],
+        // Two of the plate along its own 40 mm top edge, at its ends: the copies 40 mm apart, so neither fills the other's hole.
+        "op.pattern-path" =>
+        [
+            ("path", new Selector(Selects.Edges, new NodeReference(plate.Id), SelectorSteps.Parse(".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()"), null)),
+            ("spacing-is", new Literal(new ChoiceValue("whole"))), ("count", Mm(2) with { Value = new NumberValue(2, Dimension.None) }),
+        ],
+        "op.cut" or "op.join" => [("target", new NodeReference(tapped.Id)), ("tool", new NodeReference(block.Id))],
+        // Each kept clear of the hole, as the thread is judged on the result (round 5): copies that overlap the plate fill its
+        // hole, and an intersection with the block alone leaves no hole; so the copies go apart, and the intersection keeps it.
+        "op.intersect" => [("target", new NodeReference(tapped.Id)), ("tool", new NodeReference(tapped.Id))],
+        "op.mirror" => [("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("YZ")!)), ("distance", Mm(30)))))],
+        "op.pattern-line" => [("spacing", Mm(50))],
+        "op.pattern-circle" => [("axis", new Literal(new AxisValue(new Kerf.Modeling.Axis(new Kerf.Geometry.Point3D(-100, 0, 0), new Kerf.Geometry.Vector3D(0, 0, 1)))))],
         "op.hole" => [("target", new NodeReference(tapped.Id)), ("at", Literals.Vector(-12, 0, 10))],
         // The tapped plate by its bottom on the block's top: a rigid step, carried by the one rule as a Move is.
         BuiltIn.PlaceAgainst =>

@@ -324,4 +324,28 @@ public sealed class ThreadedHoleTests
         var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
         Assert.Equal(expected.Volume, part.Volume, 6);
     }
+
+    [Fact]
+    public async Task A_thread_through_two_walls_meets_each_wall_in_one_face()
+    {
+        // Round 5 of the review: a hole through two walls (no sleeve fits, so it is cut) had a mouth at the top alone, and the
+        // faces between and below each carried a sliver of the crest. Each wall's entry and exit now has its mouth.
+        var block = Node("part.box", ("length", Mm(30)), ("width", Mm(30)), ("height", Mm(12)), ("align", Choice("centre")));
+        var lifted = Node("op.move", ("shape", Ref(block)), ("by", Vector(0, 0, 6)));
+        var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)), ("align", Choice("centre")));
+        var gap = Node("op.move", ("shape", Ref(slot)), ("by", Vector(0, 0, 6)));
+        var walls = Node("op.cut", ("target", Ref(lifted)), ("tool", Ref(gap)));
+        var hole = Node("op.hole", ("at", Vector(0, 0, 12)), ("target", Ref(walls)), ("kind", Choice("threaded")), ("thread", Choice("M5")));
+        var part = PartOf(await Last(Tabled(Linked(block, lifted, slot, gap, walls, hole))));
+        // Each wall's face is one face, its outline and the mouth's circle alone (it had 10 edges), and no sliver lies on it;
+        // the crest's short end where it meets a mouth's floor, P/16 inside the wall, is a face of its own, as at the top.
+        foreach (var z in new[] { 12.0, 9, 3, 0 })
+        {
+            var flat = part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - z) < 1e-6 && f.Area > 100).ToList();
+            Assert.True(flat.Count == 1, $"{flat.Count} faces at z = {z}");
+            Assert.True(flat[0].Edges().Count <= 5, $"{flat[0].Edges().Count} edges on the face at z = {z}");
+            var on = part.Faces().Where(f => f.Area < 0.05 && Math.Abs(f.Center().Z - z) < 1e-3).ToList();
+            Assert.True(on.Count == 0, $"{on.Count} slivers on the face at z = {z}");
+        }
+    }
 }

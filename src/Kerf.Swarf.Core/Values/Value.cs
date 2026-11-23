@@ -206,9 +206,60 @@ public sealed record AxisValue(Axis Axis) : Value
 /// </summary>
 /// <summary>
 /// One thread a solid holds (<see cref="PartValue.Threads"/>): the node that cut it (filled in by the evaluator), its size as
-/// a maker reads it (M5, or "a thread 6 mm across"), its hand now, and which of the node's holes it is (0 for a Thread).
+/// a maker reads it (M5, or "a thread 6 mm across"), its hand now, which of the node's holes it is (0 for a Thread), and
+/// where it is on the solid (<see cref="ThreadPlace"/>), so what a step leaves of it can be judged from the solid.
 /// </summary>
-public sealed record ThreadMark(string Node, string Size, bool LeftHanded, int Hole = 0);
+public sealed record ThreadMark(string Node, string Size, bool LeftHanded, int Hole, ThreadPlace Place)
+{
+    /// <summary>The same thread carried by a transform: a rigid move, a mirror (which turns its hand) or a uniform scale.</summary>
+    public ThreadMark Moved(Operations.RigidTransform t) => this with { Place = Place.Moved(t), LeftHanded = t.Mirrors ? !LeftHanded : LeftHanded };
+
+    /// <summary>Whether two marks are one thread: of one size and hand, at one place.</summary>
+    public bool IsSame(ThreadMark other) => Size == other.Size && LeftHanded == other.LeftHanded && Place.IsSame(other.Place);
+}
+
+/// <summary>
+/// Where a thread is, in the frame of the solid that holds it (round 5 of the review, 23 November 2026: a record that
+/// didn't know its place outlived its thread, cut or split away, and counted one thread twice where a part came in twice).
+/// <para>
+/// <see cref="Origin"/> is on the axis where the form's crest (the external thread's, at the major diameter) lies at the
+/// angle <see cref="Across"/>; going round from <see cref="Across"/> towards <see cref="Axis"/> × <see cref="Across"/> by φ,
+/// the crest lies φ / 2π pitches along <see cref="Axis"/> for a right-hand thread, against it for a left. The whole form
+/// spans <see cref="From"/> to <see cref="To"/> along <see cref="Axis"/> from <see cref="Origin"/>. <see cref="Axis"/> points
+/// out of the solid at the end the thread starts from, as a hole's frame does. Radii and pitch are as cut, with the
+/// allowance. <see cref="Inside"/> for a hole's thread, else a bolt's. Kept for the advice a thread's place makes possible
+/// (one finding per thread in the print checks, a later lane).
+/// </para>
+/// </summary>
+public sealed record ThreadPlace((double X, double Y, double Z) Origin, (double X, double Y, double Z) Axis, (double X, double Y, double Z) Across,
+                                 double From, double To, double Pitch, double Major, double Minor, bool Inside)
+{
+    /// <summary>The place carried by a transform; lengths scaled by its factor.</summary>
+    public ThreadPlace Moved(Operations.RigidTransform t)
+    {
+        var f = t.Factor;
+        return this with
+        {
+            Origin = t.Apply(Origin), Axis = t.Direction(Axis), Across = t.Direction(Across),
+            From = From * f, To = To * f, Pitch = Pitch * f, Major = Major * f, Minor = Minor * f,
+        };
+    }
+
+    /// <summary>Whether two places are one thread's: the same helix's line, pitch and radii, the same way out, and spans
+    /// that meet (a part joined with itself, a list of a part and its own copy).</summary>
+    public bool IsSame(ThreadPlace o)
+    {
+        const double near = 1e-6;
+        static double Dot((double X, double Y, double Z) a, (double X, double Y, double Z) b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        var d = (o.Origin.X - Origin.X, o.Origin.Y - Origin.Y, o.Origin.Z - Origin.Z);
+        // The other's origin on this one's axis line, and the two lines one.
+        var along = Dot(d, Axis);
+        var off = (d.Item1 - along * Axis.X, d.Item2 - along * Axis.Y, d.Item3 - along * Axis.Z);
+        return Inside == o.Inside && Dot(Axis, o.Axis) > 1 - 1e-9 && Math.Sqrt(Dot(off, off)) < near &&
+               Math.Abs(Pitch - o.Pitch) < near && Math.Abs(Major - o.Major) < near && Math.Abs(Minor - o.Minor) < near &&
+               along + o.From <= To + near && along + o.To >= From - near;
+    }
+}
 
 public sealed record PartValue(Part Part) : Value
 {
@@ -254,6 +305,13 @@ public sealed record PartValue(Part Part) : Value
     /// nothing is known, and nothing said. Never part of what the value is.
     /// </summary>
     public IReadOnlyList<ThreadMark> Threads { get; init; } = [];
+
+    /// <summary>
+    /// For a pattern's result, where each copy of its Shape went beside the solid itself (each a rigid move of it), so what
+    /// the shape holds is carried to each copy exactly, by the evaluator's one rule. Empty for any other. Never part of what
+    /// the value is.
+    /// </summary>
+    public IReadOnlyList<Operations.RigidTransform> Copies { get; init; } = [];
 
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);

@@ -284,6 +284,13 @@ public static class PrintChecks
             leftOut.Add($"{(found.SmallHoles == 1 ? "1 round hole" : $"{found.SmallHoles} round holes")} up to Ø{Mm(PrintLimits.SmallHole)} mm, lying flat or tilted, {(found.SmallHoles == 1 ? "isn't" : "aren't")} counted as overhangs: a small whole bore prints as it is, its roof drooping a little.");
         }
 
+        if (found.FirstLayer > 0)
+        {
+            leftOut.Add($"{(found.FirstLayer == 1 ? "1 face facing down" : $"{found.FirstLayer} faces facing down")} lower than the first layer, " +
+                        $"{Mm(printer.Limits.FirstLayer)} mm, above the bed {(found.FirstLayer == 1 ? "isn't" : "aren't")} counted as a ceiling or an overhang: " +
+                        "it prints as part of the first layer.");
+        }
+
         if (found.OnBed.Count > 0)
         {
             leftOut.Add($"{(found.OnBed.Count == 1 ? "1 face rests" : $"{found.OnBed.Count} faces rest")} on the bed.");
