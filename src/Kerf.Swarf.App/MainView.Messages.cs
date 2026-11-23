@@ -575,7 +575,11 @@ public sealed partial class MainView
     /// docs/format-4.md).</summary>
     private const string AskDelete = "ask.delete";
 
-    private static readonly string[] Questions = [AskSplice, AskMove, AskDelete];
+    /// <summary>Asked before Group these wraps the graph's last node, or Ungroup lets it out of the group that is: the
+    /// graph's result is then the group, or no longer is (C15, proposed 23 November 2026).</summary>
+    private const string AskGroup = "ask.group";
+
+    private static readonly string[] Questions = [AskSplice, AskMove, AskDelete, AskGroup];
 
     // ----- What an edit changed: said, not asked (D2, rule 4)
 
@@ -867,6 +871,77 @@ public sealed partial class MainView
             {
                 // What came with it is news; a carry that stopped short is a warning.
                 ShowMessage(Ui.Keys(note), error: false, warning: outcome.Stopped);
+            }
+
+            return;
+        }
+    }
+
+    // ----- Group these and Ungroup (C15, proposed 23 November 2026)
+
+    /// <summary>Wraps the selected nodes in a new group in their place (Grouping.These): refused, saying why; asked first
+    /// where the graph's last node is among them; what was done said after.</summary>
+    public Task GroupAsync()
+    {
+        var ids = Store.State.SelectedInOrder;
+        return ApplyGroupingAsync(s => Commands.PlanGroup(s, Store.Registry, ids), Commands.ApplyGroup, "Group");
+    }
+
+    /// <summary>Lets the selected group's nodes out into its place (Grouping.Ungroup), as <see cref="GroupAsync"/> does.</summary>
+    public Task UngroupAsync() => ApplyGroupingAsync(s => Commands.PlanUngroup(s, Store.Registry), Commands.ApplyUngroup, "Ungroup");
+
+    // Asks first where the plan says to, as a move does (ApplyMoveAsync): the answer is to the question asked, the plan
+    // worked out again when it comes, and asked anew if its words changed; made only on a yes to words that were showing.
+    private async Task ApplyGroupingAsync(Func<AppState, Grouped> plan, Func<AppState, Grouped, AppState> apply, string yes)
+    {
+        (string? Words, string? Why) Again(AppState s) => plan(s) switch
+        {
+            { Refused: { } refused } => (null, $"it can't be done now: {char.ToLowerInvariant(refused[0])}{refused[1..]}"),
+            { Question: null } => (null, "it needs no question now: do it again if you still want it."),
+            var p => (p.Question, null),
+        };
+
+        string? agreed = null;
+        string? stale = null;
+        while (true)
+        {
+            var at = Store.State;
+            var outcome = plan(at);
+            if (outcome.Refused is { } refused)
+            {
+                ShowMessage(refused, error: false, warning: true);
+                return;
+            }
+
+            var asked = outcome.Question is not null && Preferences?.Get(AskGroup) != "no";
+            if (asked && outcome.Question != agreed)
+            {
+                switch (await AskOnceAsync(AskGroup, outcome.Question!, yes, Again))
+                {
+                    case false:
+                        return;
+                    case true:
+                        (agreed, stale) = (outcome.Question, null);
+                        break;
+                    default:
+                        stale = outcome.Question;
+                        break;
+                }
+
+                continue;
+            }
+
+            if (stale is not null)
+            {
+                SayWithdrawn(stale, "it needs no question now: do it again if you still want it.");
+                return;
+            }
+
+            // Made on the state the plan was worked out on, or worked out again on the one there is now.
+            Store.Dispatch(s => apply(s, ReferenceEquals(s, at) ? outcome : plan(s)));
+            if (outcome.Note is { } note)
+            {
+                ShowMessage(asked || outcome.Unasked is null ? note : $"{note} {outcome.Unasked}", error: false);
             }
 
             return;

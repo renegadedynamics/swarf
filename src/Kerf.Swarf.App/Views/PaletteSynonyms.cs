@@ -149,6 +149,8 @@ public static class PaletteSynonyms
         ["Delete the node"] = ["remove", "erase", "trash"],
         ["Suppress the node"] = ["disable", "turn off", "switch off", "deactivate", "skip", "bypass", "comment out", "exclude"],
         ["Unsuppress the node"] = ["enable", "turn on", "switch on", "activate", "restore", "include"],
+        [MainView.GroupTheseTitle] = ["wrap", "group selection", "nest", "put in a group"],
+        [MainView.UngroupTitle] = ["unwrap", "flatten", "dissolve", "explode group", "take out of group", "unnest"],
         ["New graph"] = ["new file", "new document", "new design", "new part", "from scratch"],
         ["Open…"] = ["load", "open file"],
         [MainView.ImportTitle] = ["bring in", "open step", "open stl", "open 3mf", "stp", "logo", "laser file", "supplier", "thingiverse", "printables"],
