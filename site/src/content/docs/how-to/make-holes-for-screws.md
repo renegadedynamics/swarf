@@ -125,11 +125,13 @@ towards the face the hole starts on, or, for a pocket that opens on that face, a
 prints with that face on the bed, one from the far side or a side with the hole's face uppermost.
 
 Run **Print checks: will it print?** to see what is true of yours. With no bridging, they say the ceiling is a bridge
-with a hole through it, how long the pieces either side of the hole are (1.15 mm for an M3), and to choose Stepped
-layers for the trap's Bridging. With a sacrificial layer, they say the bridge across the hexagon, and that the layer, a
-flat skin, prints as one layer of the trap's Layer height (and, where your printer's layer height differs, to make them
-the same). Where the trap's bridging is at the other end of the pocket from the one printed as a ceiling (a trap from
-the side printed with the hole's face down), they say so: print it the other way up.
+with a hole through it, how long the pieces beside the hole are (about 2.5 mm for an M3), and to choose Stepped layers
+for the trap's Bridging. A trap from the side printed with the hole's face down is told to print it the other way up and
+choose Stepped layers, as Bridging lays its layers at the pocket's end towards the hole's face. With a sacrificial layer,
+they say the bridge across the hexagon, and that the layer, a flat skin, prints as one layer of the trap's Layer height;
+where that is thinner than your printer's layer height, a slicer may leave it out, and they say to make the two the
+same. Printed the other way up, the layer bridges the bolt hole instead. Where the trap's bridging is at the other end
+of the pocket from the one printed as a ceiling, they say so: print it the other way up.
 
 With stepped layers every line is held at both ends, but its length is the nut's: the longest bridge each size's layers
 make (measured by the print checks, the trap from the face, 0.2 mm allowance):
@@ -155,9 +157,12 @@ layers: print them where your printer bridges that far, support the pocket, or p
 - **"The slot of hole 1 ends inside the part":** the nut can't be slid in. Make the Slot length what the message says,
   or turn the slot towards a nearer side. **"… comes out of the part and then runs into it again":** the slot is long
   enough to cut into what lies beyond a gap.
-- **"… comes out … into a closed hollow inside the part"** or **"The slot … runs into a closed hollow":** the nut can't
-  get in, as the hollow is closed. Choose another way for Nut goes in, lengthen the slot to the part's side, or open the
-  hollow to the outside.
+- **"… comes out … into a closed hollow inside the part"**, **"… a hollow inside the part, open to the outside only by
+  openings at most 1 mm across"** or **"The slot … runs into …":** the nut can't get in: the hollow is closed, or its
+  openings (a vent, a slit) are smaller than the nut, which must pass one as long as it is across its corners and as
+  wide as it is thick. Choose another way for Nut goes in, lengthen the slot to the part's side, or open the hollow to
+  the outside wider than the nut. **"… whose way out Swarf can't measure simply":** an opening that may take the nut
+  isn't a plain rectangle or circle; check it in the view.
 - **"The hole is … mm deep, and ends in the M3 nut's pocket"** (or **ends before** it): a hole to a depth must go on
   past the pocket, or the bolt has nowhere to go. A nut from the far side needs the hole to go Through.
 - **"M3's clearance hole is 3.4 mm in the nut table and 3.6 mm in the screw table":** the trap's bolt hole and a plain M3

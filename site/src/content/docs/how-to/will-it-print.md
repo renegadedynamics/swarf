@@ -56,8 +56,9 @@ Which way up is saved in the document, and undone as any edit is.
   two sides that meet (a triangle) is a bridge too, laid between them.
 - **A ceiling with a hole through it** (a hole going on up through it, as over a counterbore printed upside down): the
   hole cuts the lines laid across it, and the pieces either side of it are held at one end only, so they may droop into
-  it. Said where those pieces are at least two nozzle lines long, with how long they are; narrower, the rim round the
-  hole is printed as the hole's own lines. Print it the other way up, or support it; a nut trap's pocket is told its own
+  it. Every line across the hole is looked at; a hole narrower than a nozzle line where a line crosses it is bridged over.
+  Said where the longest piece is at least two nozzle lines long and lies partly clear of the lines laid along the
+  ceiling's held sides, with how long it is; a rim round the hole narrower than that is printed as the hole's own lines. Print it the other way up, or support it; a nut trap's pocket is told its own
   way (see [A nut trap](/swarf/how-to/make-holes-for-screws/#a-nut-trap)).
 - **A flat skin** (a thin place lying flat, as a sacrificial layer is): printed as layers, not as nozzle lines, so it is
   judged by your printer's layer height (0.2 mm unless given): at least one layer prints; thinner, a slicer may leave it

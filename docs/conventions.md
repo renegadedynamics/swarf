@@ -3686,19 +3686,34 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   stepped layer's top). The first build took the hole's widest width, so the bracket's 40 × 6 slot read as "a hole 40 mm
   across", and an oblong along a narrow ceiling, cutting every line, passed. Now: "A flat ceiling 5.7 mm across, held at
   both sides, with a hole through it: short enough to bridge (up to 10 mm), but the hole cuts the lines laid across it
-  into pieces up to 1.1 mm long, held at one end only, which may droop into it; …". **What to do is true of the thing it
+  into pieces up to 1.1 mm long, held at one end only, which may droop into it; …". *Changed* (the second review, 23
+  November 2026): one line through the hole's middle found its shortest pieces, not its longest (round holes Ø6.6 and
+  Ø7 in an 8 mm ceiling, a square hole with an arm, passed). **The hole is judged on lines a tenth of a nozzle line apart
+  across its whole width**, along the bridge's lines; on each, a hole cuts it only where its chord is at least a nozzle
+  line (narrower, the line is bridged over it); **a piece counts where it is held at one end and cut by the hole at the
+  other, and at least a nozzle line of it lies more than a wall's width (two nozzle lines) from every held edge** (nearer,
+  the lines laid along that edge hold it: a stepped layer's square round the hole). The longest such piece is said, where
+  it is at least a wall's width. A round hole across a ceiling W wide cuts the lines near its sides into pieces of nearly
+  (W − a nozzle line) / 2, whatever its size: an M3 trap's ceiling 2.5 mm (it said 1.1). **What to do is true of the thing it
   is about, and something the maker can do:** a nut trap without bridging is told its own setting ("it is the pocket of
-  trap: choose Stepped layers for the Bridging of trap, … or print it the other way up"); one whose bridging is at the
+  trap: choose Stepped layers for the Bridging of trap, … or print it the other way up"), **only where Bridging would lay
+  its layers over that end**; from the side, printed with the hole's face down, it would lay them at the other, so "print
+  it the other way up and choose Stepped layers for the Bridging of trap" (the second review: the first advice led to "the
+  bridging layers are at the other end"; a test now follows each piece of advice for every entry each way up and finds
+  the ceiling gone); one whose bridging is at the
   pocket's other end, so ("the bridging layers are at the other end of the pocket: print it the other way up"); any other
   ceiling, "print it the other way up, or support it", never a setting the feature lacks. A long bridge among a nut
   trap's stepped layers says they are its, and that for a nut that large they can't keep every bridge to the limit (M8
-  and over at 10 mm: the guide gives each size's). A trap is known from the places its Hole recorded
+  and over at 10 mm: the guide gives each size's); so does the corners' ceiling of their square round the hole, from M8. A trap is known from the places its Hole recorded
   (`PartValue.NutTraps`), and only where the pocket is still there as made on the part checked (its middle and its
   corners' way out of the part); a trap moved by a later step isn't found, and is said of as any ceiling. Every kept file
-  says as before as drawn; turned onto a face, five say a ceiling with a hole where they said a bridge or a long bridge,
-  each true: the bracket on its face 1 (pieces up to 12 mm), `forms/pattern-round-a-bores-axis` on face 2 (9 mm),
-  `holes/counterbored-custom` and `holes/counterbored-m5` on face 2 (a counterbore printed upside down, 2 and 2.3 mm) and
-  `sketched-link` on face 4 (5 mm).
+  says as before as drawn; turned onto a face, four say a ceiling with a hole where they said a bridge or a long bridge,
+  each true (the second review's figures): the bracket on its face 1 (pieces up to 14.3 mm),
+  `forms/pattern-round-a-bores-axis` on face 2 (6.2 mm), `holes/counterbored-custom` and `holes/counterbored-m5` on face 2
+  (a counterbore printed upside down, 3.4 and 3.9 mm); `sketched-link` on face 4 is the long bridge it was, its hole's
+  pieces lying along held edges. *Found with the second review:* the print checks' `Check` is compiled optimised from
+  its first call, as .NET 10's code for it swapped in part way through its loop (on-stack replacement, arm64) lost the X
+  of the faces' centres after it had run a while, so a pattern's copies were all taken for the trap in its own place.
 - **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
   normal before it leaves the solid; not the largest inscribed ball (truer and far dearer; Kerf request 46 asks Kerf for
   both, and for the part of a face past a slope, exactly). True across parallel sides;
@@ -3728,7 +3743,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   0.2 mm read as "a wall 0.2 mm thick … may not print with a 0.4 mm nozzle". *Changed* (the first review): judged by
   **the printer's layer height**, a new figure beside the first layer's (`print.layer`, 0.2 mm, the panel's Layer
   height), not the first layer's (at a 0.3 mm first layer a 0.2 mm skin was too thin), and a nut trap's sacrificial
-  layer by the trap's own Layer height, saying where the printer's differs; a skin within the mesh's tolerance under a
+  layer by the trap's own Layer height, saying where the printer's differs, and warned where it is thinner than the
+  printer's layer height, as a slicer may leave it out (the second review); a skin within the mesh's tolerance under a
   layer is "one layer as near as the checks measure", never "at least one layer" of a figure it is under.
   **Bounded**: at most 4,000,000 points (past it the spacing grows, said) and a mesh of 4,000,000 triangles (past it,
   refused, said); cancelled between Kerf's mesh and each triangle's rays. Measured on the owner's Mac (a report, not a
@@ -5650,6 +5666,12 @@ nut a row of the document's nut table, and it prints.**
 - *Changed* (the first review, 23 November 2026): **a nut that can never go in is refused** (`swarf.nut-no-way-in`):
   from the far side, where the hole first comes out into a closed hollow (a face of one of the solid's inner shells, the
   shells but the one reaching furthest), and a slot that comes out only into one and ends before the part's side.
+  *Changed* (the second review): **whether a nut can pass the way in, not whether the hollow is closed**: where the way
+  in comes out inside the part's own box, the air there (the box less the part) and its openings, its faces on the box's
+  sides, are found; the nut passes an opening at least as long as it is across its corners and as wide as it is thick,
+  measured on the opening's box. None that does (a Ø1 vent, a 2 mm slit) is refused as a closed hollow is, naming the
+  widest opening; one that might, but isn't a plain rectangle or circle, is warned of (`swarf.nut-way-in`, saying what to
+  check). A 10 × 4 window takes an M3 nut edgeways. A slot's side walls are probed only to where it first comes out.
   **Pockets and slots are judged against each other by their shapes** (a Boolean where their boxes meet), so one trap's
   slot through another's pocket is `swarf.nut-overlap`, naming which runs into which, never `swarf.nut-wrong`, whose
   advice fits the entry (Slot direction from the side, Turn else). **The nut row's clearance hole and the screw table's
