@@ -296,6 +296,13 @@ internal static class EveryView
 
         Look("two bodies listed");
 
+        // Several selected, the values they share shown once, one of them mixed (C15, 23 November 2026).
+        view.Store.Dispatch(s => Selecting.Nodes(Commands.SetArgument(s, right.Id, "height", new Literal(new Core.Values.NumberValue(7, Core.Values.Dimension.Length))), [left.Id, right.Id]));
+        await Settle();
+        Look("two nodes selected, a value they share mixed");
+        view.Store.Dispatch(s => Commands.Select(s, pair.Id));
+        await Settle();
+
         // The menus where a maker points (C15, proposed), each open: a node's, the view's own, the picks', a vertex's, a
         // body's; then the keys page, a key being changed, and a clash asked about.
         view.ShowMenu("Menu for pair", view.NodeMenuEntries(), view.Graph);
