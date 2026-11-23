@@ -25,8 +25,7 @@ public static partial class Commands
     /// <summary>
     /// Wraps the nodes given (siblings side by side) in a new group in their place, as one undo step, the group selected
     /// and opened (Group these; <see cref="State.Grouping.These"/> has the rule for what refers to them). Refused, saying
-    /// why, as the plan says. What isn't asked here is the question the plan asks of the graph's last node: the app asks it
-    /// before running this.
+    /// why, as the plan says.
     /// </summary>
     public static AppState GroupThese(AppState s, Registry registry, IReadOnlyList<NodeId> ids) => ApplyGroup(s, PlanGroup(s, registry, ids));
 

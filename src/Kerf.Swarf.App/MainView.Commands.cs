@@ -201,8 +201,7 @@ public sealed partial class MainView
             {
                 Asks = () => None("suppress") ?? Asked(st => Commands.Suppress(st, st.SelectedInOrder)),
             },
-            // Group these and Ungroup (C15, proposed 23 November 2026): one undo step each; the graph's last node is asked
-            // about first, as the graph's result is then the group, or no longer is.
+            // Group these and Ungroup (C15, proposed 23 November 2026): one undo step each, never changing the model.
             new(GroupTheseTitle, "Edit", Icons.Braces, () => Ui.Observe(GroupAsync()), Ui.Keys("Ctrl+G"),
                 Description: "Wraps the selected nodes, side by side, in a new group in their place, selected and open: one undo step. What used them reaches them in it " +
                              "(the group itself where it used its last shape, else a path such as group1.plate), so the model doesn't change.")

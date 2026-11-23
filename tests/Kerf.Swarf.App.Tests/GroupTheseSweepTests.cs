@@ -17,7 +17,7 @@ namespace Kerf.Swarf.App.Tests;
 /// every node outside the group (and what holds it) gives what it gave, and the graph's result the same shape; Ungroup of
 /// the group made gives the file as it was, byte for byte, but for a name given on the way; and the exported C# builds
 /// what the graph gave (compiled, as <see cref="ExportSweep"/> builds it), where the file's own export did. A run whose
-/// group would be the graph's result, which is asked about first, is held to its shape and to its own export. Every
+/// group is the graph's result gives the group's shape, in the graph and the exported C# alike, as it gave the node. Every
 /// refusal is counted by its reason. The ordinary run takes every eighth kept file; <c>SWARF_EXPORT_ALL=1</c> takes them all.
 /// </summary>
 public sealed class GroupTheseSweepTests(ITestOutputHelper output)
@@ -37,9 +37,11 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
 
         var failures = new List<string>();
         var refusals = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        // The graph's last node refused, by what it is: the node the result would no longer be.
+        var lasts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var cases = new List<Case>();
         var baselines = new List<Case>();
-        int grouped = 0, asked = 0, named = 0;
+        int grouped = 0, last = 0, named = 0;
         foreach (var file in files)
         {
             var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
@@ -61,6 +63,12 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
                 {
                     var reason = Reason(refused);
                     refusals[reason] = refusals.GetValueOrDefault(reason) + 1;
+                    if (reason == "The graph's result is its last node")
+                    {
+                        var what = graph.Find(run[^1])!.Node.Operation;
+                        lasts[what] = lasts.GetValueOrDefault(what) + 1;
+                    }
+
                     continue;
                 }
 
@@ -102,23 +110,23 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
                     }
                 }
 
-                if (plan.Question is not null)
+                if (after.Nodes[^1].Id == plan.Group)
                 {
-                    asked++;
+                    last++;
                 }
 
                 var result = ExportSweep.Expected(after, results);
                 var was = ExportSweep.Expected(graph, before);
-                // Asked about, the result is the group, or holds what it held otherwise: its shape is what is shown and exported.
-                if (!(plan.Question is null ? ExportSweep.SameValue(was, result, out var whyResult) : ExportSweep.SameValue(Shape(was), Shape(result), out whyResult)))
+                // A group as the graph's result is its shape (ExportSweep.Expected), as the view, the exports and the code take it.
+                if (!ExportSweep.SameValue(was, result, out var whyResult))
                 {
                     failures.Add($"{label}: the graph's result changed: {whyResult}");
                 }
 
-                // The exported C#: what the graph gave (its own result, where the run was asked about, as the group is then).
+                // The exported C#: what the graph gave before it was grouped.
                 try
                 {
-                    cases.Add(new Case(label + " | " + file, CSharpExport.Export(after), plan.Question is null ? was : result, ExportSweep.Warned(results)));
+                    cases.Add(new Case(label + " | " + file, CSharpExport.Export(after), was, ExportSweep.Warned(results)));
                 }
                 catch (ExportException e) when (exported is not null)
                 {
@@ -158,12 +166,14 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{files.Count} kept files: {grouped} runs grouped ({asked} asked about first, as the graph's result is then the group; {named} with a node named on the way), " +
+        output.WriteLine($"{files.Count} kept files: {grouped} runs grouped ({last} with the graph's last node, the group then its result; {named} with a node named on the way), " +
                          $"each ungrouped back; {compared} of them compared by building their exported C# ({agreeing.Count} files whose own export agrees). Refused:");
         foreach (var (reason, count) in refusals)
         {
             output.WriteLine($"  {count} × {reason}");
         }
+
+        output.WriteLine($"The graph's last node refused, by the last of the run: {string.Join(", ", lasts.Select(l => $"{l.Value} × {l.Key}"))}.");
 
         Assert.True(failures.Count == 0, $"{failures.Count} failures:\n{string.Join("\n", failures.Take(30))}");
         Assert.True(grouped > 0, "Nothing was grouped.");
@@ -181,9 +191,6 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
             return null;
         }
     }
-
-    // A value as the view and the shape exports show it: a group by its shape.
-    private static Value? Shape(Value? value) => value is GroupValue { Shape: { } shape } ? shape : value;
 
     // A refusal by its kind: its first words, up to the first name.
     private static string Reason(string refused)

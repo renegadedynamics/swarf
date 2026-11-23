@@ -136,7 +136,7 @@ public sealed class GroupTheseUiTests
     }
 
     [AvaloniaFact]
-    public async Task Wrapping_the_graphs_last_node_is_asked_first_and_made_on_yes()
+    public async Task Wrapping_the_graphs_last_node_asks_nothing_as_the_group_gives_its_shape()
     {
         var (window, view, _, _, _, _) = await Model();
         var last = view.Store.State.Graph.Nodes[^1];
@@ -144,15 +144,11 @@ public sealed class GroupTheseUiTests
         view.Store.Dispatch(s => Selecting.Nodes(s, [lifted.Id, last.Id]));
         await Settle(view);
         var graph = view.Store.State.Graph;
-        var asking = view.GroupAsync();
+        await view.GroupAsync();
         await Settle(view);
-        Assert.Same(graph, view.Store.State.Graph); // asked, not made
-        var banner = string.Join(" ", view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
-        Assert.Contains("Group 2 nodes (lifted and last)? last is the graph's last node", banner);
-        Find<Button>(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        await asking;
-        await Settle(view);
+        Assert.NotSame(graph, view.Store.State.Graph);
         Assert.Equal(Flow.Group, view.Store.State.Graph.Nodes[^1].Operation);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "BannerYes" && b.IsEffectivelyVisible);
         window.Close();
     }
 

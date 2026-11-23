@@ -27,13 +27,6 @@ public sealed record Grouped(Graph? Graph, string? Refused)
     /// input before and after.</summary>
     public IReadOnlyList<InputChange> Rewritten { get; init; } = [];
 
-    /// <summary>What is asked before it is made, or null where nothing a maker mightn't expect changes: the graph's last
-    /// node wrapped, or let out, so the graph's result is the group, or no longer is.</summary>
-    public string? Question { get; init; }
-
-    /// <summary>What the question says, said after it is made where it wasn't asked ("Don't ask again").</summary>
-    public string? Unasked { get; init; }
-
     /// <summary>What is said once it is made: what was wrapped or let out, the inputs written again, any name given.</summary>
     public string? Note { get; init; }
 }
@@ -69,8 +62,8 @@ public static class Grouping
     /// last node and that is among them (an if's branch, a loop's body, a function's), where a List would hold another
     /// value that something uses whole, where one of them that the group would hold by name fails (a group fails with a
     /// named node that does), where every shape among them is off, or where a reference to one couldn't be kept. The
-    /// graph's last node among them is asked about first (<see cref="Grouped.Question"/>): the graph's result is then the
-    /// group.
+    /// graph's last node among them is wrapped where it is the group's shape: the graph's result is then the group, whose
+    /// shape the view, every export and the exported C# give, as they gave the node.
     /// </summary>
     /// <param name="graph">The graph.</param>
     /// <param name="registry">The operations.</param>
@@ -122,7 +115,6 @@ public static class Grouping
                              "or untick \"A parameter of the graph\" first.");
         }
 
-        string? question = null, unasked = null;
         var offs = HandingOn.Offs(graph, registry);
         Func<string, Operation?> find = id => Commands.OperationOf(graph, registry, id);
         var probe = new Node(NodeId.New(), null, Flow.Group, registry.Find(Flow.Group)?.Version ?? 1, SchematiqDictionary.Empty<string, Argument>(StringComparer.Ordinal))
@@ -159,19 +151,14 @@ public static class Grouping
 
             if (owner is null)
             {
-                // The graph's result is its last node (D20). As the group's shape, what the view shows and STL, 3MF and STEP
-                // export is the same; anything else would change the model, and is refused.
-                if (giver is null || shape?.Id != giver.Id || offs.ContainsKey(shape.Id))
+                // The graph's result is its last node (D20). A group there gives its shape, to the view, every export and
+                // the exported C# alike: so the last of them must be the group's shape, as it is now (one off that hands
+                // something on gives what it hands on, either way); anything else would change the model, and is refused.
+                if (giver is null || shapeNow?.Id != giver.Id)
                 {
                     return new(null, $"The graph's result is its last node, {gives}: in a group, the result would be the group, whose shape is {(shapeNow is null ? "nothing" : Telling.Name(graph, shapeNow.Id))}, " +
                                      $"so the model would change. Leave {named} out, or group nodes above it.");
                 }
-
-                unasked = $"The group is the graph's last node now, and so its result: the view and STL, 3MF and STEP exports show its shape, {named}, as before; " +
-                          "check names the group, and the exported C#'s Build gives the group's named nodes.";
-                question = $"Group {Counted(wrapped.Count)} ({Listed([.. wrapped.Select(n => Telling.Name(graph, n.Id))])})? {named} is the graph's last node: the group will be, " +
-                           $"so the graph's result will be the group. The view and STL, 3MF and STEP exports show its shape, {named}, as now; " +
-                           "check names the group, and the exported C#'s Build gives the group's named nodes.";
             }
         }
 
@@ -183,14 +170,6 @@ public static class Grouping
                 ? $"In a List a group is one item, so {Telling.Name(graph, owner.Id)} would hold {nodes.Count - wrapped.Count + 1} items where it holds {nodes.Count}, and {whole}. " +
                   "Group them outside the List, or group nodes of a List nothing uses whole."
                 : $"What {Telling.Name(graph, holding.Holder!.Value)} holds would change, a group in their place, and {whole}. Give that something else first, or group nodes it doesn't hold.");
-        }
-
-        if (holding.Ask)
-        {
-            var holder = Telling.Name(graph, holding.Holder!.Value);
-            unasked = $"{holder} is the graph's result, and what it holds is now in the group: the view and STL, 3MF and STEP exports show the same shape as before, and the exported C#'s Build gives {holder}'s named nodes as they now are.";
-            question = $"Group {Counted(wrapped.Count)} ({Listed([.. wrapped.Select(n => Telling.Name(graph, n.Id))])})? {holder} is the graph's result, and what it holds will be in the group: " +
-                       $"the view and STL, 3MF and STEP exports show the same shape as now, and the exported C#'s Build gives {holder}'s named nodes as they will be.";
         }
 
         // The group in their place, named as a new group is.
@@ -205,10 +184,10 @@ public static class Grouping
             moved.UnionWith(nodes.Skip(last + 1).SelectMany(Deleting.Inside));
         }
 
-        // The group is written for its shape only where that is a solid or a mesh, as worked out: a list's value through a
-        // group leaves out what is off in it otherwise, and the exported C# follows a sketch's plane through a path into a
-        // group, not through the group. Not known yet, by the path.
-        var handsOn = shape is not null && !offs.ContainsKey(shape.Id) && result?.Invoke(shape.Id) is PartValue or MeshValue ? shape.Id : (NodeId?)null;
+        // The group is written for its shape where that is a shape of its own: not a list (or what may give one, a group or a
+        // call whose result isn't known to be another kind), as a list's value through a group leaves out what is off in it
+        // otherwise; nor a node that is off, which a group's shape passes over.
+        var handsOn = shape is not null && !offs.ContainsKey(shape.Id) && !MayBeList(shape, result?.Invoke(shape.Id)) ? shape.Id : (NodeId?)null;
         var (written, refused, named2) = Rewrite(graph, after, registry, moved, inside: wrapped.SelectMany(Deleting.Inside).ToHashSet(), forShape: t => t == handsOn ? group.Id : null, toGroup: group.Id);
         if (refused is not null)
         {
@@ -237,8 +216,6 @@ public static class Grouping
             Nodes = [.. wrapped.Select(n => n.Id)],
             Named = named2,
             Rewritten = rewritten,
-            Question = question,
-            Unasked = unasked,
             Note = Note(written.Graph, registry, $"Grouped {Counted(wrapped.Count)} in {written.Graph[group.Id].Name}", rewritten, named2, given: true),
         };
     }
@@ -277,7 +254,6 @@ public static class Grouping
         Func<string, Operation?> find = op => Commands.OperationOf(graph, registry, op);
         var offs = HandingOn.Offs(graph, registry);
         var shape = Flow.ShapeOf(group, find);
-        string? question = null, unasked = null;
         bool Nothing(Node n) => HandsNothing(registry, offs, graph, n);
         if (nodes.Skip(place.Index + 1).All(Nothing))
         {
@@ -295,18 +271,12 @@ public static class Grouping
                                  "and every call of it could change.");
             }
 
-            if (owner is null)
+            // The graph's result: the group's shape now, its last node after; the same only where that is its shape.
+            var shapeNow = Flow.ShapeOf(group, find, n => offs.TryGetValue(n, out var o) && !o.Passes);
+            if (owner is null && (giver is null || shapeNow?.Id != giver.Id))
             {
-                if (giver is null || shape?.Id != giver.Id || offs.ContainsKey(shape.Id))
-                {
-                    return new(null, $"{name} is the graph's last node, and so its result, whose shape is {(shape is null ? "nothing" : Telling.Name(graph, shape.Id))}: ungrouped, the result would be " +
-                                     $"{gives}, so the model would change. Add a step after the group first, or ungroup a group above the last.");
-                }
-
-                unasked = $"{gives} is the graph's last node now, and so its result, not the group: the view and STL, 3MF and STEP exports show the same shape as before; " +
-                          "check names it, and the exported C#'s Build gives it in place of the group's named nodes.";
-                question = $"Ungroup {name}? It is the graph's last node: {gives} will be, so the graph's result will be {gives} itself, not the group. " +
-                           "The view and STL, 3MF and STEP exports show the same shape as now; check names it, and the exported C#'s Build gives it in place of the group's named nodes.";
+                return new(null, $"{name} is the graph's last node, and so its result, whose shape is {(shapeNow is null ? "nothing" : Telling.Name(graph, shapeNow.Id))}: ungrouped, the result would be " +
+                                 $"{gives}, so the model would change. Add a step after the group first, or ungroup a group above the last.");
             }
         }
 
@@ -317,14 +287,6 @@ public static class Grouping
                 ? $"In a List a group is one item, so {Telling.Name(graph, owner.Id)} would hold {nodes.Count - 1 + inner.Count} items where it holds {nodes.Count}, and {whole}. " +
                   "Move the nodes out of the group one by one instead."
                 : $"What {Telling.Name(graph, holding.Holder!.Value)} holds would change, {name}'s nodes in its place, and {whole}. Give that something else first, or move the nodes out one by one.");
-        }
-
-        if (holding.Ask)
-        {
-            var holder = Telling.Name(graph, holding.Holder!.Value);
-            unasked = $"{holder} is the graph's result, and what it holds is now let out of {name}: the view and STL, 3MF and STEP exports show the same shape as before, and the exported C#'s Build gives {holder}'s named nodes as they now are.";
-            question = $"Ungroup {name}? {holder} is the graph's result, and what it holds will be let out of {name}: the view and STL, 3MF and STEP exports show the same shape as now, " +
-                       $"and the exported C#'s Build gives {holder}'s named nodes as they will be.";
         }
 
         // The names inside it now live outside it: one taken there is given its next free number, and said.
@@ -363,8 +325,6 @@ public static class Grouping
             Nodes = [.. inner.Select(n => n.Id)],
             Named = renamed,
             Rewritten = written.Changes,
-            Question = question,
-            Unasked = unasked,
             Note = Note(written.Graph, registry, inner.Count == 0 ? $"Ungrouped {name}, which held nothing" : $"Ungrouped {name}: {Counted(inner.Count)} let out in its place", written.Changes, renamed, given: false),
         };
     }
@@ -378,11 +338,6 @@ public static class Grouping
         NodeId? toGroup = null, (NodeId Group, NodeId? HandsOn, Node? Shape)? fromGroup = null)
     {
         var offs = HandingOn.Offs(before, registry);
-        // The nodes a made-by step names: the exported C# checks what a maker made from what it was given, so a maker is
-        // given what it was, never the group for its shape.
-        var makers = Tree.AllNodes(before).SelectMany(n => Nested.All(n.Arguments.Values)).OfType<Selector>()
-            .SelectMany(selector => selector.Steps?.Steps.OfType<Core.Selection.MadeByStep>() ?? [])
-            .Select(step => HandingOn.Resolve(before, step.Node)?.Target).OfType<NodeId>().ToHashSet();
         var named = new List<(NodeId, string?)>();
         // Twice: first to find the nodes a path needs a name for, named; then each written with the names it now has.
         for (var pass = 0; pass < 2; pass++)
@@ -479,11 +434,7 @@ public static class Grouping
                         // from inside the group, it is the node itself as before. Not from a node that is off, which hands
                         // its base on whole (a group, not its shape); nor where the group would be reached by a list's item
                         // number, which the exported C# doesn't take as the group's shape: both go by the path.
-                        var whole = reached.Left.Count == 0 && stands && !inside.Contains(from) && !offs.ContainsKey(from) && !makers.Contains(from) ? forShape(target) : null;
-                        if (whole is { } toWhole && References.Express(sight, from, toWhole, []) is PathReference through && through.Steps.Any(step => step is IndexStep))
-                        {
-                            whole = null;
-                        }
+                        var whole = reached.Left.Count == 0 && stands && !inside.Contains(from) && !offs.ContainsKey(from) ? forShape(target) : null;
 
                         var written = References.Express(sight, from, whole ?? target, whole is null ? reached.Left : []);
                         if (written is null)
@@ -504,15 +455,12 @@ public static class Grouping
                     case Selector selector:
                     {
                         // Its Of is where a group goes as its shape; whatever its steps hold (a made-by step's maker) isn't.
-                        // With a made-by step, the Of goes by the path too: the step's maker must be the Of's own node, as
-                        // the exported C# checks it by the node each names.
                         var of = true;
-                        var madeBy = selector.Steps?.Steps.Any(step => step is Core.Selection.MadeByStep) == true;
                         return selector.Following(inner =>
                         {
                             var shape = of;
                             of = false;
-                            return Again(inner, from, shape, shape && !madeBy);
+                            return Again(inner, from, shape, shape);
                         });
                     }
 
@@ -550,10 +498,15 @@ public static class Grouping
         parameter.Kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Mesh &&
         !parameter.AlsoAccepts.Any(kind => kind is ValueKind.Group or ValueKind.Any);
 
-    /// <summary>Whether Group these writes the group for its shape node in a parameter (<see cref="Takes"/>, but for a
-    /// sketch's: the exported C# follows a sketch's plane, which a Revolve's axis and a plane of a sketch take, through a
-    /// path into a group, not through the group itself).</summary>
-    private static bool Stands(Parameter parameter) => Takes(parameter) && parameter.Kind != ValueKind.Sketch;
+    /// <summary>Whether Group these writes the group for its shape node in a parameter: wherever a group goes as its shape
+    /// (<see cref="Takes"/>).</summary>
+    private static bool Stands(Parameter parameter) => Takes(parameter);
+
+    // Whether a group's shape node gives, or may give, a list: a List; a group, which gives its own shape; or a node whose
+    // result is a list or isn't known yet and whose kind could be one (a call of a function).
+    private static bool MayBeList(Node shape, Value? result) =>
+        shape.Operation is Flow.List or Flow.Group || OffValue.Shown(result) is ListValue ||
+        result is null && shape.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal);
 
     // Whether a node hands nothing on, as a block's result passes it over: a kind that never does (a reference image), or
     // one off with nothing to hand on.
@@ -580,11 +533,11 @@ public static class Grouping
     /// Whether the groups and lists holding a place can take a change in what they hold (a List's items, a group's named
     /// nodes): <c>Why</c> not, where something sees one of them whole (a List by any reference to it; a group by one where
     /// it doesn't go as its shape, which is unchanged), or one is what a block gives (the last node of a branch, a loop's
-    /// body or a function's; a List as the graph's result or a group's shape). A group that is the graph's result is
-    /// <c>Ask</c>ed about: what the view and the exports show is the same, but the exported C# gives its named nodes. Walked
+    /// body or a function's; a List as the graph's result or a group's shape; a group with no shape as the graph's
+    /// result, which gives its named nodes; a group with a shape there gives that, which is unchanged). Walked
     /// out from the place's own block while the blocks are groups' or lists'.
     /// </summary>
-    private static (string? Why, bool Ask, NodeId? Holder) Holding(Graph graph, Registry registry, NodePlace place)
+    private static (string? Why, NodeId? Holder) Holding(Graph graph, Registry registry, NodePlace place)
     {
         var direct = place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : (NodeId?)null;
         for (var current = place; current.Owners.Count > 0 && current.Owners[^1].Owner.Operation is Flow.Group or Flow.List;)
@@ -597,7 +550,7 @@ public static class Grouping
                 if (HandingOn.Resolve(graph, argument) is { } reached && reached.Target == holder.Id && !References.Holds(graph, holder.Id, user) &&
                     (list || !asShape || reached.Left.Count > 0))
                 {
-                    return ($"{Telling.Name(graph, user)} uses {it} {(list ? "whole" : "as a whole, not as its shape")}", false, holder.Id);
+                    return ($"{Telling.Name(graph, user)} uses {it} {(list ? "whole" : "as a whole, not as its shape")}", holder.Id);
                 }
             }
 
@@ -607,28 +560,30 @@ public static class Grouping
             var lastHere = at.Nodes.Skip(at.Index + 1).All(n => HandsNothing(registry, offs, graph, n));
             if (lastHere && owner is null && at.Function is { } function)
             {
-                return ($"{it} is what the function {function.Name} gives", false, holder.Id);
+                return ($"{it} is what the function {function.Name} gives", holder.Id);
             }
 
             if (lastHere && owner is not null && Flow.TakesFrom(owner.Operation))
             {
-                return ($"{it} is what {Telling.Name(graph, owner.Id)} gives", false, holder.Id);
+                return ($"{it} is what {Telling.Name(graph, owner.Id)} gives", holder.Id);
             }
 
-            if (lastHere && owner is null)
+            // A group as the graph's result gives its shape, unchanged by what else it holds; one with no shape gives its named
+            // nodes, which would change.
+            if (lastHere && owner is null && (list || Flow.ShapeOf(holder, op => Commands.OperationOf(graph, registry, op)) is null))
             {
-                return list ? ($"{it} is the graph's result", false, holder.Id) : (null, true, holder.Id);
+                return ($"{it} is the graph's result{(list ? "" : ", and has no shape, so it gives what it holds by name")}", holder.Id);
             }
 
             if (list && owner?.Operation == Flow.Group && Flow.ShapeOf(owner, op => Commands.OperationOf(graph, registry, op))?.Id == holder.Id)
             {
-                return ($"{it} is {Telling.Name(graph, owner.Id)}'s shape", false, holder.Id);
+                return ($"{it} is {Telling.Name(graph, owner.Id)}'s shape", holder.Id);
             }
 
             current = at;
         }
 
-        return (null, false, null);
+        return (null, null);
     }
 
     /// <summary>Every reference in the graph and its functions' bodies (at any depth: a selector's Of and steps, a call's

@@ -575,11 +575,7 @@ public sealed partial class MainView
     /// docs/format-4.md).</summary>
     private const string AskDelete = "ask.delete";
 
-    /// <summary>Asked before Group these wraps the graph's last node, or Ungroup lets it out of the group that is: the
-    /// graph's result is then the group, or no longer is (C15, proposed 23 November 2026).</summary>
-    private const string AskGroup = "ask.group";
-
-    private static readonly string[] Questions = [AskSplice, AskMove, AskDelete, AskGroup];
+    private static readonly string[] Questions = [AskSplice, AskMove, AskDelete];
 
     // ----- What an edit changed: said, not asked (D2, rule 4)
 
@@ -879,73 +875,35 @@ public sealed partial class MainView
 
     // ----- Group these and Ungroup (C15, proposed 23 November 2026)
 
-    /// <summary>Wraps the selected nodes in a new group in their place (Grouping.These): refused, saying why; asked first
-    /// where the graph's last node is among them; what was done said after.</summary>
+    /// <summary>Wraps the selected nodes in a new group in their place (Grouping.These): refused, saying why; what was
+    /// done said after. Nothing is asked: it never changes the model.</summary>
     public Task GroupAsync()
     {
         var ids = Store.State.SelectedInOrder;
-        return ApplyGroupingAsync(s => Commands.PlanGroup(s, Store.Registry, ids), Commands.ApplyGroup, "Group");
+        return ApplyGroupingAsync(s => Commands.PlanGroup(s, Store.Registry, ids), Commands.ApplyGroup);
     }
 
     /// <summary>Lets the selected group's nodes out into its place (Grouping.Ungroup), as <see cref="GroupAsync"/> does.</summary>
-    public Task UngroupAsync() => ApplyGroupingAsync(s => Commands.PlanUngroup(s, Store.Registry), Commands.ApplyUngroup, "Ungroup");
+    public Task UngroupAsync() => ApplyGroupingAsync(s => Commands.PlanUngroup(s, Store.Registry), Commands.ApplyUngroup);
 
-    // Asks first where the plan says to, as a move does (ApplyMoveAsync): the answer is to the question asked, the plan
-    // worked out again when it comes, and asked anew if its words changed; made only on a yes to words that were showing.
-    private async Task ApplyGroupingAsync(Func<AppState, Grouped> plan, Func<AppState, Grouped, AppState> apply, string yes)
+    // Made on the state the plan was worked out on, or worked out again on the one there is now; a refusal said as a warning.
+    private Task ApplyGroupingAsync(Func<AppState, Grouped> plan, Func<AppState, Grouped, AppState> apply)
     {
-        (string? Words, string? Why) Again(AppState s) => plan(s) switch
+        var at = Store.State;
+        var outcome = plan(at);
+        if (outcome.Refused is { } refused)
         {
-            { Refused: { } refused } => (null, $"it can't be done now: {char.ToLowerInvariant(refused[0])}{refused[1..]}"),
-            { Question: null } => (null, "it needs no question now: do it again if you still want it."),
-            var p => (p.Question, null),
-        };
-
-        string? agreed = null;
-        string? stale = null;
-        while (true)
-        {
-            var at = Store.State;
-            var outcome = plan(at);
-            if (outcome.Refused is { } refused)
-            {
-                ShowMessage(refused, error: false, warning: true);
-                return;
-            }
-
-            var asked = outcome.Question is not null && Preferences?.Get(AskGroup) != "no";
-            if (asked && outcome.Question != agreed)
-            {
-                switch (await AskOnceAsync(AskGroup, outcome.Question!, yes, Again))
-                {
-                    case false:
-                        return;
-                    case true:
-                        (agreed, stale) = (outcome.Question, null);
-                        break;
-                    default:
-                        stale = outcome.Question;
-                        break;
-                }
-
-                continue;
-            }
-
-            if (stale is not null)
-            {
-                SayWithdrawn(stale, "it needs no question now: do it again if you still want it.");
-                return;
-            }
-
-            // Made on the state the plan was worked out on, or worked out again on the one there is now.
-            Store.Dispatch(s => apply(s, ReferenceEquals(s, at) ? outcome : plan(s)));
-            if (outcome.Note is { } note)
-            {
-                ShowMessage(asked || outcome.Unasked is null ? note : $"{note} {outcome.Unasked}", error: false);
-            }
-
-            return;
+            ShowMessage(refused, error: false, warning: true);
+            return Task.CompletedTask;
         }
+
+        Store.Dispatch(s => apply(s, ReferenceEquals(s, at) ? outcome : plan(s)));
+        if (outcome.Note is { } note)
+        {
+            ShowMessage(note, error: false);
+        }
+
+        return Task.CompletedTask;
     }
 
     // ----- Cut, copy and paste (F4 of docs/format-4.md)

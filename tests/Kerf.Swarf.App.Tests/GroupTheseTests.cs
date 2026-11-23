@@ -113,7 +113,6 @@ public sealed class GroupTheseTests
         Assert.Equal(cut, grouped.Graph[cut.Id]);
         var plan = Commands.PlanGroup(await Known(s), Registry, [plate.Id, pin.Id, cut.Id]);
         Assert.Equal("Grouped 3 nodes in group1. 1 input reaches the same node from where it now is: moved's shape is group1.", plan.Note);
-        Assert.Null(plan.Question);
     }
 
     [Fact]
@@ -210,7 +209,7 @@ public sealed class GroupTheseTests
     }
 
     [Fact]
-    public async Task The_graphs_last_node_is_asked_about_and_its_shape_is_the_result_still()
+    public async Task The_graphs_last_node_is_grouped_and_the_group_gives_its_shape_as_the_result_still()
     {
         var plate = Box("plate");
         var pin = Pin("pin");
@@ -218,14 +217,12 @@ public sealed class GroupTheseTests
         var s = Open(Graph.Of(plate, pin, cut));
         var plan = Commands.PlanGroup(await Known(s), Registry, [pin.Id, cut.Id]);
         Assert.Null(plan.Refused);
-        Assert.StartsWith("Group 2 nodes (pin and cut1)? cut1 is the graph's last node: the group will be, so the graph's result will be the group.", plan.Question);
-        Assert.NotNull(plan.Unasked);
         var (grouped, group) = await GroupAndBack(s, pin.Id, cut.Id);
         // The cut's target, plate, is outside: a reference out of the group, which it sees as before.
         Assert.Equal(Ref(plate), grouped.Graph[cut.Id].Arguments["target"]);
         Assert.Equal(group.Id, grouped.Graph.Nodes[^1].Id);
-        // Ungroup of it is asked about too.
-        Assert.NotNull(Commands.PlanUngroup(grouped, Registry).Question);
+        // The exported C# of the grouped graph gives the group's shape, the cut, as it gave the cut.
+        Assert.Contains("return cut1;", Core.Export.CSharpExport.Export(grouped.Graph));
     }
 
     [Fact]
@@ -266,9 +263,8 @@ public sealed class GroupTheseTests
         Assert.StartsWith("The function Shift gives its body's last node, c", Commands.GroupThese(s, Registry, [b.Id, c.Id]).Refusal);
 
         var (grouped, group) = await GroupAndBack(s, a.Id, b.Id);
-        // The body's last now reaches b in the group by its path (a body's nodes have no results of their own to say b is a
-        // solid, so the group isn't written for its shape), and the call gives what it gave.
-        Assert.Equal(Path(group, new NameStep("b")), grouped.Graph[c.Id].Arguments["shape"]);
+        // The body's last now works on the group, whose shape is b, and the call gives what it gave.
+        Assert.Equal(new NodeReference(group.Id), grouped.Graph[c.Id].Arguments["shape"]);
         Assert.Equal(new Input("part"), grouped.Graph[a.Id].Arguments["shape"]);
     }
 
@@ -277,7 +273,7 @@ public sealed class GroupTheseTests
     {
         // parts holds four items; a group of the middle two is one item, so three, as a group drawn there by hand is. Nothing
         // uses parts whole, so the paths by number to its items are written again: parts[1] is parts[1].b, parts[2]
-        // parts[1].c, parts[3] parts[2].
+        // parts[1] (the group, whose shape c is), parts[3] parts[2].
         var a = Box("a", 4);
         var b = Box("b", 5);
         var c = Box("c", 6);
@@ -290,9 +286,8 @@ public sealed class GroupTheseTests
         var (grouped, group) = await GroupAndBack(s, b.Id, c.Id);
         Assert.Equal(3, grouped.Graph[parts.Id].Block("items")!.Nodes.Count);
         Assert.Equal(Path(parts, new IndexStep(1), new NameStep("b")), grouped.Graph[second.Id].Arguments["shape"]);
-        // c is the group's shape, but a group reached by a list's item number goes by the path to the node: the exported C#
-        // takes a list's item as it is, never as a group's shape.
-        Assert.Equal(Path(parts, new IndexStep(1), new NameStep("c")), grouped.Graph[third.Id].Arguments["shape"]);
+        // c is the group's shape: the item that is the group stands for it.
+        Assert.Equal(Path(parts, new IndexStep(1)), grouped.Graph[third.Id].Arguments["shape"]);
         Assert.Equal(Path(parts, new IndexStep(2)), grouped.Graph[fourth.Id].Arguments["shape"]);
         Assert.Equal("group1", group.Name);
     }
