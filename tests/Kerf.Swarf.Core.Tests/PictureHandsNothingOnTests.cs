@@ -121,6 +121,32 @@ public sealed class PictureHandsNothingOnTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_groups_picture_named_by_a_later_node_is_refused_by_the_code_as_by_the_graph()
+    {
+        // The second review: the graph gave swarf.no-property, the code a KeyNotFoundException with no code.
+        var cases = new List<(Graph Graph, Value? Expected)>();
+        foreach (var inner in new[] { new[] { Picture().Named("p1"), Picture().Named("p2") }, new[] { Box(3, 3, 3).Named("inner"), Picture().Named("p1") } })
+        {
+            var a = Box(10, 10, 10).Named("a");
+            var group = Node("value.group").Named("g").WithBlocks(Block.Of("nodes", inner));
+            var member = Node("op.move", ("shape", new PathReference(Ref(group), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep("p1")))), ("by", Vector(1, 0, 0)));
+            var graph = Graph.Of(a, group, member);
+            var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+            Assert.Equal("swarf.no-property", Assert.IsType<ErrorValue>(results[member.Id]).Code);
+            cases.Add((graph, ExportSweep.Expected(graph, results)));
+        }
+
+        var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            Assert.True(ExportSweep.Same(cases[i].Expected, built[i], out var why), why);
+            var thrown = Assert.IsAssignableFrom<Exception>(built[i]);
+            Assert.Equal("Refused", thrown.GetType().Name); // the program's own refusal, never KeyNotFoundException
+            Assert.StartsWith("swarf.no-property", thrown.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task A_list_and_a_group_leave_a_picture_out_and_a_join_of_the_list_is_what_it_was()
     {
         var a = Box(10, 10, 10).Named("a");

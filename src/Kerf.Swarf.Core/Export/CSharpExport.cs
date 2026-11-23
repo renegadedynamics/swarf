@@ -1754,8 +1754,19 @@ public static class CSharpExport
                         throw new ExportException(ExportException.Unwritten, $"{where}: it takes one of a sketch's named values ({string.Concat(p.Steps.Select(st => st.ToString()))}), which the C# export doesn't write yet.");
                     }
 
+                    var at = "";
                     foreach (var step in p.Steps)
                     {
+                        // A name the group is known not to hold (a reference image is never a member: it hands nothing on) is
+                        // refused where the code runs, with the graph's code and words, never a dictionary's own exception.
+                        if (step is NameStep missing && shape is { Kind: ValueKind.Group, Named: { } members } && !members.ContainsKey(missing.Name))
+                        {
+                            var has = members.Count == 0 ? "none" : string.Join(", ", members.Keys.Order(StringComparer.Ordinal));
+                            var words = $"There is nothing named \"{missing.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.";
+                            return ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral(words)})", Shape.Unknown);
+                        }
+
+                        at += step;
                         // Each step an indexer, typed truly, never bound only where the code runs (dynamic): a step by name
                         // is into a group, by place into a list, as the graph's steps are, so a container the exporter
                         // can't type (an item of a mixed list, a function's result) is cast to the one its step takes; the
