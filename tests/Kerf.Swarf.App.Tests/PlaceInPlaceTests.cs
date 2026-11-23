@@ -124,6 +124,132 @@ public sealed class PlaceInPlaceTests
     }
 
     [Fact]
+    public async Task An_item_that_uses_another_item_is_placed_beside_itself_and_that_is_said()
+    {
+        // lid_raised turns lid, inside parts: taken out of the List it would lose sight of lid. So the step goes after it,
+        // as any step does, and the edit says the List now holds both, why, and what to do; never a fault. (Dragged by its
+        // arrows a Move is never moved by another: its own arrows edit it, and AddPlaced refuses one, tested below.)
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var raised = Node.Create("op.rotate", 1, ("shape", new NodeReference(lid.Id)), ("axis", new Literal(AxisValue.Named("Z")!)),
+            ("angle", new Literal(new NumberValue(10, Dimension.Angle)))).WithName("lid_raised");
+        var parts = List("parts", box, lid, raised);
+        var s = AppState.Empty with { Graph = Graph.Of(parts) };
+        Assert.Equal(["lid"], Commands.Holds(s.Graph, raised.Id));
+
+        var moved = Commands.AddPlaced(s, Registry.Default, raised.Id, "op.move", "by", Literals.Vector(5, 0, 0, NumberUnit.Millimetre));
+        Assert.Equal(4, Items(moved.Graph, parts.Id).Count);
+        Assert.Contains("parts now holds both lid_raised as it was and lid_raised placed: lid_raised uses lid", moved.Told!.Said);
+
+        var placed = Commands.AddPlacement(s, Registry.Default, Face(raised, ".GroupBy(Axis.Z).First()"), Face(box, ".GroupBy(Axis.Z).Last()"), "on");
+        Assert.Equal(4, Items(placed.Graph, parts.Id).Count);
+        Assert.Contains("Hide or suppress lid_raised as it was", Telling.Text(placed.Graph, Registry.Default, placed.Told!));
+        Assert.IsType<PartValue>((await Run(placed.Graph))[Items(placed.Graph, parts.Id)[3].Id]);
+    }
+
+    [Fact]
+    public async Task A_placed_part_placed_again_edits_its_placement_and_says_so()
+    {
+        // The lid on the box, then put on a shelf: the same Place against, its Against the shelf's top now, its turn and
+        // slides set back; the List keeps its four items, nothing stacked.
+        var box = Box("box", 40, 20, 10);
+        var plank = Box("plank", 60, 30, 2);
+        var raisedShelf = Node.Create("op.move", 1, ("shape", new NodeReference(plank.Id)), ("by", Literals.Vector(100, 0, 0))).WithName("shelf");
+        var lid = Box("lid", 30, 16, 4);
+        var parts = List("parts", box, plank, raisedShelf, lid);
+        var first = Put(AppState.Empty with { Graph = Graph.Of(parts) }, lid, box);
+        var step = Items(first.Graph, parts.Id)[3];
+        Assert.Equal(BuiltIn.PlaceAgainst, step.Operation);
+        var turned = Commands.SetArgument(first, step.Id, "turn", new Literal(new NumberValue(90, Dimension.Angle)), Registry.Default);
+
+        var again = Commands.AddPlacement(turned, Registry.Default, Face(step, ".GroupBy(Axis.Z).First()"), Face(raisedShelf, ".GroupBy(Axis.Z).Last()"), "on");
+        Assert.Equal(4, Items(again.Graph, parts.Id).Count);
+        var edited = again.Graph[step.Id];
+        Assert.Equal(new NodeReference(raisedShelf.Id), ((Selector)edited.Arguments["against"]).Of);
+        Assert.False(edited.Arguments.ContainsKey("turn"));
+        Assert.Equal("lid was on box; now on shelf (its turn, slides and gap set back).", again.Told!.Said);
+        var bounds = Assert.IsType<PartValue>((await Run(again.Graph))[step.Id]).Part.Shape.Bounds();
+        Assert.Equal(2, bounds.Min.Z, 6); // on the plank's top, z = 2
+        Assert.Equal(85, bounds.Min.X, 6); // centred on x = 100: 85 to 115
+    }
+
+    [Fact]
+    public void A_Move_is_never_stacked_on_a_Move_by_its_arrows_and_a_lid_before_its_box_is_refused_in_true_words()
+    {
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var moved = Node.Create("op.move", 1, ("shape", new NodeReference(box.Id)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
+        var s = AppState.Empty with { Graph = Graph.Of(box, moved) };
+        var refused = Commands.AddPlaced(s, Registry.Default, moved.Id, "op.move", "by", Literals.Vector(5, 0, 0, NumberUnit.Millimetre));
+        Assert.Same(s.Graph, refused.Graph);
+        Assert.Contains("is a Move already", refused.Refusal);
+
+        var parts = List("parts", lid, box);
+        var before = AppState.Empty with { Graph = Graph.Of(parts) };
+        var (after, problem) = Commands.PlacementSpot(before.Graph, lid.Id, box.Id);
+        Assert.Null(after);
+        Assert.Equal("lid comes before box in parts, and is placed in its own place there, where it can't see box: move lid below box in the list, then put it on again.", problem);
+        Assert.Same(before.Graph, Put(before, lid, box).Graph);
+    }
+
+    [Fact]
+    public async Task Deleting_the_step_puts_the_lid_back_and_suppressing_it_shows_the_lid_once_unplaced()
+    {
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var parts = List("parts", box, lid);
+        var placed = Put(AppState.Empty with { Graph = Graph.Of(parts) }, lid, box);
+        var step = Items(placed.Graph, parts.Id)[1];
+
+        var plan = Deleting.Plan(placed.Graph, Registry.Default, step.Id)!;
+        Assert.Contains("lid goes back into parts as it was drawn.", Deleting.Question(placed.Graph, Registry.Default, plan));
+        Assert.Equal([box.Id, lid.Id], Items(plan.After, parts.Id).Select(n => n.Id));
+        Assert.Equal("lid", plan.After[lid.Id].Name);
+        Assert.Single(plan.After.Nodes);
+
+        var off = Commands.Suppress(placed, step.Id, true);
+        Assert.Equal(2, Items(off.Graph, parts.Id).Count);
+        var results = await Run(off.Graph);
+        var list = Assert.IsType<ListValue>(results[parts.Id]);
+        Assert.Equal(2, list.Items.Count);
+        Assert.Equal(0, Assert.IsType<PartValue>(OffValue.Shown(list.Items[1])).Part.Shape.Bounds().Min.Z, 6);
+        Assert.Equal((2, 2, 2), await Bodies(off));
+    }
+
+    [Fact]
+    public async Task A_group_shows_what_its_own_rule_shows_before_and_after()
+    {
+        // A Group's shape is its last node that makes a shape (C8): before placing, a Group of box and lid shows the lid
+        // alone with nothing selected, and after, the placed lid alone: the Group's rule, not the placement's.
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var parts = Group("parts", box, lid);
+        var s = AppState.Empty with { Graph = Graph.Of(parts) };
+        var before = await Bodies(s);
+        var after = await Bodies(Put(s, lid, box));
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public async Task A_later_items_pattern_and_mirror_of_the_lid_follow_the_placed_lid_and_say_so()
+    {
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var row = Node.Create("op.pattern-line", 1, ("shape", new NodeReference(lid.Id)), ("direction", new Literal(AxisValue.Named("X")!)),
+            ("spacing", Mm(35)), ("count", new Literal(new NumberValue(2, Dimension.None))), ("result", new Literal(new ChoiceValue("new")))).WithName("row");
+        var mirrored = Node.Create("op.mirror", 1, ("shape", new NodeReference(lid.Id)), ("plane", new Literal(PlaneValue.Named("XY")!)),
+            ("result", new Literal(new ChoiceValue("new")))).WithName("mirrored");
+        var parts = List("parts", box, lid, row, mirrored);
+        var after = Put(AppState.Empty with { Graph = Graph.Of(parts) }, lid, box);
+        var said = Telling.Text(after.Graph, Registry.Default, after.Told!)!;
+        Assert.Contains("row", said);
+        Assert.Contains("mirrored", said);
+        var results = await Run(after.Graph);
+        Assert.Equal(10, Assert.IsType<PartValue>(results[row.Id]).Part.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(-14, Assert.IsType<PartValue>(results[mirrored.Id]).Part.Shape.Bounds().Min.Z, 6);
+    }
+
+    [Fact]
     public async Task The_middle_of_three_a_group_and_a_nested_list_are_placed_in_place()
     {
         // The middle of three.

@@ -92,7 +92,8 @@ public static class Apart
         return string.Join(", ", parts);
     }
 
-    private static IEnumerable<NodeId> Uses(IEnumerable<Argument> given) => given.SelectMany(argument => argument switch
+    /// <summary>The nodes some arguments refer to by id: directly, through a path, a call, a selector or a list.</summary>
+    public static IEnumerable<NodeId> Uses(IEnumerable<Argument> given) => given.SelectMany(argument => argument switch
     {
         NodeReference r => [r.Node],
         PathReference p => Uses([p.Root]),

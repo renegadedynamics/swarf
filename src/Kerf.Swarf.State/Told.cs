@@ -159,7 +159,11 @@ public sealed record Told
     /// </summary>
     public (NodeId Item, NodeId Outside)? InPlace { get; init; }
 
-    public bool Any => InPlace is not null || Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+    /// <summary>What the edit says of itself in words no other field says: a placement re-placed ("lid was on box; now on
+    /// shelf"), a part placed beside itself in a List it couldn't leave, a part put back into its List. Said first.</summary>
+    public string? Said { get; init; }
+
+    public bool Any => Said is not null || InPlace is not null || Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
@@ -282,6 +286,11 @@ public static class Telling
     public static string? Text(Graph graph, Registry registry, Told told, bool asked = false)
     {
         var sentences = new List<string>();
+        if (told.Said is { } itself)
+        {
+            sentences.Add(itself);
+        }
+
         // A step in an item's place: the item is now the step, and the part as drawn sits outside the List.
         if (told.InPlace is { } inPlace && told.Node is { } step)
         {

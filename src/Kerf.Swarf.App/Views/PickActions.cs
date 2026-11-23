@@ -151,9 +151,7 @@ public static class PickActions
         var s = store.State;
         var (placed, against) = (Name(s, pair.Placed.Source), Name(s, pair.Against.Source));
         var why = s.Sketching is not null ? "In sketch mode only the sketch's own geometry is added: finish or leave the sketch first (Finish, or Esc until out)."
-            : Commands.PlacementSpot(s.Graph, pair.Placed.Source, pair.Against.Source) is null
-                ? $"{placed} and {against} are in blocks apart, so no step can see both: place them where one comes after the other."
-                : null;
+            : Commands.PlacementSpot(s.Graph, pair.Placed.Source, pair.Against.Source).Problem;
         static bool Flat(PicksPanel.Picks p) => p.OneFlatFace;
         static bool Round(PicksPanel.Picks p) => p.Part is Part solid && p.Numbers is [var n] && n >= 0 && n < solid.Faces().Count &&
                                                  solid.Faces()[n].GeomType is GeomType.Cylinder or GeomType.Cone;
@@ -180,13 +178,14 @@ public static class PickActions
         new("place-axes", "Align axes", "circle-dot", () => { }, why),
     ];
 
-    private static string Name(AppState s, NodeId id) => Tree.Label(s.Graph, id);
+    // A node by the name the maker gave it, its place only where it has none.
+    private static string Name(AppState s, NodeId id) => Handles.Called(s.Graph, id);
 
     // One face of a pair as a placement holds it: the simplest rule for it, with what it selects now.
     private static PlacedPick Pick(AppStore store, PicksPanel.Picks picks)
     {
         var (steps, selected) = PicksPanel.Simplest(store, picks);
-        return new PlacedPick(picks.Source, steps, selected);
+        return new PlacedPick(picks.Source, steps, selected, picks.Numbers is [var number] ? number : null);
     }
 
     /// <summary>Lets go of the picks.</summary>

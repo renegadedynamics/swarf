@@ -991,6 +991,26 @@ public sealed class FileCompatibilityTests
             var far = N("op.move", ("shape", Ref(peg)), ("by", By(100, 0, 0)));
             yield return ("place-a-peg-in-a-hole", Graph.Of(plate, drill, at, holed, peg, far, Place(PlacedFaces(far, ".Where(GeomType.Cylinder)"), PlacedFaces(holed, ".Where(GeomType.Cylinder)"),
                 ("how", Choice("axes")), ("along", Mm(-10)))));
+
+            // A lid placed in its List's place, as Put lid on box leaves it: the lid as drawn before the List.
+            var listed = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+            var cover = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4))).WithName("lid");
+            var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", listed, cover));
+            var inPlace = Commands.AddPlacement(AppState.Empty with { Graph = Graph.Of(parts) }, Registry.Default,
+                new PlacedPick(cover.Id, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null),
+                new PlacedPick(listed.Id, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null), "on");
+            yield return ("place-a-lid-in-a-list", inPlace.Graph);
+
+            // A bracket (a plate with a lug at +X) put on by its top onto a box's top tilted 0.001° about Y: turned over
+            // about X, as onto a level top.
+            var bracketPlate = N("part.box", ("length", Mm(10)), ("width", Mm(4)), ("height", Mm(2)));
+            var lug = N("part.box", ("length", Mm(2)), ("width", Mm(4)), ("height", Mm(3)));
+            var lugAt = N("op.move", ("shape", Ref(lug)), ("by", By(4, 0, 2)));
+            var bracket = N("op.join", ("target", Ref(bracketPlate)), ("tool", Ref(lugAt)));
+            var base0 = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+            var tilted = N("op.rotate", ("shape", Ref(base0)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", new Literal(new NumberValue(0.001, Dimension.Angle))));
+            yield return ("place-a-bracket-on-a-tilted-box", Graph.Of(bracketPlate, lug, lugAt, bracket, base0, tilted,
+                Place(PlacedFaces(bracket, ".GroupBy(Axis.Z).Last()"), PlacedFaces(tilted, ".GroupBy(Axis.Z).Last()"))));
         }
     }
 
