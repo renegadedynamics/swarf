@@ -1,6 +1,9 @@
 {
   "1": {
     "kind": "mesh",
+    "triangles": 12,
+    "bodies": [],
+    "volume": 6000,
     "warnings": [
       "swarf.mesh-unit-assumed"
     ]

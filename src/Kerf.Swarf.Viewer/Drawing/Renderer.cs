@@ -108,6 +108,14 @@ public sealed record ProblemFrame(IReadOnlyList<ProblemMark> Marks, IReadOnlyLis
 /// <summary>Measurements, as one frame draws them: the marks, and each label's pill on screen (null: behind the camera).</summary>
 public sealed record MeasureFrame(IReadOnlyList<MeasureMark> Marks, PixelRect?[] Labels);
 
+/// <summary>
+/// A picture laid in the scene to draw over (a reference image): its pixels, RGBA top row first, and its four corners in
+/// the model (top left, top right, bottom right, bottom left), drawn as seen through at <paramref name="Opacity"/>. Never
+/// an item: not picked, not measured, not a body. <paramref name="Key"/> names the pixels, so they are sent to the screen
+/// once however often the frame is drawn.
+/// </summary>
+public sealed record PictureFrame(string Key, byte[] Rgba, int Width, int Height, IReadOnlyList<Vector3> Corners, float Opacity);
+
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
     SceneModel Scene,
@@ -180,6 +188,10 @@ public sealed record FrameState(
 
     /// <summary>A box of text being typed in the view (sketch mode's dimension or size), or none.</summary>
     public EntryBox? Entry { get; init; }
+
+    /// <summary>Pictures to draw over (reference images): after the faces, before the edges and lines, so a sketch's lines
+    /// are drawn over them and the model in front hides them.</summary>
+    public IReadOnlyList<PictureFrame> Pictures { get; init; } = [];
 }
 
 /// <summary>
@@ -430,6 +442,26 @@ public sealed class Renderer
 
     // Flat rounded rectangles in pixels, optionally with a label from a texture, optionally translucent or dashed: the
     // toolbar, the list under the cursor, the selection box and the section handle.
+    // A picture laid in the scene: its pixels on its corners, seen through as it says.
+    private const string PictureVs = """
+        #version 300 es
+        layout(location = 0) in vec3 position;
+        layout(location = 1) in vec2 corner;
+        uniform mat4 mvp;
+        out vec2 uv;
+        void main() { uv = corner; gl_Position = mvp * vec4(position, 1.0); }
+        """;
+
+    private const string PictureFs = """
+        #version 300 es
+        precision highp float;
+        in vec2 uv;
+        uniform float alpha;
+        uniform sampler2D picture;
+        out vec4 o;
+        void main() { vec4 t = texture(picture, uv); o = vec4(t.rgb, t.a * alpha); }
+        """;
+
     private const string OverlayVs = """
         #version 300 es
         layout(location = 0) in vec2 corner;
@@ -641,6 +673,10 @@ public sealed class Renderer
     private readonly int _cube, _uCubeMvp, _uCubeView, _uCubeHovered, _uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText;
     private readonly int _cubeMesh, _cubeOutline, _cubeVertexCount, _cubeOutlineCount, _labels;
     private readonly int _marker, _shaft;
+    private readonly int _picture, _uPictureMvp, _uPictureAlpha;
+
+    // Each picture's pixels and corners on the screen's side, by its key, and the corners they were made for.
+    private readonly Dictionary<string, (int Texture, int Quad, IReadOnlyList<Vector3> Corners)> _pictures = new(StringComparer.Ordinal);
     private readonly int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText;
     private readonly int _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed, _quad;
     private readonly LabelArtist? _labelArtist;
@@ -706,6 +742,8 @@ public sealed class Renderer
         (_uOverlayColour, _uOverlayText, _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed) =
             (gl.Uniform(_overlay, "colour"), gl.Uniform(_overlay, "text"), gl.Uniform(_overlay, "textured"), gl.Uniform(_overlay, "alpha"),
              gl.Uniform(_overlay, "dashed"));
+        _picture = gl.Program(PictureVs, PictureFs);
+        (_uPictureMvp, _uPictureAlpha) = (gl.Uniform(_picture, "mvp"), gl.Uniform(_picture, "alpha"));
         _ground = gl.Program(GroundVs, GroundFs);
         int G(string name) => gl.Uniform(_ground, name);
         (_uGroundMvp, _uGroundArea, _uGroundDepth, _uGroundEye, _uGroundForward, _uGroundOrtho, _uGroundFadeFrom) =
@@ -782,6 +820,7 @@ public sealed class Renderer
 
     public void Draw(FrameState s)
     {
+        _drawnPictures = null;
         Sync(s.Scene);
         _drawing = s.Scene;
         var c = s.Colours;
@@ -793,7 +832,14 @@ public sealed class Renderer
         _gl.DepthMask(true);
 
         var view = s.Camera.View();
-        var mvp = view * s.Camera.Projection((float)s.Width / s.Height, s.Scene.Bounds);
+        // The pictures lie in the scene too: its depth reaches them, so none is cut off by the near or far plane.
+        var bounds = s.Scene.Bounds;
+        foreach (var corner in s.Pictures.SelectMany(p => p.Corners))
+        {
+            bounds = bounds.Including(corner);
+        }
+
+        var mvp = view * s.Camera.Projection((float)s.Width / s.Height, bounds);
         var clip = ClipsOf(s.Sections);
         var shown = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
         // The model behind what the host draws on (a sketch's): drawn first, with the surroundings, then the depth cleared,
@@ -813,7 +859,11 @@ public sealed class Renderer
         // Ghosts come after the solid faces they're seen through and before everything that says something: the solid
         // items' own edges, what's picked or hovered, the host's marks, the problems' marks and the measures (C17), so a
         // ghost never veils any of them or crosses them with its lines.
-        DrawModel(s, solid, mvp, clip, () => DrawGhosts(s, visible, mvp, view, clip));
+        DrawModel(s, solid, mvp, clip, () =>
+        {
+            DrawGhosts(s, visible, mvp, view, clip);
+            DrawPictures(s, mvp);
+        });
 
         // The ground (the grid, the bed, the origin's axes), see-through, after the model, its picked faces and edges, so
         // all of the model below it is tinted alike; and before the marks, picks' lines and measures, so none of what
@@ -907,6 +957,72 @@ public sealed class Renderer
         _problemTextures.Sweep();
         _measureTextures.Sweep();
     }
+
+    /// <summary>
+    /// The pictures to draw over: blended at their own opacity, hidden by what is in front of them, writing no depth, so
+    /// whatever is drawn after them (the edges, a sketch's lines, the marks) is drawn over them. A picture's pixels are
+    /// sent once, and let go of when it is no longer drawn.
+    /// </summary>
+    private void DrawPictures(FrameState s, Matrix4x4 mvp)
+    {
+        if (_drawnPictures == s.Pictures)
+        {
+            return;
+        }
+
+        _drawnPictures = s.Pictures;
+        var keys = s.Pictures.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in _pictures.Keys.Where(k => !keys.Contains(k)).ToList())
+        {
+            _gl.DeleteTexture(_pictures[gone].Texture);
+            _gl.DeleteVertexArray(_pictures[gone].Quad);
+            _pictures.Remove(gone);
+        }
+
+        if (s.Pictures.Count == 0)
+        {
+            return;
+        }
+
+        _gl.UseProgram(_picture);
+        _gl.UniformMatrix4(_uPictureMvp, Columns(mvp));
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+        _gl.Disable(Gl.CullFace);
+        foreach (var p in s.Pictures)
+        {
+            if (!_pictures.TryGetValue(p.Key, out var gpu) || !gpu.Corners.SequenceEqual(p.Corners))
+            {
+                if (gpu.Quad != 0)
+                {
+                    _gl.DeleteVertexArray(gpu.Quad);
+                }
+
+                var texture = gpu.Texture != 0 ? gpu.Texture : _gl.Texture(p.Rgba, p.Width, p.Height);
+                var (a, b, c, d) = (p.Corners[0], p.Corners[1], p.Corners[2], p.Corners[3]);
+                float[] quad =
+                [
+                    a.X, a.Y, a.Z, 0, 0, b.X, b.Y, b.Z, 1, 0, c.X, c.Y, c.Z, 1, 1,
+                    a.X, a.Y, a.Z, 0, 0, c.X, c.Y, c.Z, 1, 1, d.X, d.Y, d.Z, 0, 1,
+                ];
+                gpu = (texture, _gl.VertexArray(Bytes(quad), [], [3, 2]), p.Corners);
+                _pictures[p.Key] = gpu;
+            }
+
+            _gl.Uniform1f(_uPictureAlpha, Math.Clamp(p.Opacity, 0, 1));
+            _gl.BindTexture(gpu.Texture);
+            _gl.BindVertexArray(gpu.Quad);
+            _gl.DrawArrays(Gl.Triangles, 0, 6);
+        }
+
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
+        Check("drawing the pictures");
+    }
+
+    // The pictures drawn this frame, so a frame never draws them twice.
+    private IReadOnlyList<PictureFrame>? _drawnPictures;
 
     /// <summary>Solid items' faces, their sections' caps, then whatever is to come between (<paramref name="between"/>: the
     /// ghosts), then the hovered and highlighted faces and the edges (hidden ones dashed, if asked).</summary>

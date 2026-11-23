@@ -30,6 +30,9 @@ public interface IDocumentFiles
     /// <summary>Asks for a file to import (STEP, STL, SVG, DXF): its name, where it is on a disk if it is on one (never in
     /// the browser), and its content, read off the UI thread; null if the maker cancels. Only that file is read.</summary>
     Task<(string Name, string? Path, byte[] Data)?> ChooseImportAsync() => Task.FromResult<(string, string?, byte[])?>(null);
+
+    /// <summary>Asks for a picture to draw over (PNG, JPEG), as <see cref="ChooseImportAsync"/> asks for any import.</summary>
+    Task<(string Name, string? Path, byte[] Data)?> ChoosePictureAsync() => ChooseImportAsync();
 }
 
 /// <summary>Avalonia's storage provider: file dialogs on the desktop, the browser's file pickers in the browser.</summary>
@@ -116,11 +119,23 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
         return file.Name;
     }
 
-    private static readonly FilePickerFileType ImportFiles = new("STEP, STL, SVG and DXF files")
+    private static readonly FilePickerFileType ImportFiles = new("STEP, STL, 3MF, SVG and DXF files, and pictures")
     {
-        Patterns = ["*.step", "*.stp", "*.stl", "*.svg", "*.dxf", "*.STEP", "*.STP", "*.STL", "*.SVG", "*.DXF"],
-        MimeTypes = ["model/step", "model/stl", "image/svg+xml", "image/vnd.dxf", "application/octet-stream"],
+        Patterns = ["*.step", "*.stp", "*.stl", "*.3mf", "*.svg", "*.dxf", "*.png", "*.jpg", "*.jpeg", "*.STEP", "*.STP", "*.STL", "*.3MF", "*.SVG", "*.DXF", "*.PNG", "*.JPG", "*.JPEG"],
+        MimeTypes = ["model/step", "model/stl", "model/3mf", "image/svg+xml", "image/vnd.dxf", "image/png", "image/jpeg", "application/octet-stream"],
     };
+
+    private static readonly FilePickerFileType PictureFiles = new("Pictures (PNG, JPEG)")
+    {
+        Patterns = ["*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"],
+        MimeTypes = ["image/png", "image/jpeg"],
+    };
+
+    public async Task<(string Name, string? Path, byte[] Data)?> ChoosePictureAsync()
+    {
+        var files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "A picture to draw over", FileTypeFilter = [PictureFiles, FilePickerFileTypes.All] });
+        return files.Count == 0 ? null : await Read(files[0]);
+    }
 
     public async Task<(string Name, string? Path, byte[] Data)?> ChooseImportAsync()
     {

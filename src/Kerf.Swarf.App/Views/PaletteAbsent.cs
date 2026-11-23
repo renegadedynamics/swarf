@@ -18,10 +18,13 @@ public static class PaletteAbsent
             "Swarf has no thread operation. You can model a thread by sweeping its profile along a Helix (the guide's " +
             "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
             ["curve.helix", "op.sweep", "op.hole"]),
-        new(["wavefront", "obj file", "reference image", "trace a picture", "picture to trace"],
-            "Swarf imports STEP, STL, SVG and DXF, not OBJ or 3MF, and has no picture to trace behind a sketch. " +
-            "A mesh saved again as STL from the program that made it imports.",
-            ["Import… (STEP, STL, SVG, DXF)"]),
+        new(["wavefront", "obj file"],
+            "Swarf imports STEP, STL, 3MF, SVG and DXF, not OBJ. A mesh saved again as STL or 3MF from the program that made it imports.",
+            [MainView.ImportTitle]),
+        new(["trace a picture", "auto trace", "autotrace", "vectorise", "vectorize"],
+            "Swarf doesn't trace a picture into curves by itself. A reference image lays a picture on a plane, scaled by two points, " +
+            "for you to draw over in a sketch.",
+            [MainView.PictureTitle]),
         new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
             "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",

@@ -1,0 +1,29 @@
+{
+  "1": {
+    "kind": "mesh",
+    "triangles": 24,
+    "bodies": [
+      "base",
+      "lid"
+    ],
+    "volume": 1125,
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 2,
+    "faces": 12,
+    "edges": 24,
+    "volume": 1125,
+    "area": 750,
+    "bounds": [
+      0,
+      0,
+      0,
+      25,
+      10,
+      10
+    ],
+    "warnings": []
+  }
+}

@@ -79,6 +79,8 @@ public sealed partial class MainView : UserControl
         Model.Problems.MenuAsked = row => ShowMenu("Menu for the problem's node", ProblemMenuEntries(), row);
         Model.BodyMenuAsked += (body, eye) => ShowMenu($"Menu for {body.Name}", BodyMenuEntries(body), eye);
         Model.Said += Say;
+        // Two points picked on a reference image: the true distance between them is typed next, in its Distance.
+        Model.PointsPicked += _ => inspector.FocusParameter("distance");
         Model.HoleMade = HoleMade;
         inspector.Picks.ClickedAt = Model.ClickedAt;
         inspector.Picks.HoleMade = HoleMade;

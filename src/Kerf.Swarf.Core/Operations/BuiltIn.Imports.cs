@@ -40,7 +40,7 @@ public static partial class BuiltIn
 
     private static Operation ImportImage() => new()
     {
-        Id = ImportImageId, DisplayName = "Reference image", Category = ImportCategory, Icon = "image", NameStem = "picture",
+        Id = ImportImageId, DisplayName = "Reference image", Category = ImportCategory, Icon = "file-plus", NameStem = "picture",
         Documentation = "A picture (PNG or JPEG) laid on a plane to draw over: a photograph of a part, a scan of a drawing. Scale it by two points: " +
                         "pick two points on it whose true distance you know, and type the distance. It is never part of the model: not a solid, " +
                         "not exported, not printed, not picked; the view shows it, and under a sketch on its plane, so you can draw over it.",

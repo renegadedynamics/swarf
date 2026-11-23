@@ -2119,11 +2119,12 @@ public static partial class Commands
         return View(s, v => v with { Peeled = peeled });
     }
 
-    /// <summary>Shows everything again: every face peeled away, every body hidden, and the shapes ghosted round a focused one.</summary>
+    /// <summary>Shows everything again: every face peeled away, every body and reference image hidden, and the shapes
+    /// ghosted round a focused one.</summary>
     public static AppState ShowAll(AppState s) =>
-        s.View.Peeled.Count == 0 && s.View.Focus is null && s.View.HiddenBodies.Count == 0
+        s.View.Peeled.Count == 0 && s.View.Focus is null && s.View.HiddenBodies.Count == 0 && s.View.HiddenPictures.Count == 0
             ? s
-            : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>(), HiddenBodies = [] }));
+            : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>(), HiddenBodies = [], HiddenPictures = new HashSet<NodeId>() }));
 
     // ----- Files
 

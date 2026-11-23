@@ -237,10 +237,11 @@ public sealed partial class MainView
             new("Save", "File", Icons.Save, () => Ui.Observe(SaveAsync(false)), "Ctrl+S"),
             new("Save as…", "File", Icons.Save, () => Ui.Observe(SaveAsync(true)), "Ctrl+Shift+S"),
             // Imports (D19): the simple case is one action with nothing asked, or a file dropped on the window.
-            new("Import… (STEP, STL, SVG, DXF)", "File", Icons.FolderOpen, () => Ui.Observe(ImportAsync()),
-                Description: "Brings a file in at true size: STEP as solids (a supplier's motor), STL as a mesh with a report of its health (a part from a " +
-                             "model site), SVG or DXF as a sketch to extrude (a logo, a laser file). Or drop the file on the window. Kept in the document " +
-                             "up to 2 MB, beside it by its path beyond."),
+            new(ImportTitle, "File", Icons.FolderOpen, () => Ui.Observe(ImportAsync()),
+                Description: "Brings a file in at true size: STEP as solids (a supplier's motor), STL or 3MF as a mesh with a report of its health (a part from a " +
+                             "model site), SVG or DXF as a sketch to extrude (a logo, a laser file), a PNG or JPEG as a reference image to draw over. Or drop " +
+                             "the file on the window. Kept in the document up to 2 MB, beside it by its path beyond."),
+            .. PictureCommands(),
             // The document's length unit (D8 of docs/format-4.md): a setting of the document, saved in it and undone as any edit.
             new("Lengths in millimetres", "File", Icons.SlidersHorizontal, () => Store.Dispatch(s => Commands.SetLengthUnit(s, Kerf.Swarf.Core.Values.NumberUnit.Millimetre)),
                 Description: "The document's unit: a bare number typed into a length is in millimetres, and lengths are shown in them. " +
@@ -528,6 +529,13 @@ public sealed partial class MainView
             return;
         }
 
+        // Picking a reference image's two points: Esc stops, the picture as it was.
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && Model.StopScaling())
+        {
+            e.Handled = true;
+            return;
+        }
+
         var sketching = Store.State.Sketching is not null;
         // Sketch mode's typing in the view (a dimension typed over, a size while drawing) goes into a text box of its own,
         // which takes the keys a text box takes; the few it doesn't (Enter, Esc, Tab for a rectangle's height, undo) are
@@ -750,6 +758,42 @@ public sealed partial class MainView
     /// prints put back as drawn; and whether exports turn it so. The face to print on is chosen on the face, with Put on
     /// the bed (PickActions), where it can be pointed at.
     /// </summary>
+    /// <summary>The palette's Import…, by its title, which the synonyms and the absences name too.</summary>
+    public const string ImportTitle = "Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)";
+
+    /// <summary>The palette's way to bring a picture in to draw over.</summary>
+    public const string PictureTitle = "Reference image…";
+
+    /// <summary>
+    /// Reference images (the roadmap's "a reference image scaled by two points"): bringing a picture in, scaling it by two
+    /// points picked on it (again, to rescale it), and hiding it in the view or showing it again. Every one is a command of
+    /// the one shape, its reason said wherever it is chosen.
+    /// </summary>
+    private PaletteItem[] PictureCommands()
+    {
+        var s = Store.State;
+        var selected = s.SelectedNode is { } node && ReferenceImages.Is(node) ? node : null;
+        var hidden = selected is not null && s.View.HiddenPictures.Contains(selected.Id);
+        return
+        [
+            new(PictureTitle, "File", Icons.FilePlus, () => Ui.Observe(ImportPictureAsync()),
+                Description: "A picture (PNG or JPEG) laid on a plane to draw over: a photograph of a part, a scan of a drawing. Scale it by two points " +
+                             "whose true distance you know. It is never part of the model: not exported, printed or picked. Or drop it on the window."),
+            new(ReferenceImages.ScaleCommand, "Edit", Icons.Maximize, () => Model.ScaleByTwoPoints(Store.State.Selected!.Value),
+                Description: "Click two points on the selected reference image, then type the true distance between them in its Distance: the picture " +
+                             "is scaled so they lie that far apart. Again at any time to rescale it. Without a pointer, type the points and the distance in the inspector.")
+            {
+                Unavailable = ReferenceImages.Unavailable(s),
+            },
+            new(hidden ? "Show the reference image" : "Hide the reference image", "View", Icons.Eye,
+                () => Store.Dispatch(st => st.Selected is { } id ? ReferenceImages.Show(st, id, hidden) : st),
+                Description: "Only the view: the picture stays in the document, and Show all brings it back.")
+            {
+                Unavailable = selected is null ? "Select a reference image first: this hides or shows it in the view." : null,
+            },
+        ];
+    }
+
     private PaletteItem[] PrintCommands()
     {
         var print = Store.State.Graph.Settings.Print;

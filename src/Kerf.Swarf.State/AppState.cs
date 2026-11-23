@@ -127,6 +127,10 @@ public sealed record ViewOptions
     /// again; otherwise it is let go of, and the body shown again.</summary>
     public IReadOnlyList<HiddenBody> HiddenBodies { get; init; } = [];
 
+    /// <summary>Reference images hidden in the view (<see cref="ReferenceImages"/>), by their node: only the view's, as a
+    /// body's eye is; not saved and not undone.</summary>
+    public IReadOnlySet<NodeId> HiddenPictures { get; init; } = new HashSet<NodeId>();
+
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 
