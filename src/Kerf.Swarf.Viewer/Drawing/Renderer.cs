@@ -153,6 +153,11 @@ public sealed record FrameState(
     /// <summary>Lines in the host's colours, over the model.</summary>
     public IReadOnlyList<Mark> Marks { get; init; } = [];
 
+    /// <summary>The host's handles' lines (C17): drawn over everything, in a pass of their own after the model and the
+    /// other marks with the depth test off, so a handle is seen wherever it is, behind a part too, and what a press takes
+    /// (its drawn pixels) is what is seen.</summary>
+    public IReadOnlyList<Mark> Grips { get; init; } = [];
+
     /// <summary>Labels pinned to points in the scene.</summary>
     public IReadOnlyList<Note> Notes { get; init; } = [];
 
@@ -697,6 +702,8 @@ public sealed class Renderer
     // The host's marks as thick-line triangles, and a run of them for each weight and dash.
     private int _markLines;
     private (float Width, float Dash, int First, int Count)[] _markRuns = [];
+    private int _gripLines;
+    private (float Width, float Dash, int First, int Count)[] _gripRuns = [];
     private object? _overlayKey;
 
     // The faces of hidden bodies, by the host's bodies of an item (a new set each time what's hidden changes).
@@ -895,6 +902,22 @@ public sealed class Renderer
             }
 
             _gl.Uniform1f(_uThickDashed, 0);
+        }
+
+        // The handles, over everything (C17): the depth test off, so no part hides a handle a press would take.
+        if (_gripLines != 0)
+        {
+            _gl.Disable(Gl.DepthTest);
+            _gl.BindVertexArray(_gripLines);
+            foreach (var (width, dash, first, count) in _gripRuns)
+            {
+                ThickProgram(s, mvp, Matrix4x4.Identity, width, Vector3.One, clip);
+                _gl.Uniform1f(_uThickDashed, dash > 0 ? (float)Math.Round(dash * s.Scale) : 0);
+                _gl.DrawArrays(Gl.Triangles, first, count);
+            }
+
+            _gl.Uniform1f(_uThickDashed, 0);
+            _gl.Enable(Gl.DepthTest);
         }
 
         if (_overlayPointCount > 0)
@@ -2004,9 +2027,28 @@ public sealed class Renderer
         }
     }
 
+    // Lines in runs of one weight and dash, in one vertex array: none where there are no lines.
+    private (int Lines, (float Width, float Dash, int First, int Count)[] Runs) Runs(IReadOnlyList<Mark> marks)
+    {
+        var marked = new List<float>();
+        var runs = new List<(float, float, int, int)>();
+        foreach (var style in marks.GroupBy(m => (m.Width, m.Dash)))
+        {
+            var first = marked.Count / ThickStride;
+            foreach (var mark in style)
+            {
+                AddThick(marked, mark.From, mark.To, mark.Colour, mark.Along);
+            }
+
+            runs.Add((style.Key.Width, style.Key.Dash, first, marked.Count / ThickStride - first));
+        }
+
+        return marked.Count > 0 ? (_gl.VertexArray(Bytes([.. marked]), [], ThickLayout), [.. runs]) : (0, []);
+    }
+
     private void UpdateOverlay(FrameState s, List<GpuItem> shown)
     {
-        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks, s.Bodies);
+        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks, s.Bodies, s.Grips);
         if (Equals(key, _overlayKey))
         {
             return;
@@ -2031,25 +2073,16 @@ public sealed class Renderer
             (_markLines, _markRuns) = (0, []);
         }
 
-        // The marks by how they're drawn, each run drawn at its own weight and dash.
-        var marked = new List<float>();
-        var runs = new List<(float, float, int, int)>();
-        foreach (var style in s.Marks.GroupBy(m => (m.Width, m.Dash)))
+        if (_gripLines != 0)
         {
-            var first = marked.Count / ThickStride;
-            foreach (var mark in style)
-            {
-                AddThick(marked, mark.From, mark.To, mark.Colour, mark.Along);
-            }
-
-            runs.Add((style.Key.Width, style.Key.Dash, first, marked.Count / ThickStride - first));
+            _gl.DeleteVertexArray(_gripLines);
+            (_gripLines, _gripRuns) = (0, []);
         }
 
-        if (marked.Count > 0)
-        {
-            _markLines = _gl.VertexArray(Bytes([.. marked]), [], ThickLayout);
-            _markRuns = [.. runs];
-        }
+        // The marks, and the handles apart (drawn in a pass of their own), by how they're drawn, each run drawn at its own
+        // weight and dash.
+        (_markLines, _markRuns) = Runs(s.Marks);
+        (_gripLines, _gripRuns) = Runs(s.Grips);
 
         var lines = new List<float>();
 

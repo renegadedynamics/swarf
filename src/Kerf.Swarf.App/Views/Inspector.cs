@@ -33,6 +33,10 @@ public sealed partial class Inspector : UserControl
     /// <summary>Frames the view on the selected node's problem's places (ModelView.FrameProblem).</summary>
     public Action? FrameProblem { get; set; }
 
+    /// <summary>Shows a handle that is shown only when asked for (a Hole's Depth) in the view, its box open to type it: the
+    /// node and the parameter. The view's (<see cref="ModelView.AskHandle"/>).</summary>
+    public Action<NodeId, string>? AskHandle { get; set; }
+
     /// <summary>A place's mention is hovered (its number, as Problems.PlacesOf numbers them), or none: the view shows it.</summary>
     public Action<int?>? HoverPlace { get; set; }
 
@@ -615,7 +619,28 @@ public sealed partial class Inspector : UserControl
                 _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, typed, _store.Registry));
             }
         });
-        return new StackPanel { Spacing = 2, Children = { box, comes, message } };
+        var editor = new StackPanel { Spacing = 2, Children = { box, comes, message } };
+        // A value whose handle is shown only when asked for (a Hole's Depth, down inside the part): asked for here, as from
+        // the palette and the node's menu, so it is reached by its parameter too.
+        if (p.Grips is not null && Handles.Unavailable(S) is null &&
+            Handles.For(S, _store.Registry, asked: p.Name).FirstOrDefault(h => h.Node == node.Id && h.Parameter.Name == p.Name && h.Grip.Asked && h.Unavailable is null) is { } asked)
+        {
+            var show = new Button
+            {
+                Name = $"InTheView.{p.Name}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), HorizontalAlignment = HorizontalAlignment.Left,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
+                    Children = { Icons.Create(Icons.Move, 14), Ui.Text($"Change {asked.Name} in the view") },
+                },
+            };
+            ToolTip.SetTip(show, $"Shows {asked.Name}'s handle in the view, to drag or type; Esc puts it away");
+            Named(show, $"{Label(node, p.Name)}: change it in the view");
+            show.Click += (_, _) => Ui.Run(() => AskHandle?.Invoke(node.Id, p.Name));
+            editor.Children.Add(show);
+        }
+
+        return editor;
     }
 
     // ----- Properties of the result

@@ -45,9 +45,9 @@ public static partial class BuiltIn
         Documentation = "A box, standing on the XY plane and centred over the origin, or centred on it.",
         Parameters =
         [
-            Length("length", "Length", 10) with { Documentation = "The size along X." },
-            Length("width", "Width", 10) with { Documentation = "The size along Y." },
-            Length("height", "Height", 10) with { Documentation = "The size along Z." },
+            Length("length", "Length", 10) with { Documentation = "The size along X.", Grips = i => GripsOf.BoxSize(i, "length") },
+            Length("width", "Width", 10) with { Documentation = "The size along Y.", Grips = i => GripsOf.BoxSize(i, "width") },
+            Length("height", "Height", 10) with { Documentation = "The size along Z.", Grips = i => GripsOf.BoxSize(i, "height") },
             AlignInput(),
         ],
         Output = ValueKind.Part,

@@ -159,6 +159,10 @@ public sealed record Told
     /// </summary>
     public (NodeId Item, NodeId Outside)? InPlace { get; init; }
 
+    /// <summary>Whether what moved out of the List for <see cref="InPlace"/> was a step put there before (a Rotate the triad
+    /// added), not the part as drawn: said for what it is.</summary>
+    public bool InPlaceStep { get; init; }
+
     /// <summary>What the edit says of itself in words no other field says: a placement re-placed ("lid was on box; now on
     /// shelf"), a part placed beside itself in a List it couldn't leave, a part put back into its List. Said first.</summary>
     public string? Said { get; init; }
@@ -296,7 +300,7 @@ public static class Telling
         {
             var what = graph.Find(step)?.Node is { } made && registry.Find(made.Operation) is { } op ? op.DisplayName : "the step";
             sentences.Add($"{Name(graph, step)} ({what}) now stands in {Name(graph, inPlace.Outside)} where {Name(graph, inPlace.Item)} was; " +
-                          $"{Name(graph, inPlace.Item)} as drawn sits before {Name(graph, inPlace.Outside)}.");
+                          $"{Name(graph, inPlace.Item)}{(told.InPlaceStep ? "" : " as drawn")} sits before {Name(graph, inPlace.Outside)}.");
         }
 
         // A splice, said afterwards where it wasn't asked ("Don't ask again"): in the question's own sentences, made

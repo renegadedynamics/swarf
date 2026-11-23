@@ -159,6 +159,7 @@ public static class PaletteSynonyms
         ["Export as 3MF… (for 3D printing)"] = ["print", "slicer", "download", "prusa", "bambu", "orca"],
         ["Export as STEP… (for other CAD programs)"] = ["download", "fusion", "freecad", "onshape", "solidworks", "stp", "cad"],
         ["Draw the selected sketch in the view"] = ["edit sketch", "sketch mode", "enter sketch"],
+        ["Move in the view"] = ["triad", "gizmo", "manipulator", "turn in the view", "rotate in the view", "drag to move", "drag to rotate"],
         ["Fit the model in the view"] = ["zoom to fit", "zoom all", "zoom extents", "home", "frame"],
         ["Expand every node"] = ["unfold", "open all", "show blocks"],
         ["Collapse every node"] = ["fold", "close all", "hide blocks"],
