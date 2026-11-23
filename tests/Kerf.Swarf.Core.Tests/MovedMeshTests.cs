@@ -324,7 +324,7 @@ public sealed class MovedMeshTests
         {
             var (single, exact, nodes) = Tetrahedron(off);
             Assert.NotEqual(single[3 * 10], single[3 * 5]); // the corner differs in single precision too
-            var (map, positions, _, bound, _, _) = SolidMesh.Weld(single, exact);
+            var (map, positions, bound, _, _) = SolidMesh.Weld(single, exact);
             int[] triangles = [.. nodes.Select(n => map[n])];
             Assert.Equal(open, BodyMeshes.OpenEdges(triangles) > 0);
             Assert.Equal(open ? 5 : 4, positions.Length / 3);

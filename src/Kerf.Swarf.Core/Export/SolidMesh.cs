@@ -8,11 +8,11 @@ namespace Kerf.Swarf.Core.Export;
 /// <summary>
 /// A solid's mesh with its points made one where faces share them, as every file and check Swarf makes from a mesh takes
 /// it: an STL's and a 3MF's bodies (<see cref="BodyMeshes"/>) and the print checks'. Each is made here, and the same way:
-/// Kerf's mesh of the solid as drawn, without its own placement; its points made one where they are one point
-/// (<see cref="Weld"/>); and then moved by that placement, each point once, in double precision. So a solid moved, turned
+/// Kerf's mesh of the solid as drawn, without its own placement; each node moved by that placement once, in double
+/// precision; and the points made one where they are one point in the file (<see cref="Weld"/>). So a solid moved, turned
 /// or placed by any steps (Kerf's Move, Rotate and Place keep the solid and change its placement alone) meshes as its
-/// as-drawn mesh, the same triangles moved: closed whenever that is, and the same in the app, on the command line and
-/// from an exported program.
+/// as-drawn mesh, the same triangles moved: closed whenever that is (and the file can hold it where it is moved to), and
+/// the same in the app, on the command line and from an exported program.
 /// </summary>
 /// <remarks>
 /// Why (Kerf request 47, measured 23 November 2026): Kerf 0.9.0 works out each face's points through the face's own
@@ -49,7 +49,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     }
 
     // The points made one where they are one point (Weld), each triangle with two corners at one point dropped (a sliver at a
-    // pole encloses nothing); then, where the solid is placed, every point moved once.
+    // pole encloses nothing); the nodes are moved by the placement first.
     private static SolidMesh Welded(Kerf.Meshing.ShapeMesh mesh, Transform3D? placement, bool normals, CancellationToken cancellationToken)
     {
         // Each node in double precision, as Kerf worked it out before rounding it to the single-precision one it gives.
@@ -63,8 +63,36 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
             }
         }
 
+        // Moved first, each node once in double precision, and rounded to single precision as the file will hold it: the
+        // points are made one where they are in the file, not where they were drawn. (Drawn a long way off, single precision
+        // there would make a small hole's or a fillet's points one, and moved home the file would lose them, quietly; moved
+        // a long way off, the file can't hold them, and the export says so, swarf.export-tolerance-unkept.) The bound is
+        // taken from the larger of the two sizes, as both roundings are in the doubles.
+        var drawnSize = 0.0;
+        foreach (var v in exact)
+        {
+            drawnSize = Math.Max(drawnSize, Math.Abs(v));
+        }
+
+        float[] single;
+        if (placement is { } place)
+        {
+            single = new float[exact.Length];
+            for (var i = 0; i + 2 < exact.Length; i += 3)
+            {
+                var q = place * new Point3D(exact[i], exact[i + 1], exact[i + 2]);
+                (exact[i], exact[i + 1], exact[i + 2]) = (q.X, q.Y, q.Z);
+                (single[i], single[i + 1], single[i + 2]) = ((float)q.X, (float)q.Y, (float)q.Z);
+            }
+        }
+        else
+        {
+            // Kerf's own, which are these doubles rounded: an unplaced solid's file is what it always was.
+            single = mesh.Positions.ToArray();
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
-        var (map, positions, firsts, bound, joined, _) = Weld(mesh.Positions.Span, exact);
+        var (map, positions, bound, joined, _) = Weld(single, exact, drawnSize);
         cancellationToken.ThrowIfCancellationRequested();
         var triangles = new List<int>(mesh.TriangleCount * 3);
         var cornerNormals = new List<float>(normals ? mesh.TriangleCount * 9 : 0);
@@ -102,7 +130,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         var nn = cornerNormals.ToArray();
         if (placement is { } move)
         {
-            Moved(p, firsts, exact, t, nn, move);
+            Turned(t, nn, move);
         }
 
         return new SolidMesh(p, t, faces, nn) { Bound = bound, Joined = joined };
@@ -111,8 +139,8 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// <summary>
     /// The bound below which two points are one, as a share of the model's size (<see cref="Bound"/>): 1e-12. Measured
     /// (23 November 2026, every kept solid as it is, turned and moved, and joined after: the guard sweep): the farthest
-    /// apart Kerf's faces give one point is about 2e-17 of the size, a few steps of double precision, so the bound has
-    /// fifty thousand times that to spare, for a part moved far off and back; and it stays far under anything real, 1e-9 mm
+    /// apart Kerf's faces give one point is 4.2e-17 of the size (forms/mirror-about-a-face, turned, moved and joined), a few
+    /// steps of double precision, so the bound has about 24,000 times that to spare; and it stays far under anything real, 1e-9 mm
     /// on a part a metre long, ten million times under the 0.01 mm a new document exports to, and far under the 6e-5 mm
     /// steps an STL's single precision holds a metre from the origin.
     /// </summary>
@@ -123,7 +151,8 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
 
     /// <summary>
     /// How close two nodes' places in double precision must be, in millimetres along each axis, to be one point:
-    /// <see cref="Share"/> of the model's size (its largest coordinate, as drawn), and never less than <see cref="Least"/>.
+    /// <see cref="Share"/> of the model's size (its largest coordinate, as drawn or as placed, whichever is larger), and never
+    /// less than <see cref="Least"/>.
     /// The size is the largest coordinate, not the box's diagonal, as double precision's rounding grows with the numbers
     /// rounded, and a part far from the origin rounds as its distance does.
     /// </summary>
@@ -139,15 +168,19 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// points; or where their double-precision places agree to within <see cref="Bound"/> along each axis, as faces either
     /// side of an edge can round the same point apart by a part in 10^16 (Kerf request 47), and single precision keeps
     /// such points apart at zero. The bound is far below any gap a printer or a slicer could see (<see cref="Share"/>), so
-    /// it closes no real one. Points are the connected sets of nodes so
-    /// joined, whatever order they come in, found by a grid of cells 64 bounds wide with the cells next door looked in where
-    /// a node is within the bound of its cell's side; each point takes its first node's single-precision place, so a mesh
-    /// nothing split is exactly what the exact weld gave.
+    /// it closes no real one. Points are the connected sets of nodes so joined, whatever order they come in, found by a grid
+    /// of cells 64 bounds wide with the cell next door looked in where a node is within twice the bound of its cell's side;
+    /// each point takes its first node's single-precision place, so a mesh nothing split is exactly what the exact weld gave.
+    /// Being connected sets, a run of nodes each within the bound of the next is one point however long the run (forty
+    /// nodes 0.9 of the bound apart span 35 bounds); harmless at Kerf's spacing, as Kerf itself takes points nearer than
+    /// 1e-7 mm as one and its meshes put none so near, while the bound is 1e-9 mm on a part a metre long. The size is the
+    /// largest of <paramref name="size"/> and the nodes' coordinates.
     /// </summary>
-    internal static (int[] Map, float[] Positions, int[] Firsts, double Bound, double Joined, long Compared) Weld(ReadOnlySpan<float> single, double[] exact)
+    internal static (int[] Map, float[] Positions, double Bound, double Joined, long Compared) Weld(ReadOnlySpan<float> single, double[] exact,
+                                                                                                                 double size = 0)
     {
         var count = single.Length / 3;
-        var largest = 0.0;
+        var largest = size;
         foreach (var v in exact)
         {
             largest = Math.Max(largest, Math.Abs(v));
@@ -176,9 +209,13 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         }
 
         // Then nodes within the bound in double precision. A node is checked against every earlier node in its cell and,
-        // where it lies within the bound of a side, the cell across that side: so every pair within the bound is met once.
-        var size = 64 * bound;
+        // where it lies within twice the bound of a side, the cell across that side: twice, so that a side worked out with a
+        // rounding of its own can't part a pair the bound joins, whatever order they come in. A node at the very same
+        // double-precision place as an earlier one is that one's point and goes no further: anything within the bound of
+        // the one is within it of the other, so a crowded point (a pole, a vertex many faces meet at) is compared once.
+        var cell = 64 * bound;
         var heads = new Dictionary<(long, long, long), int>();
+        var at = new Dictionary<(double, double, double), int>();
         var next = new int[count];
         var joined = 0.0;
         var compared = 0L;
@@ -186,10 +223,17 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         for (var i = 0; i < count; i++)
         {
             var (x, y, z) = (exact[3 * i], exact[3 * i + 1], exact[3 * i + 2]);
-            var (cx, cy, cz) = (Cell(x, size), Cell(y, size), Cell(z, size));
-            var nx = Beside(x, cx, size, bound, xs);
-            var ny = Beside(y, cy, size, bound, ys);
-            var nz = Beside(z, cz, size, bound, zs);
+            if (at.TryGetValue((x + 0.0, y + 0.0, z + 0.0), out var twin))
+            {
+                Union(parent, twin, i);
+                continue;
+            }
+
+            at.Add((x + 0.0, y + 0.0, z + 0.0), i);
+            var (cx, cy, cz) = (Cell(x, cell), Cell(y, cell), Cell(z, cell));
+            var nx = Beside(x, cx, cell, bound, xs);
+            var ny = Beside(y, cy, cell, bound, ys);
+            var nz = Beside(z, cz, cell, bound, zs);
             for (var a = 0; a < nx; a++)
             {
                 for (var b = 0; b < ny; b++)
@@ -223,14 +267,12 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         var pointOf = new int[count];
         Array.Fill(pointOf, -1);
         var positions = new List<float>();
-        var firsts = new List<int>();
         for (var i = 0; i < count; i++)
         {
             var root = Find(parent, i);
             if (pointOf[root] < 0)
             {
                 pointOf[root] = positions.Count / 3;
-                firsts.Add(root);
                 positions.Add(single[3 * root] + 0.0f);
                 positions.Add(single[3 * root + 1] + 0.0f);
                 positions.Add(single[3 * root + 2] + 0.0f);
@@ -239,23 +281,25 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
             map[i] = pointOf[root];
         }
 
-        return (map, [.. positions], [.. firsts], bound, joined, compared);
+        return (map, [.. positions], bound, joined, compared);
     }
 
     private static long Cell(double v, double size) => (long)Math.Floor(v / size);
 
-    // The cells along one axis a node within the bound of might lie in: its own, and the one across a side it is near.
+    // The cells along one axis a node within the bound of might lie in: its own, and the one across a side it is near. Near
+    // is within twice the bound: the side's place is worked out with a rounding of its own, which a pair just within the
+    // bound could otherwise fall either side of.
     private static int Beside(double v, long cell, double size, double bound, Span<long> cells)
     {
         cells[0] = cell;
         var from = v - cell * size;
-        if (from <= bound)
+        if (from <= 2 * bound)
         {
             cells[1] = cell - 1;
             return 2;
         }
 
-        if (size - from <= bound)
+        if (size - from <= 2 * bound)
         {
             cells[1] = cell + 1;
             return 2;
@@ -288,20 +332,10 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         }
     }
 
-    // The points moved by the placement, each once, from its first node's place in double precision, and rounded to single
-    // precision once, as Kerf rounds its own; so points that were one stay one. The normals turned with them; and the
-    // triangles wound the other way where the placement reflects, so they still face out.
-    private static void Moved(float[] positions, int[] firsts, double[] exact, int[] triangles, float[] normals, Transform3D move)
+    // The normals turned with the points, and the triangles wound the other way where the placement reflects, so they still
+    // face out.
+    private static void Turned(int[] triangles, float[] normals, Transform3D move)
     {
-        for (var k = 0; k < firsts.Length; k++)
-        {
-            var n = firsts[k];
-            var q = move * new Point3D(exact[3 * n], exact[3 * n + 1], exact[3 * n + 2]);
-            positions[3 * k] = (float)q.X + 0.0f;
-            positions[3 * k + 1] = (float)q.Y + 0.0f;
-            positions[3 * k + 2] = (float)q.Z + 0.0f;
-        }
-
         for (var i = 0; i + 2 < normals.Length; i += 3)
         {
             var d = move * new Vector3D(normals[i], normals[i + 1], normals[i + 2]);
