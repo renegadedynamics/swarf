@@ -25,11 +25,13 @@ yet, so a sketch drawn over it is never quietly the wrong size.
 3. Click the first point on the picture, then the second. **Esc** stops, leaving the picture as it was.
 4. Type the true distance between them in **Distance**, which has the keyboard, and press **Enter**.
 
-The picture is scaled so the two points lie that far apart. The two points and the distance are kept in the node as you
-gave them, so you can read them again and change them; run the command again at any time to rescale.
+The picture is scaled so the two points lie that far apart. Until you type the distance it stays unscaled, and says the
+distance is wanted: Swarf never guesses one. The two points and the distance are kept in the node as you gave them, so
+you can read them again and change them; run the command again at any time to rescale (new points want a new distance).
 
 With no pointer, set **Scale** to **By two points** in the inspector and type the points (in the picture's own pixels,
-from its top left corner, as a paint program shows them) and the distance. Or choose **By its width** and type how wide
+from its top left corner, as a paint program shows them: a phone's portrait photograph is counted standing up, as it is
+shown) and the distance. Or choose **By its width** and type how wide
 the picture is.
 
 ## Line it up and draw over it

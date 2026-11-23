@@ -2619,13 +2619,18 @@ document, undoable, and never a side effect of exporting.
     ```
 
     `file` as every import's; `plane` as a Sketch's (D10, left out here as it is XY, the default); `scale` a choice (D15) of `unscaled` (the default),
-    `points` and `width`; the two points (`from-x`, `from-y`, `to-x`, `to-y`) are plain numbers, the picture's own pixels
-    from its top left, and `distance` a length, all four and it written only with `points`; `width` a length, only with
-    `width`; `opacity` a plain number from 0 to 1. What was asked is what is kept: the scale it gives is worked out, never
-    stored. The kept forms `imports/reference-image-scaled` and `imports/3mf-two-bodies-made-solids` hold them.
-  - **D20's "the graph's result is its last top-level node" is changed for it:** a reference image is stepped over, as a
-    node off with nothing to hand on is, so a picture brought in last leaves the model, its exports and its C# what they
-    were (no change to the file's form).
+    `points` and `width`; the two points (`from-x`, `from-y`, `to-x`, `to-y`) are plain numbers, **the picture's own
+    pixels as it is shown upright** (its EXIF orientation applied: a phone's portrait photograph stored on its side is
+    counted standing, as a paint program shows it), from its top left, written only with `points`; `distance` a length,
+    written only with `points` and **only once given: it has no default**, so a file of two points and no distance is a
+    picture not yet scaled, and reads back so; `width` a length, only with `width`; `opacity` a plain number from 0 to 1.
+    What was asked is what is kept: the scale it gives is worked out, never stored. The kept forms
+    `imports/reference-image-scaled` and `imports/3mf-two-bodies-made-solids` hold them.
+  - **D20's "the graph's result is its last top-level node" is changed for it, and so is every block's result:** a
+    reference image **hands nothing on**, by the one rule a node off with nothing to hand on follows (D2, "Suppress";
+    `HandingOn.HandsNothingOn`, declared by the node's kind, `Operation.HandsNothingOn`): passed over as the graph's
+    result, a block's (a group's, a list's items, a loop's, a branch's, a function's), a group's shape and members, so a
+    picture brought in anywhere leaves the model, its exports and its C# what they were (no change to the file's form).
 
 ## D20. Considered, and left alone
 
@@ -2633,7 +2638,8 @@ document, undoable, and never a side effect of exporting.
   and the rename was done at real cost. They stay one word each, everywhere. What a maker reads isn't in the file, so
   the vocabulary pass before 1.0 can test them on newcomers without a format change.
 - **The graph's result is its last top-level node** (`ShapeExport.cs:59`). An explicit list of outputs can be added
-  later without breaking a file.
+  later without breaking a file. *Changed* (23 November 2026, D19's reference image): passing over a node that hands
+  nothing on (off with nothing, or a reference image).
 - **Functions live in their file.** A shared library needs imports, which can be added.
 - **The tools' selector text** keeps Kerf's spelling, which is also the export's.
 - **Assemblies** (0.3.0) add operations and values; nothing here needs to change for them.
