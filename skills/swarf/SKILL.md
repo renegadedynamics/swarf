@@ -21,6 +21,10 @@ wrong in words, and keeps the file one Swarf will open.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
+6. For a design of several parts (a list's items: a box and its lid, a bolt in its hole), `swarf fit-check FILE`:
+   which pairs overlap (the volume shared), touch, or come closer than the least gap the maker wants between parts
+   (0.2 mm to start; `gap=0.3mm` for one check, `bodies=lid,box` for some pairs). A thread in its tapped hole and a nut
+   in its trap are said as their own fit. A pair not checked is said: never take it as clear. It reads only.
 
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as

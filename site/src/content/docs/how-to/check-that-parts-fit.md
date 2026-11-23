@@ -1,0 +1,67 @@
+---
+title: Check that parts fit
+description: Find whether the parts of a design overlap, touch, or come too close to print apart, from the exact solids, with the figures drawn on the model.
+sidebar:
+  order: 15
+---
+
+A design of several parts (a box and its lid, a bracket and its mount, a bolt in a tapped hole) can go wrong in ways
+that are hard to see: two parts that overlap can't both be printed, and two that touch, or nearly touch, fuse if they
+are printed together. **Check fit** looks at every pair of parts and says which overlap (by how much), which touch, and
+which come closer than the gap you want between parts. Its figures come from the exact solids, not from the view's
+picture of them.
+
+## Steps
+
+1. Put the parts in a **List** (as [Put a lid on a box](/swarf/how-to/put-a-lid-on-a-box/) does), so the model's
+   result is the parts side by side; or have a part of several solids.
+2. Choose **Check fit: do the parts overlap or touch?** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/),
+   **Cmd+K** on a Mac; "interference" or "clearance" finds it too), or right-click empty space in the view. It runs while
+   you go on working, with **Cancel** beside it.
+3. Read the panel under the view. Each pair is listed with its figures and drawn over the model: an overlap's edges, the
+   faces in contact, or a dimension line between the nearest points. Click a pair to frame it in the view.
+4. Change the model, and the pairs say **out of date** and leave it: choose **Check fit again** (the magnifier) for the
+   model as it is now.
+
+To check only some parts, pick a face on each first (click one, **Shift+click** the next): Check fit then looks only at
+the pairs among them. Picked on one part, it looks at that part against every other.
+
+For a lid put on a box the answer is "1 pair touches; nothing overlaps": the lid's 480 mm² bottom rests on the box's top.
+
+## What it says
+
+- **Overlap:** the volume the two share, and the box it lies in. As separate parts they can't both be where they are.
+  One wholly inside another is said so.
+- **Touching:** they meet with nothing shared, face to face (with the area in contact) or along an edge or at a point.
+  Printed together, touching parts fuse there. That is right for a lid sitting on a box you will print apart, and wrong
+  for two parts you mean to print side by side.
+- **Closer than the least gap:** a gap smaller than the gap you want between separate parts, with its figure.
+- **A thread's fit, a trap's fit:** a bolt in a tapped hole of its size, or a nut in its trap, is said as its own fit,
+  from the allowance it was made with, not judged against the least gap. An M5 bolt in an M5 hole, each with Swarf's 0.2
+  mm allowance, is 0.1 mm off on its flanks: "the fit their allowances leave".
+- **Clear:** pairs whose boxes are farther apart than the least gap are counted as clear without being measured.
+
+## The least gap
+
+The least gap you want between parts printed together is a preference of your own, kept on this machine beside your
+printer's figures: 0.2 mm to start. Change it in the panel (**Least gap between parts**), and the check runs again with
+it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
+
+## From the command line and an assistant
+
+`swarf fit-check FILE` says the same pairs with the same figures, and takes `bodies=lid,box` to check only some, and
+`gap=0.3mm` for one check. An assistant has the same as its `fit_check` tool. None of them changes the file.
+
+## If it goes wrong
+
+- **"One body, so nothing to check between":** the model's result is one solid. Joined parts are one solid: check the
+  List before the Join.
+- **"… couldn't be checked: Kerf couldn't measure the distance …" or "… couldn't intersect them …":** the geometry
+  kernel failed on that pair. It is never taken as clear: check that pair by eye, or change one part a little and check
+  again.
+- **"… weren't checked: the check stops after 100 exact intersections …":** a large model has more pairs that meet
+  than the check will measure in one go. Pick faces on the parts that matter and check again.
+- **An imported mesh (STL or 3MF)** is checked on its triangles, and said so: an overlap with a mesh has no volume,
+  as a mesh is no solid. **Mesh to solid** makes it one, for exact figures.
+
+Check fit never runs on its own, and an export never waits on it.
