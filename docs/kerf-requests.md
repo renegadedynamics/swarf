@@ -604,6 +604,14 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **Example:** a 20 × 20 × 8 box (top at z = 0) less an M5 screw solid of ruled faces between one-turn helices and a
   core cylinder (Swarf's `Threads.HoleTool(5, 0.8, 0.2, 8, true, null, false)`): at (0, 2.59, −3.84),
   `IsInside` is true and `DistanceTo` 0.01; at (0, 2.59, −3.83), false and 0.01.
+- **And Kerf's own Boolean checks are misled by it** (found 23 November 2026): a tapped plate and a bolt that pass each
+  other with a gap (each 0.2 mm off the standard) are refused by `Common` ("its result is wrong: it's empty, but the point
+  (0.98014824, 2.3675831, −4.7349581) and others are inside both inputs") and by `Subtract`, though that point, 2.56 mm
+  from the axis, is in the hole's groove, outside the bolt (major radius 2.4). The smallest case: a 20 × 20 × 5 box (top at
+  0) tapped M5 through at the origin with a lead-in (`Threads.Tapped(box, [new Location()], "M5", 5, 0.8, 0.2, true, 0,
+  null, false, true, [])`), and a cylinder Ø5 from z = −9 to 4 threaded M5 with its chamfer (`Threads.Threaded(rod, its
+  round face, "M5", 5, 0.8, 0.2, null, false, true, [])`); then `tapped.Common(bolt)`. Without the chamfers, or with no
+  allowance, it gives the empty solid, rightly.
 - *Raised 22 November 2026 (phase 3, threads).*
 
 ### 44. A cone and a helical solid cut in one go give an invalid result (a bug)

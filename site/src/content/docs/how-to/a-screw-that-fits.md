@@ -39,6 +39,10 @@ after them. A new size takes a few seconds the first time. Meshing many threads 
 seconds too. To work fastest on the rest of the part, **Suppress** the holes (in the palette, or the inspector's
 Suppressed), and switch them back on to see them.
 
+Some holes take longer, about six times as long, as Swarf cuts their thread into the part instead: a hole near the
+part's side or another feature, one into a sloped or curved face, one whose far end isn't flat, and holes closer
+together than the thread's diameter and a pitch.
+
 - **Thread depth:** the thread's whole form reaches the depth you give, and runs out over the next pitch and a half,
   so the hole must be that much deeper. A thread the whole of a blind hole stops a pitch and a half above the floor, as a
   tap does.

@@ -192,6 +192,16 @@ public sealed class ThreadedHoleTests
     }
 
     [Fact]
+    public async Task A_pitch_too_fine_for_any_allowance_says_to_use_a_coarser_one()
+    {
+        // Custom 3 × 0.01: a thread 0.0054 mm deep, which no printer's allowance fits.
+        var refused = Assert.IsType<ErrorValue>(await Last(Drilled(5, "point a (0, 0)\nfix a", ("thread", Choice("custom")), ("major", Mm(3)), ("pitch", Mm(0.01)))));
+        Assert.Equal("swarf.thread-allowance", refused.Code);
+        Assert.Contains("use a coarser pitch", refused.Try);
+        Assert.DoesNotContain("0 mm or less", refused.Try);
+    }
+
+    [Fact]
     public async Task A_custom_thread_is_cut_from_the_figures_typed()
     {
         var custom = PartOf(await Last(Drilled(5, TwoPoints, ("thread", Choice("custom")), ("major", Mm(5)), ("pitch", Mm(0.8)), ("lead-in", new Literal(new BooleanValue(false))))));

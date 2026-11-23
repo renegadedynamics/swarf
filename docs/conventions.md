@@ -4998,7 +4998,14 @@ real geometry, sized so the printed part works.**
   sleeve doesn't fit (a start face not flat and square all round it, something else within its radius, holes too close),
   the hole is cut into the part as before. A solid's volume is kept by its shape (`Volumes`), so a step after the threads
   doesn't measure them again. Eight M6 × 20 holes in a plate: an edit to the plate 1.6 s (was 15), a step after them
-  nothing; meshing them 4.6 s. Suppress the threads to work fastest. There is no cosmetic mode.
+  nothing; meshing them 4.6 s. Suppress the threads to work fastest. There is no cosmetic mode. *After the second
+  review* (23 November 2026): the sewn result is cleaned (Kerf's same-domain unify), so each sleeve's end ring is one
+  face with the face it lies in, and the result is face for face what a cut gives (a test over a sample of the table and
+  both hands: the same faces, the top one face, a sketch, a Shell, a Fillet and Hole here on it working). **Where the
+  cheap way can't be used** the hole is cut into the part, about six times the cost (an M5 near a side: 1.9 s against
+  0.3 s): a hole whose sleeve would reach past the part's side or into another feature, one on a face that isn't flat
+  and square to it (a slope, a cylinder's side), one whose far end isn't flat and square, and holes closer together than
+  a sleeve's width (the thread's major diameter and a pitch).
 - **One helix on each axis** (`Threads.Phase`): every thread of one pitch and hand on one axis line is the same helix,
   anchored on the line (pointed as D10 points an axis; from where it passes nearest the origin; round from the model's X
   made square to it, its Y for an axis along X), so coaxial tapped parts and a bolt through them are in step whatever
@@ -5008,16 +5015,22 @@ real geometry, sized so the printed part works.**
   the plain bore below), so the Depth must leave that room; a blind thread the whole hole ends its whole form a pitch and
   a half above the floor, as a tap's does. A bolt's Length is its whole form's too.
 - **The threads a solid holds travel with it** (`PartValue.Threads`, as `Unrecorded` does): Hole and Thread add theirs,
-  every step carries its inputs' (a pattern's once a copy), and Mirror turns the hand of what it mirrors, never of its
-  target, warning exactly when that holds one (a mirror of a mirror is right-hand again, and says so). A Kind from a Choice
+  and every result takes those of **what it is made from, by the rule delete and suppress hand on by** (its base: a
+  feature's target while it combines, a mirror's or a pattern's shape, the solid a fillet's, a chamfer's, a shell's or a
+  draft's selection is of; and every input of a Join, a Cut or an Intersect), so a new operation can't forget them (a
+  table test over every operation in the registry proves it); a pattern's once a copy. Mirror turns the hand of what it
+  mirrors, never of its target, warning exactly when that holds one (a mirror of a mirror is right-hand again, and says
+  so). A Scale other than 1 warns (`swarf.scale-thread`): a scaled thread, its diameter and pitch both scaled, fits no
+  standard screw, and is named so ("M5 scaled by 2"). A Kind from a Choice
   node, a thread made in a function or a loop are seen alike; a solid from a file holds none, and nothing is said. Scale
   refuses a negative factor, so never mirrors. The exported code can't carry the mark (a Kerf solid has nowhere to keep
   it): its header lists the warning as the app gave it, and the code doesn't say it again at other values.
 - **The wall round a thread is measured exactly:** the least distance from its axis to the part's faces the axis doesn't
   pass through (so a blind hole deeper than its part isn't a thin wall, and a slot of any width beside it is seen).
 - **What stays:** the plain bore below a blind thread is a hair (0.005 mm) inside the thread's minor radius, as on it two
-  faces would lie one on the other; a bolt's 45° chamfer meets the 0.1-pitch crest flat in a short edge, which is the
-  geometry, not an offset.
+  faces would lie one on the other; where the thread runs out above it, that hair is a face 0.005 mm wide, which Kerf's
+  mesher meshes with a few slivers under 0.1 µm high (9 for M6, 27 for M8×1): the mesh is sound and they print as
+  nothing. A bolt's 45° chamfer meets the 0.1-pitch crest flat in a short edge, which is the geometry, not an offset.
 
 ## Assistants
 

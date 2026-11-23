@@ -210,8 +210,12 @@ public static class Threads
     private static string Fits(double depth) =>
         depth / 2 >= 0.2
             ? $"Make the Allowance less than {F(depth)} mm; 0.2 mm, which suits most printers, fits this thread."
-            : $"Make the Allowance less than {F(depth)} mm, and {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less for a thread that holds: a pitch this " +
-              "fine leaves little to engage, so 0.2 mm is too much here, and a heat-set insert or a coarser thread holds better.";
+            : depth / 2 >= 0.01
+            ? $"Make the Allowance less than {F(depth)} mm, and {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less for a thread that holds: a pitch this " +
+              "fine leaves little to engage, so 0.2 mm is too much here, and a heat-set insert or a coarser thread holds better."
+            // A thread a few hundredths deep takes no allowance a printer needs, and a hundredth less is nothing a maker can use.
+            : $"A pitch this fine makes a thread only {F(depth / 2)} mm deep, too shallow to take any allowance a printer needs: use a coarser pitch " +
+              "(an M3's is 0.5 mm), or an Allowance of 0 for a resin print or a part to be machined.";
 
     /// <summary>The warning of an allowance that leaves less than half the thread's depth to engage, or null.</summary>
     public static Finding? Shallow(string size, double major, double pitch, double allowance)
@@ -220,7 +224,9 @@ public static class Threads
         return allowance > depth / 2
             ? new Finding("swarf.thread-shallow",
                 $"An Allowance of {F(allowance)} mm leaves less than half of {size}'s thread to engage: the thread's major and minor diameters differ by {F(depth)} mm.",
-                $"For a thread that holds, make the Allowance {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less; for a small screw in a print, a heat-set insert holds better.")
+                depth / 2 >= 0.01
+                    ? $"For a thread that holds, make the Allowance {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less; for a small screw in a print, a heat-set insert holds better."
+                    : "A pitch this fine is too shallow for any allowance a printer needs: use a coarser pitch, or an Allowance of 0.")
             : null;
     }
 
