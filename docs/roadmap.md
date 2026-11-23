@@ -402,9 +402,10 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Reaching things from where you are (C15, C17, C26, proposed): a menu where a maker points (a node's row, several, a pick, a vertex, empty space, sketch mode, a problem, a body), every entry the palette's own command or a pick's own action, with its key and why not; Sketch here and Hole here, the hole snapped to a centre on the face and held there by rule, or fixed where clicked; every command's key changeable on the keys page, clashes asked about, five proposed (Shift+S, E, F, H, V); navigation presets, the wheel's choices and a pinch | `view/reaching-things-from-where-you-are` |
 | Keeping the work sound | Follow-ups after the phase 3 reviews: what an edit leaves unused found in one sweep of each block (linear on branchy graphs); a path pattern's doubt about its start reaching a hundredth of the path; a taper of straight sides Kerf can't offset checked by Swarf's own offset; import's words for crossing outlines, and the most shapes united brought to about 2.5 s; an export's outcome shown at once, never behind a message waiting; a sketch whose curves cross written as its curves as drawn; this section | `fix/follow-ups-after-the-phase-3-reviews` |
 | Phase 3 | Handles (C15, C17, proposed): a parameter declares where its handle is (`Parameter.Grips`), and the view draws an arrow along a length, across an edge or a ring about an axis for it, dragged with the model following (worked out beside the store, the cache shared), snapped by unit and zoom, one undo step when let go, Esc leaving the file as it was, Tab or a figure typing it at the handle, the arrows nudging it; an Extrude's Distance, a Fillet's Radius, a Chamfer's Length, an Offset's Distance, a Move's By, three angles and a line pattern's Spacing; a solid's arrows add a Move after it, and a Move's own edit it | `view/handles-and-placement` |
+| Phase 3 | Print checks (C29, proposed; file draft 27): will it print, in one place: the bed's fit, overhangs past 45° from vertical split truly on curved faces, bridges held at both sides, and walls thinner than two nozzle lines measured by rays, drawn on the part with the bed under it; which way up the part prints kept in the document as the face set by Put on the bed, found again each time and said when in doubt, and every STL, 3MF and STEP export turned onto it, resting on the bed, and saying it; the printer's figures kept on the machine; the app, `swarf print-check` and the assistants' `print_check` alike, and an export noting a fresh result's findings without ever waiting on the checks | `check/overhangs-and-thin-walls` |
 
-**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 24
-(patterns and mirrors about anything's).
+**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 27
+(the print checks' `settings.print`; 24 was patterns and mirrors about anything's).
 
 - **F13, closing the window:** the draft counter goes, the kept files are fixed, the promise is written down. Not to
   be done while GitHub is unavailable: the freeze fixes the kept files, which must first pass on every platform.
@@ -422,13 +423,18 @@ checks on every platform come before anything else is built on it.
 **Still to do beyond format 4:** phase 2's loose ends: a sketch's patterns' and offsets' sizes aren't yet shown as
 dimensions in the view, and copies don't take part in the solve (Kerf request 36); a spline through the points clicked
 waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: handles and placement; a hole and a thread
-as one step each (under way); print checks; of reaching things, Hole here at several points and the menu drawn
+as one step each (under way); of the print checks, a printer's named profiles (after 1.0), what a thread's flanks in a
+bigger hole should say, and the checks on an imported mesh; of reaching things, Hole here at several points and the menu drawn
 over the view in the browser; and of feature depth,
 wrapping several selected nodes in a group, editing a value they share at once, and showing every selected node's
 result. Import's 3MF, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry and the
 reference image. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
+
+- A joined part rotated and then moved (a Rotate followed by a Move) can mesh open, in exports and in the view: Kerf
+  0.9.0's mesher, Kerf request 47. Exports say so (`swarf.mesh-open`); the print checks' turned exports move the
+  as-drawn mesh instead, so they never meet it.
 
 - Adding a node (from the palette, a pick's action, a key) empties the view while the new node is worked out, so the
   next scene is a first scene: the camera is fitted afresh from the isometric default, and about 50 frames are drawn
@@ -778,7 +784,21 @@ Beside it, in the lanes it leaves free:
   or the system's program); SVG and DXF of a sketch or a flat face, lines, arcs and circles as themselves; the app, the
   command line and the assistants' new `export` tool writing the same bytes. *Not yet:* colour by body in 3MF (soon
   after 1.0); a choice of layers for construction in DXF (it is left out).
-- **Print checks:** fit on the bed, overhang against the bed face, and the thinnest wall.
+- **Print checks:** fit on the bed, overhang against the bed face, and the thinnest wall. *In (22 November 2026,
+  conventions.md C29, proposed; file draft 27):* **Print checks: will it print?** (the palette, the view's own menu)
+  runs off the UI thread with Cancel and lists, under the view, the bed's fit the way up it prints, a flat base or its
+  absence, overhangs past 45° from vertical (a curved face cut where its slope crosses the limit: a ball's cap within
+  0.5% of 2πr²(1 − cos 45°); a 45° chamfer or countersink not said; small round bores up to Ø6 mm, at any tilt, left out),
+  flat ceilings as bridges where held at both sides and no wider than 10 mm, and walls thinner than two nozzle lines
+  (0.8 mm) by a ray inwards from every triangle and a grid of half the limit (each wall's two sides one finding; a
+  sharp edge said once, quietly, never as a wall), each drawn on the part (never in the
+  error's red) with the bed as a plane under it, framed when chosen, heard as a count, and marked out of date by an
+  edit. Which way up is the document's (`settings.print`): the face set by **Put on the bed** on a flat face, kept as a
+  selector of the part and found again each time, in doubt (said, and nothing turned) where it can't be found as it was;
+  every STL, 3MF and STEP export turns the part so, rests it on the bed and says it, with Export again as drawn. The printer's figures (bed, nozzle, wall, overhang, bridge) are kept on the
+  machine (`State.Printer`). `swarf print-check` and the assistants' `print_check` say the same; an export never runs
+  the checks: it notes a fresh result's findings once, or says quietly that they haven't run. *Not yet:* named printer profiles (after 1.0); the checks on an imported mesh (said, with
+  Mesh to solid); a modelled thread's flanks outside a small bore are said as overhangs; a guide picture.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
   operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
   conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
@@ -835,7 +855,7 @@ part. Each is closed where the table says.
 | The sketch's colours have no legend | Phase 2 |
 | Export tolerance unseen and fixed; a clearance table fixed in code | Phase 1: tables are data |
 | No autosave, recovery or recent files on the desktop | Phase 1: the safety nets |
-| No printability checks | Phase 3 |
+| No printability checks | Phase 3: the print checks, the bed's fit, overhangs and thin walls (C29, 22 November 2026) |
 | The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
 | Tutorials are the only way in | Phase 4: the guided first project |
 | An unsigned installer; the Linux and Intel Mac packages untried on real machines; 0.1.0 still a candidate | Phase 4, and the owner's certificates |

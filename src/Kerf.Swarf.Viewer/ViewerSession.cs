@@ -688,6 +688,18 @@ public sealed partial class ViewerSession
         }
     }
 
+    /// <summary>Regions tinted over the model, and the print bed's plane (a host command: the print checks').</summary>
+    public IReadOnlyList<Tint> Tints
+    {
+        get => _tints;
+        set
+        {
+            _tints = value;
+            Request();
+        }
+    }
+
+    private IReadOnlyList<Tint> _tints = [];
     private bool _showGrid, _showOrigin;
     private PrinterBed? _bed;
     private IReadOnlySet<string>? _printed;
@@ -1320,7 +1332,7 @@ public sealed partial class ViewerSession
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
-                Entry = _entry,
+                Entry = _entry, Tints = _tints,
             });
             Interlocked.Increment(ref _framesDrawn);
         }

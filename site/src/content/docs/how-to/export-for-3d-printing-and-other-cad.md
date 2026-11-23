@@ -35,6 +35,11 @@ meshes, in millimetres. Choose 3MF if your slicer takes it (PrusaSlicer, OrcaSli
 
 STL has neither: one list of triangles, all bodies together, and a slicer assumes millimetres.
 
+Before printing, [check whether it will print](/swarf/how-to/will-it-print/): once you have, an export of a part with
+overhangs, thin walls or a bed it doesn't fit says so in its message. If you chose another face to print on (**Put on
+the bed**), STL, 3MF and STEP exports are turned so and rest on the bed, and say it, with **Export again as drawn**
+beside it.
+
 ### Open in slicer
 
 On the desktop, **Open in slicer** exports the model as 3MF and opens it in your slicer in one step. Swarf looks for

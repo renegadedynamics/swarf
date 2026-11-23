@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
@@ -42,6 +43,16 @@ public static partial class Commands
             ? s
             // Set with nothing selected (the inspector shows them then), and left so: a setting isn't a node to select.
             : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected) with { Selection = s.Selection };
+
+    /// <summary>
+    /// Sets which way up the part prints, and whether exports turn it so (draft 27): an edit to the document, undone as
+    /// any is. It changes no node and no result, only what the print checks measure against and what an export writes.
+    /// </summary>
+    public static AppState SetPrint(AppState s, PrintSettings print) =>
+        s.Graph.Settings.Print.Equals(print)
+            ? s
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Print = print } }, s.Selected) with { Selection = s.Selection };
+
 
     /// <summary>
     /// Puts a row into the document's table (D18): one of the maker's own, or a row of the app's changed. An ordinary

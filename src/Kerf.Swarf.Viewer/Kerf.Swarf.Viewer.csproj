@@ -9,7 +9,5 @@
     <PackageReference Include="Avalonia" />
     <ProjectReference Include="..\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />
     <InternalsVisibleTo Include="Kerf.Swarf.Viewer.Tests" />
-    <!-- The common printers' beds (PrinterBed.Common): data, edited without touching the code. -->
-    <EmbeddedResource Include="printers.tsv" LogicalName="Kerf.Swarf.Viewer.printers.tsv" />
   </ItemGroup>
 </Project>

@@ -463,7 +463,7 @@ public sealed class UiTests
         await Settle(view);
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl: 12 triangles, 684 bytes, to 0.01 mm.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl: 12 triangles, 684 bytes, to 0.01 mm. {Exports.NotChecked}", Find<TextBlock>(view, "BannerText").Text);
         Assert.NotEqual(s.Graph.Nodes[^1].Id, part.Id);
     }
 

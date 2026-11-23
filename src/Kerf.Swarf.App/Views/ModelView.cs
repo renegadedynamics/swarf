@@ -357,8 +357,10 @@ public sealed partial class ModelView : UserControl
         // view as it is drawn: the bar of the mode the maker is in (sketch mode's, choosing's) first, then the view, the
         // problems list, and the status line's bar with the view's standing options. (A dock put the bottom bar first,
         // as it lays out its children in order, and the view last, as it fills.)
-        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
-        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Problems), (4, bar) })
+        // The print checks under it, as the problems list is: one place for will it print.
+        Print = new PrintPanel(store, this, () => _preferences);
+        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
+        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Problems), (4, Print), (5, bar) })
         {
             Grid.SetRow(child, row);
             dock.Children.Add(child);
@@ -575,9 +577,15 @@ public sealed partial class ModelView : UserControl
         Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
         // The selected node's handles (ModelView.Handles): pressed, dragged, let go.
         HandleEvents();
-        store.Changed += (_, _) =>
+        store.Changed += (before, after) =>
         {
             KeepHandleDragTrue();
+            // Turned for printing or back as drawn: which bed is drawn follows (C29: one bed at a time).
+            if (before.Graph.Settings.Print.IsAsDrawn != after.Graph.Settings.Print.IsAsDrawn)
+            {
+                ShowSurroundings();
+            }
+
             Update();
         };
         ActualThemeVariantChanged += (_, _) =>
@@ -695,6 +703,9 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>The model's problems, listed under the view.</summary>
     public ProblemsPanel Problems { get; }
+
+    /// <summary>The print checks, under the view.</summary>
+    public PrintPanel Print { get; }
 
     private readonly Button _count;
     private readonly Button _off;
@@ -984,7 +995,9 @@ public sealed partial class ModelView : UserControl
         var v = _surroundings;
         Session.ShowGrid = v.Grid;
         Session.ShowOrigin = v.Origin;
-        Session.Bed = v.Bed ? v.Printer : null;
+        // One bed: on Z = 0 under the model as drawn; while the part is turned for printing, the bed it prints on is the one
+        // Print checks draws against the face chosen, so this one isn't drawn (two beds at once would say two things).
+        Session.Bed = v.Bed && _store.State.Graph.Settings.Print.IsAsDrawn ? v.Printer : null;
         _showingSurroundings = true;
         _grid.IsChecked = v.Grid;
         _origin.IsChecked = v.Origin;
