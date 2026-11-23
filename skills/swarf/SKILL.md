@@ -352,7 +352,10 @@ radius left = 8 mm                            # or a value written here
   target, `swarf.join-nothing`; an Intersect that keeps all of the target, `swarf.intersect-nothing`), an item of a list
   or some of a pattern's copies that don't meet the target (`swarf.cut-missed`, `swarf.intersect-missed`,
   `swarf.join-apart`: "Item 1 of the tool (numbered from 0) cut nothing"; "1 of the pattern's 5 cuts nothing (counting
-  the solid itself as number 1): the last, number 5, clear of the target"), a counterbore or countersink that leaves
+  the solid itself as number 1): the last, number 5, clear of the target"), copies joined to their own solid that touch
+  neither it nor each other (`swarf.join-apart`: a New solid says nothing of separate solids), a cut whose tool comes up
+  through the target's underside and stops inside it (`swarf.cut-blind`: a Hole through, or a Hole to a depth for a
+  pocket meant), a counterbore or countersink that leaves
   less than 1 mm under the head (`swarf.hole-shoulder`; none at all is the error `swarf.hole-size`) or whose head reaches
   past the side of the part (`swarf.hole-past-side`), a selector in a loop remembered at a pass the loop no longer runs
   (`swarf.selection-pass-not-run`), a Split whose plane misses (`swarf.split-nothing`), a

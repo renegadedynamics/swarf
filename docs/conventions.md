@@ -779,7 +779,8 @@ Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; 
   for the graph's. Closing it means writing what each selector remembers into the code, with the comparison,
   which is for after F7 settles the form of what is remembered. *Still so* (22 November 2026): checking it in the code means
   writing every selector's remembered elements into it and Swarf's comparison beside them, which isn't cheap; it stays a
-  said limit, now in every exported file's header too (below, "Swarf's warnings").
+  said limit, now in every exported file's header too (below, "Swarf's warnings"). *Closed* (23 November 2026, below:
+  the code checks a selection against what it remembered, but in a function's body or a loop's).
 
 *Changed* (`docs/format-4.md`, D5's three steps and an axis from a node; pull request F7, 20 November 2026): **Swarf's
 own selector steps are helpers written into the class, only where used** (`SwarfSteps.ExportedCode`), around the
@@ -952,11 +953,27 @@ checked over every kept file, and exported code refuses and warns where the app 
   Swarf, listed in the header, not checked at other values:* the Hole's seat (`swarf.hole-shoulder`,
   `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1, a split or
   an Extrude through that does nothing a maker means, a pattern's copy that misses (`swarf.intersect-missed` and kin),
-  nothing chosen, a chamfer not square, and a selection against what it remembers (`swarf.selection-…`,
-  `swarf.picked-by-number`). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
+  nothing chosen, a chamfer not square, a selection picked by number (`swarf.picked-by-number`), and, since 23 November
+  2026, only a selection in a function's or a loop's body against what it remembers (`swarf.selection-changed`). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
   `swarf.bad-path`), a loop's condition not a yes or no, a sweep's path. The rest are the graph's own checks of its
   shape (a node below, a function's preview, a version, too deep), which the export refuses or C# can't reach. Each is
   said in the roadmap's known faults.
+
+*Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **the exported code checks a selection
+against what its selector remembered, by the app's own comparison.** Every selector that remembers what it selected (its
+`expect`, D6) is written as Kerf's call wrapped in `Selections.Expectation.Checked(plate.Edges().GroupBy(Axis.Z).Last(), plate,
+Remembered.Selection1, "edges")`, which works out what the selection is now and compares it, element by element in every
+frame that could explain the change, with what was remembered, keeping the node's warning (`swarf.selection-changed`, its
+words the node's) in `Model.Warned.Said` where it differs and giving the selection back as it is. The comparison is
+`Expectation.cs` itself, embedded and written between its markers into a nested class `Selections` (one copy, run by the
+app and the code alike: the frame of one flat face, its turns and a type's key moved into it from `Planes` and
+`SelectorKeys` for that, which now ask it); what each selector remembered is written after the model in a class of its
+own, `Remembered`, one field a selector, every figure exact, so the model's lines stay its own. Not checked, and said in
+the header: a selection in a function's body (the app checks its reference case only) or in a loop's body (the app checks
+its remembered pass only), which the code can't tell apart from the rest. The sweep holds it both ways: the code keeps the
+warning only where the graph gives it, and where the graph gives it the code that checks its selections keeps it too
+(`ExportSelectionCheckTests`; the sweep's row "Swarf says a selection changed, and the code … doesn't"). A program that
+selects now carries the comparison, about 1,300 lines after the model.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -2828,6 +2845,18 @@ written inline in an argument.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
+
+*Added* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a pick is used where it can be reached,
+and said where it can't.** **Use for …'s …** gives the selected node a selector of the solid picked on, by reference where
+the node can see it, and else by a path through the groups and lists that hold it (`parts.plate`, `kit[2]`;
+`Commands.Reach`), naming in the same edit any node the path steps to by name that has none (as Group these does). Where
+no path can reach it (inside an if, a switch, a loop or a function the node isn't in, or below the node) the action is
+still offered, unavailable, saying why, and the command refuses with the same words: a pick on a solid inside a group was
+left out without a word. A click on one of several shapes shown together that no node stands behind (a loop's or a call's
+list) says so, where it did nothing. **A handle for each figure of a vector:** a Move's By with a reference or an
+expression in one part (`(1 mm, step, 0 mm)`) is worked out part by part for its handles: a figure has its arrow; a part
+that is a plain Number writes that Number, as a whole value's does; a part worked out from others has none and says what
+drives it, as the view says of any. A square writes two parts into the node, so a Number in either leaves it unavailable.
 
 **C16. Look and feel.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Lucide icons
 confirmed. Avalonia's Fluent theme, restyled through a small set of design tokens (colours, spacing, radii, type). Light
@@ -5336,11 +5365,27 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
   | Copies along a path that cross their neighbours (22 November 2026) | `swarf.copies-overlap` | warning |
+  | Copies joined to the solid they copy that touch neither it nor a copy joined to it (23 November 2026) | `swarf.join-apart` | warning |
+  | A cut's tool, or some of a pattern's count, that comes up through the target's underside and stops inside it (23 November 2026) | `swarf.cut-blind` | warning |
   | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
 
   *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
   solids and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say
-  nothing, as they still cut.
+  nothing, as they still cut. *Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): both are said.
+  **Copies joined to their own solid that stand apart** are `swarf.join-apart`, naming them as the maker counts them
+  ("2 of the pattern's 3 don't touch the solid itself or a copy joined to it …: the last 2, numbers 2 and 3, so the result
+  is 3 separate solids"), found only where the result has more solids than the solid copied (each piece found in the
+  result's solid whose box holds its box, by its distance where several do), with what to do for either meaning: closer
+  copies or another Target for one solid, New solid for separate ones, which says nothing, as separate solids are then
+  what was asked. **A blind hole from below** is `swarf.cut-blind`, of a pattern's cut and of a Cut node (a tool, its
+  solids, a list's items), never of a Hole or a feature that cuts, whose depth is meant: on the line up through a tool's
+  middle, just under it is outside the target, and its top and just over it are inside (a pocket cut from the top, a tool
+  buried inside and a hole through say nothing). The advice names both meanings: a taller tool, or a Hole through, which
+  goes through however thick the target grows; for a pocket in the underside, a Hole to a depth, which makes one without
+  the warning. Judged along Z only, the way a part stands on the bed. **Overlapping copies of a row or a ring** stay one
+  lump, unwarned, until the owner rules; Pattern in a line's and round a circle's own words now say so ("Copies that
+  overlap are joined into one solid where they meet, without a warning …; Pattern along a path warns of copies that
+  cross"), and that copies apart are said.
 
   *Changed:* an empty list intersected is `swarf.empty-intersection` (it was `swarf.intersect-nothing`, D13's), so that
   each verb has one code for doing nothing. Sketches are judged by area, as before; a join of sketches has no
@@ -5774,6 +5819,22 @@ real geometry, sized so the printed part works.**
   exported; only the test hooks aren't): one threaded M5 hole's program, compiled and run, about 3 s, its step in the app
   0.6 to 4 s. The test of every kept file with Booleans appended builds a program for each step appended, each threaded
   program cutting its thread again, so it is a case for each threaded file and each kind of step (9 to 32 s each).
+- *Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a thread is one print finding, in its
+  own words** (`swarf.print-thread`), in place of what the next paragraph describes, which told a tapped hole lying flat
+  of overhangs "up to 89° from vertical" and every tapped hole of "a wall 0.09 mm thick". Its flanks are found by its
+  place (`ThreadPlace`): faces, not flat, wholly in its band (between its minor and major radii, a hair either way, along
+  its whole form and two pitches past either end); its teeth by rays that start in the band and leave within half a pitch
+  of it (a turn cut off by a mouth, a lead-in or a bolt's chamfer). Neither is said again as a generic overhang or wall;
+  a mouth's flat floor stays any ceiling's, and a wall between a thread and the part's side leaves the band, so stays a
+  wall (the node's own `swarf.thread-wall` says one under 1 mm). Said: which way up it prints (upright, within 10°;
+  lying on its side, past 80°; tilted between); upright, that its flanks lean 60° from vertical but each turn overhangs by
+  no more than the thread's depth, so it usually prints without supports, and how many layers a turn is (under four, too
+  few to shape it well: finer layers, or more Allowance); not upright, that under the hole's roof (or along a bolt's
+  underside) its flanks face down nearly flat where no support reaches, so the turns may droop and bind, and that upright
+  it prints better; its teeth, narrower than two nozzle lines, as the outline's own lines; and its size: a depth of at
+  least a nozzle line usually prints, a shallower one may barely print (tap it, or a heat-set insert; for a bolt, a die or
+  a metal screw). A note, quiet, only upright with that depth and four layers or more a turn; else a warning. Counted
+  apart ("1 about a thread").
 - **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
   30° half-angle), one overhang; its teeth, narrower than two nozzle lines over most of their height (P/2 at the pitch
   line, a crest flat of P/4 in a hole and P/8 on a bolt, the allowance moving the whole form), once as a thin wall, its
