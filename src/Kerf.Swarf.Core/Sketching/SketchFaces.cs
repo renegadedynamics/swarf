@@ -14,13 +14,16 @@ namespace Kerf.Swarf.Core.Sketching;
 /// (Kerf's MakeRegions) are its faces. <b>Every region</b>, as a sketch always was: each one. <b>Every closed path</b>: a
 /// closed curve inside another is a hole, one inside that a face again.
 /// <para>
-/// Every closed path is decided from the sketch's own loops and Kerf's regions, never by a ray through sampled points (the
-/// review of 23 November 2026: a circle's sampled polygon that didn't quite close counted three times, and a face went
-/// without a word). The curves' ends are put together where they meet; a point where more than two meet is a branch, and
-/// Every closed path refuses it, naming the place, as which side of a branch is inside means nothing. Where none branches,
-/// the curves are open paths (an end meeting nothing: they divide what they cross, as in any sketch) and closed loops,
-/// each made Kerf's face; a region is kept where a point well inside it lies inside an odd number of those faces, by Kerf's
-/// own point-in-face. A loop that crosses itself has no inside to count, and is refused, naming where it starts.
+/// Every closed path is decided from the sketch's own loops and Kerf's regions, never by a ray through sampled points. The
+/// curves' ends are put together within <see cref="Meets"/>, the one tolerance for ends that meet (the importer's own,
+/// <c>DrawingSketch.Closes</c>); a point where more than two meet is a branch, refused, naming the curves and the place. Where
+/// none branches, runs of curves back to their start are loops (each made Kerf's face from its curves with their ends made
+/// exactly one point, after a test that it doesn't cross itself), and runs that end where no other curve does are open
+/// paths. Every region Kerf finds must be bounded by loops alone: one beside an open path is refused, naming the place and,
+/// where an outline nearly closes, the gap (the review: Kerf's regions closed a gap of a thousandth that the loops didn't,
+/// and the plate went without a word). A region is kept where a point well inside it lies inside an odd number of loops,
+/// by Kerf's own point-in-face, each loop tried only where its box holds the point. Whatever Kerf throws on the way is a
+/// coded refusal, never an exception a maker reads.
 /// </para>
 /// </summary>
 public static class SketchFaces
@@ -35,74 +38,150 @@ public static class SketchFaces
     /// <summary>Every closed path, where a region is too thin for any point of it to be told inside or outside surely.</summary>
     public const string TooThin = "swarf.sketch-face-too-thin";
 
-    /// <summary>How near two curve ends are to be one point: the drawing's own (Kerf's sketch joins them far closer).</summary>
+    /// <summary>Every closed path, where a region is bounded by an open path: an outline that doesn't close, or an open
+    /// curve that divides a face.</summary>
+    public const string NotClosed = "swarf.sketch-path-not-closed";
+
+    /// <summary>Every closed path, where Kerf couldn't make a loop's face or judge a region: refused, never thrown.</summary>
+    public const string Failed = "swarf.sketch-faces-failed";
+
+    /// <summary>How near two curve ends are to be one point, everywhere a sketch's ends meet: the drawing importer's own
+    /// (its paths are joined within it).</summary>
     public const double Meets = 1e-6;
+
+    // How near ends Kerf's MakeRegions joins by itself: each vertex's tolerance, 1e-7 for curves Kerf makes.
+    private const double KerfJoins = 1e-7;
 
     /// <summary>
     /// Of a sketch's regions (Kerf's MakeRegions of its curves), those Every closed path keeps: inside an odd number of its
-    /// closed loops. <paramref name="curves"/> are the curves the regions were made of (all that aren't construction), open
-    /// or closed. Throws <see cref="Refused"/> where the closed paths branch, a loop crosses itself, or a region is too
-    /// thin to judge, naming the place.
+    /// closed loops. <paramref name="curves"/> are the curves the regions were made of (all that aren't construction), by
+    /// the names the sketch gives them. Throws <see cref="Refused"/>, naming the place, where that can't be said.
     /// </summary>
-    public static Sketch Nested(Sketch regions, System.Collections.Generic.IEnumerable<IShape> curves)
+    public static Sketch Nested(Sketch regions, System.Collections.Generic.IEnumerable<(string Name, IShape Curve)> curves)
     {
-        var edges = curves.SelectMany(c => c.AsShape().Edges()).ToList();
-        var found = regions.Faces();
-        if (edges.Count == 0 || found.Count == 0)
+        var named = new System.Collections.Generic.List<(string Name, Edge Edge)>();
+        foreach (var (name, curve) in curves)
+        {
+            foreach (var e in curve.AsShape().Edges())
+            {
+                named.Add((name, e));
+            }
+        }
+
+        if (named.Count == 0)
         {
             return regions;
         }
 
-        var loops = new System.Collections.Generic.List<(Face Face, (double X0, double Y0, double X1, double Y1) Box)>();
-        foreach (var loop in Loops(edges))
+        string where = "the sketch";
+        try
         {
-            var face = Face.Make(Wire.Make(loop));
-            if (!((Shape)face).IsValid)
+            var (loops, open, moved) = Loops(named);
+            // Kerf's regions join ends within its own vertices' tolerance (about 2e-7), finer than Meets: where the loops
+            // joined ends Kerf's didn't, the regions are made again of the curves as joined, so a corner open by 5e-7 is
+            // closed for both alike, never a loop that has no region (the review: a square open so by 5e-7 threw).
+            var found = moved
+                ? Kerf.Modeling.Operations.MakeRegions(loops.SelectMany(l => l).Select(l => (IShape)l.Edge).Concat(open.SelectMany(o => o.Edges).Select(e => (IShape)e.Edge))) is var again && again.TryGetValue(out var joined)
+                    ? joined.Faces() : []
+                : regions.Faces();
+            // An outline left open by a hair (its ends a hundredth of its size apart or less) is refused, saying so, whether or
+            // not Kerf's regions closed it: else the hole inside it would quietly be the face, and the plate nothing.
+            foreach (var path in open)
             {
-                var at = loop[0].PositionAt(0);
-                throw new Refused(CrossesItself,
-                    $"Every closed path needs each closed path to go round once without crossing itself, and the one starting at {Place(at.X, at.Y)} crosses itself, so it has no inside to count.",
-                    "Move its curves apart where they cross, or choose Every region.");
-            }
-
-            var b = ((Shape)face).Bounds();
-            loops.Add((face, (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)));
-        }
-
-        var kept = new System.Collections.Generic.List<Shape>();
-        foreach (var region in found)
-        {
-            var (x, y) = WellInside(region);
-            var p = new Point3D(x, y, 0);
-            var inside = 0;
-            foreach (var (face, (x0, y0, x1, y1)) in loops)
-            {
-                if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && face.IsInside(p, 1e-9))
+                if (Nearly(path))
                 {
-                    inside++;
+                    throw NotClosedAt(path);
                 }
             }
 
-            if (inside % 2 == 1)
+            if (found.Count == 0)
             {
-                kept.Add(region);
+                return new Sketch(System.Array.Empty<Shape>());
             }
-        }
 
-        return new Sketch(kept);
+            var faces = new System.Collections.Generic.List<(Face Face, (double X0, double Y0, double X1, double Y1) Box)>();
+            foreach (var loop in loops)
+            {
+                var start = loop[0].Edge.PositionAt(0);
+                where = "the closed path starting at " + Place(start.X, start.Y);
+                if (CrossingOf(loop) is { } crossing)
+                {
+                    throw new Refused(CrossesItself,
+                        $"Every closed path needs each closed path to go round once without crossing itself, and {Names(loop.Select(l => l.Name))} cross themselves at {Place(crossing.X, crossing.Y)}, so they have no inside to count.",
+                        "Move the curves apart where they cross, or choose Every region.");
+                }
+
+                var face = Face.Make(Wire.Make(loop.Select(l => l.Edge)));
+                var b = ((Shape)face).Bounds();
+                faces.Add((face, (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)));
+            }
+
+            // Every region bounded by loops alone: an edge of one that lies on no loop lies on an open path.
+            var loopEdges = loops.SelectMany(l => l).Select(l => (l.Edge, Box: Bounds(l.Edge))).ToList();
+            var openEdges = open.SelectMany(o => o.Edges.Select(e => (Open: o, e.Edge, Box: Bounds(e.Edge)))).ToList();
+            var kept = new System.Collections.Generic.List<Shape>();
+            foreach (var region in found)
+            {
+                where = "a face near " + Middle(region);
+                foreach (var edge in ((Shape)region).Edges())
+                {
+                    var m = edge.PositionAt(0.5);
+                    if (!loopEdges.Any(l => Holds(l.Box, m) && ((Shape)l.Edge).DistanceTo(m) <= Meets) &&
+                        openEdges.FirstOrDefault(o => Holds(o.Box, m) && ((Shape)o.Edge).DistanceTo(m) <= Meets) is { Open: { } path })
+                    {
+                        throw NotClosedAt(path);
+                    }
+                }
+
+                var (x, y) = WellInside(region);
+                var p = new Point3D(x, y, 0);
+                var inside = 0;
+                foreach (var (face, (x0, y0, x1, y1)) in faces)
+                {
+                    if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && face.IsInside(p, 1e-9))
+                    {
+                        inside++;
+                    }
+                }
+
+                if (inside % 2 == 1)
+                {
+                    kept.Add(region);
+                }
+            }
+
+            return new Sketch(kept);
+        }
+        catch (Refused)
+        {
+            throw;
+        }
+        catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
+        {
+            throw new Refused(Failed,
+                $"Swarf couldn't work out by Every closed path which areas are faces at {where}: Kerf failed there.",
+                "Choose Every region, or redraw the curves there.") { Detail = e.Message };
+        }
     }
 
+    /// <summary>A sketch's curves as paths: its closed loops, each its curves in order round it, and its open paths.</summary>
+    public sealed record Paths(System.Collections.Generic.List<System.Collections.Generic.List<(string Name, Edge Edge)>> Loops, System.Collections.Generic.List<OpenPath> Open, bool Moved);
+
+    /// <summary>An open path: its curves, end to end, and its two ends that meet no other curve.</summary>
+    public sealed record OpenPath(System.Collections.Generic.IReadOnlyList<(string Name, Edge Edge)> Edges, Point3D From, Point3D To);
+
     /// <summary>
-    /// The closed loops some curves make, each its edges in order round it: a closed edge (a circle, an ellipse) alone, or
-    /// edges end to end back to where they began. Edges with an end that meets no other are open paths, and in no loop.
-    /// Throws <see cref="Refused"/> where more than two ends meet at one point.
+    /// The closed loops some curves make, each its curves in order round it, their ends made exactly one point where they
+    /// meet within <see cref="Meets"/> (a circle or an ellipse alone a loop); and the open paths, whose ends meet no other.
+    /// Throws <see cref="Refused"/> where more than two ends meet at one point, naming the curves.
     /// </summary>
-    public static System.Collections.Generic.List<System.Collections.Generic.List<Edge>> Loops(System.Collections.Generic.IReadOnlyList<Edge> edges)
+    public static Paths Loops(System.Collections.Generic.IReadOnlyList<(string Name, Edge Edge)> edges)
     {
-        var loops = new System.Collections.Generic.List<System.Collections.Generic.List<Edge>>();
-        // Each end to a point: the first end within Meets of one already placed, else a point of its own. A grid of that
-        // size finds the near ones, so this costs no more than the ends.
-        var points = new System.Collections.Generic.List<(double X, double Y)>();
+        var loops = new System.Collections.Generic.List<System.Collections.Generic.List<(string Name, Edge Edge)>>();
+        var opens = new System.Collections.Generic.List<OpenPath>();
+        // Each end to a point: within Meets of a point already placed, else a point of its own. A grid of that size finds the
+        // near ones, so this costs no more than the ends.
+        var points = new System.Collections.Generic.List<Point3D>();
         var grid = new System.Collections.Generic.Dictionary<(long, long), System.Collections.Generic.List<int>>();
         int PointOf(Point3D q)
         {
@@ -124,7 +203,7 @@ public static class SketchFaces
                 }
             }
 
-            points.Add((q.X, q.Y));
+            points.Add(q);
             if (!grid.TryGetValue((kx, ky), out var cell))
             {
                 grid[(kx, ky)] = cell = [];
@@ -134,37 +213,19 @@ public static class SketchFaces
             return points.Count - 1;
         }
 
-        var ends = new System.Collections.Generic.List<(Edge Edge, int A, int B)>();
-        foreach (var e in edges)
+        var ends = new System.Collections.Generic.List<(string Name, Edge Edge, int A, int B)>();
+        foreach (var (name, e) in edges)
         {
             var (s, t) = (e.PositionAt(0), e.PositionAt(1));
             if (Math.Abs(s.X - t.X) <= Meets && Math.Abs(s.Y - t.Y) <= Meets)
             {
-                loops.Add([e]); // closed by itself
+                loops.Add([(name, e)]); // closed by itself
                 continue;
             }
 
-            ends.Add((e, PointOf(s), PointOf(t)));
+            ends.Add((name, e, PointOf(s), PointOf(t)));
         }
 
-        var meeting = new int[points.Count];
-        foreach (var (_, a, b) in ends)
-        {
-            meeting[a]++;
-            meeting[b]++;
-        }
-
-        for (var i = 0; i < points.Count; i++)
-        {
-            if (meeting[i] > 2)
-            {
-                throw new Refused(Branches,
-                    $"Every closed path needs each curve's end to meet exactly one other, and {meeting[i]} ends meet at {Place(points[i].X, points[i].Y)}, so which side is inside means nothing there.",
-                    "End the curves that branch elsewhere, make one of them construction, or choose Every region.");
-            }
-        }
-
-        // Walk each run of edges from point to point: back where it began, a loop; ending at a point only it reaches, open.
         var at = new System.Collections.Generic.List<int>[points.Count];
         for (var k = 0; k < ends.Count; k++)
         {
@@ -172,6 +233,32 @@ public static class SketchFaces
             (at[ends[k].B] ??= []).Add(k);
         }
 
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (at[i] is { Count: > 2 } meeting)
+            {
+                // Two drawn along each other: the same two points, the same middle.
+                var along = meeting.SelectMany(j => meeting.Where(k => k > j && Same(ends[j], ends[k])).Select(k => (ends[j].Name, ends[k].Name))).FirstOrDefault();
+                var said = along.Item1 is { } first
+                    ? $"{first} and {along.Item2} lie along each other, so {meeting.Count} ends meet at {Place(points[i].X, points[i].Y)} ({Names(meeting.Select(j => ends[j].Name))})"
+                    : $"{meeting.Count} ends meet at {Place(points[i].X, points[i].Y)}: {Names(meeting.Select(j => ends[j].Name))} end there";
+                throw new Refused(Branches,
+                    $"Every closed path needs each curve's end to meet exactly one other, and {said}, so which side is inside means nothing there.",
+                    along.Item1 is not null ? "Delete one of the two, or choose Every region." : "End the curves that branch elsewhere, make one of them construction, or choose Every region.");
+            }
+        }
+
+        // Each curve with its ends exactly at its points, so a loop joined within Meets closes exactly; whether any moved
+        // further than Kerf's regions join ends themselves (1e-7 each end's), so that they must be made again.
+        var moved = false;
+        (string Name, Edge Edge) Joined(int k)
+        {
+            var (edge, a, b) = (ends[k].Edge, points[ends[k].A], points[ends[k].B]);
+            moved |= Distance(edge.PositionAt(0), a) > KerfJoins || Distance(edge.PositionAt(1), b) > KerfJoins;
+            return (ends[k].Name, Ended(edge, a, b));
+        }
+
+        // Walk each run of curves from point to point: back where it began, a loop; ending at a point only it reaches, open.
         var walked = new bool[ends.Count];
         for (var k = 0; k < ends.Count; k++)
         {
@@ -180,9 +267,8 @@ public static class SketchFaces
                 continue;
             }
 
-            var run = new System.Collections.Generic.List<Edge>();
-            var closed = true;
-            // Out from k's first end, then from its second, collecting the run.
+            var run = new System.Collections.Generic.List<int>();
+            var stops = new System.Collections.Generic.List<int>();
             foreach (var from in new[] { ends[k].A, ends[k].B })
             {
                 var (edge, here) = (k, from);
@@ -191,15 +277,15 @@ public static class SketchFaces
                     if (!walked[edge])
                     {
                         walked[edge] = true;
-                        run.Add(ends[edge].Edge);
+                        run.Add(edge);
                     }
 
                     var next = at[here].FirstOrDefault(j => j != edge && !walked[j], -1);
                     if (next < 0)
                     {
-                        if (meeting[here] < 2)
+                        if (at[here].Count < 2)
                         {
-                            closed = false;
+                            stops.Add(here);
                         }
 
                         break;
@@ -209,30 +295,208 @@ public static class SketchFaces
                 }
             }
 
-            if (closed)
+            if (stops.Count == 0)
             {
-                loops.Add(run);
+                loops.Add([.. run.Select(Joined)]);
+            }
+            else
+            {
+                opens.Add(new OpenPath([.. run.Select(j => (ends[j].Name, ends[j].Edge))], points[stops[0]], points[stops[^1]]));
             }
         }
 
-        return loops;
+        return new Paths(loops, opens, moved);
+
+        bool Same((string Name, Edge Edge, int A, int B) x, (string Name, Edge Edge, int A, int B) y)
+        {
+            if (!((x.A == y.A && x.B == y.B) || (x.A == y.B && x.B == y.A)))
+            {
+                return false;
+            }
+
+            var (p, q) = (x.Edge.PositionAt(0.5), y.Edge.PositionAt(0.5));
+            return Math.Abs(p.X - q.X) <= Meets && Math.Abs(p.Y - q.Y) <= Meets;
+        }
+    }
+
+    // A curve with its ends moved exactly to the points given (each within Meets of where it was): a line, an arc, a Bézier
+    // or a B-spline made again so; any other kind as it was.
+    private static Edge Ended(Edge edge, Point3D start, Point3D end)
+    {
+        var (s, t) = (edge.PositionAt(0), edge.PositionAt(1));
+        if (Distance(s, start) == 0 && Distance(t, end) == 0)
+        {
+            return edge;
+        }
+
+        var curve = edge.AsCurve();
+        var (u0, u1) = (curve.Range.Min, curve.Range.Max);
+        // The curve's own start is the edge's start or its end, as the edge runs along it or against it.
+        var forward = Distance(curve.Evaluate(u0), s) <= Distance(curve.Evaluate(u0), t);
+        var (first, last) = forward ? (start, end) : (end, start);
+        if (curve.TryGetLine(out _))
+        {
+            return Edge.MakeLine(first, last);
+        }
+
+        if (curve.TryGetCircle(out _))
+        {
+            return Edge.MakeThreePointArc(first, curve.Evaluate(0.5 * (u0 + u1)), last);
+        }
+
+        if (curve.TryGetBezier(out var bezier) && u0 <= bezier.FirstParameter && u1 >= bezier.LastParameter)
+        {
+            var poles = bezier.Poles.ToArray();
+            (poles[0], poles[^1]) = (first, last);
+            return Edge.MakeBezier(poles, bezier.IsRational ? [.. bezier.Weights] : null);
+        }
+
+        if (curve.TryGetBSpline(out var spline) && !spline.IsPeriodic && u0 <= spline.FirstParameter && u1 >= spline.LastParameter)
+        {
+            var poles = spline.Poles.ToArray();
+            (poles[0], poles[^1]) = (first, last);
+            return Edge.MakeBSpline(poles, spline.KnotSequence, spline.Degree, spline.IsRational ? [.. spline.Weights] : null);
+        }
+
+        return edge;
+    }
+
+    // Where a loop crosses itself, if it does: its curves as Kerf's points along them, a segment of one curve against those of
+    // the others (and of the same curve, past its neighbours), found by a grid; none where they only meet end to end.
+    private static Point3D? CrossingOf(System.Collections.Generic.IReadOnlyList<(string Name, Edge Edge)> loop)
+    {
+        var segments = new System.Collections.Generic.List<(Point3D A, Point3D B, int Curve, int Index, int Count)>();
+        var size = 1.0;
+        foreach (var (_, e) in loop)
+        {
+            var b = ((Shape)e).Bounds();
+            size = Math.Max(size, Math.Max(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y));
+        }
+
+        for (var c = 0; c < loop.Count; c++)
+        {
+            var points = loop[c].Edge.Positions(size * 1e-4);
+            for (var i = 0; i + 1 < points.Count; i++)
+            {
+                segments.Add((points[i], points[i + 1], c, i, points.Count - 1));
+            }
+        }
+
+        var cell = size / Math.Max(1, Math.Sqrt(segments.Count));
+        var grid = new System.Collections.Generic.Dictionary<(long, long), System.Collections.Generic.List<int>>();
+        for (var k = 0; k < segments.Count; k++)
+        {
+            var (a, b, _, _, _) = segments[k];
+            for (var x = (long)Math.Floor(Math.Min(a.X, b.X) / cell); x <= (long)Math.Floor(Math.Max(a.X, b.X) / cell); x++)
+            {
+                for (var y = (long)Math.Floor(Math.Min(a.Y, b.Y) / cell); y <= (long)Math.Floor(Math.Max(a.Y, b.Y) / cell); y++)
+                {
+                    if (!grid.TryGetValue((x, y), out var list))
+                    {
+                        grid[(x, y)] = list = [];
+                    }
+
+                    foreach (var j in list)
+                    {
+                        if (Crosses(segments[j], segments[k], loop.Count) is { } at)
+                        {
+                            return at;
+                        }
+                    }
+
+                    list.Add(k);
+                }
+            }
+        }
+
+        return null;
+
+        static Point3D? Crosses((Point3D A, Point3D B, int Curve, int Index, int Count) s, (Point3D A, Point3D B, int Curve, int Index, int Count) t, int curves)
+        {
+            // Neighbours along one curve, and the ends where one curve meets the next, touch without crossing.
+            if (s.Curve == t.Curve && Math.Abs(s.Index - t.Index) <= 1)
+            {
+                return null;
+            }
+
+            static double Turn(Point3D o, Point3D p, Point3D q) => ((p.X - o.X) * (q.Y - o.Y)) - ((p.Y - o.Y) * (q.X - o.X));
+            var scale = Math.Max(Distance(s.A, s.B), Distance(t.A, t.B));
+            var e = 1e-9 * scale * scale;
+            var (d1, d2, d3, d4) = (Turn(t.A, t.B, s.A), Turn(t.A, t.B, s.B), Turn(s.A, s.B, t.A), Turn(s.A, s.B, t.B));
+            if (!((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) || !((d3 > e && d4 < -e) || (d3 < -e && d4 > e)))
+            {
+                return null;
+            }
+
+            var r = d1 / (d1 - d2);
+            return new Point3D(s.A.X + (r * (s.B.X - s.A.X)), s.A.Y + (r * (s.B.Y - s.A.Y)), 0);
+        }
+    }
+
+    // Whether an open path all but closes: its ends a hundredth of its size apart or less.
+    private static bool Nearly(OpenPath path)
+    {
+        var box = path.Edges.Select(e => ((Shape)e.Edge).Bounds()).ToList();
+        var size = Math.Max(box.Max(b => b.Max.X) - box.Min(b => b.Min.X), box.Max(b => b.Max.Y) - box.Min(b => b.Min.Y));
+        return Distance(path.From, path.To) <= 0.01 * Math.Max(size, 1e-9);
+    }
+
+    private static Refused NotClosedAt(OpenPath path)
+    {
+        var gap = Distance(path.From, path.To);
+        var names = Names(path.Edges.Select(e => e.Name));
+        return Nearly(path)
+            ? new Refused(NotClosed,
+                $"Every closed path needs each outline closed, and the one of {names} isn't: its ends at {Place((path.From.X + path.To.X) / 2, (path.From.Y + path.To.Y) / 2)} are {Length(gap)} mm apart, more than a sketch joins ({Length(Meets)} mm), so the face it bounds can't be told inside or out.",
+                "Close it (join the ends, or drag one onto the other), or choose Every region.")
+            : new Refused(NotClosed,
+                $"Every closed path needs every face bounded by closed paths, and {names} is an open path (its ends at {Place(path.From.X, path.From.Y)} and {Place(path.To.X, path.To.Y)} meet nothing) that bounds a face.",
+                "Make it construction, close it, or choose Every region.");
     }
 
     /// <summary>
     /// A point well inside a face: inside it, and further from its edges than the test of a point against a loop can blur.
-    /// The middles of the largest triangles of Kerf's mesh first, then points stepped in from the middle of each edge, ever
-    /// closer; where none is, the face is too thin to judge, and that is refused, naming where it is.
+    /// Points stepped in from the middle of each edge first, ever closer, then the middles of the largest triangles of Kerf's
+    /// mesh; where none is, the face is too thin to judge, and that is refused, naming where it is. The mesh comes last as it
+    /// is dear: a plate's face with 1,600 holes took Kerf 8 s to mesh (the second review's plate, 12.5 s in all).
     /// </summary>
     public static (double X, double Y) WellInside(Face face)
     {
         var shape = (Shape)face;
-        var edges = shape.Edges().ToList();
+        var edges = shape.Edges().Select(e => (Edge: e, Box: Bounds(e))).ToList();
         var box = shape.Bounds();
         var size = Math.Max(1e-9, Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y));
         bool Good(double x, double y, double margin)
         {
             var p = new Point3D(x, y, 0);
-            return face.IsInside(p, 1e-12) && edges.Min(e => ((Shape)e).DistanceTo(p)) > margin;
+            // Only the edges whose boxes come within the margin can be within it.
+            return face.IsInside(p, 1e-12) &&
+                   !edges.Any(e => x >= e.Box.X0 - margin && x <= e.Box.X1 + margin && y >= e.Box.Y0 - margin && y <= e.Box.Y1 + margin && ((Shape)e.Edge).DistanceTo(p) <= margin);
+        }
+
+        foreach (var (e, _) in edges.Take(16))
+        {
+            var (m, a, b) = (e.PositionAt(0.5), e.PositionAt(0.49), e.PositionAt(0.51));
+            var (tx, ty) = (b.X - a.X, b.Y - a.Y);
+            var length = Math.Sqrt((tx * tx) + (ty * ty));
+            if (length == 0)
+            {
+                continue;
+            }
+
+            var (nx, ny) = (-ty / length, tx / length);
+            for (var k = 2; k <= 9; k++)
+            {
+                var step = size * Math.Pow(10, -k);
+                foreach (var side in new[] { 1.0, -1.0 })
+                {
+                    var (x, y) = (m.X + (side * step * nx), m.Y + (side * step * ny));
+                    if (Good(x, y, Math.Max(1e-7, step / 4)))
+                    {
+                        return (x, y);
+                    }
+                }
+            }
         }
 
         var mesh = shape.Triangulate();
@@ -258,39 +522,44 @@ public static class SketchFaces
             }
         }
 
-        foreach (var e in edges.Take(16))
-        {
-            var (m, a, b) = (e.PositionAt(0.5), e.PositionAt(0.49), e.PositionAt(0.51));
-            var (tx, ty) = (b.X - a.X, b.Y - a.Y);
-            var length = Math.Sqrt((tx * tx) + (ty * ty));
-            if (length == 0)
-            {
-                continue;
-            }
-
-            var (nx, ny) = (-ty / length, tx / length);
-            for (var k = 2; k <= 9; k++)
-            {
-                var step = size * Math.Pow(10, -k);
-                foreach (var side in new[] { 1.0, -1.0 })
-                {
-                    var (x, y) = (m.X + (side * step * nx), m.Y + (side * step * ny));
-                    if (Good(x, y, Math.Max(1e-7, step / 4)))
-                    {
-                        return (x, y);
-                    }
-                }
-            }
-        }
-
-        var c = shape.Bounds();
         throw new Refused(TooThin,
-            $"A face near {Place((c.Min.X + c.Max.X) / 2, (c.Min.Y + c.Max.Y) / 2)} is too thin for Swarf to tell surely which closed paths it is inside, so Every closed path can't say whether it is a face.",
+            $"A face near {Middle(face)} is too thin for Swarf to tell surely which closed paths it is inside, so Every closed path can't say whether it is a face.",
             "Make it wider, or choose Every region.");
     }
 
+    private static (double X0, double Y0, double X1, double Y1) Bounds(Edge e)
+    {
+        var b = ((Shape)e).Bounds();
+        return (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y);
+    }
+
+    private static bool Holds((double X0, double Y0, double X1, double Y1) b, Point3D p) =>
+        p.X >= b.X0 - Meets && p.X <= b.X1 + Meets && p.Y >= b.Y0 - Meets && p.Y <= b.Y1 + Meets;
+
+    private static double Distance(Point3D a, Point3D b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+
+    private static string Middle(Face face)
+    {
+        var c = ((Shape)face).Bounds();
+        return Place((c.Min.X + c.Max.X) / 2, (c.Min.Y + c.Max.Y) / 2);
+    }
+
+    // Names in words, each once, in the order met: "line3, line7 and arc2".
+    private static string Names(System.Collections.Generic.IEnumerable<string> names)
+    {
+        var list = names.Distinct(System.StringComparer.Ordinal).ToList();
+        return list.Count switch
+        {
+            0 => "the curves",
+            1 => list[0],
+            _ => string.Join(", ", list.Take(list.Count - 1)) + " and " + list[^1],
+        };
+    }
+
+    private static string Length(double x) => x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+
     private static string Place(double x, double y) =>
-        "(" + Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " +
-        Math.Round(y, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ")";
+        "(" + (Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " +
+        (Math.Round(y, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ")";
     // </exported>
 }

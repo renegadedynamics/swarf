@@ -716,7 +716,7 @@ public sealed partial class Drawing
     /// closed loops (SketchFaces, written into the program), as the node keeps them.</param>
     public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null, bool everyClosedPath = false) =>
         everyClosedPath
-            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(MakeRegions({Edges("s")}).Value, {Edges("s")})))({CSharpSolved(node, indent, reference, was)})"
+            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(MakeRegions({Edges("s")}).Value, {NamedEdges("s")})))({CSharpSolved(node, indent, reference, was)})"
             : $"MakeRegions({Edges(CSharpSolved(node, indent, reference, was))}).Value";
 
     /// <summary>
@@ -737,7 +737,7 @@ public sealed partial class Drawing
         return Profile.Count == 0 || Profile.All(loose.Contains)
             ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
             : everyClosedPath
-                ? $"new Sketch(SketchFaces.Nested(MakeRegions({Edges(solved)}).Value, {Edges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
+                ? $"new Sketch(SketchFaces.Nested(MakeRegions({Edges(solved)}).Value, {NamedEdges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
                 : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
@@ -804,7 +804,10 @@ public sealed partial class Drawing
             }
             else
             {
-                var references = string.Join(", ", w.Where(x => x is not ("about" or "at" or "within")).Select(x => x.StartsWith('(') ? P(x) : Q(x)));
+                // The text's own words (symmetric's "about", fix's "at", on's "within") by their place, not their spelling: a
+                // curve may be named "at" (the review: on p at was exported as On with no curve, which doesn't compile).
+                var said = w.Where((x, i) => !Keyword(line.Kind, i, x)).ToList();
+                var references = string.Join(", ", said.Select(x => x.StartsWith('(') ? P(x) : Q(x)));
                 var value = line.Value is { } v ? ", " + (Literal(v) is { } literal ? N(literal.Number) : node(v)) : "";
                 var method = line.Kind switch
                 {
@@ -820,7 +823,7 @@ public sealed partial class Drawing
                 if (Holds(line))
                 {
                     held.Append(call);
-                    holds.Add($"new SketchDerived.Hold({Q(_ids[line])}, new[] {{ {string.Join(", ", w.Where(x => !x.StartsWith('(') && x is not ("about" or "at" or "within")).Select(Q))} }})");
+                    holds.Add($"new SketchDerived.Hold({Q(_ids[line])}, new[] {{ {string.Join(", ", said.Where(x => !x.StartsWith('(')).Select(Q))} }})");
                     continue;
                 }
             }
@@ -840,6 +843,11 @@ public sealed partial class Drawing
             ? code.Append('\n').Append(indent).Append("    .Solve().Value").ToString()
             : $"SketchFollow.Solve({code}, {was})";
     }
+
+    // Whether a constraint's word at a place is the text's own (symmetric A B about LINE, fix TARGET at (x, y), on POINT
+    // CURVE within), not a reference.
+    private static bool Keyword(string kind, int index, string word) => (kind, index, word) is
+        ("symmetric", 2, "about") or ("fix", 1, "at") or ("on", 2, "within");
 
     // A pattern's or an offset's line as its rule for SketchDerived, each size's value written in or named.
     private static string DerivedRule(Line line, Func<string, string> node)
@@ -888,7 +896,13 @@ public sealed partial class Drawing
     }
 
     // The solution's edges that make the faces, as C#: all but construction (a point has no edge, so isn't named).
-    // Without what's given (its open curves, for the even-odd rule, which counts only the closed ones).
+    // The same curves with their names, as Every closed path names them where it can't be said (a pattern's copies as "a
+    // copy").
+    private string NamedEdges(string solution) => Lines.Any(l => Derived.Contains(l.Kind))
+        ? $"{Edges(solution)}.Select(c => (\"a copy\", c))"
+        : Edges(solution).Replace(".Select(e => (IShape)e.Edge)", ".Select(e => (e.Id, (IShape)e.Edge))", StringComparison.Ordinal);
+
+    // Without what's given.
     private string Edges(string solution, IReadOnlySet<string>? without = null)
     {
         if (Lines.Any(l => Derived.Contains(l.Kind)))

@@ -125,7 +125,7 @@ public static class ConstrainedSketches
             {
                 try
                 {
-                    made = SketchFaces.Nested(made, curves.Select(e => (IShape)e.Edge));
+                    made = SketchFaces.Nested(made, curves.Select(e => (e.Id, (IShape)e.Edge)));
                 }
                 catch (Refused nested)
                 {
@@ -240,7 +240,7 @@ public static class ConstrainedSketches
     {
         var curves = solution.Edges(includeReferences: true).Where(e => profile.Contains(e.Id)).ToList();
         var regions = Faces(curves);
-        return everyClosedPath && regions.TryGetValue(out var made) ? Kerf.Result<Sketch>.Success(SketchFaces.Nested(made, curves.Select(e => (IShape)e.Edge)), regions.Diagnostics) : regions;
+        return everyClosedPath && regions.TryGetValue(out var made) ? Kerf.Result<Sketch>.Success(SketchFaces.Nested(made, curves.Select(e => (e.Id, (IShape)e.Edge))), regions.Diagnostics) : regions;
     }
 
     private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.MakeRegions(curves.Select(e => (IShape)e.Edge));
