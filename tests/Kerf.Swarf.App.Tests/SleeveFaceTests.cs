@@ -75,7 +75,6 @@ public sealed class SleeveFaceTests
         // A sketch on the top face, a Shell with the top open, a fillet of the plate's top outer edges: each works.
         var sketch = Core.Sketching.SketchNodes.Create("point p (10, 5)\nfix p") with { };
         sketch = sketch.WithArgument("plane", Top(hole.Id, Selects.Faces));
-        var shell = Node.Create("op.shell", 1, ("openings", Top(hole.Id, Selects.Faces)), ("thickness", Mm(1)));
         var fillet = Node.Create("op.fillet", 1, ("edges", Top(hole.Id, Selects.Edges, ".Where(GeomType.Line)")), ("radius", Mm(1)));
         foreach (var cutting in new[] { false, true })
         {
@@ -87,6 +86,21 @@ public sealed class SleeveFaceTests
                 Assert.False(results[next.Id] is ErrorValue, $"{next.Operation} on the {(cutting ? "cut" : "sleeved")} hole's top: {(results[next.Id] as ErrorValue)?.Code} {(results[next.Id] as ErrorValue)?.Message}");
             }
         }
+    }
+
+    // Apart from the faces, so neither test runs past the hang limit. Not an M3 through: Kerf 0.9.0 takes about 50 s to
+    // offset its fine thread each way (1 min 48 s the pair, near the two-minute limit); the M5s cover lead-in on and off.
+    [Theory]
+    [InlineData("M5", true, true, false)]
+    [InlineData("M8x1", false, true, false)]
+    [InlineData("1/4-20", true, true, false)]
+    [InlineData("M3", true, true, true)]
+    [InlineData("M5", true, false, false)]
+    [InlineData("M5", false, false, true)]
+    public async Task A_shell_with_a_sleeved_holes_top_open_is_the_cut_ones(string size, bool left, bool leadIn, bool blind)
+    {
+        var (graph, _, hole) = Tapped(size, left, leadIn, blind);
+        var shell = Node.Create("op.shell", 1, ("openings", Top(hole.Id, Selects.Faces)), ("thickness", Mm(1)));
 
         // A Shell with the top open: the same either way. Kerf 0.9.0's offset can't take a blind thread's faces in (an M5 with no
         // lead-in, an M3 left-hand with one, by either way: modeling.offset-failed), and where it can't, it can't for both; a

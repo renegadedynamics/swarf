@@ -3339,7 +3339,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   round it; a bore shorter than two diameters has no stations and is left out on the first test alone), through or blind,
   whose overhang
   is only its own roof, which prints as a slight droop; a cove or a groove (part of a round) is judged by its slope as
-  any face is. A thread's flanks in a bigger hole, or a vertical one, are said. A flat ceiling held at
+  any face is. A thread's flanks are said in a hole of any size and tilt (a thread isn't a
+  plain bore; C22 has what is said of one). A flat ceiling held at
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
   limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang.
 - **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
@@ -5151,7 +5152,10 @@ real geometry, sized so the printed part works.**
   and every result takes those of **what it is made from, by the rule delete and suppress hand on by** (its base: a
   feature's target while it combines, a mirror's or a pattern's shape, the solid a fillet's, a chamfer's, a shell's or a
   draft's selection is of; and every input of a Join, a Cut or an Intersect), so a new operation can't forget them (a
-  table test over every operation in the registry proves it); a pattern's once a copy. Mirror turns the hand of what it
+  table test over every operation in the registry proves it); a pattern's once a copy. The records are **set, never
+  appended**: a result's own threads are those its operation made less those it was handed, so a step that gives back
+  what it was given (a Scale of 1, a Move by nothing, a pattern of one, a suppressed step, a function returning its
+  argument) holds each thread once. Mirror turns the hand of what it
   mirrors, never of its target, warning exactly when that holds one (a mirror of a mirror is right-hand again, and says
   so). A Scale other than 1 warns (`swarf.scale-thread`): a scaled thread, its diameter and pitch both scaled, fits no
   standard screw, and is named so ("M5 scaled by 2"). A Kind from a Choice
@@ -5164,6 +5168,16 @@ real geometry, sized so the printed part works.**
   faces would lie one on the other; where the thread runs out above it, that hair is a face 0.005 mm wide, which Kerf's
   mesher meshes with a few slivers under 0.1 µm high (9 for M6, 27 for M8×1): the mesh is sound and they print as
   nothing. A bolt's 45° chamfer meets the 0.1-pitch crest flat in a short edge, which is the geometry, not an offset.
+  A hole with no lead-in has a **mouth**, a plain counterbore a hair wider than the thread's major radius and P/16 deep,
+  so the face it starts on stays one face round it (the thread's crest would otherwise leave a sliver of the top as a
+  face of its own); the sleeve and the cut both make it, turned to the thread's phase, so the two ways give the same
+  faces and edges. Kerf 0.9.0 can't Shell a part with a blind thread (`modeling.offset-failed`, either way); a through
+  thread shells.
+- **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
+  30° half-angle), one overhang; its crest, narrowed by the allowance to under a nozzle line (0.1 mm on an M5 hole, 0.02
+  mm on an M8 bolt), once as a thin wall; lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
+  of the small holes left out; and the knife edge where a through thread leaves the far face, a note. Put on the bed by a
+  face, a tapped part exports closed, its thread whole.
 
 ## Assistants
 
