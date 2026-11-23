@@ -128,6 +128,11 @@ public static class HandingOn
     public static bool Takes(Parameter? parameter, ValueKind gives) =>
         parameter is null || parameter.Kind == ValueKind.Any || gives == ValueKind.Any || parameter.Accepts(gives);
 
+    /// <summary>Whether a group given to a parameter goes as its shape (the evaluator's rule for any argument): any
+    /// parameter that doesn't take a group, or anything, as it is. A node off hands on what its base gives so too.</summary>
+    public static bool TakesAsShape(Parameter parameter) =>
+        parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group);
+
     /// <summary>Whether the references inside an inline call are each a use of their own, handed on one by one: a
     /// vector's numbers are. Any other call is an expression, used whole: half a sum means nothing, so it is lost.</summary>
     public static bool HandsInto(Call call) => Literals.IsVector(call);

@@ -991,6 +991,12 @@ public static class CSharpExport
             }
 
             var (expression, shape) = Value(@base.Reference, false, context, nodes, index, where);
+            // A group handed on where its base takes a shape is its shape, as in the graph (D2, "Suppress").
+            if (shape is { Kind: ValueKind.Group, Made: { } made } && HandingOn.TakesAsShape(@base.Parameter))
+            {
+                (expression, shape) = made;
+            }
+
             _shapes[node.Id] = shape;
             if (FrameNode(@base.Reference) is { } framed && _frames.TryGetValue(framed, out var frame))
             {
@@ -1741,6 +1747,10 @@ public static class CSharpExport
             return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
         }
 
+        // A shape as Kerf's ModelShape: cast where the exporter can't type it (an item of a mixed list).
+        private static string AsShape((string Expression, Shape Shape) value) =>
+            value.Shape.Kind is ValueKind.Part or ValueKind.Sketch ? value.Expression : $"((ModelShape){Wrapped(value.Expression)})";
+
         // The node a reference reaches, a path through groups and lists followed (HandingOn.Resolve); null for anything else.
         private NodeId? Reached(Argument argument) =>
             argument is NodeReference or PathReference && HandingOn.Resolve(_graph, argument) is { Left.Count: 0 } reached ? reached.Target : null;
@@ -1893,6 +1903,13 @@ public static class CSharpExport
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
                         var written = Value(argument, false, context, nodes, index, where).Expression;
+                        // A maker reached by a path (a list's item by its number) is the node it reaches, written in place,
+                        // typed, as the graph judges it by that node.
+                        if (name == "node" && argument is PathReference && Reached(argument) is { } item && _shapes.ContainsKey(item))
+                        {
+                            written = Use(item);
+                        }
+
                         // A maker reached by a path is judged by the node it reaches, as in the graph; a function's input
                         // by the shape given, which the code can check only for a record.
                         if (name == "node" && (SwarfSteps.Reached(argument, id => _graph.Find(id)?.Node) is { } made ? made : null) is var reached &&
@@ -1904,8 +1921,8 @@ public static class CSharpExport
                             var given = reached is not null && Operation(reached)?.Base(reached.Arguments) is { } basis && reached.Arguments.GetValueOrDefault(basis.Name) is { } input
                                 ? input switch
                                 {
-                                    NodeReference or PathReference => Shaped(Value(input, false, context, nodes, index, where), where).Expression,
-                                    Selector { Of: var shapeOf } => Shaped(Value(shapeOf, false, context, nodes, index, where), where).Expression,
+                                    NodeReference or PathReference => AsShape(Shaped(Value(input, false, context, nodes, index, where), where)),
+                                    Selector { Of: var shapeOf } => AsShape(Shaped(Value(shapeOf, false, context, nodes, index, where), where)),
                                     _ => null,
                                 }
                                 : null;

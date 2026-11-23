@@ -101,4 +101,19 @@ public sealed class GroupExportTests
         var givenGroup = Graph.Of(boxGroup, graph.Nodes[1], cut.WithArgument("target", new NodeReference(boxGroup.Id)), fillet);
         await Agree(graph, cutInGroup, givenGroup);
     }
+
+    /// <summary>A made-by step whose maker is a List's item by its number (the review's N7, older than groups): the
+    /// maker written as the node it reaches, so the code compiles and selects what the graph does.</summary>
+    [Fact]
+    public async Task A_made_by_step_whose_maker_is_a_lists_item_builds()
+    {
+        var plate = Box("plate", 20);
+        var pin = Node.Create("part.cylinder", 1, ("diameter", Mm(4)), ("height", Mm(30))).WithName("pin");
+        var cut = Node.Create("op.cut", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(pin.Id))).WithName("drilled");
+        var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", plate, pin, cut));
+        var item = new PathReference(new NodeReference(parts.Id), SchematiqList.Create<PathStep>(new IndexStep(2)));
+        var edges = new Selector(Selects.Edges, item, SelectorSteps.Of([new MadeByStep(item)]), null);
+        var fillet = Node.Create("op.fillet", 1, ("edges", edges), ("radius", Mm(0.5))).WithName("eased");
+        await Agree(Graph.Of(parts, fillet));
+    }
 }

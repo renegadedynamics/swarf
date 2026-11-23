@@ -386,6 +386,13 @@ public sealed class Evaluator
 
             var (pending, _) = Resolve(@base.Reference, @base.Parameter, scope, index, @base.Parameter.Name);
             var given = await pending.ConfigureAwait(false);
+            // As the input takes it: a group given where a shape goes is its shape, as the node itself would have taken it
+            // (D2, "Suppress"; 23 November 2026).
+            if (given is GroupValue { Shape: { } shape } && HandingOn.TakesAsShape(@base.Parameter))
+            {
+                given = shape;
+            }
+
             return given is OffValue off
                 ? off.Passed is { } passed ? new OffValue(root, passed) : new OffValue(off.Root, null)
                 : new OffValue(root, given);
