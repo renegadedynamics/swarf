@@ -24,6 +24,7 @@ public static partial class BuiltIn
     private static ChoiceOption[] HoleKinds =>
     [
         new("plain", "Plain"), new("counterbored", "Counterbored"), new("countersunk", "Countersunk"), new(Threaded, "Threaded"), new(Insert, "Heat-set insert"),
+        new(Nut, "Nut trap"),
     ];
 
     /// <summary>The Kind of a threaded hole: a thread cut in it, of the document's thread table's size.</summary>
@@ -31,6 +32,23 @@ public static partial class BuiltIn
 
     /// <summary>The Kind of a pocket for a heat-set insert, of the document's insert table's size.</summary>
     public const string Insert = "insert";
+
+    /// <summary>The Kind of a nut trap: a hexagonal pocket that holds a hex nut, of the document's nut table's size, with
+    /// the bolt's clearance hole through it (<see cref="NutTraps"/>).</summary>
+    public const string Nut = "nut";
+
+    private static ChoiceOption[] NutKinds => [new("regular", "Regular (ISO 4032)"), new("thin", "Thin (ISO 4035)")];
+
+    private static ChoiceOption[] NutEntries =>
+        [new(NutTraps.FromFace, "From the face"), new(NutTraps.FromFar, "From the far side"), new(NutTraps.FromSide, "From the side")];
+
+    private static ChoiceOption[] NutPockets => [new("nut", "The nut's thickness"), new(ToDepth, "To a depth")];
+
+    private static ChoiceOption[] Bridgings =>
+        [new(NutTraps.NoBridging, "None"), new(NutTraps.Sacrificial, "Sacrificial layer"), new(NutTraps.Stepped, "Stepped layers")];
+
+    private static Parameter AngleOf(string name, string display) =>
+        new(name, display, ValueKind.Number) { Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle) };
 
     // The kinds that take a screw's holes: their size is a row of the screw table.
     private static string[] ScrewKinds => ["plain", "counterbored", "countersunk"];
@@ -86,7 +104,8 @@ public static partial class BuiltIn
     {
         Id = "op.hole", DisplayName = "Hole", Category = "Features", Icon = "circle-dot", NameStem = "holes",
         Documentation = "Holes for screws, cut into a solid at points: plain, counterbored for a socket head cap screw, countersunk for a " +
-                        "countersunk screw, threaded with a real thread a screw turns into, or a pocket for a heat-set insert; a clearance hole for the " +
+                        "countersunk screw, threaded with a real thread a screw turns into, a pocket for a heat-set insert, or a nut trap that holds a hex " +
+                        "nut captive with the bolt's hole through it; a clearance hole for the " +
                         "screw to pass, or a tapping hole for a thread. The size is a screw (M3, " +
                         "#4-40), whose figures come from the document's screw table, or Custom to type them. Each hole goes into the face its " +
                         "point is on, square to it. A thread is cut once for each kind of hole and takes a few seconds the first time; suppress the threads " +
@@ -107,7 +126,8 @@ public static partial class BuiltIn
             ChoiceOf("kind", "Kind", HoleKinds, "plain") with
             {
                 Documentation = "A plain hole; counterbored, so a socket head cap screw's head sits below the surface; countersunk, so a " +
-                                "countersunk screw's head sits flush; threaded, a real thread a screw turns into; or a pocket for a heat-set insert.",
+                                "countersunk screw's head sits flush; threaded, a real thread a screw turns into; a pocket for a heat-set insert; or a nut trap, a hexagonal " +
+                                "pocket that holds a hex nut, with the bolt's clearance hole through it (the nut carries the thread, so a nut trap has none).",
             },
             ChoiceOf("size", "Size", HoleSizes, FirstScrew) with
             {
@@ -163,9 +183,10 @@ public static partial class BuiltIn
             Length("allowance", "Allowance", FirstAllowance) with
             {
                 MinimumExclusive = false,
-                OnlyWhen = new UsedWhen("kind", [Threaded]),
-                Documentation = "How much larger than the standard the thread is cut, on its diameter, so a metal screw turns in a printed hole: " +
-                                "0.2 mm suits most FDM printers, 0.3 or 0.4 a printer that prints holes tight, 0 the standard's own size.",
+                OnlyWhen = new UsedWhen("kind", [Threaded, Nut]),
+                Documentation = "How much larger than the standard the thread is cut, on its diameter, so a metal screw turns in a printed hole; or a nut " +
+                                "trap's pocket across its flats and in depth, so the nut goes in: 0.2 mm suits most FDM printers, 0.3 or 0.4 a printer that " +
+                                "prints holes tight, 0 the standard's own size.",
             },
             ChoiceOf("thread-extent", "Thread extent", ThreadExtents, "whole") with
             {
@@ -195,6 +216,70 @@ public static partial class BuiltIn
                 OnlyWhen = new UsedWhen("kind", [Insert]),
                 Documentation = "The heat-set insert (M3): its pocket's diameter, depth and least wall are read from the document's insert table, " +
                                 "which a size is copied into from Swarf's when chosen.",
+            },
+            ChoiceOf("nut", "Nut", [], FirstScrew) with
+            {
+                Table = TableKind.Nuts,
+                OnlyWhen = new UsedWhen("kind", [Nut]),
+                Documentation = "The hex nut (M3): its width across flats, its thickness and its bolt's clearance hole are read from the document's nut " +
+                                "table, which a size is copied into from Swarf's when chosen.",
+            },
+            ChoiceOf("nut-kind", "Nut kind", NutKinds, "regular") with
+            {
+                OnlyWhen = new UsedWhen("kind", [Nut]),
+                Documentation = "A regular hex nut (ISO 4032), or a thin one (ISO 4035), which takes a shallower pocket.",
+            },
+            ChoiceOf("entry", "Nut goes in", NutEntries, NutTraps.FromFace) with
+            {
+                OnlyWhen = new UsedWhen("kind", [Nut]),
+                Documentation = "Where the nut goes in: by the face the hole starts on; by the far side, where the hole first comes out of the part; or " +
+                                "from a side, by a slot it slides along.",
+            },
+            ChoiceOf("pocket", "Pocket depth", NutPockets, "nut") with
+            {
+                Tucked = true,
+                OnlyWhen = new UsedWhen("kind", [Nut]),
+                Documentation = "How deep the nut's pocket is: the nut's thickness and the allowance, so the nut sits just below the surface; or a depth.",
+            },
+            Length("pocket-depth", "Depth of pocket", 3) with
+            {
+                OnlyWhen = new UsedWhen("pocket", [ToDepth]),
+                Documentation = "How deep the nut's pocket is, along the hole.",
+            },
+            AngleOf("turn", "Turn") with
+            {
+                Tucked = true,
+                OnlyWhen = new UsedWhen("entry", [NutTraps.FromFace, NutTraps.FromFar]),
+                Documentation = "How far the pocket is turned about the hole: at 0, two of its flats lie along the model's X (its Y, for a hole along X); " +
+                                "a positive turn is anticlockwise looking into the hole.",
+            },
+            AngleOf("slot-direction", "Slot direction") with
+            {
+                OnlyWhen = new UsedWhen("entry", [NutTraps.FromSide]),
+                Documentation = "Which way the slot runs from the hole to the part's side, as an angle about the hole: at 0, along the model's X (its Y, " +
+                                "for a hole along X), anticlockwise looking into the hole. The nut's flats lie along it, so it slides in.",
+            },
+            Length("slot-length", "Slot length", 10) with
+            {
+                OnlyWhen = new UsedWhen("entry", [NutTraps.FromSide]),
+                Documentation = "How far the slot runs from the hole's centre: far enough to come out of the part's side.",
+            },
+            Length("nut-depth", "Depth to nut", 2) with
+            {
+                OnlyWhen = new UsedWhen("entry", [NutTraps.FromSide]),
+                Documentation = "How far below the face the hole starts on the nut's pocket begins: at least 1 mm, so the part holds the nut.",
+            },
+            ChoiceOf("bridging", "Bridging", Bridgings, NutTraps.NoBridging) with
+            {
+                OnlyWhen = new UsedWhen("kind", [Nut]),
+                Documentation = "For printing the pocket with its hole upright: none; a sacrificial layer closing the pocket's end, a short bridge, to drill " +
+                                "or push through after printing; or stepped layers, a slot then a square as wide as the hole, so every line is a short " +
+                                "bridge and nothing is left to drill.",
+            },
+            Length("layer", "Layer height", 0.2) with
+            {
+                OnlyWhen = new UsedWhen("bridging", [NutTraps.NoBridging]) { Unless = true },
+                Documentation = "The printer's layer height: each bridging layer is one layer thick.",
             },
             ChoiceOf("extent", "Extent", HoleExtents, Through) with
             {
@@ -253,6 +338,11 @@ public static partial class BuiltIn
             return EvaluateThreaded(i, target, locations!, points);
         }
 
+        if (kind == Nut)
+        {
+            return EvaluateNut(i, target, locations!, points);
+        }
+
         var size = kind == Insert ? InsertSizing(i) : SizingOf(i);
         var through = i.Choice("extent") == Through;
         var depth = through ? Holes.ThroughDepth(target) : i.Number("depth");
@@ -307,7 +397,7 @@ public static partial class BuiltIn
 
     // A row whose figures give away a slip (D18), said on the node that reads it.
     private static Value WithRowDoubts(Value result, Inputs i, string parameter) =>
-        result is PartValue && i[parameter] is ChoiceValue { Row: { } row } && TableKindOf(parameter).Doubts(row) is { Count: > 0 } doubts
+        result is PartValue && i[parameter] is ChoiceValue { Row: { } row } choice && (choice.RowDoubts.Count > 0 ? choice.RowDoubts : TableKindOf(parameter).Doubts(row)) is { Count: > 0 } doubts
             ? result with
             {
                 Warnings = [.. result.Warnings, new Notice(RowFigures, string.Join(" ", doubts))
@@ -321,6 +411,7 @@ public static partial class BuiltIn
     {
         "thread" => TableKind.Threads,
         "insert" => TableKind.Inserts,
+        "nut" => TableKind.Nuts,
         _ => TableKind.Screws,
     };
 
@@ -454,6 +545,79 @@ public static partial class BuiltIn
 
         return WithRowDoubts(result with { Warnings = [.. result.Warnings, .. warnings] }, i, "thread");
     }
+
+    /// <summary>
+    /// A nut trap (proposed, 23 November 2026): its nut's figures from the document's nut table, cut by
+    /// <see cref="NutTraps"/>, which the exported code runs too. Its refusals are the node's errors, in its words; its
+    /// warnings, the node's, with what the pocket's tool cut behind the start face. It holds no thread: the nut carries it.
+    /// </summary>
+    private static Value EvaluateNut(Inputs i, Part target, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
+    {
+        var row = ((ChoiceValue)i["nut"]).Row ?? throw new InvalidOperationException("A nut size reached the Hole without its row.");
+        var thin = i.Choice("nut-kind") == "thin";
+        var through = i.Choice("extent") == Through;
+        var entry = i.Choice("entry");
+        var side = entry == NutTraps.FromSide;
+        var bridging = i.Choice("bridging");
+        var said = new List<NutTraps.Finding>();
+        var where = new List<(Location Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>();
+        var layer = bridging == NutTraps.NoBridging ? 0 : i.Number("layer");
+        var name = NutName(row.Key, thin);
+        Part cut;
+        try
+        {
+            cut = NutTraps.Trapped(target, locations, name, row.Number("flats"), row.Number(thin ? "thin" : "thickness"), row.Number("clearance"),
+                i.Number("allowance"), entry, through, through ? 0 : i.Number("depth"), i.Choice("pocket") == ToDepth ? i.Number("pocket-depth") : null,
+                side ? 0 : i.Number("turn"), side ? i.Number("slot-direction") : 0, side ? i.Number("slot-length") : 0, side ? i.Number("nut-depth") : 0,
+                bridging, layer, said, where);
+        }
+        catch (Refused refused)
+        {
+            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+        }
+
+        // Where each pocket is, for the print checks' advice about it (found again on the part they check).
+        static (double, double, double) Of(Kerf.Geometry.Vector3D v) => (v.X, v.Y, v.Z);
+        var across = row.Number("flats") + i.Number("allowance");
+        Value result = new PartValue(cut)
+        {
+            NutTraps = [.. where.Select(w =>
+            {
+                var frame = new Plane(w.Frame);
+                var (x, y) = (frame.XDir.ToVector(), frame.YDir.ToVector());
+                return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDir.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
+                                    across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name);
+            })],
+        };
+        var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
+        if (cut.Solids().Count > target.Solids().Count)
+        {
+            warnings.Insert(0, new Notice(CutApart, $"Cutting the nut trap from the target leaves {cut.Solids().Count} separate solids, where the target was " +
+                                                    $"{(target.Solids().Count == 1 ? "one" : $"{target.Solids().Count}")}.")
+            {
+                Try = "If the trap should go into one piece, check its size and place: a pocket or slot that reaches right across the target divides it.",
+            });
+        }
+
+        // What the tools cut behind the start face: the pocket (from the face) or the bolt's hole reach a little past it.
+        var corner = across / Math.Sqrt(3);
+        var above = locations.Max(l => NutTraps.Above(target, l, corner));
+        var reach = new Part(new Cylinder(entry == NutTraps.FromFace ? corner : row.Number("clearance") / 2, above,
+                                          align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape);
+        if (CutsBehind(target, reach, locations, points, NutReachesAbove) is { } behind)
+        {
+            warnings.Add(behind);
+        }
+
+        return WithRowDoubts(result with { Warnings = [.. result.Warnings, .. warnings] }, i, "nut");
+    }
+
+    // Why a nut trap cut behind its start face: its tools, not Kerf's hole.
+    private const string NutReachesAbove = "a nut trap's tools reach a little past the face they start on, so the cut never leaves two faces one on the other, " +
+                                           "and cut what stands there.";
+
+    /// <summary>A nut in words, as messages name it: "M3 nut", "M3 thin nut".</summary>
+    public static string NutName(string key, bool thin) => thin ? $"{key} thin nut" : $"{key} nut";
 
     // A thread's size: its row's figures, or the figures typed in (Custom); with the words a message names it by.
     private static (string Size, double Major, double Pitch) ThreadOf(Inputs i)
@@ -842,6 +1006,23 @@ public static partial class BuiltIn
             var threadDepth = Chosen("thread-extent") == ToDepth ? e["thread-depth"] : "null";
             return $"Threads.Tapped({e["target"]}, {places}, {Results.String(name)}, {major}, {pitch}, {e["allowance"]}, {(through ? "true" : "false")}, " +
                    $"{(through ? "0.0" : e["depth"])}, {threadDepth}, {(Chosen("hand") == "left" ? "true" : "false")}, {e["lead-in"]})";
+        }
+
+        if (kind == Nut)
+        {
+            // The nut trap's own code, the node's, which refuses and warns as the node does (C9).
+            var nut = (ChoiceValue)e.Literal("nut")!;
+            var row = nut.Row ?? throw new InvalidOperationException($"The nut {nut.Choice} reached the export without its row.");
+            var thin = Chosen("nut-kind") == "thin";
+            var side = Chosen("entry") == NutTraps.FromSide;
+            var through = Chosen("extent") == Through;
+            var bridging = Chosen("bridging");
+            string Figure(string column) => Results.CSharp(row.Number(column));
+            return $"NutTraps.Trapped({e["target"]}, {places}, {Results.String(NutName(row.Key, thin))}, {Figure("flats")} /* {Export.CodeText.Comment(row.Key)} */, " +
+                   $"{Figure(thin ? "thin" : "thickness")}, {Figure("clearance")}, {e["allowance"]}, {Results.String(Chosen("entry"))}, {(through ? "true" : "false")}, " +
+                   $"{(through ? "0.0" : e["depth"])}, {(Chosen("pocket") == ToDepth ? e["pocket-depth"] : "null")}, {(side ? "0.0" : e["turn"])}, " +
+                   $"{(side ? e["slot-direction"] : "0.0")}, {(side ? e["slot-length"] : "0.0")}, {(side ? e["nut-depth"] : "0.0")}, {Results.String(bridging)}, " +
+                   $"{(bridging == NutTraps.NoBridging ? "0.0" : e["layer"])})";
         }
 
         var depth = Chosen("extent") == Through ? $"ThroughDepth({e["target"]})" : e["depth"];

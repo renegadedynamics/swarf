@@ -125,6 +125,26 @@ public sealed class HoleHereTests
     }
 
     [Fact]
+    public async Task A_hole_put_here_can_be_a_nut_trap_and_its_nut_row_comes_in()
+    {
+        // The simple case (23 November 2026): pick a face, Hole here, Kind Nut trap: an M3 nut's pocket with the bolt's hole
+        // through, the M3 nut row copied in and the screw row the hole was first given gone, as nothing names it now.
+        var plate = Plate();
+        var moved = Moved(plate, 10);
+        var (s, solid, top) = await Shown(Graph.Of(plate, moved), moved.Id);
+        var spot = Assert.IsType<HoleSpot>(Commands.HoleSpotOn(solid, top, CentreOf(solid, top), tolerance: 2));
+        var added = Commands.AddHoleHere(s, Registry, moved.Id, solid, top, Rule(solid, top), null, spot);
+        var hole = added.Selected!.Value;
+        var trap = Commands.SetArgument(added, hole, "kind", new Literal(new ChoiceValue(BuiltIn.Nut)), Registry);
+        Assert.NotNull(trap.Graph.Row(TableKind.Nuts, "M3"));
+        Assert.Null(trap.Graph.Row(TableKind.Screws, "M3"));
+        var result = await Evaluate(trap.Graph);
+        var trapped = Drilled(result, hole);
+        Assert.True(trapped.Volume < solid.Volume - 5.7 * 5.7 * 0.8 * 2.6);
+        Assert.Empty(result[hole].Warnings);
+    }
+
+    [Fact]
     public async Task Away_from_everything_it_is_fixed_where_clicked_and_stays_there_when_the_plate_moves()
     {
         var plate = Plate();

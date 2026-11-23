@@ -187,6 +187,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Threads.cs", "Threads", "Swarf's threads (C9): their form, the tool that cuts them, and its checks.");
         }
 
+        // Nut traps: the pocket, its slot and bridging, and its checks, Swarf's own code.
+        if (Calls("NutTraps."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.NutTraps.cs", "NutTraps", "Swarf's nut traps (C9): the pocket, its slot and bridging, and its checks.");
+        }
+
         // A mesh as the code holds it (D19): its face of triangles, and where each body's triangles are, so what is made of
         // it (Mesh to solid) makes each body from its own triangles, as the graph does.
         if (Calls("SwarfMesh"))
@@ -297,7 +303,7 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "Imported", "SketchBooleans", "Booleans",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
         "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck",
     ];
 

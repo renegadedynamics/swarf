@@ -1178,6 +1178,32 @@ public sealed class FileCompatibilityTests
                 ("extent", Choice("to-depth")), ("depth", Mm(6.7)))).WithRow(TableKind.Inserts, TableLibrary.Swarf.Row(TableKind.Inserts, "M3")!));
         }
 
+        // Nut traps (proposed, 23 November 2026): one from the face, one slid in from the side, a thin nut from the far side,
+        // and one with stepped bridging; each with its nut's row.
+        static Graph Nuts(Graph graph) => graph.WithRow(TableKind.Nuts, TableLibrary.Swarf.Row(TableKind.Nuts, "M3")!);
+        {
+            var plate = Plate();
+            yield return ("nut-trap-m3", Nuts(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("nut")), ("nut", Choice("M3"))))));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("nut-trap-from-the-side", Nuts(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("nut")), ("nut", Choice("M3")),
+                ("entry", Choice("side")), ("slot-direction", new Literal(new NumberValue(90, Dimension.Angle))), ("slot-length", Mm(15)), ("nut-depth", Mm(1.5))))));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("nut-trap-thin-from-the-far-side", Nuts(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("nut")),
+                ("nut", Choice("M3")), ("nut-kind", Choice("thin")), ("entry", Choice("far")), ("turn", new Literal(new NumberValue(30, Dimension.Angle)))))));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("nut-trap-stepped-bridging", Nuts(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("nut")),
+                ("nut", Choice("M3")), ("bridging", Choice("stepped")), ("allowance", Mm(0.3))))));
+        }
+
         {
             var head = N("part.cylinder", ("diameter", Mm(16)), ("height", Mm(5)));
             var shank = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(16)));
