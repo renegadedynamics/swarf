@@ -169,15 +169,118 @@ public sealed class MovedMeshTests
     }
 
     [Fact]
-    public void A_join_with_a_part_turned_and_moved_is_still_open_and_said()
+    public void A_join_or_a_cut_with_a_part_turned_and_moved_is_closed_as_the_same_parts_joined_and_then_moved()
     {
-        // Not mended, and loud: the turned part's faces keep their placements inside the Join's result, whose own
-        // placement is none, so the faces round their shared points apart as drawn (Kerf request 47).
-        var joined = (new Part(Joined().Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10))) + Solid.MakeBox(3, 3, 3)).Shape;
-        var notices = new List<Notice>();
-        var mesh = Mesh(joined, notices);
-        Assert.True(mesh.OpenEdges > 0, "The Join of a turned part meshes closed: request 47 may be mended in Kerf; say so there.");
-        Assert.Contains(notices, n => n.Code == "swarf.mesh-open");
+        // A bracket turned, moved into place and joined to a base: the turned part's faces keep their placements inside the
+        // result, whose own placement is none, so Kerf's faces round their shared points apart as drawn (Kerf request 47),
+        // and the weld makes them one. The same parts joined where they were drawn and then turned and moved are the
+        // same solid: the same triangles and volume.
+        var turn = (Shape s) => s.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10));
+        var unturn = (Shape s) => s.Translate(new Vector3D(0, 0, -10)).Rotate(Axis.X, -90);
+        var block = Box(6, 8, 30, 15, -2, -4);
+        foreach (var cut in new[] { false, true })
+        {
+            Shape Combine(Shape target, Shape tool) => cut ? new Part(target).Subtract(new Part(tool)).Value.Shape : (new Part(target) + tool).Shape;
+            var notices = new List<Notice>();
+            var mesh = Mesh(Combine(turn(Joined()), block), notices);
+            var same = Mesh(turn(Combine(Joined(), unturn(block))), []);
+            Assert.True(mesh.OpenEdges == 0, $"{(cut ? "Cut" : "Join")}: {mesh.OpenEdges} edges open");
+            Assert.DoesNotContain(notices, n => n.Code == "swarf.mesh-open");
+            Assert.Equal(same.TriangleCount, mesh.TriangleCount);
+            Assert.Equal(same.Volume, mesh.Volume, 3);
+
+            // Kerf's own mesh of it, welded only where single precision agrees, is open: what the bound mends.
+            var exact = Kerfs(Combine(turn(Joined()), block));
+            Assert.True(BodyMeshes.OpenEdges(exact) > 0, "Kerf's mesh of the Join of a turned part is closed: request 47 may be mended in Kerf; say so there.");
+        }
+    }
+
+    // Kerf's mesh of a shape, its points welded only where their single-precision places are equal, as 0.1's export did.
+    private static int[] Kerfs(Shape shape)
+    {
+        var mesh = shape.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180, Relative = false }, null, Token).Value;
+        var positions = mesh.Positions.Span;
+        var index = new Dictionary<(float, float, float), int>();
+        var map = new int[mesh.NodeCount];
+        for (var n = 0; n < mesh.NodeCount; n++)
+        {
+            var key = (positions[3 * n] + 0f, positions[3 * n + 1] + 0f, positions[3 * n + 2] + 0f);
+            map[n] = index.TryGetValue(key, out var at) ? at : index[key] = index.Count;
+        }
+
+        var triangles = new List<int>();
+        foreach (var face in mesh.Faces)
+        {
+            var own = face.Triangles.Span;
+            for (var i = 0; i + 2 < own.Length; i += 3)
+            {
+                triangles.AddRange([map[face.FirstNode + own[i]], map[face.FirstNode + own[i + 1]], map[face.FirstNode + own[i + 2]]]);
+            }
+        }
+
+        return [.. triangles];
+    }
+
+    // A tetrahedron as a mesher gives one: each face its own three nodes, so its four corners come three times each. The
+    // corner at (0, 0, 1) is given by the last face off by the distance along X.
+    private static (float[] Single, double[] Exact, int[] Triangles) Tetrahedron(double off)
+    {
+        double[][] corners = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        int[][] faces = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]];
+        var exact = new List<double>();
+        foreach (var (face, f) in faces.Select((face, f) => (face, f)))
+        {
+            foreach (var c in face)
+            {
+                exact.AddRange([corners[c][0] + (f == 3 && c == 3 ? off : 0), corners[c][1], corners[c][2]]);
+            }
+        }
+
+        return ([.. exact.Select(v => (float)v)], [.. exact], [.. Enumerable.Range(0, 12)]);
+    }
+
+    [Fact]
+    public void One_point_split_by_arithmetic_is_one_and_a_gap_of_a_millionth_of_a_millimetre_stays_open_and_said()
+    {
+        // Split by 1e-15 mm (a part in 10^15 of the size, as Kerf's faces round a point apart): one point, closed. The same
+        // point at 1.1e-15 and 1.8e-15 from zero, as request 47's corner is: one. A real gap of 1e-6 mm, a million times
+        // under the finest export tolerance, still a gap: open, and said.
+        foreach (var (off, open) in new[] { (1e-15, false), (1e-6, true) })
+        {
+            var (single, exact, nodes) = Tetrahedron(off);
+            Assert.NotEqual(single[3 * 10], single[3 * 5]); // the corner differs in single precision too
+            var (map, positions, _, bound, _) = SolidMesh.Weld(single, exact);
+            int[] triangles = [.. nodes.Select(n => map[n])];
+            Assert.Equal(open, BodyMeshes.OpenEdges(triangles) > 0);
+            Assert.Equal(open ? 5 : 4, positions.Length / 3);
+            Assert.InRange(bound, SolidMesh.Least, 1e-9);
+            if (open)
+            {
+                var notices = new List<Notice>();
+                BodyMeshes.Check(new BodyMesh("it", positions, triangles, BodyMeshes.OpenEdges(triangles), BodyMeshes.Volume(positions, triangles)),
+                                 new Box(1, 1, 1).Solids()[0], "it", ExportSettings.Default, notices);
+                Assert.Contains(notices, n => n.Code == "swarf.mesh-open");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_weld_is_the_same_whatever_order_the_nodes_come_in()
+    {
+        // The same nodes reversed make the same points (the same sets), each at its first node's place.
+        var (single, exact, _) = Tetrahedron(1e-15);
+        var forward = SolidMesh.Weld(single, exact);
+        int[] reverse = [.. Enumerable.Range(0, 12).Reverse()];
+        float[] rs = [.. reverse.SelectMany(n => new[] { single[3 * n], single[3 * n + 1], single[3 * n + 2] })];
+        double[] re = [.. reverse.SelectMany(n => new[] { exact[3 * n], exact[3 * n + 1], exact[3 * n + 2] })];
+        var backward = SolidMesh.Weld(rs, re);
+        for (var a = 0; a < 12; a++)
+        {
+            for (var b = 0; b < 12; b++)
+            {
+                Assert.Equal(forward.Map[a] == forward.Map[b], backward.Map[11 - a] == backward.Map[11 - b]);
+            }
+        }
     }
 
     [Fact]
