@@ -150,12 +150,40 @@ public static class ImportFiles
                p.StartsWith(@"\/", StringComparison.Ordinal) || p.StartsWith(@"/\", StringComparison.Ordinal) || IsAddress(p);
     }
 
-    // A URL's form (smb://host/…, file://host/…, http:…): a scheme of two letters or more and a colon, so a drive letter
-    // (C:) is still a path of this machine's.
+    /// <summary>
+    /// The schemes a path is refused for even without slashes after its colon (<c>https:x.png</c>), each because something
+    /// on the way would take it for somewhere other than a file of this machine: .NET's <see cref="Uri"/>, the system's
+    /// openers (macOS's open, Windows' shell, xdg-open) and a browser's file picker all read a known scheme and a colon as an
+    /// address and go there over the network (<c>http</c>, <c>https</c>, <c>ftp</c>, <c>ftps</c>, <c>sftp</c>, <c>smb</c>,
+    /// <c>cifs</c>, <c>nfs</c>, <c>afp</c>, <c>webdav</c>, <c>dav</c>, <c>davs</c>, <c>ws</c>, <c>wss</c>) or to this machine
+    /// by a means other than its files (<c>file</c>, which a host name follows; <c>unc</c>). Windows' device names are
+    /// refused as well (<c>CON:</c>, <c>NUL:</c>, <c>COM1:</c> and the like), which name a device, not a file, whatever
+    /// follows. Any other word and a colon (<c>photo: front.png</c>, <c>a:b.png</c>, a drive letter) is a file's name.
+    /// </summary>
+    private static readonly HashSet<string> AddressSchemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "http", "https", "ftp", "ftps", "sftp", "smb", "cifs", "nfs", "afp", "webdav", "dav", "davs", "ws", "wss", "file", "unc",
+    };
+
+    private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "con", "nul", "prn", "aux", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+        "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9", "conin$", "conout$",
+    };
+
+    // An address rather than a file: a URL's form (any scheme followed by "://"), or one of the schemes or device names
+    // above and a colon. A single letter and a colon is a drive (C:\x.png, D:relative.png), always this machine's.
     private static bool IsAddress(string p)
     {
         var colon = p.IndexOf(':', StringComparison.Ordinal);
-        return colon >= 2 && p[..colon].All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.') && char.IsAsciiLetter(p[0]);
+        if (colon < 2)
+        {
+            return false;
+        }
+
+        var scheme = p[..colon];
+        var isScheme = char.IsAsciiLetter(scheme[0]) && scheme.All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.');
+        return isScheme && (p.AsSpan(colon).StartsWith("://") || AddressSchemes.Contains(scheme)) || DeviceNames.Contains(scheme);
     }
 
     /// <summary>

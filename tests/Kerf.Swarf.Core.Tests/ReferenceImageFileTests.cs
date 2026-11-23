@@ -70,13 +70,29 @@ public sealed class ReferenceImageFileTests : IDisposable
         Assert.Contains("another computer or a device", read.Problem, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_drive_letter_is_this_computers_own()
-    {
-        Assert.False(ImportFiles.IsNetworkOrDevice(@"C:\pictures\x.png"));
-        Assert.False(ImportFiles.IsNetworkOrDevice("C:/pictures/x.png"));
-        Assert.False(ImportFiles.IsNetworkOrDevice("pictures/x.png"));
-    }
+    [Theory]
+    [InlineData(@"C:\pictures\x.png")]
+    [InlineData("C:/pictures/x.png")]
+    [InlineData("D:relative.png")]
+    [InlineData("c:x.png")]
+    [InlineData("a:b.png")]
+    [InlineData("Ω:x.png")]
+    [InlineData("photo: front.png")]
+    [InlineData("Component1:1.png")]
+    [InlineData("pictures/x.png")]
+    public void A_drive_letter_or_a_name_with_a_colon_is_this_computers_own(string path) =>
+        // The second review: "photo: front.png" had been taken for an address.
+        Assert.False(ImportFiles.IsNetworkOrDevice(path));
+
+    [Theory]
+    [InlineData("https:x.png")]
+    [InlineData("http://example.com/x.png")]
+    [InlineData("ftp:host/x.png")]
+    [InlineData("custom+scheme://host/x.png")]
+    [InlineData("CON:x.png")]
+    [InlineData("com1:x.png")]
+    public void An_address_or_a_device_by_its_text_is_never_a_file(string path) =>
+        Assert.True(ImportFiles.IsNetworkOrDevice(path));
 
     [Fact]
     public async Task A_file_named_as_a_picture_that_isnt_one_is_refused_and_nothing_of_it_is_said()
