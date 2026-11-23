@@ -572,9 +572,8 @@ public static class Results
     public static Value From(Result<Part> result) =>
         result.TryGetValue(out var part) ? new PartValue(part) { Warnings = Notice.Of(result.Diagnostics) } : ErrorValue.From(result);
 
-    /// <summary>Text as a C# string literal: a Choice node's key, in the export.</summary>
-    public static string String(string text) =>
-        "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    /// <summary>Text as a C# string literal: the one way the export writes one (<see cref="Export.CodeText.Literal"/>).</summary>
+    public static string String(string text) => Export.CodeText.Literal(text);
 
     /// <summary>A number as a C# double literal that reads back to the same double.</summary>
     public static string CSharp(double x)

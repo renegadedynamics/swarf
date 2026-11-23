@@ -576,7 +576,7 @@ public static partial class BuiltIn
         {
             var row = size.Row ?? throw new InvalidOperationException($"The size {size.Choice} reached the export without its row.");
             var s = SizingOf(row, kind, Chosen("fit"));
-            (radius, head, bore, angle) = ($"{Results.CSharp(s.Radius)} /* {row.Key} */", Results.CSharp(s.HeadRadius), Results.CSharp(s.BoreDepth), Results.CSharp(s.Angle));
+            (radius, head, bore, angle) = ($"{Results.CSharp(s.Radius)} /* {Export.CodeText.Comment(row.Key)} */", Results.CSharp(s.HeadRadius), Results.CSharp(s.BoreDepth), Results.CSharp(s.Angle));
         }
 
         var hole = kind switch
