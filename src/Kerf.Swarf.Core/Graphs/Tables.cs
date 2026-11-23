@@ -50,8 +50,22 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
         new("wall", "Least wall", Dimension.Length, "The least wall of part round the pocket, which the insert's knurl needs to grip without splitting it."),
     ]);
 
+    /// <summary>
+    /// Hex nuts (proposed, 23 November 2026): a nut's width across flats and its thickness, a regular nut's (ISO 4032) and
+    /// a thin one's (ISO 4035), and the clearance hole of the bolt that goes through it. Read by a Hole whose Kind is Nut
+    /// trap. The row holds its own clearance hole, as one row makes a trap: the screw table's row of the same size isn't
+    /// read, so opening it doesn't open a trap's hole, and the nut's row is the one place for that.
+    /// </summary>
+    public static TableKind Nuts { get; } = new("nuts", "nut table", "nut size",
+    [
+        new("flats", "Across flats", Dimension.Length, "The nut's width across its flats, the spanner size: 5.5 mm for M3."),
+        new("thickness", "Thickness", Dimension.Length, "A regular nut's thickness (ISO 4032's greatest): 2.4 mm for M3."),
+        new("thin", "Thin nut's thickness", Dimension.Length, "A thin nut's thickness (ISO 4035's greatest): 1.8 mm for M3."),
+        new("clearance", "Clearance hole", Dimension.Length, "The hole the bolt passes through beyond the nut, a little wider than the bolt."),
+    ]);
+
     /// <summary>Every kind of table Swarf knows, in the order a file writes them.</summary>
-    public static IReadOnlyList<TableKind> All { get; } = [Screws, Threads, Inserts];
+    public static IReadOnlyList<TableKind> All { get; } = [Screws, Threads, Inserts, Nuts];
 
     /// <summary>The kind with this key, or null.</summary>
     public static TableKind? Find(string key) => All.FirstOrDefault(k => k.Key == key);
@@ -114,6 +128,28 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
             if (Figure("diameter") is { } across && Figure("depth") is { } deep && deep < across / 2)
             {
                 doubts.Add($"{row.Key}'s pocket depth, {Shown(row.Values["depth"])}, is less than half its pocket diameter, {Shown(row.Values["diameter"])}.");
+            }
+
+            return doubts;
+        }
+
+        if (this == Nuts)
+        {
+            // A nut is wider across its flats than its bolt's hole, thinner than it is wide, and a thin one thinner than a
+            // regular one: anything else is a slip (55 typed for 5.5, or two columns swapped).
+            if (Figure("flats") is { } flats && Figure("clearance") is { } hole && !(flats > hole))
+            {
+                doubts.Add($"{row.Key}'s width across flats, {Shown(row.Values["flats"])}, isn't wider than its clearance hole, {Shown(row.Values["clearance"])}.");
+            }
+
+            if (Figure("flats") is { } wide && Figure("thickness") is { } thick && !(thick < wide))
+            {
+                doubts.Add($"{row.Key}'s thickness, {Shown(row.Values["thickness"])}, isn't less than its width across flats, {Shown(row.Values["flats"])}.");
+            }
+
+            if (Figure("thickness") is { } regular && Figure("thin") is { } thin && !(thin < regular))
+            {
+                doubts.Add($"{row.Key}'s thin nut's thickness, {Shown(row.Values["thin"])}, isn't less than its thickness, {Shown(row.Values["thickness"])}.");
             }
 
             return doubts;
