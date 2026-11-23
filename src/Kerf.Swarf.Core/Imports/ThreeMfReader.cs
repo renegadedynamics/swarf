@@ -1185,12 +1185,27 @@ public static class ThreeMfReader
             return clean.Length > most ? clean[..most] + "…" : clean;
         }
 
-        /// <summary>A decompressing stream whose bytes are counted as they are read, against the reading's bounds: a part's
-        /// and the file's bytes, and the longest run between XML's delimiters.</summary>
+        /// <summary>
+        /// A decompressing stream whose bytes are counted as they are read, against the reading's bounds: a part's and the
+        /// file's bytes, and the longest run of characters within a tag (a name, an attribute's value) between XML's
+        /// delimiters, so no string the reader makes can be large. Text between tags (a metadata description, which Swarf
+        /// reads none of), a comment and a CDATA section aren't strings it makes: they are bounded by the part's bytes alone,
+        /// and skipped without being built (<see cref="Reading.ReadModel"/>).
+        /// </summary>
         private sealed class Counted(Stream inner, Reading reading, string entry, long bound) : Stream
         {
             private long _read;
             private int _run;
+
+            // Where the bytes are: between tags, in a tag, in an attribute's value (quoted by which mark), or in a comment or
+            // a CDATA section, with how much of its end has been seen.
+            private enum Place { Text, Tag, Quoted, Comment, Data }
+
+            private Place _place = Place.Text;
+            private byte _quote;
+            private int _seen;
+            private readonly byte[] _opening = new byte[9];
+            private int _opened;
 
             public override bool CanRead => true;
             public override bool CanSeek => false;
@@ -1219,17 +1234,92 @@ public static class ThreeMfReader
                 reading.Count(n, _read, bound, entry);
                 for (var i = offset; i < offset + n; i++)
                 {
-                    if (buffer[i] is (byte)'<' or (byte)'>' or (byte)'"' or (byte)'\'')
-                    {
-                        _run = 0;
-                    }
-                    else if (++_run > reading.MaxRun)
-                    {
-                        reading.Run(_run, entry);
-                    }
+                    Step(buffer[i]);
                 }
 
                 return n;
+            }
+
+            private void Step(byte b)
+            {
+                switch (_place)
+                {
+                    case Place.Text:
+                        if (b == '<')
+                        {
+                            (_place, _run, _opened) = (Place.Tag, 0, 0);
+                        }
+
+                        return;
+                    case Place.Comment:
+                        // Its end is "-->".
+                        _seen = b == '-' ? Math.Min(_seen + 1, 2) : b == '>' && _seen == 2 ? 3 : 0;
+                        if (_seen == 3)
+                        {
+                            (_place, _seen) = (Place.Text, 0);
+                        }
+
+                        return;
+                    case Place.Data:
+                        // Its end is "]]>".
+                        _seen = b == ']' ? Math.Min(_seen + 1, 2) : b == '>' && _seen == 2 ? 3 : 0;
+                        if (_seen == 3)
+                        {
+                            (_place, _seen) = (Place.Text, 0);
+                        }
+
+                        return;
+                    case Place.Quoted:
+                        if (b == _quote)
+                        {
+                            (_place, _run) = (Place.Tag, 0);
+                            return;
+                        }
+
+                        break;
+                    case Place.Tag:
+                        // A comment or a CDATA section begins as a tag does: told apart by its first characters.
+                        if (_opened < _opening.Length)
+                        {
+                            _opening[_opened++] = b;
+                            if (_opened == 3 && _opening.AsSpan(0, 3).SequenceEqual("!--"u8))
+                            {
+                                (_place, _seen) = (Place.Comment, 0);
+                                return;
+                            }
+
+                            if (_opened == 8 && _opening.AsSpan(0, 8).SequenceEqual("![CDATA["u8))
+                            {
+                                (_place, _seen) = (Place.Data, 0);
+                                return;
+                            }
+                        }
+
+                        if (b == '>')
+                        {
+                            _place = Place.Text;
+                            return;
+                        }
+
+                        if (b is (byte)'"' or (byte)'\'')
+                        {
+                            (_place, _quote, _run) = (Place.Quoted, b, 0);
+                            return;
+                        }
+
+                        if (b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'=' or (byte)'/')
+                        {
+                            _run = 0;
+                            return;
+                        }
+
+                        break;
+                }
+
+                if (++_run > reading.MaxRun)
+                {
+                    reading.Run(_run, entry);
+                }
             }
 
             protected override void Dispose(bool disposing)

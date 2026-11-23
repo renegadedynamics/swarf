@@ -256,6 +256,33 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         Assert.Equal("swarf.import-too-large", Outcome(ThreeMf(Chain(ThreeMfLimits.Default.MaxComponentDepth + 1))));
     }
 
+    [Fact]
+    public void Long_metadata_descriptions_are_read_past_without_being_built_and_long_attributes_still_refused()
+    {
+        string With(string metadata) => Model(BoxObject(1, 1, 1, 1), "<item objectid=\"1\"/>").Replace("<resources>", metadata + "<resources>", StringComparison.Ordinal);
+        // What model sites write (the second review): 100 KB of text, escaped HTML, a base64 picture; all ordinary.
+        var text = string.Concat(Enumerable.Repeat("A bracket for the shelf. ", 4000));
+        var html = string.Concat(Enumerable.Repeat("&lt;p&gt;A bracket for the shelf.&lt;/p&gt;", 3000));
+        var picture = Convert.ToBase64String(new byte[100_000]);
+        foreach (var metadata in new[] { $"<metadata name=\"Description\">{text}</metadata>", $"<metadata name=\"Description\">{html}</metadata>",
+                                         $"<metadata name=\"Thumbnail\">{picture}</metadata>", $"<metadata name=\"Description\"><![CDATA[{text}]]></metadata>",
+                                         $"<!-- {text} --><metadata name=\"Title\">a</metadata>" })
+        {
+            Assert.Equal("read 1", Outcome(ThreeMf(With(metadata))));
+        }
+
+        // Forty megabytes of description are read past in bounded memory, never made one string.
+        var huge = ThreeMf(With($"<metadata name=\"Description\">{new string('A', 40 * 1024 * 1024)}</metadata>"));
+        var cost = Allocated(() => Assert.Equal("read 1", Outcome(huge)));
+        output.WriteLine($"allocated reading past a 40 MB description: {cost / 1e6:0.0} MB");
+        Assert.True(cost < 40_000_000, $"{cost:N0} bytes");
+
+        // An attribute, which the reader makes a string of, is still bounded; so is a name.
+        Assert.Equal("swarf.import-too-large", Outcome(ThreeMf(With($"<metadata name=\"{new string('A', 100_000)}\">a</metadata>"))));
+        Assert.Equal("swarf.import-too-large", Outcome(ThreeMf(With($"<m{new string('A', 100_000)}>a</m{new string('A', 100_000)}>"))));
+        Assert.Equal("swarf.import-too-large", Outcome(ThreeMf(With($"<metadata name=\"a\" junk=\">{new string('A', 100_000)}\">a</metadata>"))));
+    }
+
     // ----- 6. Bodies that touch, made solid: the code as the graph
 
     [Fact]
