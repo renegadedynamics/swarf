@@ -17,7 +17,21 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
 {
     public override ValueKind Kind => ValueKind.Mesh;
 
-    public override string Summary => $"mesh, {Health.Said}";
+    public override string Summary =>
+        Bodies.Count > 1 ? $"mesh of {Bodies.Count} bodies ({string.Join(", ", Bodies.Select(b => b.Name))}), {Health.Said}{From}" : $"mesh, {Health.Said}{From}";
+
+    private string From => Imported is null ? "" : $", from {Imported}";
+
+    /// <summary>
+    /// The bodies a 3MF's build places, each named as the file names it, with its own triangles and health: a mesh of
+    /// several bodies is the bodies together (<see cref="Mesh"/>, its health theirs summed), and Mesh to solid makes a solid
+    /// of each. Empty for an STL, which has no bodies: the whole mesh is one.
+    /// </summary>
+    public IReadOnlyList<MeshBody> Bodies { get; init; } = [];
+
+    /// <summary>Where a 3MF's mesh came from, and the unit it was in, as the maker reads it ("box.3mf, in inches, converted to
+    /// mm"); null for an STL's, whose unit its health says. Said in its summary. Never part of what the value is.</summary>
+    public string? Imported { get; init; }
 
     /// <summary>The mesh as the view shows it: Kerf's face of triangles, as a model shape that is neither a solid nor a
     /// sketch, so nothing reads it as either.</summary>
@@ -44,3 +58,7 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
     public bool Equals(MeshValue? other) => other is not null && ReferenceEquals(Mesh, other.Mesh);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Mesh);
 }
+
+/// <summary>One body of a mesh (a 3MF's object as its build places it): its name, its triangles in millimetres, and its
+/// health, worked out on its own, so one body's hole is that body's.</summary>
+public sealed record MeshBody(string Name, Imports.Triangles Mesh, Imports.MeshHealth Health);

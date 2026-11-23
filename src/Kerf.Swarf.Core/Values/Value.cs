@@ -32,6 +32,15 @@ public abstract record Value
     /// passed on: nodes using this value don't carry its warnings. Each is data, as an error is (D17).
     /// </summary>
     public IReadOnlyList<Notice> Warnings { get; init; } = [];
+
+    /// <summary>
+    /// Whether a node giving this hands nothing on (D2, D20): it is passed over as a block's result, the graph's result, a
+    /// group's shape, a list's item as it is given to an input, and in the C#, as a delete would take it away. One rule,
+    /// declared by the kind of value: a node off with nothing to hand on (<see cref="OffValue"/>), and a reference image
+    /// (<see cref="PictureValue"/>), never part of the model. Naming such a node as an input stays what it is: the input
+    /// is off with it, or refuses a picture as it refuses any value of the wrong kind.
+    /// </summary>
+    public virtual bool HandsNothingOn => false;
 }
 
 /// <summary>The kinds of value, which parameters are typed by.</summary>
@@ -75,6 +84,9 @@ public enum ValueKind
 
     /// <summary>A mesh of triangles (an STL's, <see cref="MeshValue"/>): shown, measured and placed, never a solid.</summary>
     Mesh,
+
+    /// <summary>A reference image (<see cref="PictureValue"/>): a picture on a plane to draw over, never part of the model.</summary>
+    Picture,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value
@@ -451,6 +463,8 @@ public sealed record OffValue(Graphs.NodeId Root, Value? Passed) : Value
     public override ValueKind Kind => ValueKind.Off;
 
     public override string Summary => Passed is { } passed ? $"off, passing on {passed.Summary}" : "off";
+
+    public override bool HandsNothingOn => Passed is null;
 
     /// <summary>What a value is as the model shows it: what an off node hands on (null for nothing), or the value itself.</summary>
     public static Value? Shown(Value? value) => value is OffValue off ? off.Passed : value;

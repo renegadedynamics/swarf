@@ -88,6 +88,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*) | C28 |
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
@@ -3265,7 +3266,7 @@ the choices are there for those who want them.
 
 **C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing:
-**Import…** in the palette, or a file dropped on the window, brings a STEP, STL, SVG or DXF file in at true size, as one
+**Import…** in the palette, or a file dropped on the window, brings a STEP, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
 node after the selected one, named after the file, one undo step. Every head imports through one place (`Importing` in
 `Kerf.Swarf.State`): the app, `swarf import` and the assistants' `import` tool.
 
@@ -3445,7 +3446,141 @@ node after the selected one, named after the file, one undo step. Every head imp
     images, `use`, hatches, dimensions, inserted blocks, points, hidden shapes, layers switched off or frozen, circles and
     ellipses of no size, splines whose knots go back; strokes' widths over a tenth of a millimetre said. A path of an
     outline whose ends nearly meet (within 0.05 mm) is left open, said with the gap.
-- **No new keys.** The palette's **Import… (STEP, STL, SVG, DXF)**, dropping a file on the window, and the inspector's
+- **3MF** (*added* 23 November 2026, *proposed*; the import lane had left it out, as Kerf reads none, request 37;
+  *changed by its review* the same day) gives a **mesh**, on the path an STL takes, read by Swarf's own reader
+  (`ThreeMfReader`). **Behind one boundary:** whatever a damaged file makes .NET throw (a zip directory whose count lies,
+  a part that ends early, relationships that aren't XML, a mesh inside a mesh) is the reader's own refusal, "damaged",
+  with where (`swarf.import-3mf-damaged`), for the import and the C# export alike, never an exception's text; a seeded
+  mutation of every fixture, hundreds of changes to the zip and to the XML, gives only a read or a coded refusal.
+  **The budget:** an accepted file makes Swarf hold no more than about 1 GB while it is read and shown, the triangle
+  cap's own cost (four million placed triangles and four million placed vertices, kept as read and as placed, the STL
+  Kerf is given to draw them for a moment, and Kerf's face). Everything that could pass it is counted before the work
+  (`ThreeMfLimits`, `swarf.import-too-large` past each, each with its reason): the zip's entries from its own end
+  record before its directory is read (1,000: a slicer's project holds tens); each model part's bytes as they
+  decompress (512 MB, about four million triangles of XML; the relationships 1 MB) and all parts' (1 GB), never the
+  sizes the zip claims, which is how a zip bomb stops, not a ratio; **the longest run of characters inside a tag** (64
+  KB: a name or an attribute's value, the only text the reader makes strings of), so no string is ever large, while
+  text between tags, a comment or a CDATA section (a slicer's long description in `<metadata>`) is read past in bounded
+  memory and never refused (*the second review*: a 40 MB description is read in a tenth of a megabyte); the nesting (32); the vertices and
+  triangles read; the objects and components (100,000), the build's items (10,000: a plate holds tens, a plate of small
+  parts hundreds), the model parts (1,000) and how deep components nest (8: slicers write one or two levels), which also
+  ends an object made of itself, counted per placing as the tree is walked (*the second review*: a chain of 5,000
+  components overflowed the stack; the walk and the placing now keep their own stack, so no file is recursion deep,
+  and a chain at the bound reads while one past it is refused); and **the triangles and the vertices the build places once every component is
+  expanded**, counted through the component tree before any is placed, an object's vertices copied for a placing only
+  where its triangles use them. Allocation is measured in the tests (a fan of 5,000-vertex objects, a thousand items, a
+  16-million-character attribute: each refused or read in a megabyte or two). The XML is read with its DTD prohibited and
+  no resolver; a name in the zip, or a reference in it (a relationship, the production extension's `p:path`), that could
+  leave the package (`..`, a drive, a backslash, a scheme) refuses the file (`swarf.import-3mf-unsafe-path`); two
+  entries of one name refuse it; **a part's name has one spelling** (the entry's own, as OPC compares names without
+  case), however a reference writes it; every index is checked against its object's vertices before use; a number that
+  isn't finite, a vertex a kilometre away, or a transform that flattens (its determinant against the product of its
+  rows' lengths, so a uniform scale of 1e-5 is a scale) is refused, and what is wrong is said: a comma where a decimal
+  point belongs, a vertex with no coordinates. **What comes in:** each item of the build is a **body**, named from its
+  object's `name` by the one rule for names from a file (`ImportNames`, STEP's too; *changed by the second and third
+  reviews*). **A body's name is a label**, never a node's name nor a step of a path or a selector: it is shown (the
+  view's bodies, a mesh's summary, its warnings) and written as the body's name in an export, and nothing reaches into
+  it. So it keeps what the file gives, dots, slashes and brackets too ("ring 2.5mm", "M2.5", "Component1:1", "Bracket
+  & nut"); a trailing model file's extension (`.stl`, `.obj`, `.3mf`, `.step`, `.stp`, `.iges`, `.igs`, `.amf`, `.ply`,
+  any case), as slicers name an object after its file ("3DBenchy.stl"), is dropped without a word where something is
+  left; and only what no label shows, a control character or a line's end, becomes a space, and it is at most 80
+  characters, each change said with its reason (`swarf.import-name-changed`), else
+  the file's name and its place ("bracket 2"; a lone unnamed one the file's name), a name used twice numbered ("pair
+  (2)"); its item's and its components' transforms applied (a mirroring one winds the triangles the other way, so the
+  mesh still faces out); the production extension's objects in other model parts read, bounded as the root is. **The
+  unit is the file's**, converted and said as STEP's is ("pair.3mf, in inches, converted to mm"); a file stating none is
+  in millimetres, as the specification says, and nothing is assumed, so `swarf.mesh-unit-assumed` isn't said; the Unit
+  chosen for an STL is said not used (`swarf.import-3mf-unit-ignored`). **Each body's health is its own** (`MeshBody`),
+  said by its name where there are several ("pair.3mf's lid isn't closed"), the mesh's the bodies' summed (two sound
+  bodies are no crossing and no hole); **Mesh to solid makes a solid of each body**, named as the file names it, on the
+  same terms (all sound, 20,000 triangles in all), or refuses naming the body. Move and Rotate carry each body's
+  triangles and name. **Said, never dropped:** colours and materials, textures, thumbnails, slicer settings, beam
+  lattices (their beams; the triangles come in), slices, supports and surfaces, a mesh the build doesn't place, the items
+  of a build in a part other than the main one (an empty one, as Bambu Studio writes in every part, is nothing), **data
+  given to triangles that Swarf doesn't read**, by the attributes' own names (`paint_color`, `slic3rpe:mmu_segmentation`:
+  painting and the like), and any other file, by kind and count, once (`swarf.import-3mf-left-out`); a signature said
+  unchecked (`swarf.import-3mf-signature-unchecked`). **Refused, never half read:** encrypted content (a keystore, or the
+  secure content extension required: `swarf.import-3mf-encrypted`) and an extension the file requires that Swarf doesn't
+  know (`swarf.import-3mf-extension`). **Which points are one point** (*the third review*: the program built a solid of a
+  soup of triangles, or of a corner given twice 1e-9 mm apart, where the app refused, as Kerf's STL reader had merged
+  them as floats): **points at exactly the same place, in the precision the file gives them, are one** (an STL's floats
+  as read, a 3MF's doubles; 0 and -0 alike), and nothing near is welded: a copy 1e-12 mm off is another point. One rule
+  (`MeshCheck.Weld`), for an STL and a 3MF, in the app and the program alike, so a 3MF written as a soup is the mesh
+  it describes, as the same triangles in an STL are. **The C# holds a mesh as Swarf does** (`SwarfMesh`): for a 3MF,
+  each body's own triangles as the file gave them (its points' positions as doubles, written in as their bits, and its
+  corners), which the program welds, places (Move and Rotate by the same sums, `MeshCheck.Moved` and `Turned`), judges
+  and sews (`MeshCheck.Sewn`, a solid that isn't valid or doesn't enclose the body's volume refused) as the node does,
+  in the same order; for an STL, Kerf's face of its triangles, read as the node reads it; and, to show it, Kerf's face
+  of a 3MF's triangles as an STL. So its Mesh to solid makes each body from that body's own triangles, as the graph does,
+  never finding bodies again from points that touch, and refuses where a body isn't closed, wound one way, facing out
+  and one piece, or crosses itself, as the node does: **one check of soundness** (`MeshCheck`, of plain arrays, within
+  the same 200,000-triangle crossing bound) is compiled into Swarf and written into the program from the same source,
+  so the two can't disagree (*the second review*: the program had passed a body crossing itself). A 3MF soup, moved and
+  turned then made a solid, is a kept file the export sweep builds. Bodies apart, face to
+  face, sharing an edge or a corner, one inside the other, and an STL of two touching cubes (one mesh whose edges are
+  shared by four triangles: refused by the graph and by the code alike) are held so. It never reads the 3MF's path.
+  **No document text reaches the program but through `CodeText`** (*the second review* found a made-by label and a
+  function's name in its comment written raw): a kept guard (`ExportTextSweepTests`) puts hostile text (every line end C# knows,
+  `*/`, a quote, braces, a `#error`) on every string of every kept file in turn, and finds each program parses with
+  that text only as a literal or in a comment: under `SWARF_EXPORT_ALL=1` every string; in the ordinary run a
+  stratified sample, every kind of string (its path's shape: a node's name, a function's, each argument's text) at
+  least once and one in ten beyond (*the third review*).
+  Round trip (`ThreeMfImportTests`): every kept model Swarf writes as 3MF reads back as the same bodies, names, counts
+  and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
+  **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
+  `swarf export` and the assistants' tool (all through `Exports`) and Core's own export of a graph alike ("kept, lid").
+- **A reference image** (*added* 23 November 2026, *proposed*; the roadmap's "a reference image scaled by two points";
+  *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
+  **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
+  above (in the document or beside it, read without asking only inside the document's folder by real path, a missing one
+  its error, a changed one a warning until taken, never another computer's: `\\server`, `//server`, any `scheme://`, and
+  `scheme:` only for a named network scheme (`https:`, `smb:`, `file:` and the like) or a device (`CON:`, `COM1:`),
+  judged by its text; *the second review* found "photo: front.png" refused, so a drive letter, relative or not, and any
+  other name with a colon are this computer's). Its **plane** is a Sketch's (a
+  standard plane, moved, a plane node, or a flat face, its warnings its own); its **Centre X and Y** on the plane, its
+  **Turn** about its middle and its **Opacity**. **What was asked is kept, not the number it gives** (`scale`): two
+  points in the picture's own pixels, **as it is shown upright** (its EXIF orientation applied, all eight, read from a
+  bounded scan of its header: a JPEG's EXIF segment, a PNG's eXIf chunk), from its top left as a paint program counts
+  them, and the true distance between them; or a width typed. **There is no default distance:** two points with no
+  distance are not a scale, so it is still not yet scaled, saying the distance is wanted; picking new points takes away
+  a distance that was for others. **Not yet scaled** it is shown 100 mm wide (`BuiltIn.UnscaledWidth`) and warns
+  (`swarf.image-unscaled`) until it is scaled or given a width by hand; points off the picture
+  (`swarf.image-point-outside`) or under a pixel apart (`swarf.image-points-same`) are its error. **Bounded before it is
+  decoded:** its size read from its header alone (`PictureHeader`: a PNG's IHDR, a JPEG's frame, every segment's length
+  checked), at most 64 MB, 16,384 pixels a side and 64 million in all, refused past them (`swarf.import-too-large`);
+  decoded by the head that shows it, with Avalonia's own decoder (Skia, the desktop's and the browser's alike: no package
+  added), no larger than 4,096 a side (`AvaloniaPictures`), turned upright; an animated PNG is its first frame, said
+  (`swarf.image-animated`); one that can't be decoded is said on the view's status line (`swarf.image-not-decoded`),
+  never quietly missing, and a file named as a picture that isn't one is refused saying nothing of what it holds.
+  **Never the model's: it hands nothing on** (`Value.HandsNothingOn`, `Operation.HandsNothingOn`,
+  `HandingOn.HandsNothingOn`, *changed by the review*: a picture last in a group, a list, a loop or a branch had become
+  their result and the C# disagreed). It is **the one rule a node off with nothing to hand on follows** (D2, "Suppress"),
+  declared by the node's kind: passed over as a block's result (a group's, a list's items, a loop's and a branch's and a
+  function's result), a group's shape and members, the graph's result (*D20's "the graph's result is its last top-level
+  node" changed so*, `ShapeExport.SteppedOver`), every export and the C#; naming one as an input stays the plain
+  refusal of a value of the wrong kind, and a group's picture member named by a later node is refused by the program
+  with the graph's own code and words (`swarf.no-property`, *the second review*: the program had thrown its own). A kept guard puts a picture last in every block of every kept file (sampled; all
+  of them under `SWARF_EXPORT_ALL=1`) and finds the result, the STL and the built code what they were. So it is never
+  exported to STL, 3MF, STEP, SVG or DXF nor checked for printing; asked to export it alone, the export refuses as for
+  any value that isn't a solid. Drawn by the view after the faces and before the lines (`PictureFrame`), so a sketch on
+  its plane is drawn over it and the model in front hides it, and in sketch mode as well; never an item, so never picked,
+  measured or a body; Fit all fits it with the model. In the exported C# it is a comment naming its file, no more.
+  **Scale reference image by two points** is a command of the one shape (`Unavailable`: nothing selected, not a
+  reference image, its picture not yet worked out or hidden, a sketch open), usable again to rescale: the next two
+  clicks on its plane are the points (Esc stops, the picture as it was), one edit writes them with Scale By two points,
+  and the inspector's **Distance** (an empty box while not given) then has the keyboard for the true distance to be
+  typed. With no pointer, the points and the distance are boxes in the inspector. **Hide the reference image** is the
+  view's alone, as a body's eye is (`ViewOptions.HiddenPictures`; Show all faces and shapes brings it back), and Suppress
+  works on it as on any node.
+- **A document's text in the exported C# is never code** (*added* by the review, 23 November 2026, *proposed*; C9): a
+  picture's file name holding U+2028 had ended its comment. There are two ways in (`CodeText`): `Comment` (every line
+  ending C# knows, CR, LF, U+0085, U+2028 and U+2029, and every control character a space, and `*/` broken) and
+  `Literal` (each escaped). Every place the export writes a document's text goes through one: node names in the
+  suppressed notes, the warnings' words, a reference image's and a 3MF's file name, a path kept, a function input's
+  default, a typed unit, a screw table's key, and a choice's options in a driven switch's refusal (an interpolated string
+  a key could end, and a brace open). A kept test puts a hostile string in each and the program parses to the same shape.
+- **No new keys.** The palette's **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)**, **Reference image…**, **Scale
+  reference image by two points** and **Hide the reference image**, dropping a file on the window, and the inspector's
   **Read it**, **Take the new file**, **Keep it in the document** and **Choose file…**.
 
 **C29. What the print checks say, and which way up a part prints.** *Proposed* (22 November 2026, the roadmap's

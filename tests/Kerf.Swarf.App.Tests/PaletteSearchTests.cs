@@ -212,8 +212,8 @@ public sealed class PaletteSearchTests
     // ----- What Swarf hasn't got
 
     [AvaloniaTheory]
-    [InlineData("wavefront", new[] { "Import… (STEP, STL, SVG, DXF)" })]
-    [InlineData("reference image", new[] { "Import… (STEP, STL, SVG, DXF)" })]
+    [InlineData("wavefront", new[] { MainView.ImportTitle })]
+    [InlineData("trace a picture", new[] { MainView.PictureTitle })]
     [InlineData("assembly", new[] { "List", "Group" })]
     [InlineData("joint", new[] { "List", "Group" })]
     [InlineData("stretch", new[] { "Scale", "Number" })]

@@ -2620,13 +2620,43 @@ document, undoable, and never a side effect of exporting.
   - **Embedded text is bounded as it is read:** the lines' length is counted as they are read and the document refused
     past what 32 MB could take (as text, or as base64), before any is decoded.
 
+  *As built (23 November 2026, `import/reference-image-and-3mf`, draft 30; conventions.md C28, proposed):*
+  - **3MF** is a kind of file `import.mesh` takes (`.3mf`), with no change to the node's form: its `unit` choice stays
+    (STL's), unused for a 3MF, which says its own. A 3MF's bodies are the import's working, not the file's.
+  - **A reference image** is a node of its own operation, `import.image`, the form the roadmap's reference image was left
+    waiting for, so draft 30:
+
+    ```json
+    { "id": "zjpeq972w7", "operation": "import.image",
+      "arguments": { "file": { "file": { "name": "bracket photo.png", "hash": "sha256:…", "size": 994, "base64": ["…"] } },
+                     "x": { "number": 5, "unit": "mm" }, "y": { "number": -2, "unit": "mm" },
+                     "turn": { "number": 10, "unit": "deg" }, "scale": { "choice": "points" },
+                     "from-x": { "number": 5 }, "from-y": { "number": 10 }, "to-x": { "number": 35 }, "to-y": { "number": 10 },
+                     "distance": { "number": 15, "unit": "mm" }, "opacity": { "number": 0.4 } } }
+    ```
+
+    `file` as every import's; `plane` as a Sketch's (D10, left out here as it is XY, the default); `scale` a choice (D15) of `unscaled` (the default),
+    `points` and `width`; the two points (`from-x`, `from-y`, `to-x`, `to-y`) are plain numbers, **the picture's own
+    pixels as it is shown upright** (its EXIF orientation applied: a phone's portrait photograph stored on its side is
+    counted standing, as a paint program shows it), from its top left, written only with `points`; `distance` a length,
+    written only with `points` and **only once given: it has no default**, so a file of two points and no distance is a
+    picture not yet scaled, and reads back so; `width` a length, only with `width`; `opacity` a plain number from 0 to 1.
+    What was asked is what is kept: the scale it gives is worked out, never stored. The kept forms
+    `imports/reference-image-scaled` and `imports/3mf-two-bodies-made-solids` hold them.
+  - **D20's "the graph's result is its last top-level node" is changed for it, and so is every block's result:** a
+    reference image **hands nothing on**, by the one rule a node off with nothing to hand on follows (D2, "Suppress";
+    `HandingOn.HandsNothingOn`, declared by the node's kind, `Operation.HandsNothingOn`): passed over as the graph's
+    result, a block's (a group's, a list's items, a loop's, a branch's, a function's), a group's shape and members, so a
+    picture brought in anywhere leaves the model, its exports and its C# what they were (no change to the file's form).
+
 ## D20. Considered, and left alone
 
 - **Graph and Node.** The gap report finds "Graph" an odd word for a list. The owner chose both words on 17 November
   and the rename was done at real cost. They stay one word each, everywhere. What a maker reads isn't in the file, so
   the vocabulary pass before 1.0 can test them on newcomers without a format change.
 - **The graph's result is its last top-level node** (`ShapeExport.cs:59`). An explicit list of outputs can be added
-  later without breaking a file.
+  later without breaking a file. *Changed* (23 November 2026, D19's reference image): passing over a node that hands
+  nothing on (off with nothing, or a reference image).
 - **Functions live in their file.** A shared library needs imports, which can be added.
 - **The tools' selector text** keeps Kerf's spelling, which is also the export's.
 - **Assemblies** (0.3.0) add operations and values; nothing here needs to change for them.
@@ -2722,7 +2752,7 @@ rebases; anything not named there waits.
 | F9b | **A Revolve's axis on a tilted plane**: a new Revolve's axis is its sketch plane's own vertical, but on a plane at a slant that vertical is no standard axis, and the file can't write it (`axis.through` takes X, Y or Z; the sketch's own axes, `{"sketch": "y"}`, have room in the file and aren't built), so there it stays Z and warns `swarf.axis-slant`. A form for it, or a decision to leave it so, before F13. *As built:* the form, `{"sketch": "y"}` and `{"sketch": "x"}`, the sketch's vertical and horizontal, worked out when the node runs; the Revolve's default; the add rule and `swarf.axis-slant` gone (D10's as built) | D10, D13 | Core | the axis's file form, `Planes.OwnVertical` | F9 | the soak | S | merged locally, 21 November 2026 (`format-4/a-sketchs-own-axes`, draft 14) |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M | to do; not while GitHub is unavailable |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M | Kerf #88, in Kerf 0.9.0 |
-| I1 | **Imports** (the roadmap's phase 3): the file argument as D19 has it, as built (`"text"` and `"base64"` lines, sizes, paths relative to the document); Import STEP, Import mesh (STL, a new kind of value, the mesh), Import drawing (SVG and DXF, Swarf's own readers), Mesh to solid | D19 | Core | `Imports/*.cs`, `BuiltIn.Imports.cs`, `GraphFile.cs` (the file), `Value.cs`, `FileValue.cs`, `MeshValue.cs` | | may land after F13: a new kind of argument is an addition | L | merged locally, 22 November 2026 (`import/step-stl-svg-dxf`, draft 23) |
+| I1 | **Imports** (the roadmap's phase 3): the file argument as D19 has it, as built (`"text"` and `"base64"` lines, sizes, paths relative to the document); Import STEP, Import mesh (STL, a new kind of value, the mesh), Import drawing (SVG and DXF, Swarf's own readers), Mesh to solid | D19 | Core | `Imports/*.cs`, `BuiltIn.Imports.cs`, `GraphFile.cs` (the file), `Value.cs`, `FileValue.cs`, `MeshValue.cs` | | may land after F13: a new kind of argument is an addition | L | merged locally, 22 November 2026 (`import/step-stl-svg-dxf`, draft 23); 3MF and the reference image, `import/reference-image-and-3mf`, draft 30 (23 November 2026) |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5). *As built:* draft 15, after F9b's 14; `Select.Last`; the rule finder offers it first; D5's "as built in F14" | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | merged locally, 21 November 2026 (`format-4/made-by`, draft 15) |
 | V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M | merged locally, 21 November 2026 (`view/straight-to-picking`) |
 | F15 | **Suppress** (the roadmap's phase 3): a node switched off without being deleted, `"suppressed": true`; what uses it handed what a delete would hand it, by one rule (`HandingOn`), and what that would leave with nothing off with it, worked out and never stored; off the evaluator's third outcome; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it. *As built:* draft 21, after integration's 19 and the sketch lane's 20 (D2's "Suppress") | D2 (suppress) | Core | `HandingOn.cs`, `Evaluator.cs` (`OffValue`), `GraphFile.cs`, `Suppressing.cs`, the C# export | F14 | the lanes of drafts 16 and 17, whose files it leaves alone | M | built locally, 22 November 2026 (`format-4/suppress-a-node`, draft 21) |
@@ -2732,7 +2762,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19). F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

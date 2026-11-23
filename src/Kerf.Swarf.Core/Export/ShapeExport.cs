@@ -172,15 +172,17 @@ public static class ShapeExport
     /// A shape's bodies: a part's solids in Kerf's order (the view's order, C17), or the shape as one body where it isn't a
     /// part of several. <paramref name="label"/> names them (null: no name, for a lone body with no name of its own).
     /// </summary>
-    public static IReadOnlyList<ExportBody> BodiesOf(ModelShape shape, string? label)
+    public static IReadOnlyList<ExportBody> BodiesOf(ModelShape shape, string? label, IReadOnlyList<string?>? named = null)
     {
+        // The names its file gives them (FileNames), by the one rule the app's export names them by (BodyName).
+        string? From(int i, int of) => named is { } n && n.Count == of ? n[i] : null;
         if (shape is Part part && part.Solids() is { Count: > 1 } solids)
         {
-            return [.. solids.Select((s, i) => new ExportBody(BodyName(label ?? "body", i, solids.Count), (Shape)s))];
+            return [.. solids.Select((s, i) => new ExportBody(BodyName(label ?? "body", i, solids.Count, From(i, solids.Count)), (Shape)s))];
         }
 
         Shape one = shape is Part lone && lone.Solids() is { Count: 1 } single ? single[0] : shape.Shape;
-        return [new ExportBody(label, one)];
+        return [new ExportBody(label is null ? null : BodyName(label, 0, 1, From(0, 1)), one)];
     }
 
     /// <summary>
@@ -196,7 +198,7 @@ public static class ShapeExport
         }
 
         // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
-        var last = graph.Nodes.LastOrDefault(n => results.GetValueOrDefault(n.Id) is not OffValue { Passed: null }) ?? graph.Nodes[^1];
+        var last = graph.Nodes.LastOrDefault(n => !SteppedOver(n, results.GetValueOrDefault(n.Id))) ?? graph.Nodes[^1];
         return Write(graph, results, format, last.Id, cancellationToken);
     }
 
@@ -208,7 +210,7 @@ public static class ShapeExport
     {
         var (what, shape) = Of(graph, results, format, nodeId);
         // What is suppressed is said with the file (D2, "Suppress"), first among its notes.
-        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name) : [])
+        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name, FileNames(OffValue.Shown(results.GetValueOrDefault(nodeId)), shape)) : [])
                      {
                          Notes = HandingOn.Said(graph) is { } off ? [off] : [],
                      }, format, graph.Settings.Export, cancellationToken: cancellationToken);
@@ -247,6 +249,14 @@ public static class ShapeExport
         return (what, shape);
     }
 
+    /// <summary>
+    /// Whether a top-level node is stepped over in finding the graph's result (its last node): one off with nothing to hand
+    /// on (D2, "Suppress"), as a delete would leave the graph; and a reference image, which is never part of the model, so a
+    /// picture brought in last leaves the model what it was.
+    /// </summary>
+    public static bool SteppedOver(Node node, Value? result) =>
+        HandingOn.HandsNothingOn(node, result);
+
     /// <summary>How messages name a node: "The graph's result, node 4 (lid),", "Node 2 (base)", "The node holes". The graph's
     /// result is its last node, passing over those off with nothing to hand on (D2, "Suppress"), where the results are given.</summary>
     public static string What(Graph graph, NodeId nodeId, IReadOnlyDictionary<NodeId, Value>? results = null)
@@ -254,7 +264,7 @@ public static class ShapeExport
         var node = graph.Find(nodeId)!.Node;
         var index = graph.IndexOf(nodeId);
         var name = node.Name is { } n ? $" ({n})" : "";
-        return index >= 0 && graph.Nodes.Skip(index + 1).All(n => results?.GetValueOrDefault(n.Id) is OffValue { Passed: null }) ? $"The graph's result, node {index + 1}{name},"
+        return index >= 0 && graph.Nodes.Skip(index + 1).All(n => SteppedOver(n, results?.GetValueOrDefault(n.Id))) ? $"The graph's result, node {index + 1}{name},"
             : index >= 0 ? $"Node {index + 1}{name}"
             : node.Name is { } inBlock ? $"The node {inBlock}" : "The selected node";
     }

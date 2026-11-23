@@ -8,7 +8,8 @@ namespace Kerf.Swarf.State;
 /// names it: an export of it, <c>check</c> and the tools' summary, the problems list's Checked line, a picture with no
 /// node. Whatever that node is (a part, a sketch, a selection, a failure) it is the result, as it always was. Suppress
 /// changes one thing (D2, "Suppress"): a last node off with nothing to hand on is stepped over, back to the nearest node
-/// before it that isn't, as a delete would leave the graph; one that hands something on gives what it hands on.
+/// before it that isn't, as a delete would leave the graph; one that hands something on gives what it hands on. A
+/// reference image is stepped over too: it is never part of the model (<see cref="Core.Export.ShapeExport.SteppedOver"/>).
 /// </summary>
 /// <remarks>
 /// This is not the model the view ghosts behind the selected node (<see cref="Shown.End"/>, the last node that gives a
@@ -19,5 +20,5 @@ public static class GraphResult
 {
     /// <summary>The node that is the graph's result; null with no nodes.</summary>
     public static Node? Of(AppState s) =>
-        s.Graph.Nodes.LastOrDefault(n => s.ResultOf(n.Id) is not OffValue { Passed: null }) ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null);
+        s.Graph.Nodes.LastOrDefault(n => !Core.Export.ShapeExport.SteppedOver(n, s.ResultOf(n.Id))) ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null);
 }

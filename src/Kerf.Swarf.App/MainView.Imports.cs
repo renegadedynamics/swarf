@@ -40,6 +40,35 @@ public sealed partial class MainView
         }
     }
 
+    /// <summary>Asks for a picture and brings it in as a reference image to draw over (Reference image…): what Import… does
+    /// with a picture, the chooser showing pictures first. A file of another kind chosen there is refused, saying so.</summary>
+    public async Task ImportPictureAsync()
+    {
+        try
+        {
+            if (await Files.ChoosePictureAsync() is not { } chosen)
+            {
+                return;
+            }
+
+            if (ImportFiles.OperationFor(chosen.Name) != Core.Operations.BuiltIn.ImportImageId)
+            {
+                ShowMessage($"{chosen.Name} isn't a picture: Reference image… takes a PNG or a JPEG. Import… takes it as what it is. Nothing was imported. (swarf.import-wrong-kind)");
+                return;
+            }
+
+            await ImportAsync(chosen.Name, chosen.Path, chosen.Data);
+        }
+        catch (ImportException e)
+        {
+            ShowMessage($"{e.Said} ({e.Code})");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage("The file couldn't be read: the system refused it. Nothing was imported. (swarf.import-file-unreadable)");
+        }
+    }
+
     /// <summary>
     /// Imports a file the maker chose (Import…, or dropped on the window): the node its kind calls for, after the selected
     /// node, kept as the maker hasn't chosen otherwise (<see cref="Importing.Brought"/>; always in the document in the

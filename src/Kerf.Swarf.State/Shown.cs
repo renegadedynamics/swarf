@@ -278,7 +278,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 return new Shown(target.Id, ShapeOf(value)!, [], [], null);
             case MeshValue mesh:
                 // Never shown as a solid (D19): the note says what it is, every time it is shown.
-                return new Shown(target.Id, mesh.Shown, [], [], $"{label} is a mesh, not a solid: {mesh.Health.Said}.");
+                return new Shown(target.Id, mesh.Shown, [], [], $"{label} is a mesh{(mesh.Bodies.Count > 1 ? $" of {mesh.Bodies.Count} bodies ({string.Join(", ", mesh.Bodies.Select(b => b.Name))})" : "")}, not a solid: {mesh.Health.Said}.");
             case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
@@ -627,7 +627,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     private static IReadOnlyList<ShownItem>? LastShape(AppState s, Node group)
     {
         // Passing over a node off with nothing to hand on, as the evaluator's group does (D2, "Suppress").
-        if (Flow.ShapeOf(group, Registry.Default.Find, id => s.ResultOf(id) is OffValue { Passed: null }) is not { } made)
+        if (Flow.ShapeOf(group, Registry.Default.Find, id => s.Graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(n, s.ResultOf(id))) is not { } made)
         {
             return null;
         }

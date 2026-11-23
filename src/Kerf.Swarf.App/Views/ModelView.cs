@@ -456,6 +456,11 @@ public sealed partial class ModelView : UserControl
         Session.SectionBoxChanged += box => _store.Dispatch(st => Commands.View(st, v => v with { SectionBox = (box.Min, box.Max) }));
         Session.PlaneClicked += (point, modifiers) =>
         {
+            if (ScalingClick(point))
+            {
+                return; // a point on a reference image being scaled
+            }
+
             // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection. A click on a
             // dimension's value selects the dimension.
             var tolerance = Session.WorldPerPixel(point) * 8;
@@ -1476,6 +1481,7 @@ public sealed partial class ModelView : UserControl
         UpdateToolbar();
         ShowSketch();
         ShowHandles();
+        ShowPictures();
         ShowStatus();
     }
 
@@ -1493,6 +1499,14 @@ public sealed partial class ModelView : UserControl
 
         // With Model edge, a click picks the model's edges, not a point on the plane (F11b).
         Session.DrawingPlane = frame is null || mode?.Tool == SketchTool.ModelEdge ? null : DrawingPlane();
+        if (mode is null && ScalingPicture() is { } picture)
+        {
+            // Picking a reference image's two points: a click is a point on its plane, never a pick of the model.
+            var normal = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3((float)picture.Plane.ZDir.X, (float)picture.Plane.ZDir.Y, (float)picture.Plane.ZDir.Z));
+            var origin = new System.Numerics.Vector3((float)picture.Plane.Origin.X, (float)picture.Plane.Origin.Y, (float)picture.Plane.Origin.Z);
+            Session.DrawingPlane = new System.Numerics.Plane(normal, -System.Numerics.Vector3.Dot(normal, origin));
+        }
+
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
@@ -2163,6 +2177,8 @@ public sealed partial class ModelView : UserControl
         {
             parts.Insert(0, kept);
         }
+
+        PictureStatus(parts);
 
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
         ToolTip.SetTip(_status, details.Count == 0 ? null : string.Join(Environment.NewLine, details));

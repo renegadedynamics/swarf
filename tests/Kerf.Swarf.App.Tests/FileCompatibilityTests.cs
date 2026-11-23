@@ -494,6 +494,36 @@ public sealed class FileCompatibilityTests
         }
     }
 
+    // A 10 mm box as a 3MF soup: each of its twelve triangles with three points of its own, the same bytes every time.
+    private static byte[] SoupThreeMf()
+    {
+        (int, int, int)[] triangles = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)];
+        (int, int, int)[] corners = [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0), (0, 0, 10), (10, 0, 10), (10, 10, 10), (0, 10, 10)];
+        var vertices = string.Concat(triangles.SelectMany(t => new[] { corners[t.Item1], corners[t.Item2], corners[t.Item3] }).Select(c => $"<vertex x=\"{c.Item1}\" y=\"{c.Item2}\" z=\"{c.Item3}\"/>"));
+        var faces = string.Concat(Enumerable.Range(0, 12).Select(i => $"<triangle v1=\"{3 * i}\" v2=\"{(3 * i) + 1}\" v3=\"{(3 * i) + 2}\"/>"));
+        var model = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" unit=\"millimeter\"><resources>" +
+                    $"<object id=\"1\" type=\"model\" name=\"box\"><mesh><vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>";
+        (string Name, string Text)[] entries =
+        [
+            ("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>"),
+            ("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rel0\" Target=\"/3D/3dmodel.model\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>"),
+            ("3D/3dmodel.model", model),
+        ];
+        using var stream = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in entries)
+            {
+                var entry = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
+                entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+                writer.Write(text);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
     /// <summary>
     /// Each merged operation in each of its forms (D12 of docs/format-4.md), a primitive in each Align (D13), and what a
     /// Sketch takes (D11): a plane, a face, its origin moved, nothing drawn; as no
@@ -528,6 +558,31 @@ public sealed class FileCompatibilityTests
         // as a loop, so the square is a hole in the cut line's face (300 mm²; automatically, it would be the square alone).
         var engraved = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\" fill=\"none\" stroke=\"red\"/><rect x=\"5\" y=\"5\" width=\"10\" height=\"10\"/></svg>");
         yield return ("svg-every-closed-path", Graph.Of(N(BuiltIn.ImportDrawingId, ("file", File("engraved.svg", engraved)), ("faces", new Literal(new ChoiceValue("paths"))))));
+
+        // A 3MF of two named bodies by Swarf's own export, each made a solid: the mesh's bodies keep the file's names.
+        var pair = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(5, 5, 5).Moved(new Location(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
+        var threeMf = Core.Export.ShapeExport.Write(new Core.Export.ExportTarget(new NodeId("pair"), "pair", pair, [new("base", pair.Solids()[0]), new("lid", pair.Solids()[1])]),
+                                                     Core.Export.ShapeFormat.ThreeMf, settings).Data;
+        var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));
+        yield return ("3mf-two-bodies-made-solids", Graph.Of(bodies, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(bodies.Id)))));
+
+        // A 3MF written as a soup (every triangle its own three points, as many programs write one), moved and turned, then
+        // made a solid: its points at one place are one (C28), in the graph and the exported code alike.
+        var soup = N(BuiltIn.ImportMeshId, ("file", File("soup.3mf", SoupThreeMf())));
+        var soupMoved = N("op.move", ("shape", new NodeReference(soup.Id)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(3.3, -1.7, 0.1)));
+        var soupTurned = N("op.rotate", ("shape", new NodeReference(soupMoved.Id)), ("angle", new Literal(new NumberValue(33, Dimension.Angle))));
+        yield return ("3mf-soup-moved-made-solid", Graph.Of(soup, soupMoved, soupTurned, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(soupTurned.Id)))));
+
+        // A reference image (a 40 × 20 pixel picture) scaled by two points 30 pixels apart said to be 15 mm, turned and moved
+        // on XY, half seen through; and one not yet scaled, which says so.
+        var picture = TestPictures.Png(40, 20, (x, y) => ((byte)(x * 6), (byte)(y * 12), 90, 255));
+        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+        static Literal Length(double x) => new(new NumberValue(x, Dimension.Length));
+        yield return ("reference-image-scaled", Graph.Of(
+            N(BuiltIn.ImportImageId, ("file", File("bracket photo.png", picture)), ("x", Length(5)), ("y", Length(-2)), ("turn", new Literal(new NumberValue(10, Dimension.Angle))),
+              ("scale", new Literal(new ChoiceValue(BuiltIn.ScaleByPoints))), ("from-x", Plain(5)), ("from-y", Plain(10)), ("to-x", Plain(35)), ("to-y", Plain(10)),
+              ("distance", Length(15)), ("opacity", Plain(0.4))),
+            N(BuiltIn.ImportImageId, ("file", File("sketch.png", picture)))));
     }
 
     /// <summary>
@@ -1731,6 +1786,17 @@ public sealed class FileCompatibilityTests
                 case CurveValue o:
                     r["count"] = o.Segments.Count;
                     break;
+                case MeshValue m:
+                    r["triangles"] = m.Health.Triangles;
+                    r["bodies"] = m.Bodies.Select(b => b.Name).ToArray();
+                    r["volume"] = m.Health.Volume ?? 0;
+                    break;
+                case PictureValue p:
+                    // A reference image: its picture's pixels and its size on its plane, never a shape.
+                    r["pixels"] = new[] { p.PixelWidth, p.PixelHeight };
+                    r["size"] = new[] { p.Width, p.Height };
+                    r["scaled"] = p.Scaled;
+                    break;
                 case ListValue l:
                     r["count"] = l.Items.Count;
                     break;
@@ -1795,9 +1861,9 @@ public sealed class FileCompatibilityTests
             var same = key switch
             {
                 "volume" or "area" or "number" => Close(a.GetDouble(), b.GetDouble(), absolute: 0),
-                "bounds" or "vector" => a.GetArrayLength() == b.GetArrayLength() &&
+                "bounds" or "vector" or "pixels" or "size" => a.GetArrayLength() == b.GetArrayLength() &&
                                         a.EnumerateArray().Zip(b.EnumerateArray()).All(p => Close(p.First.GetDouble(), p.Second.GetDouble(), absolute: 1e-6)),
-                "warnings" => a.EnumerateArray().Select(w => w.GetString()).SequenceEqual(b.EnumerateArray().Select(w => w.GetString())), // by code, in order
+                "warnings" or "bodies" => a.EnumerateArray().Select(w => w.GetString()).SequenceEqual(b.EnumerateArray().Select(w => w.GetString())), // by code, in order
                 _ => a.GetRawText() == b.GetRawText(),
             };
             if (!same)

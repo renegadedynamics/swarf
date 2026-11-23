@@ -118,6 +118,25 @@ public static class StepImport
             warnings.Add(new Notice("swarf.import-step-units", $"{file.Name} uses more than one length unit ({unit.Said}); Kerf converts each part from its own."));
         }
 
+        // Each name the file gives as Swarf's names hold it (ImportNames, the one rule for names from a file), a change said.
+        var renamed = new List<(string From, string To)>();
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (names[i] is { } raw)
+            {
+                names[i] = ImportNames.Body(raw, out var changed);
+                if (changed && renamed.All(r => r.From != raw))
+                {
+                    renamed.Add((raw, names[i]!));
+                }
+            }
+        }
+
+        if (renamed.Count > 0)
+        {
+            warnings.Add(ImportNames.Said(file.Name, renamed));
+        }
+
         var part = new Part(solids.Select(s => (Shape)s));
         return new PartValue(part)
         {

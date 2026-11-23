@@ -699,6 +699,19 @@ public sealed partial class ViewerSession
         }
     }
 
+    /// <summary>Pictures to draw over (a host command: the reference images), never items: not picked, measured or
+    /// fitted to.</summary>
+    public IReadOnlyList<Drawing.PictureFrame> Pictures
+    {
+        get => _pictures;
+        set
+        {
+            _pictures = value;
+            Request();
+        }
+    }
+
+    private IReadOnlyList<Drawing.PictureFrame> _pictures = [];
     private IReadOnlyList<Tint> _tints = [];
     private bool _showGrid, _showOrigin;
     private PrinterBed? _bed;
@@ -1133,7 +1146,17 @@ public sealed partial class ViewerSession
     // ----- Camera commands
 
     /// <summary>Looks at the whole scene from the current direction.</summary>
-    public void FitAll(bool animate = true) => Fit(_scene.Bounds, animate);
+    public void FitAll(bool animate = true)
+    {
+        // The pictures to draw over too (they are never items): a picture brought in to draw over is in view once fitted.
+        var all = _scene.Bounds;
+        foreach (var corner in _pictures.SelectMany(p => p.Corners))
+        {
+            all = all.Including(corner);
+        }
+
+        Fit(all, animate);
+    }
 
     /// <summary>Looks at a box (for instance the selection's) from the current direction.</summary>
     public void Fit(Bounds box, bool animate = true)
@@ -1332,7 +1355,7 @@ public sealed partial class ViewerSession
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
-                Entry = _entry, Tints = _tints,
+                Entry = _entry, Tints = _tints, Pictures = _pictures,
             });
             Interlocked.Increment(ref _framesDrawn);
         }

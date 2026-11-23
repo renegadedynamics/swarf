@@ -20,7 +20,173 @@ public static partial class BuiltIn
 
     private const string ImportCategory = "Import";
 
-    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportMesh(), ImportDrawing(), MeshSolid()];
+    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportMesh(), ImportDrawing(), MeshSolid(), ImportImage()];
+
+    public const string ImportImageId = "import.image";
+
+    /// <summary>How wide a reference image is shown before it is scaled: stated, and said with it, so the maker knows it is
+    /// a size Swarf gave it and not the picture's own.</summary>
+    public const double UnscaledWidth = 100;
+
+    /// <summary>The keys of a reference image's Scale.</summary>
+    public const string ScaleUnscaled = "unscaled", ScaleByPoints = "points", ScaleByWidth = "width";
+
+    private static Parameter PicturePixel(string name, string display, double @default, string documentation) =>
+        new(name, display, ValueKind.Number)
+        {
+            Dimension = Dimension.None, Default = new NumberValue(@default, Dimension.None), OnlyWhen = new UsedWhen("scale", [ScaleByPoints]),
+            Documentation = documentation,
+        };
+
+    private static Operation ImportImage() => new()
+    {
+        Id = ImportImageId, DisplayName = "Reference image", Category = ImportCategory, Icon = "file-plus", NameStem = "picture",
+        Documentation = "A picture (PNG or JPEG) laid on a plane to draw over: a photograph of a part, a scan of a drawing. Scale it by two points: " +
+                        "pick two points on it whose true distance you know, and type the distance. It is never part of the model: not a solid, " +
+                        "not exported, not printed, not picked; the view shows it, and under a sketch on its plane, so you can draw over it.",
+        Parameters =
+        [
+            FileInput("a picture, PNG (.png) or JPEG (.jpg, .jpeg)"),
+            PlaneInput("plane", "Plane", "XY") with
+            {
+                Documentation = "The plane it lies on, as a Sketch's: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face. " +
+                                "Its top is along the plane's Y and its right along its X.",
+                PassesWarnings = true,
+            },
+            SignedLength("x", "Centre X", 0) with { Documentation = "Where its middle is along its plane's X." },
+            SignedLength("y", "Centre Y", 0) with { Documentation = "Where its middle is along its plane's Y." },
+            new Parameter("turn", "Turn", ValueKind.Number)
+            {
+                Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle), Minimum = -360, Maximum = 360,
+                Documentation = "How far it is turned about its middle, anticlockwise seen from the plane's normal: to line a photograph up.",
+            },
+            ChoiceOf("scale", "Scale", [new(ScaleUnscaled, "Not yet scaled"), new(ScaleByPoints, "By two points"), new(ScaleByWidth, "By its width")], ScaleUnscaled) with
+            {
+                Documentation = $"How its size is known. Not yet scaled: shown {UnscaledWidth:0} mm wide, and said, until you scale it. By two points: two points " +
+                                "on it (in its own pixels, from its top left) and the true distance between them. By its width: a width you type.",
+            },
+            PicturePixel("from-x", "First point X", 0, "The first point's place across the picture, in its pixels from its left edge."),
+            PicturePixel("from-y", "First point Y", 0, "The first point's place down the picture, in its pixels from its top edge."),
+            PicturePixel("to-x", "Second point X", 100, "The second point's place across the picture, in its pixels from its left edge."),
+            PicturePixel("to-y", "Second point Y", 0, "The second point's place down the picture, in its pixels from its top edge."),
+            Length("distance", "Distance", 100) with
+            {
+                // No default: a distance nobody typed is never a scale. Until it is given, the picture is not yet scaled.
+                Default = null,
+                Optional = true,
+                OnlyWhen = new UsedWhen("scale", [ScaleByPoints]),
+                Documentation = "The true distance between the two points: the picture is scaled so they lie that far apart. Until it is typed, the " +
+                                "picture is shown at the size it would have unscaled, and says the distance is wanted.",
+            },
+            Length("width", "Width", UnscaledWidth) with
+            {
+                OnlyWhen = new UsedWhen("scale", [ScaleByWidth]),
+                Documentation = "How wide the picture is on its plane.",
+            },
+            new Parameter("opacity", "Opacity", ValueKind.Number)
+            {
+                Dimension = Dimension.None, Default = new NumberValue(0.5, Dimension.None), Minimum = 0, Maximum = 1,
+                Documentation = "How solid it is drawn: 1 solid, 0 not at all; a half lets the model and the sketch show through it.",
+            },
+        ],
+        Output = ValueKind.Picture,
+        HandsNothingOn = true,
+        Chain = Chain.None,
+        Evaluate = i => Imported(i, ImportImageId, (file, bytes) => Picture(i, file, bytes)),
+        Export = _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A reference image is never part of the model's code."),
+    };
+
+    /// <summary>A reference image's picture, laid on its plane at its size; or why it can't be.</summary>
+    private static Value Picture(Inputs i, FileValue file, ReadOnlyMemory<byte> bytes)
+    {
+        int width, height, orientation;
+        bool animated;
+        try
+        {
+            (_, width, height) = PictureHeader.Read(bytes.Span, file.Name);
+            (orientation, animated) = PictureHeader.Details(bytes.Span);
+        }
+        catch (ImportException e)
+        {
+            return new ErrorValue(e.Code, e.Words) { Try = e.Try };
+        }
+
+        // Its size, and its points, as it is shown upright (its EXIF orientation applied): what a paint program shows.
+        (width, height) = PictureHeader.Upright(width, height, orientation);
+        var plane = (PlaneValue)i["plane"];
+        var warnings = new List<Notice>(plane.Warnings);
+        if (animated)
+        {
+            warnings.Add(new Notice("swarf.image-animated", $"{file.Name} is an animated picture: only its first frame is drawn."));
+        }
+        double perPixel;
+        var scale = i.Choice("scale");
+        switch (scale)
+        {
+            case ScaleByPoints:
+                var (a, b) = ((i.Number("from-x"), i.Number("from-y")), (i.Number("to-x"), i.Number("to-y")));
+                foreach (var (x, y) in new[] { a, b })
+                {
+                    if (x < 0 || y < 0 || x > width || y > height)
+                    {
+                        return new ErrorValue("swarf.image-point-outside",
+                            System.FormattableString.Invariant($"The point ({NumberValue.Format(x)}, {NumberValue.Format(y)}) isn't on {file.Name}, which is {width} × {height} pixels."))
+                        {
+                            Try = "Pick the two points on the picture again (Scale reference image by two points), or type points within it.",
+                        };
+                    }
+                }
+
+                var apart = Math.Sqrt(((b.Item1 - a.Item1) * (b.Item1 - a.Item1)) + ((b.Item2 - a.Item2) * (b.Item2 - a.Item2)));
+                if (apart < 1)
+                {
+                    return new ErrorValue("swarf.image-points-same", $"The two points on {file.Name} are less than a pixel apart, so they can't scale it.")
+                    {
+                        Try = "Pick two points far apart whose true distance you know: the further apart, the truer the scale.",
+                    };
+                }
+
+                if (!i.All.Any(kv => kv.Key == "distance"))
+                {
+                    // The points picked, the distance not yet given: not scaled, said, never a distance nobody typed.
+                    perPixel = UnscaledWidth / width;
+                    warnings.Add(new Notice("swarf.image-unscaled",
+                        $"{file.Name} isn't scaled yet: its two points are picked, and the true distance between them is wanted. It is shown {UnscaledWidth:0} mm wide meanwhile, a size Swarf gave it.")
+                    {
+                        Try = "Type the true distance between the two points in Distance.",
+                    });
+                    return Placed(i, file, bytes, width, height, plane, perPixel, scaled: false, warnings);
+                }
+
+                perPixel = i.Number("distance") / apart;
+                break;
+            case ScaleByWidth:
+                perPixel = i.Number("width") / width;
+                break;
+            default:
+                perPixel = UnscaledWidth / width;
+                warnings.Add(new Notice("swarf.image-unscaled",
+                    $"{file.Name} isn't scaled yet: it is shown {UnscaledWidth:0} mm wide, a size Swarf gave it, not its own.")
+                {
+                    Try = "Scale it by two points (Scale reference image by two points, in the palette or the inspector): pick two points whose true distance you know, and type it. Or choose By its width and type that.",
+                });
+                break;
+        }
+
+        return Placed(i, file, bytes, width, height, plane, perPixel, scaled: scale != ScaleUnscaled, warnings);
+    }
+
+    private static PictureValue Placed(Inputs i, FileValue file, ReadOnlyMemory<byte> bytes, int width, int height, PlaneValue plane, double perPixel, bool scaled, List<Notice> warnings) =>
+        new(file.Name, bytes, file.Hash, width, height, plane.Plane)
+        {
+            Centre = (i.Number("x"), i.Number("y")),
+            Turn = i.Number("turn"),
+            MillimetresPerPixel = perPixel,
+            Opacity = i.Number("opacity"),
+            Scaled = scaled,
+            Orientation = PictureHeader.Details(bytes.Span).Orientation,
+            Warnings = warnings,
+        };
 
     private static Parameter FileInput(string kinds) => new("file", "File", ValueKind.File)
     {
@@ -45,22 +211,75 @@ public static partial class BuiltIn
     private static Parameter MeshUnit() =>
         ChoiceOf("unit", "Unit", [.. MeshImport.Units.Select(u => new ChoiceOption(u.Key, u.Name))], "mm") with
         {
-            Documentation = "The unit the file's numbers are in. STL says none: millimetres unless you know otherwise (its size is shown, so a part " +
-                            "25.4 times too small was made in inches).",
+            Documentation = "The unit an STL's numbers are in. STL says none: millimetres unless you know otherwise (its size is shown, so a part " +
+                            "25.4 times too small was made in inches). A 3MF says its own unit, which is used.",
         };
 
     private static Operation ImportMesh() => new()
     {
         Id = ImportMeshId, DisplayName = "Import mesh", Category = ImportCategory, Icon = "file-plus", NameStem = "mesh",
-        Documentation = "An STL file's triangles, as a mesh: shown, measured and placed, with a report of its health (closed or with holes, inside " +
-                        "out, crossing itself, its volume). A mesh isn't a solid: Kerf can't cut or join with one, so to model on it, make it a " +
+        Documentation = "An STL or 3MF file's triangles, as a mesh: shown, measured and placed, with a report of its health (closed or with holes, " +
+                        "inside out, crossing itself, its volume). A 3MF's meshes are its bodies, named as the file names them, placed by its build " +
+                        "and in its own unit, converted to millimetres; its colours, materials and slicer settings are left out and said. A mesh isn't a solid: Kerf can't cut or join with one, so to model on it, make it a " +
                         "solid with Mesh to solid (a sound mesh of at most 20,000 triangles) or draw against it.",
-        Parameters = [FileInput("an STL file (.stl), binary or text"), MeshUnit()],
+        Parameters = [FileInput("an STL file (.stl), binary or text, or a 3MF file (.3mf)"), MeshUnit()],
         Output = ValueKind.Mesh,
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportMeshId, (file, bytes) => MeshImport.Read(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current)),
-        Export = e => $"Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value",
+        Export = e => e.Literal("file") is FileValue { Name: var name } file && name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase)
+            ? ThreeMfCode(file)
+            : $"new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value, null, null)",
     };
+
+    /// <summary>
+    /// The C# of a 3MF's mesh: each body's own triangles as the file gave them, every transform applied and in millimetres
+    /// (its points' positions as doubles, written as their very bits, and three point numbers a triangle), so the program
+    /// makes its points one by the rule the node does (MeshCheck.Weld) and judges and sews the same arrays; and, only to
+    /// show it, Kerf's face of the triangles, written in as a binary STL for Kerf's reader (Kerf reads no 3MF). The program
+    /// needs no reader of Swarf's, and never reads the file's path.
+    /// </summary>
+    private static string ThreeMfCode(FileValue file)
+    {
+        if (file.Content is not { } bytes)
+        {
+            throw new Export.ExportException(Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: its file couldn't be read, so its triangles aren't known.");
+        }
+
+        // Refused as the node refuses it, with its code, so the code and the graph agree on why.
+        if (MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) is not MeshValue mesh)
+        {
+            var refused = MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) as ErrorValue;
+            throw new Export.ExportException(refused?.Code ?? Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: {refused?.Message ?? "its triangles aren't known."}");
+        }
+
+        // The bodies as read, before their points are made one: the program does that itself, by the same code.
+        var read = ThreeMfReader.Read(bytes, file.Name, CancellationToken.None).Bodies;
+        static byte[] Doubles(double[] xs)
+        {
+            var b = new byte[8 * xs.Length];
+            for (var i = 0; i < xs.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(b.AsSpan(8 * i), xs[i]);
+            }
+
+            return b;
+        }
+
+        static byte[] Ints(int[] xs)
+        {
+            var b = new byte[4 * xs.Length];
+            for (var i = 0; i < xs.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4 * i), xs[i]);
+            }
+
+            return b;
+        }
+
+        var stl = Export.MeshFiles.Stl([new Export.BodyMesh(file.Name, [.. mesh.Mesh.Positions.Select(x => (float)x)], [.. mesh.Mesh.Corners], 0, 0)]);
+        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter).Value,\n        " +
+               $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }})";
+    }
 
     private static Operation ImportDrawing() => new()
     {
@@ -212,15 +431,7 @@ public static partial class BuiltIn
     {
         if (file.Embedded is { } bytes)
         {
-            // In lines of 100 characters, so a 2 MB file isn't one line of 2.8 million.
-            var lines = new List<string>();
-            var all = Convert.ToBase64String(bytes.Span);
-            for (var i = 0; i < all.Length; i += 100)
-            {
-                lines.Add(Results.String(all.Substring(i, Math.Min(100, all.Length - i))));
-            }
-
-            return $"Convert.FromBase64String(string.Concat(new[]\n        {{\n            {string.Join(",\n            ", lines)},\n        }}))";
+            return Base64Code(bytes.Span);
         }
 
         // Only a file Swarf has read by its rule (C28) is named in the code: one it hasn't read is never written there.
@@ -229,18 +440,36 @@ public static partial class BuiltIn
             throw new Export.ExportException(Export.ExportException.Unwritten, $"{file.Name} hasn't been read ({file.Read?.Problem ?? "nothing has read it"}), so the code can't name it. Read it, or keep it in the document, and export again.");
         }
 
-        return $"System.IO.File.ReadAllBytes({Results.String(path)} /* a file on the machine this was exported from: {path.Replace("*/", "* /", StringComparison.Ordinal)} */)";
+        return $"System.IO.File.ReadAllBytes({Results.String(path)} /* a file on the machine this was exported from: {Export.CodeText.Comment(path)} */)";
+    }
+
+    /// <summary>Bytes written into the program as base64, in lines of 100 characters, so a 2 MB file isn't one line of 2.8
+    /// million.</summary>
+    private static string Base64Code(ReadOnlySpan<byte> bytes)
+    {
+        var lines = new List<string>();
+        var all = Convert.ToBase64String(bytes);
+        for (var i = 0; i < all.Length; i += 100)
+        {
+            lines.Add(Results.String(all.Substring(i, Math.Min(100, all.Length - i))));
+        }
+
+        return $"Convert.FromBase64String(string.Concat(new[]\n        {{\n            {string.Join(",\n            ", lines)},\n        }}))";
     }
 
     /// <summary>What the C# of a graph reads from the machine it was exported on (its files kept by path), said with the
     /// export (C28), or null where it reads nothing.</summary>
     public static string? FilesNamed(Graphs.Graph graph)
     {
-        var paths = Imports.ImportFiles.Files(graph).Where(f => f.File.Path is not null && !f.Node.Suppressed).Select(f => f.File.Path!).Distinct(StringComparer.Ordinal).ToList();
+        // A 3MF's triangles and a reference image are written into the code, or left out of it: neither reads its path.
+        var paths = Imports.ImportFiles.Files(graph).Where(f => f.File.Path is not null && !f.Node.Suppressed && ReadInCode(f.Node, f.File)).Select(f => f.File.Path!).Distinct(StringComparer.Ordinal).ToList();
         return paths.Count == 0 ? null
             : $"The code reads {(paths.Count == 1 ? "a file" : $"{paths.Count} files")} from this computer by {(paths.Count == 1 ? "its path" : "their paths")} " +
               $"({string.Join(", ", paths)}), relative to the folder the program runs in where {(paths.Count == 1 ? "it is" : "they are")} relative: run it there, or keep the file in the document to write it into the code.";
     }
+
+    private static bool ReadInCode(Graphs.Node node, FileValue file) =>
+        node.Operation != ImportImageId && !file.Name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The C# a drawing makes: its curves as Kerf calls, read now from the file's content, so the program needs no
     /// reader of its own and builds the sketch the node gives.</summary>
@@ -266,6 +495,55 @@ public static partial class BuiltIn
         return problem is not null ? throw new Export.ExportException(problem.Code, $"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
     }
 
+    /// <summary>
+    /// A mesh as the exported C# holds it (D19): Kerf's face of its triangles, and how many triangles each body has, in
+    /// order (null: one body, an STL's), so Mesh to solid makes each body from its own triangles, as the graph does, never
+    /// finding bodies again from points that touch. Moved and turned as a shape is.
+    /// </summary>
+    public const string MeshExportedType = """
+
+        /// <summary>A mesh: Kerf's face of its triangles, to show; and each body's own triangles (a 3MF's: its points'
+        /// positions, and three point numbers a triangle, its points at one place made one as Swarf makes them), or null for
+        /// an STL's one body, which is the face's own.</summary>
+        public sealed record SwarfMesh(Face Face, double[][]? Points, int[][]? Corners)
+        {
+            /// <summary>A 3MF's mesh, from its bodies' numbers as Swarf read them (little-endian doubles and ints).</summary>
+            public static SwarfMesh Of(Face face, byte[][] points, byte[][] corners)
+            {
+                var p = new double[points.Length][];
+                var t = new int[corners.Length][];
+                for (var b = 0; b < points.Length; b++)
+                {
+                    var xs = new double[points[b].Length / 8];
+                    for (var i = 0; i < xs.Length; i++)
+                    {
+                        xs[i] = System.Buffers.Binary.BinaryPrimitives.ReadDoubleLittleEndian(points[b].AsSpan(8 * i));
+                    }
+
+                    var ns = new int[corners[b].Length / 4];
+                    for (var i = 0; i < ns.Length; i++)
+                    {
+                        ns[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(corners[b].AsSpan(4 * i));
+                    }
+
+                    (p[b], t[b]) = MeshCheck.Weld(xs, ns);
+                }
+
+                return new SwarfMesh(face, p, t);
+            }
+
+            // Moved as Swarf's Move moves a mesh, its bodies' points by the same sums (only a Move makes a Location here).
+            public static SwarfMesh operator *(Location location, SwarfMesh mesh) =>
+                mesh.Points is null ? new(location * mesh.Face, null, null)
+                : location.Orientation.Magnitude != 0 ? throw new Refused("swarf.mesh-placing", "A mesh's bodies are only moved by a vector here, and this placing also turns them.")
+                : new(location * mesh.Face, mesh.Points.Select(p => MeshCheck.Moved(p, location.Position.X, location.Position.Y, location.Position.Z)).ToArray(), mesh.Corners);
+
+            public SwarfMesh Rotate(Axis axis, double angle) =>
+                new(Face.Rotate(axis, angle), Points?.Select(p => MeshCheck.Turned(p, axis.Position.X, axis.Position.Y, axis.Position.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle)).ToArray(), Corners);
+        }
+
+    """;
+
     /// <summary>The C# helpers an import's export calls, written only where it calls one.</summary>
     public const string ImportsExportedCode = """
 
@@ -273,23 +551,62 @@ public static partial class BuiltIn
             private static Part ImportedStep(byte[] file) =>
                 new Part(((Shape)Importers.ImportStep(new System.IO.MemoryStream(file)).Value).Solids().Select(s => (Shape)s));
 
-            /// <summary>A solid of a mesh's triangles, each a flat face, those in one plane merged (Swarf's Mesh to solid).</summary>
-            private static Part MeshSolid(Face mesh)
+            /// <summary>
+            /// A solid of each body of a mesh, from that body's own triangles (a 3MF's bodies, as the file gave them; an STL's
+            /// one, Kerf's face's), its points at one place made one, each triangle a flat face, those in one plane merged
+            /// (Swarf's Mesh to solid). Refused, as the node refuses and by the same code (MeshCheck, Swarf's own), where a
+            /// body isn't closed, wound one way, facing out, of triangles with area, crossing nothing and one piece; where the
+            /// mesh has more than 20,000 triangles; and where Kerf's solid isn't valid or doesn't enclose the body's volume.
+            /// </summary>
+            private static Part MeshSolid(SwarfMesh mesh)
             {
-                var shown = mesh.Triangulate();
-                var faces = new System.Collections.Generic.List<Face>();
-                foreach (var f in shown.Faces)
+                var bodies = new System.Collections.Generic.List<(double[] P, int[] T)>();
+                if (mesh.Points is { } points)
                 {
-                    var p = f.Positions.ToArray();
-                    var t = f.Triangles.ToArray();
-                    Point3D Node(int i) => new Point3D(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
-                    for (var i = 0; i < t.Length; i += 3)
+                    for (var b = 0; b < points.Length; b++)
                     {
-                        faces.Add(Face.Make(Wire.MakePolygon(new[] { Node(t[i]), Node(t[i + 1]), Node(t[i + 2]) })));
+                        bodies.Add((points[b], mesh.Corners![b]));
+                    }
+                }
+                else
+                {
+                    // An STL's: Kerf's face's nodes as doubles, made one by the same rule as the node's.
+                    var shown = mesh.Face.Triangulate();
+                    var positions = new System.Collections.Generic.List<double>();
+                    var corners = new System.Collections.Generic.List<int>();
+                    foreach (var f in shown.Faces)
+                    {
+                        var first = positions.Count / 3;
+                        positions.AddRange(f.Positions.ToArray().Select(x => (double)x));
+                        corners.AddRange(f.Triangles.ToArray().Select(i => first + i));
+                    }
+
+                    bodies.Add(MeshCheck.Weld(positions.ToArray(), corners.ToArray()));
+                }
+
+                foreach (var (p, t) in bodies)
+                {
+                    if (MeshCheck.Unsound(p, t, System.Threading.CancellationToken.None) is { } fault)
+                    {
+                        throw new Refused("swarf.mesh-not-sound", $"The mesh can't be made a solid: it is {fault}.");
                     }
                 }
 
-                return new Part(new[] { (Shape)Solid.Make(Shell.Make(faces)).Clean() });
+                var count = bodies.Sum(b => b.T.Length / 3);
+                if (count > 20000)
+                {
+                    throw new Refused("swarf.mesh-too-large-for-solid", $"The mesh has {count} triangles, more than the 20,000 Swarf makes a solid of.");
+                }
+
+                var solids = new System.Collections.Generic.List<Shape>();
+                foreach (var (p, t) in bodies)
+                {
+                    var volume = Math.Abs(MeshCheck.Count(p, t, System.Threading.CancellationToken.None).SignedVolume);
+                    solids.Add(MeshCheck.Sewn(p, t, volume, System.Threading.CancellationToken.None)
+                        ?? throw new Refused("swarf.mesh-solid-wrong", "Kerf couldn't make a sound solid of the mesh: what it made isn't valid, or doesn't enclose the mesh's volume."));
+                }
+
+                return new Part(solids);
             }
 
             /// <summary>A face as Kerf made it, or mended where it isn't valid (Swarf's Import drawing).</summary>
