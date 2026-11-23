@@ -91,7 +91,8 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
         {
             var parts = new List<string>();
             var bed = Warnings.Count(f => f.Check == PrintCheck.Bed);
-            var over = Warnings.Count(f => f.Check == PrintCheck.Overhangs);
+            var threads = Warnings.Count(f => f.Code == "swarf.print-thread");
+            var over = Warnings.Count(f => f.Check == PrintCheck.Overhangs) - threads;
             var walls = Warnings.Count(f => f.Check == PrintCheck.Walls);
             if (bed > 0)
             {
@@ -101,6 +102,11 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
             if (over > 0)
             {
                 parts.Add(over == 1 ? "1 overhang" : $"{over} overhangs");
+            }
+
+            if (threads > 0)
+            {
+                parts.Add(threads == 1 ? "1 about a thread" : $"{threads} about threads");
             }
 
             if (walls > 0)
@@ -193,9 +199,69 @@ public static class PrintChecks
             missed.Add($"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported.");
         }
 
-        var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken);
+        // The threads each item holds (its node's result's records, judged against the solid as it is), whose flanks are
+        // said as the thread's, in its own words (Said), never as generic overhangs and walls.
+        var marks = items.Select(i => i.Node is { } n && OffValue.Shown(s.ResultOf(n)) is PartValue { Threads: var held } ? held : []).ToList();
+        var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken,
+                                        [.. marks.Select(m => (IReadOnlyList<ThreadPlace>)[.. m.Select(t => t.Place)])]);
         var traps = items.Select(i => Traps(s, (Part)i.Shape)).ToList();
-        return Report(report with { Unchecked = missed }, found, names, printer, traps);
+        return Report(report with { Unchecked = missed }, found, names, printer, traps, marks);
+    }
+
+    /// <summary>
+    /// What the checks say of one thread, in its own words, in place of the generic overhang and wall findings over its
+    /// flanks (a tapped hole lying flat was told of overhangs "up to 89° from vertical", and every one of a wall 0.09 mm
+    /// thick): which way up it prints, what its flanks do then, and what its size makes of it, each true of an ISO thread.
+    /// Upright, its flanks lean 60° from vertical and each turn overhangs by no more than the thread's depth, which prints
+    /// without supports; lying down, those under the roof face down nearly flat where no support can reach. Its depth
+    /// against a nozzle's line, and its pitch against the layers, say whether its form can be printed at all. A note
+    /// (quiet) only upright with a depth of at least a nozzle line and four layers or more a turn; else a warning.
+    /// </summary>
+    private static PrintFinding Said(PrintThread found, ThreadMark mark, Vector3 down, PrintLimits limits)
+    {
+        var p = mark.Place;
+        var axis = Vector3.Normalize(new Vector3((float)p.Axis.X, (float)p.Axis.Y, (float)p.Axis.Z));
+        var tilt = Math.Acos(Math.Min(1, Math.Abs(Vector3.Dot(axis, Vector3.Normalize(down))))) * 180 / Math.PI;
+        var upright = tilt <= 10;
+        var depth = p.Major - p.Minor;
+        var layers = p.Pitch / limits.Layer;
+        var deep = depth >= limits.Nozzle - 1e-9;
+        var name = $"The {mark.Size} thread of {mark.Node}";
+        var way = upright ? "prints upright, its axis vertical" : tilt >= 80 ? "prints lying on its side" : $"prints tilted {Degrees(tilt)} from upright";
+        var text = new System.Text.StringBuilder($"{name} {way}");
+        if (found.Overhang is { } over)
+        {
+            text.Append(upright
+                ? $": its flanks lean {Degrees(over.Figure)} from vertical, past the {Degrees(limits.Overhang)} limit, but each turn overhangs by no more than " +
+                  $"the thread's depth, {Mm(depth)} mm, so it usually prints without supports."
+                : $": {(p.Inside ? "under the hole's roof" : "along its underside")} its flanks face down up to {Degrees(over.Figure)} from vertical, " +
+                  (p.Inside ? "where no support can reach inside the hole, so the turns there may droop and a screw may bind."
+                            : "and supports there are hard to clear from the turns, so they may droop and a nut may bind."));
+        }
+        else
+        {
+            text.Append('.');
+        }
+
+        if (found.Teeth is not null)
+        {
+            text.Append($" Its teeth are narrower than two lines of a {Mm(limits.Nozzle)} mm nozzle, as a thread's of this pitch are: they print as the " +
+                        "outline's own lines, so aren't said as thin walls.");
+        }
+
+        if (upright)
+        {
+            text.Append($" Each turn of its {Mm(p.Pitch)} mm pitch is {NumberValue.Format(Math.Round(layers, 1))} layers of {Mm(limits.Layer)} mm" +
+                        (layers < 4 ? ", too few to shape it well: print finer layers, or raise its Allowance if a screw binds." : "."));
+        }
+
+        text.Append(deep
+            ? upright ? $" At this size it usually prints well enough to take a {(p.Inside ? "screw" : "nut")}."
+                      : " At this size it usually prints acceptably all the same; printed upright, its flanks lean only 60° from vertical and it prints better."
+            : $" At this size its depth, {Mm(depth)} mm, is less than one line of a {Mm(limits.Nozzle)} mm nozzle, so its form may barely print: " +
+              (p.Inside ? "tap the hole after printing, or make it a pocket for a heat-set insert." : "run a die over it after printing, or use a metal screw."));
+        var note = upright && deep && layers >= 4;
+        return new PrintFinding(PrintCheck.Overhangs, "swarf.print-thread", text.ToString()) { Note = note, Region = found.Overhang };
     }
 
     /// <summary>A nut trap still where its Hole made it on the part checked, and the Hole's name.</summary>
@@ -301,7 +367,8 @@ public static class PrintChecks
         trap.Layers is var (low, high) && trap.Of(r.Centre).Height is var h && h >= low - 0.05 && h <= high + 0.05;
 
     // The findings in words: the bed's fit, then overhangs and bridges, then thin walls, each in the mesh's order.
-    private static PrintReport Report(PrintReport report, PrintFound found, List<IReadOnlyList<string>> names, Printer printer, IReadOnlyList<List<Trap>> traps)
+    private static PrintReport Report(PrintReport report, PrintFound found, List<IReadOnlyList<string>> names, Printer printer, IReadOnlyList<List<Trap>> traps,
+                                      IReadOnlyList<IReadOnlyList<ThreadMark>> marks)
     {
         var limits = printer.Limits;
         var findings = new List<PrintFinding>();
@@ -371,6 +438,13 @@ public static class PrintChecks
                     $"An overhang of {Area(r.Area)}, up to {Degrees(r.Figure)} from vertical: steeper than {Degrees(limits.Overhang)}, so likely to need supports.", false),
             };
             findings.Add(new PrintFinding(PrintCheck.Overhangs, code, message) { Note = note, Item = ItemOf(r), Body = BodyOf(r), Region = r });
+        }
+
+        // Each thread, once, in its own words: its flanks and teeth are said here and nowhere else.
+        foreach (var thread in found.Threads.Where(t => t.Overhang is not null || t.Teeth is not null))
+        {
+            var said = Said(thread, marks[thread.Item][thread.Thread], report.Orientation.Down, limits);
+            findings.Add(said with { Item = thread.Item < report.Items.Count ? report.Items[thread.Item].Id : null, Body = thread.Overhang is { } o ? BodyOf(o) : null });
         }
 
         foreach (var r in found.Regions.Where(r => r.Kind == PrintRegionKind.ThinWall))
