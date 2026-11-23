@@ -139,11 +139,34 @@ public sealed class GripsTests
     }
 
     [Fact]
+    public void A_handle_not_asked_for_over_the_model_takes_only_its_drawn_pixels_and_over_empty_space_its_reach()
+    {
+        // The box is 30 × 20 under the camera (x within ±15 mm). An arrow along +X whose head (2 to 6.5 mm beyond its tip,
+        // 8 pixels wide) lies over the box, and one whose head lies beyond it, over nothing.
+        var over = new GripMark("over", GripShape.Arrow, Vector3.Zero, Vector3.UnitX, 2);
+        var beyond = new GripMark("beyond", GripShape.Arrow, new Vector3(0, 5, 10), Vector3.UnitX, 20);
+        _session.Grips = [over, beyond];
+        var (x, y) = Pixel(6, 0); // on the first's head, over the box
+        Assert.NotNull(_session.PickAt(x, y, _session.Filter).Top);
+        Assert.True(_session.GripDrawnAt(over, x, y));
+        Assert.Equal("over", _session.GripAt(x, y));
+        Assert.False(_session.GripDrawnAt(over, x, y + 6));
+        Assert.Null(_session.GripAt(x, y + 6)); // 6 pixels off its line: the box's, not the handle's
+        (x, y) = Pixel(24, 5); // on the second's head, over nothing
+        Assert.Null(_session.PickAt(x, y + 6, _session.Filter).Top);
+        Assert.Equal("beyond", _session.GripAt(x, y + 6)); // its reach, 6 pixels off: nothing else can be meant
+        // Asked for, the first keeps its reach over the box too.
+        _session.Grips = [over with { Asked = true }];
+        (x, y) = Pixel(6, 0);
+        Assert.Equal("over", _session.GripAt(x, y + 6));
+    }
+
+    [Fact]
     public void A_square_is_taken_anywhere_inside_it_and_a_drag_is_said_as_two_figures_in_its_plane()
     {
         // The XY square of a triad at the origin: its first value along +X, its second along Z × X = +Y, drawn from 22 to
         // 40 pixels out along each (2.75 to 5 mm at 0.125 mm a pixel).
-        var square = new GripMark("xy", GripShape.Square, Vector3.Zero, Vector3.UnitZ, 0) { Zero = Vector3.UnitX };
+        var square = new GripMark("xy", GripShape.Square, Vector3.Zero, Vector3.UnitZ, 0) { Zero = Vector3.UnitX, Asked = true }; // the triad's, asked for
         _session.Grips = [square];
         var said = new List<(double, double)>();
         _session.GripDraggedInPlane += (_, along, across, _) => said.Add((along, across));

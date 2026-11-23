@@ -417,6 +417,22 @@ public static class Handles
                $": a figure, which stays as it is if the faces change size. Now {now}.";
     }
 
+    /// <summary>
+    /// The figure a drag at <paramref name="value"/> writes, and the named position it is at, if any: Alt held
+    /// (<paramref name="exact"/>), where the pointer is, to the figures the app shows (<see cref="Unsnapped"/>); within
+    /// half a step of a named position (<see cref="Named"/>), that position's own figure, written exactly, so it is still
+    /// that position when read back (a slide centred at a third of a length isn't 3.3333); else the nearest round figure.
+    /// </summary>
+    public static (decimal Typed, GripSnap? Named) Dragged(Handle handle, double value, decimal step, bool exact)
+    {
+        if (exact)
+        {
+            return (Unsnapped(handle, value), null);
+        }
+
+        return Named(handle, value, step) is { } named ? ((decimal)handle.Unit.FromValue(named.Value), named) : (Snapped(handle, value, step), null);
+    }
+
     /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
     /// is written is what the box shows.</summary>
     public static decimal Unsnapped(Handle handle, double value) => Math.Round((decimal)handle.Unit.FromValue(value), ShownDecimals, MidpointRounding.AwayFromZero);

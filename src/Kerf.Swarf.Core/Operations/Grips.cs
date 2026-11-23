@@ -63,17 +63,9 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     public string? Second { get; init; }
 
     /// <summary>
-    /// Whether the handle gives way to the model (C15's one rule for a handle shown without being asked for): drawn and
-    /// taken only at the pixels where nothing a click would pick lies under it, so a face, an edge or a point under it is
-    /// always the click's. A Box's sizes: its faces are picked far more often than its sizes dragged.
-    /// </summary>
-    public bool Yields { get; init; }
-
-    /// <summary>
     /// Whether the handle is shown only when asked for (the palette's, the menu's or the inspector's "Change … in the
-    /// view"), and put away by Esc or another node selected: one that could never give way to the model, as it lies inside
-    /// the part wherever it is seen (a Hole's Depth, down the hole), so drawn unasked it would take the clicks on the faces
-    /// round it.
+    /// view"), and put away by Esc or another node selected: one that lies inside the part wherever it is seen (a Hole's
+    /// Depth, down the hole), so drawn unasked it would always be over the faces round it, in front of nothing of its own.
     /// </summary>
     public bool Asked { get; init; }
 
@@ -321,8 +313,8 @@ public static class GripsOf
     /// A Box's sizes (<paramref name="which"/>: length, width or height): an arrow from its middle out along +X or +Y to
     /// the face there, the tip at half the size (a Box is centred across X and Y, so a millimetre of tip is two of size),
     /// and for its height from its base up +Z to its top (or, centred, from its middle, at half). Worked out from its sizes
-    /// and its Align alone, so a size dragged holds the others still. Each gives way to the model
-    /// (<see cref="Grip.Yields"/>): a box's faces are picked far more often than its sizes are dragged.
+    /// and its Align alone, so a size dragged holds the others still. Over the box each takes a
+    /// press only on its own drawn pixels, as every handle shown unasked does (C17): its faces are picked far more often.
     /// </summary>
     public static IReadOnlyList<Grip> BoxSize(GripInputs i, string which)
     {
@@ -335,9 +327,9 @@ public static class GripsOf
         var middle = new Point3D(0, 0, centred ? 0 : height.Number / 2);
         return which switch
         {
-            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2, Yields = true }],
-            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2, Yields = true }],
-            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1, Yields = true }],
+            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2 }],
+            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2 }],
+            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1 }],
             _ => [],
         };
     }

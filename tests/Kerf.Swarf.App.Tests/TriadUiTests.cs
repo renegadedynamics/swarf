@@ -272,39 +272,46 @@ public sealed class TriadUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_boxs_size_whose_head_would_lie_over_the_box_is_not_taken_and_the_face_under_it_is_picked()
+    public async Task Over_the_box_its_sizes_arrow_takes_a_press_only_on_its_drawn_head_and_the_face_beside_it_is_picked()
     {
         var time = new StillTime();
         var (window, view) = Open(time);
         var (plate, session) = await Plate(view, fromAbove: false, triad: false);
-        // Looking along +Y, 45° down at the top's middle: the height's arrow is 45° from the line of sight (legible by its
-        // angle), but its head runs up the screen over the top face, which a maker clicks far more often.
+        // Looking along +Y, 45° down at the top's middle: the height's arrow is drawn whole, its head running up the screen
+        // over the top face. On the head (8 pixels wide) a press is the arrow's; 6 pixels beside it, where the top shows,
+        // the top's, though the arrow's reach would have taken it.
         var pitch = -MathF.PI / 4;
         var top = new Vector3(0, 0, 10);
         session.Camera.Pose = new CameraPose(top - Camera.ForwardOf(MathF.PI / 2, pitch) * 200, MathF.PI / 2, pitch, 50);
         var height = session.Grips.Single(g => g.Way.Z > 0.5f);
-        Assert.True(session.GripLegible(height)); // legible by its angle, but it gives way to the top under its head
+        Assert.True(session.GripLegible(height));
         var middle = Screen(session, top);
-        foreach (var p in new[] { middle - new Vector2(0, 24), middle - new Vector2(0, 40) })
+        foreach (var up in new[] { 24f, 40f })
         {
+            var on = middle - new Vector2(0, up);
+            Assert.NotNull(session.PickAt(on.X, on.Y, session.Filter).Top); // over the top face
+            Assert.True(session.GripDrawnAt(height, on.X, on.Y));
+            Assert.Equal(height.Id, session.GripAt(on.X, on.Y));
+
+            var beside = on + new Vector2(6, 0);
             view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
             await Settle(view);
             time.Advance(TimeSpan.FromSeconds(1));
-            Assert.Null(session.GripAt(p.X, p.Y));
-            var expected = session.PickAt(p.X, p.Y, session.Filter).Top?.Element;
+            Assert.False(session.GripDrawnAt(height, beside.X, beside.Y));
+            Assert.Null(session.GripAt(beside.X, beside.Y));
+            var expected = session.PickAt(beside.X, beside.Y, session.Filter).Top?.Element;
             Assert.Equal(Scene.ElementKind.Face, expected?.Kind);
-            session.PointerDown(p.X, p.Y, PointerButton.Left);
-            session.PointerUp(p.X, p.Y, PointerButton.Left, Modifiers.None);
+            session.PointerDown(beside.X, beside.Y, PointerButton.Left);
+            session.PointerUp(beside.X, beside.Y, PointerButton.Left, Modifiers.None);
             await Settle(view);
             Assert.Equal(expected is { } e ? [e] : [], view.Store.State.Picked);
         }
 
-        // Seen from the front, square on, its head is beyond the top, clear of the box, and taken.
+        // Seen from the front, square on, its head is beyond the top, over nothing, and taken with its reach.
         session.Camera.Pose = new CameraPose(new Vector3(0, -200, 5), MathF.PI / 2, 0, 50);
         height = session.Grips.Single(g => g.Way.Z > 0.5f);
-        Assert.True(session.GripLegible(height));
         var tip = Screen(session, height.Tip);
-        Assert.Equal(height.Id, session.GripAt(tip.X, tip.Y - 24));
+        Assert.Equal(height.Id, session.GripAt(tip.X + 6, tip.Y - 24));
         Assert.Equal(Mm(10), view.Store.State.Graph[plate.Id].Arguments["height"]);
         window.Close();
     }

@@ -15,13 +15,15 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
-/// The guard on C15's one rule for a handle shown without being asked for (the triad review, 23 November 2026): no pixel
-/// where a click would pick a face, an edge or a point of the model goes to such a handle. Swept over views from above and
-/// below, at 19°, 20° and 21° either side of the 20° of legibility, square on and slanting, at three zooms, every
-/// twelfth pixel. Every handle kind shown by default has its case; the earlier lane's that don't keep the rule are left
-/// out of the assertion by name, with their figures, until the owner decides (each is said where it is listed).
+/// The guard on C17's one rule for a handle shown without being asked for (the triad's second review, 23 November 2026):
+/// drawn whole; over the model it takes a press only on its own drawn pixels, over empty space with the usual reach. At
+/// every sampled pixel a click would pick something at, a handle taken there must be drawn there (asked of the code that
+/// draws it, <see cref="ViewerSession.GripDrawnAt"/>); and, the converse, every pixel a legible handle is drawn on is
+/// taken. Swept over views from above and below, at 19°, 20° and 21° either side of the 20° of legibility, square on and
+/// slanting, at three zooms, every twelfth pixel; the converse every third pixel round each handle in six of the views.
+/// Every handle kind shown by default has its case, and none is left out.
 /// </summary>
-public sealed class HandlesGiveWayUiTests
+public sealed class HandlesOverTheModelUiTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
@@ -134,27 +136,6 @@ public sealed class HandlesGiveWayUiTests
         }
     }
 
-    /// <summary>
-    /// The earlier lane's handles that don't keep the rule (measured on this branch, 23 November 2026, with this sweep):
-    /// left out of the assertion until the owner decides, not changed in the triad's round. Each is drawn over its own
-    /// part's faces from views looking down on them, as an Extrude's arrow over its top: what to do is the owner's
-    /// (give way, as a Box's sizes do, or show only when asked for).
-    /// </summary>
-    public static readonly IReadOnlySet<string> NotYet = new HashSet<string>(StringComparer.Ordinal)
-    {
-        // Pixels a click would pick that went to the handle, of 300,294 sampled over 54 views, and the first found:
-        "an Extrude's Distance", // 128: 45° down, (498, 318), the arrow's head over the top face at (−0.2, 8.3, 10)
-        "a Fillet's Radius", // 250: 70° down, (366, 390), over the top face at (−15.1, 0.3, 5)
-        "a Chamfer's Length", // 250: the same as the Fillet's, its arrow being the same
-        "an Offset's Distance", // 8: side on, (342, 402), over a corner of the sketch at (−23, 10, 0)
-        "a Pattern in a line's Spacing", // 229: 70° down, (522, 402), over the first pin's top at (13.8, −2, 10)
-        "a Rotate's Angle", // 1,604: 70° down, (582, 270), its ring over a corner at (12.3, 18.7, 10)
-        "a Revolve's Angle", // 3,746: 45° down, (462, 318), its ring over the ring's face at (−6.8, −3.3, 24)
-        "a Pattern round a circle's Angle", // 1,510: 70° down, (486, 282), over a pin's edge at (−3, 18.8, 10)
-        "a Move's By", // 591: 70° down, (498, 342), the Y arrow's head over the top at (4.8, 5.3, 10)
-        "a Place against's adjustments", // 2,174: 70° down, (354, 306), its Turn ring over the lid's edge at (−12.5, 8, 14)
-    };
-
     public static TheoryData<string> Cases =>
     [
         "a Box's sizes", "an Extrude's Distance", "a Fillet's Radius", "a Chamfer's Length", "an Offset's Distance", "a Pattern in a line's Spacing",
@@ -163,7 +144,7 @@ public sealed class HandlesGiveWayUiTests
 
     [AvaloniaTheory]
     [MemberData(nameof(Cases))]
-    public async Task No_pixel_a_click_would_pick_goes_to_a_handle_shown_without_being_asked_for(string name)
+    public async Task Over_the_model_a_handle_shown_unasked_takes_only_the_pixels_it_is_drawn_on_and_those_it_takes(string name)
     {
         var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
         var kept = new MemoryPreferences();
@@ -179,12 +160,13 @@ public sealed class HandlesGiveWayUiTests
         var session = view.Model.Session;
         session.Resize(1000, 800, 1);
         Assert.NotEmpty(session.Grips); // the case has handles shown unasked
+        Assert.All(session.Grips, g => Assert.False(g.Asked));
 
         var bounds = session.Scene.Bounds;
         var target = (bounds.Min + bounds.Max) / 2;
         var size = (bounds.Max - bounds.Min).Length();
-        var (taken, views, sampled) = (0, 0, 0);
-        string? example = null;
+        var (overModel, offDrawn, views, sampled, pressed, missed) = (0, 0, 0, 0, 0, 0);
+        string? example = null, miss = null;
         foreach (var half in new[] { size, size * 4, size / 4 })
         {
             foreach (var yaw in new[] { 90f, 35f })
@@ -199,30 +181,61 @@ public sealed class HandlesGiveWayUiTests
                         for (var px = 6; px < session.Width; px += 12)
                         {
                             sampled++;
-                            if (session.GripAt(px, py) is not { } grip || session.PickAt(px, py, session.Filter).Top is not { } hit)
+                            if (session.GripAt(px, py) is not { } id || session.PickAt(px, py, session.Filter).Top is not { } hit)
                             {
                                 continue;
                             }
 
-                            taken++;
-                            example ??= $"{down}° down, yaw {yaw}°, half {half:0.#} mm, pixel ({px}, {py}): {grip} over a {hit.Element.Kind} at ({hit.Point.X:0.#}, {hit.Point.Y:0.#}, {hit.Point.Z:0.#})";
+                            // Over the model: taken only where the handle is drawn, by the code that draws it.
+                            overModel++;
+                            if (!session.GripDrawnAt(session.Grips.Single(g => g.Id == id), px, py))
+                            {
+                                offDrawn++;
+                                example ??= $"{down}° down, yaw {yaw}°, half {half:0.#} mm, pixel ({px}, {py}): {id} over a {hit.Element.Kind}";
+                            }
+                        }
+                    }
+
+                    // The converse, in a few of the views: every pixel a legible handle is drawn on, clear of the points it
+                    // measures from, is taken, over the model or not.
+                    if (half != size || down is not (45f or 21f or 0f))
+                    {
+                        continue;
+                    }
+
+                    foreach (var grip in session.Grips.Where(session.GripLegible))
+                    {
+                        var points = new[] { grip.Tip, grip.From }.Select(q => session.Camera.Project(q, session.Width, session.Height)).OfType<Vector2>().ToList();
+                        var tip = points[0];
+                        for (var py = (int)tip.Y - 90; py <= tip.Y + 90; py += 3)
+                        {
+                            for (var px = (int)tip.X - 90; px <= tip.X + 90; px += 3)
+                            {
+                                if (px < 0 || py < 0 || px >= session.Width || py >= session.Height || !session.GripDrawnAt(grip, px, py) ||
+                                    points.Any(q => Vector2.Distance(q, new Vector2(px, py)) < ViewerSession.GripGap + 2))
+                                {
+                                    continue;
+                                }
+
+                                pressed++;
+                                if (session.GripAt(px, py) is null)
+                                {
+                                    missed++;
+                                    miss ??= $"{down}° down, yaw {yaw}°, pixel ({px}, {py}) on {grip.Id}";
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"SWEEP {name}: {taken} of {sampled} pixels over {views} views taken from the model. {example}");
-        if (!NotYet.Contains(name))
-        {
-            Assert.True(taken == 0, $"{name}: {taken} pixels a click would pick went to a handle; the first: {example}");
-        }
-        else
-        {
-            // So the list can't outlive its reason: a case mended comes off it.
-            Assert.True(taken > 0, $"{name} now keeps the rule: take it off NotYet.");
-        }
-
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"SWEEP {name}: {sampled} pixels over {views} views; taken over the model {overModel}, of them off the handle's drawn pixels {offDrawn}; " +
+            $"drawn pixels pressed {pressed}, not taken {missed}.");
+        Assert.True(offDrawn == 0, $"{name}: {offDrawn} pixels over the model, off the handle as drawn, went to it; the first: {example}");
+        Assert.True(pressed > 0, $"{name}: no drawn pixel was pressed");
+        Assert.True(missed == 0, $"{name}: {missed} of {pressed} drawn pixels weren't taken; the first: {miss}");
         window.Close();
     }
 }

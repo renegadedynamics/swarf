@@ -179,9 +179,7 @@ public sealed partial class ModelView
         // Alt held: no snap, as Alt draws exactly where you click in sketch mode (C15). A named position the grip offers
         // ("centred") wins over the round figures where it is within half a step.
         var step = Handles.Step(handle, PerPixelAt(handle));
-        var named = keys.HasFlag(Viewer.Modifiers.Alt) ? null : Handles.Named(handle, value, step);
-        var typed = keys.HasFlag(Viewer.Modifiers.Alt) ? Handles.Unsnapped(handle, value)
-            : named is { } at ? Handles.Unsnapped(handle, at.Value) : Handles.Snapped(handle, value, step);
+        var (typed, named) = Handles.Dragged(handle, value, step, exact: keys.HasFlag(Viewer.Modifiers.Alt));
         if (typed == drag.Typed)
         {
             return;
@@ -496,8 +494,9 @@ public sealed partial class ModelView
                 Refused = held && drag!.Refused is not null, Active = h.Id == _activeHandle,
                 // With the triad up, a ring stands clear of its arrows' heads and squares, or is put away (drop what overlaps).
                 LeastRadius = triad && h.Angle ? ViewerSession.GripArrowsReach : 0,
-                // Shown without being asked for, it gives way to the model wherever a click would pick something (C15).
-                Yields = g.Yields && !triad,
+                // Asked for (the triad, a Hole's Depth): taken with reach everywhere. Else, over the model, only on its own
+                // drawn pixels (C17).
+                Asked = triad || g.Asked,
             });
         }
 

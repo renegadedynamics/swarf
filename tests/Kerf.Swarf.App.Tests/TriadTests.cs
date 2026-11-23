@@ -279,6 +279,39 @@ public sealed class TriadTests
     }
 
     [Fact]
+    public async Task A_slide_snapped_to_a_named_position_that_is_no_round_figure_is_written_exactly_and_is_still_that_position()
+    {
+        // A lid 30.123456 long on a box 40 long: its edges in line at a slide of ±4.938272 mm, more figures than are shown.
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30.123456, 16, 4);
+        var placed = Commands.AddPlacement(AppState.Empty with { Graph = Graph.Of(box, lid) }, Registry,
+            new PlacedPick(lid.Id, Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null),
+            new PlacedPick(box.Id, Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null), "on");
+        var s = await Worked(placed.Graph, placed.Selected!.Value);
+        var slide = Handles.For(s, Registry).Single(h => h.Parameter.Name == "slide-x");
+        var edges = slide.Grip.Snaps.First(n => n.Name == "edges in line" && n.Value > 0);
+        Assert.Equal(4.938272, edges.Value, 6);
+
+        // A drag that comes within half a step of it takes it, and writes its own figure, not 4.9383.
+        var (typed, named) = Handles.Dragged(slide, edges.Value + 0.1, 0.5m, exact: false);
+        Assert.Equal("edges in line", named?.Name);
+        var after = await Worked(Handles.Commit(s, Registry, slide, Handles.Written(slide, typed)).Graph, placed.Selected!.Value);
+        var now = Handles.For(after, Registry).Single(h => h.Parameter.Name == "slide-x");
+        Assert.Equal(edges.Value, now.Value, 9);
+        Assert.StartsWith("At edges in line", Handles.Positions(now, now.Value), StringComparison.Ordinal);
+
+        // Centred is nought: written so, it stays centred when the box changes size.
+        var (centre, _) = Handles.Dragged(slide, 0.1, 0.5m, exact: false);
+        Assert.Equal(0m, centre);
+        var centred = Handles.Commit(s, Registry, slide, Handles.Written(slide, centre));
+        var bigger = await Worked(centred.Graph.Replace(centred.Graph[box.Id].WithArgument("length", Mm(55))), placed.Selected!.Value);
+        var shown = Handles.For(bigger, Registry).Single(h => h.Parameter.Name == "slide-x");
+        Assert.StartsWith("At centred", Handles.Positions(shown, shown.Value), StringComparison.Ordinal);
+        // A free drag (Alt) is written to the figures shown.
+        Assert.Equal(4.9383m, Handles.Dragged(slide, edges.Value, 0.5m, exact: true).Typed);
+    }
+
+    [Fact]
     public async Task A_holes_depth_is_shown_only_when_asked_for()
     {
         var plate = Box("plate", 40, 20, 10);
