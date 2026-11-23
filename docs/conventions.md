@@ -92,6 +92,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
+| (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*proposed*, 23 November 2026) | C7, C15 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -306,8 +307,9 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   - **Copies.** A duplicate's or a paste's inner nodes of a group or a sketch keep their names (D2), so a path inside
     the copy, or from outside to the original, still names what it named; one copied before a rename and pasted after
     reaches the node by the name it has now (`References.NamedAsNow`, by id in the graph it was copied from). A name
-    made unique on paste (`boss2`) is the pasted node's own, which no path yet names. Moves into and out of a group (the
-    only grouping and ungrouping there is) write paths again by `References.Rewrite`, as before.
+    made unique on paste (`boss2`) is the pasted node's own, which no path yet names. Moves into and out of a group write
+    paths again by `References.Rewrite`, as before; Group these and Ungroup (C15, 23 November 2026) by their own rule,
+    below C15's table.
   - ~~**Known, older than this:** a sketch's entity removed in sketch mode or by the tools (`sketch_remove`), then
     another added (`sketch_add`), leaves a path from outside that named the first (`outline.upper`) dangling, with
     nothing said, and the node fails with the misleading `swarf.bad-path` ("Can't take .upper of an empty sketch…"): a
@@ -2105,8 +2107,8 @@ written inline in an argument.
   - **The primary** is the node last clicked (or last reached by Shift+arrows). The view shows its model, its picks and
     its ghost exactly as for one node (C17); nothing else in the view changes with several, and the other nodes'
     results aren't highlighted (left: it isn't cheap to do clearly). The inspector edits it, and says above its values
-    how many are selected and which, with buttons for what acts on them all; editing the values they have in common all
-    at once is not built.
+    how many are selected and which, with buttons for what acts on them all; the values they all share are shown once
+    and written to all (*changed*, 23 November 2026, below; it was not built).
   - **The clicks and keys** (*proposed*, for the owner, as keys are): Ctrl+click (Cmd+click) adds a node or takes it out
     (the only one selected stays); Shift+click selects from the anchor to the row; Shift+Up and Shift+Down extend by
     one among the siblings; Ctrl+A (Cmd+A) selects the level (a node key, `Ui.IsNodeKey`, so a box being typed in keeps
@@ -2142,7 +2144,77 @@ written inline in an argument.
     | Draw the selected sketch in the view, a double-click on a sketch's row or a name | **The primary**; with several selected, a press on one of them waits for its release, so the first double-click selects that row alone and the next one acts |
     | Open the guide (F1), Focus on the selected shape (Q), Pin the measurement (M), Show the problem on the model, Export as SVG or DXF (the selected sketch), Swap, Accept (the inspector's) | **The primary**, the node the view shows |
     | Next / previous problem (F8), the problems list, a pick in the view's Go to | Select **one node**, as they always did |
+    | Group these (Ctrl+G) | **All**, wrapped in one new group in their place, while side by side; refused, saying why, where they aren't (23 November 2026, below) |
+    | Ungroup (Ctrl+Shift+G) | **One group**: with several selected, unavailable, saying to select just the group |
+    | A value in the inspector | **All**, for a figure or a choice they share (shown once, *mixed* where they differ); every other value **the primary's** (23 November 2026, below) |
     | Undo, redo, save, open, the view's keys and options, Accept the assistant's changes, Expand / collapse every node, Ask again | Not about the selection: **as with one** |
+- *Proposed* (23 November 2026, `graph/group-these`; the roadmap's phase 3, "Group these" and a value the selected nodes
+  share): **Group these and Ungroup, which never change the model; and a value several nodes share, edited once.** No
+  change to the file: a group is the group it always was (C8), made by a command.
+  - **Group these** (`Grouping.These`, `Commands.GroupThese`): the selected nodes, siblings **side by side**, go into a new
+    group in their place, as one undo step, the group selected alone and opened. It is named as a new group node is, the
+    operation's stem and the first free number where it lives (`group1`), so the simple case needs nothing typed, and F2
+    renames it. Nodes not side by side are **refused**, naming those between, never gathered: gathering would move nodes
+    the maker didn't select, and a node between that one of them uses would have to be wrapped too; a drag already
+    gathers them, where it can be seen.
+  - **The rule for what refers to them, from outside the group.** A group's value is its named nodes, reached by a path,
+    and its shape is its last node that makes one, which goes wherever a shape goes (C8). So: (1) **the group hands on its
+    shape**: a plain reference to the node that is the group's shape, where that shape is a solid or a mesh as worked
+    out, written where a group goes as its shape (an input of a solid, a sketch, a curve or a mesh, taking no group or
+    value of any kind as it is; a selector's Of), becomes a reference to the group (`moved: shape group1`), so the rail
+    still joins them; (2) **anything else reaches in by a path**: a reference to another of them, to the shape node
+    anywhere else, or a path into one, becomes a path by name (`group1.plate`, `group1.lid.body`), a node it needs a
+    name for named as on demand (D1, `box1`) and said; (3) **inside, nothing changes**: they see each other and
+    everything outside as before. Where the group wouldn't be exactly the same as its shape node, (1) gives way to the
+    path, each case found by the sweep below: a shape that is a sketch or a list (the exported C# follows a sketch's
+    plane through a path into a group but not through the group, and a list's value through a group leaves out what is
+    off in it otherwise), or not yet worked out; a node that is off (its base is handed on whole, a group, not its
+    shape); a group reached by a list's item number (`parts[1]`, which the exported C# takes as the item); a selector
+    with a made-by step (its maker must be its Of's own node, D5); and a node a made-by step names (the exported C#
+    checks what it made from what it was given). A later node using the last of
+    them, one in the middle, two of them, and one used by another of them are each a test (`GroupTheseTests`).
+  - **Refused, saying why, where the model would change:** a sketch's own nodes; one of the graph's parameters (only a
+    top-level Number or Choice can be one, an argument of the exported method); the last node of a block whose owner
+    gives its last node (an if's branch, a switch's case, a loop's body or condition, a function's body), or the last
+    that hands anything on, where every node after them hands nothing on; nodes in a **List** where the List, or what
+    holds it, is used whole or is what a block gives (in a List a group is **one item**, as one drawn there by hand is,
+    so it holds n − k + 1 items: the owner's open question on Lists isn't settled here, and paths by number to its items
+    are written again, `parts[3]` becoming `parts[2]`); a group holding them used as a whole, not as its shape; a node
+    the group would hold by name, or its shape, that fails (a group fails with it, and so would everything using it);
+    every shape among them off (the group would have no shape). **The graph's last node** among them is **asked first**
+    (`ask.group`, with "Don't ask again"; said after where not asked): the graph's result is then the group, whose shape
+    the view and STL, 3MF and STEP exports show as before, but `check` names the group and the exported C#'s Build gives
+    the group's named nodes; where the group's shape wouldn't be that node, it is refused. So is a group holding them that
+    is the graph's result. Suppressed nodes among them stay suppressed, and are handed on as before.
+  - **Ungroup** (`Grouping.Ungroup`, `Commands.Ungroup`): one group's nodes let out into its place and the group taken
+    away, as one undo step, the nodes let out selected. The inverse rule: a reference to the group where it goes as its
+    shape becomes a reference to its shape node; a path into it, a reference to what it reaches. Refused, saying what
+    uses it, where the group is used as a whole (an if's From, a function's group input, a path naming nothing in it),
+    or as a shape it hasn't got, or whose node is off with nothing (the group gives an earlier one); where it is
+    suppressed; and by the same block, List and last-node rules. A name inside it that is taken outside it is given its
+    next free number (`body2`) and said. **Group these, then Ungroup, gives the file back byte for byte**, but for a name
+    given on the way, which Ungroup can't tell from the maker's and keeps.
+  - **Kept by a sweep** (`GroupTheseSweepTests`): over every kept file (`SWARF_EXPORT_ALL=1`; every eighth otherwise),
+    every run of one, two and three siblings and every whole block, in the graph, groups, lists, branches, loops and
+    functions' bodies: each run grouped writes a file that reads back the same, leaves every node outside it giving what
+    it gave and the graph's result the same shape, is ungrouped back to the file as it was, and its exported C# builds
+    what the graph gives wherever the file's own export did. Every refusal is counted by its reason.
+  - **A value several selected nodes share** (`Sharing`): a parameter every one of them has by the same name and kind (a
+    number of one dimension, or a choice of the same options), that each uses as it is set and holds as a plain figure
+    or choice, written in or left at its default: three Boxes' Height, a Box's and a Cylinder's. The inspector shows it
+    once, its value where all hold the same, else empty with *mixed* and, beneath, what each holds ("Mixed: the 3
+    selected hold 5 mm and 8 mm.", the box's help, C26); a figure typed or a choice chosen there is written to all in one
+    undo step (`Sharing.Set`), refused whole where one hasn't it so. **Left out, on purpose:** a value worked out (a name,
+    an expression, another node's result), which a figure written over would quietly take away, and an expression typed
+    there, which would be worked out from where each is (said under the box); a choice driven by a Choice node or read
+    from a table (a Hole's Size); vectors, planes, selections, files and text; a sketch's own geometry, written only
+    through its drawing. Every other value is the primary's, as the inspector's header says.
+  - **The keys** (*proposed*, for the owner): **Ctrl+G** (Cmd+G) groups, as in every drawing program and most CAD;
+    **Ctrl+Shift+G** (Cmd+Shift+G) ungroups. Node keys (`Ui.IsNodeKey`), so a box being typed in keeps them. Free in the
+    app on every platform; in the browsers Ctrl+G and Ctrl+Shift+G are find next and previous, which a page may take
+    (as Ctrl+K already is). Reached too by the palette ("Group these", "Ungroup"), the row's menu (Ungroup only on a
+    group) and the inspector's **Group n** with several selected; each the palette's one command (`Unavailable` from the
+    plan itself, `Invoke`).
 - *Changed* (the review of pull request F5, 20 November 2026): **a fill is not an edit, and the state can tell.**
   Giving a selector what it was owed (C14) replaces graphs in the state without being a command's edit: the shown
   graph, the saved one and each history step holding that selector, together, so `Dirty` is as it was and undo and
@@ -2363,7 +2435,7 @@ written inline in an argument.
 
     | Where | Holds |
     |---|---|
-    | A node's row (selected first if it isn't; one of several selected keeps them all) | Name the node (F2); Draw the selected sketch in the view, for a sketch or a node in one; Duplicate; Suppress or Unsuppress, whichever applies; Copy, Cut, Paste; Move, a submenu of every move, alone and spliced (Alt, Ctrl+Shift, Alt+Shift with the arrows); Show the problem on the model; Open the guide; Delete. With several selected, what C15's table above says: all, the primary, or a splice disabled saying to select one |
+    | A node's row (selected first if it isn't; one of several selected keeps them all) | Name the node (F2); Draw the selected sketch in the view, for a sketch or a node in one; Duplicate; Suppress or Unsuppress, whichever applies; Group these, and Ungroup on a group (23 November 2026); Copy, Cut, Paste; Move, a submenu of every move, alone and spliced (Alt, Ctrl+Shift, Alt+Shift with the arrows); Show the problem on the model; Open the guide; Delete. With several selected, what C15's table above says: all, the primary, or a splice disabled saying to select one |
     | A face or an edge in the view (picked alone first unless it is picked already) | The pick's actions: Fillet, Chamfer, Sweep along; Extrude, Thicken, **Sketch here** and **Hole here** for one flat face, Shell, Draft; Selector node; Use for …; Select similar; Clear. Then Pin the measurement, Section box round the picks, Isolate the picked faces |
     | A vertex, or picks no rule takes | Hole here, disabled, saying to click the face; Pin the measurement; Clear |
     | Empty space, or anything while choosing or with several shapes shown | Fit, Previous and Next view; Orthographic or perspective, Hidden edges, The rest of the model, Show all; the sections |
@@ -2666,7 +2738,9 @@ written inline in an argument.
   - **Loud:** not one face (`swarf.place-one-face`), not flat for On it or Flush (`swarf.place-not-flat`), not round for
     Axes (`swarf.place-not-round`), both faces of one part (`swarf.place-same-part`), a sketch's face
     (`swarf.wrong-argument`); a target made from the part placed, two parts each placed on the other, refused before the
-    node runs, naming both (`swarf.place-cycle`, `Parameter.Apart`); a placement that leaves the parts sharing volume
+    node runs, naming both (`swarf.place-cycle`, `Parameter.Apart`), each selection's shape found by the node it reaches,
+    a path through a group or a list included (*fixed*, 23 November 2026, with Group these: only a plain reference was
+    followed, so a part reached as `group1.lid` escaped the check, and the node ran); a placement that leaves the parts sharing volume
     warns with how much (`swarf.placed-overlaps`: a lid inside its box; touching is right); a slide off the face warns
     (`swarf.placed-off-face`), only where no part of the face is over the other: a lid that overhangs, or is bigger than
     the top, is right and says nothing. The inspector says beside a slide which named position it is at and that it is a
@@ -3006,7 +3080,10 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
 - **What is said about a control is its help.** A refusal under a box ("\"abc mm\" can't be read: …", `Editors.Say` on
   a line tied by `Editors.About`; the bed's size boxes, `Ui.Refuse`) is the box's help for as long as it shows, and is
   announced at once. A field's notes ("Selects 1 edge.", "Needs a solid.", "Not given: its default … is used.", what a
-  sum comes to; `Ui.Note`) are the help of the control labelled.
+  sum comes to; `Ui.Note`) are the help of the control labelled. A value several selected nodes share (C15) that
+  differs among them has no value of its own: its box is empty, *mixed* its placeholder, and what each holds ("Mixed:
+  the 3 selected hold 5 mm and 8 mm.") its help, so it is heard, never a value shown that only one of them holds
+  (*proposed*, 23 November 2026).
 - **What is only drawn is hidden** (`Ui.Decorative`): every icon (`Icons.Create`), whose meaning the control or row it
   is on says in words; and the toolkit's scroll bars. A number box's own text is labelled by the box, and its step
   buttons are called by its name, however it is named, and which way they step (`Ui.NameStyles`).
