@@ -86,6 +86,16 @@ public static class Exports
         // A list or a group: its shapes together, each with its own node, as the view shows them.
         if (Shown.WholeOf(s, id) is { } whole)
         {
+            // A group showing one shape is exported as that shape, said as the node itself: what it writes and why it
+            // refuses read as they would for its shape node, but for the subject, so a group made round a part changes
+            // nothing an export says of it.
+            if (!whole.IsWhole && s.Graph.Find(id)?.Node.Operation == Flow.Group && whole.Node != id)
+            {
+                var (said, single) = ShapeExport.Of(s.Graph, s.Results, format, whole.Node, ShapeExport.What(s.Graph, id, s.Results));
+                return (id, said, single, [new ShownItem(whole.Node.Value, Maker(s, whole.Node), single)]);
+            }
+
+
             // Each body named for the node that made it, never for a step switched off (a group's or a list's too).
             return (id, $"What {Tree.Label(s.Graph, id)} shows", whole.Shape,
                     whole.IsWhole ? [.. whole.Items.Select(i => i.Node is { } n ? i with { Node = Maker(s, n) } : i)] : [new ShownItem(whole.Node.Value, Maker(s, whole.Node), whole.Shape)]);

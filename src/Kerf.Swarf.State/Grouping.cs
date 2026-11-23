@@ -254,13 +254,21 @@ public static class Grouping
     /// cache), never by the store holding or refusing anything meanwhile; and where the graph changed while it was, it is
     /// planned again on the graph there is now. What it made, or why not, is returned for the caller to say.
     /// </summary>
+    /// <param name="store">The store.</param>
+    /// <param name="plan">The plan, from a state and its graph's results.</param>
+    /// <param name="apply">The plan made.</param>
+    /// <param name="cancellationToken">Stops working the graph out.</param>
+    /// <param name="workOut">How a graph is worked out where its results aren't known: the store's preview, but for a
+    /// test that sets the order of what happens.</param>
     public static async Task<Grouped> RunAsync(AppStore store, Func<AppState, IReadOnlyDictionary<NodeId, Value>, Grouped> plan, Func<AppState, Grouped, AppState> apply,
-                                               CancellationToken cancellationToken = default)
+                                               CancellationToken cancellationToken = default,
+                                               Func<Graph, CancellationToken, Task<IReadOnlyDictionary<NodeId, Value>>>? workOut = null)
     {
+        workOut ??= (graph, token) => store.Preview(graph, token);
         for (var attempt = 0; attempt < 16; attempt++)
         {
             var at = store.State;
-            var results = Commands.Settled(at) ? at.Results : await store.Preview(at.Graph, cancellationToken).ConfigureAwait(true);
+            var results = Commands.Settled(at) ? at.Results : await workOut(at.Graph, cancellationToken).ConfigureAwait(true);
             var outcome = plan(at, results);
             if (outcome.Refused is not null)
             {
@@ -388,7 +396,16 @@ public static class Grouping
         }
 
         // The face on the bed, picked on the group or a node in it: its shape node, or the node reached.
-        written = (Printing(graph, written.Graph, moved, _ => null, (id, handsOn)), written.Changes);
+        // Never left naming the group taken away: the node its shape is found on now (passing over what is off with
+        // nothing), or, where it has none, refused, saying so.
+        var foundOn = handsOn ?? Flow.ShapeOf(group, find, n => offs.TryGetValue(n, out var o) && !o.Passes)?.Id;
+        if (foundOn is null && graph.Settings.Print.Face is { Of: NodeReference { Node: var faceOf } } && faceOf == id)
+        {
+            return new(null, $"The face on the bed was picked on {name}, which has no shape to find it on now, so ungrouped it would name nothing. " +
+                             "Choose the face on the bed again, or print as drawn, first.");
+        }
+
+        written = (Printing(graph, written.Graph, moved, _ => null, (id, foundOn)), written.Changes);
         return new(written.Graph, null)
         {
             Group = id,
@@ -501,9 +518,12 @@ public static class Grouping
                         }
 
                         // Group these: a reference to the group's shape node, where a group goes as its shape, is the group;
-                        // from inside the group, it is the node itself as before. (A node that is off hands it on as its
-                        // input takes it, the group's shape: HandingOn.TakesAsShape.)
-                        var whole = reached.Left.Count == 0 && stands && !inside.Contains(from) ? forShape(target) : null;
+                        // from inside the group, it is the node itself as before. Not from a node that is off as it is
+                        // grouped: it hands its input on unchanged (D2, "Suppress": suppress is delete, and a user takes what
+                        // is handed as its own input takes it), so given the group it would hand on the group, not its
+                        // shape; it goes by the path, which hands on what it handed on. Keep this: making an off node hand on
+                        // a group's shape instead changed documents with no group made in them (review round 2).
+                        var whole = reached.Left.Count == 0 && stands && !inside.Contains(from) && !offs.ContainsKey(from) ? forShape(target) : null;
 
                         var written = References.Express(sight, from, whole ?? target, whole is null ? reached.Left : []);
                         if (written is null)
