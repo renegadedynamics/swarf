@@ -2549,6 +2549,23 @@ document, undoable, and never a side effect of exporting.
 - **Not in the file:** a thread's sleeve (cut once, kept in memory) and the threads a solid holds (a mark on the value,
   for Mirror), both worked out again when the file is read.
 
+*Added* (nut traps, draft 31 after the reference image's 30, 23 November 2026, *proposed*):
+
+- **One more table**, read as the others are: **`nuts`**, each row `{"flats": {"number": 5.5, "unit": "mm"},
+  "thickness": …, "thin": …, "clearance": …, "source": "…"}`: a hex nut's width across flats (ISO 4032's nominal), a
+  regular nut's thickness (ISO 4032's greatest), a thin nut's (ISO 4035's greatest) and the bolt's clearance hole (ISO
+  273 medium, the screw table's figure), M2 to M12. A file writes its tables in the order `screws`, `threads`,
+  `inserts`, `nuts`. The row holds its own clearance hole, so a nut trap names one row of one table, as every Hole does:
+  the screw table's row of the same size isn't read by it.
+- **The Hole's Kind** gains `nut`. A nut trap writes `"nut"` (a row's key), and, where not their defaults,
+  `"allowance"` (0.2 mm, as a thread's), `"nut-kind"` (`regular`, `thin`), `"entry"` (`face`, `far`, `side`), `"pocket"`
+  (`nut`, `to-depth` with `"pocket-depth"`), `"turn"` (degrees; with `face` or `far`), `"slot-direction"`,
+  `"slot-length"` and `"nut-depth"` (with `side`), `"bridging"` (`none`, `sacrificial`, `stepped`) and `"layer"` (with
+  bridging). It writes no screw `size`, `fit`, thread or insert (a choice not used decides nothing). Its `extent` and
+  `depth` are the bolt's hole's, from the face the hole starts on.
+- **Not in the file:** the pocket's tools, worked out again from these when the file is read; a nut trap records no
+  thread.
+
 **Touches.** `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs`, `BuiltIn.Holes.cs`, `Holes.cs`, a data file,
 `ShapeExport.cs`, the export dialogue. **Conventions:** C22 (holes), C13.
 
@@ -2771,7 +2788,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); the nut traps take draft 31, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

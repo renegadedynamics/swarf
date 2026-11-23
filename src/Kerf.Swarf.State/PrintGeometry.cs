@@ -21,7 +21,10 @@ namespace Kerf.Swarf.State;
 /// neither a ceiling nor an overhang (round 5 of the threads review, 23 November 2026: a through thread's mouth, P/16 above
 /// the bed, read as a 10 mm bridge likely to sag); one between half and the whole is printed by the second layer over air,
 /// and is judged as any face (round 6: the whole layer hid a ceiling on a 0.15 mm foot).</param>
-public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10, double FirstLayer = 0.2)
+/// <param name="Layer">How high each layer is printed, in millimetres: 0.2 mm, the common one. A flat skin is printed as
+/// layers, so one at least this thick prints and one thinner may be left out (the nut traps' first review, 23 November 2026:
+/// skins were judged by the first layer's height, so a 0.3 mm first layer made a 0.2 mm skin too thin).</param>
+public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10, double FirstLayer = 0.2, double Layer = 0.2)
 {
     public static PrintLimits Default { get; } = new();
 
@@ -51,6 +54,7 @@ public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, doubl
         ("overhang", var v) => v is >= 10 and <= 80 ? null : $"the overhang limit must be from 10° to 80° from vertical; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)}°",
         ("bridge", var v) => v is >= 0 and <= 100 ? null : $"the longest bridge must be from 0 mm to 100 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
         ("first layer", var v) => v is >= 0.05 and <= 1 ? null : $"the first layer must be from 0.05 mm to 1 mm high; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        ("layer height", var v) => v is >= 0.05 and <= 1 ? null : $"the layer height must be from 0.05 mm to 1 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
         _ => $"there is no print figure \"{what}\"",
     };
 }
@@ -69,6 +73,14 @@ public sealed record PrintRegion(PrintRegionKind Kind, int Body, IReadOnlyList<i
 
     /// <summary>Which of the items checked it is on (<see cref="PrintItem"/>).</summary>
     public int Item { get; init; }
+
+    /// <summary>For a bridge with a hole through it, the longest piece the hole cuts its lines into, held at one end only,
+    /// where that is at least a wall's width; else null.</summary>
+    public double? Pierced { get; init; }
+
+    /// <summary>For a thin place, whether it is a flat skin: measured up and down, within 15° of the way up, so it prints as
+    /// layers, never as nozzle lines across.</summary>
+    public bool Flat { get; init; }
 }
 
 public enum PrintRegionKind
@@ -186,6 +198,11 @@ public static class PrintGeometry
     /// the bed, in the shapes' coordinates. Throws <see cref="PrintCheckException"/> where a shape can't be meshed, and
     /// stops at <paramref name="cancellationToken"/> between Kerf's meshes and each triangle's rays.
     /// </summary>
+    /// <remarks>Compiled optimised from its first call, never swapped in part way through its loops (on-stack replacement):
+    /// .NET 10's code for it so swapped, on arm64, read the faces' centres with X as 0 after it had run a while (the nut traps'
+    /// second review, 23 November 2026; right every time with DOTNET_TC_OnStackReplacement=0). NutTrapPrintCheckTests holds
+    /// it, checking one pattern three times in a run.</remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     public static PrintFound Check(IReadOnlyList<PrintItem> items, Vector3 down, PrintLimits limits, bool walls = true,
                                    IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -277,11 +294,18 @@ public static class PrintGeometry
                     {
                         // Facing straight down: a ceiling, a bridge where it is held at both sides.
 
-                        var (held, span) = mesh.Held(range, d);
+                        var (held, span, pierced) = mesh.Held(range, d, limits.Nozzle, limits.WallLimit);
                         if (held)
                         {
                             regions.Add(new PrintRegion(span <= limits.Bridge ? PrintRegionKind.Bridge : PrintRegionKind.LongBridge, map.Of(ElementKind.Face, face),
-                                                        [face], area, span, centre, box) { Item = item, WholeFaces = true });
+                                                        [face], area, span, centre, box)
+                            {
+                                Item = item, WholeFaces = true,
+                                // A hole through it is said only where it cuts the lines laid across into pieces held at one end
+                                // at least a wall's width (two nozzle lines) long: shorter, they are the hole's own perimeter
+                                // lines, laid round it, not bridge lines across it (a stepped bridging layer's top).
+                                Pierced = pierced is { } piece && piece >= limits.WallLimit - PrintLimits.WallTolerance ? piece : null,
+                            });
                             continue;
                         }
                     }
@@ -522,9 +546,11 @@ public static class PrintGeometry
             var box = members.Aggregate(Bounds.Empty, (bx, m) => bx.Including(m.At));
             var centre = members.Aggregate(Vector3.Zero, (c, m) => c + m.At) / members.Count;
             var points = members.GroupBy(m => m.Face).ToDictionary(g => g.Key, g => (IReadOnlyList<Vector3>)[.. g.Select(m => m.At)]);
+            // Measured up and down everywhere, it is a flat skin: printed as layers, its thinness no wall's.
+            var flat = members.All(m => Math.Abs(Vector3.Dot(Vector3.Normalize(m.Exit - m.At), d)) >= 0.9659f);
             regions.Add(new PrintRegion(PrintRegionKind.ThinWall, members[0].Body, [.. points.Keys.Order()], regionArea, members.Min(m => m.Thickness), centre, box)
             {
-                Item = members[0].Item, Points = points,
+                Item = members[0].Item, Points = points, Flat = flat,
             });
         }
 
@@ -735,19 +761,32 @@ internal sealed class CheckMesh
     }
 
     /// <summary>A face's area, its centre (by area) and its bounds.</summary>
+    // Read straight from the arrays and summed in doubles, one coordinate each, as plainly as can be (the nut traps' second
+    // review, 23 November 2026). The centres it gave came back with X as 0 once Check had run a while, on arm64: .NET 10's
+    // code for Check swapped in part way through its loop (on-stack replacement) lost it, so each copy of a patterned
+    // part's ceiling was put on the original's axis. Right every time with DOTNET_TC_OnStackReplacement=0; Check is now
+    // compiled optimised from its first call, and NutTrapPrintCheckTests checks one pattern three times in a run.
     public (double Area, Vector3 Centre, Bounds Box) FaceArea((int First, int Count) range)
     {
-        var (area, centre, box) = (0.0, Vector3.Zero, Bounds.Empty);
+        double area = 0, x = 0, y = 0, z = 0;
+        var box = Bounds.Empty;
         for (var t = range.First; t < range.First + range.Count; t++)
         {
-            var (a, b, c) = Corners(t);
-            var ta = TriangleArea(t);
+            var (i, j, k) = (3 * Triangles[3 * t], 3 * Triangles[3 * t + 1], 3 * Triangles[3 * t + 2]);
+            double ax = Positions[i], ay = Positions[i + 1], az = Positions[i + 2];
+            double bx = Positions[j], by = Positions[j + 1], bz = Positions[j + 2];
+            double cx = Positions[k], cy = Positions[k + 1], cz = Positions[k + 2];
+            // Half the length of the cross product of the two sides from the first corner.
+            var (ux, uy, uz, vx, vy, vz) = (bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az);
+            var ta = Math.Sqrt(Math.Pow(uy * vz - uz * vy, 2) + Math.Pow(uz * vx - ux * vz, 2) + Math.Pow(ux * vy - uy * vx, 2)) / 2;
             area += ta;
-            centre += (a + b + c) / 3 * (float)ta;
-            box = box.Including(a).Including(b).Including(c);
+            x += (ax + bx + cx) / 3 * ta;
+            y += (ay + by + cy) / 3 * ta;
+            z += (az + bz + cz) / 3 * ta;
+            box = box.Including(new Vector3((float)ax, (float)ay, (float)az)).Including(new Vector3((float)bx, (float)by, (float)bz)).Including(new Vector3((float)cx, (float)cy, (float)cz));
         }
 
-        return (area, area > 0 ? centre / (float)area : centre, box);
+        return (area, area > 0 ? new Vector3((float)(x / area), (float)(y / area), (float)(z / area)) : Vector3.Zero, box);
     }
 
     /// <summary>How far down a face reaches: the most of p·d over its points, the way down being <paramref name="d"/>. The
@@ -957,10 +996,21 @@ internal sealed class CheckMesh
     /// Whether a flat ceiling is held at both sides, and its span. Held along an edge of its outline where the face across
     /// that edge goes down from it, to material below. Across each of its outline's hull's widths (the directions square to
     /// the hull's sides), it is held at both sides where held edges lie within a quarter of that width of each side; its
-    /// span is the narrowest such width, the way a bridge is printed across. Where no width is held at both sides it is
-    /// a ledge or a roof over nothing, and its span is its hull's least width.
+    /// span is the narrowest such width, the way a bridge is printed across. Failing that, it is held at both sides where,
+    /// in some direction (every 5°), every line a slicer could lay across it ends on a held edge at both ends (24 lines
+    /// evenly across it), as a triangle held on two sides that meet is, printed along the third; its span is then the
+    /// longest such line, in the direction where that is shortest. (*Added* with nut traps, 23 November 2026: a stepped
+    /// bridging layer's piece, held on the hexagon's two sides, read as an overhang.) Where neither, it is a ledge or a
+    /// roof over nothing, and its span is its hull's least width.
+    /// <para>
+    /// <b>Pierced</b>, where a loop of its outline has no held edge at all and isn't its outside (a hole going on up through
+    /// the ceiling, as over a counterbore or a nut trap's pocket printed upside down): the longest piece, held at one end
+    /// only, that the hole cuts the lines laid across the ceiling into, in the way its span is measured (<see cref="Pieces"/>).
+    /// Null where it has no such hole, or is no bridge. <paramref name="nozzle"/> and <paramref name="wall"/> are the
+    /// printer's line and its thinnest wall, which decide what a hole cuts and what a held side holds.
+    /// </para>
     /// </summary>
-    public (bool Held, double Span) Held((int First, int Count) range, Vector3 d)
+    public (bool Held, double Span, double? Pierced) Held((int First, int Count) range, Vector3 d, double nozzle, double wall)
     {
         // The face's own edges seen once are its outline; the triangle across each, in another face, is beside it.
         var mine = new Dictionary<(int, int), int>();
@@ -975,7 +1025,7 @@ internal sealed class CheckMesh
         var outline = mine.Keys.Where(e => !mine.ContainsKey((e.Item2, e.Item1))).ToList();
         if (outline.Count == 0)
         {
-            return (false, 0);
+            return (false, 0, null);
         }
 
         // The plane's own axes, to measure across it.
@@ -986,14 +1036,16 @@ internal sealed class CheckMesh
         var widths = Widths(points);
         if (widths.Count == 0)
         {
-            return (false, 0);
+            return (false, 0, null);
         }
 
-        // The middles of the outline's edges held from below.
+        // Each outline edge, and whether it is held from below.
         var beside = Beside();
+        var isHeld = new Dictionary<(int, int), bool>();
         var held = new List<Vector2>();
         foreach (var e in outline)
         {
+            isHeld[e] = false;
             if (!beside.TryGetValue((e.Item2, e.Item1), out var other))
             {
                 continue;
@@ -1007,20 +1059,219 @@ internal sealed class CheckMesh
             if (far > edgeHeight + 1e-4f)
             {
                 held.Add(Flat((a + b) / 2));
+                isHeld[e] = true;
             }
         }
 
+        var holes = Holes(outline, isHeld, Flat);
+        var holeEdges = holes.SelectMany(h => h.Edges).ToHashSet();
+        var segments = outline.Select(e => (A: Flat(Point(e.Item1)), B: Flat(Point(e.Item2)), Held: isHeld[e], Hole: holeEdges.Contains(e))).ToList();
+        var allHoles = holes.Select(h => h.Points).ToList();
         foreach (var (width, across) in widths)
         {
             var along = points.Select(p => Vector2.Dot(p, across)).ToList();
             var (low, high) = (along.Min(), along.Max());
             if (held.Any(h => Vector2.Dot(h, across) - low <= width / 4) && held.Any(h => high - Vector2.Dot(h, across) <= width / 4))
             {
-                return (true, width);
+                return (true, width, holes.Count > 0 ? Pieces(segments, allHoles, across, nozzle, wall) : null);
             }
         }
 
-        return (false, widths[0].Width);
+        // Lines laid across it in some direction, each ending on a held edge at both ends.
+        double? best = null;
+        var bestDir = Vector2.UnitX;
+        for (var degrees = 0; degrees < 180; degrees += 5)
+        {
+            var angle = degrees * Math.PI / 180;
+            var dir = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+            var normal = new Vector2(-dir.Y, dir.X);
+            var offsets = points.Select(p => Vector2.Dot(p, normal)).ToList();
+            var (lo, hi) = (offsets.Min(), offsets.Max());
+            if (hi - lo < 1e-6f)
+            {
+                continue;
+            }
+
+            var longest = 0.0;
+            var all = true;
+            for (var k = 1; k < 24 && all; k++)
+            {
+                var o = lo + (hi - lo) * k / 24;
+                var crossings = new List<(float At, bool Held)>();
+                foreach (var (a, b, h, _) in segments)
+                {
+                    var (sa, sb) = (Vector2.Dot(a, normal) - o, Vector2.Dot(b, normal) - o);
+                    if (sa < 0 != sb < 0)
+                    {
+                        var t = sa / (sa - sb);
+                        crossings.Add((Vector2.Dot(a + (b - a) * t, dir), h));
+                    }
+                }
+
+                crossings.Sort((p, q) => p.At.CompareTo(q.At));
+                if (crossings.Count < 2 || crossings.Count % 2 != 0)
+                {
+                    all = false;
+                    break;
+                }
+
+                for (var c = 0; c + 1 < crossings.Count; c += 2)
+                {
+                    all &= crossings[c].Held && crossings[c + 1].Held;
+                    longest = Math.Max(longest, crossings[c + 1].At - crossings[c].At);
+                }
+            }
+
+            if (all && (best is null || longest < best))
+            {
+                best = longest;
+                bestDir = dir;
+            }
+        }
+
+        return best is { } span ? (true, span, holes.Count > 0 ? Pieces(segments, allHoles, bestDir, nozzle, wall) : null) : (false, widths[0].Width, null);
+    }
+
+    /// <summary>
+    /// The longest piece the holes cut the lines laid across a ceiling into, held at one end only (the nut traps' second
+    /// review, 23 November 2026, which found one line through each hole's middle took its shortest pieces, not its longest).
+    /// Lines are laid along the direction the bridge's lines run, a tenth of a nozzle line apart across each hole's whole
+    /// width (up to 2,000). On each line a hole cuts it only where its chord is at least a nozzle line: a narrower one is
+    /// bridged over, as a slicer lays a line across it. A piece then counts where one end is held and the other a hole's
+    /// edge, and at least a
+    /// nozzle line of it lies more than a wall's width (two nozzle lines) from every held edge, as nearer, the lines laid
+    /// along that edge hold it (a stepped layer's square round the hole: its corners' pieces lie along its held sides).
+    /// Null where none counts.
+    /// </summary>
+    private static double? Pieces(List<(Vector2 A, Vector2 B, bool Held, bool Hole)> segments, List<List<Vector2>> holes, Vector2 dir, double nozzle, double wall)
+    {
+        var normal = new Vector2(-dir.Y, dir.X);
+        var held = segments.Where(x => x.Held).ToList();
+        double Nearest(Vector2 p)
+        {
+            var best = double.MaxValue;
+            foreach (var (a, b, _, _) in held)
+            {
+                var ab = b - a;
+                var t = Math.Clamp(Vector2.Dot(p - a, ab) / Math.Max(Vector2.Dot(ab, ab), 1e-12f), 0, 1);
+                best = Math.Min(best, (p - (a + ab * (float)t)).Length());
+            }
+
+            return best;
+        }
+
+        double? longest = null;
+        foreach (var hole in holes)
+        {
+            var (lo, hi) = (hole.Min(p => Vector2.Dot(p, normal)), hole.Max(p => Vector2.Dot(p, normal)));
+            var lines = (int)Math.Clamp(Math.Ceiling((hi - lo) / (nozzle / 10)), 8, 2000);
+            for (var k = 0; k < lines; k++)
+            {
+                var o = lo + (hi - lo) * (k + 0.5f) / lines;
+                var crossings = new List<(float At, bool Held, bool Hole)>();
+                foreach (var (a, b, h, isHole) in segments)
+                {
+                    var (sa, sb) = (Vector2.Dot(a, normal) - o, Vector2.Dot(b, normal) - o);
+                    if (sa < 0 != sb < 0)
+                    {
+                        var t = sa / (sa - sb);
+                        crossings.Add((Vector2.Dot(a + (b - a) * t, dir), h, isHole));
+                    }
+                }
+
+                crossings.Sort((p, q) => p.At.CompareTo(q.At));
+                // The stretches of ceiling on the line, those a gap narrower than a nozzle line apart made one.
+                var stretches = new List<((float At, bool Held, bool Hole) From, (float At, bool Held, bool Hole) To)>();
+                for (var c = 0; c + 1 < crossings.Count; c += 2)
+                {
+                    if (stretches.Count > 0 && crossings[c].At - stretches[^1].To.At < nozzle)
+                    {
+                        stretches[^1] = (stretches[^1].From, crossings[c + 1]);
+                    }
+                    else
+                    {
+                        stretches.Add((crossings[c], crossings[c + 1]));
+                    }
+                }
+
+                foreach (var (from, to) in stretches)
+                {
+                    if (from.Held && to.Held)
+                    {
+                        continue;
+                    }
+
+                    // Held at one end, its other the hole's edge: a stretch held at neither end isn't the hole's to say (it is
+                    // the ceiling's own, a ledge or a roof over nothing).
+                    var length = to.At - from.At;
+                    if (!(from.Held && to.Hole && !to.Held) && !(to.Held && from.Hole && !from.Held))
+                    {
+                        continue;
+                    }
+
+                    // How much of it lies beyond the lines laid along its held edges, sampled half a nozzle line apart.
+                    var steps = Math.Max(1, (int)Math.Ceiling(length / (nozzle / 2)));
+                    var free = 0.0;
+                    for (var q = 0; q < steps; q++)
+                    {
+                        if (Nearest(normal * o + dir * (from.At + length * (q + 0.5f) / steps)) > wall)
+                        {
+                            free += length / steps;
+                        }
+                    }
+
+                    if (free >= nozzle - 1e-6)
+                    {
+                        longest = Math.Max(longest ?? 0, length);
+                    }
+                }
+            }
+        }
+
+        return longest;
+    }
+
+    // The holes through a ceiling, each its outline's points: a loop of its outline with no held edge, other than the loop
+    // that reaches furthest (its outside).
+    private List<(List<(int, int)> Edges, List<Vector2> Points)> Holes(List<(int, int)> outline, Dictionary<(int, int), bool> isHeld, Func<Vector3, Vector2> flat)
+    {
+        var from = new Dictionary<int, (int, int)>();
+        foreach (var e in outline)
+        {
+            from.TryAdd(e.Item1, e);
+        }
+
+        var seen = new HashSet<(int, int)>();
+        var loops = new List<(List<(int, int)> Edges, float Reach)>();
+        foreach (var e in outline)
+        {
+            if (seen.Contains(e))
+            {
+                continue;
+            }
+
+            var loop = new List<(int, int)>();
+            for (var at = e; seen.Add(at); )
+            {
+                loop.Add(at);
+                if (!from.TryGetValue(at.Item2, out at))
+                {
+                    break;
+                }
+            }
+
+            var flats = loop.Select(x => flat(Point(x.Item1))).ToList();
+            var (min, max) = (flats.Aggregate(Vector2.Min), flats.Aggregate(Vector2.Max));
+            loops.Add((loop, (max - min).Length()));
+        }
+
+        if (loops.Count < 2)
+        {
+            return [];
+        }
+
+        var outside = loops.MaxBy(l => l.Reach);
+        return [.. loops.Where(l => l != outside && l.Edges.Count >= 3 && l.Edges.All(x => !isHeld[x])).Select(l => (l.Edges, l.Edges.Select(x => flat(Point(x.Item1))).ToList()))];
     }
 
     /// <summary>The mesh's edges between faces, and its sharp edges and tips, for the walls' rule.</summary>

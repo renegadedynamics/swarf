@@ -29,5 +29,6 @@
     <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />
     <EmbeddedResource Include="Operations/Checks.cs" LogicalName="Kerf.Swarf.Core.Operations.Checks.cs" />
     <EmbeddedResource Include="Operations/Threads.cs" LogicalName="Kerf.Swarf.Core.Operations.Threads.cs" />
+    <EmbeddedResource Include="Operations/NutTraps.cs" LogicalName="Kerf.Swarf.Core.Operations.NutTraps.cs" />
   </ItemGroup>
 </Project>

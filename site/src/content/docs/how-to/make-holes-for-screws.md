@@ -1,6 +1,6 @@
 ---
 title: Make holes for screws
-description: Put plain, counterbored or countersunk holes for metric or imperial screws at a sketch's points, through a plate or to a depth, sized from the document's own screw table.
+description: Put plain, counterbored or countersunk holes for metric or imperial screws at a sketch's points, through a plate or to a depth, sized from the document's own screw table; and nut traps that hold a hex nut captive.
 sidebar:
   order: 9
 ---
@@ -32,7 +32,8 @@ Four 5.5 mm holes right through the plate, each with a 10 mm counterbore 5.4 mm 
 screw's head (8.5 mm across, 5 mm high).
 
 - **Kind:** Plain is the clearance hole alone. Counterbored is for socket head cap screws (ISO 4762). Countersunk is a
-  90° countersink for countersunk socket head screws (ISO 10642), so the head sits flush.
+  90° countersink for countersunk socket head screws (ISO 10642), so the head sits flush. Nut trap is
+  [below](#a-nut-trap); Threaded and Heat-set insert are in [A screw that fits](/swarf/how-to/a-screw-that-fits/).
 - **Size:** a screw, M2 to M12 or #4-40 to 3/8-16. A new Hole starts at M3, or #8-32 in a document in inches. Its
   figures come from the **document's own screw table**: choosing a size copies Swarf's row for it into the document
   (or your own row, if you've kept one), with where each figure comes from: medium clearance holes of ISO 273, tapping
@@ -75,6 +76,97 @@ and the exported C# takes it as an argument. A Choice works the same for the Kin
 can only drive a list that has every one of its options. A size given to a function's call, or by a Choice to one,
 reaches the Hole inside the function just the same, and its row is copied in. Options are written as they are spelled:
 typing `m3, m4` gives M3 and M4. An option, like a size's name, can't hold a comma or " of ".
+
+## A nut trap
+
+A nut trap holds a hex nut captive in a printed part, with the bolt's hole through it: the bolt goes in from one side
+and turns into a nut you can't see from the other. Pick the face, add a Hole (or **Hole here** on the face), and set
+Kind to **Nut trap** and Nut to **M3**. That's all: an M3 nut presses into a hexagonal pocket in the face, and the
+3.4 mm hole for the bolt goes on through the part.
+
+- **Nut:** M2 to M12, from the document's **nut table**: the nut's width across its flats and its thickness, from ISO
+  4032 for a regular nut and ISO 4035 for a thin one, and the bolt's clearance hole, ISO 273 medium as in the screw
+  table. The nut's row holds its own clearance hole, so a trap is one row: to open a trap's hole for your printer, edit
+  the nut's row (opening the screw table's M3 doesn't change it). Where the two differ, the nut's row and each trap of
+  that size say so, with both figures.
+- **Nut kind:** **Regular (ISO 4032)**, or **Thin (ISO 4035)**, which takes a shallower pocket. Older DIN 934 nuts are
+  the same across their flats but for M10 and M12, which are 17 and 19 mm, so they won't fit those pockets (16 and 18
+  mm): edit the row's Across flats, or keep a row of your own, for those.
+- **Allowance:** how much larger than the nut the pocket is, across its flats and in depth, so the nut goes in: 0.2 mm
+  to start, the same idea and figure as a thread's. Make it 0.3 or 0.4 if your printer prints holes tight, or less if
+  you want the nut to press in hard.
+- **Nut goes in:** **From the face** the hole starts on; **From the far side**, where the hole first comes out of the
+  part (the hole must go **Through**); or **From the side**, by a slot as wide as the pocket that runs out of the part's
+  side, so the nut slides in sideways: its **Slot direction** (an angle about the hole), its **Slot length** from the
+  hole's centre, and the **Depth to nut**, how far below the face the pocket starts.
+- **Pocket depth** (under More options): the nut's thickness and the allowance, so the nut sits just below the surface,
+  or a depth of your own.
+- **Turn** (under More options): at 0, two of the pocket's flats lie along the model's X (its Y, for a hole along X);
+  a turn is anticlockwise looking into the hole. From the side, the flats lie along the slot, so the nut slides in.
+- **Bridging:** see below.
+
+A nut trap has no thread of its own: the nut carries it. A Mirror of a part with nut traps says nothing, as a hexagon
+mirrored is the same hexagon.
+
+### Printing it upright
+
+Printed with the hole upright and the pocket's open side down (a trap from the face, printed with that face on the bed),
+the pocket's end is a flat ceiling over the hexagon with the round hole going on up through it. The slicer bridges it,
+but the hole cuts the lines laid across it, and the pieces either side are held at one end only, so they droop into the
+hole. **Bridging** offers the two usual ways round it, off to start:
+
+- **Sacrificial layer:** one layer closes the pocket's end, a short bridge across the hexagon; drill or push it through
+  after printing. The hole is shut in the model too.
+- **Stepped layers:** one layer with a slot as wide as the hole across the hexagon, then one with a square as wide as the
+  hole, then the round hole: every line is a bridge held at both ends, and there is nothing to drill.
+
+Each layer is the **Layer height** thick (0.2 mm to start: use your printer's). The layers go at the pocket's end
+towards the face the hole starts on, or, for a pocket that opens on that face, at its other end: a trap from the face
+prints with that face on the bed, one from the far side or a side with the hole's face uppermost.
+
+Run **Print checks: will it print?** to see what is true of yours. With no bridging, they say the ceiling is a bridge
+with a hole through it, how long the pieces beside the hole are (about 2.5 mm for an M3), and to choose Stepped layers
+for the trap's Bridging. A trap from the side printed with the hole's face down is told to print it the other way up and
+choose Stepped layers, as Bridging lays its layers at the pocket's end towards the hole's face. With a sacrificial layer,
+they say the bridge across the hexagon, and that the layer, a flat skin, prints as one layer of the trap's Layer height;
+where that is thinner than your printer's layer height, a slicer may leave it out, and they say to make the two the
+same. Printed the other way up, the layer bridges the bolt hole instead. Where the trap's bridging is at the other end
+of the pocket from the one printed as a ceiling, they say so: print it the other way up.
+
+With stepped layers every line is held at both ends, but its length is the nut's: the longest bridge each size's layers
+make (measured by the print checks, the trap from the face, 0.2 mm allowance):
+
+| Nut | M2 | M2.5 | M3 | M4 | M5 | M6 | M8 | M10 | M12 |
+|---|---|---|---|---|---|---|---|---|---|
+| Longest bridge | 3.9 mm | 3 mm | 5.1 mm | 6.2 mm | 6.4 mm | 8.4 mm | 10.2 mm | 12.6 mm | 13.6 mm |
+
+Up to M6 they are well within a 10 mm bridge. From M8 they are longer, and the print checks say so of the trap's stepped
+layers: print them where your printer bridges that far, support the pocket, or print it open side up.
+
+### If a nut trap goes wrong
+
+- **"The M3 nut's pocket, 2.6 mm deep, goes right through the part":** the part is too thin there to hold the nut. Make
+  it as thick as the message says, choose Thin for Nut kind, or a smaller Nut.
+- **"… leaves less than 1 mm of part beside it along the hole":** the floor (or, from the side, the part over or under
+  the pocket) is thin, and may break when the bolt is tightened.
+- **"… breaks out of the part's side"** or **"… has less than 1 mm of part round it":** the pocket is too near an
+  edge, or another pocket. Move the hole as the message says; or choose From the side, which opens the pocket to a side
+  on purpose.
+- **"The pockets of holes 1 and 2 run into one another"** or **"The slot of hole 1 runs into the pocket of hole 2":** two
+  nuts can't both go in and be held. Move them apart, or turn the slots so none runs through another's pocket.
+- **"The slot of hole 1 ends inside the part":** the nut can't be slid in. Make the Slot length what the message says,
+  or turn the slot towards a nearer side. **"… comes out of the part and then runs into it again":** the slot is long
+  enough to cut into what lies beyond a gap.
+- **"… comes out … into a closed hollow inside the part"**, **"… a hollow inside the part, open to the outside only by
+  openings at most 1 mm across"** or **"The slot … runs into …":** the nut can't get in: the hollow is closed, or its
+  openings (a vent, a slit) are smaller than the nut, which must pass one as long as it is across its corners and as
+  wide as it is thick. Choose another way for Nut goes in, lengthen the slot to the part's side, or open the hollow to
+  the outside wider than the nut. **"… whose way out Swarf can't measure simply":** an opening that may take the nut
+  isn't a plain rectangle or circle; check it in the view.
+- **"The hole is … mm deep, and ends in the M3 nut's pocket"** (or **ends before** it): a hole to a depth must go on
+  past the pocket, or the bolt has nowhere to go. A nut from the far side needs the hole to go Through.
+- **"M3's clearance hole is 3.4 mm in the nut table and 3.6 mm in the screw table":** the trap's bolt hole and a plain M3
+  hole differ. Make them the same, as the message says, if they should be.
 
 ## Where the holes go
 
