@@ -497,23 +497,19 @@ public static partial class BuiltIn
             /// <summary>
             /// A solid of each body of a mesh, from that body's own triangles (a 3MF's bodies, where the mesh says how many
             /// triangles each has; an STL's one), each triangle a flat face, those in one plane merged (Swarf's Mesh to solid).
-            /// Refused, as the node refuses, where a body isn't closed, wound one way, facing out and one piece, or the mesh has
-            /// more than 20,000 triangles. (Whether a body crosses itself isn't checked here, as the node checks it.)
+            /// Refused, as the node refuses and by the same check (MeshCheck, Swarf's own code), where a body isn't closed,
+            /// wound one way, facing out, of triangles with area, crossing nothing and one piece, or the mesh has more than
+            /// 20,000 triangles.
             /// </summary>
             private static Part MeshSolid(SwarfMesh mesh)
             {
                 var shown = mesh.Face.Triangulate();
-                var points = new System.Collections.Generic.List<Point3D>();
+                var positions = new System.Collections.Generic.List<double>();
                 var corners = new System.Collections.Generic.List<int>();
                 foreach (var f in shown.Faces)
                 {
-                    var p = f.Positions.ToArray();
-                    var first = points.Count;
-                    for (var i = 0; i < p.Length; i += 3)
-                    {
-                        points.Add(new Point3D(p[i], p[i + 1], p[i + 2]));
-                    }
-
+                    var first = positions.Count / 3;
+                    positions.AddRange(f.Positions.ToArray().Select(x => (double)x));
                     corners.AddRange(f.Triangles.ToArray().Select(i => first + i));
                 }
 
@@ -533,36 +529,33 @@ public static partial class BuiltIn
                 var start = 0;
                 foreach (var size in bodies)
                 {
-                    var faces = new System.Collections.Generic.List<Face>();
-                    var edges = new System.Collections.Generic.Dictionary<(int, int), int>();
-                    var parent = new System.Collections.Generic.Dictionary<int, int>();
-                    int Root(int x) { if (!parent.ContainsKey(x)) { parent[x] = x; } while (parent[x] != x) { x = parent[x] = parent[parent[x]]; } return x; }
-                    double volume = 0;
-                    for (var t = start; t < start + size; t++)
+                    // The body's own triangles, its nodes numbered afresh from 0, checked as the node checks them.
+                    var number = new System.Collections.Generic.Dictionary<int, int>();
+                    var p = new System.Collections.Generic.List<double>();
+                    var t = new int[size * 3];
+                    for (var i = 0; i < size * 3; i++)
                     {
-                        var (a, b, c) = (corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]);
-                        var (pa, pb, pc) = (points[a], points[b], points[c]);
-                        if (a == b || b == c || a == c || (pb - pa).Crossed(pc - pa).Magnitude <= 1e-12)
+                        var node = corners[(start * 3) + i];
+                        if (!number.TryGetValue(node, out var n))
                         {
-                            throw new Refused("swarf.mesh-not-sound", "The mesh can't be made a solid: a triangle of it has no area.");
+                            number[node] = n = number.Count;
+                            p.AddRange(new[] { positions[3 * node], positions[(3 * node) + 1], positions[(3 * node) + 2] });
                         }
 
-                        foreach (var (from, to) in new[] { (a, b), (b, c), (c, a) })
-                        {
-                            edges[(from, to)] = edges.TryGetValue((from, to), out var uses) ? uses + 1 : 1;
-                        }
-
-                        parent[Root(a)] = Root(b);
-                        parent[Root(b)] = Root(c);
-                        volume += (pa.X * (pb.Y * pc.Z - pb.Z * pc.Y) - pa.Y * (pb.X * pc.Z - pb.Z * pc.X) + pa.Z * (pb.X * pc.Y - pb.Y * pc.X)) / 6;
-                        faces.Add(Face.Make(Wire.MakePolygon(new[] { pa, pb, pc })));
+                        t[i] = n;
                     }
 
-                    // Closed and wound one way: every edge once each way; one piece; enclosing a volume, facing out.
-                    if (edges.Any(e => e.Value != 1 || !edges.TryGetValue((e.Key.Item2, e.Key.Item1), out var back) || back != 1) ||
-                        parent.Keys.Select(Root).Distinct().Count() != 1 || !(volume > 0))
+                    var points = p.ToArray();
+                    if (MeshCheck.Unsound(points, t, System.Threading.CancellationToken.None) is { } fault)
                     {
-                        throw new Refused("swarf.mesh-not-sound", "The mesh can't be made a solid: a body of it isn't closed, wound one way, facing out and one piece.");
+                        throw new Refused("swarf.mesh-not-sound", $"The mesh can't be made a solid: it is {fault}.");
+                    }
+
+                    var faces = new System.Collections.Generic.List<Face>();
+                    Point3D At(int k) => new Point3D(points[3 * k], points[(3 * k) + 1], points[(3 * k) + 2]);
+                    for (var i = 0; i < t.Length; i += 3)
+                    {
+                        faces.Add(Face.Make(Wire.MakePolygon(new[] { At(t[i]), At(t[i + 1]), At(t[i + 2]) })));
                     }
 
                     solids.Add((Shape)Solid.Make(Shell.Make(faces)).Clean());

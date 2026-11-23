@@ -194,6 +194,12 @@ public static class CSharpExport
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
         }
 
+        // Whether a mesh is sound to be made a solid: Swarf's own check, as the node makes it (MeshCheck).
+        if (Calls("MeshCheck."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.MeshCheck.cs", "MeshCheck", "Whether a mesh is sound to be made a solid (C9, C28): Swarf's own check, as Swarf runs it.");
+        }
+
         // Pattern along a path's rules: Swarf's own code, as Swarf runs it.
         if (Calls("AlongAPath."))
         {
@@ -286,7 +292,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name

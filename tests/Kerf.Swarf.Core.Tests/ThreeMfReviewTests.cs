@@ -280,6 +280,14 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         // An STL of two cubes face to face: one mesh, its corners shared, so edges of four triangles: not sound, and refused.
         var twoCubes = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(new Location(new Kerf.Geometry.Vector3D(10, 0, 0)))]);
         await Add("an STL of two touching cubes", ShapeExport.Write(twoCubes, new NodeId("t"), "t", ShapeFormat.Stl, ExportSettings.Default, Token).Data, "two.stl");
+        // A box with a top corner pushed through its bottom: closed, one piece, crossing itself. Before (the second review),
+        // the code built a 500 mm³ solid of it where the graph refused.
+        var crossing = BoxObject(1, 10, 10, 10, name: "c").Replace("<vertex x=\"10\" y=\"10\" z=\"10\"/>", "<vertex x=\"10\" y=\"10\" z=\"-5\"/>", StringComparison.Ordinal);
+        await Add("a body crossing itself, a 3MF", ThreeMf(Model(crossing, "<item objectid=\"1\"/>")), "c.3mf");
+        var box = ImportTests.BoxStl(10, 10, 10);
+        await Add("a body crossing itself, an STL", Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(box).Replace("vertex 10 10 10", "vertex 10 10 -5", StringComparison.Ordinal)), "c.stl");
+        var apart = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(new Location(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
+        await Add("an STL of two cubes apart", ShapeExport.Write(apart, new NodeId("t"), "t", ShapeFormat.Stl, ExportSettings.Default, Token).Data, "apart.stl");
 
         var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);
         for (var i = 0; i < cases.Count; i++)
@@ -289,7 +297,7 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         }
 
         Assert.All(cases.Take(5), c => Assert.Equal(2, Assert.IsType<PartValue>(c.Expected).Part.Solids().Count));
-        Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(cases[5].Expected).Code);
+        Assert.All(cases.Skip(5), c => Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(c.Expected).Code));
     }
 
     // ----- 8 to 13. The slicers' files, part names, scales, names and words
