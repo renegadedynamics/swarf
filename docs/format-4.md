@@ -240,6 +240,10 @@ is the one rule for every flag the file holds).
   value its base gave. Every other use is **lost**, as a delete loses it: a path into the node, a made-by step naming
   it (its base didn't make what it made), an expression using it, and any use of a node with no base (a Box, a Sketch,
   a Number, a selector node, an Extrude as a new solid).
+- **Handed on as the input takes it** (*proposed*, 23 November 2026, the review of Group these, N5): what a node that is
+  off hands on is what its base input takes, so a group given to an input of a shape is handed on as its shape, as the
+  node itself would have taken it (`HandingOn.TakesAsShape`, which the evaluator and the C# export ask); before, the
+  group itself was handed on.
 - **Off with it.** Where a delete would leave an input missing, the node using it isn't an error: it is **off with**
   the suppressed node, by the same rule applied again. It hands on its own base, or nothing: an Extrude joined to a
   plate whose sketch is suppressed hands the plate on; an Extrude as a new solid whose sketch is suppressed gives

@@ -711,8 +711,10 @@ reaching a group (a list's item by its number, a group's member) is that group w
 goes as its shape (it threw an `InvalidCastException`, or Join said the tool was "neither"); a sketch's plane is
 followed through a reference to a group to its shape's (it was refused, `swarf.export-csharp-unwritten`); and a made-by
 step whose selector is of a group and whose maker is that group's shape reaching it by a path agrees, its maker given
-what it was given as a shape (it said `swarf.made-by-elsewhere`, or didn't compile). The export sweeps measure a group
-as the graph's result by its shape too.
+what it was given as a shape (it said `swarf.made-by-elsewhere`, or didn't compile); and a made-by step's maker reached
+by a path through a list (`parts[4]`) is written as the node it reaches, typed (older than these, it didn't compile:
+the review's N7). A node off hands on a group as its base input takes it, the group's shape, as the graph does. The
+export sweeps measure a group as the graph's result by its shape too.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1 and D3, pull request F3a): **every input is written by the name of
 the node it refers to**; nothing is taken from the statement before by its place. A loop's running variable starts as
@@ -2162,6 +2164,14 @@ written inline in an argument.
 - *Proposed* (23 November 2026, `graph/group-these`; the roadmap's phase 3, "Group these" and a value the selected nodes
   share): **Group these and Ungroup, which never change the model; and a value several nodes share, edited once.** No
   change to the file: a group is the group it always was (C8), made by a command.
+  - **Planned from this graph's own results** (the review's B1, at the directing session's word): what Group these may
+    do depends on what fails (a group fails with a named node that does), so it is planned only from the results of
+    exactly the graph it changes, every one (`Grouping.These` takes them, and refuses as `Waiting` without them). The
+    app's command (`Grouping.RunAsync`) works that graph out first where the state's results aren't its own yet
+    (straight after opening, or an edit), beside the store (`AppStore.Preview`, its cache shared), then plans, then makes
+    that plan only on that same graph, planning again where it changed meanwhile. The store never holds or refuses
+    anything for it. Before, a plan straight after opening took "no result" for "doesn't fail", and grouped a failing
+    named node, every user of the group then failing with it.
   - **Group these** (`Grouping.These`, `Commands.GroupThese`): the selected nodes, siblings **side by side**, go into a new
     group in their place, as one undo step, the group selected alone and opened. It is named as a new group node is, the
     operation's stem and the first free number where it lives (`group1`), so the simple case needs nothing typed, and F2
@@ -2176,11 +2186,21 @@ written inline in an argument.
     them; (2) **anything else reaches in by a path**: a reference to another of them, to the shape node anywhere else (an
     input of any value, a function's group input, a made-by step's maker), or a path into one, becomes a path by name
     (`group1.plate`, `group1.lid.body`), a node it needs a name for named as on demand (D1, `box1`) and said; (3)
-    **inside, nothing changes**: they see each other and everything outside as before. Two exceptions to (1), going by
-    the path, where the group isn't exactly its shape node: a node that is off (its base is handed on whole, a group, not
-    its shape); and a shape that is, or may be, a list (a List, a group, a call not yet worked out), as a list's value
-    through a group leaves out what is off in it otherwise. Four more were found by the sweep and are gone: each was the
-    exported C# taking a group other than the graph does, now mended (C9). A later node using the last of
+    **inside, nothing changes**: they see each other and everything outside as before. One exception to (1), going by
+    the path, where the group isn't exactly its shape node: a shape that is, or may be, a list (a List, a group, a call
+    whose result isn't known, as in a function's body), as a list's value through a group leaves out what is off in it
+    otherwise. Five more were found by the sweep and are gone: four were the exported C# taking a group otherwise than the
+    graph (C9), and one a node that is off, which now hands a group on as its input takes it, the group's shape (D2,
+    "Suppress"). **Names given on the way** are free where the node lives and where its group lives, the two places a path
+    and Ungroup see it in (the review's N4: `box1` given inside while `box1` was outside, which Ungroup then renamed).
+    **Labels of unnamed nodes follow their place** ("node 2, nodes 1" where it was "node 2"): an export's body named for
+    an unnamed node, and a message, say the new place; Group these says so where it wraps an unnamed node that makes a
+    shape, and that naming it keeps one name. **The face on the bed** (`settings.print`, C29), the one setting of a
+    document that names a node, follows the same rule where it can: picked on the group's shape node, it names the group;
+    on any other node it keeps that node's id, as the file holds it (an id, never a path), and is followed through the
+    group to it. The view's options name nodes by id, which grouping keeps, or bodies by what they are. A body is named
+    for the node that made it through a group's items too, never for a step switched off (the review's suppressed
+    cases: a 3MF's body was named for the suppressed Cut in a group, where it was the plate). A later node using the last of
     them, one in the middle, two of them, and one used by another of them are each a test (`GroupTheseTests`).
   - **Refused, saying why, where the model would change:** a sketch's own nodes; one of the graph's parameters (only a
     top-level Number or Choice can be one, an argument of the exported method); the last node of a block whose owner
@@ -2215,7 +2235,9 @@ written inline in an argument.
   - **A value several selected nodes share** (`Sharing`): a parameter every one of them has by the same name and kind (a
     number of one dimension, or a choice of the same options), that each uses as it is set and holds as a plain figure
     or choice, written in or left at its default: three Boxes' Height, a Box's and a Cylinder's. The inspector shows it
-    once, its value where all hold the same, else empty with *mixed* and, beneath, what each holds ("Mixed: the 3
+    once, its value where all hold the same by value (1 in and 25.4 mm are one, shown as the first holds it: the review's
+    N6), else empty with *mixed*, no option current (so any choice, the parameter's default too, and any figure typed,
+    one a node holds too, is written to all: the review's B3) and, beneath, what each holds ("Mixed: the 3
     selected hold 5 mm and 8 mm.", the box's help, C26); a figure typed or a choice chosen there is written to all in one
     undo step (`Sharing.Set`), refused whole where one hasn't it so. **Left out, on purpose:** a value worked out (a name,
     an expression, another node's result), which a figure written over would quietly take away, and an expression typed
@@ -3810,6 +3832,13 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   nothing.
 - **No new keys.** The palette's **Print checks: will it print?**, **Print as drawn, Z up** and **Export as drawn, not
   turned for printing** (or **Turn exports for printing**), and a flat face's **Put on the bed**.
+
+
+*Fixed* (23 November 2026, with Group these; the review's B2): **the face on the bed is followed through a group** to
+its shape, as everywhere a shape goes: a face picked on a step before the graph's last, with the last in a group (one
+drawn by hand too), was in doubt (`swarf.export-not-turned`, `swarf.print-way-up-in-doubt`), and every export written
+the other way up. The face's node is the node its Of reaches, a group by its shape's node, and a group on the way hands
+its shape on unchanged. Kept files with a face on the bed (`print/`) are in the sweeps.
 
 ## The viewer
 
