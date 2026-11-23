@@ -158,7 +158,14 @@ public static class Editable
             $"Made {name} editable: it is a sketch now, of {t.Words}{(held.Count > 0 ? ", with " + string.Join(" and ", held) : "")}; nothing else is held, so the rest is free to drag.",
         };
 
-        words.Add("Its Faces from is Every closed path, so a curve inside another is a hole, as in the drawing.");
+        words.Add(t.EveryClosedPath
+            ? "Its Faces from is Every closed path, so a curve inside another is a hole, as in the drawing."
+            : "Its Faces from is Every region, as its faces meet side by side: every area its curves enclose is a face, as in the drawing.");
+        if (t.Shared > 0)
+        {
+            words.Add(Invariant($"{(t.Shared == 1 ? "A side" : $"{t.Shared:N0} sides")} the file draws twice, once for each face that has {(t.Shared == 1 ? "it" : "them")}, {(t.Shared == 1 ? "is" : "are")} drawn once, which both faces share."));
+        }
+
         if (t.Outlined > 0)
         {
             words.Add(Invariant($"{(t.Outlined == 1 ? "A face" : $"{t.Outlined:N0} faces")} the drawing makes of shapes together (filled shapes united, ") +

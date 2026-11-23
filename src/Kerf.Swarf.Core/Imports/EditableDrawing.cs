@@ -52,6 +52,9 @@ public static class EditableDrawing
     /// <summary>A curve a sketch's geometry can't be exactly: an elliptical arc, a rational spline, a degree past three.</summary>
     public const string InexactCode = "swarf.editable-inexact";
 
+    /// <summary>Ends that meet in the file in a chain wider than a sketch makes one point.</summary>
+    public const string EndsCode = "swarf.editable-ends";
+
     /// <summary>More curves than <see cref="MaxCurves"/>.</summary>
     public const string TooLargeCode = "swarf.editable-too-large";
 
@@ -76,6 +79,12 @@ public static class EditableDrawing
 
         /// <summary>Closed paths of the file that bound no face (a filled shape's subpath that changes nothing it paints): left out.</summary>
         public int NoFace { get; init; }
+
+        /// <summary>Curves the file draws twice (a side two of its faces share), kept once.</summary>
+        public int Shared { get; init; }
+
+        /// <summary>Whether its Faces from is Every closed path (else Every region).</summary>
+        public bool EveryClosedPath { get; init; }
 
         public int Coincident { get; init; }
         public int Horizontal { get; init; }
@@ -177,6 +186,19 @@ public static class EditableDrawing
     public static (Made? Made, ErrorValue? Refused) Of(Node import, DrawingData drawing, string name, DrawingSketch.FacesFrom facesFrom,
         CancellationToken cancellationToken = default)
     {
+        // Counted before Kerf makes any of the drawing's faces, so a drawing of thousands of curves is refused at once.
+        var planned = DrawingSketch.Plan(drawing, name, cancellationToken, facesFrom);
+        if (planned.Problem is { } problem)
+        {
+            return (null, problem);
+        }
+
+        var estimate = planned.Loops.Concat(planned.Open).Concat(planned.Construction).SelectMany(l => l).Sum(Count);
+        if (estimate > MaxCurves)
+        {
+            return (null, TooLarge(name, estimate));
+        }
+
         var (drawn, plan, faces) = DrawingSketch.Built(drawing, name, cancellationToken, facesFrom);
         if (drawn is not SketchValue drawingSketch)
         {
@@ -202,17 +224,17 @@ public static class EditableDrawing
             }
         }
 
-        // A face of a loop and its holes is those loops, the file's own curves, which the sketch's Every closed path nests
-        // as the drawing did. Any other face (filled shapes united, a filled shape crossing itself kept by its fill rule,
-        // outlines that cross cut into pieces) is its outline as Kerf made it: the pieces of the file's curves that bound it.
+        // A face of a loop and its holes, and the faces of outlines that cross or touch (the import's Every closed path cuts
+        // them where they cross), are the file's own loops. A face the drawing makes of filled shapes together (united, or a
+        // shape crossing itself kept by its fill rule) is its outline as Kerf made it: the pieces of the file's curves that
+        // bound it, as its loops would make other faces under either of a sketch's Faces from.
         var taken = new SortedSet<int>();
         var (outlined, outlining) = (0, new HashSet<int>());
         for (var k = 0; k < plan.Faces.Count; k++)
         {
-            if (plan.Faces[k] is DrawingSketch.FaceOf f)
+            if (plan.Faces[k] is DrawingSketch.FaceOf or DrawingSketch.RegionsOf { Keep: DrawingSketch.Keep.Levels })
             {
-                taken.Add(f.Outer);
-                taken.UnionWith(f.Holes);
+                taken.UnionWith(LoopsOf(plan.Faces[k]));
                 continue;
             }
 
@@ -258,28 +280,117 @@ public static class EditableDrawing
             return (null, Inexact(inexact, name));
         }
 
+        // Nothing drawn twice: a side two faces share in the file (two squares side by side, each its own closed path) is
+        // one curve, which both faces then have, as a sketch's regions do (the review: a side drawn twice came apart when
+        // one copy was dragged, and the two copies' Horizontal held it twice).
+        var shared = Once(curves);
         if (curves.Count > MaxCurves)
         {
-            return (null, new ErrorValue(TooLargeCode,
-                Invariant($"{name} would be a sketch of {curves.Count:N0} curves, more than the {MaxCurves:N0} Swarf makes editable: a sketch solves and draws every one of them at each change, which would be slow."))
-            {
-                Try = "Keep it fixed to its file and draw over it in a sketch of your own, or simplify it in the program that made it (fewer, longer curves) and import it again.",
-            });
+            return (null, TooLarge(name, curves.Count));
         }
 
         Name(curves);
-        var coincident = Joined(curves, cancellationToken);
-        var sketch = Sketch(import, curves, coincident);
+        var (coincident, apart) = Joined(curves, cancellationToken);
+        if (apart.Count > 0)
+        {
+            return (null, new ErrorValue(EndsCode,
+                $"{name} can't be made editable: ends that meet in the file near {string.Join(", ", apart.Take(3).Select(Point))}{(apart.Count > 3 ? Invariant($" and {apart.Count - 3:N0} more places") : "")} " +
+                $"lie in a chain wider than a sketch makes one point ({DrawingSketch.N(DrawingSketch.Closes)} mm), so Swarf can't join them without moving one further than that.")
+            {
+                Try = "Join the ends in the program that made the file (snap them to one point), and import it again.",
+            });
+        }
+
         var tally = new Tally
         {
             Lines = curves.Count(c => c.Kind == "line"), Arcs = curves.Count(c => c.Kind == "arc"), Circles = curves.Count(c => c.Kind == "circle"),
             Ellipses = curves.Count(c => c.Kind == "ellipse"), Splines = curves.Count(c => c.Kind == "spline"), Construction = curves.Count(c => c.Construction),
             Coincident = coincident.Count, Horizontal = curves.Count(c => c.Level), Vertical = curves.Count(c => c.Upright && !c.Level),
-            Outlined = outlined, NoFace = bounding,
+            Outlined = outlined, NoFace = bounding, Shared = shared,
         };
 
-        var (checkedTally, refused) = Check(sketch, curves, drawingSketch, plan, name, tally);
-        return refused is not null ? (null, refused) : (new Made(sketch, checkedTally!, new SortedDictionary<string, int>(drawing.LeftOut, StringComparer.Ordinal)), null);
+        // The Faces from that holds it exactly: Every closed path, a curve inside another a hole, as a drawing means and a
+        // hole drawn later is one; else Every region, where its faces are every region its curves enclose (two faces side by
+        // side, outlines that cross, each piece a face). Neither: refused, saying why each can't.
+        var reasons = new List<string>();
+        foreach (var closedPaths in new[] { true, false })
+        {
+            var sketch = Sketch(import, curves, coincident, closedPaths);
+            var (checkedTally, fault, cant) = Check(sketch, curves, drawingSketch, plan, name, tally with { EveryClosedPath = closedPaths }, closedPaths);
+            if (fault is not null)
+            {
+                return (null, fault);
+            }
+
+            if (cant is null)
+            {
+                return (new Made(sketch, checkedTally!, new SortedDictionary<string, int>(drawing.LeftOut, StringComparer.Ordinal)), null);
+            }
+
+            reasons.Add($"{(closedPaths ? "By Every closed path" : "By Every region")}, {cant}");
+        }
+
+        return (null, new ErrorValue(FacesCode,
+            $"{name} can't be made editable: neither of a sketch's Faces from gives its faces exactly. {string.Join(" ", reasons)}")
+        {
+            Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made it, " +
+                  "draw it so that its faces either nest (holes in plates) or meet side by side, not both, and end open lines at the outlines.",
+        });
+    }
+
+    // How many of a sketch's curves a piece of the file becomes, at most: a B-spline's spans where it is cut into them.
+    private static int Count(Piece piece) => piece is SplinePiece s ? Math.Max(1, s.Control.Count - s.Degree) : 1;
+
+    private static ErrorValue TooLarge(string name, int count) => new(TooLargeCode,
+        Invariant($"{name} would be a sketch of {count:N0} curves, more than the {MaxCurves:N0} Swarf makes editable: a sketch solves and draws every one of them at each change, which would be slow."))
+    {
+        Try = "Keep it fixed to its file and draw over it in a sketch of your own, or simplify it in the program that made it (fewer, longer curves) and import it again.",
+    };
+
+    // Curves that are the same curve (the same kind, at the same place, either way along), kept once: how many went.
+    private static int Once(List<Curve> curves)
+    {
+        static string Key(Curve c)
+        {
+            static string R(P2 p) => Invariant($"{Math.Round(p.X, 6)},{Math.Round(p.Y, 6)}");
+            var points = c.Points.Select(R).ToList();
+            var reversed = Enumerable.Reverse(points).ToList();
+            // A line and a spline are the same either way along: the smaller spelling is the key.
+            var way = c.Kind is "line" or "spline" && string.CompareOrdinal(string.Join(";", reversed), string.Join(";", points)) < 0 ? reversed : points;
+            return Invariant($"{c.Kind}|{c.Construction}|{string.Join(";", way)}|{Math.Round(c.Size, 6)}");
+        }
+
+        static bool Same(Curve a, Curve b)
+        {
+            static bool Near(P2 x, P2 y) => (x - y).Length <= 1e-9;
+            if (a.Kind != b.Kind || a.Construction != b.Construction || a.Points.Length != b.Points.Length || Math.Abs(a.Size - b.Size) > 1e-9)
+            {
+                return false;
+            }
+
+            var forward = a.Points.Zip(b.Points).All(p => Near(p.First, p.Second));
+            var backward = a.Kind is "line" or "spline" && a.Points.Zip(b.Points.Reverse()).All(p => Near(p.First, p.Second));
+            return forward || backward;
+        }
+
+        var seen = new Dictionary<string, List<Curve>>(StringComparer.Ordinal);
+        var kept = new List<Curve>();
+        foreach (var c in curves)
+        {
+            var key = Key(c);
+            if (seen.TryGetValue(key, out var alike) && alike.Any(o => Same(o, c)))
+            {
+                continue;
+            }
+
+            (seen.TryGetValue(key, out var list) ? list : seen[key] = []).Add(c);
+            kept.Add(c);
+        }
+
+        var gone = curves.Count - kept.Count;
+        curves.Clear();
+        curves.AddRange(kept);
+        return gone;
     }
 
     // The loops a face's recipe is made of.
@@ -386,6 +497,14 @@ public static class EditableDrawing
             case BezierPiece b when b.Points.Count == 2:
                 return ([Line(b.Points[0], b.Points[1], piece, construction, (0, 1))], null);
 
+            case BezierPiece b when b.Points.Count is 3 or 4 && Straight(b.Points):
+                // A Bézier whose control points lie in order along one line is that line, every point of it (the review: a
+                // cubic with both handles pulled back to its ends, common in SVGs, is straight).
+                return ([Line(b.Points[0], b.Points[^1], piece, construction, (0, 1))], null);
+
+            case BezierPiece b when b.Points.Count is 3 or 4 && Doubled(b.Points):
+                return ([], "a Bézier curve with a handle pulled back to its end (two control points at one place), which a sketch's spline can't hold");
+
             case BezierPiece b when b.Points.Count is 3 or 4:
                 // A quadratic or a cubic Bézier is a clamped spline of its own points with no knot inside: Kerf's spline of
                 // three points (a quadratic) or four (a cubic), exactly.
@@ -403,6 +522,38 @@ public static class EditableDrawing
     }
 
     private static bool IsCircle(ConicPiece c) => Math.Abs(c.Major - c.Minor) <= 1e-9 * c.Major;
+
+    // Whether control points lie along the line from the first to the last, in order, so the curve is that line.
+    private static bool Straight(IReadOnlyList<P2> points)
+    {
+        var (a, b) = (points[0], points[^1]);
+        var d = b - a;
+        var length = d.Length;
+        if (length == 0)
+        {
+            return false;
+        }
+
+        var last = 0.0;
+        foreach (var p in points)
+        {
+            var q = p - a;
+            var along = ((q.X * d.X) + (q.Y * d.Y)) / length;
+            var off = Math.Abs((q.X * d.Y) - (q.Y * d.X)) / length;
+            if (off > 1e-12 * Math.Max(1, length) || along < last - 1e-12 * Math.Max(1, length) || along > length + 1e-12 * Math.Max(1, length))
+            {
+                return false;
+            }
+
+            last = Math.Max(last, along);
+        }
+
+        return true;
+    }
+
+    // Whether two control points next to each other are at one place, which Kerf's spline can't be solved with.
+    private static bool Doubled(IReadOnlyList<P2> points) =>
+        Enumerable.Range(1, points.Count - 1).Any(i => (points[i] - points[i - 1]).Length <= 1e-9 * Math.Max(1, (points[^1] - points[0]).Length));
 
     private static Curve Line(P2 from, P2 to, Piece piece, bool construction, (double, double) span) =>
         new("line", [from, to]) { From = piece, Construction = construction, Span = span, Level = from.Y == to.Y, Upright = from.X == to.X };
@@ -427,7 +578,9 @@ public static class EditableDrawing
         var n = s.Control.Count;
         if (p >= 2 && Sketching.Drawing.SplineDegree(n) == p && Uniform(s))
         {
-            return ([new Curve("spline", [.. s.Control]) { From = s, Construction = construction }], null);
+            return Doubled(s.Control)
+                ? ([], "a spline with two control points at one place, which a sketch's spline can't hold")
+                : ([new Curve("spline", [.. s.Control]) { From = s, Construction = construction }], null);
         }
 
         var (u0, u1) = (s.Knots[p], s.Knots[n]);
@@ -467,7 +620,9 @@ public static class EditableDrawing
             made[i].Points[made[i].StartAt!.Value] = made[i - 1].Points[made[i - 1].EndAt!.Value];
         }
 
-        return made.Count == 0 ? ([], "a spline of no length") : (made, null);
+        return made.Count == 0 ? ([], "a spline of no length")
+            : made.Any(c => c.Kind == "spline" && Doubled(c.Points)) ? ([], "a spline with two control points at one place, which a sketch's spline can't hold")
+            : (made, null);
     }
 
     // Whether a spline's knots are clamped (its first and last each repeated its degree and once more) and evenly spaced
@@ -549,10 +704,12 @@ public static class EditableDrawing
     }
 
     // Ends that meet in the file (within the importer's own Closes, as its paths are joined) made one point, and held so:
-    // an arc's end where there is one (its circle puts it there), else the first's. Each meeting held by a chain of
-    // coincident constraints, one fewer than the ends that meet, so none is held twice. Found by a grid of that size, so a
-    // large drawing costs no more than its ends.
-    private static List<(string A, string B)> Joined(List<Curve> curves, CancellationToken cancellationToken)
+    // an arc's end where there is one (its circle puts it there), else the first's. A meeting is every end within Closes of
+    // its first end, never a chain of ends each near the next (the review: five ends 0.9e-6 apart made one point across
+    // 3.6e-6); an end near a meeting's other ends but not its first is a place that can't be joined, and given back to be
+    // said. Each meeting held by a chain of coincident constraints, one fewer than the ends that meet, so none is held
+    // twice. Found by a grid of that size, so a large drawing costs no more than its ends.
+    private static (List<(string A, string B)> Coincident, List<P2> Apart) Joined(List<Curve> curves, CancellationToken cancellationToken)
     {
         var ends = new List<(Curve Curve, int At, string Reference)>();
         foreach (var c in curves)
@@ -566,50 +723,58 @@ public static class EditableDrawing
 
         var cell = DrawingSketch.Closes;
         (long, long) Key(P2 p) => ((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Y / cell));
-        var grid = new Dictionary<(long, long), List<int>>();
-        for (var i = 0; i < ends.Count; i++)
+        P2 At(int i) => ends[i].Curve.Points[ends[i].At];
+        IEnumerable<int> Near(Dictionary<(long, long), List<int>> grid, P2 p)
         {
-            var k = Key(ends[i].Curve.Points[ends[i].At]);
-            (grid.TryGetValue(k, out var list) ? list : grid[k] = []).Add(i);
-        }
-
-        var up = Enumerable.Range(0, ends.Count).ToArray();
-        int Find(int x)
-        {
-            while (up[x] != x)
-            {
-                x = up[x] = up[up[x]];
-            }
-
-            return x;
-        }
-
-        for (var i = 0; i < ends.Count; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var at = ends[i].Curve.Points[ends[i].At];
-            var (kx, ky) = Key(at);
+            var (kx, ky) = Key(p);
             for (var dx = -1; dx <= 1; dx++)
             {
                 for (var dy = -1; dy <= 1; dy++)
                 {
                     foreach (var j in grid.GetValueOrDefault((kx + dx, ky + dy)) ?? [])
                     {
-                        // A line's own two ends are never one point (a line of no length was dropped when read).
-                        if (j > i && !(ReferenceEquals(ends[i].Curve, ends[j].Curve) && ends[i].Curve.Kind == "line") &&
-                            (ends[j].Curve.Points[ends[j].At] - at).Length <= DrawingSketch.Closes)
-                        {
-                            up[Find(j)] = Find(i);
-                        }
+                        yield return j;
                     }
                 }
             }
         }
 
-        var coincident = new List<(string, string)>();
-        foreach (var group in Enumerable.Range(0, ends.Count).GroupBy(Find).Where(g => g.Count() > 1))
+        // Meetings by their first end; every end placed so far, to find those near a meeting but not its first.
+        var firsts = new Dictionary<(long, long), List<int>>();
+        var placed = new Dictionary<(long, long), List<int>>();
+        var meetingOf = new int[ends.Count];
+        var meetings = new List<List<int>>();
+        var apart = new List<P2>();
+        for (var i = 0; i < ends.Count; i++)
         {
-            var members = group.ToList();
+            cancellationToken.ThrowIfCancellationRequested();
+            var at = At(i);
+            // A line's own two ends are never one point (a line of no length was dropped when read).
+            var joined = Near(firsts, at).FirstOrDefault(m => (At(meetings[m][0]) - at).Length <= DrawingSketch.Closes &&
+                                                              !meetings[m].Any(j => ReferenceEquals(ends[j].Curve, ends[i].Curve) && ends[i].Curve.Kind == "line"), -1);
+            if (joined >= 0)
+            {
+                meetings[joined].Add(i);
+                meetingOf[i] = joined;
+            }
+            else
+            {
+                if (Near(placed, at).Any(j => (At(j) - at).Length <= DrawingSketch.Closes && !ReferenceEquals(ends[j].Curve, ends[i].Curve)))
+                {
+                    apart.Add(at);
+                }
+
+                meetings.Add([i]);
+                meetingOf[i] = meetings.Count - 1;
+                (firsts.TryGetValue(Key(at), out var f) ? f : firsts[Key(at)] = []).Add(meetings.Count - 1);
+            }
+
+            (placed.TryGetValue(Key(at), out var list) ? list : placed[Key(at)] = []).Add(i);
+        }
+
+        var coincident = new List<(string, string)>();
+        foreach (var members in meetings.Where(m => m.Count > 1))
+        {
             var first = members.FirstOrDefault(m => ends[m].Curve.Rigid, members[0]);
             var point = ends[first].Curve.Points[ends[first].At];
             foreach (var m in members)
@@ -623,12 +788,12 @@ public static class EditableDrawing
             }
         }
 
-        return coincident;
+        return (coincident, apart);
     }
 
     // The sketch node in the import's place: its id, name, plane and suppression the import's; its geometry, then its joins,
     // then the lines held level or upright.
-    private static Node Sketch(Node import, List<Curve> curves, List<(string A, string B)> coincident)
+    private static Node Sketch(Node import, List<Curve> curves, List<(string A, string B)> coincident, bool closedPaths)
     {
         static Literal Point(P2 p) => new(new VectorValue(p.X + 0.0, p.Y + 0.0, 0));
         static Literal Length(double x) => new(new NumberValue(x, Dimension.Length));
@@ -671,9 +836,12 @@ public static class EditableDrawing
             nodes.Add(Node.Create(SketchNodes.OperationOf(c.Level ? "horizontal" : "vertical"), 1, ("a", Reference(c.Name))));
         }
 
-        // Every closed path (C20): the sketch's faces nest by the even-odd rule, as the drawing's do.
-        var faces = (SketchNodes.FacesFrom, (Argument)new Literal(new ChoiceValue(SketchNodes.ClosedPaths)));
-        var arguments2 = import.Arguments.TryGetValue("plane", out var plane) ? Node.Args(("plane", plane), faces) : Node.Args(faces);
+        // Its Faces from (C20): Every closed path, written; Every region, the default, which a sketch without it has.
+        var arguments2 = import.Arguments.TryGetValue("plane", out var plane) ? Node.Args(("plane", plane)) : Node.Args();
+        if (closedPaths)
+        {
+            arguments2 = arguments2.SetItem(SketchNodes.FacesFrom, new Literal(new ChoiceValue(SketchNodes.ClosedPaths)));
+        }
         return import with
         {
             Operation = Flow.Sketch, Version = 1, Arguments = arguments2,
@@ -683,9 +851,12 @@ public static class EditableDrawing
 
     // ----- The check, before anything is given
 
-    // The sketch solved as the evaluator solves it, and compared with the drawing: refused where the solve fails or holds
-    // anything twice, a point moves, a curve isn't the file's, or the faces or the open curves differ.
-    private static (Tally? Tally, ErrorValue? Refused) Check(Node sketch, List<Curve> curves, SketchValue drawing, DrawingSketch.Planned plan, string name, Tally tally)
+    // The sketch solved as the evaluator solves it, and compared with the drawing. A fault, Swarf's own, where the solve fails
+    // or holds anything twice, a point moves or a curve isn't the file's (the same whichever Faces from); and why this Faces
+    // from can't hold it, in words, where its faces or open curves differ from the drawing's, or Every closed path can't be
+    // said of them (they branch). Each a refusal, never a sketch given.
+    private static (Tally? Tally, ErrorValue? Fault, string? Cant) Check(Node sketch, List<Curve> curves, SketchValue drawing, DrawingSketch.Planned plan, string name, Tally tally,
+        bool closedPaths)
     {
         ErrorValue Differs(string what, string? detail = null) => new(DiffersCode,
             $"{name} wasn't made editable: the sketch made of it {what}, so it wouldn't be the same drawing. This is a fault in Swarf, not in the file; please report it.")
@@ -697,19 +868,26 @@ public static class EditableDrawing
         var (input, problem, _) = SketchInput.Of(sketch);
         if (input is null)
         {
-            return (null, Differs("couldn't be read", problem));
+            return (null, Differs("couldn't be read", problem), null);
         }
 
-        var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>(), everyClosedPath: true);
+        var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>(), closedPaths);
+        // Every closed path can't be said of these curves (they branch, a loop crosses itself, a face too thin to judge):
+        // not a fault, but why that choice can't hold the drawing.
+        if (solved.Result is ErrorValue { Code: SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.TooThin } cannot)
+        {
+            return (null, null, cannot.Message);
+        }
+
         if (solved.Result is ErrorValue || solved.Solution is not { } solution || solved.Failed)
         {
-            return (null, Differs("couldn't be solved", (solved.Result as ErrorValue)?.Message));
+            return (null, Differs("couldn't be solved", (solved.Result as ErrorValue)?.Message), null);
         }
 
         // Held twice, or held against itself: what Make editable adds must leave nothing of the kind.
         if (solution.Issues.FirstOrDefault(i => i.Code.Value is "sketching.redundant" or "sketching.conflicting") is { } twice)
         {
-            return (null, Differs("holds something twice", twice.Message));
+            return (null, Differs("holds something twice", twice.Message), null);
         }
 
         var entities = solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
@@ -718,7 +896,7 @@ public static class EditableDrawing
         {
             if (!entities.TryGetValue(c.Name, out var entity))
             {
-                return (null, Differs($"lost {c.Name}"));
+                return (null, Differs($"lost {c.Name}"), null);
             }
 
             moved = Math.Max(moved, Moved(c, entity));
@@ -727,27 +905,22 @@ public static class EditableDrawing
 
         if (moved > DrawingSketch.Closes)
         {
-            return (null, Differs(Invariant($"moved a point {moved:0.###e0} mm when first solved")));
+            return (null, Differs(Invariant($"moved a point {moved:0.###e0} mm when first solved")), null);
         }
 
         if (deviation > Exactly + DrawingSketch.Closes)
         {
-            return (null, Differs(Invariant($"has a curve {deviation:0.###e0} mm from the file's")));
+            return (null, Differs(Invariant($"has a curve {deviation:0.###e0} mm from the file's")), null);
         }
 
         if (solved.Result is not SketchValue made)
         {
-            return (null, Differs("has no faces or curves"));
+            return (null, Differs("has no faces or curves"), null);
         }
 
         if (Faces(made.Sketch, drawing.Sketch) is { } faces)
         {
-            return (null, new ErrorValue(FacesCode,
-                $"{name} can't be made editable: as a sketch, {faces}, so the model would change. A sketch's faces are the areas its closed curves " +
-                "enclose, a curve inside another a hole; an open curve across a face divides it there, where the drawing keeps it apart.")
-            {
-                Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made it, end the open curves at the outline.",
-            });
+            return (null, null, faces + (closedPaths ? "." : ": every area its curves enclose would be a face, a hole's inside too, and an open line across a face would divide it."));
         }
 
         // Its open curves, as long as the drawing's: none of them joined into a loop with others, so enclosing or dividing a
@@ -757,15 +930,10 @@ public static class EditableDrawing
         var loose = solution.Edges(includeReferences: true).Where(e => looseIds.Contains(e.Id)).Sum(e => e.Edge.Length);
         if (Math.Abs(open - loose) > 1e-6 * Math.Max(1, open))
         {
-            return (null, new ErrorValue(FacesCode,
-                $"{name} can't be made editable: as a sketch, its open curves would enclose or divide faces ({DrawingSketch.N(open)} mm of open curves in the drawing, " +
-                $"{DrawingSketch.N(loose)} mm in the sketch), and the model would change.")
-            {
-                Try = "Keep it fixed to its file, and draw over it in a sketch of your own; or make the open curves construction in the program that made it.",
-            });
+            return (null, null, $"its open curves would enclose or divide faces ({DrawingSketch.N(open)} mm of open curves in the drawing, {DrawingSketch.N(loose)} mm in the sketch).");
         }
 
-        return (tally with { Moved = moved, Deviation = deviation }, null);
+        return (tally with { Moved = moved, Deviation = deviation }, null, null);
     }
 
     // How far a curve's points moved in the solve: its every point, a circle's radius and an ellipse's minor radius.
@@ -798,7 +966,8 @@ public static class EditableDrawing
             var (file, sketch) = (c.From, entity) switch
             {
                 (LinePiece l, SketchLine e) => (l.Along(at), Lerp(e.Start, e.End, s)),
-                (BezierPiece b, SketchLine e) => (b.At(at), Lerp(e.Start, e.End, s)),
+                // A straight Bézier runs along its line at its own pace: measured by how far from the line it is.
+                (BezierPiece b, SketchLine e) => (b.At(at), Along(e, b.At(at))),
                 (SplinePiece p, SketchLine e) => (p.Along(at), Lerp(e.Start, e.End, s)),
                 (BezierPiece b, SketchSpline e) => (b.At(at), e.Evaluate(s * e.Spans)),
                 (SplinePiece p, SketchSpline e) => (p.Along(at), e.Evaluate(s * e.Spans)),
@@ -814,6 +983,14 @@ public static class EditableDrawing
     }
 
     private static Point2D Lerp(Point2D a, Point2D b, double s) => new(a.X + (s * (b.X - a.X)), a.Y + (s * (b.Y - a.Y)));
+
+    // The point of a line nearest a point.
+    private static Point2D Along(SketchLine l, P2 p)
+    {
+        var (dx, dy) = (l.End.X - l.Start.X, l.End.Y - l.Start.Y);
+        var t = Math.Clamp((((p.X - l.Start.X) * dx) + ((p.Y - l.Start.Y) * dy)) / ((dx * dx) + (dy * dy)), 0, 1);
+        return new(l.Start.X + (t * dx), l.Start.Y + (t * dy));
+    }
 
     // A conic's point a fraction of the way round it from its parameter's From, counter-clockwise, whichever way the path
     // runs along it; a circle's of its major radius, as Kerf makes it.
