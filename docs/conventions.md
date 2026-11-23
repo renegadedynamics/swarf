@@ -3139,33 +3139,44 @@ the choices are there for those who want them.
   (`swarf.mesh-off-tolerance`); a tolerance that would pass ten million triangles is refused (`swarf.export-too-fine`),
   and one finer than a single-precision number can hold at the model's distance from the origin is said
   (`swarf.export-tolerance-unkept`).
-- **A solid's mesh is its as-drawn mesh, moved.** *Proposed* (23 November 2026, Kerf request 47): every mesh Swarf
-  welds of a solid (an STL's or a 3MF's body, the print checks') is made one way, in one place (`SolidMesh`): Kerf's
-  mesh of the solid without its own placement, its points made one where their single-precision values are equal, then
-  each point moved once by the placement, in double precision (the normals turned with them, the triangles wound the
-  other way where it reflects). So a solid moved, turned, placed against another or copied by a pattern (Kerf's Move,
-  Rotate and Place change the placement alone, and Mirror and Scale keep the one they are given) is its as-drawn mesh
-  moved: the same triangles, closed whenever that is, the same from the app, the command line, the assistants and the
-  exported program's result. Reasoning: Kerf 0.9.0 works each face's points out through the face's own placement
-  composed with the solid's, and faces with placements of their own (a Join of parts moved first) under a turn round a
-  shared point apart by 1e-15 mm, which single precision keeps apart at zero, leaving the mesh open; nothing is kept
-  for it (the solid as drawn is the same solid, its placement dropped), and an unplaced solid's file is byte for byte
-  what it was. *Changed* the same day (the coordinator's review): **two nodes are one point where they agree within a
-  bound set by double precision**, not only where their single-precision values are equal. A part turned and moved and
-  then joined to a base carries the split inside the Join's result, whose own placement is none, so meshing as drawn
-  can't reach it; but nodes 1e-15 mm apart are one point arithmetic has split, not a gap. The bound is 1e-12 of the
-  model's largest coordinate as drawn, never under 1e-12 mm, along each axis, on the nodes' double-precision places
-  (Kerf's single-precision ones are those rounded): measured over every kept solid, turned, moved and joined, the
-  farthest apart one point comes is about 2e-17 of the size, so the bound spares fifty thousand times that, and it is
-  1e-9 mm on a part a metre long, ten million times under 0.01 mm, so it closes no gap a slicer or a maker could see
-  (a test holds a 1e-6 mm gap open, and said). The weld is the same whatever order the nodes come in (connected sets,
-  found on a grid of cells with the cells beside looked in), each point at its first node's single-precision place, so
-  a mesh nothing split is exactly what it was. A Join or a Cut of a part turned and moved is now closed, with the
-  triangles and volume of the same parts joined as drawn and then turned and moved; a solid placed in the file itself
-  (a Move at its end) is the same triangles as before, its points rounded from the as-drawn ones, at most one step of
-  single precision from Kerf's own. Anything still open is said by `swarf.mesh-open`. A guard sweep turns, moves and
-  joins every kept solid. The view draws Kerf's own mesh of the placed solid, face by face: a 1e-15 mm difference draws
-  nothing, and nothing in it joins points by value.
+- **A solid's mesh is its as-drawn mesh, moved.** *Proposed* (23 November 2026, Kerf request 47, changed twice the
+  same day in review): every mesh Swarf welds of a solid (an STL's or a 3MF's body, the print checks') is made one way,
+  in one place (`SolidMesh`): Kerf's mesh of the solid without its own placement; each node moved once by the
+  placement, in double precision (the normals turned with them, the triangles wound the other way where it reflects);
+  and the points made one where they are one point **in the file**: where the moved nodes' single-precision values are
+  equal, or where their double-precision places agree within a bound. So a solid moved, turned, placed against another
+  or copied by a pattern (Kerf's Move, Rotate and Place change the placement alone, and Mirror and Scale keep the one
+  they are given) is its as-drawn mesh moved: the same triangles, closed whenever that is and the file can hold it, the
+  same from the app, the command line, the assistants and the exported program's result.
+  - *Reasoning:* Kerf 0.9.0 works each face's points out through the face's own placement composed with the solid's,
+    and faces with placements of their own (a Join of parts moved first) under a turn round a shared point apart by
+    1e-15 mm, which single precision keeps apart at zero, leaving the mesh open. Meshing as drawn takes the solid's own
+    turn out of it; the bound mends the rest, a part turned and moved and then joined to a base, whose Join carries the
+    split inside it: nodes 1e-15 mm apart are one point arithmetic has split, not a gap. Nothing is kept for it (the
+    solid as drawn is the same solid, its placement dropped).
+  - *Where the points are made one:* where the file holds them, after the move. Made one where they were drawn, a part
+    drawn a long way off and moved home lost what single precision can't hold there (steps of 0.0625 mm at 1e6 mm: a
+    0.3 mm fillet, a Ø0.1 hole), and nothing said so. Moved a long way off, the file can't hold a small feature, and the
+    export says so as before (`swarf.export-tolerance-unkept`), and what it calls open is what the file holds open.
+  - *The bound* is 1e-12 of the model's largest coordinate (as drawn or as placed, whichever is larger), never under
+    1e-12 mm, along each axis. Measured over every kept solid, as it is, turned and moved, and turned, moved and joined,
+    the farthest apart Kerf gives one point is 4.2e-17 of the size (`forms/mirror-about-a-face`), so the bound spares
+    about 24,000 times that; and it is 1e-9 mm on a part a metre long, ten million times under 0.01 mm, so it closes no
+    gap a slicer or a maker could see (a test holds a 1e-6 mm gap open, and said). Points are connected sets, so a run of
+    nodes each within the bound of the next is one point however long (forty 0.9 of the bound apart span 35 bounds);
+    harmless at Kerf's spacing, as Kerf takes points nearer than 1e-7 mm as one itself and its meshes put none so near.
+  - *The same whatever order:* the sets are found on a grid of cells 64 bounds wide, looking in the cell beside wherever
+    a node is within twice the bound of a side (a side's own rounding can't part a pair), and held to every pair
+    compared, in shuffled orders, by a test; a node at an earlier node's very place joins it without being compared
+    again, so a crowded point costs its count, not its square. Each point is at its first node's single-precision place,
+    so an unplaced solid's mesh nothing split is byte for byte what it was.
+  - *What changed in kept files:* a solid placed in the file itself (a Move at its end, a body of a part moved) is now its
+    as-drawn triangles, which Kerf may lay across a face otherwise once placed (another diagonal): closed, as many points
+    and triangles, the same points. A Join or a Cut of a part turned and moved is now closed, with the triangles and
+    volume of the same parts joined as drawn and then turned and moved. Anything still open is said by
+    `swarf.mesh-open`. A guard sweep turns, moves and joins every kept solid.
+  - The view draws Kerf's own mesh of the placed solid, face by face: a 1e-15 mm difference draws nothing, and nothing in
+    it joins points by value.
 - **A body's name** in a 3MF is the name the view's list of bodies gives it (`ShapeExport.BodyName`): its node's name,
   and "body 2 of 3" where the node's result has several. That is the honest name: it is what the maker named, and what
   they see beside the body's eye. A list's items and a group's shapes each carry their own node's name. A body whose

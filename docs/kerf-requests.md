@@ -622,14 +622,13 @@ here is older than it: check them before sending. Each is short; the branch or c
     faces keep the turned placements composed into their own; and anything made from it.
 - **What Swarf does meanwhile** (23 November 2026, conventions C27 and C29): every welded mesh of a solid (`SolidMesh`:
   an STL's and a 3MF's bodies, the print checks') meshes the solid without its own placement
-  (`Located(new Location())`), welds the points as drawn and moves each point once in double precision by the
-  placement. A solid moved, turned or placed by any steps is its as-drawn mesh moved, the same triangles, and closed
-  whenever that is: the example closed, every kept file turned and moved (the guard sweep) closed wherever unmoved. The
-  third case (placed faces inside a Boolean) it mends by its weld: nodes within 1e-12 of the model's size of each other,
-  in double precision, are one point (the farthest apart Kerf gives one point, over every kept solid turned, moved and
-  joined, is about 2e-17 of the size); a Join or Cut of a part turned and moved is then closed, as the same parts joined
-  as drawn and moved are. So Swarf meets none of the three now, but only by working round it: Kerf still owes the
-  cause, and any other reader of Kerf's mesh (Kerf's own STL writer, a viewer joining points by value) still meets it.
+  (`Located(new Location())`), moves each node once in double precision by the placement, and makes the points one
+  where they are one in the file: the moved nodes' single-precision values equal, or their double-precision places
+  within 1e-12 of the model's size of each other (the farthest apart Kerf gives one point, over every kept solid turned,
+  moved and joined, is 4.2e-17 of the size). A solid moved, turned or placed by any steps is its as-drawn mesh moved, the
+  same triangles, closed whenever that is; and a Join or Cut of a part turned and moved is closed, as the same parts
+  joined as drawn and moved are. So Swarf meets none of the three now, but only by working round it: Kerf still owes
+  the cause, and any other reader of Kerf's mesh (Kerf's own STL writer, a viewer joining points by value) still meets it.
 - **Asked:** that the faces either side of an edge give its points as the same numbers in `ShapeMesh.Positions`:
   each edge's nodes worked out once (as its polyline in `Edges` is) and the same values given to both faces; or each
   face's nodes found as the solid's placement applied last, to the points as placed within the solid, which mends the
