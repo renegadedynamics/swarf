@@ -432,5 +432,418 @@
       },
       "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
     }
+  },
+  "threads": {
+    "M2": {
+      "major": {
+        "number": 2,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.4,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M2.5": {
+      "major": {
+        "number": 2.5,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.45,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M3": {
+      "major": {
+        "number": 3,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M4": {
+      "major": {
+        "number": 4,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.7,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M5": {
+      "major": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.8,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M6": {
+      "major": {
+        "number": 6,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M8": {
+      "major": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.25,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M10": {
+      "major": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M12": {
+      "major": {
+        "number": 12,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.75,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M3x0.35": {
+      "major": {
+        "number": 3,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.35,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M4x0.5": {
+      "major": {
+        "number": 4,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M5x0.5": {
+      "major": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M6x0.75": {
+      "major": {
+        "number": 6,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.75,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M8x1": {
+      "major": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M10x1.25": {
+      "major": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.25,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M10x1": {
+      "major": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M12x1.5": {
+      "major": {
+        "number": 12,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M12x1.25": {
+      "major": {
+        "number": 12,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.25,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "#4-40": {
+      "major": {
+        "number": 0.112,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.025,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 40 threads per inch (the pitch 1/40 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#6-32": {
+      "major": {
+        "number": 0.138,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03125,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 32 threads per inch (the pitch 1/32 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#8-32": {
+      "major": {
+        "number": 0.164,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03125,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 32 threads per inch (the pitch 1/32 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#10-24": {
+      "major": {
+        "number": 0.19,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.041666666666666664,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 24 threads per inch (the pitch 1/24 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "1/4-20": {
+      "major": {
+        "number": 0.25,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.05,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 20 threads per inch (the pitch 1/20 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "5/16-18": {
+      "major": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.05555555555555555,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 18 threads per inch (the pitch 1/18 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "3/8-16": {
+      "major": {
+        "number": 0.375,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.0625,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 16 threads per inch (the pitch 1/16 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#10-32": {
+      "major": {
+        "number": 0.19,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03125,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 32 threads per inch (the pitch 1/32 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "1/4-28": {
+      "major": {
+        "number": 0.25,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03571428571428571,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 28 threads per inch (the pitch 1/28 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "5/16-24": {
+      "major": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.041666666666666664,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 24 threads per inch (the pitch 1/24 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "3/8-24": {
+      "major": {
+        "number": 0.375,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.041666666666666664,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 24 threads per inch (the pitch 1/24 in); the unified thread's basic profile is ISO 68-1's"
+    }
+  },
+  "inserts": {
+    "M2": {
+      "diameter": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 5.0,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M2 \u00d7 4 insert; hole: 3.2 mm, as Ruthex and CNC Kitchen give for theirs; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+    },
+    "M2.5": {
+      "diameter": {
+        "number": 3.6,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 6.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.8,
+        "unit": "mm"
+      },
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M2.5 \u00d7 5.7 insert; hole: 3.6 mm, the figure that varies most between makers' guidance (3.5 to 3.9 mm); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+    },
+    "M3": {
+      "diameter": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 6.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.0,
+        "unit": "mm"
+      },
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M3 \u00d7 5.7 insert; hole: 4.0 mm, as Ruthex, CNC Kitchen and Xometry's heat-set table give (makers report 3.9 to 4.2 mm, by printer); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+    },
+    "M4": {
+      "diameter": {
+        "number": 5.6,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 9.1,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.8,
+        "unit": "mm"
+      },
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M4 \u00d7 8.1 insert; hole: 5.6 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+    },
+    "M5": {
+      "diameter": {
+        "number": 6.4,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 10.5,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M5 \u00d7 9.5 insert; hole: 6.4 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+    },
+    "M6": {
+      "diameter": {
+        "number": 8.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M6 \u00d7 12.7 insert; hole: 8.0 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+    }
   }
 }

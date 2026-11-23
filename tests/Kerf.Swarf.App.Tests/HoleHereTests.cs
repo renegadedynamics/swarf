@@ -101,6 +101,30 @@ public sealed class HoleHereTests
     }
 
     [Fact]
+    public async Task A_hole_put_here_can_be_threaded_or_an_inserts_pocket_and_its_row_comes_in()
+    {
+        // The simple case (22 November 2026): Hole here, then Kind Threaded and Thread M5; the M5 thread row is copied in, the
+        // screw row the hole was first given goes, and the plate is tapped. Then Heat-set insert, M3.
+        var plate = Plate();
+        var moved = Moved(plate, 10);
+        var (s, solid, top) = await Shown(Graph.Of(plate, moved), moved.Id);
+        var spot = Assert.IsType<HoleSpot>(Commands.HoleSpotOn(solid, top, CentreOf(solid, top), tolerance: 2));
+        var added = Commands.AddHoleHere(s, Registry, moved.Id, solid, top, Rule(solid, top), null, spot);
+        var hole = added.Selected!.Value;
+        var threaded = Commands.SetArgument(added, hole, "kind", new Literal(new ChoiceValue(BuiltIn.Threaded)), Registry);
+        threaded = Commands.SetArgument(threaded, hole, "thread", new Literal(new ChoiceValue("M5")), Registry);
+        Assert.NotNull(threaded.Graph.Row(TableKind.Threads, "M5"));
+        Assert.Null(threaded.Graph.Row(TableKind.Screws, "M3"));
+        var tapped = Drilled(await Evaluate(threaded.Graph), hole);
+        Assert.True(tapped.Volume < solid.Volume);
+        Assert.True(tapped.Faces().Count > solid.Faces().Count + 10); // a thread's turns, not one bore
+
+        var pocket = Commands.SetArgument(threaded, hole, "kind", new Literal(new ChoiceValue(BuiltIn.Insert)), Registry);
+        Assert.NotNull(pocket.Graph.Row(TableKind.Inserts, "M3"));
+        Assert.True(Drilled(await Evaluate(pocket.Graph), hole).Volume < solid.Volume);
+    }
+
+    [Fact]
     public async Task Away_from_everything_it_is_fixed_where_clicked_and_stays_there_when_the_plate_moves()
     {
         var plate = Plate();

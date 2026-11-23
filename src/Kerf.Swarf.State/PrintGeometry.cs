@@ -15,7 +15,12 @@ namespace Kerf.Swarf.State;
 /// rule (each layer then rests at least half on the one below).</param>
 /// <param name="Bridge">The longest flat ceiling, held at both sides, that prints across without supports, in
 /// millimetres: 10 mm, a cautious figure for most printers and filaments.</param>
-public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10)
+/// <param name="FirstLayer">How high the first layer is printed, in millimetres: 0.2 mm, the common one. A slicer cuts each
+/// layer at its middle, so a face facing down and wholly lower than half of it above the bed is printed in the first layer,
+/// neither a ceiling nor an overhang (round 5 of the threads review, 23 November 2026: a through thread's mouth, P/16 above
+/// the bed, read as a 10 mm bridge likely to sag); one between half and the whole is printed by the second layer over air,
+/// and is judged as any face (round 6: the whole layer hid a ceiling on a 0.15 mm foot).</param>
+public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10, double FirstLayer = 0.2)
 {
     public static PrintLimits Default { get; } = new();
 
@@ -44,6 +49,7 @@ public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, doubl
         ("wall", var v) => v is >= 0.1 and <= 10 ? null : $"the thinnest wall must be from 0.1 mm to 10 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
         ("overhang", var v) => v is >= 10 and <= 80 ? null : $"the overhang limit must be from 10° to 80° from vertical; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)}°",
         ("bridge", var v) => v is >= 0 and <= 100 ? null : $"the longest bridge must be from 0 mm to 100 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        ("first layer", var v) => v is >= 0.05 and <= 1 ? null : $"the first layer must be from 0.05 mm to 1 mm high; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
         _ => $"there is no print figure \"{what}\"",
     };
 }
@@ -94,6 +100,10 @@ public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
 
     /// <summary>How many round holes lying flat, up to <see cref="PrintLimits.SmallHole"/>, were left out of the overhangs.</summary>
     public int SmallHoles { get; init; }
+
+    /// <summary>How many faces facing down past the limit were left out as printed in the first layer, wholly lower than
+    /// half of <see cref="PrintLimits.FirstLayer"/> above the bed.</summary>
+    public int FirstLayer { get; init; }
 
     /// <summary>Where the bed is: the middle of the part's footprint on it, in the model's coordinates.</summary>
     public Vector3 BedCentre { get; init; }
@@ -218,6 +228,7 @@ public static class PrintGeometry
         var regions = new List<PrintRegion>();
         var onBed = new List<(int, int)>();
         var smallHoles = 0;
+        var firstLayer = 0;
         // A face is said where it goes past the limit by more than the tolerance; a curved one is then cut at the limit
         // itself, so its area is the area past the limit (a cone or a chamfer at exactly the limit is never said).
         var limit = Math.Sin((limits.Overhang + PrintLimits.AngleTolerance) * Math.PI / 180);
@@ -246,14 +257,24 @@ public static class PrintGeometry
                     }
 
                     var (area, centre, box) = mesh.FaceArea(range);
+                    if (s >= flat && bed - mesh.Deepest(range, d) <= OnBed)
+                    {
+                        // Facing straight down, on the bed.
+                        onBed.Add((item, face));
+                        continue;
+                    }
+
+                    if (bed - mesh.Highest(range, d) < limits.FirstLayer / 2)
+                    {
+                        // Wholly lower than half the first layer (a slicer cuts each layer at its middle): printed in the first
+                        // layer, so no ceiling or overhang. Higher, the second layer prints it over air.
+                        firstLayer++;
+                        continue;
+                    }
+
                     if (s >= flat)
                     {
-                        // Facing straight down: on the bed, or a ceiling, a bridge where it is held at both sides.
-                        if (bed - mesh.Deepest(range, d) <= OnBed)
-                        {
-                            onBed.Add((item, face));
-                            continue;
-                        }
+                        // Facing straight down: a ceiling, a bridge where it is held at both sides.
 
                         var (held, span) = mesh.Held(range, d);
                         if (held)
@@ -283,7 +304,11 @@ public static class PrintGeometry
                 }
 
                 var (past, worst, middle, within) = mesh.Past(range, d, exactly);
-                if (past > 0 && worst >= limit)
+                if (past > 0 && worst >= limit && bed - mesh.Highest(range, d) < limits.FirstLayer / 2)
+                {
+                    firstLayer++;
+                }
+                else if (past > 0 && worst >= limit)
                 {
                     overhanging.Add((face, past, Math.Asin(Math.Min(1, worst)) * 180 / Math.PI, middle, within, false));
                 }
@@ -306,7 +331,7 @@ public static class PrintGeometry
         // The middle of the part's footprint on the bed, back in the model's coordinates (right, back and up are square).
         var footprint = (min + max) / 2;
         var bedCentre = right * footprint.X + back * footprint.Y - d * min.Z;
-        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, Size = max - min, BedCentre = bedCentre };
+        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, FirstLayer = firstLayer, Size = max - min, BedCentre = bedCentre };
         return walls ? Walls(meshes, [.. items.Select(i => i.Shape)], limits, found, bed, d, progress, cancellationToken) : found;
     }
 
@@ -620,7 +645,15 @@ internal sealed record EdgeIndex(
             return true;
         }
 
-        return exit == face && Corners.TryGetValue(face, out var corners) && corners.Any(c => Vector3.Distance(c, at) <= reach);
+        if (!Corners.TryGetValue(face, out var corners))
+        {
+            return false;
+        }
+
+        // Leaving by its own face round a tip, or by a face it meets only at a corner (three or more faces closing in
+        // there, as a chamfer cuts a thread's tooth off where it meets the end).
+        var across = exit == face ? corners : Corners.TryGetValue(exit, out var theirs) ? [.. corners.Where(c => theirs.Any(o => Vector3.Distance(o, c) <= 1e-5f))] : [];
+        return across.Any(c => Vector3.Distance(c, at) <= reach);
     }
 
     private static float Distance(Vector3 p, Vector3 a, Vector3 b)
@@ -768,6 +801,19 @@ internal sealed class CheckMesh
         }
 
         return most;
+    }
+
+    /// <summary>The highest of a face's points, as the least along <paramref name="d"/>, the way down.</summary>
+    public float Highest((int First, int Count) range, Vector3 d)
+    {
+        var least = float.MaxValue;
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            var (a, b, c) = Corners(t);
+            least = MathF.Min(least, MathF.Min(Vector3.Dot(a, d), MathF.Min(Vector3.Dot(b, d), Vector3.Dot(c, d))));
+        }
+
+        return least;
     }
 
     /// <summary>Whether a cylindrical face goes all the way round its axis: its points, seen along the axis, leave no gap

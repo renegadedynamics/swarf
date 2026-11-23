@@ -1094,6 +1094,44 @@ public sealed class FileCompatibilityTests
             yield return ("a-makers-own-row", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)))).WithRow(TableKind.Screws, opened));
         }
 
+        // Threads and inserts (proposed, 22 November 2026): a threaded hole through, one blind with a thread to a depth, a
+        // custom left-hand one, a pocket for an insert, and a bolt threaded on its shank.
+        static Graph Threads(Graph graph, params string[] keys) =>
+            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, k)!));
+        {
+            var plate = Plate();
+            yield return ("threaded-m5", Threads(Graph.Of(plate, N("op.hole", ("at", At(-10)), ("target", Ref(plate)), ("kind", Choice("threaded")),
+                                                                      ("thread", Choice("M5")))), "M5"));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("threaded-m4-blind", Threads(Graph.Of(plate, N("op.hole", ("at", At(10)), ("target", Ref(plate)), ("kind", Choice("threaded")),
+                ("thread", Choice("M4")), ("extent", Choice("to-depth")), ("depth", Mm(6)), ("thread-extent", Choice("to-depth")), ("thread-depth", Mm(4)))), "M4"));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("threaded-custom-left-hand", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("threaded")),
+                ("thread", Choice("custom")), ("major", Mm(6)), ("pitch", Mm(0.9)), ("allowance", Mm(0.3)), ("hand", Choice("left")),
+                ("lead-in", new Literal(new BooleanValue(false))))));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("insert-m3", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("insert")), ("insert", Choice("M3")),
+                ("extent", Choice("to-depth")), ("depth", Mm(6.7)))).WithRow(TableKind.Inserts, TableLibrary.Swarf.Row(TableKind.Inserts, "M3")!));
+        }
+
+        {
+            var head = N("part.cylinder", ("diameter", Mm(16)), ("height", Mm(5)));
+            var shank = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(16)));
+            var moved = N("op.move", ("shape", Ref(shank)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 5)));
+            var bolt = N("op.join", ("target", Ref(head)), ("tool", Ref(moved)));
+            var face = new Selector(Selects.Faces, Ref(bolt), SelectorSteps.Parse(".Where(GeomType.Cylinder).GroupBy(Axis.Z).Last()"), null);
+            yield return ("thread-an-m8-bolt", Threads(Graph.Of(head, shank, moved, bolt, N("op.thread", ("face", face), ("thread", Choice("M8")))), "M8"));
+        }
+
         // A document whose exports are made coarser than Swarf's start (D18).
         yield return ("export-settings", Graph.Of(Plate()) with
         {
@@ -1427,6 +1465,29 @@ public sealed class FileCompatibilityTests
             var plate = Box();
             yield return ("hole-size-with-no-row", Graph.Of(plate, N("op.hole", ("at", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)), ("target", Ref(plate)),
                                                                  ("size", new Literal(new ChoiceValue("M5"))))));
+        }
+
+        // A thread's refusals (proposed, 22 November 2026), each by its code: a thread size the document hasn't, an allowance
+        // that takes the thread away, a thread deeper than its hole, one of fewer than three turns, and a thread on a flat face.
+        {
+            var plate = Box();
+            static Node Tapped(Node target, params (string, Argument)[] more) =>
+                N("op.hole", [("at", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)), ("target", Ref(target)), ("kind", new Literal(new ChoiceValue("threaded"))), .. more]);
+            static Graph WithM5(Graph g) => g.WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+            yield return ("thread-size-with-no-row", Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))))));
+            plate = Box();
+            yield return ("thread-allowance-takes-the-thread", WithM5(Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))),
+                ("allowance", new Literal(new NumberValue(1, Dimension.Length)))))));
+            plate = Box();
+            yield return ("thread-deeper-than-its-hole", WithM5(Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))),
+                ("extent", new Literal(new ChoiceValue("to-depth"))), ("depth", new Literal(new NumberValue(6, Dimension.Length))),
+                ("thread-extent", new Literal(new ChoiceValue("to-depth"))), ("thread-depth", new Literal(new NumberValue(9, Dimension.Length)))))));
+            plate = Box();
+            yield return ("thread-of-two-turns", WithM5(Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))),
+                ("thread-extent", new Literal(new ChoiceValue("to-depth"))), ("thread-depth", new Literal(new NumberValue(1.6, Dimension.Length)))))));
+            plate = Box();
+            var top = new Selector(Selects.Faces, Ref(plate), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null);
+            yield return ("thread-on-a-flat-face", WithM5(Graph.Of(plate, N("op.thread", ("face", top), ("thread", new Literal(new ChoiceValue("M5")))))));
         }
 
         foreach (var (name, kind, given) in new[]

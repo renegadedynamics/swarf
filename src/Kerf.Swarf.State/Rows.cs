@@ -33,7 +33,8 @@ public static class Rows
 
             foreach (var p in operation.Parameters)
             {
-                if (Reached(graph, registry, node.Operation, p.Name) is not { Table: { } table } reads)
+                // A size the node doesn't use names nothing: a threaded Hole's screw size, a plain Hole's thread.
+                if (!operation.Uses(p, node.Arguments) || Reached(graph, registry, node.Operation, p.Name) is not { Table: { } table } reads)
                 {
                     continue;
                 }
@@ -191,6 +192,19 @@ public static class Rows
             }
 
             var row = differs.Copied;
+            if (differs.Kind == TableKind.Threads)
+            {
+                // A thread's own figures, typed: its major diameter and pitch.
+                graph = graph.Replace(node.WithArgument(size.Name, new Literal(new ChoiceValue(TableKind.Custom)))
+                                          .WithArgument("major", row.Values["major"]).WithArgument("pitch", row.Values["pitch"]));
+                continue;
+            }
+
+            if (differs.Kind != TableKind.Screws)
+            {
+                continue; // an insert has no figures of its own to type: the document's row stands
+            }
+
             var kind = Now(s, registry, id, "kind");
             var fit = Now(s, registry, id, "fit");
             node = node.WithArgument(size.Name, new Literal(new ChoiceValue(TableKind.Custom)))

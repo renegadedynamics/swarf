@@ -147,7 +147,7 @@ public static class NodeText
         // the operation's own where it says (Operation.Chain), so a parameter another choice reveals (an Extrude's Distance,
         // shown for One way and Symmetric) reads as any other does.
         var combining = op.Chain.Combining is { } target ? op.Parameter(target)?.OnlyWhen?.Choice
-            : op.Id == "op.hole" ? op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice : null;
+            : op.Id == "op.hole" ? "size" : null;
         var labelled = op.Parameters.Count(p => p.OnlyWhen is null && Tree.Joins(p)) > 1;
         var lead = op.Parameters.FirstOrDefault(p => p.Lead);
         var leadOnBefore = lead is not null && node.Arguments.GetValueOrDefault(lead.Name) switch
@@ -166,6 +166,21 @@ public static class NodeText
             if (op.Id == "value.number" && p.Name == "kind")
             {
                 continue; // a Number's value says its kind, with its unit
+            }
+
+            // A threaded Hole's or an insert's own figures read by name ("threaded, M5, allowance 0.2 mm"), its size by its key;
+            // the thread's extent by its depth; an option kept out of the way only when it isn't its default.
+            if (op.Id == "op.hole" && p.OnlyWhen is { Choice: "kind" or "thread" or "thread-extent" } && p.Name != "size")
+            {
+                if (p.Name == "thread-extent" || !node.Arguments.TryGetValue(p.Name, out var own) || p.Tucked && p.IsDefault(own))
+                {
+                    continue;
+                }
+
+                var said = own is Literal { Value: BooleanValue yes } ? (yes.Boolean ? p.DisplayName.ToLowerInvariant() : $"no {p.DisplayName.ToLowerInvariant()}")
+                    : Argument(graph, registry, node.Id, own, p, nameBefore);
+                parts.Add(p.Name is "thread" or "insert" || own is Literal { Value: BooleanValue } ? said : $"{p.DisplayName.ToLowerInvariant()} {said}");
+                continue;
             }
 
             // A Hole reads its revealed figures after the choice that reveals them ("to a depth 10 mm"), as it always has.

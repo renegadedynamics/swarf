@@ -17,7 +17,7 @@ public static partial class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), PlaceAgainstOperation(), Scale(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. ImportOperations(), .. Program(), .. Expressions(), .. Flow.All(),
+        Extrude(), Shell(), Hole(), Thread(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. ImportOperations(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
@@ -237,7 +237,7 @@ public static partial class BuiltIn
     /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause.
     /// </summary>
     public static Value WithVolume(Operation operation, Value value) =>
-        value is PartValue { Part: var part } && (part.Solids().Count == 0 || part.Volume < 1e-9)
+        value is PartValue { Part: var part } && (part.Solids().Count == 0 || Volumes.Of(part) < 1e-9)
             ? new ErrorValue(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
             {
                 Try = operation.Id == "op.revolve"
