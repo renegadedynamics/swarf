@@ -40,6 +40,25 @@ public sealed partial class MainView
         }
     }
 
+    /// <summary>
+    /// Make editable (C28): the selected imported drawing made a sketch. The work (reading its file, making the sketch,
+    /// solving it and comparing it with the drawing) is done off the UI thread; the store is given only the answer, which it
+    /// refuses where the node has changed meanwhile (<see cref="Editable.Apply"/>), so it never waits on the work.
+    /// </summary>
+    private async Task MakeEditableAsync()
+    {
+        if (Editable.Unavailable(Store.State) is { } why)
+        {
+            ShowMessage(why, error: false);
+            return;
+        }
+
+        var node = Store.State.SelectedNode!;
+        ShowMessage($"Making {Telling.Name(Store.State.Graph, node.Id)} editable…", error: false);
+        var answer = await Task.Run(() => Editable.Work(node));
+        Store.Dispatch(s => Editable.Apply(s, node, answer));
+    }
+
     /// <summary>Asks for a picture and brings it in as a reference image to draw over (Reference image…): what Import… does
     /// with a picture, the chooser showing pictures first. A file of another kind chosen there is refused, saying so.</summary>
     public async Task ImportPictureAsync()
