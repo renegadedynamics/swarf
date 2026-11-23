@@ -662,9 +662,10 @@ public static class CSharpExport
                 throw new ExportException("swarf.empty-block", $"The function \"{function.Name}\" has no nodes.");
             }
 
-            // Every step of it off with nothing to hand on (D2, "Suppress"): every call of it is off with it, written as what
+            // Every step of it off with nothing to hand on (D2, "Suppress"), but for any that never hand anything on (a reference
+            // image): every call of it is off with it, written as what
             // it hands on, so the method would never be called; it is left out, as its steps are, and said.
-            if (function.Body.All(n => _offs.TryGetValue(n.Id, out var off) && !off.Passes))
+            if (function.Body.Any(n => _offs.ContainsKey(n.Id)) && function.Body.All(n => _offs.TryGetValue(n.Id, out var off) ? !off.Passes : Operation(n)?.HandsNothingOn == true))
             {
                 return $"    // The function {function.Name}: every step of it is off, so every call of it is off: left out.{Environment.NewLine}";
             }
@@ -722,9 +723,11 @@ public static class CSharpExport
 
             return context.Seed is { } seed
                 ? (seed, context.SeedShape ?? Shape.Unknown)
-                : nodes.Count > 0 && nodes.Any(n => n.Operation == BuiltIn.ImportImageId)
-                    ? throw new ExportException(ExportException.Nothing, $"{context.Where}s: there is nothing here but reference images{(nodes.All(n => n.Operation == BuiltIn.ImportImageId) ? "" : " and nodes that are off")}, " +
-                                                                         "and a picture to draw over is never part of the model, so there is nothing to export. Make something to export first.")
+                : nodes.Count > 0 && nodes.All(n => Operation(n)?.HandsNothingOn == true) && ReferenceEquals(nodes, _graph.Nodes)
+                    ? throw new ExportException(ExportException.Nothing, "The graph holds nothing but reference images, and a picture to draw over is never part of the model, so there is nothing to export. Make something to export first.")
+                : nodes.Count > 0 && nodes.All(n => Operation(n)?.HandsNothingOn == true)
+                    ? throw new ExportException("swarf.empty-block", $"{context.Where}s: there is nothing here but reference images, which hand nothing on (a picture to draw over is " +
+                                                                     "never part of the model), so it is as an empty block, which gives what its node works on, its From, and it has none.")
                 : nodes.Count > 0
                     ? throw new ExportException(ExportException.Nothing, $"{context.Where}s: every node here is off (suppressed, or off with one that is) and hands nothing on, so there is nothing to export. Switch one back on.")
                     : throw new ExportException("swarf.empty-block", $"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
@@ -877,7 +880,7 @@ public static class CSharpExport
             }
 
             // A reference image is never part of the model: a comment naming its file, no more, and nothing can use it.
-            if (operation.Id == BuiltIn.ImportImageId)
+            if (operation.HandsNothingOn)
             {
                 var file = node.Arguments.GetValueOrDefault("file") is Graphs.Literal { Value: FileValue named } ? named.Name : null;
                 s.Append(indent).Append("// ").Append(node.Name ?? "A reference image").Append(": a picture to draw over in Swarf")

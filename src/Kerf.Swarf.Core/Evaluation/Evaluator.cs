@@ -249,26 +249,31 @@ public sealed class Evaluator
 
             await Task.WhenAll(scope.Tasks).ConfigureAwait(false);
             // Its last node's result. One that is off gives what it hands on, so a loop whose last step is suppressed gives
-            // what it worked on; one off with nothing to hand on is passed over, as a delete takes it away, and a block
-            // with every node so gives what an empty one does.
+            // what it worked on; one that hands nothing on (off with nothing, or a reference image: HandingOn.HandsNothingOn)
+            // is passed over, as a delete takes it away, and a block with every node so gives what an empty one does.
+            OffValue? firstOff = null;
             for (var i = scope.Nodes.Count - 1; i >= 0; i--)
             {
-                switch (await scope.Tasks[i].ConfigureAwait(false))
+                var value = await scope.Tasks[i].ConfigureAwait(false);
+                if (value is OffValue { Passed: { } passed })
                 {
-                    case OffValue { Passed: null }:
-                        continue;
-                    case OffValue { Passed: { } passed }:
-                        return passed;
-                    case var value:
-                        return value;
+                    return passed;
                 }
+
+                if (HandingOn.HandsNothingOn(evaluator._registry.Find, scope.Nodes[i], value))
+                {
+                    firstOff = value as OffValue ?? firstOff;
+                    continue;
+                }
+
+                return value;
             }
 
             // Every node off with nothing, and nothing to work on: off with the first's root, as what it holds is (D2,
-            // "Suppress"), never an empty block's error.
-            if (scope.Seed is null && scope.Nodes.Count > 0 && await scope.Tasks[0].ConfigureAwait(false) is OffValue first)
+            // "Suppress"), never an empty block's error. A block of nothing but pictures is an empty one.
+            if (scope.Seed is null && firstOff is not null)
             {
-                return new OffValue(first.Root, null);
+                return new OffValue(firstOff.Root, null);
             }
 
             return scope.Seed is { } seed
@@ -386,13 +391,13 @@ public sealed class Evaluator
         private static Value Handed(Value value, Parameter? parameter) => value switch
         {
             OffValue { Passed: { } passed } => Handed(passed, parameter),
-            ListValue list when list.Items.Any(i => i is OffValue or ListValue) => Listed(list),
+            ListValue list when list.Items.Any(i => i is OffValue or ListValue || i.HandsNothingOn) => Listed(list),
             _ => value,
         };
 
         private static ListValue Listed(ListValue list)
         {
-            var items = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).Where(item => item is not OffValue).ToSchematiqList();
+            var items = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
             return items.SequenceEqual(list.Items) ? list : list with { Items = items };
         }
 
@@ -478,6 +483,12 @@ public sealed class Evaluator
                         }
 
                         var value = await block.Tasks[i].ConfigureAwait(false);
+                        // A node whose kind hands nothing on (a reference image) is no member, as a delete would leave it.
+                        if (evaluator._registry.Find(block.Nodes[i].Operation)?.HandsNothingOn == true)
+                        {
+                            continue;
+                        }
+
                         if (value is ErrorValue e)
                         {
                             return Within(e, $"Its node \"{name}\" failed: {e.Message}");
@@ -490,7 +501,8 @@ public sealed class Evaluator
                     // named node does, so nothing using it quietly gets an earlier shape.
                     Value? shape = null;
                     // One off with nothing to hand on is passed over; one that hands something on gives that (D2, "Suppress").
-                    if (Flow.ShapeOf(node, evaluator._registry.Find, id => block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == id)].Result is OffValue { Passed: null }) is { } made)
+                    if (Flow.ShapeOf(node, evaluator._registry.Find, id => block.Nodes.ToList().FindIndex(n => n.Id == id) is var at &&
+                                                                           HandingOn.HandsNothingOn(evaluator._registry.Find, block.Nodes[at], block.Tasks[at].Result)) is { } made)
                     {
                         shape = OffValue.Shown(await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false));
                         shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
@@ -636,6 +648,12 @@ public sealed class Evaluator
                     for (var i = 0; i < block.Nodes.Count; i++)
                     {
                         var value = await block.Tasks[i].ConfigureAwait(false);
+                        // A node whose kind hands nothing on (a reference image) is no item, as a delete would leave it.
+                        if (evaluator._registry.Find(block.Nodes[i].Operation)?.HandsNothingOn == true)
+                        {
+                            continue;
+                        }
+
                         if (value is ErrorValue e)
                         {
                             return Within(e, $"Item {i} failed: {e.Message}");

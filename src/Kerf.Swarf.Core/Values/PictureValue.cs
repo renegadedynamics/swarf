@@ -25,6 +25,9 @@ public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, str
 {
     public override ValueKind Kind => ValueKind.Picture;
 
+    /// <summary>A picture is never part of the model: it hands nothing on (<see cref="Value.HandsNothingOn"/>).</summary>
+    public override bool HandsNothingOn => true;
+
     /// <summary>Where its middle is on its plane, in the plane's own X and Y, millimetres.</summary>
     public (double X, double Y) Centre { get; init; }
 

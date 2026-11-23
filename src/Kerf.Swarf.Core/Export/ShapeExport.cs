@@ -253,7 +253,7 @@ public static class ShapeExport
     /// picture brought in last leaves the model what it was.
     /// </summary>
     public static bool SteppedOver(Node node, Value? result) =>
-        result is OffValue { Passed: null } || node.Operation == Operations.BuiltIn.ImportImageId;
+        HandingOn.HandsNothingOn(node, result);
 
     /// <summary>How messages name a node: "The graph's result, node 4 (lid),", "Node 2 (base)", "The node holes". The graph's
     /// result is its last node, passing over those off with nothing to hand on (D2, "Suppress"), where the results are given.</summary>

@@ -627,7 +627,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     private static IReadOnlyList<ShownItem>? LastShape(AppState s, Node group)
     {
         // Passing over a node off with nothing to hand on, as the evaluator's group does (D2, "Suppress").
-        if (Flow.ShapeOf(group, Registry.Default.Find, id => s.ResultOf(id) is OffValue { Passed: null }) is not { } made)
+        if (Flow.ShapeOf(group, Registry.Default.Find, id => s.Graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(n, s.ResultOf(id))) is not { } made)
         {
             return null;
         }

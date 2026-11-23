@@ -22,6 +22,18 @@ namespace Kerf.Swarf.Core.Graphs;
 /// </summary>
 public static class HandingOn
 {
+    /// <summary>
+    /// The one rule for a node that hands nothing on (D2, D20): one off with nothing to hand on, by its result; or one whose
+    /// kind never hands anything on, whatever it gives, a failure included (<see cref="Operation.HandsNothingOn"/>: a
+    /// reference image). The evaluator, the graph's result, every export and the C# pass over such a node as a delete would
+    /// take it away.
+    /// </summary>
+    public static bool HandsNothingOn(Func<string, Operation?> operation, Node node, Value? result) =>
+        result?.HandsNothingOn == true || operation(node.Operation)?.HandsNothingOn == true;
+
+    /// <summary>The same rule by the node's kind alone, with Swarf's own operations: for where its result isn't known.</summary>
+    public static bool HandsNothingOn(Node node, Value? result) => HandsNothingOn(Registry.Default.Find, node, result);
+
     /// <summary>A node's operation: the registry's, or, for a call of one of the graph's functions, the function as one.</summary>
     public static Operation? OperationOf(Graph graph, Registry registry, string id) =>
         id.StartsWith(Function.Prefix, StringComparison.Ordinal) && graph.Function(id) is { } f ? Functions.AsOperation(f) : registry.Find(id);
@@ -464,10 +476,11 @@ public static class HandingOn
             foreach (var function in graph.Functions)
             {
                 Walk(function.Body, null);
-                if (!dead.ContainsKey(function.Id) && function.Body.Count > 0 &&
-                    function.Body.All(n => off.TryGetValue(n.Id, out var o) && !o.Passes))
+                // A node that never hands anything on (a reference image) is passed over, as it is in any block.
+                if (!dead.ContainsKey(function.Id) && function.Body.FirstOrDefault(n => off.ContainsKey(n.Id)) is { } firstOff &&
+                    function.Body.All(n => off.TryGetValue(n.Id, out var o) ? !o.Passes : registry.Find(n.Operation)?.HandsNothingOn == true))
                 {
-                    dead[function.Id] = off[function.Body[0].Id].Root;
+                    dead[function.Id] = off[firstOff.Id].Root;
                 }
             }
 

@@ -86,6 +86,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Picture,
+        HandsNothingOn = true,
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportImageId, (file, bytes) => Picture(i, file, bytes)),
         Export = _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A reference image is never part of the model's code."),
