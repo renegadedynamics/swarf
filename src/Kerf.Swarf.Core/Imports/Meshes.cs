@@ -42,6 +42,41 @@ public sealed class Triangles
     public (Point3D Min, Point3D Max) Box { get; }
 
     public Point3D Node(int i) => new(Positions[3 * i], Positions[(3 * i) + 1], Positions[(3 * i) + 2]);
+
+    /// <summary>Several meshes as one, each's nodes its own (a 3MF's bodies together).</summary>
+    public static Triangles Joined(IReadOnlyList<Triangles> meshes)
+    {
+        var positions = new double[meshes.Sum(m => m.Positions.Length)];
+        var corners = new int[meshes.Sum(m => m.Corners.Length)];
+        int p = 0, c = 0;
+        foreach (var m in meshes)
+        {
+            var first = p / 3;
+            m.Positions.CopyTo(positions, p);
+            for (var i = 0; i < m.Corners.Length; i++)
+            {
+                corners[c + i] = first + m.Corners[i];
+            }
+
+            p += m.Positions.Length;
+            c += m.Corners.Length;
+        }
+
+        return new Triangles(positions, corners);
+    }
+
+    /// <summary>The same triangles with every node mapped (a mesh moved or turned), in the same order.</summary>
+    public Triangles Mapped(Func<Point3D, Point3D> map)
+    {
+        var positions = new double[Positions.Length];
+        for (var i = 0; i < NodeCount; i++)
+        {
+            var q = map(Node(i));
+            (positions[3 * i], positions[(3 * i) + 1], positions[(3 * i) + 2]) = (q.X, q.Y, q.Z);
+        }
+
+        return new Triangles(positions, Corners);
+    }
 }
 
 /// <summary>
@@ -177,6 +212,27 @@ public sealed record MeshHealth
             return faults;
         }
     }
+
+    /// <summary>
+    /// The health of several bodies together (a 3MF's), each worked out on its own: their counts summed, so one body's
+    /// hole is counted once and two bodies that overlap aren't a crossing (each is a body of its own); unchecked for
+    /// crossings where any is; its size the box round them all.
+    /// </summary>
+    public static MeshHealth Together(IReadOnlyList<MeshHealth> bodies, Triangles all, string unit) => new()
+    {
+        Triangles = bodies.Sum(b => b.Triangles),
+        Nodes = bodies.Sum(b => b.Nodes),
+        Size = all.TriangleCount == 0 ? default : all.Box.Max - all.Box.Min,
+        OpenEdges = bodies.Sum(b => b.OpenEdges),
+        Holes = bodies.Sum(b => b.Holes),
+        OverSharedEdges = bodies.Sum(b => b.OverSharedEdges),
+        FlippedEdges = bodies.Sum(b => b.FlippedEdges),
+        Degenerate = bodies.Sum(b => b.Degenerate),
+        Pieces = bodies.Sum(b => b.Pieces),
+        Crossings = bodies.Any(b => b.Crossings is null) ? null : bodies.Sum(b => b.Crossings!.Value),
+        SignedVolume = bodies.Sum(b => b.SignedVolume),
+        Unit = unit,
+    };
 
     /// <summary>Works out a mesh's health. Cancellable: the crossing check is the long part.</summary>
     /// <param name="mesh">The triangles.</param>

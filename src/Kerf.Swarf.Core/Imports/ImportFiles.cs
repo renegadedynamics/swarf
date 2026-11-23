@@ -28,8 +28,12 @@ public static class ImportFiles
         [".step"] = Operations.BuiltIn.ImportStepId,
         [".stp"] = Operations.BuiltIn.ImportStepId,
         [".stl"] = Operations.BuiltIn.ImportMeshId,
+        [".3mf"] = Operations.BuiltIn.ImportMeshId,
         [".svg"] = Operations.BuiltIn.ImportDrawingId,
         [".dxf"] = Operations.BuiltIn.ImportDrawingId,
+        [".png"] = Operations.BuiltIn.ImportImageId,
+        [".jpg"] = Operations.BuiltIn.ImportImageId,
+        [".jpeg"] = Operations.BuiltIn.ImportImageId,
     };
 
     /// <summary>The operation that imports a file of this name, by its extension in any case; null for a kind Swarf doesn't
@@ -38,7 +42,7 @@ public static class ImportFiles
         Kinds.GetValueOrDefault(System.IO.Path.GetExtension(fileName).ToLowerInvariant());
 
     /// <summary>The words for the kinds Swarf imports, for a message.</summary>
-    public const string KindsSaid = "STEP (.step, .stp), STL (.stl), SVG (.svg) and DXF (.dxf)";
+    public const string KindsSaid = "STEP (.step, .stp), STL (.stl), 3MF (.3mf), SVG (.svg), DXF (.dxf) and pictures to draw over (.png, .jpg)";
 
     /// <summary>A file's hash as the document holds it: <c>sha256:</c> and 64 lower-case hexadecimal digits.</summary>
     public static string Hash(ReadOnlySpan<byte> bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));

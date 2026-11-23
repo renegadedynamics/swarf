@@ -873,6 +873,17 @@ public static class CSharpExport
                 return;
             }
 
+            // A reference image is never part of the model: a comment naming its file, no more, and nothing can use it.
+            if (operation.Id == BuiltIn.ImportImageId)
+            {
+                var file = node.Arguments.GetValueOrDefault("file") is Graphs.Literal { Value: FileValue named } ? named.Name : null;
+                s.Append(indent).Append("// ").Append(node.Name ?? "A reference image").Append(": a picture to draw over in Swarf")
+                 .Append(file is null ? "" : $", {file.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal)}")
+                 .AppendLine(", never part of the model.");
+                _absent.Add(node.Id);
+                return;
+            }
+
             var inner = context;
             string expression;
             Shape shape;
