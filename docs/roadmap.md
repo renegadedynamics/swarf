@@ -597,7 +597,8 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 
 - C15: Group these and Ungroup never change the model (a reference to the group's shape node becomes the group, any
   other a path into it by name, a node named on demand where a path needs it; what would change the model refused,
-  nodes not side by side included, never gathered; the graph's last node asked about); in a List a group is one item,
+  nodes not side by side included, never gathered); C9: a graph whose result is a group gives its shape from the
+  exported Build, as everything else does; in a List a group is one item,
   so the List holds fewer (refused where it is used whole); a value the selected nodes share shown once, *mixed* where
   they differ, plain figures and choices only.
 

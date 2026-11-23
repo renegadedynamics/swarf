@@ -703,6 +703,17 @@ One row is one statement (`var topEdges = …;`), one block is one C# block, one
 identifiers. It must compile, and must give the same result as the sheet; tests check both. Importing C# into a sheet
 isn't a goal.
 
+*Changed* (*proposed*, 23 November 2026, `graph/group-these`, at the directing session's word): **a graph whose result
+is a group gives the group's shape**, as the view, every shape export and the graph's result (`GraphResult`, D20)
+already take it: Build returns the group's shape (`Flow.ShapeOf`), not its named nodes, which it returns only for a group
+with nothing in it that makes a shape. With it, three places the code took a group other than the graph does: a path
+reaching a group (a list's item by its number, a group's member) is that group with its shape, so it goes where a shape
+goes as its shape (it threw an `InvalidCastException`, or Join said the tool was "neither"); a sketch's plane is
+followed through a reference to a group to its shape's (it was refused, `swarf.export-csharp-unwritten`); and a made-by
+step whose selector is of a group and whose maker is that group's shape reaching it by a path agrees, its maker given
+what it was given as a shape (it said `swarf.made-by-elsewhere`, or didn't compile). The export sweeps measure a group
+as the graph's result by its shape too.
+
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1 and D3, pull request F3a): **every input is written by the name of
 the node it refers to**; nothing is taken from the statement before by its place. A loop's running variable starts as
 its From, and an empty branch is assigned its owner's From. A loop with no From isn't exported (as one with nothing
@@ -2159,19 +2170,17 @@ written inline in an argument.
     gathers them, where it can be seen.
   - **The rule for what refers to them, from outside the group.** A group's value is its named nodes, reached by a path,
     and its shape is its last node that makes one, which goes wherever a shape goes (C8). So: (1) **the group hands on its
-    shape**: a plain reference to the node that is the group's shape, where that shape is a solid or a mesh as worked
-    out, written where a group goes as its shape (an input of a solid, a sketch, a curve or a mesh, taking no group or
-    value of any kind as it is; a selector's Of), becomes a reference to the group (`moved: shape group1`), so the rail
-    still joins them; (2) **anything else reaches in by a path**: a reference to another of them, to the shape node
-    anywhere else, or a path into one, becomes a path by name (`group1.plate`, `group1.lid.body`), a node it needs a
-    name for named as on demand (D1, `box1`) and said; (3) **inside, nothing changes**: they see each other and
-    everything outside as before. Where the group wouldn't be exactly the same as its shape node, (1) gives way to the
-    path, each case found by the sweep below: a shape that is a sketch or a list (the exported C# follows a sketch's
-    plane through a path into a group but not through the group, and a list's value through a group leaves out what is
-    off in it otherwise), or not yet worked out; a node that is off (its base is handed on whole, a group, not its
-    shape); a group reached by a list's item number (`parts[1]`, which the exported C# takes as the item); a selector
-    with a made-by step (its maker must be its Of's own node, D5); and a node a made-by step names (the exported C#
-    checks what it made from what it was given). A later node using the last of
+    shape**: a plain reference to the node that is the group's shape, written where a group goes as its shape (an input
+    of a solid, a sketch, a curve or a mesh, taking no group or value of any kind as it is; a selector's Of), becomes a
+    reference to the group (`moved: shape group1`; `parts[1]` where the group is a List's item), so the rail still joins
+    them; (2) **anything else reaches in by a path**: a reference to another of them, to the shape node anywhere else (an
+    input of any value, a function's group input, a made-by step's maker), or a path into one, becomes a path by name
+    (`group1.plate`, `group1.lid.body`), a node it needs a name for named as on demand (D1, `box1`) and said; (3)
+    **inside, nothing changes**: they see each other and everything outside as before. Two exceptions to (1), going by
+    the path, where the group isn't exactly its shape node: a node that is off (its base is handed on whole, a group, not
+    its shape); and a shape that is, or may be, a list (a List, a group, a call not yet worked out), as a list's value
+    through a group leaves out what is off in it otherwise. Four more were found by the sweep and are gone: each was the
+    exported C# taking a group other than the graph does, now mended (C9). A later node using the last of
     them, one in the middle, two of them, and one used by another of them are each a test (`GroupTheseTests`).
   - **Refused, saying why, where the model would change:** a sketch's own nodes; one of the graph's parameters (only a
     top-level Number or Choice can be one, an argument of the exported method); the last node of a block whose owner
@@ -2181,17 +2190,21 @@ written inline in an argument.
     so it holds n − k + 1 items: the owner's open question on Lists isn't settled here, and paths by number to its items
     are written again, `parts[3]` becoming `parts[2]`); a group holding them used as a whole, not as its shape; a node
     the group would hold by name, or its shape, that fails (a group fails with it, and so would everything using it);
-    every shape among them off (the group would have no shape). **The graph's last node** among them is **asked first**
-    (`ask.group`, with "Don't ask again"; said after where not asked): the graph's result is then the group, whose shape
-    the view and STL, 3MF and STEP exports show as before, but `check` names the group and the exported C#'s Build gives
-    the group's named nodes; where the group's shape wouldn't be that node, it is refused. So is a group holding them that
-    is the graph's result. Suppressed nodes among them stay suppressed, and are handed on as before.
+    every shape among them off (the group would have no shape). **The graph's last node** among them is grouped like any
+    other where it is the group's shape (as worked out, one off that hands something on included): the graph's result is
+    then the group, which gives its shape to the view, every export and the exported C# alike (C9). Where the group's
+    shape wouldn't be that node (a Number last, a reference image), it is refused. So is a group with no shape holding
+    them that is the graph's result, as it gives its named nodes. Suppressed nodes among them stay suppressed, and are handed on as
+    before. (*Changed* the same day, at the directing session's word: the graph's last node was asked about,
+    `ask.group`, because the exported C# gave a group's named nodes where everything else gave its shape; the program
+    was mended instead, and the question is gone.)
   - **Ungroup** (`Grouping.Ungroup`, `Commands.Ungroup`): one group's nodes let out into its place and the group taken
     away, as one undo step, the nodes let out selected. The inverse rule: a reference to the group where it goes as its
     shape becomes a reference to its shape node; a path into it, a reference to what it reaches. Refused, saying what
     uses it, where the group is used as a whole (an if's From, a function's group input, a path naming nothing in it),
     or as a shape it hasn't got, or whose node is off with nothing (the group gives an earlier one); where it is
-    suppressed; and by the same block, List and last-node rules. A name inside it that is taken outside it is given its
+    suppressed; and by the same block, List and last-node rules (the graph's last node let out where it is the group's
+    shape, as the result is the same). A name inside it that is taken outside it is given its
     next free number (`body2`) and said. **Group these, then Ungroup, gives the file back byte for byte**, but for a name
     given on the way, which Ungroup can't tell from the maker's and keeps.
   - **Kept by a sweep** (`GroupTheseSweepTests`): over every kept file (`SWARF_EXPORT_ALL=1`; every eighth otherwise),

@@ -74,7 +74,7 @@ public static class Keys
                 P("Unsuppress the node", "Switch the selected suppressed node back on."),
                 P("Suppress or switch back on", "The key's own command: suppress the selected node, or switch it back on if it's suppressed. Moving its key moves both entries above."),
                 P("Copy the node"), P("Cut the node"), P("Paste", "Paste a copy after the selected node."),
-                P("Group these", "Put the selected nodes, side by side, in a new group in their place (*proposed*). What used them reaches them in it, so the model doesn't change; the graph's last node is asked about first."),
+                P("Group these", "Put the selected nodes, side by side, in a new group in their place (*proposed*). What used them reaches them in it, so the model doesn't change."),
                 P("Ungroup", "Let the selected group's nodes out into its place, and take the group away (*proposed*)."),
                 P("Move the node up", "Move the node up, with the whole run it is in, taking what they use along. No input changes."),
                 P("Move the node down", "Move the node down, with the whole run it is in, pushing what uses them along. No input changes."),

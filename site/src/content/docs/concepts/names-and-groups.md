@@ -74,9 +74,9 @@ The model doesn't change. What used them from below still uses the same nodes, r
 Some selections can't be grouped, and Swarf says why rather than group them differently: nodes that aren't side by
 side (select those between too, or drag them together first); the last node of an If's branch, a loop or a function,
 whose owner gives that node; a node in a List that something uses whole (in a List, a group is one item, so the List
-would hold fewer); a named node that fails (a group fails with any node it holds by name); and a sketch's own lines.
-Grouping the graph's last node asks first, as the graph's result is then the group: the view and STL, 3MF and STEP
-exports show its shape, as before, but the exported C# gives the group.
+would hold fewer); a named node that fails (a group fails with any node it holds by name); a parameter of the graph;
+and a sketch's own lines. The graph's last node can be grouped: the group is then the graph's result, and gives its
+shape, the same shape, to the view, every export and the exported C#.
 
 **Ungroup** (**Ctrl+Shift+G**, **Cmd+Shift+G** on a Mac, or the group's menu) lets a group's nodes out into its place
 and takes the group away, again as one step. What used the group as a shape uses its shape's node; a path into it,
