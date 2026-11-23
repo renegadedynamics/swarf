@@ -432,9 +432,10 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 
 **Known and not yet fixed:**
 
-- A joined part rotated and then moved (a Rotate followed by a Move) can mesh open, in exports and in the view: Kerf
-  0.9.0's mesher, Kerf request 47. Exports say so (`swarf.mesh-open`); the print checks' turned exports move the
-  as-drawn mesh instead, so they never meet it.
+- A Join (or Cut) whose tool or target is a joined part turned and then moved can mesh open in an STL, a 3MF and the
+  print checks: Kerf 0.9.0 gives the faces either side of an edge its points 1e-15 mm apart, Kerf request 47. Said by
+  `swarf.mesh-open`. A joined part turned and moved at the end, by any steps, no longer meets it (23 November 2026, C27:
+  every welded mesh of a solid is its as-drawn mesh moved); the view never showed it.
 
 - Adding a node (from the palette, a pick's action, a key) empties the view while the new node is worked out, so the
   next scene is a first scene: the camera is fitted afresh from the isometric default, and about 50 frames are drawn

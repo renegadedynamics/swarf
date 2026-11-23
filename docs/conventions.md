@@ -3139,6 +3139,21 @@ the choices are there for those who want them.
   (`swarf.mesh-off-tolerance`); a tolerance that would pass ten million triangles is refused (`swarf.export-too-fine`),
   and one finer than a single-precision number can hold at the model's distance from the origin is said
   (`swarf.export-tolerance-unkept`).
+- **A solid's mesh is its as-drawn mesh, moved.** *Proposed* (23 November 2026, Kerf request 47): every mesh Swarf
+  welds of a solid (an STL's or a 3MF's body, the print checks') is made one way, in one place (`SolidMesh`): Kerf's
+  mesh of the solid without its own placement, its points made one where their single-precision values are equal, then
+  each point moved once by the placement, in double precision (the normals turned with them, the triangles wound the
+  other way where it reflects). So a solid moved, turned, placed against another or copied by a pattern (Kerf's Move,
+  Rotate and Place change the placement alone, and Mirror and Scale keep the one they are given) is its as-drawn mesh
+  moved: the same triangles, closed whenever that is, the same from the app, the command line, the assistants and the
+  exported program's result. Reasoning: Kerf 0.9.0 works each face's points out through the face's own placement
+  composed with the solid's, and faces with placements of their own (a Join of parts moved first) under a turn round a
+  shared point apart by 1e-15 mm, which single precision keeps apart at zero, leaving the mesh open; nothing is kept
+  for it (the solid as drawn is the same solid, its placement dropped), and an unplaced solid's file is byte for byte
+  what it was. Not mended, and said by `swarf.mesh-open`: a solid whose faces were turned before a Boolean joined them
+  to others (a Join of a part turned and moved), as its own placement is none; Swarf doesn't weld points that are
+  merely near, which would hide a true gap. A guard sweep turns and moves every kept solid. The view draws Kerf's own
+  mesh of the placed solid, face by face: a 1e-15 mm difference draws nothing, and nothing in it joins points by value.
 - **A body's name** in a 3MF is the name the view's list of bodies gives it (`ShapeExport.BodyName`): its node's name,
   and "body 2 of 3" where the node's result has several. That is the honest name: it is what the maker named, and what
   they see beside the body's eye. A list's items and a group's shapes each carry their own node's name. A body whose
@@ -3465,9 +3480,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   ones are as C27 says): about the origin, then set down with its lowest point on Z = 0, said with the file (`swarf.export-turned-for-print`); the banner offers **Export again as drawn**, where the maker is. An
   STL or 3MF is the as-drawn mesh, its points turned and set down (in double precision from their single-precision
   places, so points that were one stay one): the same triangles, closedness and tolerance as the as-drawn file. A STEP's
-  solid is turned and set down by Kerf's tight bounds. (Meshing a joined solid rotated and then translated opens it in
-  Kerf 0.9.0: Kerf request 47; a maker's own Rotate then Move of a joined part meets the same, said by
-  `swarf.mesh-open`.) As
+  solid is turned and set down by Kerf's tight bounds. (Every welded mesh of a solid is its as-drawn mesh moved by its
+  placement, C27, so a maker's own Rotate then Move of a joined part is closed too; Kerf request 47.) As
   drawn, its bytes are what they were. Turned exports are the same bytes from the app, the command line and the
   assistants, as C27 asks. Several bodies are turned and checked together, as placed: one orientation for the part, the
   bed under the lowest point of all of them. **One bed in the view:** while the part is turned, the view's own bed on Z
