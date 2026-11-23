@@ -530,28 +530,57 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task A_change_to_the_graph_between_plan_and_dispatch_is_planned_again()
+    public async Task A_change_to_the_graph_between_plan_and_dispatch_is_planned_again_in_either_order_steadily()
     {
+        // The order set by the test, never by timing: the graph is worked out only when the test opens the gate. Twenty
+        // times each way in one process, to show it is steady.
         var plate = Box("plate");
         var boss = Box("boss", 4);
         var g = Graph.Of(plate, boss, Move("m", Ref(boss)), Box("last"));
-        var store = new AppStore(_ => { });
-        store.Dispatch(_ => Commands.Opened(g, "r.swarf"));
-        var planned = 0;
-        var running = Grouping.RunAsync(store, (s, r) =>
+        for (var round = 0; round < 20; round++)
         {
-            planned++;
-            return Grouping.These(s.Graph, R, [plate.Id, boss.Id], r);
-        }, Commands.ApplyGroup, Token);
-        // While the graph is worked out, an edit (an assistant's, say): the plan from the graph before is never made on it.
-        store.Dispatch(s => Commands.SetArgument(s, boss.Id, "length", Mm(6)));
-        var edited = store.State.Graph;
-        var outcome = await running;
-        Assert.Null(outcome.Refused);
-        Assert.Equal(2, planned);
-        var grouped = store.State.Graph;
-        Assert.Equal(Mm(6), grouped[boss.Id].Arguments["length"]); // made on the edited graph
-        Assert.Same(edited, Commands.Undo(store.State).Graph);
+            foreach (var editFirst in new[] { true, false })
+            {
+                var store = new AppStore(_ => { });
+                store.Dispatch(_ => Commands.Opened(g, "r.swarf"));
+                var planned = new List<Graph>();
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var running = Grouping.RunAsync(store, (s, r) =>
+                {
+                    planned.Add(s.Graph);
+                    return Grouping.These(s.Graph, R, [plate.Id, boss.Id], r);
+                }, Commands.ApplyGroup, Token, async (graph, token) =>
+                {
+                    await gate.Task;
+                    return await new Evaluator().Evaluate(graph, token);
+                });
+                if (editFirst)
+                {
+                    // An edit while the graph is worked out (an assistant's, say): the plan of the graph before is never
+                    // made on it; it is planned again on the edited graph.
+                    store.Dispatch(s => Commands.SetArgument(s, boss.Id, "length", Mm(6)));
+                    var edited = store.State.Graph;
+                    gate.SetResult();
+                    var outcome = await running;
+                    Assert.Null(outcome.Refused);
+                    Assert.Equal([g, edited], planned);
+                    Assert.Equal(Mm(6), store.State.Graph[boss.Id].Arguments["length"]);
+                    Assert.Same(edited, Commands.Undo(store.State).Graph);
+                }
+                else
+                {
+                    // Worked out first, then grouped, then the edit: one plan, made on the graph it was of; the edit after.
+                    gate.SetResult();
+                    var outcome = await running;
+                    Assert.Null(outcome.Refused);
+                    Assert.Equal([g], planned);
+                    var grouped = store.State.Graph;
+                    store.Dispatch(s => Commands.SetArgument(s, boss.Id, "length", Mm(6)));
+                    Assert.Same(g, Commands.Undo(Commands.Undo(store.State)).Graph);
+                    Assert.Same(grouped, Commands.Undo(store.State).Graph);
+                }
+            }
+        }
     }
 
     [Fact]
@@ -609,8 +638,11 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
         Assert.Equal(new NodeReference(p2.Group!.Value), p2.Graph![mvId].Arguments["shape"]); // the group, for boss
         var offAfter = p2.Graph!.Replace(p2.Graph![mvId] with { Suppressed = true });
         var offBefore = g2.Replace(g2[mvId] with { Suppressed = true });
-        // N5: off, it hands on the group as its shape input takes it, boss's solid.
-        None("switched off after", await Differences(offBefore, offAfter, new HashSet<NodeId>()));
+        // Switched off after grouping, it hands on its input unchanged, the group, as a delete would leave it (D2): its own
+        // value is the group where it was boss's solid, and what uses it takes the group as its shape, so nothing after it,
+        // nor any export, changes.
+        Assert.IsType<GroupValue>(OffValue.Shown((await Known(offAfter)).Results[mvId]));
+        None("switched off after", await Differences(offBefore, offAfter, new HashSet<NodeId>([mvId])));
         None("switched off after, C#", Code(offBefore, offAfter, (await Known(offBefore)).Results));
     }
 
@@ -695,4 +727,77 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
         output.WriteLine("set over expr: " + Sharing.Set(withExpr, R, withExpr.SelectedInOrder, "height", Mm(10)).Refusal);
         Assert.Equal(expr.Arguments["height"], Sharing.Set(withExpr, R, withExpr.SelectedInOrder, "height", Mm(10)).Graph[expr.Id].Arguments["height"]);
     }
+
+    // ----- Review round 2: an off node hands its input on unchanged (D2), with no Group these anywhere
+
+    // A graph's exported C#, built: it compiles and gives what the graph gives.
+    private static async Task Builds(string label, Graph g)
+    {
+        var s = await Known(g);
+        var built = ExportSweep.Build([CSharpExport.Export(g)]);
+        Assert.True(ExportSweep.Same(ExportSweep.Expected(g, s.Results), built[0], out var why, ExportSweep.Warned(s.Results)), $"{label}: {why}");
+    }
+
+    /// <summary>
+    /// The review's round-2 graphs: a node switched off whose input is a group, a List or a call that gives a group. Each
+    /// gives what it gave at bec2d74c, before an off node was ever made to hand a group on as its shape (withdrawn): the
+    /// off node hands its input on unchanged, and what uses it takes that as its own input takes it, as a delete would
+    /// leave it (D2, "Suppress").
+    /// </summary>
+    [Fact]
+    public async Task An_off_node_whose_input_is_a_group_a_list_or_a_call_hands_it_on_unchanged()
+    {
+        var lid = Group("lid", Box("body"), Box("knob", 3));
+        var mv = Move("mv", Ref(lid)) with { Suppressed = true };
+
+        // A function's group input given the off Move: it is given the group, and works, as with mv deleted.
+        var use = Node.Create("op.move", 1, ("shape", new PathReference(new Input("g"), SchematiqList.Create<PathStep>(new NameStep("knob")))), ("by", Literals.Vector(1, 0, 0))).WithName("use");
+        var knobbed = new Function("fn.knobbed", "Knobbed", SchematiqList.Create(new FunctionInput("g", ValueKind.Group)), SchematiqList.Create(use));
+        var called = Node.Create("fn.knobbed", 1, ("g", Ref(mv))).WithName("called");
+        var withFunction = Graph.Of(lid, mv, called) with { Functions = SchematiqList.Create(knobbed) };
+        var calledValue = (await Known(withFunction)).Results[called.Id];
+        Assert.True(calledValue is PartValue { Part.Volume: var v } && Math.Abs(v - 150) < 1e-6, Say(calledValue));
+        await Builds("a function's group input", withFunction);
+
+        // An if's From: the group, as a delete leaves it.
+        var choose = Node.Create(Flow.If, 1, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(mv))).WithName("choose").WithBlocks(Block.Of("then"), Block.Of("else"));
+        Assert.IsType<GroupValue>((await Known(Graph.Of(lid, mv, choose))).Results[choose.Id]);
+
+        // A path into the off node: off with nothing, as the path's node hands nothing by name.
+        var bypath = Move("bypath", Path(mv, new NameStep("knob")));
+        Assert.IsType<OffValue>((await Known(Graph.Of(lid, mv, bypath))).Results[bypath.Id]);
+        Assert.Null(((OffValue)(await Known(Graph.Of(lid, mv, bypath))).Results[bypath.Id]).Passed);
+
+        // The graph ending at the off node: the group handed on, exported as the group's shape, its body knob.
+        var ending = await Known(Graph.Of(lid, mv));
+        Assert.IsType<GroupValue>(OffValue.Shown(ending.Results[mv.Id]));
+        Assert.Equal(["knob"], Exports.Target(ending, ShapeFormat.ThreeMf).Bodies.Select(b => b.Name ?? "(unnamed)"));
+
+        // A Move of it: the group's shape, moved.
+        var next = Move("next", Ref(mv), 0, 1);
+        Assert.IsType<PartValue>((await Known(Graph.Of(lid, mv, next))).Results[next.Id]);
+        await Builds("a Move of the off node", Graph.Of(lid, mv, next));
+
+        // A List given to an off Join, and an off Move of a List counted.
+        var a = Box("a", 4);
+        var b = Box("b", 5);
+        var parts = List("parts", a, b);
+        var plate = Box("plate", 30, 20, 6);
+        var joinOff = Node.Create("op.join", 1, ("target", Ref(plate)), ("tool", Ref(parts))).WithName("joined") with { Suppressed = true };
+        var after = Move("after", Ref(joinOff));
+        Assert.True((await Known(Graph.Of(plate, parts, joinOff, after))).Results[after.Id] is PartValue { Part.Volume: var joined } && Math.Abs(joined - 3600) < 1e-6);
+        var mvList = Move("mvList", Ref(parts)) with { Suppressed = true };
+        var count = Node.Create("list.count", 1, ("list", Ref(mvList))).WithName("count");
+        Assert.Equal(2, ((NumberValue)(await Known(Graph.Of(parts, mvList, count))).Results[count.Id]).Number);
+
+        // A call that gives a group, given to an off Move: a Move of it, and a path into it, export and build.
+        var made = Group("made", Box("piece", 6), Box("cap", 2));
+        var maker = new Function("fn.make", "Make", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create(made));
+        var call = Node.Create("fn.make", 1).WithName("call");
+        var mvCall = Move("mvCall", Ref(call)) with { Suppressed = true };
+        await Builds("a Move of an off Move of a call's group", Graph.Of(call, mvCall, Move("next", Ref(mvCall))) with { Functions = SchematiqList.Create(maker) });
+        await Builds("a path into an off Move of a call's group", Graph.Of(call, mvCall, Move("bypath", Path(mvCall, new NameStep("cap")))) with { Functions = SchematiqList.Create(maker) });
+    }
+
+    private static string Say(Value? v) => v is null ? "none" : $"{v.Kind} {v.Summary}";
 }

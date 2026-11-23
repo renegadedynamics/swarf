@@ -12,10 +12,11 @@ namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
 /// What a maker sees of a graph, compared before and after Group these (the independent review of 23 November 2026, kept):
-/// every node's value and warning codes, the graph's result, the view, the STL, 3MF and STEP bytes and their notices, the
-/// print checks, and the exported C# built; and Ungroup back to the file byte for byte. What is said is compared by its
-/// codes, not its words: an unnamed node is called by its place, which grouping moves into the group ("node 2, nodes 1"
-/// where it was "node 2"), as the directing session accepted (the review's N2 and N3; C15).
+/// every node's value and warnings, the graph's result, the view, the STL, 3MF and STEP bytes and their notices, the
+/// print checks with their figures, and the exported C# built; and Ungroup back to the file byte for byte. Words are
+/// compared whole, but for the labels grouping moves, normalised on both sides (<see cref="Words"/>): an unnamed node is
+/// called by its place, which grouping moves into the group ("node 2, nodes 1" where it was "node 2"), and a group's own
+/// name stands for its shape (accepted by the directing session: the review's N2 and N3; C15). Nothing else may differ.
 /// </summary>
 internal static class GroupCheck
 {
@@ -29,59 +30,95 @@ internal static class GroupCheck
         return s with { Results = r, ResultsOf = g };
     }
 
-    public static string Export(AppState s, ShapeFormat f)
+    /// <summary>
+    /// Text with the labels grouping moves made the same in both graphs: every unnamed node's label (and the same
+    /// capitalised) by a mark of its own id, and every group that is in this graph and not in <paramref name="other"/>
+    /// by what it stands for: "group1." taken out of a path, and "group1" alone its shape's node.
+    /// </summary>
+    public static Func<string, string> Words(Graph graph, Graph other)
+    {
+        // A new group stands for its shape's node; any other node is its name, or a mark of its id.
+        string Mark(Node n) => n.Operation == Flow.Group && other.Find(n.Id) is null
+            ? Flow.ShapeOf(n, R.Find) is { } shape ? Mark(shape) : "\u2039a group\u203a"
+            : n.Name ?? $"\u2039{n.Id.Value}\u203a";
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in graph.EveryNode().Where(n => n.Operation == Flow.Group && other.Find(n.Id) is null && n.Name is not null))
+        {
+            pairs.TryAdd(group.Name! + ".", "");
+            pairs.TryAdd(group.Name!, Mark(group));
+        }
+
+        // Every node's place (a named node's too, where a message names it by its place: "On node 6, face 4").
+        foreach (var node in graph.EveryNode())
+        {
+            var label = Tree.Label(graph, node.Id);
+            pairs.TryAdd(label, Mark(node));
+            pairs.TryAdd(char.ToUpperInvariant(label[0]) + label[1..], Mark(node));
+        }
+
+        // One pass, the longest first, so nothing written is read again.
+        var pattern = new System.Text.RegularExpressions.Regex(string.Join("|", pairs.Keys.Where(k => k.Length > 0).OrderByDescending(k => k.Length).ThenBy(k => k, StringComparer.Ordinal)
+            .Select(System.Text.RegularExpressions.Regex.Escape)));
+        return text =>
+        {
+            // The graph's result named by its place and name, which grouping moves: the subject alone.
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"The graph's result, node \d+(?: \([^)]*\))?,", "The graph's result,");
+            return pairs.Count == 0 ? text : pattern.Replace(text, m => pairs[m.Value]);
+        };
+    }
+
+    public static string Export(AppState s, ShapeFormat f, Func<string, string> words)
     {
         try
         {
             var file = Exports.Write(s, f);
             var data = file.Data;
-            // A 3MF names its bodies, an unnamed node's by its place, which grouping moves (C15): compared without names.
+            // A 3MF names its bodies (an unnamed node's by its place) and STEP its products: their text, the labels
+            // normalised, the STEP's date line dropped.
             if (f == ShapeFormat.ThreeMf)
             {
-                data = Unnamed(data);
+                data = System.Text.Encoding.UTF8.GetBytes(words(Unzipped(data)));
             }
 
             if (f == ShapeFormat.Step)
             {
-                // Drop the header's date line, if any.
                 var text = System.Text.Encoding.UTF8.GetString(data);
                 text = string.Join("\n", text.Replace("\r\n", "\n").Split('\n').Where(l => !l.StartsWith("FILE_NAME", StringComparison.Ordinal)));
-                data = System.Text.Encoding.UTF8.GetBytes(text);
+                data = System.Text.Encoding.UTF8.GetBytes(words(text));
             }
 
-            return Convert.ToHexString(SHA256.HashData(data))[..16] + " | " + string.Join(" / ", file.Warnings.Select(w => w.Code));
+            return Convert.ToHexString(SHA256.HashData(data))[..16] + " | " + words(string.Join(" / ", file.Warnings.Select(w => w.Code + ": " + w.Message)));
         }
         catch (ShapeExportException e)
         {
-            return "refused " + e.Code;
+            return "refused " + e.Code + ": " + words(e.Message);
         }
     }
 
-    // A 3MF's model with every name attribute taken out.
-    private static byte[] Unnamed(byte[] data)
+    // A 3MF's parts as text, in order.
+    private static string Unzipped(byte[] data)
     {
         using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(data), System.IO.Compression.ZipArchiveMode.Read);
         var text = new System.Text.StringBuilder();
         foreach (var entry in zip.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
         {
             using var reader = new StreamReader(entry.Open());
-            text.Append(entry.FullName).Append('\n').Append(System.Text.RegularExpressions.Regex.Replace(reader.ReadToEnd(), " name=\"[^\"]*\"", ""));
+            text.Append(entry.FullName).Append('\n').Append(reader.ReadToEnd());
         }
 
-        return System.Text.Encoding.UTF8.GetBytes(text.ToString());
+        return text.ToString();
     }
 
-    public static string Print(AppState s)
+    public static string Print(AppState s, Func<string, string> words)
     {
         try
         {
             var report = PrintChecks.Run(s, State.Printer.Default);
-            return string.Join(",", report.Findings.Select(f => f.Code)) + $" | {report.Items.Count} items, {report.LeftOut.Count} left out | " +
-                   report.Orientation.Said + " " + report.Orientation.Doubt;
+            return words(PrintChecks.Text(report, id => Telling.Name(s.Graph, id)) + " | " + report.Orientation.Said + " " + report.Orientation.Doubt);
         }
         catch (Exception e) when (e is ShapeExportException or PrintCheckException)
         {
-            return "refused: " + (e is ShapeExportException x ? x.Code : e.GetType().Name);
+            return "refused: " + words(e.Message);
         }
     }
 
@@ -97,7 +134,8 @@ internal static class GroupCheck
         return $"{string.Join(",", shown.Items.Select(i => i.Node?.Value ?? i.Id))}; {pictures} pictures; way up {PrintFace.Of(s).Said} {PrintFace.Of(s).Doubt}";
     }
 
-    public static IEnumerable<string> Warnings(Value? v) => (OffValue.Shown(v)?.Warnings ?? []).Select(w => w.Code).Order(StringComparer.Ordinal);
+    public static IEnumerable<string> Warnings(Value? v, Func<string, string> words) =>
+        (OffValue.Shown(v)?.Warnings ?? []).Select(w => w.Code + ": " + words(w.Message)).Order(StringComparer.Ordinal);
 
     /// <summary>Every difference a maker could see between two graphs, the second grouped from the first: each node's
     /// value and warnings (but those holding the run), the graph's result, the view, STL, 3MF, STEP, the print checks.</summary>
@@ -105,6 +143,7 @@ internal static class GroupCheck
     {
         var a = await Known(before);
         var b = await Known(after);
+        var (wordsA, wordsB) = (Words(before, after), Words(after, before));
         var out_ = new List<string>();
         foreach (var node in before.EveryNode().Where(n => !skip.Contains(n.Id)))
         {
@@ -115,9 +154,9 @@ internal static class GroupCheck
                 out_.Add($"{node.Name ?? node.Operation} changed: {why}");
             }
 
-            if (!Warnings(x).SequenceEqual(Warnings(y)))
+            if (!Warnings(x, wordsA).SequenceEqual(Warnings(y, wordsB)))
             {
-                out_.Add($"{node.Name ?? node.Operation} warnings: [{string.Join(",", Warnings(x))}] then [{string.Join(",", Warnings(y))}]");
+                out_.Add($"{node.Name ?? node.Operation} warnings: [{string.Join(", ", Warnings(x, wordsA))}] then [{string.Join(", ", Warnings(y, wordsB))}]");
             }
         }
 
@@ -130,7 +169,7 @@ internal static class GroupCheck
         {
             foreach (var f in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf, ShapeFormat.Step })
             {
-                var (p, q) = (Export(a, f), Export(b, f));
+                var (p, q) = (Export(a, f, wordsA), Export(b, f, wordsB));
                 if (p != q)
                 {
                     out_.Add($"{f}: {p}\n   then {q}");
@@ -146,7 +185,7 @@ internal static class GroupCheck
 
         if (print)
         {
-            var (p, q) = (Print(a), Print(b));
+            var (p, q) = (Print(a, wordsA), Print(b, wordsB));
             if (p != q)
             {
                 out_.Add($"print: {p}\n   then {q}");

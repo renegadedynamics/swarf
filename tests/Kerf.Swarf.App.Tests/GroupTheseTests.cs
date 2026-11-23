@@ -402,6 +402,33 @@ public sealed class GroupTheseTests
         Assert.EndsWith("Renamed, as its name was taken outside the group: body is body2.", plan.Note);
     }
 
+    /// <summary>Review round 2: Ungroup never leaves the face on the bed naming the group taken away: it names the node the
+    /// face is found on now, the group's shape, an earlier one where the last is off with nothing; with no shape at all,
+    /// it is refused, saying so.</summary>
+    [Fact]
+    public void Ungroup_points_the_face_on_the_bed_at_the_node_it_is_found_on_or_refuses()
+    {
+        var a = Box("a");
+        var b = Box("b", 30) with { Suppressed = true };
+        var g = Group("part", a, b);
+        Graph WithFace(Graph graph, Node on) => graph with
+        {
+            Settings = graph.Settings with
+            {
+                Print = PrintSettings.AsDrawn with { Face = new Selector(Core.Selection.Selects.Faces, Ref(on), Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null) },
+            },
+        };
+
+        var s = Commands.Select(Open(WithFace(Graph.Of(g, Box("last")), g)), g.Id);
+        var plan = Commands.PlanUngroup(s, Registry);
+        Assert.Null(plan.Refused);
+        Assert.Equal(new NodeReference(a.Id), plan.Graph!.Settings.Print.Face!.Of); // b is off with nothing: a is the shape
+
+        var empty = Group("empty", b);
+        var none = Commands.Select(Open(WithFace(Graph.Of(empty, Box("last")), empty)), empty.Id);
+        Assert.StartsWith("The face on the bed was picked on empty, which has no shape to find it on now", Commands.PlanUngroup(none, Registry).Refused);
+    }
+
     [Fact]
     public void Ungroup_of_a_suppressed_group_or_not_a_group_is_refused()
     {
