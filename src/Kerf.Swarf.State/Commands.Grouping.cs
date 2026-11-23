@@ -12,8 +12,13 @@ public static partial class Commands
     /// <summary>What Group these would do with the nodes given, on the state as it is: the graph after it, or why not,
     /// with its question and what it says.</summary>
     public static Grouped PlanGroup(AppState s, Registry registry, IReadOnlyList<NodeId> ids) =>
-        s.Sketching is not null ? new(null, "In sketch mode the graph's nodes aren't grouped: Finish the sketch first.")
-        : State.Grouping.These(s.Graph, registry, ids, s.ResultOf);
+        Sketching(s) ?? State.Grouping.These(s.Graph, registry, ids, Settled(s) ? s.Results : null);
+
+    /// <summary>Group these refused in sketch mode, or null.</summary>
+    public static Grouped? Sketching(AppState s) => s.Sketching is not null ? new(null, "In sketch mode the graph's nodes aren't grouped: Finish the sketch first.") : null;
+
+    /// <summary>Whether a state's results are its graph's own, every one: worked out from exactly this graph, and finished.</summary>
+    public static bool Settled(AppState s) => ReferenceEquals(s.ResultsOf, s.Graph) && !s.Evaluating && !s.Stale;
 
     /// <summary>What Ungroup would do with the selected group, on the state as it is.</summary>
     public static Grouped PlanUngroup(AppState s, Registry registry) =>

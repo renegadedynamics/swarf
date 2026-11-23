@@ -10,6 +10,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.App;
 
@@ -875,35 +876,29 @@ public sealed partial class MainView
 
     // ----- Group these and Ungroup (C15, proposed 23 November 2026)
 
-    /// <summary>Wraps the selected nodes in a new group in their place (Grouping.These): refused, saying why; what was
-    /// done said after. Nothing is asked: it never changes the model.</summary>
+    /// <summary>Wraps the selected nodes in a new group in their place (Grouping.These), planned from the results of the
+    /// graph it changes, worked out first where they aren't known yet: refused, saying why; what was done said after.
+    /// Nothing is asked: it never changes the model.</summary>
     public Task GroupAsync()
     {
         var ids = Store.State.SelectedInOrder;
-        return ApplyGroupingAsync(s => Commands.PlanGroup(s, Store.Registry, ids), Commands.ApplyGroup);
+        return ApplyGroupingAsync((s, results) => Commands.Sketching(s) ?? Grouping.These(s.Graph, Store.Registry, ids, results), Commands.ApplyGroup);
     }
 
     /// <summary>Lets the selected group's nodes out into its place (Grouping.Ungroup), as <see cref="GroupAsync"/> does.</summary>
-    public Task UngroupAsync() => ApplyGroupingAsync(s => Commands.PlanUngroup(s, Store.Registry), Commands.ApplyUngroup);
+    public Task UngroupAsync() => ApplyGroupingAsync((s, _) => Commands.PlanUngroup(s, Store.Registry), Commands.ApplyUngroup);
 
-    // Made on the state the plan was worked out on, or worked out again on the one there is now; a refusal said as a warning.
-    private Task ApplyGroupingAsync(Func<AppState, Grouped> plan, Func<AppState, Grouped, AppState> apply)
+    private async Task ApplyGroupingAsync(Func<AppState, IReadOnlyDictionary<NodeId, Value>, Grouped> plan, Func<AppState, Grouped, AppState> apply)
     {
-        var at = Store.State;
-        var outcome = plan(at);
+        var outcome = await Grouping.RunAsync(Store, plan, apply);
         if (outcome.Refused is { } refused)
         {
             ShowMessage(refused, error: false, warning: true);
-            return Task.CompletedTask;
         }
-
-        Store.Dispatch(s => apply(s, ReferenceEquals(s, at) ? outcome : plan(s)));
-        if (outcome.Note is { } note)
+        else if (outcome.Note is { } note)
         {
             ShowMessage(note, error: false);
         }
-
-        return Task.CompletedTask;
     }
 
     // ----- Cut, copy and paste (F4 of docs/format-4.md)

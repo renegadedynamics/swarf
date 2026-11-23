@@ -29,6 +29,11 @@ public sealed record Grouped(Graph? Graph, string? Refused)
 
     /// <summary>What is said once it is made: what was wrapped or let out, the inputs written again, any name given.</summary>
     public string? Note { get; init; }
+
+    /// <summary>Whether it is refused only because this graph's results aren't known yet: what Group these may do depends
+    /// on what fails, so it is planned only from the results of the graph it changes (<see cref="Grouping.RunAsync"/>
+    /// works them out first).</summary>
+    public bool Waiting { get; init; }
 }
 
 /// <summary>
@@ -68,8 +73,10 @@ public static class Grouping
     /// <param name="graph">The graph.</param>
     /// <param name="registry">The operations.</param>
     /// <param name="ids">The nodes to wrap.</param>
-    /// <param name="result">Each node's result where known (none: nothing is known to fail).</param>
-    public static Grouped These(Graph graph, Registry registry, IReadOnlyList<NodeId> ids, Func<NodeId, Value?>? result = null)
+    /// <param name="results">This graph's own results, all of them (an evaluation of exactly this graph, finished); null
+    /// where they aren't known yet, which refuses it, <see cref="Grouped.Waiting"/>, once nothing else does: what it may do
+    /// depends on what fails, and it is never planned from another graph's results, or from none.</param>
+    public static Grouped These(Graph graph, Registry registry, IReadOnlyList<NodeId> ids, IReadOnlyDictionary<NodeId, Value>? results)
     {
         if (ids.Count == 0)
         {
@@ -172,6 +179,16 @@ public static class Grouping
                 : $"What {Telling.Name(graph, holding.Holder!.Value)} holds would change, a group in their place, and {whole}. Give that something else first, or group nodes it doesn't hold.");
         }
 
+        if (results is null)
+        {
+            return new(null, "The model is still being worked out, so whether these can be grouped without changing it isn't known yet: group them again once it is.")
+            {
+                Waiting = true,
+            };
+        }
+
+        Value? ResultOf(NodeId id) => results.GetValueOrDefault(id);
+
         // The group in their place, named as a new group is.
         var group = probe with { Id = NodeId.New() };
         var after = graph.RemoveAll([.. wrapped.Skip(1).Select(n => n.Id)]).InsertAfter(wrapped[0].Id, group).Remove(wrapped[0].Id);
@@ -187,7 +204,7 @@ public static class Grouping
         // The group is written for its shape where that is a shape of its own: not a list (or what may give one, a group or a
         // call whose result isn't known to be another kind), as a list's value through a group leaves out what is off in it
         // otherwise; nor a node that is off, which a group's shape passes over.
-        var handsOn = shape is not null && !offs.ContainsKey(shape.Id) && !MayBeList(shape, result?.Invoke(shape.Id)) ? shape.Id : (NodeId?)null;
+        var handsOn = shape is not null && !offs.ContainsKey(shape.Id) && !MayBeList(shape, ResultOf(shape.Id)) ? shape.Id : (NodeId?)null;
         var (written, refused, named2) = Rewrite(graph, after, registry, moved, inside: wrapped.SelectMany(Deleting.Inside).ToHashSet(), forShape: t => t == handsOn ? group.Id : null, toGroup: group.Id);
         if (refused is not null)
         {
@@ -196,28 +213,79 @@ public static class Grouping
 
         // A group fails with any node it holds by name that fails (one named on the way too), and with its shape: everything
         // that used one of them would then fail with it. Said and refused, never made to fail.
-        if (result is not null)
+        foreach (var n in wrapped)
         {
-            foreach (var n in wrapped)
+            var member = written.Graph[n.Id].Name is not null && find(n.Operation)?.HandsNothingOn != true;
+            if ((member || n.Id == shapeNow?.Id) && OffValue.Shown(ResultOf(n.Id)) is ErrorValue { Code: not "swarf.not-taken" } failed)
             {
-                var member = written.Graph[n.Id].Name is not null && find(n.Operation)?.HandsNothingOn != true;
-                if ((member || n.Id == shapeNow?.Id) && OffValue.Shown(result(n.Id)) is ErrorValue { Code: not "swarf.not-taken" } failed)
-                {
-                    return new(null, $"{Telling.Name(graph, n.Id)} fails ({failed.Message.TrimEnd('.')}): a group fails with any node it holds by name, and with its shape, " +
-                                     $"and everything using the group would fail with it. Mend {Telling.Name(graph, n.Id)} first, or leave it out.");
-                }
+                return new(null, $"{Telling.Name(graph, n.Id)} fails ({failed.Message.TrimEnd('.')}): a group fails with any node it holds by name, and with its shape, " +
+                                 $"and everything using the group would fail with it. Mend {Telling.Name(graph, n.Id)} first, or leave it out.");
             }
         }
 
+        // The face on the bed (C29), where it was picked on one of them: by the same rule as any reference from outside.
+        var final = Printing(graph, written.Graph, moved, t => t == handsOn ? group.Id : null);
+
+        // An unnamed node is called by its place, which is now in the group: where one makes a shape, an export's body or
+        // a message may name it so, and that is said.
+        var places = wrapped.Where(n => n.Name is null && final[n.Id].Name is null && Flow.ShapeOf(Node.Create(Flow.Group, 1).WithBlocks(Block.Of("nodes", n)), find) is not null)
+            .Select(n => $"{Tree.Label(graph, n.Id)} is {Tree.Label(final, n.Id)}").ToList();
         var rewritten = written.Changes;
-        return new(written.Graph, null)
+        var note = Note(final, registry, $"Grouped {Counted(wrapped.Count)} in {final[group.Id].Name}", rewritten, named2, given: true);
+        if (places.Count > 0)
+        {
+            note += $" An unnamed node is called by its place, so {Listed(places)} now, in an export's bodies and in messages: name {(places.Count == 1 ? "it" : "them")} (F2) to keep one name.";
+        }
+
+        return new(final, null)
         {
             Group = group.Id,
             Nodes = [.. wrapped.Select(n => n.Id)],
             Named = named2,
             Rewritten = rewritten,
-            Note = Note(written.Graph, registry, $"Grouped {Counted(wrapped.Count)} in {written.Graph[group.Id].Name}", rewritten, named2, given: true),
+            Note = note,
         };
+    }
+
+    /// <summary>
+    /// Plans Group these or Ungroup from the results of exactly the graph it will change, and makes that plan on that
+    /// graph (B1 of the review, 23 November 2026): where the state's results aren't its graph's own yet (straight after
+    /// opening, or an edit), that graph is worked out first beside the store (<see cref="AppStore.Preview"/>, sharing its
+    /// cache), never by the store holding or refusing anything meanwhile; and where the graph changed while it was, it is
+    /// planned again on the graph there is now. What it made, or why not, is returned for the caller to say.
+    /// </summary>
+    public static async Task<Grouped> RunAsync(AppStore store, Func<AppState, IReadOnlyDictionary<NodeId, Value>, Grouped> plan, Func<AppState, Grouped, AppState> apply,
+                                               CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 0; attempt < 16; attempt++)
+        {
+            var at = store.State;
+            var results = Commands.Settled(at) ? at.Results : await store.Preview(at.Graph, cancellationToken).ConfigureAwait(true);
+            var outcome = plan(at, results);
+            if (outcome.Refused is not null)
+            {
+                return outcome;
+            }
+
+            // Made only on the graph it was planned from; one changed meanwhile is planned again.
+            var made = false;
+            store.Dispatch(s =>
+            {
+                if (!ReferenceEquals(s.Graph, at.Graph))
+                {
+                    return s;
+                }
+
+                made = true;
+                return apply(s, outcome);
+            });
+            if (made)
+            {
+                return outcome;
+            }
+        }
+
+        return new(null, "The graph kept changing while this was worked out, so nothing was done: do it again once it is still.");
     }
 
     /// <summary>
@@ -319,6 +387,8 @@ public static class Grouping
             return new(null, refused);
         }
 
+        // The face on the bed, picked on the group or a node in it: its shape node, or the node reached.
+        written = (Printing(graph, written.Graph, moved, _ => null, (id, handsOn)), written.Changes);
         return new(written.Graph, null)
         {
             Group = id,
@@ -388,7 +458,7 @@ public static class Grouping
                 if (after[id].Name is null)
                 {
                     named.Add((id, null));
-                    after = after.EnsureNamed(id, Commands.OperationOf(after, registry, after[id].Operation)?.NameStem ?? "node");
+                    after = Named(after, id, toGroup!.Value, Commands.OperationOf(after, registry, after[id].Operation)?.NameStem ?? "node");
                 }
             }
 
@@ -431,10 +501,9 @@ public static class Grouping
                         }
 
                         // Group these: a reference to the group's shape node, where a group goes as its shape, is the group;
-                        // from inside the group, it is the node itself as before. Not from a node that is off, which hands
-                        // its base on whole (a group, not its shape); nor where the group would be reached by a list's item
-                        // number, which the exported C# doesn't take as the group's shape: both go by the path.
-                        var whole = reached.Left.Count == 0 && stands && !inside.Contains(from) && !offs.ContainsKey(from) ? forShape(target) : null;
+                        // from inside the group, it is the node itself as before. (A node that is off hands it on as its
+                        // input takes it, the group's shape: HandingOn.TakesAsShape.)
+                        var whole = reached.Left.Count == 0 && stands && !inside.Contains(from) ? forShape(target) : null;
 
                         var written = References.Express(sight, from, whole ?? target, whole is null ? reached.Left : []);
                         if (written is null)
@@ -512,6 +581,44 @@ public static class Grouping
     // one off with nothing to hand on.
     private static bool HandsNothing(Registry registry, IReadOnlyDictionary<NodeId, Off> offs, Graph graph, Node node) =>
         Commands.OperationOf(graph, registry, node.Operation)?.HandsNothingOn == true || offs.TryGetValue(node.Id, out var off) && !off.Passes;
+
+    // A node given a name on the way: its operation's stem and the first number free where it lives and where its group
+    // lives, the two places a path and Ungroup see it in, so neither shows two of one name.
+    private static Graph Named(Graph graph, NodeId id, NodeId group, string stem)
+    {
+        var taken = graph.NameNeighbours(id).Concat(graph.NameNeighbours(group)).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var n = 1;
+        while (taken.Contains($"{stem}{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}"))
+        {
+            n++;
+        }
+
+        return graph.Replace(graph[id].WithName($"{stem}{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+    }
+
+    /// <summary>
+    /// The document's face on the bed (C29: <c>settings.print</c>, the one setting of a document that names a node), by the
+    /// rule every reference follows: Group these writes the group for its shape node (<paramref name="forShape"/>);
+    /// Ungroup the group's shape node for the group (<paramref name="fromGroup"/>). Any other node it names it keeps by its
+    /// id, as the file holds it (a node's id, never a path), which names that node wherever it is, and the face is followed
+    /// through the group to it (<see cref="PrintFace"/>).
+    /// </summary>
+    private static Graph Printing(Graph before, Graph after, IReadOnlySet<NodeId> moved, Func<NodeId, NodeId?> forShape, (NodeId Group, NodeId? HandsOn)? fromGroup = null)
+    {
+        if (after.Settings.Print.Face is not { Of: NodeReference of } face || !moved.Contains(of.Node))
+        {
+            return after;
+        }
+
+        var target = fromGroup is { } taken && of.Node == taken.Group ? taken.HandsOn : forShape(of.Node);
+        if (target is not { } now || now == of.Node)
+        {
+            return after;
+        }
+
+        var written = new NodeReference(now);
+        return after with { Settings = after.Settings with { Print = after.Settings.Print with { Face = face.Following(a => ReferenceEquals(a, face.Of) ? written : a) } } };
+    }
 
     // The nodes a path from outside a group to a node in it needs a name for: the node and each node holding it, up to the
     // group, that a group holds and has none.

@@ -206,7 +206,8 @@ public sealed partial class MainView
                 Description: "Wraps the selected nodes, side by side, in a new group in their place, selected and open: one undo step. What used them reaches them in it " +
                              "(the group itself where it used its last shape, else a path such as group1.plate), so the model doesn't change.")
             {
-                Asks = () => None("group") ?? Commands.PlanGroup(state, Store.Registry, state.SelectedInOrder).Refused,
+                // Not worked out yet is no reason: the command works the graph out first (Grouping.RunAsync).
+                Asks = () => None("group") ?? (Commands.PlanGroup(state, Store.Registry, state.SelectedInOrder) is { Waiting: false, Refused: var why } ? why : null),
             },
             new(UngroupTitle, "Edit", Icons.SquareDashed, () => Ui.Observe(UngroupAsync()), Ui.Keys("Ctrl+Shift+G"),
                 Description: "Lets the selected group's nodes out into its place and takes the group away: one undo step. What used the group as a shape uses its last shape; " +
