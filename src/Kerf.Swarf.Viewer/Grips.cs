@@ -14,6 +14,12 @@ public enum GripShape
     /// <see cref="GripMark.Radius"/>, with a knob <see cref="GripMark.Along"/> degrees round from <see cref="GripMark.Zero"/>,
     /// anticlockwise seen from the axis's tip, and the arc from nought to it drawn heavier.</summary>
     Ring,
+
+    /// <summary>A small square in the plane through <see cref="GripMark.From"/> square to <see cref="GripMark.Way"/>,
+    /// <see cref="GripMark.Along"/> along <see cref="GripMark.Zero"/> and <see cref="GripMark.Across"/> along
+    /// <see cref="GripMark.Side"/> from it, set a fixed size on screen out between those two ways: the triad's plane
+    /// squares, dragged anywhere in the plane, two values at once.</summary>
+    Square,
 }
 
 /// <summary>
@@ -30,6 +36,16 @@ public sealed record GripMark(string Id, GripShape Shape, Vector3 From, Vector3 
     /// <summary>A ring's radius, in the scene's units.</summary>
     public float Radius { get; init; }
 
+    /// <summary>A square's second value: how far along <see cref="Side"/> it is.</summary>
+    public float Across { get; init; }
+
+    /// <summary>
+    /// A ring's least radius on screen, in device-independent pixels, for it to be drawn and taken, beside the legibility
+    /// every ring has: the triad's rings stand clear of its arrows' heads and squares inside them, and a ring that would
+    /// cross them is put away (zoom in, or type it) rather than drawn over them. Nought for any other.
+    /// </summary>
+    public float LeastRadius { get; init; }
+
     /// <summary>What is shown beside it: the value as the maker reads it, and while held what it would do.</summary>
     public string? Label { get; init; }
 
@@ -42,10 +58,13 @@ public sealed record GripMark(string Id, GripShape Shape, Vector3 From, Vector3 
     /// <summary>A ring's: the direction a quarter turn on from <see cref="Zero"/>.</summary>
     public Vector3 Side => Vector3.Cross(Way, Zero);
 
-    /// <summary>The tip of an arrow, or a ring's knob.</summary>
-    public Vector3 Tip => Shape == GripShape.Arrow
-        ? From + Way * Along
-        : From + (Zero * MathF.Cos(Along * MathF.PI / 180) + Side * MathF.Sin(Along * MathF.PI / 180)) * Radius;
+    /// <summary>The tip of an arrow, a ring's knob, or where a square's two values put its plane's nought.</summary>
+    public Vector3 Tip => Shape switch
+    {
+        GripShape.Arrow => From + Way * Along,
+        GripShape.Square => From + Zero * Along + Side * Across,
+        _ => From + (Zero * MathF.Cos(Along * MathF.PI / 180) + Side * MathF.Sin(Along * MathF.PI / 180)) * Radius,
+    };
 }
 
 public sealed partial class ViewerSession
@@ -72,10 +91,20 @@ public sealed partial class ViewerSession
     /// <summary>The least size of a ring on screen, its narrower half-width in device-independent pixels, for it to be legible.</summary>
     public const float GripLeastPixels = 24;
 
+    /// <summary>Where a square begins and ends, out from its plane's nought along each of its two ways, in device-independent
+    /// pixels: clear of the point it measures from (<see cref="GripGap"/>) and of the arrows' lines beside it (more than
+    /// <see cref="GripReach"/> from each), and inside their heads' reach.</summary>
+    public const float GripSquareFrom = 22, GripSquareTo = 40;
+
+    /// <summary>How far out from the middle the arrows' heads reach on screen: a triad's ring is drawn only beyond it and
+    /// the reach of a press.</summary>
+    public const float GripArrowsReach = GripGap + GripHead + GripReach;
+
     private IReadOnlyList<GripMark> _grips = [];
     private string? _gripDown, _gripHover;
     private bool _gripMoved;
     private float _gripStart, _gripLast, _gripFrom, _gripRaw;
+    private float _gripStart2, _gripLast2, _gripFrom2;
 
     /// <summary>
     /// The handles to draw over the model (a host command): the selected node's, each an arrow or a ring. A left press on
@@ -111,6 +140,11 @@ public sealed partial class ViewerSession
     /// </summary>
     public event Action<string, double, Modifiers>? GripDragged;
 
+    /// <summary>A square dragged: its id, and where the pointer has taken it in its plane: millimetres along
+    /// <see cref="GripMark.Zero"/> and along <see cref="GripMark.Side"/> from <see cref="GripMark.From"/>, the point where
+    /// the ray through the pointer meets the plane, moved by where on the square the press was.</summary>
+    public event Action<string, double, double, Modifiers>? GripDraggedInPlane;
+
     /// <summary>A handle let go: its id, whether it was dragged past the click's slop, and the keys held.</summary>
     public event Action<string, bool, Modifiers>? GripReleased;
 
@@ -139,27 +173,38 @@ public sealed partial class ViewerSession
     // The line of sight at a point: the camera's forward, or from the eye in perspective.
     private Vector3 SightAt(Vector3 at) => Camera.Orthographic || (at - Camera.Eye).LengthSquared() < 1e-12f ? Camera.Forward : Vector3.Normalize(at - Camera.Eye);
 
-    // How far from end on an arrow is seen (the sine of its angle to the line of sight), or a ring from edge on (the cosine
-    // of its axis's), for legibility and to size what is measured along it on screen.
-    private float Facing(GripMark grip) => grip.Shape == GripShape.Arrow
-        ? Vector3.Cross(grip.Way, SightAt(grip.Tip)).Length()
-        : MathF.Abs(Vector3.Dot(grip.Way, SightAt(grip.From)));
+    // How far from end on an arrow is seen (the sine of its angle to the line of sight), or a ring or a square from edge on
+    // (the cosine of its axis's, its plane's normal), for legibility and to size what is measured along it on screen.
+    private float Facing(GripMark grip) => grip.Shape switch
+    {
+        GripShape.Arrow => Vector3.Cross(grip.Way, SightAt(grip.Tip)).Length(),
+        GripShape.Square => MathF.Abs(Vector3.Dot(grip.Way, SightAt(grip.Tip))),
+        _ => MathF.Abs(Vector3.Dot(grip.Way, SightAt(grip.From))),
+    };
 
     /// <summary>
     /// Whether a handle is legible as it is seen now (<see cref="GripLegibleDegrees"/>, <see cref="GripLeastPixels"/>): an
-    /// arrow not seen end on, a ring not seen edge on and large enough on screen. Only a legible handle is drawn, hit or
-    /// dragged; otherwise a press there is the model's, and the value is still the keys', the palette's and its box's.
+    /// arrow not seen end on; a ring not seen edge on, large enough on screen, and clear of what it was set round
+    /// (<see cref="GripMark.LeastRadius"/>); a square not seen edge on, by the same 20° as a ring. Only a legible handle is
+    /// drawn, hit or dragged; otherwise a press there is the model's, and the value is still the keys', the palette's and
+    /// its box's.
     /// </summary>
     public bool GripLegible(GripMark grip)
     {
         var least = MathF.Sin(GripLegibleDegrees * MathF.PI / 180);
         var facing = Facing(grip);
-        if (facing < least || Camera.Project(grip.Shape == GripShape.Arrow ? grip.Tip : grip.From, Width, Height) is null)
+        if (facing < least || Camera.Project(grip.Shape == GripShape.Ring ? grip.From : grip.Tip, Width, Height) is null)
         {
             return false;
         }
 
-        return grip.Shape == GripShape.Arrow || grip.Radius * facing / (WorldPerPixel(grip.From) * (float)Scale) >= GripLeastPixels;
+        if (grip.Shape != GripShape.Ring)
+        {
+            return true;
+        }
+
+        var radius = grip.Radius / (WorldPerPixel(grip.From) * (float)Scale);
+        return radius * facing >= GripLeastPixels && radius >= grip.LeastRadius;
     }
 
     /// <summary>The handle within reach of a pixel, the nearest by its shape on screen; null where none is, where it isn't
@@ -198,12 +243,19 @@ public sealed partial class ViewerSession
     {
         // Never at the point it measures from or to: a click on the face's middle is the face's.
         var clear = GripGap * Scale;
-        foreach (var point in grip.Shape == GripShape.Arrow ? [grip.Tip] : new[] { grip.Tip, grip.From })
+        foreach (var point in grip.Shape == GripShape.Ring ? new[] { grip.Tip, grip.From } : [grip.Tip])
         {
             if (Camera.Project(point, Width, Height) is { } at && Vector2.Distance(p, at) < clear)
             {
                 return double.MaxValue;
             }
+        }
+
+        // A square is taken anywhere inside it as drawn, as well as near its edges.
+        if (grip.Shape == GripShape.Square && SquareCorners(grip).Select(c => Camera.Project(c, Width, Height)).ToList() is var corners &&
+            corners.All(c => c is not null) && Inside(p, [.. corners.Select(c => c!.Value)]))
+        {
+            return 0;
         }
 
         var best = double.MaxValue;
@@ -217,14 +269,67 @@ public sealed partial class ViewerSession
         return best;
     }
 
+    // Whether a point is inside a convex polygon on screen (a square as drawn): on the same side of each edge.
+    private static bool Inside(Vector2 p, IReadOnlyList<Vector2> polygon)
+    {
+        var sign = 0;
+        for (var n = 0; n < polygon.Count; n++)
+        {
+            var (a, b) = (polygon[n], polygon[(n + 1) % polygon.Count]);
+            var cross = (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            var side = Math.Sign(cross);
+            if (side != 0 && sign != 0 && side != sign)
+            {
+                return false;
+            }
+
+            sign = sign == 0 ? side : sign;
+        }
+
+        return true;
+    }
+
+    // A square's four corners in the scene: out from its plane's nought between its two ways, from GripSquareFrom to
+    // GripSquareTo pixels along each, sized on screen at the middle so it reads the same at any zoom.
+    private Vector3[] SquareCorners(GripMark grip)
+    {
+        var per = WorldPerPixel(grip.Tip) * (float)Scale;
+        var (u, v) = (grip.Zero * per, grip.Side * per);
+        var o = grip.Tip;
+        return
+        [
+            o + u * GripSquareFrom + v * GripSquareFrom, o + u * GripSquareTo + v * GripSquareFrom,
+            o + u * GripSquareTo + v * GripSquareTo, o + u * GripSquareFrom + v * GripSquareTo,
+        ];
+    }
+
     /// <summary>The lines a handle is drawn with, in the scene: an arrow's shaft, its head's line and barbs; a ring's
-    /// circle, its arc from nought to the value, and its knob. Sized on screen at the tip, so they read the same at any zoom.</summary>
+    /// circle, its arc from nought to the value, and its knob; a square's sides and two lines across it. Sized on screen
+    /// at the tip, so they read the same at any zoom.</summary>
     private IReadOnlyList<Mark> GripLines(GripMark grip, Vector3? colour = null)
     {
         var c = colour ?? Vector3.Zero;
         var per = WorldPerPixel(grip.Tip) * (float)Scale;
         var heavy = grip.Active || grip.Id == _gripHover || grip.Id == _gripDown;
         var lines = new List<Mark>();
+        if (grip.Shape == GripShape.Square)
+        {
+            var corners = SquareCorners(grip);
+            for (var n = 0; n < 4; n++)
+            {
+                lines.Add(new Mark(corners[n], corners[(n + 1) % 4], c) { Width = heavy ? 4 : 2 });
+            }
+
+            // Filled in lines, so it reads as a thing to take rather than a frame round the model.
+            for (var k = 1; k <= 3; k++)
+            {
+                var t = k / 4f;
+                lines.Add(new Mark(Vector3.Lerp(corners[0], corners[3], t), Vector3.Lerp(corners[1], corners[2], t), c) { Width = heavy ? 3 : 2 });
+            }
+
+            return lines;
+        }
+
         if (grip.Shape == GripShape.Arrow)
         {
             // The head's place measured on screen along the arrow as seen: a pixel along it is more of the arrow the more
@@ -274,13 +379,17 @@ public sealed partial class ViewerSession
         _grips.Where(GripLegible).Where(g => g.Label is not null && (g.Active || g.Id == _gripHover || g.Id == _gripDown || _grips.Count(o => o.Label is not null) <= 3))
               .Select(g => new Note(GripLabelAt(g), g.Label!, g.Refused ? _colours.Error : _colours.Accent));
 
-    // Beside the arrow's head, or beyond the ring's knob, so the label never hides what it measures.
+    // Beside the arrow's head, beyond the ring's knob, or past the square's far corner, so the label never hides what it
+    // measures.
     private Vector3 GripLabelAt(GripMark grip)
     {
         var per = WorldPerPixel(grip.Tip) * (float)Scale;
-        return grip.Shape == GripShape.Arrow
-            ? grip.Tip + grip.Way * ((GripGap + GripHead + 24) * per / MathF.Max(Facing(grip), 1e-3f))
-            : grip.Tip + Vector3.Normalize(grip.Tip - grip.From + grip.Zero * 1e-6f) * (40 * per);
+        return grip.Shape switch
+        {
+            GripShape.Arrow => grip.Tip + grip.Way * ((GripGap + GripHead + 24) * per / MathF.Max(Facing(grip), 1e-3f)),
+            GripShape.Square => grip.Tip + (grip.Zero + grip.Side) * ((GripSquareTo + 16) * per),
+            _ => grip.Tip + Vector3.Normalize(grip.Tip - grip.From + grip.Zero * 1e-6f) * (40 * per),
+        };
     }
 
     // ----- Reading a drag
@@ -312,6 +421,22 @@ public sealed partial class ViewerSession
         return Math.Atan2(Vector3.Dot(r, grip.Side), Vector3.Dot(r, grip.Zero)) * 180 / Math.PI;
     }
 
+    /// <summary>Where a pixel puts a square: millimetres along its <see cref="GripMark.Zero"/> and its
+    /// <see cref="GripMark.Side"/> from <see cref="GripMark.From"/>, where the ray through the pixel meets its plane. Null
+    /// where the plane is seen edge on.</summary>
+    public (double Along, double Across)? GripPlaceInPlane(GripMark grip, double x, double y)
+    {
+        var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
+        var facing = Vector3.Dot(ray.Direction, grip.Way);
+        if (MathF.Abs(facing) < 0.05f)
+        {
+            return null;
+        }
+
+        var r = ray.Origin + ray.Direction * (Vector3.Dot(grip.From - ray.Origin, grip.Way) / facing) - grip.From;
+        return (Vector3.Dot(r, grip.Zero), Vector3.Dot(r, grip.Side));
+    }
+
     // Whether the pointer is far enough from a ring's centre for its angle to be read steadily: a quarter of its radius.
     private bool RingReach(GripMark grip, double x, double y)
     {
@@ -329,9 +454,10 @@ public sealed partial class ViewerSession
             return false;
         }
 
-        var place = GripPlace(grip, x, y) ?? grip.Along;
+        var place = grip.Shape == GripShape.Square ? GripPlaceInPlane(grip, x, y)?.Along ?? grip.Along : GripPlace(grip, x, y) ?? grip.Along;
         (_button, _gripDown, _gripMoved, _downX, _downY) = (button, id, false, x, y);
         (_gripStart, _gripFrom, _gripRaw, _gripLast) = (grip.Along, (float)place, (float)place, grip.Along);
+        (_gripStart2, _gripFrom2, _gripLast2) = (grip.Across, (float)(GripPlaceInPlane(grip, x, y)?.Across ?? grip.Across), grip.Across);
         GripPressed?.Invoke(id, modifiers);
         Request();
         return true;
@@ -346,6 +472,19 @@ public sealed partial class ViewerSession
         }
 
         _gripMoved |= !StillAClick(x - _downX, y - _downY, Scale);
+        // A square: where the pointer meets its plane, both values at once, while it stays legible.
+        if (_gripMoved && _grips.FirstOrDefault(g => g.Id == id) is { Shape: GripShape.Square } square)
+        {
+            if (GripLegible(square) && GripPlaceInPlane(square, x, y) is var (along, across))
+            {
+                _gripLast = _gripStart + ((float)along - _gripFrom);
+                _gripLast2 = _gripStart2 + ((float)across - _gripFrom2);
+                GripDraggedInPlane?.Invoke(id, _gripLast, _gripLast2, modifiers);
+            }
+
+            return true;
+        }
+
         // Seen end on (the wheel zoomed or turned it while held), or a ring with the pointer near its centre, a move says
         // nothing: the value stays where the pointer last visibly took it.
         if (_gripMoved && _grips.FirstOrDefault(g => g.Id == id) is { } grip && GripLegible(grip) && GripPlace(grip, x, y) is { } place &&

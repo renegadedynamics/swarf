@@ -137,4 +137,66 @@ public sealed class GripsTests
         _session.PointerUp(W / 2 + 30, H / 2 + 30, PointerButton.Left, Modifiers.None);
         Assert.NotEqual(camera, _session.Camera.Pose);
     }
+
+    [Fact]
+    public void A_square_is_taken_anywhere_inside_it_and_a_drag_is_said_as_two_figures_in_its_plane()
+    {
+        // The XY square of a triad at the origin: its first value along +X, its second along Z × X = +Y, drawn from 22 to
+        // 40 pixels out along each (2.75 to 5 mm at 0.125 mm a pixel).
+        var square = new GripMark("xy", GripShape.Square, Vector3.Zero, Vector3.UnitZ, 0) { Zero = Vector3.UnitX };
+        _session.Grips = [square];
+        var said = new List<(double, double)>();
+        _session.GripDraggedInPlane += (_, along, across, _) => said.Add((along, across));
+        Assert.True(_session.GripLegible(square));
+        var (x, y) = Pixel(4, 4); // inside it, 32 pixels out each way
+        Assert.Equal("xy", _session.GripAt(x, y));
+        Assert.Null(_session.GripAt(Pixel(0, 0).X, Pixel(0, 0).Y)); // its plane's nought is the model's
+        Assert.Null(_session.GripAt(Pixel(8, 8).X, Pixel(8, 8).Y)); // beyond it and its reach
+
+        var camera = _session.Camera.Pose;
+        _session.PointerDown(x, y, PointerButton.Left);
+        // 80 pixels right is 10 mm along X; 40 pixels up the screen is 5 mm along Y.
+        _session.PointerMove(x + 80, y - 40);
+        Assert.Equal(10, said[^1].Item1, 3);
+        Assert.Equal(5, said[^1].Item2, 3);
+        _session.PointerUp(x + 80, y - 40, PointerButton.Left, Modifiers.None);
+        Assert.Equal(camera, _session.Camera.Pose);
+    }
+
+    [Fact]
+    public void A_square_seen_edge_on_is_not_legible_and_a_press_where_it_would_be_is_the_models()
+    {
+        // Straight down: the YZ and ZX squares are seen edge on, so neither is drawn or taken; where they would be, a press
+        // is the model's (here, an orbit).
+        var yz = new GripMark("yz", GripShape.Square, Vector3.Zero, Vector3.UnitX, 0) { Zero = Vector3.UnitY };
+        var zx = new GripMark("zx", GripShape.Square, Vector3.Zero, Vector3.UnitY, 0) { Zero = Vector3.UnitZ };
+        _session.Grips = [yz, zx];
+        Assert.False(_session.GripLegible(yz));
+        Assert.False(_session.GripLegible(zx));
+        foreach (var (mx, my) in new[] { (0.0, 4.0), (4.0, 0.0), (0.0, 3.0), (3.0, 0.0) })
+        {
+            Assert.Null(_session.GripAt(Pixel(mx, my).X, Pixel(mx, my).Y));
+        }
+
+        var camera = _session.Camera.Pose;
+        var (x, y) = Pixel(0, 4);
+        _session.PointerDown(x, y, PointerButton.Left);
+        _session.PointerMove(x + 30, y + 30);
+        _session.PointerUp(x + 30, y + 30, PointerButton.Left, Modifiers.None);
+        Assert.NotEqual(camera, _session.Camera.Pose);
+    }
+
+    [Fact]
+    public void A_triads_ring_that_would_cross_its_arrows_is_put_away_and_a_press_there_is_the_models()
+    {
+        // A ring of 5 mm (40 pixels) about Z, set clear of the arrows' heads: inside their reach, it isn't legible.
+        var small = new GripMark("r", GripShape.Ring, Vector3.Zero, Vector3.UnitZ, 0) { Zero = Vector3.UnitX, Radius = 5, LeastRadius = ViewerSession.GripArrowsReach };
+        var large = small with { Id = "R", Radius = 20 };
+        _session.Grips = [small];
+        Assert.False(_session.GripLegible(small));
+        Assert.True(_session.GripLegible(small with { LeastRadius = 0 }));
+        Assert.True(_session.GripLegible(large));
+        var (x, y) = Pixel(0, -5);
+        Assert.Null(_session.GripAt(x, y));
+    }
 }

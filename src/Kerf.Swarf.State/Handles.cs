@@ -23,6 +23,16 @@ public sealed record Handle
     /// <summary>The value now: millimetres or degrees.</summary>
     public required double Value { get; init; }
 
+    /// <summary>A square's (<see cref="GripKind.Plane"/>): the value now of the second part it writes, in millimetres;
+    /// null for every other handle, which writes one figure.</summary>
+    public double? Second { get; init; }
+
+    /// <summary>A square's: the unit its second figure is written and snapped in (each part of a vector keeps its own).</summary>
+    public NumberUnit? SecondUnit { get; init; }
+
+    /// <summary>Whether it writes two figures at once (a square of the triad).</summary>
+    public bool Twofold => Grip.Kind == GripKind.Plane;
+
     /// <summary>What it is called, in the inspector's words: "Distance", "By along X".</summary>
     public required string Name { get; init; }
 
@@ -36,16 +46,19 @@ public sealed record Handle
     /// <summary>The unit it is written and snapped in: the one its number is written in, else the document's.</summary>
     public required NumberUnit Unit { get; init; }
 
-    /// <summary>Where it adds a node rather than editing one: the operation (a Move, for a solid that has none), put
-    /// after <see cref="Node"/> in the same undo step as its value.</summary>
+    /// <summary>Where it adds a node rather than editing one: the operation (a Move, for a solid that has none; a Rotate,
+    /// for the triad's rings), put after <see cref="Node"/> in the same undo step as its value.</summary>
     public string? Adds { get; init; }
+
+    /// <summary>What else the node it adds is given, besides its value: a Rotate's axis through the part's middle.</summary>
+    public IReadOnlyList<(string Parameter, Argument Value)> AddsWith { get; init; } = [];
 
     /// <summary>Why it can't be dragged, in words for the maker (its parameter is worked out from others); null where it
     /// can. Such a handle is not drawn: the view says what drives it instead.</summary>
     public string? Unavailable { get; init; }
 
     /// <summary>Its name among the node's handles, which the view hears back from a drag.</summary>
-    public string Id => $"{Node.Value}/{Parameter.Name}{(Grip.Part is { } part ? "." + part : "")}";
+    public string Id => $"{Node.Value}/{(Adds is { } adds ? adds + ":" : "")}{Parameter.Name}{(Grip.Part is { } part ? "." + part + Grip.Second : "")}{(Adds is not null && Angle ? " " + Grip.Called : "")}";
 
     /// <summary>Whether it measures an angle.</summary>
     public bool Angle => Grip.Kind == GripKind.Turn;
@@ -53,9 +66,18 @@ public sealed record Handle
     /// <summary>The value as the maker reads it, in its unit: "12.5 mm", "30°".</summary>
     public string Shown(double value) => Unit.Show(Handles.Exact(Unit.FromValue(value)));
 
+    /// <summary>A square's two values as the maker reads them, each in its unit: "10 mm, 5 mm".</summary>
+    public string Shown(double first, double second) => $"{Shown(first)}, {(SecondUnit ?? Unit).Show(Handles.Exact((SecondUnit ?? Unit).FromValue(second)))}";
+
+    /// <summary>Its value now as the maker reads it: one figure, or a square's two.</summary>
+    public string ShownNow => Second is { } second ? Shown(Value, second) : Shown(Value);
+
+    /// <summary>What a drag of it does to the part, in words: "moving it along X", "turning it about Z".</summary>
+    public string Doing => $"{(Angle ? "turning" : "moving")} it {Grip.Called}";
+
     /// <summary>What a drag of it will do, said before it is begun (C15: which node a drag edits, and when it adds one).</summary>
     public string Does(Graph graph) => Adds is { } op
-        ? $"Drag to add a {Registry.Default.Find(op)?.DisplayName ?? op} after {Handles.Called(graph, Node)}, moving it {Grip.Called}"
+        ? $"Drag to add a {Registry.Default.Find(op)?.DisplayName ?? op} after {Handles.Called(graph, Node)}, {Doing}"
         : Writes != Node
             ? $"Drag to change {Handles.Called(graph, Writes)}, which {Handles.Called(graph, Node)}'s {Parameter.DisplayName} takes"
             : $"Drag to change {Handles.Called(graph, Node)}'s {Name}";
@@ -77,15 +99,15 @@ public static class Handles
 
     /// <summary>
     /// The selected node's handles: one or more for each parameter that declares them (<see cref="Parameter.Grips"/>) and
-    /// is used as the node is set, while its result is worked out and current; and, asked for, a Move's three arrows for a
-    /// solid that is no Move (which add one). None in sketch mode, while choosing, while a function's body is edited, or for a node that
-    /// is off or failed to find its inputs: a handle is drawn only where it is the truth about the node shown.
+    /// is used as the node is set, while its result is worked out and current; and, asked for, the triad (<see cref="Triad"/>).
+    /// None in sketch mode, while choosing, while a function's body is edited, or for a node that is off or failed to find
+    /// its inputs: a handle is drawn only where it is the truth about the node shown. A Move's squares (two figures of its
+    /// By at once) are the triad's, drawn only with it: they sit over the part's middle, where its faces are clicked.
     /// </summary>
     /// <param name="s">The state.</param>
     /// <param name="registry">The operations.</param>
-    /// <param name="moving">Whether the maker asked to move a solid that is no Move in the view ("Move in the view"): only
-    /// then its arrows, which add a Move, are drawn, as arrows always there at a part's middle would take the clicks
-    /// meant for its faces.</param>
+    /// <param name="moving">Whether the maker asked for the triad on a solid ("Move in the view"): only then its arrows,
+    /// squares and rings are drawn, as handles always there at a part's middle would take the clicks meant for its faces.</param>
     public static IReadOnlyList<Handle> For(AppState s, Registry? registry = null, bool moving = false)
     {
         registry ??= Registry.Default;
@@ -115,23 +137,110 @@ public static class Handles
             }
         }
 
-        // A solid that isn't a Move or a Rotate, with no handle of its own to drag: the arrows to move it, which add a Move
-        // after it (one undo step), so the next drag, on that Move selected, edits it rather than stacking another.
-        if (moving && handles.Count == 0 && result is PartValue or MeshValue && op.Id is not ("op.move" or "op.rotate") && registry.Find("op.move") is { } move &&
-            move.Parameter("by") is { } by && move.Parameter("shape") is { } shape && shape.Accepts(ValueKind.Part))
+        if (!moving || result is not (PartValue or MeshValue))
         {
-            var unit = s.Graph.Settings.Length;
+            return [.. handles.Where(h => !h.Twofold)];
+        }
+
+        return Triad(s, registry, node, op, result, handles);
+    }
+
+    /// <summary>The operation the triad's arrows and squares add, or edit where it is the node selected.</summary>
+    public const string MoveOperation = "op.move";
+
+    /// <summary>The operation the triad's rings add, or edit where it is the node selected.</summary>
+    public const string RotateOperation = "op.rotate";
+
+    /// <summary>
+    /// The triad on a solid or a mesh, asked for (C15's handles; the roadmap's phase 3): three arrows along X, Y and Z and
+    /// three squares between them in XY, YZ and ZX, which move it; three rings about X, Y and Z through the middle of its
+    /// box, which turn it. One rule, Move in the view's: a Move's own arrows and squares edit its By, and on anything else
+    /// they add a Move after it; a Rotate's own ring edits its Angle, and on anything that is no Rotate the rings add a
+    /// Rotate after it; so a drag straight after an add, on the node added and selected, edits it and never stacks a
+    /// second. The node's other handles (a Box's sizes) are put away while the triad is up, as they would stand on its
+    /// arrows. The world's axes always: a part turned keeps them (its own axes would write figures no one typed).
+    /// </summary>
+    private static List<Handle> Triad(AppState s, Registry registry, Node node, Operation op, Value result, List<Handle> own)
+    {
+        var triad = new List<Handle>();
+        var unit = s.Graph.Settings.Length;
+        if (op.Id == MoveOperation)
+        {
+            triad.AddRange(own);
+        }
+        else if (registry.Find(MoveOperation) is { } move && move.Parameter("by") is { } by && move.Parameter("shape") is { } shape && shape.Accepts(result.Kind))
+        {
             foreach (var grip in GripsOf.MoveBy(new GripInputs(name => name == "shape" ? result : name == "by" ? new VectorValue(0, 0, 0) : null)))
             {
-                handles.Add(new Handle
+                var plane = grip.Kind == GripKind.Plane;
+                triad.Add(new Handle
                 {
-                    Node = node.Id, Parameter = by, Grip = grip, Value = 0, Name = $"Move {grip.Called}", Writes = node.Id, WritesParameter = "by",
-                    Unit = unit, Adds = move.Id,
+                    Node = node.Id, Parameter = by, Grip = grip, Value = 0, Second = plane ? 0 : null, Name = $"Move {grip.Called}",
+                    Writes = node.Id, WritesParameter = "by", Unit = unit, SecondUnit = plane ? unit : null, Adds = move.Id,
                 });
             }
         }
 
-        return handles;
+        if (op.Id == RotateOperation)
+        {
+            triad.AddRange(own.Where(h => h.Angle));
+        }
+        else if (registry.Find(RotateOperation) is { } rotate && rotate.Parameter("angle") is { } angle && rotate.Parameter("shape") is { } turned &&
+                 turned.Accepts(result.Kind) && Pivot(s, result) is { } pivot)
+        {
+            foreach (var key in new[] { "X", "Y", "Z" })
+            {
+                var (axis, written) = AxisThrough(registry, key, pivot, unit);
+                foreach (var grip in GripsOf.TurnAbout(new GripInputs(name => name == "axis" ? new AxisValue(axis) : name == "shape" ? result : null), "shape"))
+                {
+                    triad.Add(new Handle
+                    {
+                        Node = node.Id, Parameter = angle, Grip = grip with { Called = $"about {key}" }, Value = 0, Name = $"Turn about {key}", Writes = node.Id,
+                        WritesParameter = "angle", Unit = NumberUnit.Degree, Adds = rotate.Id, AddsWith = [("axis", written)],
+                    });
+                }
+            }
+        }
+
+        return triad;
+    }
+
+    /// <summary>
+    /// Where the triad's rings turn a part about: the middle of its box, as figures in the document's unit rounded to what
+    /// is shown, so the point the Rotate added is written with is exactly the one its ring was drawn about.
+    /// </summary>
+    public static Point3D? Pivot(AppState s, Value result)
+    {
+        if (GripsOf.CentreOf(result) is not { } centre)
+        {
+            return null;
+        }
+
+        var unit = s.Graph.Settings.Length;
+        double Round(double mm) => unit.ToValue(Exact(unit.FromValue(mm)));
+        return new Point3D(Round(centre.X), Round(centre.Y), Round(centre.Z));
+    }
+
+    // A standard axis moved to pass through a point, and how it is written: the axis itself where the point is on it (a
+    // box standing on the origin turns about Z as it is), else axis.through it, the point in the document's unit.
+    private static (Kerf.Modeling.Axis Axis, Argument Written) AxisThrough(Registry registry, string key, Point3D at, NumberUnit unit)
+    {
+        var standard = AxisValue.Named(key)!;
+        var axis = standard.Axis.WithPosition(at);
+        var off = key switch
+        {
+            "X" => Math.Abs(at.Y) + Math.Abs(at.Z),
+            "Y" => Math.Abs(at.X) + Math.Abs(at.Z),
+            _ => Math.Abs(at.X) + Math.Abs(at.Y),
+        };
+        if (off == 0)
+        {
+            return (axis, new Literal(standard));
+        }
+
+        var point = Literals.Vector(Exact(unit.FromValue(at.X)), Exact(unit.FromValue(at.Y)), Exact(unit.FromValue(at.Z)), unit);
+        var version = registry.Find(PlaneArguments.AxisThrough)?.Version ?? 1;
+        return (axis, new Call(PlaneArguments.AxisThrough, version, Node.Args(("axis", new Literal(standard)), ("point", point))));
     }
 
     // A handle for one grip: what it shows and what it writes, or why it can't be dragged.
@@ -139,7 +248,7 @@ public static class Handles
     {
         var argument = node.Arguments.GetValueOrDefault(p.Name) ?? p.DefaultArgument;
         var name = grip.Called is { } called ? $"{p.DisplayName} {called}" : p.DisplayName;
-        double? value = (now, grip.Part) switch
+        static double? PartOf(Value? now, string? part) => (now, part) switch
         {
             (NumberValue n, null) => n.Number,
             (VectorValue v, "x") => v.X,
@@ -147,7 +256,9 @@ public static class Handles
             (VectorValue v, "z") => v.Z,
             _ => null,
         };
-        if (value is not { } shown)
+        var value = PartOf(now, grip.Part);
+        var second = grip.Kind == GripKind.Plane ? PartOf(now, grip.Second) : null;
+        if (value is not { } shown || grip.Kind == GripKind.Plane && second is null)
         {
             return null; // not known yet, or not a number: nothing to draw
         }
@@ -156,11 +267,21 @@ public static class Handles
         var natural = dimension == Dimension.Angle ? NumberUnit.Degree : s.Graph.Settings.Length;
         var handle = new Handle
         {
-            Node = node.Id, Parameter = p, Grip = grip, Value = shown, Name = name, Writes = node.Id, WritesParameter = p.Name, Unit = natural,
+            Node = node.Id, Parameter = p, Grip = grip, Value = shown, Second = second, Name = name, Writes = node.Id, WritesParameter = p.Name, Unit = natural,
         };
 
         // What is written: the number in the node, a part of a vector written in, or a plain Number the parameter takes.
-        var written = grip.Part is { } part ? (argument as Call) is { Operation: Literals.VectorOperation } vector ? vector.Arguments.GetValueOrDefault(part) : null : argument;
+        Argument? WrittenAt(string? part) =>
+            part is not null ? (argument as Call) is { Operation: Literals.VectorOperation } vector ? vector.Arguments.GetValueOrDefault(part) : null : argument;
+        var written = WrittenAt(grip.Part);
+        // A square writes two parts, each in its own unit: both must be figures written in, or it can't be dragged.
+        if (grip.Kind == GripKind.Plane)
+        {
+            var other = WrittenAt(grip.Second) as Literal;
+            written = other is { Value: NumberValue } ? written : null;
+            handle = handle with { SecondUnit = other?.Written.Unit ?? natural };
+        }
+
         switch (written)
         {
             case Literal { Value: NumberValue } literal:
@@ -296,7 +417,13 @@ public static class Handles
     /// its node, its vector's part, or the Number it takes; or, for the arrows of a solid with no Move, a Move added after
     /// it by that much along the axis, selected. A handle whose node has gone, or that can't be dragged, changes nothing.
     /// </summary>
-    public static AppState Commit(AppState s, Registry registry, Handle handle, Argument value)
+    /// <param name="s">The state.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="handle">The handle let go of, or typed into.</param>
+    /// <param name="value">Its figure, as written.</param>
+    /// <param name="second">A square's second figure (<see cref="Handle.Second"/>), written in the same edit; null for
+    /// every other handle, and for a square leaves its second part as it is.</param>
+    public static AppState Commit(AppState s, Registry registry, Handle handle, Argument value, Argument? second = null)
     {
         if (handle.Unavailable is not null || s.Graph.Find(handle.Writes)?.Node is not { } node)
         {
@@ -305,21 +432,39 @@ public static class Handles
 
         if (handle.Adds is { } adds)
         {
-            return Commands.AddPlaced(s, registry, handle.Node, adds, handle.WritesParameter, Part(Literals.Vector(0, 0, 0, handle.Unit), handle.Grip.Part, value));
+            Argument given = handle.Angle ? value
+                : Part(Part(Literals.Vector(0, 0, 0, handle.Unit), handle.Grip.Part, value), handle.Grip.Second, second ?? Literal.Number(0, handle.SecondUnit ?? handle.Unit));
+            return Commands.AddPlaced(s, registry, handle.Node, adds, [.. handle.AddsWith, (handle.WritesParameter, given)]);
         }
 
         var now = node.Arguments.GetValueOrDefault(handle.WritesParameter) ?? registry.Find(node.Operation)?.Parameter(handle.WritesParameter)?.DefaultArgument;
-        var written = handle.Grip.Part is { } part && now is Call vector ? Part(vector, part, value) : value;
+        Argument written = handle.Grip.Part is { } part && now is Call vector
+            ? second is not null ? Part(Part(vector, part, value), handle.Grip.Second, second) : Part(vector, part, value)
+            : value;
         return Commands.SetArgument(s, handle.Writes, handle.WritesParameter, written, registry);
     }
 
-    // A vector written in with one of its parts replaced.
-    private static Argument Part(Call vector, string? part, Argument value) =>
-        part is null ? value : vector with { Arguments = vector.Arguments.SetItem(part, value) };
+    // A vector written in with one of its parts replaced (none, where the part is none).
+    private static Call Part(Call vector, string? part, Argument value) =>
+        part is null ? vector : vector with { Arguments = vector.Arguments.SetItem(part, value) };
 
     /// <summary>The graph letting go there would make, worked out without making it: what a drag shows meanwhile.</summary>
-    public static AppState Previewed(AppState s, Registry registry, Handle handle, decimal typed) =>
-        Commit(s, registry, handle, Written(handle, typed));
+    public static AppState Previewed(AppState s, Registry registry, Handle handle, decimal typed, decimal? second = null) =>
+        Commit(s, registry, handle, Written(handle, typed), second is { } other ? WrittenSecond(handle, other) : null);
+
+    /// <summary>A square's second figure, in its own unit, as the number written.</summary>
+    public static Literal WrittenSecond(Handle handle, decimal typed) => Literal.Number((double)typed, handle.SecondUnit ?? handle.Unit);
+
+    /// <summary>A square's second value (millimetres) as a figure in its unit, rounded to what is shown.</summary>
+    public static decimal UnsnappedSecond(Handle handle, double value) =>
+        Math.Round((decimal)(handle.SecondUnit ?? handle.Unit).FromValue(value), 6, MidpointRounding.AwayFromZero);
+
+    /// <summary>A square's second value put to the nearest whole step, in its own unit.</summary>
+    public static decimal SnappedSecond(Handle handle, double value, decimal step) =>
+        Math.Round((decimal)(handle.SecondUnit ?? handle.Unit).FromValue(value) / step, MidpointRounding.AwayFromZero) * step;
+
+    /// <summary>The value, millimetres, of a square's second figure in its unit.</summary>
+    public static double ValueOfSecond(Handle handle, decimal typed) => (handle.SecondUnit ?? handle.Unit).ToValue((double)typed);
 
     /// <summary>
     /// The value a drag puts the handle at, from how far along its line (or round its ring) the pointer is: the viewer
@@ -380,8 +525,9 @@ public static class Handles
         var words = new List<string>();
         if (can.Count > 0)
         {
-            var moving = can.Where(h => h.Adds is not null).ToList();
-            var own = can.Where(h => h.Adds is null).Select(h => $"{h.Name} ({h.Shown(h.Value)})").Distinct().ToList();
+            var moving = can.Where(h => h.Adds == MoveOperation).ToList();
+            var turning = can.Where(h => h.Adds == RotateOperation).ToList();
+            var own = can.Where(h => h.Adds is null).Select(h => $"{h.Name} ({h.ShownNow})").Distinct().ToList();
             if (own.Count > 0)
             {
                 words.Add($"Handles in the view change {string.Join(", ", own)}: drag one, or use the palette's \"Change … in the view\" to type it");
@@ -389,7 +535,12 @@ public static class Handles
 
             if (moving.Count > 0)
             {
-                words.Add($"Arrows in the view move {Called(s.Graph, moving[0].Node)} along X, Y or Z, adding a Move after it");
+                words.Add($"Arrows and squares in the view move {Called(s.Graph, moving[0].Node)} along X, Y or Z or in XY, YZ or ZX, adding a Move after it");
+            }
+
+            if (turning.Count > 0)
+            {
+                words.Add($"Rings in the view turn {Called(s.Graph, turning[0].Node)} about X, Y or Z through the middle of its box, adding a Rotate after it");
             }
         }
 

@@ -56,7 +56,7 @@ public sealed partial class MainView
     /// <summary>The node's menu, by the palette's keys: what can be done to the selected node (or nodes), in groups.</summary>
     internal static readonly string[][] NodeMenu =
     [
-        ["Name the node", "Draw the selected sketch in the view"],
+        ["Name the node", "Draw the selected sketch in the view", "Move in the view"],
         ["Duplicate the node", "Suppress the node", "Unsuppress the node"],
         ["Copy the node", "Cut the node", "Paste"],
         ["Show the problem on the model", "Open the guide"],
