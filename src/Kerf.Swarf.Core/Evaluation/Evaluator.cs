@@ -1320,7 +1320,10 @@ public sealed class Evaluator
             // target. A new solid an operation makes of its own (a Thicken's or an Extrude's, not joined) takes none.
             var basis = operation.Base(arguments)?.Name;
             var all = operation.Id is "op.join" or "op.cut" or "op.intersect";
-            var carried = new List<ThreadMark>(made.Threads);
+            // What the operation cut of its own: the result's threads less those it was handed (an operation that gives back
+            // its input, a Scale by 1, a Move by nothing, a function returning its argument, already holds them, once).
+            var own = new List<ThreadMark>(made.Threads);
+            var carried = new List<ThreadMark>();
             var turned = new List<ThreadMark>();
             var scaled = new List<ThreadMark>();
             for (var p = 0; p < values.Length; p++)
@@ -1332,6 +1335,11 @@ public sealed class Evaluator
                 }
 
                 var marks = Marks(values[p]).ToList();
+                foreach (var handed in marks)
+                {
+                    own.Remove(handed);
+                }
+
                 // A pattern's shape is in its result once for the solid and once for each copy: its Count, or, as many as fit
                 // along a path, its volume over the solid's.
                 if (marks.Count > 0 && name == "shape" && operation.Id.StartsWith("op.pattern", StringComparison.Ordinal) && values[p] is PartValue copied)
@@ -1362,7 +1370,7 @@ public sealed class Evaluator
                 var named = scaled.GroupBy(t => (t.Node, t.Size)).Select(g => $"{(g.Count() == 1 ? "the" : $"{g.Count()}")} thread{(g.Count() == 1 ? "" : "s")} of {g.Key.Node}, now {g.Key.Size}").ToList();
                 return Kept(made with
                 {
-                    Threads = [.. carried, .. scaled],
+                    Threads = [.. own, .. carried, .. scaled],
                     Warnings = [.. made.Warnings, new Notice(BuiltIn.ScaleThread, $"Scaling makes {string.Join("; ", named)}: its diameter and its pitch both change, so it fits no standard screw or nut.")
                     {
                         Try = "Scale the part before its threads are cut, then cut them at the size meant; or, if a thread of this size is meant, keep it.",
@@ -1370,12 +1378,13 @@ public sealed class Evaluator
                 });
             }
 
-            if (carried.Count == made.Threads.Count && turned.Count == 0)
+            if (turned.Count == 0 && own.Count + carried.Count == made.Threads.Count && own.Concat(carried).OrderBy(t => t.ToString(), StringComparer.Ordinal)
+                    .SequenceEqual(made.Threads.OrderBy(t => t.ToString(), StringComparer.Ordinal)))
             {
                 return Kept(made);
             }
 
-            var result = Kept(made with { Threads = [.. carried, .. turned] });
+            var result = Kept(made with { Threads = [.. own, .. carried, .. turned] });
             return turned.Count == 0 ? result : result with { Warnings = [.. result.Warnings, BuiltIn.MirroredThreads(operation.DisplayName, turned)] };
 
             static IEnumerable<ThreadMark> Marks(Value? given) => given switch

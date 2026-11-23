@@ -20,12 +20,13 @@ public sealed class SleeveFaceTests
 
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
-    private static (Graph Graph, Node Plate, Node Hole) Tapped(string size, bool left)
+    private static (Graph Graph, Node Plate, Node Hole) Tapped(string size, bool left, bool leadIn = true, bool blind = false)
     {
         var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
         var hole = Node.Create("op.hole", Registry.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
             ("kind", new Literal(new ChoiceValue("threaded"))), ("thread", new Literal(new ChoiceValue(size))),
-            ("hand", new Literal(new ChoiceValue(left ? "left" : "right")))).WithName("tapped");
+            ("hand", new Literal(new ChoiceValue(left ? "left" : "right"))), ("lead-in", new Literal(new BooleanValue(leadIn))),
+            ("extent", new Literal(new ChoiceValue(blind ? "to-depth" : "through"))), ("depth", Mm(6))).WithName("tapped");
         return (Graph.Of(plate, hole).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, size)!), plate, hole);
     }
 
@@ -46,13 +47,17 @@ public sealed class SleeveFaceTests
         new(selects, new NodeReference(of), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()" + more), null);
 
     [Theory]
-    [InlineData("M3", false)]
-    [InlineData("M5", true)]
-    [InlineData("M8x1", false)]
-    [InlineData("1/4-20", true)]
-    public async Task A_sleeved_hole_is_face_for_face_the_cut_one_and_the_next_steps_work(string size, bool left)
+    [InlineData("M3", false, true, false)]
+    [InlineData("M5", true, true, false)]
+    [InlineData("M8x1", false, true, false)]
+    [InlineData("1/4-20", true, true, false)]
+    [InlineData("M3", true, true, true)]
+    [InlineData("M3", false, false, false)]
+    [InlineData("M5", true, false, false)]
+    [InlineData("M5", false, false, true)]
+    public async Task A_sleeved_hole_is_face_for_face_the_cut_one_and_the_next_steps_work(string size, bool left, bool leadIn, bool blind)
     {
-        var (graph, _, hole) = Tapped(size, left);
+        var (graph, _, hole) = Tapped(size, left, leadIn, blind);
         var sleeved = Assert.IsType<PartValue>((await Run(graph, cut: false))[hole.Id]).Part;
         var cut = Assert.IsType<PartValue>((await Run(graph, cut: true))[hole.Id]).Part;
         Assert.Equal(cut.Faces().Count, sleeved.Faces().Count);
@@ -72,10 +77,26 @@ public sealed class SleeveFaceTests
         sketch = sketch.WithArgument("plane", Top(hole.Id, Selects.Faces));
         var shell = Node.Create("op.shell", 1, ("openings", Top(hole.Id, Selects.Faces)), ("thickness", Mm(1)));
         var fillet = Node.Create("op.fillet", 1, ("edges", Top(hole.Id, Selects.Edges, ".Where(GeomType.Line)")), ("radius", Mm(1)));
-        foreach (var next in new[] { sketch, shell, fillet })
+        foreach (var cutting in new[] { false, true })
         {
-            var results = await Run(graph.InsertAfter(hole.Id, next), cut: false);
-            Assert.False(results[next.Id] is ErrorValue, $"{next.Operation} on the sleeved hole's top: {(results[next.Id] as ErrorValue)?.Message}");
+            var top = await Run(graph.InsertAfter(hole.Id, faces), cut: cutting);
+            Assert.True(((SelectionValue)top[faces.Id]).Count == 1, $"the {(cutting ? "cut" : "sleeved")} hole's top is {((SelectionValue)top[faces.Id]).Count} faces");
+            foreach (var next in new[] { sketch, fillet })
+            {
+                var results = await Run(graph.InsertAfter(hole.Id, next), cut: cutting);
+                Assert.False(results[next.Id] is ErrorValue, $"{next.Operation} on the {(cutting ? "cut" : "sleeved")} hole's top: {(results[next.Id] as ErrorValue)?.Code} {(results[next.Id] as ErrorValue)?.Message}");
+            }
+        }
+
+        // A Shell with the top open: the same either way. Kerf 0.9.0's offset can't take a blind thread's faces in (an M5 with no
+        // lead-in, an M3 left-hand with one, by either way: modeling.offset-failed), and where it can't, it can't for both; a
+        // through thread it takes.
+        var shelled = await Run(graph.InsertAfter(hole.Id, shell), cut: false);
+        var shelledCut = await Run(graph.InsertAfter(hole.Id, shell), cut: true);
+        Assert.Equal((shelledCut[shell.Id] as ErrorValue)?.Code, (shelled[shell.Id] as ErrorValue)?.Code);
+        if (!blind)
+        {
+            Assert.IsType<PartValue>(shelled[shell.Id]);
         }
     }
 

@@ -368,6 +368,19 @@ public static class Threads
     }
 
     /// <summary>
+    /// A threaded hole's mouth with no lead-in, in the hole's own frame: the thread's first sixteenth of a pitch below the
+    /// surface opened to a hair over its major diameter. Without it the thread's crest flat meets the surface in a sliver
+    /// face that a selector of "the top" groups with the top (the review, 23 November 2026: the top then read as two faces,
+    /// and a sketch or a Shell on it failed); with it the surface meets only a plain bore, as a plain hole's does.
+    /// </summary>
+    public static Shape Mouth(double major, double pitch, double allowance)
+    {
+        var rMajor = (major + allowance) / 2;
+        return new Cylinder(rMajor + Hair, pitch + pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Min))
+            .Moved(new Location(new Vector3D(0, 0, -pitch / 16))).Shape;
+    }
+
+    /// <summary>
     /// The thread's three diameters and its hand, measured on the cut part (wrong must be loud): at four angles, at a
     /// height in the middle of the thread, the points where the form puts its surface (the middle of the flat at the
     /// major diameter, the middle of the flat at the minor, and both flanks where they cross the pitch diameter) must lie
@@ -411,7 +424,7 @@ public static class Threads
                 var side = inside ? r + pitch / 4 : r - pitch / 4;
                 // A chamfer takes the inside of its cone in a hole, and the outside of its line on a bolt.
                 var chamfered = !double.IsNaN(chamfer) && (inside ? r <= chamfer + slope * z + pitch / 8 : r >= chamfer + slope * z - pitch / 8);
-                if (z < bottom + 1.5 * pitch || chamfered || r > within || !before.IsInside(At(frame, side, angle, z)))
+                if (z < bottom + 1.5 * pitch || inside && z > -pitch / 4 || chamfered || r > within || !before.IsInside(At(frame, side, angle, z)))
                 {
                     continue;
                 }
@@ -603,10 +616,7 @@ public static class Threads
         var (coneTip, coneLow) = (rMinor * 0.625, -(rMajor + pitch / 4 - rMinor * 0.625));
         Measure(blank, sleeve, new Location(), rMajor, rMinor, pitch, bottom, -System.Math.Min(threadDepth ?? length, length) / 2, leftHanded, inside: true, 1,
             leadIn ? coneTip - coneLow : double.NaN, leadIn ? 1 : 0);
-        if (leadIn)
-        {
-            sleeve = Cut(sleeve, [LeadIn(major, pitch, allowance)], size);
-        }
+        sleeve = Cut(sleeve, [leadIn ? LeadIn(major, pitch, allowance) : Mouth(major, pitch, allowance)], size);
 
         var made = new SleeveCut(sleeve, sleeve.Volume, radius, tall);
         lock (Sleeves)
@@ -834,11 +844,10 @@ public static class Threads
         if (cut is null)
         {
             cut = CutInTurn(target, at, turns, wall => HoleTool(major, pitch, allowance, reach, through, threadDepth, leftHanded, wall), size);
-            if (leadIn)
-            {
-                var cone = new Part(LeadIn(major, pitch, allowance));
-                cut = Cut(cut, at.Select(l => (Shape)(l * cone).Shape).ToList(), size);
-            }
+            var mouth = new Part(leadIn ? LeadIn(major, pitch, allowance) : Mouth(major, pitch, allowance));
+            // Turned to each hole's phase as its screw is, so the mouth's seam lies where a sleeve's does, and the two ways give one
+            // result edge for edge.
+            cut = Cut(cut, at.Select((l, n) => (Shape)(l * new Part(Turned(mouth.Shape, turns[n]))).Shape).ToList(), size).Clean();
 
             for (var n = 0; n < at.Count; n++)
             {

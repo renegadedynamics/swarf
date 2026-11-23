@@ -82,6 +82,64 @@ public sealed class ThreadMarkTests
         Assert.Equal(["M3 scaled by 2"], result.Threads.Select(t => t.Size));
     }
 
+    // The Mirror's word names one thread, once: "the M3 thread of tapped", never "2 M3 threads".
+    private static void One(Value v)
+    {
+        var said = Said(v);
+        Assert.Contains("the M3 thread of tapped, now left-hand", said.Message);
+        Assert.DoesNotContain("M3 threads", said.Message);
+    }
+
+    [Fact]
+    public async Task What_gives_back_its_input_unchanged_leaves_its_threads_once()
+    {
+        // The review: a Scale by 1 hands back its input value, and the threads were added to it again. A Scale by 1, a Move
+        // by nothing, a pattern of one, a suppressed step's hand-on and a function returning its argument each leave one.
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        Node[] steps =
+        [
+            Node("op.scale", ("shape", Ref(hole)), ("factor", Plain(1))),
+            Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 0))),
+            Node("op.pattern-line", ("shape", Ref(hole)), ("count", Plain(1))),
+            Node("op.fillet", ("edges", Select("select.edges", Ref(hole), ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last()")), ("radius", Mm(1))) with { Suppressed = true },
+        ];
+        foreach (var step in steps)
+        {
+            One(await Last(Linked(plate, hole, step, Mirrored(step))));
+        }
+
+        var same = new Function("fn.same", "Same", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+            SchematiqList.Create(Node("op.move", ("shape", new Input("shape")), ("by", Vector(0, 0, 0)))));
+        var call = Graphs.Node.Create("fn.same", 1, ("shape", Ref(hole)));
+        One(await Last(Linked(plate, hole, call, Mirrored(call)) with { Functions = SchematiqList.Create(same) }));
+    }
+
+    [Fact]
+    public async Task A_function_that_fillets_a_tapped_part_keeps_its_thread_once()
+    {
+        var round = Node("op.fillet", ("edges", Select("select.edges", new Input("shape"), ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last()")), ("radius", Mm(1)));
+        var rounded = new Function("fn.rounded", "Rounded", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(round));
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var call = Graphs.Node.Create("fn.rounded", 1, ("shape", Ref(hole)));
+        One(await Last(Linked(plate, hole, call, Mirrored(call)) with { Functions = SchematiqList.Create(rounded) }));
+    }
+
+    [Fact]
+    public async Task A_list_of_two_tapped_parts_patterned_and_mirrored_names_each_copy()
+    {
+        // Two tapped plates side by side in a list, joined, patterned 3 in a line: six threads, all named.
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var other = Node("op.move", ("shape", Ref(hole)), ("by", Vector(25, 0, 0)));
+        var both = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 0))), Node("op.move", ("shape", Ref(other)), ("by", Vector(0, 0, 0)))));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(both)));
+        var row = Node("op.pattern-line", ("shape", Ref(joined)), ("count", Plain(3)), ("spacing", Mm(60)));
+        var said = Said(await Last(Linked(plate, hole, other, both, joined, row, Node("op.mirror", ("shape", Ref(row)), ("plane", PlaneOf("YZ", 200))))));
+        Assert.Contains("6 M3 threads of tapped", said.Message);
+    }
+
     [Fact]
     public async Task A_thread_cut_in_a_function_is_seen_by_the_mirror()
     {
