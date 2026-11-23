@@ -162,7 +162,7 @@ public sealed class GroupTheseTests
         var count = Number(null, Mm(4));
         var twice = Number("twice", new Call("math.multiply", 1, Node.Args(("a", Ref(count)), ("b", new Literal(new NumberValue(2, Dimension.None))))));
         var s = Open(Graph.Of(plate, count, twice));
-        var plan = Commands.PlanGroup(s, Registry, [plate.Id, count.Id]);
+        var plan = Commands.PlanGroup(await Known(s), Registry, [plate.Id, count.Id]);
         Assert.Null(plan.Refused);
         Assert.Equal([(count.Id, (string?)null)], plan.Named);
         Assert.Contains("Named number1, so it can be reached in the group by name.", plan.Note);
@@ -237,7 +237,7 @@ public sealed class GroupTheseTests
     }
 
     [Fact]
-    public void A_branchs_last_node_is_refused_as_the_if_gives_it()
+    public async Task A_branchs_last_node_is_refused_as_the_if_gives_it()
     {
         var plate = Box("plate");
         var a = Move("a", plate.Id);
@@ -247,7 +247,7 @@ public sealed class GroupTheseTests
         Assert.Equal("choose gives the last node of its block, b: in a group, it would give the group instead, and what uses it could change. Leave b out, or group nodes above it.",
                      Commands.GroupThese(s, Registry, [a.Id, b.Id]).Refusal);
         // Above the last, it is grouped.
-        Assert.Null(Commands.GroupThese(s, Registry, [a.Id]).Refusal);
+        Assert.Null(Commands.GroupThese(await Known(s), Registry, [a.Id]).Refusal);
     }
 
     [Fact]

@@ -58,7 +58,7 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
             foreach (var run in Runs(graph))
             {
                 var label = $"{file}, {string.Join(" ", run.Select(id => graph.Find(id)!.Node.Name ?? graph.Find(id)!.Node.Operation))}";
-                var plan = Grouping.These(graph, Registry, run, id => before.GetValueOrDefault(id));
+                var plan = Grouping.These(graph, Registry, run, before);
                 if (plan.Refused is { } refused)
                 {
                     var reason = Reason(refused);
