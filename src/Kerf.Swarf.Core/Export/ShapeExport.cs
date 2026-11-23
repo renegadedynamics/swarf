@@ -220,7 +220,12 @@ public static class ShapeExport
     /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
     /// saying why, where there is none the format takes.
     /// </summary>
-    public static (string What, ModelShape Shape) Of(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, NodeId nodeId)
+    /// <param name="graph">The graph.</param>
+    /// <param name="results">Its results.</param>
+    /// <param name="format">The format written.</param>
+    /// <param name="nodeId">The node whose result is written.</param>
+    /// <param name="said">How messages name it, where not by its own place (a group's shape, said as the group).</param>
+    public static (string What, ModelShape Shape) Of(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, NodeId nodeId, string? said = null)
     {
         // A node in the graph's tree, a block's included; a function's body has no results of its own to write.
         if (graph.Find(nodeId) is not { Function: null } place)
@@ -229,7 +234,7 @@ public static class ShapeExport
         }
 
         var node = place.Node;
-        var what = What(graph, nodeId, results);
+        var what = said ?? What(graph, nodeId, results);
         // A node that is off is exported as the model shows it: what it hands on, which is its base's (D2, "Suppress").
         var value = results.GetValueOrDefault(node.Id) switch
         {

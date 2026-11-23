@@ -171,9 +171,11 @@ public sealed partial class Inspector : UserControl
         }
 
         _parameters.Children.Add(title);
+        // With several selected, the values they all share are shown once, written to all (Sharing).
+        var shared = S.Selection.Several ? Sharing.Of(S, Registry).ToDictionary(v => v.Parameter.Name, StringComparer.Ordinal) : [];
         if (S.Selection.Several)
         {
-            _parameters.Children.Add(SeveralSelected(node));
+            _parameters.Children.Add(SeveralSelected(node, shared.Values));
         }
 
         if (op is null)
@@ -260,6 +262,12 @@ public sealed partial class Inspector : UserControl
         var tucked = new StackPanel { Spacing = Tokens.SpaceS };
         foreach (var p in op.Parameters)
         {
+            if (shared.TryGetValue(p.Name, out var all))
+            {
+                _parameters.Children.Add(Field(p.DisplayName, SharedEditor(node, all), p.Documentation));
+                continue;
+            }
+
             if (p.Tucked && op.Uses(p, node.Arguments) && p.IsDefault(node.Arguments.GetValueOrDefault(p.Name)))
             {
                 tucked.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));

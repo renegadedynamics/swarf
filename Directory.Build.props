@@ -9,6 +9,12 @@
     <!-- The .NET analyzers, with code style and the naming rules in .editorconfig enforced in the build, as in Kerf -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+    <!-- Every program's methods with loops are compiled optimised from their first call, so none is swapped for optimised
+         code part way through a loop (on-stack replacement). .NET 10's swapped-in code on arm64 stores a Vector3 field of a
+         struct with a 16-byte store that overwrites the local after it: the print checks' faces' centres came back with
+         X as garbage (C4, 23 November 2026). Set here, so every head's and test project's runtimeconfig.json has it;
+         the browser heads run on WebAssembly, which has no such JIT. -->
+    <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
   </PropertyGroup>
 
   <!-- Packages (C3): Kerf.Swarf.*, SemVer -->

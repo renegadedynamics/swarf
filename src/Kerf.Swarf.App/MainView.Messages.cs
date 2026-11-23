@@ -10,6 +10,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.App;
 
@@ -870,6 +871,33 @@ public sealed partial class MainView
             }
 
             return;
+        }
+    }
+
+    // ----- Group these and Ungroup (C15, proposed 23 November 2026)
+
+    /// <summary>Wraps the selected nodes in a new group in their place (Grouping.These), planned from the results of the
+    /// graph it changes, worked out first where they aren't known yet: refused, saying why; what was done said after.
+    /// Nothing is asked: it never changes the model.</summary>
+    public Task GroupAsync()
+    {
+        var ids = Store.State.SelectedInOrder;
+        return ApplyGroupingAsync((s, results) => Commands.Sketching(s) ?? Grouping.These(s.Graph, Store.Registry, ids, results), Commands.ApplyGroup);
+    }
+
+    /// <summary>Lets the selected group's nodes out into its place (Grouping.Ungroup), as <see cref="GroupAsync"/> does.</summary>
+    public Task UngroupAsync() => ApplyGroupingAsync((s, _) => Commands.PlanUngroup(s, Store.Registry), Commands.ApplyUngroup);
+
+    private async Task ApplyGroupingAsync(Func<AppState, IReadOnlyDictionary<NodeId, Value>, Grouped> plan, Func<AppState, Grouped, AppState> apply)
+    {
+        var outcome = await Grouping.RunAsync(Store, plan, apply);
+        if (outcome.Refused is { } refused)
+        {
+            ShowMessage(refused, error: false, warning: true);
+        }
+        else if (outcome.Note is { } note)
+        {
+            ShowMessage(note, error: false);
         }
     }
 

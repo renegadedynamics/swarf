@@ -411,8 +411,16 @@ in the file changes: a selection isn't saved.
   are.
 - **Siblings, in the commands themselves:** `Commands.Delete`, `Commands.Suppress` and `Commands.Duplicate` of
   several refuse nodes that aren't siblings (a node and one inside it are two levels), saying why, whoever calls them.
-- **Group these** is not built: there is no command yet to wrap nodes in a group (a group is added empty, and nodes
-  moved in), so wrapping the selection waits for one.
+- **Group these** (*proposed*, as built 23 November 2026, `graph/group-these`; C15 has the whole rule): the selection,
+  side by side, wrapped in a new group in its place (`group1`), and **Ungroup**, its inverse, each one undo step, with
+  nothing in the file changed (a group is the group it was). From outside, a reference to the group's shape node where a
+  shape goes becomes the group, which hands on its shape; any other becomes a path into it by name, a node it needs named
+  on demand; inside, nothing changes. What would change the model is refused, saying why (nodes not side by side, a
+  branch's or a function's last node, a List used whole, a named node that fails); the graph's last node is grouped
+  where it is the group's shape, as a group there gives its shape to the C# export too. Group these, then Ungroup, gives the file back byte for byte but for a name given; a sweep over the kept files
+  holds both, and the exported C#, to that.
+- **A value they share** (*proposed*, the same branch): a figure or a choice every one of them has by one name and kind is
+  shown once in the inspector, *mixed* where they differ, and written to all in one undo step.
 - **The assistants and the command line:** `delete`, `duplicate`, `suppress` and `move` take several siblings named
   together, separated by commas ("boss, bore"), with the same one-step rules and refusals.
 

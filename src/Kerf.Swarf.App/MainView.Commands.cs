@@ -201,6 +201,20 @@ public sealed partial class MainView
             {
                 Asks = () => None("suppress") ?? Asked(st => Commands.Suppress(st, st.SelectedInOrder)),
             },
+            // Group these and Ungroup (C15, proposed 23 November 2026): one undo step each, never changing the model.
+            new(GroupTheseTitle, "Edit", Icons.Braces, () => Ui.Observe(GroupAsync()), Ui.Keys("Ctrl+G"),
+                Description: "Wraps the selected nodes, side by side, in a new group in their place, selected and open: one undo step. What used them reaches them in it " +
+                             "(the group itself where it used its last shape, else a path such as group1.plate), so the model doesn't change.")
+            {
+                // Not worked out yet is no reason: the command works the graph out first (Grouping.RunAsync).
+                Asks = () => None("group") ?? (Commands.PlanGroup(state, Store.Registry, state.SelectedInOrder) is { Waiting: false, Refused: var why } ? why : null),
+            },
+            new(UngroupTitle, "Edit", Icons.SquareDashed, () => Ui.Observe(UngroupAsync()), Ui.Keys("Ctrl+Shift+G"),
+                Description: "Lets the selected group's nodes out into its place and takes the group away: one undo step. What used the group as a shape uses its last shape; " +
+                             "a path into it, the node it reached. Refused, saying why, where something uses the group as a whole.")
+            {
+                Asks = () => Commands.PlanUngroup(state, Store.Registry).Refused,
+            },
             new("Move the node up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Run)), "Alt+Up",
                 Description: "With the whole run it is in, up past the nearest node they don't need, taking what they use along. What any node uses never changes. " +
                              "With several selected side by side, all of them, each with its run.") { Asks = () => Moving(-1, MoveMode.Run) },
@@ -369,6 +383,9 @@ public sealed partial class MainView
 
     /// <summary>The command's own name for Ctrl+E: suppress, or switch back on, whichever the selection needs.</summary>
     internal const string SuppressToggle = "Suppress or switch back on";
+
+    /// <summary>The palette's names for wrapping the selection in a group and letting a group's nodes out.</summary>
+    internal const string GroupTheseTitle = "Group these", UngroupTitle = "Ungroup";
 
     /// <summary>Why a node of <paramref name="operation"/> can't be added now: in sketch mode, anything but a sketch's own
     /// kinds of node, as it would go beside the sketch being drawn, the selection leaving it (C15, proposed: the base's
@@ -645,6 +662,10 @@ public sealed partial class MainView
             (Key.D, true, false, false) when !sketching => Through("Duplicate the node", () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, s.SelectedInOrder))),
             // Suppress, or switch back on (D2, "Suppress"; C15, proposed): E for enable, a node key as Ctrl+D is.
             (Key.E, true, false, false) when !sketching => Through(SuppressToggle, ToggleSuppressed),
+            // Group these and Ungroup (C15, proposed): G for group, as in drawing programs; with Shift, its inverse. Node
+            // keys, as Ctrl+D is, so a box being typed in keeps them.
+            (Key.G, true, false, false) when !sketching => Through(GroupTheseTitle, () => Ui.Observe(GroupAsync())),
+            (Key.G, true, true, false) when !sketching => Through(UngroupTitle, () => Ui.Observe(UngroupAsync())),
             // Moving (release-0.2.0.md; F4 of docs/format-4.md): Alt moves the whole run, carrying what must come too (owner,
             // 20 November 2026); Shift splices the node alone. Ctrl+Shift (Cmd+Shift) moves the node alone as it is, nothing
             // re-linked (the review of #186; C15, proposed): every arrow chord adding a key to Alt is some system's

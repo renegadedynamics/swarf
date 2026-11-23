@@ -100,8 +100,10 @@ public static class PrintFace
             return PrintWayUp.AsDrawn;
         }
 
-        // The steps from the face's node to the printed one, along what each hands on: null where it isn't on the way.
-        var path = face.Of is NodeReference { Node: var of } ? PathFrom(s, of, node) : null;
+        // The steps from the face's node to the printed one, along what each hands on: null where it isn't on the way. The
+        // face's node by the node its Of reaches (a path into a group too), and a group by its shape's node, as a group
+        // gives its shape wherever a shape goes.
+        var path = HandingOn.Resolve(s.Graph, face.Of) is { Left.Count: 0 } reached ? PathFrom(s, ShapeNode(s, reached.Target), node) : null;
         Face found;
         if (path is null)
         {
@@ -132,6 +134,11 @@ public static class PrintFace
             for (var k = 1; k < path.Count; k++)
             {
                 var step = path[k];
+                if (s.Graph.Find(step)?.Node.Operation == Flow.Group)
+                {
+                    continue; // a group hands on its shape, unchanged
+                }
+
                 var result = Shown.ShapeOf(OffValue.Shown(s.ResultOf(step)));
                 if (s.ResultOf(step) is OffValue)
                 {
@@ -184,6 +191,18 @@ public static class PrintFace
         return ((Kerf.Topology.Shape)face).Rotate(turn, degrees).Bounds().Min.Z - shape.Shape.Rotate(turn, degrees).Bounds().Min.Z;
     }
 
+    // A node, or, for a group, its shape's node, as deep as groups nest (passing over what hands nothing on).
+    private static NodeId ShapeNode(AppState s, NodeId id)
+    {
+        for (var guard = 0; guard < 256 && s.Graph.Find(id)?.Node is { Operation: Flow.Group } group &&
+                            Flow.ShapeOf(group, Registry.Default.Find, n => s.Graph.Find(n)?.Node is { } x && HandingOn.HandsNothingOn(x, s.ResultOf(n))) is { } made; guard++)
+        {
+            id = made.Id;
+        }
+
+        return id;
+    }
+
     // The nodes from the face's node to the printed one, each handing its shape to the next (its base, or a rigid step's
     // moved shape); null where the printed node isn't reached from the face's node so.
     private static List<NodeId>? PathFrom(AppState s, NodeId of, NodeId node)
@@ -210,10 +229,16 @@ public static class PrintFace
         return path;
     }
 
-    // The node whose shape a node carries on: a rigid step's moved shape, else its base, where that is a plain reference.
+    // The node whose shape a node carries on: a group's shape's node (it gives its shape, as everywhere a shape goes); a
+    // rigid step's moved shape; else its base, where that is a plain reference.
     private static NodeId? Previous(AppState s, Node node)
     {
         var registry = Registry.Default;
+        if (node.Operation == Flow.Group)
+        {
+            return Flow.ShapeOf(node, registry.Find, id => s.Graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(n, s.ResultOf(id)))?.Id;
+        }
+
         if (registry.Find(node.Operation) is { Rigid: var (shapeName, transform) } operation && Inputs(s, node, operation) is { } inputs &&
             transform(inputs) is not null && node.Arguments.GetValueOrDefault(shapeName) is NodeReference moved)
         {

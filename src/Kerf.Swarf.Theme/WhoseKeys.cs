@@ -164,7 +164,7 @@ public static partial class Ui
 
     /// <summary>
     /// The node's keys: those that act on the selected node or move which node is selected (in sketch mode, on what's
-    /// selected in the sketch). Delete and Backspace; cut, copy, paste, duplicate, suppress and select all; F2 and Enter, which name it (or keep
+    /// selected in the sketch). Delete and Backspace; cut, copy, paste, duplicate, suppress, group, ungroup and select all; F2 and Enter, which name it (or keep
     /// a choice's rule, or open a dimension); and the arrows, with any keys held, which select, expand and move it. They
     /// act only where the focus is about the node, nowhere, or on a plain push button (<see cref="ControlKeys.NodeKeys"/>):
     /// on any control of its own they are that control's, used or not, so nothing is done to a node the maker isn't
@@ -176,6 +176,8 @@ public static partial class Ui
         // Ctrl+A selects every node at the selection's level (several selected at once): a box's own select all wherever
         // the focus is on a control of its own.
         Key.C or Key.X or Key.V or Key.D or Key.E or Key.A => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Shift) && !modifiers.HasFlag(KeyModifiers.Alt),
+        // Ctrl+G groups the selected nodes, and Ctrl+Shift+G lets a group's out (C15, proposed 23 November 2026).
+        Key.G => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Alt),
         _ => false,
     };
 

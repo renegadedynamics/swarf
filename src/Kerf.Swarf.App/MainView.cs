@@ -64,6 +64,7 @@ public sealed partial class MainView : UserControl
             ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
             MakeEditable = () => PaletteItems().First(i => i.Title == Editable.Command).Invoke(Say),
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
+            GroupSelected = () => Ui.Observe(GroupAsync()),
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
