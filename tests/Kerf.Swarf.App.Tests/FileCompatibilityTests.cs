@@ -554,6 +554,10 @@ public sealed class FileCompatibilityTests
         var drawing = N(BuiltIn.ImportDrawingId, ("file", File("slot.svg", svg)));
         yield return ("svg-slot-extruded", Graph.Of(drawing, N("op.extrude", ("profile", new NodeReference(drawing.Id)), ("distance", new Literal(new NumberValue(3, Dimension.Length))))));
         yield return ("dxf-slot", Graph.Of(N(BuiltIn.ImportDrawingId, ("file", File("slot.dxf", dxf)))));
+        // The DXF slot made editable (C28): a sketch whose Faces from is Every closed path (draft 32), so its hole stays one,
+        // extruded.
+        var editable = Core.Imports.EditableDrawing.Of(N(BuiltIn.ImportDrawingId, ("file", File("slot.dxf", dxf)))).Made!.Sketch;
+        yield return ("dxf-slot-made-editable", Graph.Of(editable, N("op.extrude", ("profile", new NodeReference(editable.Id)), ("distance", new Literal(new NumberValue(3, Dimension.Length))))));
         // The import's Faces from (D19), written: a filled 10 mm square inside a 20 mm cut line, every closed path taken
         // as a loop, so the square is a hole in the cut line's face (300 mm²; automatically, it would be the square alone).
         var engraved = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\" fill=\"none\" stroke=\"red\"/><rect x=\"5\" y=\"5\" width=\"10\" height=\"10\"/></svg>");

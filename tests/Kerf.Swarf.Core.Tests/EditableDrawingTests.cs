@@ -281,22 +281,109 @@ public sealed class EditableDrawingTests
         Assert.Contains("degree 4", Refused(Import("q.dxf", Dxf(quartic)), EditableDrawing.InexactCode).Message, StringComparison.Ordinal);
     }
 
-    // ----- Faces a sketch can't give: refused, never another model
+    // ----- Faces with holes, letters with counters, fills united: by the sketch's Every closed path
+
+    private static double AreaOf(Value value) => Assert.IsType<SketchValue>(value).Sketch.Area;
 
     [Fact]
-    public void A_drawing_with_a_hole_is_refused_saying_a_sketch_cant_hold_one_yet()
+    public async Task A_plate_with_holes_is_a_sketch_whose_faces_nest_so_the_holes_stay_holes()
     {
-        var import = Import("ring.dxf", Dxf(Lw((0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0)) + "0\r\nCIRCLE\r\n10\r\n20\r\n20\r\n20\r\n40\r\n5\r\n"));
-        var refused = Refused(import, EditableDrawing.FacesCode);
-        Assert.Contains("a hole in one of its faces", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("model would change", refused.Message, StringComparison.Ordinal);
+        // A 40 mm square with a 5 mm hole and a 10 × 10 square hole holding a 4 mm island: 1600 − 25π − 100 + 16.
+        var import = Import("plate.dxf", Dxf(Lw((0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0)) + "0\r\nCIRCLE\r\n10\r\n10\r\n20\r\n10\r\n40\r\n5\r\n" +
+                                            Lw((20, 20, 0), (30, 20, 0), (30, 30, 0), (20, 30, 0)) + Lw((23, 23, 0), (27, 23, 0), (27, 27, 0), (23, 27, 0))));
+        var made = Made(import);
+        Assert.Equal(SketchNodes.ClosedPaths, ((ChoiceValue)((Literal)made.Sketch.Arguments[SketchNodes.FacesFrom]).Value).Choice);
+        Assert.Equal((12, 1, 0), (made.Tally.Lines, made.Tally.Circles, made.Tally.Outlined));
+        var (_, after) = await SameModel(import, made.Sketch);
+        var value = (await new Evaluator { Caches = false }.Evaluate(after, Token))[import.Id];
+        Assert.Equal(1600 - (25 * Math.PI) - 100 + 16, AreaOf(value), 6);
+        Assert.Equal(2, Assert.IsType<SketchValue>(value).Sketch.Faces().Count);
     }
 
     [Fact]
-    public void Filled_shapes_the_drawing_unites_are_refused()
+    public async Task A_letter_with_a_counter_keeps_its_counter()
     {
-        var refused = Refused(Import("two.svg", Svg("<rect x=\"10\" y=\"10\" width=\"20\" height=\"20\"/><rect x=\"20\" y=\"20\" width=\"20\" height=\"20\"/>")), EditableDrawing.FacesCode);
-        Assert.Contains("unites", refused.Message, StringComparison.Ordinal);
+        // An O filled by the nonzero rule, its inside drawn the other way round: a ring.
+        var import = Import("o.svg", Svg("<path d=\"M 10 10 H 40 V 50 H 10 Z M 20 20 V 40 H 30 V 20 Z\"/>"));
+        var made = Made(import);
+        await SameModel(import, made.Sketch);
+        Assert.Equal(1200 - 200, AreaOf((await new Evaluator { Caches = false }.Evaluate(Graph.Of(made.Sketch), Token))[made.Sketch.Id]), 6);
+    }
+
+    [Fact]
+    public async Task Filled_shapes_the_drawing_unites_are_one_face_taken_by_its_outline()
+    {
+        // Two 20 mm squares overlapping by a 10 mm square: one face of 700 mm², its outline the pieces of both that bound it.
+        var import = Import("two.svg", Svg("<rect x=\"10\" y=\"10\" width=\"20\" height=\"20\"/><rect x=\"20\" y=\"20\" width=\"20\" height=\"20\"/>"));
+        var made = Made(import);
+        Assert.Equal(1, made.Tally.Outlined);
+        Assert.Equal(8, made.Tally.Lines);
+        await SameModel(import, made.Sketch);
+        var value = Assert.IsType<SketchValue>((await new Evaluator { Caches = false }.Evaluate(Graph.Of(made.Sketch), Token))[made.Sketch.Id]);
+        Assert.Single(value.Sketch.Faces());
+        Assert.Equal(700, value.Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task A_filled_shape_crossing_itself_keeps_what_its_fill_rule_paints()
+    {
+        // A five-pointed star by the even-odd rule: its points, not its middle.
+        var import = Import("star.svg", Svg("<path d=\"M 50 10 L 74 84 L 11 38 L 89 38 L 26 84 Z\" fill-rule=\"evenodd\"/>"));
+        var made = Made(import);
+        Assert.True(made.Tally.Outlined >= 5);
+        await SameModel(import, made.Sketch);
+    }
+
+    [Fact]
+    public async Task A_sketch_by_its_closed_paths_exports_as_SVG_and_DXF_and_reads_back_as_the_same_plate()
+    {
+        // Made editable from the plate with its holes, its faces exported as outlines, and those imported again.
+        var import = Import("plate.dxf", Dxf(Lw((0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0)) + "0\r\nCIRCLE\r\n10\r\n10\r\n20\r\n10\r\n40\r\n5\r\n"));
+        var made = Made(import);
+        var sketch = Assert.IsType<SketchValue>((await new Evaluator { Caches = false }.Evaluate(Graph.Of(made.Sketch), Token))[made.Sketch.Id]).Sketch;
+        var outline = Outlines.Of(sketch, Plane.XY, "plate", ExportSettings.Default);
+        foreach (var (name, bytes) in new[] { ("again.svg", Outlines.Svg(outline)), ("again.dxf", Outlines.Dxf(outline, ExportSettings.Default, Token).Data) })
+        {
+            var again = Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded(name, bytes))));
+            var read = Assert.IsType<SketchValue>((await new Evaluator { Caches = false }.Evaluate(Graph.Of(again), Token))[again.Id]).Sketch;
+            Assert.Single(read.Faces());
+            Assert.Equal(1600 - (25 * Math.PI), read.Area, 6);
+        }
+    }
+
+    // ----- A sketch drawn by hand takes Faces from too
+
+    [Theory]
+    [InlineData(null, 2, 800)]
+    [InlineData("regions", 2, 800)]
+    [InlineData("paths", 1, 800 - 100)]
+    public async Task A_sketchs_Faces_from_says_whether_a_circle_inside_a_rectangle_is_a_disc_or_a_hole(string? faces, int count, double area)
+    {
+        var square = Math.Sqrt(100 / Math.PI);
+        var sketch = SketchNodes.Create(string.Join('\n',
+            "line bottom (0, 0) (40, 0)", "line right (40, 0) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
+            "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
+            $"circle hole (20, 10) {square.ToString("R", CultureInfo.InvariantCulture)}"));
+        if (faces is not null)
+        {
+            sketch = sketch.WithArgument(SketchNodes.FacesFrom, new Literal(new ChoiceValue(faces)));
+        }
+
+        var extrude = Graphs.Node.Create("op.extrude", 1, ("profile", Ref(sketch)), ("distance", Mm(5)));
+        var graph = Graph.Of(sketch, extrude);
+        var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+        var value = Assert.IsType<SketchValue>(results[sketch.Id]);
+        Assert.Equal(count, value.Sketch.Faces().Count);
+        Assert.Equal(faces == "paths" ? area : 800, value.Sketch.Area, 6);
+        Assert.Equal(area * 5, Assert.IsType<PartValue>(results[extrude.Id]).Part.Volume, 5);
+
+        // The file keeps it, and the exported C# gives the same.
+        var read = GraphFile.Read(GraphFile.Write(graph));
+        Assert.Equal(faces == "paths", SketchNodes.EveryClosedPath(read.Nodes[0]));
+        var code = CSharpExport.Export(graph, out _, results: results);
+        Assert.Equal(faces == "paths", code.Contains("SketchFaces.EvenOdd(", StringComparison.Ordinal));
+        var built = ExportSweep.Build([code]);
+        Assert.True(ExportSweep.Same(ExportSweep.Expected(graph, results), built[0], out var why, ExportSweep.Warned(results)), why);
     }
 
     [Fact]
@@ -381,7 +468,8 @@ public sealed class EditableDrawingTests
         var import = Import("square.dxf", Dxf(Lw((0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0)))).WithArgument("plane", PlaneOf("XZ", 5));
         var made = Made(import);
         Assert.Equal(import.Arguments["plane"], made.Sketch.Arguments["plane"]);
-        Assert.Single(made.Sketch.Arguments);
+        // Its plane, and its Faces from: nothing of the import's (its file, Unit, the import's own Faces from) goes with it.
+        Assert.Equal(["faces", "plane"], made.Sketch.Arguments.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -409,6 +497,11 @@ public sealed class EditableDrawingTests
             ("letters.svg", Svg("<path d=\"M10 10 L 20 10 L 15 30 Z M 30 10 C 30 30 50 30 50 10 Z\" fill-rule=\"evenodd\"/>")),
             ("path.svg", Svg("<path d=\"M 0 50 Q 25 0 50 50 T 100 50\" fill=\"none\" stroke=\"black\"/>")),
             ("engraving.svg", Svg("<rect x=\"10\" y=\"10\" width=\"20\" height=\"20\"/><circle cx=\"20\" cy=\"20\" r=\"18\" fill=\"none\" stroke=\"black\"/>")),
+            ("holes.dxf", Dxf(Lw((0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0)) + "0\r\nCIRCLE\r\n10\r\n10\r\n20\r\n10\r\n40\r\n5\r\n" +
+                              Lw((20, 20, 0), (30, 20, 0), (30, 30, 0), (20, 30, 0)) + Lw((23, 23, 0), (27, 23, 0), (27, 27, 0), (23, 27, 0)))),
+            ("o.svg", Svg("<path d=\"M 10 10 H 40 V 50 H 10 Z M 20 20 V 40 H 30 V 20 Z\"/>")),
+            ("united.svg", Svg("<rect x=\"10\" y=\"10\" width=\"20\" height=\"20\"/><circle cx=\"30\" cy=\"30\" r=\"8\"/>")),
+            ("star.svg", Svg("<path d=\"M 50 10 L 74 84 L 11 38 L 89 38 L 26 84 Z\" fill-rule=\"evenodd\"/>")),
         ];
     }
 
@@ -433,7 +526,7 @@ public sealed class EditableDrawingTests
     }
 
     [Fact]
-    public async Task Every_kept_import_of_a_drawing_is_made_editable_with_the_same_model_or_refused_with_a_code()
+    public async Task Every_kept_import_of_a_drawing_is_made_editable_with_the_same_model()
     {
         var root = ExportSweep.Root();
         var seen = 0;
@@ -444,13 +537,8 @@ public sealed class EditableDrawingTests
             {
                 seen++;
                 var (made, refused) = EditableDrawing.Of(import, Token);
-                if (made is null)
-                {
-                    Assert.Contains(refused!.Code, (string[])[EditableDrawing.FacesCode, EditableDrawing.InexactCode, EditableDrawing.TooLargeCode]);
-                    continue;
-                }
-
-                var after = graph.Replace(made.Sketch);
+                Assert.True(made is not null, $"{file}: {refused?.Message}");
+                var after = graph.Replace(made!.Sketch);
                 var was = await new Evaluator { Caches = false }.Evaluate(graph, Token);
                 var now = await new Evaluator { Caches = false }.Evaluate(after, Token);
                 foreach (var node in graph.Nodes)

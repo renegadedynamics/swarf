@@ -25,7 +25,7 @@ public static class Editable
     /// <summary>What the command does, as its help says it.</summary>
     public const string Description =
         "Turns the selected imported drawing (SVG or DXF) into a sketch of its own lines, arcs, circles, ellipses and splines, where it is, to change in " +
-        "sketch mode: move a hole, widen a slot. Each curve stays exactly the file's, its ends joined where they meet. It no longer follows its file.";
+        "sketch mode: move a hole, widen a slot. Each curve stays exactly the file's, its ends joined where they meet, and a hole stays a hole. It no longer follows its file.";
 
     /// <summary>
     /// Why the selected node can't be made editable now, in the maker's words, or null where it can: one imported drawing,
@@ -157,6 +157,18 @@ public static class Editable
         {
             $"Made {name} editable: it is a sketch now, of {t.Words}{(held.Count > 0 ? ", with " + string.Join(" and ", held) : "")}; nothing else is held, so the rest is free to drag.",
         };
+
+        words.Add("Its Faces from is Every closed path, so a curve inside another is a hole, as in the drawing.");
+        if (t.Outlined > 0)
+        {
+            words.Add(Invariant($"{(t.Outlined == 1 ? "A face" : $"{t.Outlined:N0} faces")} the drawing makes of shapes together (filled shapes united, ") +
+                      $"outlines that cross, a shape kept by its fill rule) {(t.Outlined == 1 ? "is" : "are")} drawn by {(t.Outlined == 1 ? "its" : "their")} outline: the pieces of the file's curves that bound {(t.Outlined == 1 ? "it" : "them")}.");
+        }
+
+        if (t.NoFace > 0)
+        {
+            words.Add(Invariant($"{(t.NoFace == 1 ? "A closed path" : $"{t.NoFace:N0} closed paths")} of filled shapes that bound{(t.NoFace == 1 ? "s" : "")} no face {(t.NoFace == 1 ? "is" : "are")} left out."));
+        }
 
         if (t.Construction > 0)
         {

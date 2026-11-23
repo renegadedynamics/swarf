@@ -26,9 +26,13 @@ namespace Kerf.Swarf.Core.Imports;
 /// Everything is checked before it is given (<see cref="Check"/>): the sketch is solved, and refused if the solve fails,
 /// holds anything twice, moves any point further than <see cref="DrawingSketch.Closes"/>, or leaves any curve further than
 /// <see cref="Exactly"/> from the file's own; and its faces are compared with the drawing's, face for face, by area and
-/// place, and refused where they differ, saying why. A drawing whose faces a sketch can't give (a hole in a face: a sketch's
-/// faces are every region its curves enclose, so the hole's inside would be a face too) is refused before any of that,
-/// saying so.
+/// place, and refused where they differ, saying why.
+/// </para>
+/// <para>
+/// Its faces are the drawing's because the sketch's Faces from is Every closed path (<see cref="SketchFaces"/>, draft 32):
+/// a closed curve inside another is a hole. A face of a loop and its holes is those loops, the file's own curves; any other
+/// face (filled shapes united, a filled shape crossing itself kept by its fill rule, outlines that cross cut into pieces) is
+/// its outline as Kerf made it, the pieces of the file's curves that bound it, each piece exactly the curve it is part of.
 /// </para>
 /// </summary>
 public static class EditableDrawing
@@ -42,7 +46,7 @@ public static class EditableDrawing
     /// that turn one form into the other (an arc's ends from its angles, a B-spline cut into its spans), and no more.</summary>
     public const double Exactly = 1e-9;
 
-    /// <summary>The drawing has a face a sketch can't give: one with a hole in it, or filled shapes united.</summary>
+    /// <summary>The sketch's faces wouldn't be the drawing's: an open curve that divides a face, or joins others into one.</summary>
     public const string FacesCode = "swarf.editable-faces";
 
     /// <summary>A curve a sketch's geometry can't be exactly: an elliptical arc, a rational spline, a degree past three.</summary>
@@ -66,6 +70,12 @@ public static class EditableDrawing
 
         /// <summary>Of those, construction: an outline with no fill where the file fills others.</summary>
         public int Construction { get; init; }
+
+        /// <summary>Faces taken by their outline as Kerf made them (filled shapes united, outlines that cross), not loop by loop.</summary>
+        public int Outlined { get; init; }
+
+        /// <summary>Closed paths of the file that bound no face (a filled shape's subpath that changes nothing it paints): left out.</summary>
+        public int NoFace { get; init; }
 
         public int Coincident { get; init; }
         public int Horizontal { get; init; }
@@ -167,15 +177,10 @@ public static class EditableDrawing
     public static (Made? Made, ErrorValue? Refused) Of(Node import, DrawingData drawing, string name, DrawingSketch.FacesFrom facesFrom,
         CancellationToken cancellationToken = default)
     {
-        var plan = DrawingSketch.Plan(drawing, name, cancellationToken, facesFrom);
-        if (plan.Problem is { } problem)
+        var (drawn, plan, faces) = DrawingSketch.Built(drawing, name, cancellationToken, facesFrom);
+        if (drawn is not SketchValue drawingSketch)
         {
-            return (null, problem);
-        }
-
-        if (FacesItCantGive(plan, name) is { } faces)
-        {
-            return (null, faces);
+            return (null, drawn as ErrorValue ?? new ErrorValue(DiffersCode, $"{name}'s own sketch couldn't be made, so nothing can be compared with it."));
         }
 
         var curves = new List<Curve>();
@@ -197,11 +202,47 @@ public static class EditableDrawing
             }
         }
 
-        foreach (var loop in plan.Loops.Where(l => l.Count > 0))
+        // A face of a loop and its holes is those loops, the file's own curves, which the sketch's Every closed path nests
+        // as the drawing did. Any other face (filled shapes united, a filled shape crossing itself kept by its fill rule,
+        // outlines that cross cut into pieces) is its outline as Kerf made it: the pieces of the file's curves that bound it.
+        var taken = new SortedSet<int>();
+        var (outlined, outlining) = (0, new HashSet<int>());
+        for (var k = 0; k < plan.Faces.Count; k++)
         {
-            Convert(loop, false);
+            if (plan.Faces[k] is DrawingSketch.FaceOf f)
+            {
+                taken.Add(f.Outer);
+                taken.UnionWith(f.Holes);
+                continue;
+            }
+
+            outlining.UnionWith(LoopsOf(plan.Faces[k]));
+            foreach (var face in faces[k])
+            {
+                outlined++;
+                foreach (var edge in face.Edges())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var (piece, why) = PieceOf(edge);
+                    if (why is not null)
+                    {
+                        inexact.Add(new NotExact(piece!, why));
+                    }
+                    else
+                    {
+                        Convert([piece!], false);
+                    }
+                }
+            }
         }
 
+        foreach (var i in taken)
+        {
+            Convert(plan.Loops[i], false);
+        }
+
+        // A filled shape's subpath that changes nothing it paints bounds no face: left out, and said.
+        var bounding = Enumerable.Range(0, plan.Loops.Count).Count(i => plan.Loops[i].Count > 0 && !taken.Contains(i) && !outlining.Contains(i));
         foreach (var open in plan.Open)
         {
             Convert(open, false);
@@ -234,67 +275,86 @@ public static class EditableDrawing
             Lines = curves.Count(c => c.Kind == "line"), Arcs = curves.Count(c => c.Kind == "arc"), Circles = curves.Count(c => c.Kind == "circle"),
             Ellipses = curves.Count(c => c.Kind == "ellipse"), Splines = curves.Count(c => c.Kind == "spline"), Construction = curves.Count(c => c.Construction),
             Coincident = coincident.Count, Horizontal = curves.Count(c => c.Level), Vertical = curves.Count(c => c.Upright && !c.Level),
+            Outlined = outlined, NoFace = bounding,
         };
-
-        var drawn = DrawingSketch.Build(drawing, name, cancellationToken, facesFrom);
-        if (drawn is not SketchValue drawingSketch)
-        {
-            return (null, drawn as ErrorValue ?? new ErrorValue(DiffersCode, $"{name}'s own sketch couldn't be made, so nothing can be compared with it."));
-        }
 
         var (checkedTally, refused) = Check(sketch, curves, drawingSketch, plan, name, tally);
         return refused is not null ? (null, refused) : (new Made(sketch, checkedTally!, new SortedDictionary<string, int>(drawing.LeftOut, StringComparer.Ordinal)), null);
     }
 
-    // ----- Faces a sketch can't give
-
-    // A sketch's faces are every region its curves enclose (Kerf's MakeRegions, C20), so a curve inside another is a face of
-    // its own as well as the other's hole, and shapes the file unites (two filled squares overlapping) are three regions,
-    // not one face. Where the drawing's faces are made so, a sketch of its curves would be another model: refused, saying
-    // which, before anything is built.
-    private static ErrorValue? FacesItCantGive(DrawingSketch.Planned plan, string name)
+    // The loops a face's recipe is made of.
+    private static IEnumerable<int> LoopsOf(DrawingSketch.Recipe recipe) => recipe switch
     {
-        var holes = 0;
-        var united = 0;
-        foreach (var recipe in plan.Faces)
+        DrawingSketch.FaceOf f => [f.Outer, .. f.Holes],
+        DrawingSketch.RegionsOf r => r.Loops,
+        DrawingSketch.United u => u.Parts.SelectMany(LoopsOf),
+        _ => [],
+    };
+
+    // An edge of a face Kerf made, as a piece of the kind it is, exactly: a line, an arc or a circle, a whole ellipse, a
+    // Bézier curve or a B-spline between its ends; or why it can't be (an elliptical arc, a rational curve).
+    private static (Piece? Piece, string? Why) PieceOf(Edge edge)
+    {
+        var curve = edge.AsCurve();
+        var (u0, u1) = (curve.Range.Min, curve.Range.Max);
+        static P2 P(Point3D p) => new(p.X, p.Y);
+        var (a, b, m) = (P(curve.Evaluate(u0)), P(curve.Evaluate(u1)), P(curve.Evaluate(0.5 * (u0 + u1))));
+        if (curve.TryGetLine(out _))
         {
-            switch (recipe)
+            return (new LinePiece(a, b), null);
+        }
+
+        if (curve.TryGetCircle(out var circle))
+        {
+            var c = P(circle.Location);
+            if (u1 - u0 >= (2 * Math.PI) - 1e-9)
             {
-                case DrawingSketch.FaceOf f:
-                    holes += f.Holes.Count;
-                    break;
-                case DrawingSketch.RegionsOf { Keep: DrawingSketch.Keep.Levels } r:
-                    holes += r.Levels.Skip(1).Sum(l => l.Count);
-                    break;
-                case DrawingSketch.United u:
-                    united += u.Parts.Count;
-                    break;
+                return (new ConicPiece(c, new P2(1, 0), circle.Radius, circle.Radius, 0, 2 * Math.PI), null);
             }
+
+            // Counter-clockwise from the end whose way round passes its middle.
+            static double Angle(P2 c, P2 p) => Math.Atan2(p.Y - c.Y, p.X - c.X);
+            double Round(double from, double to) => to < from ? to + (2 * Math.PI) : to;
+            var (fa, fb, fm) = (Angle(c, a), Angle(c, b), Angle(c, m));
+            var (from, to) = Round(fa, fm) <= Round(fa, fb) ? (fa, Round(fa, fb)) : (fb, Round(fb, fa));
+            return (new ConicPiece(c, new P2(1, 0), circle.Radius, circle.Radius, from, to), null);
         }
 
-        if (holes == 0 && united == 0)
+        if (curve.TryGetEllipse(out var ellipse))
         {
-            return null;
+            if (u1 - u0 >= (2 * Math.PI) - 1e-9)
+            {
+                var x = ellipse.Position.XDirection;
+                return (new ConicPiece(P(ellipse.Location), new P2(x.X, x.Y), ellipse.MajorRadius, ellipse.MinorRadius, 0, 2 * Math.PI), null);
+            }
+
+            return (new LinePiece(a, b), "an elliptical arc, which a sketch can't hold yet (it holds whole ellipses)");
         }
 
-        var said = new List<string>();
-        if (holes > 0)
+        if (curve.TryGetBezier(out var bezier))
         {
-            said.Add(holes == 1 ? "a hole in one of its faces" : Invariant($"{holes:N0} holes in its faces"));
+            var part = u0 > 0 || u1 < 1 ? bezier.Segmented(u0, u1) : bezier;
+            if (part.IsRational && part.Weights.Any(w => Math.Abs(w - part.Weights[0]) > 1e-12 * Math.Abs(part.Weights[0])))
+            {
+                return (new LinePiece(a, b), "a rational curve (its control points weighted differently), which a sketch's spline can't be");
+            }
+
+            return (new BezierPiece([.. part.Poles.Select(P)]), null);
         }
 
-        if (united > 0)
+        if (curve.TryGetBSpline(out var spline))
         {
-            said.Add(Invariant($"{united:N0} filled shapes that overlap or touch, which the drawing unites"));
+            var part = u0 > spline.FirstParameter + 1e-12 || u1 < spline.LastParameter - 1e-12 ? spline.Segmented(u0, u1) : spline;
+            part = part.IsPeriodic ? part.WithNotPeriodic() : part;
+            if (part.IsRational && part.Weights.Any(w => Math.Abs(w - part.Weights[0]) > 1e-12 * Math.Abs(part.Weights[0])))
+            {
+                return (new LinePiece(a, b), "a rational spline (its control points weighted differently), which a sketch's spline can't be");
+            }
+
+            return (new SplinePiece([.. part.Poles.Select(P)], [.. part.KnotSequence], part.Degree, null), null);
         }
 
-        return new ErrorValue(FacesCode,
-            $"{name} can't be made editable: it has {string.Join(" and ", said)}, and a sketch can't hold that yet. A sketch's faces are every " +
-            "region its curves enclose, so the inside of a hole would be a face of its own, and the model would change.")
-        {
-            Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made the file, " +
-                  "put the outline and its holes in separate files, import each, make each editable, and Cut the holes from the outline.",
-        };
+        return (new LinePiece(a, b), "a curve of a kind a sketch doesn't hold");
     }
 
     // ----- Each curve of the file, as the sketch's geometry
@@ -611,7 +671,9 @@ public static class EditableDrawing
             nodes.Add(Node.Create(SketchNodes.OperationOf(c.Level ? "horizontal" : "vertical"), 1, ("a", Reference(c.Name))));
         }
 
-        var arguments2 = import.Arguments.TryGetValue("plane", out var plane) ? Node.Args(("plane", plane)) : Node.Args();
+        // Every closed path (C20): the sketch's faces nest by the even-odd rule, as the drawing's do.
+        var faces = (SketchNodes.FacesFrom, (Argument)new Literal(new ChoiceValue(SketchNodes.ClosedPaths)));
+        var arguments2 = import.Arguments.TryGetValue("plane", out var plane) ? Node.Args(("plane", plane), faces) : Node.Args(faces);
         return import with
         {
             Operation = Flow.Sketch, Version = 1, Arguments = arguments2,
@@ -638,7 +700,7 @@ public static class EditableDrawing
             return (null, Differs("couldn't be read", problem));
         }
 
-        var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>());
+        var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>(), everyClosedPath: true);
         if (solved.Result is ErrorValue || solved.Solution is not { } solution || solved.Failed)
         {
             return (null, Differs("couldn't be solved", (solved.Result as ErrorValue)?.Message));
@@ -681,10 +743,10 @@ public static class EditableDrawing
         if (Faces(made.Sketch, drawing.Sketch) is { } faces)
         {
             return (null, new ErrorValue(FacesCode,
-                $"{name} can't be made editable: as a sketch, {faces}, where the drawing's faces are what the file fills or nests. A sketch's faces are every " +
-                "region its curves enclose, so the model would change.")
+                $"{name} can't be made editable: as a sketch, {faces}, so the model would change. A sketch's faces are the areas its closed curves " +
+                "enclose, a curve inside another a hole; an open curve across a face divides it there, where the drawing keeps it apart.")
             {
-                Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it.",
+                Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made it, end the open curves at the outline.",
             });
         }
 

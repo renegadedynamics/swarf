@@ -1219,12 +1219,18 @@ public static partial class DrawingSketch
     }
 
     /// <summary>A sketch of a drawing, with its warnings; or why it can't be made.</summary>
-    public static Value Build(DrawingData drawing, string name, CancellationToken cancellationToken = default, FacesFrom facesFrom = FacesFrom.Automatic, ImportCounts? counts = null)
+    public static Value Build(DrawingData drawing, string name, CancellationToken cancellationToken = default, FacesFrom facesFrom = FacesFrom.Automatic, ImportCounts? counts = null) =>
+        Built(drawing, name, cancellationToken, facesFrom, counts).Value;
+
+    /// <summary>A drawing's sketch (<see cref="Build"/>), with the plan it was made from and the faces each of the plan's
+    /// recipes made, in the plan's order (none for one Kerf couldn't make): what Make editable takes a face's outline from.</summary>
+    internal static (Value Value, Planned Plan, IReadOnlyList<IReadOnlyList<Shape>> Made) Built(DrawingData drawing, string name, CancellationToken cancellationToken = default,
+        FacesFrom facesFrom = FacesFrom.Automatic, ImportCounts? counts = null)
     {
         var plan = Plan(drawing, name, cancellationToken, facesFrom, counts);
         if (plan.Problem is { } problem)
         {
-            return problem;
+            return (problem, plan, []);
         }
 
         var kerf = counts ?? new ImportCounts();
@@ -1304,7 +1310,7 @@ public static partial class DrawingSketch
             });
         }
 
-        return new SketchValue(new Sketch(shapes)) { Warnings = warnings };
+        return (new SketchValue(new Sketch(shapes)) { Warnings = warnings }, plan, made);
     }
 
     // The faces a recipe makes, by Kerf.
