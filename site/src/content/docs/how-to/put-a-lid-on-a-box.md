@@ -24,7 +24,7 @@ You'll put a 30 × 16 × 4 mm lid on a 40 × 20 × 10 mm box.
    sets a gap (under **More options** in the inspector, with **Flip**). Or type the values in the inspector.
 
 The lid is turned as little as possible to sit face down on the top. Where it must turn right over (picked by its
-top, onto a top that is level or a little off it), it is turned over about its own X. Put on again, on a shelf say, the
+top, onto a top that is level or sloped up to about 37°, as on a 30° roof), it is turned over about its own X. Put on again, on a shelf say, the
 same Place against is changed, not another added. It keeps its own way round if the box is later turned about its top's normal:
 set **Turn** to turn it with it. Beside each slide the inspector says which named position it is at, and that it is a
 figure: if the box changes size, a lid slid to **edges in line** stays where the figure puts it.

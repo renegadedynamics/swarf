@@ -2086,7 +2086,8 @@ review (23 November 2026), no change to the file:* the turn is the shortest arc 
 axis most nearly square to the face within a millionth of a radian of right over), so no kept result moved; and a
 Place against (or a Move in the view) added to an item of a List or a Group takes the item's slot and name, the part
 as drawn moving to just before the List as `name_drawn` (conventions.md, C15's "in an item's place"). *After the second review:*
-the turn's band is 30° (turned over first wherever the part must turn more than 150°), which moved two of this lane's
+the turn's band is 37.5° (turned over first wherever the part must turn more than 142.5°; 30° after the second
+review, moved off the 30° roof by the third), which moved two of this lane's
 own kept results by rounding (`forms/place-turned-slid-and-lifted`, `problems/place-into-the-box`, in the last bit) and
 no other; two kept forms added (`forms/place-a-lid-in-a-list`, its two items then joined by place, and
 `forms/place-a-bracket-on-a-tilted-box`). Merged after the print checks' draft 27, the file is at draft 28.

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Modeling;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
@@ -182,6 +183,51 @@ public sealed class PlacementUiTests
         await Settle(view);
         Assert.Equal(held, Core.Files.GraphFile.Write(view.Store.State.Graph));
         Assert.NotEqual(before, held);
+        window.Close();
+    }
+
+    // A List of a box, a lid and lid_raised, a Rotate of the lid: lid_raised uses lid inside the List.
+    private static async Task<(Node Box, Node Raised, Node Parts)> TurnedLidInAList(MainView view)
+    {
+        var box = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+        var lid = Node.Create("part.box", 1, ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4))).WithName("lid");
+        var raised = Node.Create("op.rotate", 1, ("shape", new NodeReference(lid.Id)), ("axis", new Literal(AxisValue.Named("Z")!)),
+            ("angle", new Literal(new NumberValue(10, Dimension.Angle)))).WithName("lid_raised");
+        var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", box, lid, raised));
+        await view.OpenExampleAsync(Graph.Of(parts), "Example");
+        await Settle(view);
+        return (box, raised, parts);
+    }
+
+    [AvaloniaFact]
+    public async Task Putting_on_a_part_that_uses_another_item_says_so_in_the_window()
+    {
+        // The maker's own words at that moment: the message shown with the edit (and heard), read from the window.
+        var (window, view) = Open();
+        var (box, raised, parts) = await TurnedLidInAList(view);
+        PickInOrder(view, (raised, Face(view, raised, f => f.NormalAt().Z < -0.5)), (box, Face(view, box, f => f.NormalAt().Z > 0.5)));
+        var pair = PicksPanel.ReadPair(view.Store.State).Pair!;
+        PickActions.ForPair(view.Store, pair).Single(a => a.Id == "place-on").Invoke(_ => { });
+        await Settle(view);
+        Assert.Equal(4, view.Store.State.Graph[parts.Id].Blocks[^1].Nodes.Count);
+        var told = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ToldText" && t.IsEffectivelyVisible).Text;
+        Assert.Contains("parts now holds both lid_raised as it was and lid_raised placed: lid_raised uses lid, which only exists inside parts", told);
+        Assert.Contains("Hide or suppress lid_raised as it was, or draw lid_raised outside parts.", told);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Move_in_the_view_on_a_Move_in_a_List_is_unavailable_saying_it_has_handles_of_its_own()
+    {
+        var (window, view) = Open();
+        var box = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+        var moved = Node.Create("op.move", 1, ("shape", new NodeReference(box.Id)), ("by", Core.Operations.Literals.Vector(5, 0, 0))).WithName("moved");
+        var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", box, moved));
+        await view.OpenExampleAsync(Graph.Of(parts), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, moved.Id));
+        await Settle(view);
+        var item = view.PaletteCommands().Single(i => i.Title == "Move in the view");
+        Assert.Equal("moved has handles of its own in the view: drag those.", item.Unavailable);
         window.Close();
     }
 

@@ -2539,11 +2539,12 @@ written inline in an argument.
     on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
     not built.
   - **The turn rule** (*changed* after the reviews, 22 and 23 November 2026): **turned as little as possible**, the
-    shortest arc from the face's normal (axis) to where it must point; but **wherever it must turn more than 150°** (the
-    normals within 30° of opposite: a lid put on by its top, onto a level face or one a few degrees off), **first turned
+    shortest arc from the face's normal (axis) to where it must point; but **wherever it must turn more than 142.5°** (the
+    normals within 37.5° of opposite: a lid put on by its top, onto a level face or a roof of 30° or 35°), **first turned
     right over about its own X** (or Y, or Z: the one most nearly square to the face, X first), then the shortest arc the
-    rest of the way. Each regime is smooth within itself; the answer changes only at 150°, a slope a maker sees, where a
-    part's end can go from one side to the other (a bracket put on by its top onto a face tilted 29° and 31°: its lug
+    rest of the way. Each regime is smooth within itself; the answer changes only at 142.5°, a slope of 37.5° no one draws (a third
+    review: at 150° it fell on a 30° roof, landing one way at 30° and the other at 30.0001°), where a
+    part's end can go from one side to the other (a bracket put on by its top onto a face tilted 37° and 38°: its lug
     goes from +X to −X along the face). (The second rule's band of a millionth of a radian put that change at a tilt of
     0.001°, and the first rule's at a hair: both found by the reviews.) (The first rule, keeping
     +Z up then X then Y, chose between them at a hair's width: a face tilted 1e-7° spun the part a quarter or a half turn.)
