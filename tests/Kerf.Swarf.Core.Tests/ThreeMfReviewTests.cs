@@ -216,6 +216,46 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         Assert.True(cost < 40_000_000, $"{cost:N0} bytes");
     }
 
+    [Fact]
+    public void A_chain_of_components_deeper_than_the_bound_is_refused_from_any_item_whatever_was_counted_first()
+    {
+        // The review's file: a chain of links each one component of the next, the last a triangle, the build naming every
+        // eighth link from the end back to the first, so each count before the first met one done within eight levels.
+        // Before, placing the first link recursed the whole chain and overflowed the stack, ending Swarf.
+        foreach (var n in new[] { 2_000, 5_000 })
+        {
+            var sb = new StringBuilder($"<object id=\"{n}\" type=\"model\"><mesh><vertices><vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/></vertices><triangles><triangle v1=\"0\" v2=\"1\" v3=\"2\"/></triangles></mesh></object>");
+            for (var k = n - 1; k >= 1; k--)
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"<object id=\"{k}\" type=\"model\"><components><component objectid=\"{k + 1}\"/></components></object>");
+            }
+
+            var items = new StringBuilder();
+            for (var k = n; k >= 1; k -= 8)
+            {
+                items.Append(CultureInfo.InvariantCulture, $"<item objectid=\"{k}\"/>");
+            }
+
+            items.Append("<item objectid=\"1\"/>");
+            Assert.Equal("swarf.import-too-large", Outcome(ThreeMf(Model(sb.ToString(), items.ToString()))));
+        }
+
+        // A chain exactly as deep as the bound comes in; one deeper doesn't.
+        string Chain(int levels)
+        {
+            var sb = new StringBuilder(BoxObject(1, 1, 1, 1));
+            for (var d = 2; d <= levels + 1; d++)
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"<object id=\"{d}\" type=\"model\"><components><component objectid=\"{d - 1}\"/></components></object>");
+            }
+
+            return Model(sb.ToString(), $"<item objectid=\"{levels + 1}\"/><item objectid=\"1\"/>");
+        }
+
+        Assert.Equal("read 2", Outcome(ThreeMf(Chain(ThreeMfLimits.Default.MaxComponentDepth))));
+        Assert.Equal("swarf.import-too-large", Outcome(ThreeMf(Chain(ThreeMfLimits.Default.MaxComponentDepth + 1))));
+    }
+
     // ----- 6. Bodies that touch, made solid: the code as the graph
 
     [Fact]

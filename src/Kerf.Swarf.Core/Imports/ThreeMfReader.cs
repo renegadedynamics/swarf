@@ -208,6 +208,9 @@ public static class ThreeMfReader
         // With every component expanded: how many triangles and vertices one placing of it makes (−1: not yet counted).
         public long Triangles { get; set; } = -1;
         public long Vertices { get; set; } = -1;
+
+        // How many levels of components lie below it, once counted.
+        public int Height { get; set; }
     }
 
     private sealed class Reading(ReadOnlyMemory<byte> bytes, string name, ThreeMfLimits limits, CancellationToken token)
@@ -867,7 +870,7 @@ public static class ThreeMfReader
             foreach (var (part, id, _) in _build)
             {
                 var o = Find(part, id);
-                Expand(o, 0);
+                Expand(o);
                 placedTriangles = Saturated(placedTriangles + o.Triangles);
                 placedVertices = Saturated(placedVertices + o.Vertices);
             }
@@ -899,7 +902,7 @@ public static class ThreeMfReader
                 var points = new double[o.Vertices * 3];
                 var corners = new int[o.Triangles * 3];
                 var (p, c) = (0, 0);
-                Emit(o, transform, points, ref p, corners, ref c, used, 0);
+                Emit(o, transform, points, ref p, corners, ref c, used);
                 if (c == 0)
                 {
                     LeftOut(o.HasSlices ? "meshes given only as slices" : "meshes with no triangles");
@@ -1008,41 +1011,87 @@ public static class ThreeMfReader
 
         private static long Saturated(long x) => x < 0 ? long.MaxValue : x;
 
-        // An object's triangles and the vertices they use, with every component expanded, counted once an object and
-        // bounded in depth: what one placing of it makes.
-        private void Expand(Object o, int depth)
+        // An object's triangles and the vertices they use, with every component expanded, and how many levels of components
+        // lie below it (its height), counted once an object, without recursion (an explicit stack: a file's nesting can
+        // never reach the machine's own stack). A chain deeper than the bound below any object placed is refused, whatever
+        // was counted before, so depth is a property of every placing, never of the order things were counted in; and an
+        // object made of itself is met on the stack and refused the same way.
+        private void Expand(Object root)
         {
-            if (depth > limits.MaxComponentDepth)
+            var stack = new List<(Object Object, int Next)> { (root, 0) };
+            var onStack = new HashSet<Object>(ReferenceEqualityComparer.Instance) { root };
+            while (stack.Count > 0)
             {
-                throw Refused("swarf.import-too-large", Invariant($"{_fileName}'s components nest more than {limits.MaxComponentDepth} deep (or refer to themselves), more than Swarf reads."));
-            }
-
-            if (o.Triangles >= 0)
-            {
-                return;
-            }
-
-            if (!o.Closed)
-            {
-                Close(o);
-            }
-
-            Uses(o);
-            long triangles = o.Corners.Count / 3, vertices = o.UsedCount;
-            foreach (var (part, id, _) in o.Components)
-            {
-                var c = Find(part, id);
-                if (!Printed(c.Type))
+                _token.ThrowIfCancellationRequested();
+                var (o, next) = stack[^1];
+                if (o.Triangles >= 0)
                 {
+                    onStack.Remove(o);
+                    stack.RemoveAt(stack.Count - 1);
                     continue;
                 }
 
-                Expand(c, depth + 1);
-                triangles = Saturated(triangles + c.Triangles);
-                vertices = Saturated(vertices + c.Vertices);
+                if (next == 0)
+                {
+                    if (!o.Closed)
+                    {
+                        Close(o);
+                    }
+
+                    Uses(o);
+                }
+
+                if (next < o.Components.Count)
+                {
+                    stack[^1] = (o, next + 1);
+                    var (part, id, _) = o.Components[next];
+                    var c = Find(part, id);
+                    if (!Printed(c.Type))
+                    {
+                        continue;
+                    }
+
+                    // The levels above this child on the stack, and those already counted below it: past the bound, refused.
+                    if (onStack.Contains(c) || stack.Count + Math.Max(0, c.Height) > limits.MaxComponentDepth)
+                    {
+                        throw Refused("swarf.import-too-large",
+                            Invariant($"{_fileName}'s components nest more than {limits.MaxComponentDepth} deep (or refer to themselves), more than Swarf reads."));
+                    }
+
+                    if (c.Triangles < 0)
+                    {
+                        stack.Add((c, 0));
+                        onStack.Add(c);
+                    }
+
+                    continue;
+                }
+
+                // Every component counted: this object's own, and theirs.
+                long triangles = o.Corners.Count / 3, vertices = o.UsedCount;
+                var height = 0;
+                foreach (var (part, id, _) in o.Components)
+                {
+                    var c = Find(part, id);
+                    if (!Printed(c.Type))
+                    {
+                        continue;
+                    }
+
+                    triangles = Saturated(triangles + c.Triangles);
+                    vertices = Saturated(vertices + c.Vertices);
+                    height = Math.Max(height, c.Height + 1);
+                }
+
+                (o.Triangles, o.Vertices, o.Height) = (triangles, vertices, height);
+                onStack.Remove(o);
+                stack.RemoveAt(stack.Count - 1);
             }
 
-            (o.Triangles, o.Vertices) = (triangles, vertices);
+            if (root.Height > limits.MaxComponentDepth)
+            {
+                throw Refused("swarf.import-too-large", Invariant($"{_fileName}'s components nest more than {limits.MaxComponentDepth} deep (or refer to themselves), more than Swarf reads."));
+            }
         }
 
         // Which of an object's vertices its triangles use, each its place among them: once an object.
@@ -1067,55 +1116,66 @@ public static class ThreeMfReader
             (o.Used, o.UsedCount) = (used, n);
         }
 
-        private void Emit(Object o, double[] transform, double[] points, ref int p, int[] corners, ref int c, HashSet<(string, int)> used, int depth)
+        // An object placed, and every component of it, in the order the file gives them (each object's own triangles, then
+        // its components', depth first), without recursion: an explicit stack, no deeper than the object's height, which
+        // Expand has bounded.
+        private void Emit(Object root, double[] rootTransform, double[] points, ref int p, int[] corners, ref int c, HashSet<(string, int)> used)
         {
-            _token.ThrowIfCancellationRequested();
-            used.Add((o.Part, o.Id));
-            if (Flattens(transform))
+            var stack = new Stack<(Object Object, double[] Transform)>();
+            stack.Push((root, rootTransform));
+            while (stack.TryPop(out var top))
             {
-                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} places a mesh with a transform that flattens it, so it has no shape to import.");
-            }
-
-            // Only the vertices its triangles use, each once, placed.
-            var first = p / 3;
-            var map = o.Used!;
-            var src = o.Points;
-            for (var i = 0; i < map.Length; i++)
-            {
-                if (map[i] < 0)
+                _token.ThrowIfCancellationRequested();
+                var (o, transform) = top;
+                used.Add((o.Part, o.Id));
+                if (Flattens(transform))
                 {
-                    continue;
+                    throw Refused("swarf.import-3mf-unreadable", $"{_fileName} places a mesh with a transform that flattens it, so it has no shape to import.");
                 }
 
-                var (x, y, z) = (src[3 * i], src[(3 * i) + 1], src[(3 * i) + 2]);
-                var at = (first + map[i]) * 3;
-                points[at] = (x * transform[0]) + (y * transform[3]) + (z * transform[6]) + transform[9];
-                points[at + 1] = (x * transform[1]) + (y * transform[4]) + (z * transform[7]) + transform[10];
-                points[at + 2] = (x * transform[2]) + (y * transform[5]) + (z * transform[8]) + transform[11];
-            }
-
-            p += o.UsedCount * 3;
-
-            // A transform that mirrors turns every triangle inside out: wound the other way, so the mesh still faces out.
-            var mirrored = Determinant(transform) < 0;
-            for (var i = 0; i < o.Corners.Count; i += 3)
-            {
-                corners[c++] = first + map[o.Corners[i]];
-                corners[c++] = first + map[o.Corners[mirrored ? i + 2 : i + 1]];
-                corners[c++] = first + map[o.Corners[mirrored ? i + 1 : i + 2]];
-            }
-
-            foreach (var (part, id, local) in o.Components)
-            {
-                var child = Find(part, id);
-                if (!Printed(child.Type))
+                // Only the vertices its triangles use, each once, placed.
+                var first = p / 3;
+                var map = o.Used!;
+                var src = o.Points;
+                for (var i = 0; i < map.Length; i++)
                 {
-                    used.Add((child.Part, child.Id));
-                    LeftOut($"{Kind(child.Type)} components");
-                    continue;
+                    if (map[i] < 0)
+                    {
+                        continue;
+                    }
+
+                    var (x, y, z) = (src[3 * i], src[(3 * i) + 1], src[(3 * i) + 2]);
+                    var at = (first + map[i]) * 3;
+                    points[at] = (x * transform[0]) + (y * transform[3]) + (z * transform[6]) + transform[9];
+                    points[at + 1] = (x * transform[1]) + (y * transform[4]) + (z * transform[7]) + transform[10];
+                    points[at + 2] = (x * transform[2]) + (y * transform[5]) + (z * transform[8]) + transform[11];
                 }
 
-                Emit(child, Then(local, transform), points, ref p, corners, ref c, used, depth + 1);
+                p += o.UsedCount * 3;
+
+                // A transform that mirrors turns every triangle inside out: wound the other way, so the mesh still faces out.
+                var mirrored = Determinant(transform) < 0;
+                for (var i = 0; i < o.Corners.Count; i += 3)
+                {
+                    corners[c++] = first + map[o.Corners[i]];
+                    corners[c++] = first + map[o.Corners[mirrored ? i + 2 : i + 1]];
+                    corners[c++] = first + map[o.Corners[mirrored ? i + 1 : i + 2]];
+                }
+
+                // Its components pushed last first, so the first is placed next, as a depth-first walk places them.
+                for (var k = o.Components.Count - 1; k >= 0; k--)
+                {
+                    var (part, id, local) = o.Components[k];
+                    var child = Find(part, id);
+                    if (!Printed(child.Type))
+                    {
+                        used.Add((child.Part, child.Id));
+                        LeftOut($"{Kind(child.Type)} components");
+                        continue;
+                    }
+
+                    stack.Push((child, Then(local, transform)));
+                }
             }
         }
 

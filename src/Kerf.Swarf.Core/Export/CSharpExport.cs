@@ -674,7 +674,7 @@ public static class CSharpExport
             // it hands on, so the method would never be called; it is left out, as its steps are, and said.
             if (function.Body.Any(n => _offs.ContainsKey(n.Id)) && function.Body.All(n => _offs.TryGetValue(n.Id, out var off) ? !off.Passes : Operation(n)?.HandsNothingOn == true))
             {
-                return $"    // The function {function.Name}: every step of it is off, so every call of it is off: left out.{Environment.NewLine}";
+                return $"    // The function {Said(function.Name)}: every step of it is off, so every call of it is off: left out.{Environment.NewLine}";
             }
 
             Name(new Graph(function.Body).AllNodes());
@@ -1841,8 +1841,8 @@ public static class CSharpExport
                                     _ => null,
                                 }
                                 : null;
-                            var label = (SwarfSteps.Called(argument, id => _graph.Find(id)?.Node) ?? (reached is null ? null : Operation(reached)?.DisplayName) ?? "the node").Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal);
-                            return $"Maker({written}, {given ?? "null"}, \"{label}\")";
+                            var label = (SwarfSteps.Called(argument, id => _graph.Find(id)?.Node) ?? (reached is null ? null : Operation(reached)?.DisplayName) ?? "the node");
+                            return $"Maker({written}, {given ?? "null"}, {StringLiteral(label)})";
                         }
 
                         return name == "take" ? $"GroupPlace({written})" : written;
