@@ -62,7 +62,7 @@ public static partial class BuiltIn
                 Tucked = true,
                 Documentation = "Which areas its curves enclose are its faces. Every region: each one, so a circle drawn inside a rectangle is a disc " +
                                 "and a rectangle with a hole, two faces. Every closed path: a closed curve inside another is a hole, one inside " +
-                                "that a face again (the even-odd rule, as a cutter reads an outline and an imported drawing's Every closed path " +
+                                "that a face again (the even-odd rule, as a laser cutter reads its lines and an imported drawing's Every closed path " +
                                 "nests): the rectangle with a hole is one face, a plate to extrude. Open curves and construction are never faces.",
             },
         ],

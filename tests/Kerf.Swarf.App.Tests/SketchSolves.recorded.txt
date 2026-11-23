@@ -1,3 +1,17 @@
+== kept 4/imports/dxf-slot-made-editable.swarf: sketch 1
+sketch: sketch 1 faces, 5 edges, area 365.97344572538566, "sketch, 1 face, 365.9734 mm²" parts [arc1={angle=179.99999999999997 Angle, center=(-15, 0, 0), end=(-15.000000000000002, -5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(-15, 5, 0)}, arc2={angle=180 Angle, center=(15, 0, 0), end=(15.000000000000002, 5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(14.999999999999998, -5, 0)}, circle1={center=(0, 0, 0), free="center.x, center.y, radius", radius=2 Length}, line1={end=(14.999999999999998, -5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(-15.000000000000002, -5, 0)}, line2={end=(-15, 5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(15.000000000000002, 5, 0)}] warnings [swarf.sketch-free "Not fully constrained: 11 degrees of freedom left. Free: arc1 (center.x, center.y, start.x, start.y, end.x, end.y); arc2 (center.x, center.y, start.x, start.y, end.x, end.y); circle1 (center.x, center.y, radius); line1 (start.x, start.y, end.x, end.y); line2 (start.x, start.y, end.x, end.y)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch arc1, sketch arc2, sketch circle1, sketch line1, sketch line2] ×1]
+circle1 geometry.circle: {center=(0, 0, 0), free="center.x, center.y, radius", radius=2 Length}
+arc1 geometry.arc: {angle=179.99999999999997 Angle, center=(-15, 0, 0), end=(-15.000000000000002, -5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(-15, 5, 0)}
+line1 geometry.line: {end=(14.999999999999998, -5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(-15.000000000000002, -5, 0)}
+arc2 geometry.arc: {angle=180 Angle, center=(15, 0, 0), end=(15.000000000000002, 5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(14.999999999999998, -5, 0)}
+line2 geometry.line: {end=(-15, 5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(15.000000000000002, 5, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+results for 11 nodes
 == under-constrained: sketch 1
 sketch: error modeling.no-regions "The sketch's curves enclose nothing." try "Close the outline: each line or arc must end where the next begins." detail "The 3 curves enclose no region: no closed loop is made of them." cause  where [] warnings [modeling.curves-enclose-nothing "Some of the sketch's curves enclose nothing, so they make no face." try "If one is a helper line, make it Construction (select it and choose Construction). If it's meant to be part of an outline, close the outline: join its ends to the curves next to it." detail "3 curves enclose nothing and were left out: curve 1, from (0.033085, 0.003309, 0) to (9.983457, 0.998346, 0); curve 2, from (9.983457, 0.998346, 0) to (12, 8, 0); curve 3, from (12, 8, 0) to (0, 0, 0)." where [edge a 10 mm line at (5.01, 0.5, 0), edge a 7.29 mm line at (10.99, 4.5, 0), edge a 14.42 mm line at (6, 4, 0)] ×1]
 a geometry.line: {end=(9.983457300699964, 0.9983457300699964, 0), free="start.x, start.y, end.x, end.y", length=10 Length, start=(0.03308539860007221, 0.003308539860007222, 0)}
