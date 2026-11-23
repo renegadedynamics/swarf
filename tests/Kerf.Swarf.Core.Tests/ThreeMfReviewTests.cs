@@ -1,0 +1,313 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+using static Kerf.Swarf.Core.Tests.ThreeMfImportTests;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// What the first review of 3MF found, each kept: a damaged file never lets an exception of .NET's through (one boundary,
+/// and a seeded mutation of every fixture); the work a file can cost is bounded before it is done (placed vertices, a
+/// string's length), measured by what is allocated; bodies that touch are made solid in the C# as in the graph; and the
+/// slicers' files, part names in another case, small scales, names a body can't hold and the words for a bad number.
+/// </summary>
+public sealed class ThreeMfReviewTests(ITestOutputHelper output)
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static ThreeMfModel Read(byte[] bytes, ThreeMfLimits? limits = null, string name = "part.3mf") => ThreeMfReader.Read(bytes, name, Token, limits);
+
+    private static Value Imported(byte[] bytes) => MeshImport.ReadThreeMf(ImportFiles.Embedded("part.3mf", bytes), bytes, "mm", Token);
+
+    /// <summary>The outcome of reading a file, by the reader's own words: read, or refused with a code; anything else fails.</summary>
+    private static string Outcome(byte[] bytes, ThreeMfLimits? limits = null)
+    {
+        try
+        {
+            return $"read {Read(bytes, limits).Bodies.Count}";
+        }
+        catch (ImportException e)
+        {
+            Assert.StartsWith("swarf.", e.Code, StringComparison.Ordinal);
+            Assert.DoesNotContain("Exception", e.Words, StringComparison.Ordinal);
+            return e.Code;
+        }
+    }
+
+    private static string Verts(int n) =>
+        string.Concat(Enumerable.Range(0, n).Select(i => string.Create(CultureInfo.InvariantCulture, $"<vertex x=\"{i % 100}\" y=\"{i / 100 % 100}\" z=\"{i / 10000}\"/>")));
+
+    // ----- 2. Damaged files: the reader's own refusal, never .NET's
+
+    [Fact]
+    public void A_mesh_inside_a_mesh_is_refused_and_its_indices_are_checked_whatever_follows()
+    {
+        const string three = "<vertices><vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/></vertices>";
+        var empty = $"<object id=\"1\" type=\"model\"><mesh>{three}<triangles><triangle v1=\"0\" v2=\"1\" v3=\"999999\"/></triangles></mesh><object id=\"7\"/></object>";
+        var full = $"<object id=\"1\" type=\"model\"><mesh>{three}<triangles><triangle v1=\"0\" v2=\"1\" v3=\"5\"/></triangles></mesh><object id=\"7\"><mesh/></object></object>";
+        foreach (var model in new[] { empty, full })
+        {
+            var refused = Assert.IsType<ErrorValue>(Imported(ThreeMf(Model(model, "<item objectid=\"1\"/>"))));
+            Assert.Equal("swarf.import-3mf-unreadable", refused.Code);
+            Assert.Null(refused.Detail);
+        }
+    }
+
+    [Fact]
+    public void A_damaged_directory_or_relationships_part_is_the_readers_refusal_in_its_words()
+    {
+        var good = ThreeMf(Model(BoxObject(1, 10, 10, 10), "<item objectid=\"1\"/>"));
+        var eocd = good.Length - 22;
+        byte[] With(Action<byte[]> change)
+        {
+            var b = (byte[])good.Clone();
+            change(b);
+            return b;
+        }
+
+        var cases = new[]
+        {
+            With(b => { BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(eocd + 8), 1); BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(eocd + 10), 1); }),
+            With(b => { BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(eocd + 8), 9); BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(eocd + 10), 9); }),
+            With(b => BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(eocd + 16), 5)),
+            With(b => b[(int)BinaryPrimitives.ReadUInt32LittleEndian(good.AsSpan(eocd + 16)) + 30] ^= 0xFF),
+            Zip(("_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship"), ("3D/3dmodel.model", Model(BoxObject(1, 1, 1, 1), "<item objectid=\"1\"/>"))),
+            Zip(("_rels/.rels", "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">&x;</Relationships>"),
+                ("3D/3dmodel.model", Model(BoxObject(1, 1, 1, 1), "<item objectid=\"1\"/>"))),
+        };
+        foreach (var bytes in cases)
+        {
+            var refused = Assert.IsType<ErrorValue>(Imported(bytes));
+            Assert.Contains(refused.Code, new[] { ThreeMfReader.Damaged, "swarf.import-3mf-unreadable" });
+            Assert.Null(refused.Detail);
+            Assert.DoesNotContain("End Of Central Directory", refused.Message, StringComparison.Ordinal);
+        }
+
+        // The C# export of a damaged 3MF refuses with the node's own code, never .NET's exception.
+        var node = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, [("file", new Literal(ImportFiles.Embedded("part.3mf", cases[0])))]);
+        var refusal = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(node)));
+        Assert.Equal(ThreeMfReader.Damaged, refusal.Code);
+    }
+
+    [Fact]
+    public void A_few_hundred_changes_to_each_fixture_are_read_or_refused_by_the_reader_never_anything_else()
+    {
+        const string P = " xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\" requiredextensions=\"p\"";
+        var fixtures = new List<byte[]>
+        {
+            ThreeMf(Model(BoxObject(1, 10, 20, 30, "plate"), "<item objectid=\"1\"/>")),
+            ThreeMf(Model(BoxObject(1, 10, 10, 10, "cube") + "<object id=\"3\" type=\"model\"><components><component objectid=\"1\"/><component objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 20 0 0\"/></components></object>",
+                          "<item objectid=\"3\" transform=\"0 1 0 -1 0 0 0 0 1 5 5 5\"/>")),
+            ThreeMf(Model("<object id=\"5\" type=\"model\" name=\"w\"><components><component p:path=\"/3D/Objects/o.model\" objectid=\"1\"/></components></object>", "<item objectid=\"5\"/>", extra: P),
+                    ("3D/Objects/o.model", Model(BoxObject(1, 10, 10, 10), ""))),
+        };
+        // Small bounds, so no change can make the reading long.
+        var limits = new ThreeMfLimits { MaxPartBytes = 1 << 20, MaxTotalBytes = 4 << 20, MaxVertices = 10_000, MaxTriangles = 10_000, MaxObjects = 1_000, MaxItems = 1_000, MaxRun = 4_096 };
+        var random = new Random(20261123);
+        var outcomes = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var fixture in fixtures)
+        {
+            // Changes to the zip's own bytes: its headers, its directory, its compressed data.
+            for (var n = 0; n < 200; n++)
+            {
+                var bytes = (byte[])fixture.Clone();
+                for (var k = random.Next(1, 4); k > 0; k--)
+                {
+                    bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+                }
+
+                var o = Outcome(bytes, limits);
+                outcomes[o] = outcomes.GetValueOrDefault(o) + 1;
+            }
+
+            // Changes to the XML itself, zipped again: a character changed, taken out or doubled.
+            using var zip = new ZipArchive(new MemoryStream(fixture));
+            var parts = zip.Entries.Select(e => (e.FullName, Text: new StreamReader(e.Open()).ReadToEnd())).ToList();
+            for (var n = 0; n < 150; n++)
+            {
+                var which = random.Next(parts.Count);
+                var text = parts[which].Text;
+                var at = random.Next(text.Length);
+                text = random.Next(3) switch
+                {
+                    0 => text.Remove(at, 1).Insert(at, "<>\"'/=0-9 x"[random.Next(11)].ToString()),
+                    1 => text.Remove(at, 1),
+                    _ => text.Insert(at, text.Substring(at, Math.Min(8, text.Length - at))),
+                };
+                var mutated = parts.Select((p, i) => (p.FullName, i == which ? text : p.Text)).ToArray();
+                var o = Outcome(Zip(mutated), limits);
+                outcomes[o] = outcomes.GetValueOrDefault(o) + 1;
+            }
+        }
+
+        output.WriteLine(string.Join("\n", outcomes.Select(kv => $"{kv.Key}: {kv.Value}")));
+        Assert.True(outcomes.Keys.Count(k => k.StartsWith("read", StringComparison.Ordinal)) > 0);
+    }
+
+    // ----- 3. The work bounded before it is done, measured by what is allocated
+
+    private static long Allocated(Action work)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            work();
+        }
+        catch (ImportException)
+        {
+        }
+
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [Fact]
+    public void Vertices_fanned_out_by_components_or_items_are_counted_before_any_is_placed()
+    {
+        // An object of 5,000 vertices, two of it a level, ten levels: 1,024 placings.
+        string Fan(bool used)
+        {
+            var triangles = used ? string.Concat(Enumerable.Range(0, 4998).Select(i => $"<triangle v1=\"{i}\" v2=\"{i + 1}\" v3=\"{i + 2}\"/>")) : "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>";
+            var sb = new StringBuilder($"<object id=\"1\" type=\"model\"><mesh><vertices>{Verts(5_000)}</vertices><triangles>{triangles}</triangles></mesh></object>");
+            for (var d = 2; d <= 8; d++)
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"<object id=\"{d}\" type=\"model\"><components><component objectid=\"{d - 1}\"/><component objectid=\"{d - 1}\" transform=\"1 0 0 0 1 0 0 0 1 0 0 1\"/></components></object>");
+            }
+
+            return Model(sb.ToString(), "<item objectid=\"8\"/>");
+        }
+
+        // Its triangles using three vertices: only those are copied for each of the 128 placings.
+        var sparse = ThreeMf(Fan(used: false));
+        var sparseCost = Allocated(() => Assert.Equal(128 * 3, Read(sparse).Bodies[0].Mesh.NodeCount));
+        // Using all 5,000: 640,000 placed, past a bound of 100,000, refused having placed none.
+        var dense = ThreeMf(Fan(used: true));
+        var limits = new ThreeMfLimits { MaxVertices = 100_000, MaxTriangles = 1_000_000 };
+        Assert.Equal("swarf.import-too-large", Outcome(dense, limits));
+        var denseCost = Allocated(() => Read(dense, limits));
+        // A thousand items of the 5,000-vertex object: 5 million placed, refused at the bound by counting.
+        var items = ThreeMf(Model($"<object id=\"1\" type=\"model\"><mesh><vertices>{Verts(5_000)}</vertices><triangles>{string.Concat(Enumerable.Range(0, 4998).Select(i => $"<triangle v1=\"{i}\" v2=\"{i + 1}\" v3=\"{i + 2}\"/>"))}</triangles></mesh></object>",
+                                    string.Concat(Enumerable.Repeat("<item objectid=\"1\"/>", 1_000))));
+        Assert.Equal("swarf.import-too-large", Outcome(items, limits));
+        var itemsCost = Allocated(() => Read(items, limits));
+        output.WriteLine($"allocated: sparse fan {sparseCost / 1e6:0.0} MB, dense fan refused {denseCost / 1e6:0.0} MB, many items refused {itemsCost / 1e6:0.0} MB");
+        // What was read is a few megabytes; what placing would have made (tens to hundreds) is never made.
+        Assert.True(denseCost < 40_000_000, $"{denseCost:N0} bytes");
+        Assert.True(itemsCost < 40_000_000, $"{itemsCost:N0} bytes");
+        Assert.True(sparseCost < 40_000_000, $"{sparseCost:N0} bytes");
+    }
+
+    [Fact]
+    public void A_string_longer_than_any_3MF_holds_is_refused_as_it_is_read_never_made()
+    {
+        var bytes = ThreeMf(Model(BoxObject(1, 1, 1, 1), "<item objectid=\"1\"/>", extra: $" junk=\"{new string('A', 16 * 1024 * 1024)}\""));
+        Assert.Equal("swarf.import-too-large", Outcome(bytes));
+        var cost = Allocated(() => Read(bytes));
+        output.WriteLine($"allocated refusing a 16-million-character attribute: {cost / 1e6:0.0} MB");
+        Assert.True(cost < 40_000_000, $"{cost:N0} bytes");
+    }
+
+    // ----- 6. Bodies that touch, made solid: the code as the graph
+
+    [Fact]
+    public async Task Bodies_that_touch_made_solid_are_the_same_in_the_code_as_in_the_graph()
+    {
+        var cases = new List<(string What, Graph Graph, Value? Expected)>();
+        async Task Add(string what, byte[] file, string name)
+        {
+            var mesh = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, [("file", new Literal(ImportFiles.Embedded(name, file)))]);
+            var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, [("mesh", new NodeReference(mesh.Id))]);
+            var graph = Graph.Of(mesh, solid);
+            var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+            cases.Add((what, graph, ExportSweep.Expected(graph, results)));
+        }
+
+        foreach (var (what, at) in new[] { ("apart", "15 0 0"), ("face to face", "10 0 0"), ("sharing an edge", "10 10 0"), ("sharing a corner", "10 10 10"), ("one inside the other", "2 2 2") })
+        {
+            var second = what == "one inside the other" ? BoxObject(2, 5, 5, 5, name: "b") : BoxObject(2, 10, 10, 10, name: "b");
+            await Add(what, ThreeMf(Model(BoxObject(1, 10, 10, 10, name: "a") + second, $"<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 {at}\"/>")), "pair.3mf");
+        }
+
+        // An STL of two cubes face to face: one mesh, its corners shared, so edges of four triangles: not sound, and refused.
+        var twoCubes = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(new Location(new Kerf.Geometry.Vector3D(10, 0, 0)))]);
+        await Add("an STL of two touching cubes", ShapeExport.Write(twoCubes, new NodeId("t"), "t", ShapeFormat.Stl, ExportSettings.Default, Token).Data, "two.stl");
+
+        var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            output.WriteLine($"{cases[i].What}: the graph gives {cases[i].Expected?.Summary}");
+            Assert.True(ExportSweep.Same(cases[i].Expected, built[i], out var why), $"{cases[i].What}: {why}");
+        }
+
+        Assert.All(cases.Take(5), c => Assert.Equal(2, Assert.IsType<PartValue>(c.Expected).Part.Solids().Count));
+        Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(cases[5].Expected).Code);
+    }
+
+    // ----- 8 to 13. The slicers' files, part names, scales, names and words
+
+    [Fact]
+    public void A_slicers_empty_builds_are_nothing_and_paint_on_triangles_is_said_by_what_it_is()
+    {
+        const string P = " xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\" xmlns:BambuStudio=\"http://schemas.bambulab.com/package/2021\" requiredextensions=\"p\"";
+        var sub = Model(BoxObject(1, 10, 10, 10).Replace("v3=\"1\"/>", "v3=\"1\" paint_color=\"4\"/>", StringComparison.Ordinal), "", extra: P);
+        var root = Model("<object id=\"2\" type=\"model\"><components><component p:path=\"/3D/Objects/object_1.model\" objectid=\"1\"/></components></object>", "<item objectid=\"2\"/>", extra: P);
+        var read = Read(ThreeMf(root, ("3D/Objects/object_1.model", sub)));
+        var said = Assert.Single(read.Notes, n => n.Code == "swarf.import-3mf-left-out").Message;
+        Assert.DoesNotContain("a build in a model part", said, StringComparison.Ordinal);
+        Assert.Contains("data given to triangles that Swarf doesn't read (paint_color)", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_part_named_in_another_case_is_the_same_part()
+    {
+        const string P = " xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\" requiredextensions=\"p\"";
+        var root = Model("<object id=\"5\" type=\"model\"><components><component p:path=\"/3d/3DMODEL.model\" objectid=\"6\"/></components></object>" + BoxObject(6, 1, 1, 1), "<item objectid=\"5\"/>", extra: P);
+        Assert.Single(Read(ThreeMf(root)).Bodies);
+        var other = Model("<object id=\"5\" type=\"model\"><components><component p:path=\"/3D/objects/Object_1.model\" objectid=\"1\"/></components></object>", "<item objectid=\"5\"/>", extra: P);
+        Assert.Single(Read(ThreeMf(other, ("3D/Objects/object_1.model", Model(BoxObject(1, 10, 10, 10), "")))).Bodies);
+    }
+
+    [Fact]
+    public void A_small_uniform_scale_is_a_scale_and_only_a_flattening_is_refused()
+    {
+        var tiny = Read(ThreeMf(Model(BoxObject(1, 10, 10, 10), "<item objectid=\"1\" transform=\"1e-5 0 0 0 1e-5 0 0 0 1e-5 0 0 0\"/>")));
+        Assert.Equal(1e-4, tiny.Bodies[0].Mesh.Box.Max.X, 12);
+        Assert.Equal("swarf.import-3mf-unreadable", Outcome(ThreeMf(Model(BoxObject(1, 10, 10, 10), "<item objectid=\"1\" transform=\"1 0 0 0 1 0 1 1 0 0 0 0\"/>"))));
+    }
+
+    [Fact]
+    public void A_name_a_body_cant_hold_is_changed_and_said()
+    {
+        var read = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "a/b[1] &amp; &lt;x&gt; &quot;q&quot;"), "<item objectid=\"1\"/>")));
+        Assert.Equal("a b 1 x q", read.Bodies[0].Name);
+        Assert.Contains("\"a/b[1] & <x> \"q\"\" is \"a b 1 x q\"", Assert.Single(read.Notes, n => n.Code == "swarf.import-name-changed").Message, StringComparison.Ordinal);
+        // Names a body can hold are kept as they are, and nothing is said.
+        var plain = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "Shape-Box (2), v1.5"), "<item objectid=\"1\"/>")));
+        Assert.Equal("Shape-Box (2), v1.5", plain.Bodies[0].Name);
+        Assert.DoesNotContain(plain.Notes, n => n.Code == "swarf.import-name-changed");
+        Assert.Equal("a b", ImportNames.Body("a\u2028b", out var changed));
+        Assert.True(changed);
+    }
+
+    [Fact]
+    public void A_decimal_comma_and_a_vertex_with_no_coordinates_are_said_as_what_they_are()
+    {
+        string Vertex(string attributes) => Model($"<object id=\"1\" type=\"model\"><mesh><vertices><vertex {attributes}/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/></vertices>" +
+                                                  "<triangles><triangle v1=\"0\" v2=\"1\" v3=\"2\"/></triangles></mesh></object>", "<item objectid=\"1\"/>");
+        var comma = Assert.Throws<ImportException>(() => Read(ThreeMf(Vertex("x=\"1,5\" y=\"0\" z=\"0\""))));
+        Assert.Contains("a comma where a decimal point belongs", comma.Words, StringComparison.Ordinal);
+        var none = Assert.Throws<ImportException>(() => Read(ThreeMf(Vertex(""))));
+        Assert.Contains("a vertex with no coordinates", none.Words, StringComparison.Ordinal);
+        var nan = Assert.Throws<ImportException>(() => Read(ThreeMf(Vertex("x=\"NaN\" y=\"0\" z=\"0\""))));
+        Assert.Equal("swarf.import-3mf-not-finite", nan.Code);
+    }
+}

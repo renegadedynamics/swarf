@@ -8,43 +8,62 @@ using static System.FormattableString;
 namespace Kerf.Swarf.Core.Imports;
 
 /// <summary>
-/// The bounds a 3MF is read within (C28: every piece of work bounded before it is done). A 3MF is a zip of XML, so each
-/// thing that could grow without end is counted as it is read and refused past its bound, before more is done: the zip's
-/// entries (from its own directory's count, before the directory is read), each entry's and all entries' bytes as they are
-/// decompressed (so a zip bomb stops at the bound however small it claims to be), the XML's nesting, the vertices and
-/// triangles read, the model parts, objects and build items, how deep components nest and how many triangles the build
-/// places once every component is expanded (so an object placed a hundred times inside one placed a hundred times is
-/// refused before any is). The defaults are far past any part a maker prints; the tests give smaller ones, so each bound is
-/// shown working without the test doing the unbounded work.
+/// The bounds a 3MF is read within (C28: every piece of work bounded before it is done), each with its reason.
+/// <para>
+/// <b>The budget:</b> whatever a file holds, an accepted one makes Swarf hold no more than about 1 GB while it is read and
+/// shown, the cost of the triangle cap itself: 4 million placed triangles and 4 million placed vertices (their doubles and
+/// indices about 150 MB, kept twice, as read and as placed), the STL Kerf is given to draw them (200 MB, for a moment) and
+/// Kerf's face of them. Everything that could grow past that is counted before the work that would cost it: the zip's
+/// entries from its own end record; each model part's and all parts' bytes as they decompress (never the sizes the zip
+/// claims, so a zip bomb stops at the bound); the longest run of characters between XML's delimiters (an attribute, a text,
+/// a run of spaces), so no single string can be large; the nesting; the vertices and triangles read; and the triangles and
+/// the vertices the build places once every component is expanded, counted through the component tree before any is
+/// placed, so a small file of one object placed many times inside one placed many times is refused having placed
+/// nothing. An object's vertices are copied for a placing only where its triangles use them.
+/// </para>
+/// The defaults are past any part a maker prints; the tests give smaller ones, so each bound is shown working without the
+/// test doing the unbounded work.
 /// </summary>
 public sealed record ThreeMfLimits
 {
-    /// <summary>The most entries in the zip: a slicer's project holds tens.</summary>
+    /// <summary>The most entries in the zip: a slicer's project holds tens (Bambu Studio's a part each, in the tens).</summary>
     public int MaxEntries { get; init; } = 1_000;
 
-    /// <summary>The most bytes one entry may decompress to: 1 GB, about ten million triangles of XML.</summary>
-    public long MaxEntryBytes { get; init; } = 1024L * 1024 * 1024;
+    /// <summary>The most bytes one model part may decompress to: 512 MB, the XML of about 4 million triangles and their
+    /// vertices.</summary>
+    public long MaxPartBytes { get; init; } = 512L * 1024 * 1024;
 
-    /// <summary>The most bytes every entry read may decompress to together.</summary>
-    public long MaxTotalBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+    /// <summary>The most bytes the package's relationships may decompress to: a few lines in any real file.</summary>
+    public long MaxRelationshipBytes { get; init; } = 1024 * 1024;
+
+    /// <summary>The most bytes every part read may decompress to together.</summary>
+    public long MaxTotalBytes { get; init; } = 1024L * 1024 * 1024;
+
+    /// <summary>The longest run of characters between XML's delimiters (an attribute's value, a text, spaces): a vertex's
+    /// coordinate is tens of characters, a name or a metadata value hundreds.</summary>
+    public int MaxRun { get; init; } = 64 * 1024;
 
     /// <summary>The deepest the XML nests: a 3MF's model is six deep.</summary>
     public int MaxDepth { get; init; } = 32;
 
-    /// <summary>The most vertices read, in every object together.</summary>
-    public long MaxVertices { get; init; } = MeshImport.MaxTriangles;
+    /// <summary>The most vertices read, and the most the build places with every component expanded.</summary>
+    public long MaxVertices { get; init; } = 4_000_000;
 
-    /// <summary>The most triangles read, and the most the build places with every component expanded.</summary>
-    public long MaxTriangles { get; init; } = MeshImport.MaxTriangles;
+    /// <summary>The most triangles read, and the most the build places with every component expanded: four million, past
+    /// the finest print a maker slices (a 0.01 mm export of a busy part is a few hundred thousand).</summary>
+    public long MaxTriangles { get; init; } = 4_000_000;
 
-    /// <summary>The most objects, and the most build items and components, each.</summary>
+    /// <summary>The most objects, and the most components in all.</summary>
     public int MaxObjects { get; init; } = 100_000;
+
+    /// <summary>The most items the build places: a slicer's plate holds tens, a plate of small parts hundreds.</summary>
+    public int MaxItems { get; init; } = 10_000;
 
     /// <summary>The most model parts read (the production extension keeps objects in parts of their own).</summary>
     public int MaxParts { get; init; } = 1_000;
 
-    /// <summary>The deepest components nest (an object made of objects made of objects).</summary>
-    public int MaxComponentDepth { get; init; } = 16;
+    /// <summary>The deepest components nest: slicers write one or two levels, an assembly a few more.</summary>
+    public int MaxComponentDepth { get; init; } = 8;
 
     public static ThreeMfLimits Default { get; } = new();
 }
@@ -57,13 +76,15 @@ public sealed record ThreeMfModel(IReadOnlyList<(string Name, Triangles Mesh)> B
 /// A 3MF file's meshes (3MF Core Specification 1.3; Kerf 0.9.0 reads none, request 37), on the path an STL takes: each
 /// object the build places is a body, named as the file names it, its build item's and its components' transforms applied,
 /// in the unit the file states, converted to millimetres. What isn't geometry Swarf reads (colours and materials, slicer
-/// settings, thumbnails, beam lattices, slices) is left out and said; encrypted content, and an extension the file requires
-/// that Swarf doesn't know, are refused, never half read. The production extension's objects kept in other model parts are
-/// read, bounded as the root's are.
+/// settings, thumbnails, beam lattices, slices, data given to triangles) is left out and said; encrypted content, and an
+/// extension the file requires that Swarf doesn't know, are refused, never half read. The production extension's objects
+/// kept in other model parts are read, bounded as the root's are.
 /// <para>
 /// Someone else's data: the zip is never extracted, only its entries read by name; a name or a reference that could leave
 /// the package (<c>..</c>, a drive, a backslash, another computer) is refused; the XML is read with its DTD prohibited and no
-/// resolver; every index is checked before it is used; and every piece of work is bounded first (<see cref="ThreeMfLimits"/>).
+/// resolver; every index is checked before it is used; every piece of work is bounded first (<see cref="ThreeMfLimits"/>);
+/// and the whole reader is behind one boundary, so anything a damaged file makes .NET throw is a refusal in Swarf's words
+/// with where it was, never an exception's own text.
 /// </para>
 /// </summary>
 public static class ThreeMfReader
@@ -77,7 +98,6 @@ public static class ThreeMfReader
     private const string SecureContent = "http://schemas.microsoft.com/3dmanufacturing/securecontent/2019/04";
     private const string Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const string ModelRelationship = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
-    private const string ThumbnailRelationship = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
     private const string KeystoreRelationship = "http://schemas.microsoft.com/3dmanufacturing/2019/04/keystore";
     private const string SignatureRelationship = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
 
@@ -92,12 +112,26 @@ public static class ThreeMfReader
         ["meter"] = (1000, "metres"),
     };
 
-    /// <summary>A 3MF's bodies, or why it can't be read (<see cref="ImportException"/>, a code and words a maker can act on).</summary>
+    /// <summary>The code of a file .NET couldn't read as it should be: damaged, said with where.</summary>
+    public const string Damaged = "swarf.import-3mf-damaged";
+
+    /// <summary>
+    /// A 3MF's bodies, or why it can't be read (<see cref="ImportException"/>, a code and words a maker can act on). The one
+    /// boundary: anything else the reading throws (a damaged zip's directory, a part that ends early) is said as the file
+    /// being damaged, with where; a cancellation is passed on.
+    /// </summary>
     public static ThreeMfModel Read(ReadOnlyMemory<byte> bytes, string fileName, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
     {
-        limits ??= ThreeMfLimits.Default;
-        var reading = new Reading(bytes, fileName, limits, cancellationToken);
-        return reading.Run();
+        var reading = new Reading(bytes, fileName, limits ?? ThreeMfLimits.Default, cancellationToken);
+        try
+        {
+            return reading.Run();
+        }
+        catch (Exception e) when (e is not (ImportException or OperationCanceledException))
+        {
+            throw Refused(Damaged, $"{fileName} is damaged ({reading.Where}), so Swarf can't read it.",
+                "Save or download it again from the program or the site it came from.");
+        }
     }
 
     /// <summary>Refused: the file's name, and why, in Swarf's words.</summary>
@@ -123,7 +157,7 @@ public static class ThreeMfReader
             {
                 // Zip64: the locator says where the zip64 end record is, which holds the true count.
                 var record = BinaryPrimitives.ReadUInt64LittleEndian(zip[(at - 20 + 8)..]);
-                if (record > (ulong)(zip.Length - 56) || BinaryPrimitives.ReadUInt32LittleEndian(zip[(int)record..]) != 0x06064b50)
+                if (zip.Length < 56 || record > (ulong)(zip.Length - 56) || BinaryPrimitives.ReadUInt32LittleEndian(zip[(int)record..]) != 0x06064b50)
                 {
                     return long.MaxValue; // a zip64 record that isn't where it says: as good as unbounded
                 }
@@ -152,9 +186,6 @@ public static class ThreeMfReader
         return parts.All(p => p.Length > 0 && p != ".." && p != ".");
     }
 
-    // A part's name as the package keeps it: without its leading slash. OPC compares names without case (ASCII).
-    private static string Key(string name) => name.TrimStart('/');
-
     /// <summary>An object: its triangles or its components, its name, its kind; in the part it came from.</summary>
     private sealed class Object
     {
@@ -167,7 +198,16 @@ public static class ThreeMfReader
         public List<(string Part, int Id, double[] Transform)> Components { get; } = [];
         public bool HasMesh { get; set; }
         public bool HasSlices { get; set; }
-        public long Expanded { get; set; } = -1;
+        public bool Closed { get; set; }
+
+        // Each vertex's place among those its triangles use (−1: unused), and how many it uses: made once, when first
+        // needed, so a placing copies only what is drawn.
+        public int[]? Used { get; set; }
+        public int UsedCount { get; set; }
+
+        // With every component expanded: how many triangles and vertices one placing of it makes (−1: not yet counted).
+        public long Triangles { get; set; } = -1;
+        public long Vertices { get; set; } = -1;
     }
 
     private sealed class Reading(ReadOnlyMemory<byte> bytes, string name, ThreeMfLimits limits, CancellationToken token)
@@ -179,11 +219,18 @@ public static class ThreeMfReader
         public string FileName => _fileName;
 
         public CancellationToken Token => _token;
+
+        public int MaxRun => limits.MaxRun;
+
+        /// <summary>Where the reading is, as a maker reads it, for a refusal of a damaged file.</summary>
+        public string Where { get; private set; } = "its zip's directory";
+
         private readonly Dictionary<(string Part, int Id), Object> _objects = [];
-        private readonly HashSet<string> _partsRead = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _partsRead = new(StringComparer.Ordinal);
         private readonly List<(string Part, int Id, double[] Transform)> _build = [];
         private readonly SortedDictionary<string, int> _leftOut = new(StringComparer.Ordinal);
-        private Dictionary<string, ZipArchiveEntry> _entries = [];
+        private readonly SortedSet<string> _triangleData = new(StringComparer.Ordinal);
+        private Dictionary<string, ZipArchiveEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
         private long _total;
         private long _vertices;
         private long _triangles;
@@ -205,45 +252,42 @@ public static class ThreeMfReader
                     throw Refused("swarf.import-too-large", Invariant($"{_fileName} holds {n:N0} files in its archive, more than the {limits.MaxEntries:N0} Swarf reads in a 3MF."));
             }
 
-            ZipArchive zip;
-            try
+            using var zip = new ZipArchive(new MemoryStream(bytes.ToArray(), writable: false), ZipArchiveMode.Read);
+            if (zip.Entries.Count > limits.MaxEntries)
             {
-                zip = new ZipArchive(new MemoryStream(bytes.ToArray(), writable: false), ZipArchiveMode.Read);
-            }
-            catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException or NotSupportedException)
-            {
-                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} isn't a 3MF file Swarf can read: its archive is damaged or of a kind Swarf can't open.",
-                    "Save it again from the program that made it.");
+                throw Refused("swarf.import-too-large", Invariant($"{_fileName} holds {zip.Entries.Count:N0} files in its archive, more than the {limits.MaxEntries:N0} Swarf reads in a 3MF."));
             }
 
-            using (zip)
+            // Every name is judged before any is read: one that could leave the package refuses the file, and two that are
+            // one name (OPC compares names without case) can't be told apart, so neither is taken.
+            foreach (var entry in zip.Entries)
             {
-                if (zip.Entries.Count > limits.MaxEntries)
+                if (!StaysInside(entry.FullName.TrimEnd('/')))
                 {
-                    throw Refused("swarf.import-too-large", Invariant($"{_fileName} holds {zip.Entries.Count:N0} files in its archive, more than the {limits.MaxEntries:N0} Swarf reads in a 3MF."));
+                    throw Refused("swarf.import-3mf-unsafe-path", $"{_fileName} holds a file named so that it would lie outside the archive, which a 3MF never does, so it isn't read.",
+                        "Save it again from the program that made it.");
                 }
 
-                // Every name is judged before any is read: one that could leave the package refuses the file, and two that are
-                // one name (OPC compares names without case) can't be told apart, so neither is taken.
-                _entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
-                foreach (var entry in zip.Entries)
+                if (!entry.FullName.EndsWith('/') && !_entries.TryAdd(Key(entry.FullName), entry))
                 {
-                    if (!StaysInside(entry.FullName.TrimEnd('/')))
-                    {
-                        throw Refused("swarf.import-3mf-unsafe-path", $"{_fileName} holds a file named so that it would lie outside the archive, which a 3MF never does, so it isn't read.",
-                            "Save it again from the program that made it.");
-                    }
-
-                    if (!entry.FullName.EndsWith('/') && !_entries.TryAdd(Key(entry.FullName), entry))
-                    {
-                        throw Refused("swarf.import-3mf-unreadable", $"{_fileName} holds two files of the same name, so which is meant can't be told.");
-                    }
+                    throw Refused("swarf.import-3mf-unreadable", $"{_fileName} holds two files of the same name, so which is meant can't be told.");
                 }
-
-                var root = RootPart();
-                ReadPart(root, isRoot: true);
-                return Built(root);
             }
+
+            var root = RootPart();
+            ReadPart(root, isRoot: true);
+            return Built();
+        }
+
+        /// <summary>
+        /// The one spelling of a part's name (OPC compares names without case): the entry's own name, without its leading
+        /// slash, where the package holds it, else the name as given. Every part named anywhere (a relationship, a build item,
+        /// a component's path) goes through it, so one part is never two.
+        /// </summary>
+        private string Key(string name)
+        {
+            var trimmed = name.TrimStart('/');
+            return _entries.TryGetValue(trimmed, out var entry) ? entry.FullName.TrimStart('/') : trimmed;
         }
 
         // The model part the package's relationships name, else the usual one; what else they name is said.
@@ -252,34 +296,41 @@ public static class ThreeMfReader
             string? root = null;
             if (_entries.TryGetValue("_rels/.rels", out var rels))
             {
-                using var reader = Xml(rels);
-                while (reader.Read())
+                Where = "its package's relationships, _rels/.rels";
+                using var reader = Xml(rels, limits.MaxRelationshipBytes);
+                try
                 {
-                    if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "Relationship" || reader.NamespaceURI != Relationships)
+                    while (reader.Read())
                     {
-                        continue;
-                    }
+                        if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "Relationship" || reader.NamespaceURI != Relationships)
+                        {
+                            continue;
+                        }
 
-                    var type = reader.GetAttribute("Type");
-                    var target = reader.GetAttribute("Target") ?? "";
-                    switch (type)
-                    {
-                        case ModelRelationship when root is null:
-                            root = Inside(target);
-                            break;
-                        case KeystoreRelationship:
-                            throw Refused("swarf.import-3mf-encrypted", $"{_fileName} holds encrypted content (3MF's secure content), which Swarf can't read.",
-                                "Export it again from the program that made it without encryption.");
-                        case SignatureRelationship:
-                            _notes.Add(new Notice("swarf.import-3mf-signature-unchecked", $"{_fileName} is signed; Swarf doesn't check the signature, so it can't say who made the file or that it is unchanged."));
-                            break;
-                        case ThumbnailRelationship:
-                            break; // its file is said with the other files not read
+                        var type = reader.GetAttribute("Type");
+                        var target = reader.GetAttribute("Target") ?? "";
+                        switch (type)
+                        {
+                            case ModelRelationship when root is null:
+                                root = Inside(target);
+                                break;
+                            case KeystoreRelationship:
+                                throw Refused("swarf.import-3mf-encrypted", $"{_fileName} holds encrypted content (3MF's secure content), which Swarf can't read.",
+                                    "Export it again from the program that made it without encryption.");
+                            case SignatureRelationship:
+                                _notes.Add(new Notice("swarf.import-3mf-signature-unchecked", $"{_fileName} is signed; Swarf doesn't check the signature, so it can't say who made the file or that it is unchanged."));
+                                break;
+                        }
                     }
+                }
+                catch (XmlException)
+                {
+                    throw Refused("swarf.import-3mf-unreadable", $"{_fileName} isn't a 3MF file Swarf can read: its package's relationships (_rels/.rels) aren't well-formed XML, or use a DTD, which a 3MF never does.",
+                        "Save it again from the program that made it.");
                 }
             }
 
-            root ??= "3D/3dmodel.model";
+            root ??= Key("3D/3dmodel.model");
             if (!_entries.ContainsKey(root))
             {
                 throw Refused("swarf.import-3mf-unreadable", $"{_fileName} holds no 3D model where its package says it is.", "Check it is a 3MF file, saved again from the program that made it.");
@@ -301,14 +352,16 @@ public static class ThreeMfReader
             return Key(unescaped);
         }
 
-        // An entry's XML, its bytes counted as they are decompressed (the zip's claimed size is never trusted).
-        private XmlReader Xml(ZipArchiveEntry entry)
+        // An entry's XML, its bytes counted as they are decompressed (the zip's claimed size is never trusted) and bounded,
+        // and no run of characters between delimiters longer than the bound.
+        private XmlReader Xml(ZipArchiveEntry entry, long bound)
         {
             var settings = new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,
                 XmlResolver = null,
                 MaxCharactersFromEntities = 0,
+                MaxCharactersInDocument = bound,
                 IgnoreComments = true,
                 IgnoreProcessingInstructions = true,
                 IgnoreWhitespace = true,
@@ -324,18 +377,28 @@ public static class ThreeMfReader
                 throw Refused("swarf.import-3mf-unreadable", $"{_fileName} has a part Swarf can't decompress ({entry.FullName}).", "Save it again from the program that made it.");
             }
 
-            return XmlReader.Create(new Counted(opened, this, entry.FullName), settings);
+            return XmlReader.Create(new Counted(opened, this, entry.FullName, bound), settings);
         }
 
-        // Each byte decompressed counts against the entry's bound and the file's.
-        private void Count(long read, long entryTotal, string entry)
+        // Each byte decompressed counts against the part's bound and the file's.
+        private void Count(long read, long partTotal, long bound, string entry)
         {
             _total += read;
-            if (entryTotal > limits.MaxEntryBytes || _total > limits.MaxTotalBytes)
+            if (partTotal > bound || _total > limits.MaxTotalBytes)
             {
                 throw Refused("swarf.import-too-large",
-                    Invariant($"{_fileName} decompresses to more than {FileValue.Bytes(entryTotal > limits.MaxEntryBytes ? limits.MaxEntryBytes : limits.MaxTotalBytes)}{(entryTotal > limits.MaxEntryBytes ? $" in {entry}" : "")}, more than Swarf reads in a 3MF."),
+                    Invariant($"{_fileName} decompresses to more than {FileValue.Bytes(partTotal > bound ? bound : limits.MaxTotalBytes)}{(partTotal > bound ? $" in {entry}" : "")}, more than Swarf reads in a 3MF."),
                     "It may be a file made to fill memory (a zip bomb); if it is a real part, export it with fewer triangles.");
+            }
+        }
+
+        private void Run(int run, string entry)
+        {
+            if (run > limits.MaxRun)
+            {
+                throw Refused("swarf.import-too-large",
+                    Invariant($"{_fileName} holds, in {entry}, a run of more than {limits.MaxRun:N0} characters with no mark of XML in it (a value or a text far longer than a 3MF's), so it isn't read."),
+                    "It may be a file made to fill memory; save it again from the program that made it.");
             }
         }
 
@@ -353,17 +416,18 @@ public static class ThreeMfReader
 
             if (!_entries.TryGetValue(part, out var entry))
             {
-                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} refers to a model part it doesn't hold ({part}).", "Save it again from the program that made it.");
+                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} refers to a model part it doesn't hold ({Shown(part)}).", "Save it again from the program that made it.");
             }
 
+            Where = $"its model part {Shown(part)}";
             try
             {
-                using var reader = Xml(entry);
+                using var reader = Xml(entry, limits.MaxPartBytes);
                 ReadModel(reader, part, isRoot);
             }
             catch (XmlException)
             {
-                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} isn't a 3MF file Swarf can read: its model ({part}) isn't well-formed XML, or uses a DTD, which a 3MF never does.",
+                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} isn't a 3MF file Swarf can read: its model ({Shown(part)}) isn't well-formed XML, or uses a DTD, which a 3MF never does.",
                     "Save it again from the program that made it.");
             }
         }
@@ -372,10 +436,11 @@ public static class ThreeMfReader
         {
             Object? current = null;
             var inBuild = false;
+            var inOtherBuild = false;
             var inComponents = false;
             var inTriangles = false;
             var inVertices = false;
-            var colours = 0;
+            var materials = 0;
             while (r.Read())
             {
                 if (r.NodeType != XmlNodeType.Element)
@@ -393,7 +458,7 @@ public static class ThreeMfReader
                                 current = null;
                                 break;
                             case "build":
-                                inBuild = false;
+                                inBuild = inOtherBuild = false;
                                 break;
                             case "components":
                                 inComponents = false;
@@ -421,7 +486,7 @@ public static class ThreeMfReader
                 {
                     if (ns != Core || name != "model")
                     {
-                        throw Refused("swarf.import-3mf-unreadable", $"{_fileName} isn't a 3MF file Swarf can read: its model part holds no 3MF model.");
+                        throw Refused("swarf.import-3mf-unreadable", $"{_fileName} isn't a 3MF file Swarf can read: its model part ({Shown(part)}) holds no 3MF model.");
                     }
 
                     Model(r, part, isRoot);
@@ -433,10 +498,17 @@ public static class ThreeMfReader
                     switch (name)
                     {
                         case "object":
+                            if (current is not null)
+                            {
+                                throw Refused("swarf.import-3mf-unreadable", Invariant($"{_fileName} has a mesh inside the mesh numbered {current.Id}, which no 3MF has."),
+                                    "Save it again from the program that made it.");
+                            }
+
                             current = Opened(r, part);
                             if (r.IsEmptyElement)
                             {
-                                current = null; // an object of nothing: no end element follows
+                                Close(current); // an object of nothing: no end element follows
+                                current = null;
                             }
 
                             break;
@@ -452,9 +524,15 @@ public static class ThreeMfReader
                                 throw Refused("swarf.import-too-large", Invariant($"{_fileName} holds more than {limits.MaxVertices:N0} vertices, more than Swarf imports."));
                             }
 
-                            current.Points.Add(Number(r, "x"));
-                            current.Points.Add(Number(r, "y"));
-                            current.Points.Add(Number(r, "z"));
+                            if (r.AttributeCount == 0)
+                            {
+                                throw Refused("swarf.import-3mf-unreadable", Invariant($"{_fileName}'s mesh numbered {current.Id} has a vertex with no coordinates."),
+                                    "Save it again from the program that made it.");
+                            }
+
+                            current.Points.Add(Number(r, "x", current.Id));
+                            current.Points.Add(Number(r, "y", current.Id));
+                            current.Points.Add(Number(r, "z", current.Id));
                             break;
                         case "triangles" when current is not null:
                             inTriangles = !r.IsEmptyElement;
@@ -473,9 +551,9 @@ public static class ThreeMfReader
                             current.Corners.Add(Index(r, "v1"));
                             current.Corners.Add(Index(r, "v2"));
                             current.Corners.Add(Index(r, "v3"));
-                            if (r.GetAttribute("pid") is not null || r.GetAttribute("p1") is not null)
+                            if (r.AttributeCount > 3)
                             {
-                                colours++;
+                                materials += TriangleData(r);
                             }
 
                             break;
@@ -494,13 +572,17 @@ public static class ThreeMfReader
                             inBuild = !r.IsEmptyElement;
                             break;
                         case "build":
-                            // A part other than the root holds no build of its own that counts: said, never followed.
-                            LeftOut("a build in a model part other than the main one");
+                            // A part other than the root holds no build of its own that counts (an empty one, as Bambu Studio
+                            // writes in each, is nothing): its items are said, never placed.
+                            inOtherBuild = !r.IsEmptyElement;
+                            break;
+                        case "item" when inOtherBuild:
+                            LeftOut("items of a build in a model part other than the main one");
                             break;
                         case "item" when inBuild:
-                            if (_build.Count >= limits.MaxObjects)
+                            if (_build.Count >= limits.MaxItems)
                             {
-                                throw Refused("swarf.import-too-large", Invariant($"{_fileName}'s build places more than {limits.MaxObjects:N0} items, more than Swarf reads."));
+                                throw Refused("swarf.import-too-large", Invariant($"{_fileName}'s build places more than {limits.MaxItems:N0} items, more than Swarf reads."));
                             }
 
                             _build.Add((Referred(r, part), Id(r, "objectid"), Transform(r)));
@@ -533,10 +615,48 @@ public static class ThreeMfReader
                 }
             }
 
-            if (colours > 0)
+            if (current is not null)
             {
-                LeftOut("colours given to triangles");
+                Close(current);
             }
+
+            if (materials > 0)
+            {
+                LeftOut("colours or materials given to triangles", materials);
+            }
+        }
+
+        // A triangle's attributes past its three corners: 3MF's own colours and materials (pid, p1, p2, p3) counted for the
+        // caller; any other kept by its name, to be said once as data given to triangles that Swarf doesn't read.
+        private int TriangleData(XmlReader r)
+        {
+            var materials = 0;
+            for (var i = 0; i < r.AttributeCount; i++)
+            {
+                r.MoveToAttribute(i);
+                if (r.NamespaceURI == "http://www.w3.org/2000/xmlns/")
+                {
+                    continue;
+                }
+
+                var local = r.LocalName;
+                if (r.NamespaceURI.Length == 0 && local is "v1" or "v2" or "v3")
+                {
+                    continue;
+                }
+
+                if (r.NamespaceURI.Length == 0 && local is "pid" or "p1" or "p2" or "p3")
+                {
+                    materials = 1;
+                }
+                else if (_triangleData.Count < 8)
+                {
+                    _triangleData.Add(Shown(r.Name, 40));
+                }
+            }
+
+            r.MoveToElement();
+            return materials;
         }
 
         // The model element: its unit, and the extensions it requires, each known or refused.
@@ -555,7 +675,7 @@ public static class ThreeMfReader
             }
             else if ((unit ?? "millimeter") != (_unit ?? "millimeter"))
             {
-                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} keeps meshes in parts of different units ({part} is in {Units[unit ?? "millimeter"].Said}), which Swarf doesn't read as one model.");
+                throw Refused("swarf.import-3mf-unreadable", $"{_fileName} keeps meshes in parts of different units ({Shown(part)} is in {Units[unit ?? "millimeter"].Said}), which Swarf doesn't read as one model.");
             }
 
             foreach (var prefix in (r.GetAttribute("requiredextensions") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
@@ -618,6 +738,8 @@ public static class ThreeMfReader
             {
                 throw Refused("swarf.import-3mf-unreadable", Invariant($"{_fileName}'s mesh numbered {o.Id} is both triangles and made of components, which no mesh of a 3MF is."));
             }
+
+            o.Closed = true;
         }
 
         // The part an item or a component refers to: its own, or another by the production extension's path.
@@ -634,10 +756,25 @@ public static class ThreeMfReader
                 ? i
                 : throw Refused("swarf.import-3mf-unreadable", $"{_fileName} has a triangle whose {attribute} isn't a vertex's number.", "Save it again from the program that made it.");
 
-        private double Number(XmlReader r, string attribute) =>
-            double.TryParse(r.GetAttribute(attribute), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x)
-                ? x
-                : throw Refused("swarf.import-3mf-not-finite", $"{_fileName} has a vertex whose {attribute} isn't a finite number, so it can't be imported.", "Export it again from the program that made it.");
+        // A coordinate, or what is wrong with it in words: missing, a comma where a point belongs, or not a finite number.
+        private double Number(XmlReader r, string attribute, int mesh)
+        {
+            var text = r.GetAttribute(attribute);
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && double.IsFinite(x))
+            {
+                return x;
+            }
+
+            throw text switch
+            {
+                null => Refused("swarf.import-3mf-unreadable", Invariant($"{_fileName}'s mesh numbered {mesh} has a vertex with no {attribute}."), "Save it again from the program that made it."),
+                _ when text.Contains(',', StringComparison.Ordinal) =>
+                    Refused("swarf.import-3mf-unreadable", Invariant($"{_fileName}'s mesh numbered {mesh} has a vertex whose {attribute} is written with a comma where a decimal point belongs (\"{Shown(text, 20)}\"): a 3MF writes 1.5, never 1,5."),
+                        "Export it again from the program that made it; one that writes a comma isn't writing 3MF."),
+                _ => Refused("swarf.import-3mf-not-finite", Invariant($"{_fileName}'s mesh numbered {mesh} has a vertex whose {attribute} isn't a finite number (\"{Shown(text, 20)}\"), so it can't be imported."),
+                        "Export it again from the program that made it."),
+            };
+        }
 
         // A transform as 3MF writes it: twelve numbers, the rows of a 4 × 3 matrix by which a point (x, y, z, 1) is multiplied.
         private double[] Transform(XmlReader r)
@@ -691,11 +828,21 @@ public static class ThreeMfReader
         private static double Determinant(double[] m) =>
             (m[0] * ((m[4] * m[8]) - (m[5] * m[7]))) - (m[1] * ((m[3] * m[8]) - (m[5] * m[6]))) + (m[2] * ((m[3] * m[7]) - (m[4] * m[6])));
 
-        private ThreeMfModel Built(string root)
+        // Whether a transform flattens what it places: its determinant against its own size (the product of its rows'
+        // lengths), so a uniform scale of 1e-5 is a scale and a flattening of any size is one.
+        private static bool Flattens(double[] m)
+        {
+            static double Row(double[] m, int r) => Math.Sqrt((m[3 * r] * m[3 * r]) + (m[(3 * r) + 1] * m[(3 * r) + 1]) + (m[(3 * r) + 2] * m[(3 * r) + 2]));
+            var size = Row(m, 0) * Row(m, 1) * Row(m, 2);
+            return !(size > 0) || Math.Abs(Determinant(m)) <= 1e-9 * size;
+        }
+
+        private ThreeMfModel Built()
         {
             // Every object a build item or a component names, read first from the parts that hold them (bounded as the
             // root is).
-            var pending = new Queue<string>(_build.Select(b => b.Part).Concat(_objects.Values.SelectMany(o => o.Components).Select(c => c.Part)).Distinct(StringComparer.OrdinalIgnoreCase));
+            Where = "its build";
+            var pending = new Queue<string>(_build.Select(b => b.Part).Concat(_objects.Values.SelectMany(o => o.Components).Select(c => c.Part)).Distinct(StringComparer.Ordinal));
             while (pending.TryDequeue(out var part))
             {
                 if (!_partsRead.Contains(part))
@@ -708,22 +855,28 @@ public static class ThreeMfReader
                 }
             }
 
+            Where = "its build";
             if (_build.Count == 0)
             {
                 throw Refused("swarf.import-3mf-empty", $"{_fileName}'s build places nothing, so there is nothing to import.", "Check the file in the program that made it: its parts must be on the build plate.");
             }
 
-            // How many triangles the build places, every component expanded, worked out before any is placed: an object
-            // placed many times inside one placed many times is refused here, having placed nothing.
-            long placed = 0;
+            // How many triangles and vertices the build places, every component expanded, worked out before any is placed:
+            // an object placed many times inside one placed many times is refused here, having placed nothing.
+            long placedTriangles = 0, placedVertices = 0;
             foreach (var (part, id, _) in _build)
             {
-                placed = Saturated(placed + Expanded(Find(part, id), 0));
+                var o = Find(part, id);
+                Expand(o, 0);
+                placedTriangles = Saturated(placedTriangles + o.Triangles);
+                placedVertices = Saturated(placedVertices + o.Vertices);
             }
 
-            if (placed > limits.MaxTriangles)
+            if (placedTriangles > limits.MaxTriangles || placedVertices > limits.MaxVertices)
             {
-                throw Refused("swarf.import-too-large", Invariant($"{_fileName}'s build places more than {limits.MaxTriangles:N0} triangles once its components are placed, more than Swarf imports."));
+                throw Refused("swarf.import-too-large",
+                    Invariant($"{_fileName}'s build places more than {(placedTriangles > limits.MaxTriangles ? $"{limits.MaxTriangles:N0} triangles" : $"{limits.MaxVertices:N0} vertices")} once its components are placed, more than Swarf imports."),
+                    "It may be a file made to fill memory; if it is a real model, export it with fewer copies or fewer triangles.");
             }
 
             var scale = Units[_unit ?? "millimeter"].Millimetres;
@@ -731,37 +884,52 @@ public static class ThreeMfReader
             var bodies = new List<(string Name, Triangles Mesh)>();
             var stem = Path.GetFileNameWithoutExtension(_fileName);
             var number = 0;
+            var renamed = new List<(string From, string To)>();
             foreach (var (part, id, transform) in _build)
             {
                 number++;
                 var o = Find(part, id);
-                var points = new List<double>();
-                var corners = new List<int>();
-                Emit(o, transform, points, corners, used, 0);
                 if (!Printed(o.Type))
                 {
-                    LeftOut($"{o.Type} meshes");
+                    used.Add((o.Part, o.Id));
+                    LeftOut($"{Kind(o.Type)} meshes");
                     continue;
                 }
 
-                if (corners.Count == 0)
+                var points = new double[o.Vertices * 3];
+                var corners = new int[o.Triangles * 3];
+                var (p, c) = (0, 0);
+                Emit(o, transform, points, ref p, corners, ref c, used, 0);
+                if (c == 0)
                 {
                     LeftOut(o.HasSlices ? "meshes given only as slices" : "meshes with no triangles");
                     continue;
                 }
 
-                var mm = new double[points.Count];
-                for (var i = 0; i < mm.Length; i++)
+                for (var i = 0; i < p; i++)
                 {
-                    mm[i] = points[i] * scale;
-                    if (!double.IsFinite(mm[i]) || Math.Abs(mm[i]) >= 1e6)
+                    points[i] *= scale;
+                    if (!double.IsFinite(points[i]) || Math.Abs(points[i]) >= 1e6)
                     {
                         throw Refused("swarf.import-3mf-not-finite", $"{_fileName} places a vertex more than a kilometre away, or one that isn't a number, so it can't be shown or measured.");
                     }
                 }
 
-                var name = string.IsNullOrWhiteSpace(o.Name) ? _build.Count == 1 ? stem : Invariant($"{stem} {number}") : o.Name.Trim();
-                bodies.Add((name, new Triangles(mm, [.. corners])));
+                string bodyName;
+                if (string.IsNullOrWhiteSpace(o.Name))
+                {
+                    bodyName = _build.Count == 1 ? stem : Invariant($"{stem} {number}");
+                }
+                else
+                {
+                    bodyName = ImportNames.Body(o.Name, out var changed);
+                    if (changed)
+                    {
+                        renamed.Add((o.Name, bodyName));
+                    }
+                }
+
+                bodies.Add((ImportNames.Body(bodyName, out _), new Triangles(p == points.Length ? points : points[..p], c == corners.Length ? corners : corners[..c])));
             }
 
             var unreferenced = _objects.Values.Count(o => !used.Contains((o.Part, o.Id)));
@@ -787,7 +955,17 @@ public static class ThreeMfReader
                 }
             }
 
+            if (renamed.Count > 0)
+            {
+                _notes.Add(ImportNames.Said(_fileName, renamed));
+            }
+
             OtherFiles();
+            if (_triangleData.Count > 0)
+            {
+                LeftOut($"data given to triangles that Swarf doesn't read ({string.Join(", ", _triangleData)}), such as painting");
+            }
+
             if (_leftOut.Count > 0)
             {
                 _notes.Add(new Notice("swarf.import-3mf-left-out",
@@ -800,15 +978,15 @@ public static class ThreeMfReader
         // The package's files that hold no model Swarf read, said by what they are.
         private void OtherFiles()
         {
-            foreach (var name in _entries.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var key in _entries.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
-                if (_partsRead.Contains(name) || name.Equals("[Content_Types].xml", StringComparison.OrdinalIgnoreCase) ||
-                    name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
+                if (_partsRead.Contains(Key(key)) || key.Equals("[Content_Types].xml", StringComparison.OrdinalIgnoreCase) ||
+                    key.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                var lower = name.ToLowerInvariant();
+                var lower = key.ToLowerInvariant();
                 LeftOut(lower.EndsWith(".png", StringComparison.Ordinal) || lower.EndsWith(".jpg", StringComparison.Ordinal) || lower.EndsWith(".jpeg", StringComparison.Ordinal)
                         ? lower.Contains("thumbnail", StringComparison.Ordinal) || lower.StartsWith("metadata/", StringComparison.Ordinal) ? "thumbnails" : "pictures"
                     : lower.EndsWith(".config", StringComparison.Ordinal) || lower.StartsWith("metadata/", StringComparison.Ordinal) || lower.StartsWith("cura/", StringComparison.Ordinal)
@@ -820,6 +998,9 @@ public static class ThreeMfReader
 
         private static bool Printed(string type) => type is "model" or "solidsupport";
 
+        // A kind of object 3MF names, as said; any other, as one of no kind it names (so the file's words aren't repeated).
+        private static string Kind(string type) => type is "support" or "surface" or "other" ? type : "unknown-kind";
+
         private Object Find(string part, int id) =>
             _objects.TryGetValue((part, id), out var o)
                 ? o
@@ -827,77 +1008,129 @@ public static class ThreeMfReader
 
         private static long Saturated(long x) => x < 0 ? long.MaxValue : x;
 
-        // An object's triangles with every component expanded, counted once an object and bounded in depth.
-        private long Expanded(Object o, int depth)
+        // An object's triangles and the vertices they use, with every component expanded, counted once an object and
+        // bounded in depth: what one placing of it makes.
+        private void Expand(Object o, int depth)
         {
             if (depth > limits.MaxComponentDepth)
             {
                 throw Refused("swarf.import-too-large", Invariant($"{_fileName}'s components nest more than {limits.MaxComponentDepth} deep (or refer to themselves), more than Swarf reads."));
             }
 
-            if (o.Expanded >= 0)
+            if (o.Triangles >= 0)
             {
-                return o.Expanded;
+                return;
             }
 
-            long n = o.Corners.Count / 3;
+            if (!o.Closed)
+            {
+                Close(o);
+            }
+
+            Uses(o);
+            long triangles = o.Corners.Count / 3, vertices = o.UsedCount;
             foreach (var (part, id, _) in o.Components)
             {
-                n = Saturated(n + Expanded(Find(part, id), depth + 1));
+                var c = Find(part, id);
+                if (!Printed(c.Type))
+                {
+                    continue;
+                }
+
+                Expand(c, depth + 1);
+                triangles = Saturated(triangles + c.Triangles);
+                vertices = Saturated(vertices + c.Vertices);
             }
 
-            o.Expanded = n;
-            return n;
+            (o.Triangles, o.Vertices) = (triangles, vertices);
         }
 
-        private void Emit(Object o, double[] transform, List<double> points, List<int> corners, HashSet<(string, int)> used, int depth)
+        // Which of an object's vertices its triangles use, each its place among them: once an object.
+        private static void Uses(Object o)
+        {
+            if (o.Used is not null)
+            {
+                return;
+            }
+
+            var used = new int[o.Points.Count / 3];
+            Array.Fill(used, -1);
+            var n = 0;
+            foreach (var i in o.Corners)
+            {
+                if (used[i] < 0)
+                {
+                    used[i] = n++;
+                }
+            }
+
+            (o.Used, o.UsedCount) = (used, n);
+        }
+
+        private void Emit(Object o, double[] transform, double[] points, ref int p, int[] corners, ref int c, HashSet<(string, int)> used, int depth)
         {
             _token.ThrowIfCancellationRequested();
             used.Add((o.Part, o.Id));
-            if (Math.Abs(Determinant(transform)) < 1e-12)
+            if (Flattens(transform))
             {
                 throw Refused("swarf.import-3mf-unreadable", $"{_fileName} places a mesh with a transform that flattens it, so it has no shape to import.");
             }
 
-            var first = points.Count / 3;
-            var p = o.Points;
-            for (var i = 0; i < p.Count; i += 3)
+            // Only the vertices its triangles use, each once, placed.
+            var first = p / 3;
+            var map = o.Used!;
+            var src = o.Points;
+            for (var i = 0; i < map.Length; i++)
             {
-                var (x, y, z) = (p[i], p[i + 1], p[i + 2]);
-                points.Add((x * transform[0]) + (y * transform[3]) + (z * transform[6]) + transform[9]);
-                points.Add((x * transform[1]) + (y * transform[4]) + (z * transform[7]) + transform[10]);
-                points.Add((x * transform[2]) + (y * transform[5]) + (z * transform[8]) + transform[11]);
+                if (map[i] < 0)
+                {
+                    continue;
+                }
+
+                var (x, y, z) = (src[3 * i], src[(3 * i) + 1], src[(3 * i) + 2]);
+                var at = (first + map[i]) * 3;
+                points[at] = (x * transform[0]) + (y * transform[3]) + (z * transform[6]) + transform[9];
+                points[at + 1] = (x * transform[1]) + (y * transform[4]) + (z * transform[7]) + transform[10];
+                points[at + 2] = (x * transform[2]) + (y * transform[5]) + (z * transform[8]) + transform[11];
             }
+
+            p += o.UsedCount * 3;
 
             // A transform that mirrors turns every triangle inside out: wound the other way, so the mesh still faces out.
             var mirrored = Determinant(transform) < 0;
             for (var i = 0; i < o.Corners.Count; i += 3)
             {
-                corners.Add(first + o.Corners[i]);
-                corners.Add(first + o.Corners[mirrored ? i + 2 : i + 1]);
-                corners.Add(first + o.Corners[mirrored ? i + 1 : i + 2]);
+                corners[c++] = first + map[o.Corners[i]];
+                corners[c++] = first + map[o.Corners[mirrored ? i + 2 : i + 1]];
+                corners[c++] = first + map[o.Corners[mirrored ? i + 1 : i + 2]];
             }
 
             foreach (var (part, id, local) in o.Components)
             {
-                var c = Find(part, id);
-                if (!Printed(c.Type))
+                var child = Find(part, id);
+                if (!Printed(child.Type))
                 {
-                    used.Add((c.Part, c.Id));
-                    LeftOut($"{c.Type} components");
+                    used.Add((child.Part, child.Id));
+                    LeftOut($"{Kind(child.Type)} components");
                     continue;
                 }
 
-                Emit(c, Then(local, transform), points, corners, used, depth + 1);
+                Emit(child, Then(local, transform), points, ref p, corners, ref c, used, depth + 1);
             }
         }
 
-        private static string Shown(string text) => text.Length > 60 ? text[..60] + "…" : text;
+        private static string Shown(string text, int most = 60)
+        {
+            var clean = new string([.. text.Select(ch => char.IsControl(ch) || ch is '\u2028' or '\u2029' ? ' ' : ch)]);
+            return clean.Length > most ? clean[..most] + "…" : clean;
+        }
 
-        /// <summary>A decompressing stream whose bytes are counted as they are read, against the reading's bounds.</summary>
-        private sealed class Counted(Stream inner, Reading reading, string entry) : Stream
+        /// <summary>A decompressing stream whose bytes are counted as they are read, against the reading's bounds: a part's
+        /// and the file's bytes, and the longest run between XML's delimiters.</summary>
+        private sealed class Counted(Stream inner, Reading reading, string entry, long bound) : Stream
         {
             private long _read;
+            private int _run;
 
             public override bool CanRead => true;
             public override bool CanSeek => false;
@@ -923,7 +1156,19 @@ public static class ThreeMfReader
                 }
 
                 _read += n;
-                reading.Count(n, _read, entry);
+                reading.Count(n, _read, bound, entry);
+                for (var i = offset; i < offset + n; i++)
+                {
+                    if (buffer[i] is (byte)'<' or (byte)'>' or (byte)'"' or (byte)'\'')
+                    {
+                        _run = 0;
+                    }
+                    else if (++_run > reading.MaxRun)
+                    {
+                        reading.Run(_run, entry);
+                    }
+                }
+
                 return n;
             }
 

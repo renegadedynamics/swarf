@@ -164,9 +164,8 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
         // Turned a quarter about Z and moved: the box's corner at (10, 0, 0) goes to (0, 10, 0) + (100, 200, 300).
         var turned = Read(ThreeMf(Model(BoxObject(1, 10, 20, 30), "<item objectid=\"1\" transform=\"0 1 0 -1 0 0 0 0 1 100 200 300\"/>")));
         var mesh = Assert.Single(turned.Bodies).Mesh;
-        Assert.Equal(100, mesh.Node(1).X, 9);
-        Assert.Equal(210, mesh.Node(1).Y, 9);
-        Assert.Equal(300, mesh.Node(1).Z, 9);
+        Assert.Contains(Enumerable.Range(0, mesh.NodeCount).Select(mesh.Node), n => Math.Abs(n.X - 100) < 1e-9 && Math.Abs(n.Y - 210) < 1e-9 && Math.Abs(n.Z - 300) < 1e-9);
+        Assert.Equal((100, 200, 300), (mesh.Box.Min.X + 20, mesh.Box.Min.Y, mesh.Box.Min.Z));
         Assert.Equal(6000, MeshHealth.Of(mesh, "mm", Token).Volume!.Value, 9);
 
         // Mirrored in X: wound the other way so it still encloses a positive volume, facing out.
@@ -296,11 +295,11 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
     [Fact]
     public void A_zip_bomb_is_refused_as_it_decompresses_past_the_bound_whatever_it_claims()
     {
-        // A megabyte of spaces in the model compresses to about a kilobyte; the bound of 64 KB stops it at 64 KB.
-        var bomb = Model(BoxObject(1, 1, 1, 1) + new string(' ', 1 << 20), "<item objectid=\"1\"/>");
+        // A megabyte of spaces (broken by empty elements) in the model compresses to about a kilobyte; the bound of 64 KB stops it there.
+        var bomb = Model(BoxObject(1, 1, 1, 1) + string.Concat(Enumerable.Repeat(new string(' ', 1020) + "<x/>", 1024)), "<item objectid=\"1\"/>");
         var bytes = ThreeMf(bomb);
         Assert.True(bytes.Length < 16 * 1024);
-        Assert.Equal("swarf.import-too-large", Refused(bytes, new ThreeMfLimits { MaxEntryBytes = 64 * 1024 }).Code);
+        Assert.Equal("swarf.import-too-large", Refused(bytes, new ThreeMfLimits { MaxPartBytes = 64 * 1024 }).Code);
         Assert.Equal("swarf.import-too-large", Refused(bytes, new ThreeMfLimits { MaxTotalBytes = 64 * 1024 }).Code);
         Assert.Single(Read(bytes).Bodies); // within the default bounds, it is an ordinary file
     }

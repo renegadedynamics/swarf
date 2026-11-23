@@ -200,7 +200,7 @@ public static partial class BuiltIn
         Evaluate = i => Imported(i, ImportMeshId, (file, bytes) => MeshImport.Read(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current)),
         Export = e => e.Literal("file") is FileValue { Name: var name } file && name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase)
             ? ThreeMfCode(file)
-            : $"Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value",
+            : $"new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value, null)",
     };
 
     /// <summary>
@@ -210,14 +210,22 @@ public static partial class BuiltIn
     /// </summary>
     private static string ThreeMfCode(FileValue file)
     {
-        if (file.Content is not { } bytes || MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) is not MeshValue mesh)
+        if (file.Content is not { } bytes)
         {
             throw new Export.ExportException(Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: its file couldn't be read, so its triangles aren't known.");
         }
 
+        // Refused as the node refuses it, with its code, so the code and the graph agree on why.
+        if (MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) is not MeshValue mesh)
+        {
+            var refused = MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) as ErrorValue;
+            throw new Export.ExportException(refused?.Code ?? Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: {refused?.Message ?? "its triangles aren't known."}");
+        }
+
         var stl = Export.MeshFiles.Stl([new Export.BodyMesh(file.Name, [.. mesh.Mesh.Positions.Select(x => (float)x)], [.. mesh.Mesh.Corners], 0, 0)]);
         var embedded = Base64Code(stl);
-        return $"/* the triangles Swarf read from {file.Name.Replace("*/", "* /", StringComparison.Ordinal)}, as STL */ Importers.ImportStl(new System.IO.MemoryStream({embedded}), Unit.Millimeter).Value";
+        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}, as STL */ new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({embedded}), Unit.Millimeter).Value, " +
+               $"new[] {{ {string.Join(", ", mesh.Bodies.Select(b => b.Mesh.TriangleCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))} }})";
     }
 
     private static Operation ImportDrawing() => new()
@@ -379,7 +387,7 @@ public static partial class BuiltIn
             throw new Export.ExportException(Export.ExportException.Unwritten, $"{file.Name} hasn't been read ({file.Read?.Problem ?? "nothing has read it"}), so the code can't name it. Read it, or keep it in the document, and export again.");
         }
 
-        return $"System.IO.File.ReadAllBytes({Results.String(path)} /* a file on the machine this was exported from: {path.Replace("*/", "* /", StringComparison.Ordinal)} */)";
+        return $"System.IO.File.ReadAllBytes({Results.String(path)} /* a file on the machine this was exported from: {Export.CodeText.Comment(path)} */)";
     }
 
     /// <summary>Bytes written into the program as base64, in lines of 100 characters, so a 2 MB file isn't one line of 2.8
@@ -434,6 +442,23 @@ public static partial class BuiltIn
         return problem is not null ? throw new Export.ExportException(problem.Code, $"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
     }
 
+    /// <summary>
+    /// A mesh as the exported C# holds it (D19): Kerf's face of its triangles, and how many triangles each body has, in
+    /// order (null: one body, an STL's), so Mesh to solid makes each body from its own triangles, as the graph does, never
+    /// finding bodies again from points that touch. Moved and turned as a shape is.
+    /// </summary>
+    public const string MeshExportedType = """
+
+        /// <summary>A mesh: Kerf's face of its triangles, and how many triangles each body has, in order (null: one body).</summary>
+        public sealed record SwarfMesh(Face Face, int[]? Bodies)
+        {
+            public static SwarfMesh operator *(Location location, SwarfMesh mesh) => new(location * mesh.Face, mesh.Bodies);
+
+            public SwarfMesh Rotate(Axis axis, double angle) => new(Face.Rotate(axis, angle), Bodies);
+        }
+
+    """;
+
     /// <summary>The C# helpers an import's export calls, written only where it calls one.</summary>
     public const string ImportsExportedCode = """
 
@@ -441,11 +466,15 @@ public static partial class BuiltIn
             private static Part ImportedStep(byte[] file) =>
                 new Part(((Shape)Importers.ImportStep(new System.IO.MemoryStream(file)).Value).Solids().Select(s => (Shape)s));
 
-            /// <summary>A solid of each piece of a mesh's triangles (a 3MF's bodies; an STL's one), each triangle a flat face,
-            /// those in one plane merged (Swarf's Mesh to solid).</summary>
-            private static Part MeshSolid(Face mesh)
+            /// <summary>
+            /// A solid of each body of a mesh, from that body's own triangles (a 3MF's bodies, where the mesh says how many
+            /// triangles each has; an STL's one), each triangle a flat face, those in one plane merged (Swarf's Mesh to solid).
+            /// Refused, as the node refuses, where a body isn't closed, wound one way, facing out and one piece, or the mesh has
+            /// more than 20,000 triangles. (Whether a body crosses itself isn't checked here, as the node checks it.)
+            /// </summary>
+            private static Part MeshSolid(SwarfMesh mesh)
             {
-                var shown = mesh.Triangulate();
+                var shown = mesh.Face.Triangulate();
                 var points = new System.Collections.Generic.List<Point3D>();
                 var corners = new System.Collections.Generic.List<int>();
                 foreach (var f in shown.Faces)
@@ -460,30 +489,59 @@ public static partial class BuiltIn
                     corners.AddRange(f.Triangles.ToArray().Select(i => first + i));
                 }
 
-                // The pieces: triangles joined by their corners, each sewn into a solid of its own, in the order they come.
-                var parent = Enumerable.Range(0, points.Count).ToArray();
-                int Root(int x) { while (parent[x] != x) { x = parent[x] = parent[parent[x]]; } return x; }
-                for (var i = 0; i < corners.Count; i += 3)
+                var count = corners.Count / 3;
+                var bodies = mesh.Bodies ?? new[] { count };
+                if (bodies.Sum() != count)
                 {
-                    parent[Root(corners[i])] = Root(corners[i + 1]);
-                    parent[Root(corners[i + 1])] = Root(corners[i + 2]);
+                    throw new Refused("swarf.mesh-solid-wrong", "The mesh's triangles aren't the bodies it says it holds.");
                 }
 
-                var pieces = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<Face>>();
-                var order = new System.Collections.Generic.List<int>();
-                for (var i = 0; i < corners.Count; i += 3)
+                if (count > 20000)
                 {
-                    var root = Root(corners[i]);
-                    if (!pieces.TryGetValue(root, out var faces))
+                    throw new Refused("swarf.mesh-too-large-for-solid", $"The mesh has {count} triangles, more than the 20,000 Swarf makes a solid of.");
+                }
+
+                var solids = new System.Collections.Generic.List<Shape>();
+                var start = 0;
+                foreach (var size in bodies)
+                {
+                    var faces = new System.Collections.Generic.List<Face>();
+                    var edges = new System.Collections.Generic.Dictionary<(int, int), int>();
+                    var parent = new System.Collections.Generic.Dictionary<int, int>();
+                    int Root(int x) { if (!parent.ContainsKey(x)) { parent[x] = x; } while (parent[x] != x) { x = parent[x] = parent[parent[x]]; } return x; }
+                    double volume = 0;
+                    for (var t = start; t < start + size; t++)
                     {
-                        pieces[root] = faces = new System.Collections.Generic.List<Face>();
-                        order.Add(root);
+                        var (a, b, c) = (corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]);
+                        var (pa, pb, pc) = (points[a], points[b], points[c]);
+                        if (a == b || b == c || a == c || (pb - pa).Crossed(pc - pa).Magnitude <= 1e-12)
+                        {
+                            throw new Refused("swarf.mesh-not-sound", "The mesh can't be made a solid: a triangle of it has no area.");
+                        }
+
+                        foreach (var (from, to) in new[] { (a, b), (b, c), (c, a) })
+                        {
+                            edges[(from, to)] = edges.TryGetValue((from, to), out var uses) ? uses + 1 : 1;
+                        }
+
+                        parent[Root(a)] = Root(b);
+                        parent[Root(b)] = Root(c);
+                        volume += (pa.X * (pb.Y * pc.Z - pb.Z * pc.Y) - pa.Y * (pb.X * pc.Z - pb.Z * pc.X) + pa.Z * (pb.X * pc.Y - pb.Y * pc.X)) / 6;
+                        faces.Add(Face.Make(Wire.MakePolygon(new[] { pa, pb, pc })));
                     }
 
-                    faces.Add(Face.Make(Wire.MakePolygon(new[] { points[corners[i]], points[corners[i + 1]], points[corners[i + 2]] })));
+                    // Closed and wound one way: every edge once each way; one piece; enclosing a volume, facing out.
+                    if (edges.Any(e => e.Value != 1 || !edges.TryGetValue((e.Key.Item2, e.Key.Item1), out var back) || back != 1) ||
+                        parent.Keys.Select(Root).Distinct().Count() != 1 || !(volume > 0))
+                    {
+                        throw new Refused("swarf.mesh-not-sound", "The mesh can't be made a solid: a body of it isn't closed, wound one way, facing out and one piece.");
+                    }
+
+                    solids.Add((Shape)Solid.Make(Shell.Make(faces)).Clean());
+                    start += size;
                 }
 
-                return new Part(order.Select(r => (Shape)Solid.Make(Shell.Make(pieces[r])).Clean()));
+                return new Part(solids);
             }
 
             /// <summary>A face as Kerf made it, or mended where it isn't valid (Swarf's Import drawing).</summary>

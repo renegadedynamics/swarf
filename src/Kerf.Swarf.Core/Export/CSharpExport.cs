@@ -74,7 +74,7 @@ public static class CSharpExport
         if (suppressed is { Count: > 0 })
         {
             code.AppendLine($"// {(suppressed.Count == 1 ? "1 step was" : $"{suppressed.Count} steps were")} suppressed in Swarf, and left out here as the model is without " +
-                            $"{(suppressed.Count == 1 ? "it" : "them")}: {string.Join(", ", suppressed)}.");
+                            $"{(suppressed.Count == 1 ? "it" : "them")}: {Said(string.Join(", ", suppressed))}.");
         }
 
         code.AppendLine("using System;");
@@ -181,6 +181,13 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
+        // A mesh as the code holds it (D19): its face of triangles, and where each body's triangles are, so what is made of
+        // it (Mesh to solid) makes each body from its own triangles, as the graph does.
+        if (Calls("SwarfMesh"))
+        {
+            Add(BuiltIn.MeshExportedType);
+        }
+
         // An import's helpers (D19): only those the code calls.
         if (Calls("ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
@@ -279,7 +286,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -456,7 +463,7 @@ public static class CSharpExport
             }
 
             var said = results is null ? [] : _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
-                .SelectMany(n => (OffValue.Shown(results[n.Id])?.Warnings ?? []).Select(w => $"//   {_ids[n.Id]}: {w.Message} ({w.Code})"))
+                .SelectMany(n => (OffValue.Shown(results[n.Id])?.Warnings ?? []).Select(w => $"//   {_ids[n.Id]}: {Said(w.Message)} ({Said(w.Code)})"))
                 .Distinct(StringComparer.Ordinal).ToList();
             if (said.Count == 0)
             {
@@ -466,7 +473,7 @@ public static class CSharpExport
             s.AppendLine("// When it was exported, Swarf warned:");
             foreach (var line in said)
             {
-                s.AppendLine(line.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal));
+                s.AppendLine(line);
             }
 
             return s.ToString();
@@ -692,7 +699,7 @@ public static class CSharpExport
             var optional = OptionalFrom(function);
 
             var signature = function.Inputs.Select((i, n) =>
-                $"{TypeOf(inputs[i.Name].Item2)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
+                $"{TypeOf(inputs[i.Name].Item2)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Said(Literal(i.DefaultValue!, function.Name))} */"));
             var s = new StringBuilder();
             s.AppendLine();
             s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(MethodName(function.Name))
@@ -883,8 +890,8 @@ public static class CSharpExport
             if (operation.HandsNothingOn)
             {
                 var file = node.Arguments.GetValueOrDefault("file") is Graphs.Literal { Value: FileValue named } ? named.Name : null;
-                s.Append(indent).Append("// ").Append(node.Name ?? "A reference image").Append(": a picture to draw over in Swarf")
-                 .Append(file is null ? "" : $", {file.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal)}")
+                s.Append(indent).Append("// ").Append(Said(node.Name ?? "A reference image")).Append(": a picture to draw over in Swarf")
+                 .Append(file is null ? "" : $", {Said(file)}")
                  .AppendLine(", never part of the model.");
                 _absent.Add(node.Id);
                 return;
@@ -943,7 +950,7 @@ public static class CSharpExport
             var said = off.Root == node.Id ? $"{label} is suppressed" : $"{label} is off with {root}, which is suppressed";
             if (!off.Passes || HandingOn.BaseOf(_graph, _registry, node) is not { } @base)
             {
-                s.Append(indent).Append("// ").Append(said).AppendLine(", and hands nothing on: left out.");
+                s.Append(indent).Append("// ").Append(Said(said)).AppendLine(", and hands nothing on: left out.");
                 _absent.Add(node.Id);
                 return;
             }
@@ -955,7 +962,7 @@ public static class CSharpExport
                 _frames[node.Id] = frame;
             }
 
-            s.Append(indent).Append("// ").Append(said).AppendLine(": left out, handing on what it works on.");
+            s.Append(indent).Append("// ").Append(Said(said)).AppendLine(": left out, handing on what it works on.");
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
 
@@ -1561,7 +1568,8 @@ public static class CSharpExport
 
             // Anything else is the node's error, in the graph's words where they are its options' (Parameter.Check).
             var must = driven.Choices is not null && driven.Table is null ? driven.ChoiceNames() : string.Join(", ", cases);
-            arms.Add($"_ => throw new Refused(\"swarf.wrong-argument\", $\"{driven.DisplayName} must be {must}; it is \\\"{{{choice.Expression}}}\\\".\")");
+            // The words are the document's (a Choice node's options, a table's keys), so they are a literal, never code.
+            arms.Add($"_ => throw new Refused(\"swarf.wrong-argument\", {StringLiteral($"{driven.DisplayName} must be {must}; it is \"")} + {choice.Expression} + \"\\\".\")");
             return $"({choice.Expression} switch {{ {string.Join(", ", arms)} }})";
         }
 
@@ -1892,7 +1900,7 @@ public static class CSharpExport
     // the maker typed in a comment where that was another unit, so the C# can be read against the graph: 25.4 /* 1 in */.
     private static string Literal(Literal literal, string where) =>
         literal is { Value: NumberValue, Unit: { } unit, Typed: { } typed }
-            ? $"{Literal(literal.Value, where)} /* {unit.Show(typed)} */"
+            ? $"{Literal(literal.Value, where)} /* {Said(unit.Show(typed))} */"
             : Literal(literal.Value, where);
 
     // Choices are written bare, by key (the operation turns "z" into Axis.Z); the rest as C# literals.
@@ -1932,7 +1940,7 @@ public static class CSharpExport
         ValueKind.Plane => "Plane",
         ValueKind.Axis => "Axis",
         ValueKind.File => "byte[]",
-        ValueKind.Mesh => "Face",
+        ValueKind.Mesh => "SwarfMesh",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };
@@ -1996,25 +2004,9 @@ public static class CSharpExport
         "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void", "volatile", "while", "var",
     };
 
-    /// <summary>Text as a C# string literal.</summary>
-    private static string StringLiteral(string text)
-    {
-        var s = new StringBuilder("\"");
-        foreach (var c in text)
-        {
-            s.Append(c switch
-            {
-                '\\' => "\\\\",
-                '"' => "\\\"",
-                '\n' => "\\n",
-                '\r' => "\\r",
-                '\t' => "\\t",
-                '\0' => "\\0",
-                _ when char.IsControl(c) => "\\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture),
-                _ => c.ToString(),
-            });
-        }
+    /// <summary>Text as a C# string literal: the one way (<see cref="CodeText.Literal"/>).</summary>
+    private static string StringLiteral(string text) => CodeText.Literal(text);
 
-        return s.Append('"').ToString();
-    }
+    /// <summary>Text from the document in a comment: the one way (<see cref="CodeText.Comment"/>).</summary>
+    private static string Said(string text) => CodeText.Comment(text);
 }

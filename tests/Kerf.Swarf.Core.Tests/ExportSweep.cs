@@ -386,6 +386,8 @@ internal static partial class ExportSweep
         null => ["nothing"],
         Part p => Solid(p),
         Face mesh => Meshed(mesh),
+        // The code's mesh (SwarfMesh, written into it): its face of triangles.
+        _ when built.GetType().Name == "SwarfMesh" => Meshed((Face)built.GetType().GetProperty("Face")!.GetValue(built)!),
         Sketch k => Flat(k),
         double d => ["number", d],
         bool b => ["yes or no", b],
