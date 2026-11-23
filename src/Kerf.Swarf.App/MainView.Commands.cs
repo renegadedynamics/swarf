@@ -376,7 +376,9 @@ public sealed partial class MainView
         foreach (var (id, title, icon) in new[] { ("place-on", "Put on that face", Icons.Layers), ("place-flush", "Make flush", Icons.ScanLine), ("place-axes", "Align axes", Icons.CircleDot) })
         {
             var action = actions.FirstOrDefault(a => a.Id == id);
-            yield return new PaletteItem(title, "Placing", icon, () => action?.Invoke(Say))
+            // Titled from the picks where there is a pair ("Put lid on box"), so the palette says which part moves; found by
+            // its id whatever the title, so its key and its place among the recently used stay put.
+            yield return new PaletteItem(action is { Unavailable: null } ? action.Label : title, "Placing", icon, () => action?.Invoke(Say), Id: id)
             {
                 Unavailable = action is null ? PicksPanel.ReadPair(s).Problem ?? pick : action.Unavailable,
                 Description = id switch

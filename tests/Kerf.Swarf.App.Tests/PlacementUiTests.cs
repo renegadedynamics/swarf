@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Kerf.Modeling;
@@ -8,6 +9,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Viewer;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -102,6 +104,84 @@ public sealed class PlacementUiTests
         view.Store.Dispatch(Commands.Undo);
         await Settle(view);
         Assert.DoesNotContain(view.Store.State.Graph.Nodes, n => n.Operation == BuiltIn.PlaceAgainst);
+        window.Close();
+    }
+
+    // A lid placed on a box, selected, seen from the front square on (orthographic, looking along +Y, half the view's
+    // height 50 mm at 800 pixels: a pixel is 0.125 mm), so Slide X runs across the screen and Slide Y along the sight.
+    private static async Task<(Node Placed, ViewerSession Session)> Placed(MainView view)
+    {
+        var box = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+        var lid = Node.Create("part.box", 1, ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4))).WithName("lid");
+        static Selector Faces(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), new NodeReference(of.Id));
+        var placed = Node.Create(BuiltIn.PlaceAgainst, 1, ("face", Faces(lid, ".GroupBy(Axis.Z).First()")), ("against", Faces(box, ".GroupBy(Axis.Z).Last()"))).WithName("placed1");
+        await view.OpenExampleAsync(Graph.Of(box, lid, placed), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, placed.Id));
+        view.Store.Dispatch(s => Commands.View(s, v => v with { Orthographic = true }));
+        await Settle(view);
+        var session = view.Model.Session;
+        session.Resize(1000, 800, 1);
+        session.Camera.Pose = new CameraPose(new System.Numerics.Vector3(0, -200, 10), MathF.PI / 2, 0, 50);
+        await Settle(view);
+        return (placed, session);
+    }
+
+    private static Argument? Slide(MainView view, Node placed) => view.Store.State.Graph[placed.Id].Arguments.GetValueOrDefault("slide-x");
+
+    [AvaloniaFact]
+    public async Task A_slide_drag_snaps_to_edges_in_line_names_it_and_writes_the_exact_figure_alt_takes_none_esc_leaves_the_file()
+    {
+        var (window, view) = Open();
+        var (placed, session) = await Placed(view);
+        // Only the legible handles are drawn: Slide Y runs along the line of sight, so it isn't, and takes no press.
+        var along = session.Grips.Single(g => g.Id.EndsWith("/slide-y", StringComparison.Ordinal));
+        var seen = session.Camera.Project(along.Tip, session.Width, session.Height)!.Value;
+        foreach (var (dx, dy) in new[] { (20, 0), (-20, 0), (0, 20), (0, -20), (0, 0) })
+        {
+            Assert.NotEqual(along.Id, session.GripAt(seen.X + dx, seen.Y + dy));
+        }
+
+        var grip = session.Grips.Single(g => g.Id.EndsWith("/slide-x", StringComparison.Ordinal));
+        var tip = session.Camera.Project(grip.Tip, session.Width, session.Height)!.Value;
+        var (x, y) = (tip.X + 20, tip.Y); // on the arrow's head, right of its tip
+        Assert.Equal(grip.Id, session.GripAt(x, y));
+        var before = Core.Files.GraphFile.Write(view.Store.State.Graph);
+
+        // 38 pixels right is 4.75 mm: within half a 1 mm step of 5, where the lid's right edge is on the box's: snapped there,
+        // and the label says so; written as exactly 5 mm.
+        session.PointerDown(x, y, PointerButton.Left);
+        session.PointerMove(x + 38, y);
+        await Settle(view);
+        Assert.Contains("edges in line", session.Grips.Single(g => g.Id == grip.Id).Label);
+        session.PointerUp(x + 38, y, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        Assert.Equal(Mm(5), Slide(view, placed));
+
+        // Alt: no snap, the figure where the pointer is (4.75 mm from where it was, so 9.75).
+        grip = session.Grips.Single(g => g.Id == grip.Id);
+        tip = session.Camera.Project(grip.Tip, session.Width, session.Height)!.Value;
+        (x, y) = (tip.X + 20, tip.Y);
+        session.PointerDown(x, y, PointerButton.Left, Modifiers.Alt);
+        session.PointerMove(x + 38, y, Modifiers.Alt);
+        await Settle(view);
+        session.PointerUp(x + 38, y, PointerButton.Left, Modifiers.Alt);
+        await Settle(view);
+        Assert.Equal(9.75, Assert.IsType<NumberValue>(Assert.IsType<Literal>(Slide(view, placed)).Value).Number, 4);
+
+        // Esc in the middle of a drag: the file byte for byte as it was before it.
+        var held = Core.Files.GraphFile.Write(view.Store.State.Graph);
+        grip = session.Grips.Single(g => g.Id == grip.Id);
+        tip = session.Camera.Project(grip.Tip, session.Width, session.Height)!.Value;
+        (x, y) = (tip.X + 20, tip.Y);
+        session.PointerDown(x, y, PointerButton.Left);
+        session.PointerMove(x - 60, y);
+        await Settle(view);
+        view.Model.Focus();
+        window.KeyPress(Avalonia.Input.Key.Escape, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        session.PointerUp(x - 60, y, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        Assert.Equal(held, Core.Files.GraphFile.Write(view.Store.State.Graph));
+        Assert.NotEqual(before, held);
         window.Close();
     }
 

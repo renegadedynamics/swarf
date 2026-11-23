@@ -2537,10 +2537,25 @@ written inline in an argument.
     stays beside), **Axes in line** (two round faces' axes one line, centre on centre along it). Edge on edge, corner
     on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
     not built.
-  - **The turn rule:** of every turn taking the face's normal (axis) where it must go, the one keeping the part's own
-    +Z as nearly up as it can; tied, its X along X; tied again, its Y along Y (one of the three always decides). Read
-    from the two directions alone, never from a face's parameters or edge order, so a face rebuilt upstream turns
-    nothing. **Turn** adds a turn about the other face's normal (the axis), anticlockwise seen from outside it.
+  - **The turn rule** (*changed* after the review, 22 November 2026): **turned as little as possible**, the shortest arc
+    from the face's normal (axis) to where it must point, which changes smoothly with both faces; where it must turn
+    right over (within a millionth of a radian of a half turn: a lid put on by its top), **turned over about its own X**
+    (or Y, or Z: the one most nearly square to the face, X first), then the small rest of the way. So a hair of tilt
+    changes nothing, and the one jump left is at the edge of that band, where no model is drawn. (The first rule, keeping
+    +Z up then X then Y, chose between them at a hair's width: a face tilted 1e-7° spun the part a quarter or a half turn.)
+    Read from the two directions alone, never from a face's parameters or edge order. The part keeps its own way round
+    when the other part turns about that face's normal (no steady direction in a face is read: its edges aren't steady,
+    and a principal direction of its shape is none for a square or a disc); **Turn** sets it, a turn about the other
+    face's normal (the axis), anticlockwise seen from outside it.
+  - **In an item's place** (*proposed*, 22 November 2026, after the review): a step added to an item of a List or a
+    Group (a Place against, a Move dragged in the view: `Commands.InItsPlace`) takes the item's slot and name, so the List
+    shows and exports the part once, as it now is, and `parts[1]` or `parts.lid` reaches it; the item as drawn moves to
+    just before the outermost List or Group, named `lid_drawn`. The rule for what follows is D2's for any step added: a
+    reference by id after the step, in its block, now uses the step (a later item's Move of the lid, a Cut by it), said,
+    each able to be put back; a reference by id before it or outside the List keeps the part as drawn (the step's own
+    Face, a copy after the List); a place or a name in the List means the item, now the step. One edit, one undo
+    step, said once. A part in the graph's own chain is placed after it as before. Whether any step added to an item
+    should do this is the owner's to decide.
   - **Adjustments with handles, by declaration** (`Parameter.Grips`): Turn a ring, Slide X and Y arrows along the other
     face's own X and Y (Swarf's frame rule), Gap an arrow along its normal, Along an arrow along the axis; Flip a tick.
     **A grip may carry named positions** (`Grip.Snaps`): a drag within half a snap step of one takes it, and the label
@@ -2551,10 +2566,14 @@ written inline in an argument.
     (`swarf.wrong-argument`); a target made from the part placed, two parts each placed on the other, refused before the
     node runs, naming both (`swarf.place-cycle`, `Parameter.Apart`); a placement that leaves the parts sharing volume
     warns with how much (`swarf.placed-overlaps`: a lid inside its box; touching is right); a slide off the face warns
-    (`swarf.placed-off-face`). A mesh can't be placed by this (its triangles are no faces a selector takes): Move and
+    (`swarf.placed-off-face`), only where no part of the face is over the other: a lid that overhangs, or is bigger than
+    the top, is right and says nothing. The inspector says beside a slide which named position it is at and that it is a
+    figure, with where each named position is now. A mesh can't be placed by this (its triangles are no faces a selector takes): Move and
     Rotate place one, Mesh to solid first for this.
   - **Reached by the picks** (`PickActions`, C15's one place): two faces on two parts (Shift+click), the part to move
-    first, offer **Put on that face**, **Make flush** and **Align axes**, each unavailable saying why where the faces
+    first, offer **Put on that face**, **Make flush** and **Align axes**, named from the picks where they can be done
+    ("Put lid on box", "Make lid flush with box", "Align lid's axis with box's") in the panel, the toolbar, the menu and
+    the palette, each unavailable saying why where the faces
     don't suit (curved, not round, in blocks apart, sketch mode); one face, or faces on one part, offer them unavailable,
     saying what to pick next; more than two faces, or on three parts, say so. The palette has the same three. Each adds
     one node after the later of the two parts, taking the placed part's place for what follows (D2), selected so its

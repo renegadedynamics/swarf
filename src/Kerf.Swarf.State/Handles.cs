@@ -260,6 +260,24 @@ public static class Handles
         return handle.Grip.Snaps.Where(n => Math.Abs(n.Value - value) <= reach).OrderBy(n => Math.Abs(n.Value - value)).FirstOrDefault();
     }
 
+    /// <summary>
+    /// What the inspector says beside a value whose handle has named positions (a placement's slides): which it is at now,
+    /// if any, that it is a figure and stays as typed if the faces change size (a snap writes a figure, never a rule), and
+    /// where each named position is now, so a maker sees when a figure no longer lines up. Null for a handle with none.
+    /// </summary>
+    public static string? Positions(Handle handle, double value)
+    {
+        if (handle.Grip.Snaps.Count == 0)
+        {
+            return null;
+        }
+
+        var at = handle.Grip.Snaps.FirstOrDefault(n => Math.Abs(n.Value - value) < 1e-6);
+        var now = string.Join("; ", handle.Grip.Snaps.GroupBy(n => n.Name).Select(g => $"{g.Key} at {string.Join(" or ", g.Select(n => handle.Shown(n.Value)))}"));
+        return (at is null ? "At no named position" : $"At {at.Name}") +
+               $": a figure, which stays as it is if the faces change size. Now {now}.";
+    }
+
     /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
     /// is written is what the box shows.</summary>
     public static decimal Unsnapped(Handle handle, double value) => Math.Round((decimal)handle.Unit.FromValue(value), 6, MidpointRounding.AwayFromZero);

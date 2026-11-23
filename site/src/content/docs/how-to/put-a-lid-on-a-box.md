@@ -15,13 +15,18 @@ You'll put a 30 × 16 × 4 mm lid on a 40 × 20 × 10 mm box.
    Then add a second **Box**, 30 × 16 × 4 mm, for the lid. To see both and pick on both, put them in a **List**.
 2. Click the lid's bottom face, then **Shift+click** the box's top face. The order matters: the part you pick first is
    the one that moves.
-3. Choose **Put on that face** in the picks' panel, the toolbar beside the picks, or the menu (right-click). A
-   **Place against** node is added after them and selected. The lid now sits on the box, centred on its top. The List
-   still holds the lid as you drew it too, as one of its items: hide that body with its eye in the view, or join the
-   placed lid to the box after the list.
+3. Choose **Put lid on box** in the picks' panel, the toolbar beside the picks, the menu (right-click) or the palette:
+   the words name the part that moves. A **Place against** node takes the lid's place in the List, selected, and the lid
+   now sits on the box, centred on its top. The List still has two items, the box and the placed lid; the lid as you drew
+   it moves to just before the List, named `lid_drawn`, where the placement takes its shape from.
 4. To change how it sits, drag its handles: the ring turns it about the top's normal, and snaps where the edges line
    up; the two arrows slide it across the top, and snap to **centred** and **edges in line**; the arrow along the normal
    sets a gap (under **More options** in the inspector, with **Flip**). Or type the values in the inspector.
+
+The lid is turned as little as possible to sit face down on the top. Where it must turn right over (picked by its
+top), it is turned over about its own X. It keeps its own way round if the box is later turned about its top's normal:
+set **Turn** to turn it with it. Beside each slide the inspector says which named position it is at, and that it is a
+figure: if the box changes size, a lid slid to **edges in line** stays where the figure puts it.
 
 Two faces that should end up level side by side, such as two parts' tops, take **Make flush**: the part moves only
 along the face's normal. Two round faces, such as a peg and a hole, take **Align axes**: the axes are put in line,
@@ -39,8 +44,9 @@ the lid follows it: it is held to the box's top face, not to where that face was
 
 - **"The placed part overlaps the part it is placed against":** the lid has gone into the box, not onto it. You picked
   a face on the inside, or set **Flip**, or a negative gap. The warning says how much they share.
-- **"The slide takes the face right off the face it is placed on":** the slide moved the lid past the box's edge. Drag
-  it back: the arrow snaps to centred.
+- **"The slide takes the face right off the face it is placed on":** the slide moved the lid right past the box's
+  edge, so no part of it is over the top. Drag it back: the arrow snaps to centred. A lid that only overhangs the top,
+  or is bigger than it, isn't warned of.
 - **"Both faces are of the same part":** pick the second face on the other part.
 - **"… is made from …: each would be placed against the other":** you placed the box on the lid that was placed on the
   box. Place each part once, against a part that isn't made from it.

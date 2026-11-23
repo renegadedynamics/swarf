@@ -33,8 +33,10 @@ public static partial class BuiltIn
         Documentation = "Places a solid against another by a face of each: On it puts the faces together, facing each other, centre on centre " +
                         "(a lid on its box); Flush with it puts them in one plane, facing the same way, moving the part only along the normal (two " +
                         "parts' tops level); Axes in line puts two round faces' axes on one line, centre on centre (a peg in a hole). The part is " +
-                        "turned as little as it can be while keeping its own up (+Z) as nearly up as the faces allow, then its X along X. Turn, " +
-                        "Slide, Gap and Along adjust it from there, and it follows both faces as the model changes.",
+                        "turned as little as possible; where it must turn right over (a lid put on by its top), it is turned over about its own X " +
+                        "(or Y, where X is along the face). Turn, Slide, Gap and Along adjust it from there, and it follows both faces as the model " +
+                        "changes, though it keeps its own way round if the other part turns about that face's normal: Turn sets it. Placed in a " +
+                        "List or a Group, it takes the part's place there, and the part as drawn moves to just before the List.",
         Parameters =
         [
             new Parameter("face", "Face", ValueKind.Faces)

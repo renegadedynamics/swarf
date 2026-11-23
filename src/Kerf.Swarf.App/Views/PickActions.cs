@@ -164,9 +164,10 @@ public static class PickActions
         void Place(string how) => store.Dispatch(st => Commands.AddPlacement(st, store.Registry, Pick(store, pair.Placed), Pick(store, pair.Against), how));
         return
         [
-            new("place-on", "Put on that face", "layers", () => Place("on"), why ?? NotFlat(), Toolbar: "Put on"),
-            new("place-flush", "Make flush", "scan-line", () => Place("flush"), why ?? NotFlat()),
-            new("place-axes", "Align axes", "circle-dot", () => Place("axes"), why ?? NotRound(), Toolbar: "Align axes"),
+            // Named from the picks, so every way in says which part moves: "Put lid on box".
+            new("place-on", $"Put {placed} on {against}", "layers", () => Place("on"), why ?? NotFlat(), Toolbar: $"Put {placed} on {against}"),
+            new("place-flush", $"Make {placed} flush with {against}", "scan-line", () => Place("flush"), why ?? NotFlat()),
+            new("place-axes", $"Align {placed}'s axis with {against}'s", "circle-dot", () => Place("axes"), why ?? NotRound(), Toolbar: $"Align {placed}'s axis"),
             Clear(store),
         ];
     }

@@ -325,7 +325,8 @@ radius left = 8 mm                            # or a value written here
   solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
   centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'
   axes in line: a peg in a hole); then `turn`, `slide-x`, `slide-y` (along the other face's own X and Y), `along` (for
-  `axes`), `gap`, `flip`; it keeps the part's up as nearly up as it can, and follows both faces; use it rather than
+  `axes`), `gap`, `flip`; it turns the part as little as possible (turned over about its own X where it must turn right over),
+  follows both faces, and in a List takes the part's place; use it rather than
   working out a Move and a Rotate by hand); `op.scale` (a solid or a sketch; `factor`, a plain number more than 0, 2 doubling every size; `about`, the
   point that stays put, the origin unless given; the same in every direction, so holes stay round; for a mirror image,
   `op.mirror`); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a

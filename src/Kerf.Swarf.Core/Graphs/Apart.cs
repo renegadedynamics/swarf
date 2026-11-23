@@ -64,7 +64,32 @@ public static class Apart
 
         return null;
 
-        string Named(NodeId id) => graph.Find(id)?.Node.Name ?? id.Value;
+        string Named(NodeId id) => graph.Find(id)?.Node.Name ?? Label(graph, id);
+    }
+
+    /// <summary>An unnamed node as the graph's rows call it everywhere ("node 5", "node 2, items 3"): by its place.</summary>
+    public static string Label(Graph graph, NodeId id)
+    {
+        if (graph.Find(id) is not { } place)
+        {
+            return "a deleted node";
+        }
+
+        if (place.Owners.Count == 0)
+        {
+            return $"node {place.Index + 1}";
+        }
+
+        var parts = new List<string> { $"node {graph.Find(place.Owners[0].Owner.Id)!.Index + 1}" };
+        for (var o = 0; o < place.Owners.Count; o++)
+        {
+            var (owner, block) = place.Owners[o];
+            var nodes = owner.Block(block)!.Nodes;
+            var next = o + 1 < place.Owners.Count ? place.Owners[o + 1].Owner.Id : id;
+            parts.Add($"{block} {Enumerable.Range(0, nodes.Count).First(i => nodes[i].Id == next) + 1}");
+        }
+
+        return string.Join(", ", parts);
     }
 
     private static IEnumerable<NodeId> Uses(IEnumerable<Argument> given) => given.SelectMany(argument => argument switch
