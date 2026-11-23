@@ -317,6 +317,95 @@ public sealed class PlaceAgainstTests
         Assert.IsType<OffValue>(withBoxOff[place.Id]);
     }
 
+    [Fact]
+    public async Task A_placed_part_patterns_and_mirrors_where_it_is_placed()
+    {
+        // The lid on the box (z from 5 to 9), patterned 3 along X 35 apart (between): copies at x 0, 35, 70; mirrored about
+        // XY: the lid below the box too, z from −9 to −5.
+        var box = Box(40, 20, 10);
+        var lid = Box(30, 16, 4);
+        var place = Place(Bottom(lid), Top(box));
+        var row = Node("op.pattern-line", ("shape", Ref(place)), Dir(1, 0, 0), ("spacing", Mm(35)), ("count", Plain(3)), ("result", Choice("new")));
+        var mirror = Node("op.mirror", ("shape", Ref(place)), ("plane", PlaneOf("XY")), ("result", Choice("new")));
+        var results = await Run(box, lid, place, row, mirror);
+        var copies = PartOf(results[row.Id]);
+        Assert.Equal(3, copies.Solids().Count);
+        Assert.Equal(85, copies.Shape.Bounds().Max.X, 6);
+        Assert.Equal(5, copies.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(-9, PartOf(results[mirror.Id]).Shape.Bounds().Min.Z, 6);
+    }
+
+    [Fact]
+    public async Task A_cones_axis_lines_up_with_a_holes()
+    {
+        // A cone 10 across tapering to 4, 20 tall, centred, away at (100, 0, 0), its axis up: put in line with a hole 8
+        // across at (−6, 4) through a plate. The cone's side's centre of area drops onto its axis at x 100, y 0, at the
+        // height of that centre: by hand, for a frustum of radii R = 5, r = 2 and height h = 20 centred on z = 0, the side's
+        // centre is h/3 · (R + 2r)/(R + r) above its bottom = 20/3 · 9/7 = 8.5714…, so at z = −10 + 8.5714… = −1.4286; it
+        // goes to the hole's middle, z = 0: moved (−106, 4, 1.4286).
+        var plate = Box(40, 40, 10);
+        var drill = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(20)), ("align", Choice("centre")));
+        var at = Moved(drill, -6, 4, 0);
+        var holed = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(at)));
+        var cone = Node("part.cone", ("diameter", Mm(10)), ("tip", Mm(4)), ("height", Mm(20)), ("align", Choice("centre")));
+        var away = Moved(cone, 100, 0, 0);
+        var place = Place(Select("select.faces", Ref(away), ".Where(GeomType.Cone)"), Select("select.faces", Ref(holed), ".Where(GeomType.Cylinder)"),
+            ("how", Choice("axes")));
+        var results = await Run(plate, drill, at, holed, cone, away, place);
+        var lift = 10 - 20.0 / 3 * 9 / 7;
+        Mapped(PartOf(results[away.Id]), PartOf(results[place.Id]), p => (p.X - 106, p.Y + 4, p.Z + lift));
+    }
+
+    // ----- The turn holds steady through a hair of tilt
+
+    [Fact]
+    public void A_hair_of_tilt_in_the_target_moves_the_part_by_no_more_than_the_tilt()
+    {
+        // A part 10 × 4 × 2 placed by each of its six faces On each of a box's six faces, the box tilted about X and about
+        // Y by 0 to 1°: the placement of every point of the part moves by no more than the tilt explains (a turn of the
+        // tilt about a line through the box, so at most the tilt in radians times the distance, plus rounding). The one
+        // exception is said: where the part must turn right over, beyond the band of a millionth of a radian a tilt about
+        // the other axis turns it over about that axis instead (no smooth rule exists there), so only within the band.
+        var part = new Box(10, 4, 2);
+        var probes = part.Vertices().Select(v => v.Center()).ToList();
+        double[] tilts = [1e-9, 1e-7, 1e-5, 0.001, 0.1, 1];
+        foreach (var about in new[] { new Kerf.Geometry.Vector3D(1, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0) })
+        {
+            for (var target = 0; target < 6; target++)
+            {
+                for (var mine = 0; mine < 6; mine++)
+                {
+                    List<Kerf.Geometry.Point3D> At(double degrees, out double apart)
+                    {
+                        var box = new Box(40, 20, 10).Rotate(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), degrees);
+                        var theirs = box.Faces()[target];
+                        var face = part.Faces()[mine];
+                        var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([face]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
+                        var (n, m) = (face.NormalAt(), theirs.NormalAt());
+                        apart = Math.Acos(Math.Clamp(-(n.X * m.X + n.Y * m.Y + n.Z * m.Z), -1, 1));
+                        return [.. probes.Select(landing.Map)];
+                    }
+
+                    var level = At(0, out var levelApart);
+                    var overturned = Math.PI - levelApart < 1e-3;
+                    foreach (var tilt in tilts)
+                    {
+                        var radians = tilt * Math.PI / 180;
+                        if (overturned && radians > Placing.TurnedOverBand)
+                        {
+                            continue; // beyond the band of right over, said above
+                        }
+
+                        var tilted = At(tilt, out _);
+                        var most = level.Zip(tilted).Max(p => Math.Sqrt(Math.Pow(p.First.X - p.Second.X, 2) + Math.Pow(p.First.Y - p.Second.Y, 2) + Math.Pow(p.First.Z - p.Second.Z, 2)));
+                        // Every point is within 60 mm of the box's middle, through which the tilt turns.
+                        Assert.True(most <= 2 * radians * 60 + 1e-9, $"face {mine} on face {target}, tilted {tilt}° about {about}: a point moved {most} mm");
+                    }
+                }
+            }
+        }
+    }
+
     // ----- Snap points
 
     [Fact]

@@ -17,13 +17,14 @@ namespace Kerf.Swarf.Core.Operations;
 /// part's face on the other's along it (a peg in a hole, centred in it). Every centre is the centre of the face's area.
 /// </para>
 /// <para>
-/// <b>The turn.</b> Of every turn that takes the face's normal (or axis) where it must go, the one that keeps the part's
-/// own up (+Z) as nearly up as it can; where that is the same for all of them (the face's normal is along Z, or the one
-/// it must take is), the one that keeps its X along X; where that too is a tie, its Y along Y. One of the three always
-/// decides, since a normal and the direction it must take can be along at most two of them. So a lid stays the way it
-/// was, a bracket stands upright against a wall, and a lid turned over is turned about X. It is read from the two
-/// directions alone, never from a face's parameters or the order of its edges, so rebuilding a face upstream turns
-/// nothing. The Turn adds a turn about the normal (the axis) on top of it, anticlockwise seen from its tip.
+/// <b>The turn.</b> The part is turned as little as possible: of every turn that takes the face's normal (or axis) where
+/// it must go, the smallest, the shortest arc between the two directions. Where it must turn right over (a lid put on by
+/// its top), it is turned over about its own X (or Y, or Z: the one most nearly square to the face), then the rest of
+/// the way. So a lid stays the way it was, a bracket stands upright against a wall, a lid by its top is turned over about
+/// X, and a hair of tilt in either face changes nothing. It is read from the two directions alone, never from a face's
+/// parameters or the order of its edges, so rebuilding a face upstream turns nothing. The part keeps its own way round
+/// when the other part turns about that face's normal; the Turn sets it, a turn about the normal (the axis) on top of
+/// the rule, anticlockwise seen from its tip.
 /// </para>
 /// </summary>
 public static class Placing
@@ -73,7 +74,9 @@ public static class Placing
     /// <summary>The warning of a part placed so that it overlaps the other part.</summary>
     public const string Overlaps = "swarf.placed-overlaps";
 
-    /// <summary>The warning of a face slid until it no longer meets the face it is placed on.</summary>
+    /// <summary>The warning of a face slid until it no longer meets the face it is placed on: only where no part of it is
+    /// over the other at all. A face that overhangs the other, or is larger than it (a lid wider than its box), is right,
+    /// and isn't warned of.</summary>
     public const string OffFace = "swarf.placed-off-face";
 
     /// <summary>
@@ -84,6 +87,9 @@ public static class Placing
     public sealed class Landing
     {
         public Location Location { get; init; } = new Location();
+
+        /// <summary>Where the placement takes a point of the part as given.</summary>
+        public System.Func<Point3D, Point3D> Map { get; init; } = p => p;
 
         /// <summary>Where the face's centre lands, with every adjustment as given.</summary>
         public Point3D At { get; init; }
@@ -178,7 +184,7 @@ public static class Placing
         var baseY = (at0 - t).Dot(y);
         return new Landing
         {
-            Location = location, At = at.Point, Base = (at0 + m * gap).Point, Normal = m.Vector, X = x.Vector, Y = y.Vector,
+            Location = location, Map = Mapping(turned, at - turned.Apply(c)), At = at.Point, Base = (at0 + m * gap).Point, Normal = m.Vector, X = x.Vector, Y = y.Vector,
             Size = System.Math.Max(px.Max - px.Min, py.Max - py.Min),
             Square = EdgesInLine(mine, theirs, Turn(n, w, 0), x, y),
             AlongX = Named(-baseX, px.Min - slideX, px.Max - slideX, tx),
@@ -216,7 +222,7 @@ public static class Placing
         var size = System.Math.Max(mineAlong.Max - mineAlong.Min, 2 * across);
         return new Landing
         {
-            Location = location, At = at.Point, Base = at0.Point, Normal = w.Vector, X = x.Vector, Y = w.Cross(x).Vector, Size = size,
+            Location = location, Map = Mapping(turned, at - turned.Apply(foot)), At = at.Point, Base = at0.Point, Normal = w.Vector, X = x.Vector, Y = w.Cross(x).Vector, Size = size,
             Square = [0, 90, 180, -90],
             Ends = Named(0, mineAlong.Min, mineAlong.Max, theirsAlong, centre: "centred", edges: "ends in line"),
         };
@@ -309,29 +315,46 @@ public static class Placing
     }
 
     /// <summary>
-    /// The turn that takes <paramref name="from"/> to <paramref name="to"/> by the rule (the part's up kept as nearly as
-    /// it can be, then its X, then its Y), then <paramref name="degrees"/> more about <paramref name="to"/>.
+    /// The turn that takes <paramref name="from"/> to <paramref name="to"/> by the rule, then <paramref name="degrees"/>
+    /// more about <paramref name="to"/>. The rule: the part is turned as little as possible, the shortest arc from the
+    /// one direction to the other, which is one turn and changes smoothly with both everywhere but where the part must turn
+    /// right over. There no smooth rule can exist, so within <see cref="TurnedOverBand"/> of right over it is turned over
+    /// about the one of its own X, Y and Z most nearly square to the direction (X before Y before Z where they tie), then
+    /// by the small rest of the way: so a hair of tilt changes nothing, and the one place the answer jumps is at the edge
+    /// of that band, a millionth of a radian from right over, where no model is drawn.
     /// </summary>
     private static Turned Turn(V from, V to, double degrees)
     {
         var (n, w) = (from.Unit, to.Unit);
-        var start = Turned.Taking(n, w);
-        // Of every turn about w after the start, the one that brings e nearest to e: f(θ) = A cos θ + B sin θ + const.
-        var settle = 0.0;
-        foreach (var e in new[] { new V(0, 0, 1), new V(1, 0, 0), new V(0, 1, 0) })
+        var apart = System.Math.Acos(System.Math.Clamp(n.Dot(w), -1, 1));
+        Turned start;
+        if (System.Math.PI - apart <= TurnedOverBand)
         {
-            var v = start.Apply(e);
-            var across = v - w * v.Dot(w);
-            var (a, b) = (across.Dot(e), w.Cross(v).Dot(e));
-            if (System.Math.Sqrt(a * a + b * b) > 1e-9)
+            var own = new[] { new V(1, 0, 0), new V(0, 1, 0), new V(0, 0, 1) };
+            var axis = own[0];
+            foreach (var e in own)
             {
-                settle = System.Math.Atan2(b, a);
-                break;
+                if (System.Math.Abs(e.Dot(n)) < System.Math.Abs(axis.Dot(n)) - 1e-12)
+                {
+                    axis = e;
+                }
             }
+
+            var over = Turned.About((axis - n * axis.Dot(n)).Unit, System.Math.PI);
+            start = Turned.Taking(over.Apply(n), w).Then(over);
+        }
+        else
+        {
+            start = Turned.Taking(n, w);
         }
 
-        return Turned.About(w, settle + degrees * System.Math.PI / 180).Then(start);
+        return Turned.About(w, degrees * System.Math.PI / 180).Then(start);
     }
+
+    /// <summary>How near right over (radians short of a half turn) a part is taken as turned right over.</summary>
+    public const double TurnedOverBand = 1e-6;
+
+    private static System.Func<Point3D, Point3D> Mapping(Turned turned, V move) => p => (turned.Apply(V.Of(p)) + move).Point;
 
     // A turn and then a move as Kerf's Location: the standard frame carried to where the turn and the move put it.
     private static Location Rigid(Turned turned, V move) =>
