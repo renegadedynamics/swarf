@@ -400,8 +400,9 @@ radius left = 8 mm                            # or a value written here
   `pocket-depth`; `turn` (0: two flats along the model's X made square to the hole, its Y for a hole along X);
   `bridging` `None`, `Sacrificial layer` or `Stepped layers`, each `layer` thick, for printing the pocket upright. It
   holds no thread (the nut carries it). Refused: `swarf.nut-deep` (no part left to hold it), `swarf.nut-depth` (the hole
-  ends in the pocket, or from the far side not Through), `swarf.nut-slot` (the slot ends inside the part),
-  `swarf.nut-overlap`, `swarf.nut-size`, `swarf.nut-wrong`; warned: `swarf.nut-wall`, `swarf.nut-floor`,
+  ends in or before the pocket, or from the far side not Through), `swarf.nut-slot` (the slot ends inside the part),
+  `swarf.nut-no-way-in` (from the far side or by a slot into a closed hollow, where no nut can get in),
+  `swarf.nut-overlap` (pockets or slots running into one another), `swarf.nut-size`, `swarf.nut-wrong`; warned: `swarf.nut-wall`, `swarf.nut-floor`,
   `swarf.nut-slot-beyond`, `swarf.nut-face`. The print checks say a ceiling with a hole through it
   (`swarf.print-bridge-hole`) and a flat skin (`swarf.print-flat-skin`).
 - **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a

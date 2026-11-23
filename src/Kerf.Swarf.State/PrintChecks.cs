@@ -269,7 +269,12 @@ public static class PrintChecks
             var (h, off) = trap.Of(r.Centre);
             var low = Math.Min(trap.Place.Bottom, trap.Layers?.Low ?? trap.Place.Bottom) - 0.05;
             var high = Math.Max(trap.Place.Top, trap.Layers?.High ?? trap.Place.Top) + 0.05;
-            if (off <= trap.Corner + 0.1 && h >= low && h <= high)
+            // Its middle within the pocket's corners of the axis (a stepped layer's piece), or the axis through it at its
+            // height (a pocket's ceiling with its slot, whose middle is off the axis towards the slot).
+            var onAxis = trap.Origin + trap.Axis * (float)h;
+            var (min, max) = (r.Box.Min - new Vector3(0.05f), r.Box.Max + new Vector3(0.05f));
+            var through = onAxis.X >= min.X && onAxis.X <= max.X && onAxis.Y >= min.Y && onAxis.Y <= max.Y && onAxis.Z >= min.Z && onAxis.Z <= max.Z;
+            if ((off <= trap.Corner + 0.1 || through) && h >= low && h <= high)
             {
                 return trap;
             }

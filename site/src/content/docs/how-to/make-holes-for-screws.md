@@ -87,8 +87,11 @@ Kind to **Nut trap** and Nut to **M3**. That's all: an M3 nut presses into a hex
 - **Nut:** M2 to M12, from the document's **nut table**: the nut's width across its flats and its thickness, from ISO
   4032 for a regular nut and ISO 4035 for a thin one, and the bolt's clearance hole, ISO 273 medium as in the screw
   table. The nut's row holds its own clearance hole, so a trap is one row: to open a trap's hole for your printer, edit
-  the nut's row (opening the screw table's M3 doesn't change it).
-- **Nut kind:** **Regular (ISO 4032)**, or **Thin (ISO 4035)**, which takes a shallower pocket.
+  the nut's row (opening the screw table's M3 doesn't change it). Where the two differ, the nut's row and each trap of
+  that size say so, with both figures.
+- **Nut kind:** **Regular (ISO 4032)**, or **Thin (ISO 4035)**, which takes a shallower pocket. Older DIN 934 nuts are
+  the same across their flats but for M10 and M12, which are 17 and 19 mm, so they won't fit those pockets (16 and 18
+  mm): edit the row's Across flats, or keep a row of your own, for those.
 - **Allowance:** how much larger than the nut the pocket is, across its flats and in depth, so the nut goes in: 0.2 mm
   to start, the same idea and figure as a thread's. Make it 0.3 or 0.4 if your printer prints holes tight, or less if
   you want the nut to press in hard.
@@ -109,20 +112,34 @@ mirrored is the same hexagon.
 
 Printed with the hole upright and the pocket's open side down (a trap from the face, printed with that face on the bed),
 the pocket's end is a flat ceiling over the hexagon with the round hole going on up through it. The slicer bridges it,
-but the lines beside the hole end at its edge, held at one end only, and droop into the hole. **Bridging** offers the two
-usual ways round it, off to start:
+but the hole cuts the lines laid across it, and the pieces either side are held at one end only, so they droop into the
+hole. **Bridging** offers the two usual ways round it, off to start:
 
 - **Sacrificial layer:** one layer closes the pocket's end, a short bridge across the hexagon; drill or push it through
   after printing. The hole is shut in the model too.
 - **Stepped layers:** one layer with a slot as wide as the hole across the hexagon, then one with a square as wide as the
-  hole, then the round hole: every line is a short bridge held at both ends, and there is nothing to drill.
+  hole, then the round hole: every line is a bridge held at both ends, and there is nothing to drill.
 
 Each layer is the **Layer height** thick (0.2 mm to start: use your printer's). The layers go at the pocket's end
 towards the face the hole starts on, or, for a pocket that opens on that face, at its other end: a trap from the face
-prints with that face on the bed, one from the far side or a side with the hole's face uppermost. Run **Print checks:
-will it print?** to see what is true of yours: with no bridging they say the ceiling's span and that the lines beside
-the hole are held at one end only; with stepped layers, short bridges and nothing more; with a sacrificial layer, the
-bridge across the hexagon and that the layer, a flat skin, prints as one layer.
+prints with that face on the bed, one from the far side or a side with the hole's face uppermost.
+
+Run **Print checks: will it print?** to see what is true of yours. With no bridging, they say the ceiling is a bridge
+with a hole through it, how long the pieces either side of the hole are (1.15 mm for an M3), and to choose Stepped
+layers for the trap's Bridging. With a sacrificial layer, they say the bridge across the hexagon, and that the layer, a
+flat skin, prints as one layer of the trap's Layer height (and, where your printer's layer height differs, to make them
+the same). Where the trap's bridging is at the other end of the pocket from the one printed as a ceiling (a trap from
+the side printed with the hole's face down), they say so: print it the other way up.
+
+With stepped layers every line is held at both ends, but its length is the nut's: the longest bridge each size's layers
+make (measured by the print checks, the trap from the face, 0.2 mm allowance):
+
+| Nut | M2 | M2.5 | M3 | M4 | M5 | M6 | M8 | M10 | M12 |
+|---|---|---|---|---|---|---|---|---|---|
+| Longest bridge | 3.9 mm | 3 mm | 5.1 mm | 6.2 mm | 6.4 mm | 8.4 mm | 10.2 mm | 12.6 mm | 13.6 mm |
+
+Up to M6 they are well within a 10 mm bridge. From M8 they are longer, and the print checks say so of the trap's stepped
+layers: print them where your printer bridges that far, support the pocket, or print it open side up.
 
 ### If a nut trap goes wrong
 
@@ -133,12 +150,18 @@ bridge across the hexagon and that the layer, a flat skin, prints as one layer.
 - **"… breaks out of the part's side"** or **"… has less than 1 mm of part round it":** the pocket is too near an
   edge, or another pocket. Move the hole as the message says; or choose From the side, which opens the pocket to a side
   on purpose.
-- **"Holes 1 and 2 are … mm apart, nearer than their M3 nuts' corners reach":** two pockets would run into one another.
+- **"The pockets of holes 1 and 2 run into one another"** or **"The slot of hole 1 runs into the pocket of hole 2":** two
+  nuts can't both go in and be held. Move them apart, or turn the slots so none runs through another's pocket.
 - **"The slot of hole 1 ends inside the part":** the nut can't be slid in. Make the Slot length what the message says,
   or turn the slot towards a nearer side. **"… comes out of the part and then runs into it again":** the slot is long
   enough to cut into what lies beyond a gap.
-- **"The hole is … mm deep, and ends in the M3 nut's pocket":** a hole to a depth must go on past the pocket, or the
-  bolt has nowhere to go. A nut from the far side needs the hole to go Through.
+- **"… comes out … into a closed hollow inside the part"** or **"The slot … runs into a closed hollow":** the nut can't
+  get in, as the hollow is closed. Choose another way for Nut goes in, lengthen the slot to the part's side, or open the
+  hollow to the outside.
+- **"The hole is … mm deep, and ends in the M3 nut's pocket"** (or **ends before** it): a hole to a depth must go on
+  past the pocket, or the bolt has nowhere to go. A nut from the far side needs the hole to go Through.
+- **"M3's clearance hole is 3.4 mm in the nut table and 3.6 mm in the screw table":** the trap's bolt hole and a plain M3
+  hole differ. Make them the same, as the message says, if they should be.
 
 ## Where the holes go
 

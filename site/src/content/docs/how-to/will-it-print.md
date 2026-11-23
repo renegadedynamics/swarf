@@ -52,7 +52,16 @@ Which way up is saved in the document, and undone as any edit is.
   so it is likely to droop and to need supports. A curved face is split where its slope crosses the limit, so a ball
   shows only the cap under it. A slope of exactly the limit (a 45° chamfer or countersink) isn't said.
 - **A flat ceiling held at both sides** no wider than 10 mm (your figure) is a **bridge**: printers lay a line across it,
-  and it usually prints. Wider, it is likely to sag. Held on one side only, it is a ledge: an overhang.
+  and it usually prints. Wider, it is likely to sag. Held on one side only, it is a ledge: an overhang. A ceiling held on
+  two sides that meet (a triangle) is a bridge too, laid between them.
+- **A ceiling with a hole through it** (a hole going on up through it, as over a counterbore printed upside down): the
+  hole cuts the lines laid across it, and the pieces either side of it are held at one end only, so they may droop into
+  it. Said where those pieces are at least two nozzle lines long, with how long they are; narrower, the rim round the
+  hole is printed as the hole's own lines. Print it the other way up, or support it; a nut trap's pocket is told its own
+  way (see [A nut trap](/swarf/how-to/make-holes-for-screws/#a-nut-trap)).
+- **A flat skin** (a thin place lying flat, as a sacrificial layer is): printed as layers, not as nozzle lines, so it is
+  judged by your printer's layer height (0.2 mm unless given): at least one layer prints; thinner, a slicer may leave it
+  out. A nut trap's sacrificial layer is judged by the trap's own Layer height.
 - **A thin wall:** thinner than two lines of your nozzle (0.8 mm for a 0.4 mm nozzle), so it may not print, or be
   weak. A thin place between a hole and the side of the part, or between two holes, is a thin wall too. Each thin
   place is one finding, its area one side's.
@@ -75,8 +84,8 @@ Which way up is saved in the document, and undone as any edit is.
 ## Your printer's figures
 
 The panel says what the part was checked against and where the figures come from. Choose your printer's bed with
-**Bed** on the view's bar, and type the nozzle, the thinnest wall, the overhang limit and the longest bridge in the
-panel: they are kept on this machine, not in the document, so every part you check uses them, as do the command line
+**Bed** on the view's bar, and type the nozzle, the thinnest wall, the overhang limit, the longest bridge, the first
+layer's height and the layer height in the panel: they are kept on this machine, not in the document, so every part you check uses them, as do the command line
 and Claude.
 
 An export never waits for the checks. If you have run them on the part as it is, an STL or 3MF export of a part with

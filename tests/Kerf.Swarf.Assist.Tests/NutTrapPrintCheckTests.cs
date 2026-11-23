@@ -157,6 +157,8 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
         var plain = Said("side, as drawn", PrintChecks.Run(await Worked(Trapped(("entry", Choice("side")), ("slot-length", Mm(20)))), Printer.Default,
                                                            cancellationToken: Token));
         Assert.Equal("swarf.print-bridge-hole", Assert.Single(plain).Code);
+        // Its ceiling's middle is off the axis, towards the slot; it is still the trap's.
+        Assert.Contains("Stepped layers for the Bridging of trap", plain[0].Message);
         var stepped = Said("side stepped, as drawn", PrintChecks.Run(await Worked(Trapped(("entry", Choice("side")), ("slot-length", Mm(20)), ("bridging", Choice("stepped")))),
                                                                      Printer.Default, cancellationToken: Token));
         Assert.All(stepped, f => Assert.Equal("swarf.print-bridge", f.Code));

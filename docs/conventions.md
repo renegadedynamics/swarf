@@ -3679,12 +3679,26 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   across it (24, evenly) ends on a held edge at both ends**, its span the longest such line where that is shortest (a
   stepped bridging layer's piece, held on the hexagon's two sides that meet, read as an overhang needing supports; it is
   a 5.1 mm bridge). **A ceiling with a hole through it** (a loop of its outline with no held edge, not its outside: a
-  round hole going on up through it) is said as such, `swarf.print-bridge-hole`, never quietly: "A flat ceiling 5.7 mm
-  across, held at both sides, with a hole 3.39 mm across through it: short enough to bridge (up to 10 mm), the lines laid
-  beside the hole end at its edge, held at one end only, so they may droop into it; stepped bridging layers (a slot, then
-  a square, then the hole) avoid that". Only where the ceiling reaches at least a wall's width (two nozzle lines) beyond
-  the hole on each side across its span: narrower, the rim is the hole's own perimeter lines (a stepped layer's top).
-  A counterbore's ceiling printed upside down is said the same way, as it is true of it too.
+  hole going on up through it) is said as such, `swarf.print-bridge-hole`, never quietly. *Changed* (the nut traps'
+  first review, 23 November 2026): the hole is judged by **the pieces left either side of it on the line through its
+  middle, along the way the bridge's lines run** (the span's direction), each held at one end only; said where the
+  longest is at least a wall's width (two nozzle lines), as narrower, the rim is the hole's own perimeter lines (a
+  stepped layer's top). The first build took the hole's widest width, so the bracket's 40 × 6 slot read as "a hole 40 mm
+  across", and an oblong along a narrow ceiling, cutting every line, passed. Now: "A flat ceiling 5.7 mm across, held at
+  both sides, with a hole through it: short enough to bridge (up to 10 mm), but the hole cuts the lines laid across it
+  into pieces up to 1.1 mm long, held at one end only, which may droop into it; …". **What to do is true of the thing it
+  is about, and something the maker can do:** a nut trap without bridging is told its own setting ("it is the pocket of
+  trap: choose Stepped layers for the Bridging of trap, … or print it the other way up"); one whose bridging is at the
+  pocket's other end, so ("the bridging layers are at the other end of the pocket: print it the other way up"); any other
+  ceiling, "print it the other way up, or support it", never a setting the feature lacks. A long bridge among a nut
+  trap's stepped layers says they are its, and that for a nut that large they can't keep every bridge to the limit (M8
+  and over at 10 mm: the guide gives each size's). A trap is known from the places its Hole recorded
+  (`PartValue.NutTraps`), and only where the pocket is still there as made on the part checked (its middle and its
+  corners' way out of the part); a trap moved by a later step isn't found, and is said of as any ceiling. Every kept file
+  says as before as drawn; turned onto a face, five say a ceiling with a hole where they said a bridge or a long bridge,
+  each true: the bracket on its face 1 (pieces up to 12 mm), `forms/pattern-round-a-bores-axis` on face 2 (9 mm),
+  `holes/counterbored-custom` and `holes/counterbored-m5` on face 2 (a counterbore printed upside down, 2 and 2.3 mm) and
+  `sketched-link` on face 4 (5 mm).
 - **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
   normal before it leaves the solid; not the largest inscribed ball (truer and far dearer; Kerf request 46 asks Kerf for
   both, and for the part of a face past a slope, exactly). True across parallel sides;
@@ -3710,17 +3724,21 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   (the mesh's two sides' tolerance): plates of 0.5 and 0.77 mm are walls, 0.79 and 0.8 aren't. *Added* (nut traps, 23
   November 2026, *proposed*): **a flat skin** (a thin place measured up and down everywhere, within 15° of the way up) is
   no wall: it prints as layers, not nozzle lines across, so it is said as a skin (`swarf.print-flat-skin`), quietly
-  where it is at least one layer thick and with "a slicer may leave it out" where it is thinner, the first layer's
-  height standing for a layer's (the printer's figures have no other). A sacrificial layer of 0.2 mm read as "a wall 0.2
-  mm thick … may not print with a 0.4 mm nozzle".
+  where it is at least one layer thick and with "a slicer may leave it out" where it is thinner. A sacrificial layer of
+  0.2 mm read as "a wall 0.2 mm thick … may not print with a 0.4 mm nozzle". *Changed* (the first review): judged by
+  **the printer's layer height**, a new figure beside the first layer's (`print.layer`, 0.2 mm, the panel's Layer
+  height), not the first layer's (at a 0.3 mm first layer a 0.2 mm skin was too thin), and a nut trap's sacrificial
+  layer by the trap's own Layer height, saying where the printer's differs; a skin within the mesh's tolerance under a
+  layer is "one layer as near as the checks measure", never "at least one layer" of a figure it is under.
   **Bounded**: at most 4,000,000 points (past it the spacing grows, said) and a mesh of 4,000,000 triangles (past it,
   refused, said); cancelled between Kerf's mesh and each triangle's rays. Measured on the owner's Mac (a report, not a
   check): the bracket 270 ms (74,000 points), a plate of 100 holes 540 ms (147,000), an open box of 2 mm walls 22 ms.
 - **The printer's figures are the maker's, a preference** (`State.Printer`, the one place that holds them, for the app,
   the command line and the tools on a file alike, from the desktop's preferences): the bed and build height (as before),
   the nozzle (0.4 mm), the thinnest wall (two nozzle lines, 0.8 mm, unless given), the overhang limit (45° from
-  vertical), the longest bridge (10 mm) and the first layer's height (0.2 mm, from 0.05 to 1 mm; added in round 5 of the
-  threads review, `print.first-layer`, the print panel's First layer). A printer's fit profile (after 1.0) is a named list of these.
+  vertical), the longest bridge (10 mm), the first layer's height (0.2 mm, from 0.05 to 1 mm; added in round 5 of the
+  threads review, `print.first-layer`, the print panel's First layer) and the layer height (0.2 mm, from 0.05 to 1 mm;
+  added with the nut traps' first review, `print.layer`, the panel's Layer height). A printer's fit profile (after 1.0) is a named list of these.
 - **Said as advice, never as a fault.** Not in the problems list, never red: overhangs in the warning's colour, thin walls
   in another, bridges quietly, the bed a plane under the part; words that say what they are and aren't ("steeper than
   45°, so likely to need supports", "may not print with a 0.4 mm nozzle", never "will fail"); what the checks never cover
@@ -5629,6 +5647,20 @@ nut a row of the document's nut table, and it prints.**
   goes in by that isn't flat and square to the hole (`swarf.nut-face`); and what its tools cut behind the start face,
   as a hole's (`swarf.hole-cuts-behind`).
 - **No thread.** A nut trap records none: the nut carries the thread. A Mirror of a part with one says nothing.
+- *Changed* (the first review, 23 November 2026): **a nut that can never go in is refused** (`swarf.nut-no-way-in`):
+  from the far side, where the hole first comes out into a closed hollow (a face of one of the solid's inner shells, the
+  shells but the one reaching furthest), and a slot that comes out only into one and ends before the part's side.
+  **Pockets and slots are judged against each other by their shapes** (a Boolean where their boxes meet), so one trap's
+  slot through another's pocket is `swarf.nut-overlap`, naming which runs into which, never `swarf.nut-wrong`, whose
+  advice fits the entry (Slot direction from the side, Turn else). **The nut row's clearance hole and the screw table's
+  row of the same size are compared**: where they differ, the nut's row says so (`TableKind.Doubts` with the document's
+  tables, put on the choice by the evaluator) and so does each trap reading it (`swarf.row-figures`), naming both
+  figures and how to make them agree. The exported code refuses an entry or bridging word it doesn't take, and a layer of
+  0, in the parameters' own words (`swarf.wrong-argument`). The result is measured as said: half way down the pocket, its
+  flats and corners; at each closed end, its depth; the sacrificial layer; the hole half a millimetre past the pocket and
+  its bridging, either way it goes. Probing round a pocket that opens on a face that isn't flat stops where that face
+  curves away above the mouth, so it isn't said to break out of a side. Each Hole records where its traps are
+  (`PartValue.NutTraps`, its own result only) for the print checks' advice (C29's notes).
 - **The exported program** runs the same code (`NutTraps`, embedded and written into the exported class, as `Threads`
   is), refusing and warning as the node does.
 
