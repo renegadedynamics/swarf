@@ -43,6 +43,9 @@ public sealed partial class ModelView
         public AppState? Shown { get; set; }
         public decimal? ShownTyped { get; set; }
         public string? Refused { get; set; }
+
+        /// <summary>The named position the drag is snapped to ("centred"), said at the handle; null where none.</summary>
+        public string? Named { get; set; }
         public bool Settled { get; set; }
         public CancellationTokenSource? Running { get; set; }
         public bool Busy { get; set; }
@@ -143,13 +146,18 @@ public sealed partial class ModelView
 
         var handle = drag.Handle;
         var value = Handles.ValueAt(handle, along);
-        // Alt held: no snap, as Alt draws exactly where you click in sketch mode (C15).
-        var typed = keys.HasFlag(Viewer.Modifiers.Alt) ? Handles.Unsnapped(handle, value) : Handles.Snapped(handle, value, Handles.Step(handle, PerPixelAt(handle)));
+        // Alt held: no snap, as Alt draws exactly where you click in sketch mode (C15). A named position the grip offers
+        // ("centred") wins over the round figures where it is within half a step.
+        var step = Handles.Step(handle, PerPixelAt(handle));
+        var named = keys.HasFlag(Viewer.Modifiers.Alt) ? null : Handles.Named(handle, value, step);
+        var typed = keys.HasFlag(Viewer.Modifiers.Alt) ? Handles.Unsnapped(handle, value)
+            : named is { } at ? Handles.Unsnapped(handle, at.Value) : Handles.Snapped(handle, value, step);
         if (typed == drag.Typed)
         {
             return;
         }
 
+        drag.Named = named?.Name;
         drag.Typed = typed;
         drag.Wanted = typed;
         ShowHandles();
@@ -383,6 +391,11 @@ public sealed partial class ModelView
             var label = held || h.Id == _activeHandle || h.Id == Session.GripHover
                 ? h.Id == Session.GripHover && !held ? $"{h.Shown(value)} · {h.Does(_store.State.Graph)}" : h.Shown(value)
                 : h.Shown(value);
+            if (held && drag!.Named is { } name)
+            {
+                label = $"{label} · {name}";
+            }
+
             marks.Add(new GripMark(h.Id, h.Angle ? GripShape.Ring : GripShape.Arrow, V(g.From.X, g.From.Y, g.From.Z), V(g.Way.X, g.Way.Y, g.Way.Z),
                                    (float)Handles.AlongAt(h, value))
             {

@@ -1403,7 +1403,8 @@ public sealed partial class ModelView : UserControl
 
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
     {
-        var picked = new HashSet<ElementRef>(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
+        // In the order picked: a placement reads its two faces so (the part to move first, then what it goes against).
+        var picked = new PickList(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
         if (pick.Top is { } top && !picked.Remove(top.Element))
         {
             picked.Add(top.Element);

@@ -149,6 +149,10 @@ public sealed partial class MainView
                 return [.. actions, MenuEntry.Separator, .. PicksMenu.Where(k => k != "Isolate the picked faces" || picks.Of == Core.Selection.Selects.Faces).Select(k => Named(palette, k))];
             }
 
+            case ViewMenuKind.Picks when PicksPanel.ReadPair(s).Pair is { } pair:
+                // Two faces on two parts: the placements, from the one place they're declared.
+                return [.. PickActions.ForPair(Store, pair).Select(a => MenuEntry.Of(a)), MenuEntry.Separator, Named(palette, "Pin the measurement")];
+
             case ViewMenuKind.Picks or ViewMenuKind.Vertex:
                 // Picks no selector can take (vertices, or edges and faces together): what can still be done, and Hole here
                 // saying what to pick.
@@ -369,7 +373,7 @@ public sealed partial class MainView
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         if (focused is Visual v && Model.IsViewer(v))
         {
-            var kind = Store.State.Sketching is not null ? ViewMenuKind.Sketch : PicksPanel.Read(Store.State).Picks is not null ? ViewMenuKind.Picks
+            var kind = Store.State.Sketching is not null ? ViewMenuKind.Sketch : PicksPanel.Read(Store.State).Picks is not null || PicksPanel.ReadPair(Store.State).Pair is not null ? ViewMenuKind.Picks
                 : Store.State.Picked.Count > 0 ? ViewMenuKind.Vertex : ViewMenuKind.View;
             ShowViewMenu(new ViewMenu(kind, new Point(Model.Bounds.Width / 2, Model.Bounds.Height / 2), null));
             return true;

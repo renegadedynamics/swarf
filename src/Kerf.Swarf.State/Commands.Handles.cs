@@ -18,9 +18,21 @@ public static partial class Commands
             return s;
         }
 
+        // A Move dragged edits itself (its own arrows); a step never stacks on one of its own kind here.
+        if (place.Node.Operation == operation)
+        {
+            return s with { Refusal = $"{Handles.Called(s.Graph, source)} is a {op.DisplayName} already: drag its own handles to change it." };
+        }
+
         var node = NewNode(s, registry, op, Spot.AfterNode(place)).WithArgument(parameter, value);
+        // A part that is an item of a List or a Group is moved in its place, so the List shows it once (InItsPlace).
+        if (InItsPlace(s, registry, source, node) is { } inPlace)
+        {
+            return inPlace;
+        }
+
         var graph = WithTarget(s.Graph.InsertAfter(source, node), registry, node.Id, keepResult: false);
         var (placed, told) = Settled(graph, registry, node.Id, copy: false);
-        return ExpandNew(Edit(s, Names.OnDemand(placed, registry), node.Id, told), node);
+        return Beside(s, ExpandNew(Edit(s, Names.OnDemand(placed, registry), node.Id, told), node), source);
     }
 }

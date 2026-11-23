@@ -53,6 +53,44 @@ public sealed class PicksPanel : UserControl
             Core.Operations.Planes.FrameOf(faces[n]) is not null;
     }
 
+    /// <summary>Two faces picked on two solids, in the order picked: the face of the part to move, then the face it goes
+    /// against (a placement's, <see cref="PickActions.ForPair"/>).</summary>
+    public sealed record Pair(Picks Placed, Picks Against);
+
+    /// <summary>
+    /// The picks as a placement's two faces, or why they can't be (faces on more than two solids, or more than one face
+    /// on either); null for both where the picks are on one solid or sketch (<see cref="Read"/>'s), or are none.
+    /// </summary>
+    public static (Pair? Pair, string? Problem) ReadPair(AppState s)
+    {
+        var items = s.Picked.Select(p => p.Item).Distinct().ToList();
+        if (items.Count < 2)
+        {
+            return (null, null);
+        }
+
+        if (s.Picked.Any(p => p.Kind != ElementKind.Face))
+        {
+            return (null, "Picks on two parts place one against the other by a face of each: pick only faces.");
+        }
+
+        if (items.Count > 2 || s.Picked.Count > 2)
+        {
+            return (null, $"{s.Picked.Count} faces are picked on {items.Count} parts: a part is placed by two, one on the part to move, then " +
+                          "Shift+click one on the part it goes against.");
+        }
+
+        // In the order picked, where the view kept it; a set from elsewhere (an assistant's) by its own order.
+        var order = PickList.Ordered(s.Picked) ?? [.. s.Picked];
+        Picks? One(ElementRef pick) =>
+            s.Graph.Find(new NodeId(pick.Item)) is not null && Shown.ShapeOf(s.ResultOf(new NodeId(pick.Item))) is Part solid
+                ? new Picks(new NodeId(pick.Item), solid, Selects.Faces, [pick.Index])
+                : null;
+        return One(order[0]) is { } placed && One(order[1]) is { } against
+            ? (new Pair(placed, against), null)
+            : (null, "A part is placed against another by a face of each solid: one of the picks isn't on a solid in the graph.");
+    }
+
     /// <summary>The picks as a selection, or why they can't be one.</summary>
     public static (Picks? Picks, string? Problem) Read(AppState s)
     {
@@ -94,8 +132,25 @@ public sealed class PicksPanel : UserControl
         _shownFor = s.Picked;
         _panel.Children.Clear();
         var (picks, problem) = Read(s);
+        if (picks is null && ReadPair(s) is { Pair: { } pair })
+        {
+            // Two faces on two parts: what places one against the other, from the one place it is declared (PickActions).
+            var (placed, against) = (Tree.Label(s.Graph, pair.Placed.Source), Tree.Label(s.Graph, pair.Against.Source));
+            _panel.Children.Add(Ui.Text($"A face on {placed}, then a face on {against}", Tokens.TextBody, weight: FontWeight.SemiBold));
+            _panel.Children.Add(Wrapped($"{placed}, picked first, is the part that moves: put on the face, flush beside it, or with their axes in line.", Tokens.Muted));
+            var placing = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+            foreach (var action in PickActions.ForPair(_store, pair))
+            {
+                placing.Children.Add(Action(action, Say));
+            }
+
+            _panel.Children.Add(placing);
+            return;
+        }
+
         if (picks is null)
         {
+            problem ??= ReadPair(s).Problem;
             if (problem is not null)
             {
                 _panel.Children.Add(Wrapped(problem, Tokens.Muted));

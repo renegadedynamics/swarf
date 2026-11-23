@@ -16,7 +16,7 @@ public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
     /// <summary>Whether the maker is asked first: something uses the node, or the node decides what its block's owner
     /// gives, or what is removed changes what a switch gives. A node nothing uses is deleted at once. A function's
     /// input is asked about only where a call gives it (<see cref="Deleting.PlanInputs"/>).</summary>
-    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owners.Count > 0 || Told.Case is not null;
+    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owners.Count > 0 || Told.Case is not null || Told.Said is not null;
 
     /// <summary>The question's first word: "Delete" a node, "Remove" a case or a function's input.</summary>
     public string Verb { get; init; } = "Delete";
@@ -139,6 +139,33 @@ public static class Deleting
         after = single ? after.Remove(id) : after.RemoveAll(topSet);
         // What a block's owner gives without them: the one node's, where it decides it; for several, whatever changed.
         told = told with { Owners = single ? Chains.Without(graph, registry, id) is { } owner ? [owner] : [] : Moves.Owners(graph, after, registry) };
+
+        // A step standing in an item's place (Commands.InItsPlace) deleted: the part as drawn, its base, goes back into the
+        // slot, as it was, the inverse of taking its place; only where nothing outside the List uses it, which it would
+        // then lose sight of. Each such step of several deleted at once does the same, so all at once is one at a time.
+        var back = new List<string>();
+        foreach (var top in tops)
+        {
+            var step = top.Node;
+            if (Commands.ItemOf(graph, step.Id) is not { } list || bases[step.Id].Base is not NodeReference { Node: var drawn } || gone.Contains(drawn) ||
+                step.Name is not { } stepName || after.Find(drawn) is not { } drawnPlace || drawnPlace.Owners.Any(o => o.Owner.Id == list) ||
+                drawnPlace.Node.Name?.StartsWith(stepName + "_drawn", StringComparison.Ordinal) != true ||
+                !new Dependencies(after).UsedBy(drawn).All(u => after.Find(u) is { } user && user.Owners.Any(o => o.Owner.Id == list)) ||
+                top.Owners is not [.., var (holder, block)])
+            {
+                continue;
+            }
+
+            // Its slot among what is left of its block: after the nodes before it there that stay.
+            var slot = top.Nodes.Take(top.Index).Count(n => !gone.Contains(n.Id) && n.Id != drawn);
+            after = after.Remove(drawn).InsertInto(holder.Id, block, slot, drawnPlace.Node.WithName(stepName));
+            back.Add($"{stepName} goes back into {Handles.Called(graph, list)} as it was drawn.");
+        }
+
+        if (back.Count > 0)
+        {
+            told = told with { Said = string.Join(" ", back) };
+        }
 
         // Deleting a list's item moves the items after it up one: a reference to one of them by its place is written
         // again to reach the item it reached (holes[3] becomes holes[2]), as a move writes it.
@@ -463,9 +490,10 @@ public static class Deleting
     /// removed: "Remove switch1's case a? fillet1 will round plate instead; for a, switch1 will give its default instead."
     /// </summary>
     public static string Question(Graph graph, Registry registry, Deletion plan) =>
-        Telling.Will(graph, registry, plan.Told, instead: true) is { Count: > 0 } will
+        (Telling.Will(graph, registry, plan.Told, instead: true) is { Count: > 0 } will
             ? $"{plan.Verb} {plan.Name}? {Sentence(graph, plan, string.Join("; ", will))}."
-            : $"{plan.Verb} {plan.Name}? Nothing else uses it."; // asked for another reason: a fold hid what was selected (C15)
+            : $"{plan.Verb} {plan.Name}? Nothing else uses it.") + // asked for another reason: a fold hid what was selected (C15)
+        (plan.Told.Said is { } said ? $" {said}" : "");
 
     // A sentence begun with a sketch's node as it's called ("the length of left") starts with a capital; one begun with a
     // node's own name never changes its case.

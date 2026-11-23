@@ -321,7 +321,13 @@ radius left = 8 mm                            # or a value written here
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
   length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
-  a sketch); `op.scale` (a solid or a sketch; `factor`, a plain number more than 0, 2 doubling every size; `about`, the
+  a sketch); `op.place-against` (a solid placed against another by a face of each: `face`, a selector of one face of the
+  solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
+  centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'
+  axes in line: a peg in a hole); then `turn`, `slide-x`, `slide-y` (along the other face's own X and Y), `along` (for
+  `axes`), `gap`, `flip`; it turns the part as little as possible (turned over about its own X where it must turn right over),
+  follows both faces, and in a List takes the part's place; use it rather than
+  working out a Move and a Rotate by hand); `op.scale` (a solid or a sketch; `factor`, a plain number more than 0, 2 doubling every size; `about`, the
   point that stays put, the origin unless given; the same in every direction, so holes stay round; for a mirror image,
   `op.mirror`); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
   list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool, or

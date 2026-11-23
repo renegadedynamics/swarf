@@ -1,0 +1,214 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 28,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "eraj5v8kk4",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "m3fi8nwtc8",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 3,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "nbvqbkbpxx",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "m3fi8nwtc8"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 4,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 2,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "iqgdjebkc7",
+      "operation": "op.join",
+      "arguments": {
+        "target": {
+          "node": "eraj5v8kk4"
+        },
+        "tool": {
+          "node": "nbvqbkbpxx"
+        }
+      }
+    },
+    {
+      "id": "6y9p53n7sr",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "tvvnb5g3n9",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "6y9p53n7sr"
+        },
+        "axis": {
+          "axis": "Y"
+        },
+        "angle": {
+          "number": 0.001,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "c67958dm7a",
+      "operation": "op.place-against",
+      "arguments": {
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "iqgdjebkc7"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 2.5], "size": [10, 4, 5], "mean": [1, 0, 2.3333]},
+            "elements": [
+              {"type": "plane", "at": [4, 0, 5], "size": [2, 4, 0], "measure": 8, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "against": {
+          "select": "faces",
+          "of": {
+            "node": "tvvnb5g3n9"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0.0001, 0, 5], "size": [40.0002, 20, 10.0007], "mean": [0.0001, 0, 5]},
+            "elements": [
+              {"type": "plane", "at": [0.0002, 0, 10], "size": [40, 20, 0.0007], "measure": 800, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}
