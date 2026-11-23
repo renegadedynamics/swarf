@@ -5253,7 +5253,7 @@ real geometry, sized so the printed part works.**
 - **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
   30° half-angle), one overhang; its teeth, narrower than two nozzle lines over most of their height (P/2 at the pitch
   line, a crest flat of P/4 in a hole and P/8 on a bolt, the allowance moving the whole form), once as a thin wall, its
-  figure the thinnest a ray reads near a tooth's corners (0.1 mm in an M5 hole, 0.05 mm on an M8 bolt); lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
+  figure the thinnest a ray reads near a tooth's corners (0.09 mm in an M5 hole, 0.05 mm on an M8 bolt); lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
   of the small holes left out; and the knife edge where a through thread leaves the far face, a note. Put on the bed by a
   face, a tapped part exports closed, its thread whole.
 
