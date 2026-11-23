@@ -752,8 +752,10 @@ Beside it, in the lanes it leaves free:
   figures at once, Tab typing them in turn) and three rings about X, Y and Z through the middle of the part's box; a
   Move's own arrows and squares edit it, a Rotate's own ring edits it, anything else gets one added, by the one rule (in
   a List's item's place too), and the triad is carried to what was added, so the next drag edits it. Edge on, a square
-  or a ring is neither drawn nor taken; a ring that would cross the arrows is put away. A Box's sizes (each standing
-  clear of the box, so its faces stay the click's) and a Hole's Depth are by handle. *Not yet:* the triad aligned to a
+  or a ring is neither drawn nor taken; a ring that would cross the arrows is put away. A Box's sizes (each giving
+  way to the box, so its faces stay the click's) and a Hole's Depth (shown when asked for, as it lies inside the part)
+  are by handle. *Not yet:* the earlier handles shown by default giving way to the model as a Box's sizes do (measured
+  by `HandlesGiveWayUiTests`, conventions.md C15). *Not yet:* the triad aligned to a
   turned part's own axes (reading them falls out of Rotate and Place against, but a drag along them would write figures
   no one typed, conventions.md C15); a second ring on a Rotate (a Rotate shows its own ring only); a taper's angle.
 - **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry

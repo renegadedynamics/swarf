@@ -134,13 +134,18 @@ Select an Extrude and an arrow stands on its sketch, pointing the way it goes; d
 A Fillet's radius and a Chamfer's length have a short arrow across their first edge, an Offset's distance one across
 its outline, and a Rotate's, a Revolve's or a circular pattern's angle a ring round its axis, with a knob at the angle.
 A Move has three arrows, along X, Y and Z, each moving it along its own axis. A Box's length, width and height have an
-arrow each, out to its faces; where an arrow's head would lie over the box as you see it (looking down on its top,
-say), it isn't drawn, so a click there picks the face, which you'll want far more often. Turn the view to see it from
-the side, or type the size in the inspector. A Hole's depth has an arrow down the hole. Hover a handle and its label says
+arrow each, out to its faces, and each **gives way to the box**: only the part of the arrow that isn't over the box as
+you see it is drawn and taken, so a click on the box is always the box's, which you'll want far more often. Seen from
+above, the length's and width's heads stand out beyond the box; to drag its height, look from the side. A Hole's depth
+would lie inside the part wherever you looked, so it is shown only when you ask: **Change Depth in the view** in the
+palette, in the node's menu, or beside Depth in the inspector; **Esc** puts it away. Hover a handle and its label says
 what dragging it does before you drag.
 
 - **Seen end on,** an arrow isn't drawn (looking straight down at an Extrude, say): turn the view a little, or use
-  the keys and the palette below. A click on the face under an arrow is always the face's.
+  the keys and the palette below. A click at an arrow's tip, or close round it, is always the face's, and a Box's sizes
+  give way wherever the box is under them; but the other handles shown when you select a step (an Extrude's arrow, a
+  ring) still take a click on or within a few pixels of their own lines, even where a face lies under them: click a little
+  further off to pick the face.
 - **The figure snaps** to round numbers: 1 mm, or 0.5 or 0.1 as you zoom in, in the unit the value is written in.
   Hold **Alt** while dragging for no snap.
 - **Let go** to keep it: that's one change, and **Ctrl+Z** takes it back. **Esc** while dragging leaves it as it was.
@@ -179,10 +184,13 @@ first, or add a Rotate from the palette. If the part is an item of a list, the s
 - **The ring turns the part about its middle as it is now.** The Rotate is written with that point (`Z through (30 mm,
   0 mm, 5 mm)`), so if you later change the part before it, it still turns about that point. Change the Rotate's Axis
   in the inspector if you want another.
-- **Type it** instead: click a square, press **Tab**, type the first figure, **Tab** again for the second, and **Enter**
-  keeps both. The arrow keys nudge a square: **Left** and **Right** its first figure, **Up** and **Down** its second.
+- **Type it** instead: click a square, press **Tab**, type the first figure, **Tab** again for the second (**Tab** or
+  **Shift+Tab** go back and forth between the two, keeping what you've typed), and **Enter** keeps both; **Esc** leaves
+  both as they were. Leave the box any other way and nothing is written, which the line under the view says. The arrow keys nudge a square: **Left** and **Right** its first figure, **Up** and **Down** its second.
   With the triad up, the palette has **Move along X in the view**, **Move in XY in the view**, **Turn about Z in the
   view** and the rest, each opening the box at its handle.
+- **The keys stay with it.** Click a handle of the triad and nudge it: the first press adds the Move or the Rotate,
+  and the next presses change that one (each press is one change).
 - **Esc** puts the triad away.
 
 ## Measuring

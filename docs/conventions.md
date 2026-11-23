@@ -2578,6 +2578,36 @@ written inline in an argument.
     Hole's own rule (`Holes.Locations`), so it is right for a sketch's points, a point or a list; none where the point
     can't take a hole or the hole goes through. It was left off to keep clear of the threads lane; it touches only the
     Depth's declaration.
+  - *Changed after the review* (23 November 2026): **one rule for every handle shown without being asked for: it gives
+    way to the model** (`Grip.Yields`, the viewer's `GripMark.Yields`): drawn and taken only at the pixels where nothing
+    a click would pick (a face, an edge, a point, by the view's filter) lies under it, so a click on the model is always
+    the model's; the handle being dragged is drawn whole. A handle that could never keep it, lying inside the part
+    wherever it is seen, is **shown only when asked for** (`Grip.Asked`), as the triad is: **Change … in the view** in
+    the palette, the node's menu and beside its parameter in the inspector (`InTheView.depth`), Esc or another node
+    selected putting it away. A Box's sizes give way (this replaces their "standing clear", a whole head off the box's
+    bounds); **a Hole's Depth is asked for** (its arrow runs down inside the part: the review found 3,050 pixels over the
+    faces round a hole taken by it, and a drag there wrote Depth 19 for 8). The guard (`HandlesGiveWayUiTests`) sweeps
+    every handle kind shown by default over 54 views (19°, 20° and 21° either side, three zooms) and asserts no pixel a
+    click would pick goes to one. **The earlier lane's handles don't keep it yet** (an Extrude's Distance, a Fillet's
+    Radius, a Chamfer's Length, an Offset's Distance, a line pattern's Spacing, a Rotate's, a Revolve's and a circular
+    pattern's Angle, a Move's By, a Place against's adjustments): left out of the guard by name, with their figures,
+    for the owner to decide; giving way is the proposal.
+  - The **keys go with a triad handle** to the handle of the node it added that writes the same (a Move's By along X or
+    in XY, a Rotate's Angle), so Right, Right, Up on the XY square gives one Move of (2, 1, 0), three edits and three undo
+    steps, as the arrow keys always are; for arrows, squares and rings alike.
+  - A square's box: **Tab and Shift+Tab go between its two figures**, each kept as typed, until Enter writes both (one
+    edit) or Esc drops both; the box left any other way with something typed says it wasn't kept.
+  - A square's offsets are set on screen: its edges 22 pixels from each arrow's line **as seen** (a square seen at a
+    slant is set further out in its plane, up to 1 / sin 20°), and where a press is within reach of an arrow and a
+    square, **the arrow wins**.
+  - **In an item's place, named for what it is:** only the part as drawn is `lid_drawn`; a step put in the slot before
+    and moved out by the next is named after the part by its operation's stem, as a new node of its kind is named
+    (`lid_rotated`, `lid_moved`, `lid_placed`), numbered only where taken; the edit's words drop "as drawn" for it, and
+    deleting the step puts that one back in its slot "as it stood before this step". One rule, `Commands.InItsPlace`, for
+    the triad and Place against.
+  - **A figure is written to the figures the app shows** (`Handles.ShownDecimals`, four, as `NumberValue.Format`), for
+    every handle: an Alt-drag that read 37.299992° writes 37.3°. A ring's Rotate **says its pivot** ("turning plate 37.3°
+    about Z through (0 mm, 0 mm, 5 mm)"). A shape's box is worked out once for a value and kept (`GripsOf`).
 - *Proposed* (22 November 2026, the roadmap's phase 3, "put this on that face" and align; `view/placement-and-align`,
   draft 26): **a part placed against another, on the handle pattern.**
   - **One node, Place against** (`op.place-against`; there was no `op.place`: `sketch.place` puts a sketch on a plane and
@@ -3711,7 +3741,11 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   on screen and taken anywhere inside it as drawn, a drag said as millimetres along both ways where the ray meets its
   plane (`GripDraggedInPlane`, `GripPlaceInPlane`); legible 20° from edge on, as a ring. A ring may ask to be drawn only
   where its radius on screen is at least so many pixels (`GripMark.LeastRadius`, `GripArrowsReach`), and an arrow only
-  where its head, as seen, stands clear of a box in the scene (`GripMark.ClearOf`), except while it is held.
+  where its head, as seen, stands clear of a box in the scene (`GripMark.ClearOf`), except while it is held. *Changed
+  after the review* (23 November 2026): `ClearOf` is gone for **`GripMark.Yields`**: a handle that gives way is drawn in
+  pieces of four pixels, only those whose middle a click would pick nothing at (kept while the camera, the scene and the
+  handle are the same), and `GripAt` passes over it wherever a click would pick something, asking the scene once a
+  press; held, it is drawn whole. Where a press is within reach of an arrow and of a square or a ring, the arrow's.
   **What a drag works out** (`AppStore.Preview`): with threads, the whole graph, the dragged step's own result shown at
   once and the rest stale until it is in; with **one thread** (the browser's single-threaded build, `Evaluator.OneThread`,
   where the whole would run on the page's thread at every figure) only the dragged step and what comes before it at the
