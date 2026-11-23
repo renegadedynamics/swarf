@@ -88,8 +88,9 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
 
             solids++;
             var group = new List<Case> { new(file, graph, results, Program(graph, results)) };
-            // The graph's result: its last node but those off with nothing to hand on (D2, "Suppress").
-            var last = graph.Nodes.Last(n => results[n.Id] is not OffValue { Passed: null });
+            // The graph's result, found as the export finds it: its last node but those stepped over (off with nothing to
+            // hand on, D2's "Suppress"; a reference image).
+            var last = graph.Nodes.Last(n => !ShapeExport.SteppedOver(n, results[n.Id]));
             foreach (var (label, nodes, baselineNodes) in Placements(last))
             {
                 var name = $"{file}, {label}";
