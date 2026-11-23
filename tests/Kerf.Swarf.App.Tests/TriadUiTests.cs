@@ -270,4 +270,42 @@ public sealed class TriadUiTests
 
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task A_boxs_size_whose_head_would_lie_over_the_box_is_not_taken_and_the_face_under_it_is_picked()
+    {
+        var time = new StillTime();
+        var (window, view) = Open(time);
+        var (plate, session) = await Plate(view, fromAbove: false, triad: false);
+        // Looking along +Y, 45° down at the top's middle: the height's arrow is 45° from the line of sight (legible by its
+        // angle), but its head runs up the screen over the top face, which a maker clicks far more often.
+        var pitch = -MathF.PI / 4;
+        var top = new Vector3(0, 0, 10);
+        session.Camera.Pose = new CameraPose(top - Camera.ForwardOf(MathF.PI / 2, pitch) * 200, MathF.PI / 2, pitch, 50);
+        var height = session.Grips.Single(g => g.Way.Z > 0.5f);
+        Assert.False(session.GripLegible(height));
+        var middle = Screen(session, top);
+        foreach (var p in new[] { middle - new Vector2(0, 24), middle - new Vector2(0, 40) })
+        {
+            view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+            await Settle(view);
+            time.Advance(TimeSpan.FromSeconds(1));
+            Assert.Null(session.GripAt(p.X, p.Y));
+            var expected = session.PickAt(p.X, p.Y, session.Filter).Top?.Element;
+            Assert.Equal(Scene.ElementKind.Face, expected?.Kind);
+            session.PointerDown(p.X, p.Y, PointerButton.Left);
+            session.PointerUp(p.X, p.Y, PointerButton.Left, Modifiers.None);
+            await Settle(view);
+            Assert.Equal(expected is { } e ? [e] : [], view.Store.State.Picked);
+        }
+
+        // Seen from the front, square on, its head is beyond the top, clear of the box, and taken.
+        session.Camera.Pose = new CameraPose(new Vector3(0, -200, 5), MathF.PI / 2, 0, 50);
+        height = session.Grips.Single(g => g.Way.Z > 0.5f);
+        Assert.True(session.GripLegible(height));
+        var tip = Screen(session, height.Tip);
+        Assert.Equal(height.Id, session.GripAt(tip.X, tip.Y - 24));
+        Assert.Equal(Mm(10), view.Store.State.Graph[plate.Id].Arguments["height"]);
+        window.Close();
+    }
 }

@@ -46,6 +46,13 @@ public sealed record GripMark(string Id, GripShape Shape, Vector3 From, Vector3 
     /// </summary>
     public float LeastRadius { get; init; }
 
+    /// <summary>
+    /// An arrow's: a box in the scene its head must stand clear of, as seen, for it to be drawn and taken (the part whose
+    /// faces it stands on: a Box's sizes). Where the head would lie over that box on screen, a press there is the model's.
+    /// Not asked of the arrow being dragged, which stays held wherever the drag takes its head. Null for none.
+    /// </summary>
+    public (Vector3 Min, Vector3 Max)? ClearOf { get; init; }
+
     /// <summary>What is shown beside it: the value as the maker reads it, and while held what it would do.</summary>
     public string? Label { get; init; }
 
@@ -198,6 +205,11 @@ public sealed partial class ViewerSession
             return false;
         }
 
+        if (grip.Shape == GripShape.Arrow)
+        {
+            return grip.ClearOf is not { } box || grip.Id == _gripDown || !HeadOver(grip, box.Min, box.Max);
+        }
+
         if (grip.Shape != GripShape.Ring)
         {
             return true;
@@ -205,6 +217,57 @@ public sealed partial class ViewerSession
 
         var radius = grip.Radius / (WorldPerPixel(grip.From) * (float)Scale);
         return radius * facing >= GripLeastPixels && radius >= grip.LeastRadius;
+    }
+
+    // Whether any of an arrow's head, as drawn (and the reach of a press round it), lies over a box as seen: the line of
+    // sight through points along it meets the box. A box is convex, so points a few pixels apart along the head say it.
+    private bool HeadOver(GripMark grip, Vector3 min, Vector3 max)
+    {
+        var per = WorldPerPixel(grip.Tip) * (float)Scale;
+        var along = per / MathF.Max(Facing(grip), 1e-3f);
+        for (var pixels = GripGap - GripReach; pixels <= GripGap + GripHead + GripReach; pixels += 4)
+        {
+            var at = grip.Tip + grip.Way * (pixels * along);
+            if (SightMeets(at, SightAt(at), min, max))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether the line through a point along a direction (either way) meets a box: the slabs' overlap.
+    private static bool SightMeets(Vector3 at, Vector3 way, Vector3 min, Vector3 max)
+    {
+        var (low, high) = (float.NegativeInfinity, float.PositiveInfinity);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var (p, d, a, b) = axis switch
+            {
+                0 => (at.X, way.X, min.X, max.X),
+                1 => (at.Y, way.Y, min.Y, max.Y),
+                _ => (at.Z, way.Z, min.Z, max.Z),
+            };
+            if (MathF.Abs(d) < 1e-9f)
+            {
+                if (p < a || p > b)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            var (t0, t1) = ((a - p) / d, (b - p) / d);
+            (low, high) = (MathF.Max(low, MathF.Min(t0, t1)), MathF.Min(high, MathF.Max(t0, t1)));
+            if (low > high)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The handle within reach of a pixel, the nearest by its shape on screen; null where none is, where it isn't

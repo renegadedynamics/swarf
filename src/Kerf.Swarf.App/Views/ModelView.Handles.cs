@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -455,12 +456,25 @@ public sealed partial class ModelView
                 Refused = held && drag!.Refused is not null, Active = h.Id == _activeHandle,
                 // With the triad up, a ring stands clear of its arrows' heads and squares, or is put away (drop what overlaps).
                 LeastRadius = triad && h.Angle ? ViewerSession.GripArrowsReach : 0,
+                ClearOf = g.StandsClear ? ClearOf(h.Node) : null,
             });
         }
 
         // In sketch mode the view's grips are nobody's: handles are worked out to none there.
         Session.Grips = marks;
         ShowHandleEntry();
+    }
+
+    // The box a handle that stands clear (a Box's sizes) keeps its head off as seen: the node's own solid as it is now.
+    private (System.Numerics.Vector3, System.Numerics.Vector3)? ClearOf(NodeId node)
+    {
+        if (_store.State.ResultOf(node) is not PartValue part)
+        {
+            return null;
+        }
+
+        var b = part.Part.Shape.Bounds();
+        return (new((float)b.Min.X, (float)b.Min.Y, (float)b.Min.Z), new((float)b.Max.X, (float)b.Max.Y, (float)b.Max.Z));
     }
 
     // ----- Keys: arrows nudge the handle the keys act on; Tab or a figure types its value at the handle.

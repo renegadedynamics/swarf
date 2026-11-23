@@ -62,6 +62,13 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     /// <see cref="Way"/> × <see cref="Zero"/>; null for every other kind.</summary>
     public string? Second { get; init; }
 
+    /// <summary>
+    /// Whether the arrow is taken only where its head stands clear of the node's own shape as seen: a handle on a face a
+    /// maker picks far more often than they drag the size (a Box's), so where its head would lie over the part it isn't
+    /// drawn or taken, and a click there is the face's. Seen more nearly side on, the head is beyond the part, and is.
+    /// </summary>
+    public bool StandsClear { get; init; }
+
     /// <summary>A plane's: the unit direction its second part grows along.</summary>
     public Vector3D Side => GripsOf.Cross(Way, Zero);
 
@@ -298,7 +305,8 @@ public static class GripsOf
     /// A Box's sizes (<paramref name="which"/>: length, width or height): an arrow from its middle out along +X or +Y to
     /// the face there, the tip at half the size (a Box is centred across X and Y, so a millimetre of tip is two of size),
     /// and for its height from its base up +Z to its top (or, centred, from its middle, at half). Worked out from its sizes
-    /// and its Align alone, so a size dragged holds the others still.
+    /// and its Align alone, so a size dragged holds the others still. Each stands clear of the box
+    /// (<see cref="Grip.StandsClear"/>): a box's faces are picked far more often than its sizes are dragged.
     /// </summary>
     public static IReadOnlyList<Grip> BoxSize(GripInputs i, string which)
     {
@@ -311,9 +319,9 @@ public static class GripsOf
         var middle = new Point3D(0, 0, centred ? 0 : height.Number / 2);
         return which switch
         {
-            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2 }],
-            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2 }],
-            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1 }],
+            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2, StandsClear = true }],
+            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2, StandsClear = true }],
+            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1, StandsClear = true }],
             _ => [],
         };
     }
