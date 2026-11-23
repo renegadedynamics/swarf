@@ -366,7 +366,7 @@ public sealed record MadeByStep(Argument Node) : SelectorStep
 /// <summary>The keys the file holds for a step's geometry type and measure (D5): lower case, as choices' keys are.</summary>
 public static class SelectorKeys
 {
-    public static string Of(GeomType type) => type.ToString().ToLowerInvariant();
+    public static string Of(GeomType type) => Expectation.Key(type);
 
     public static string Of(ShapeKey measure) => measure.ToString().ToLowerInvariant();
 
