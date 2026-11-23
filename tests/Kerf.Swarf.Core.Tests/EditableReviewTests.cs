@@ -69,18 +69,106 @@ public sealed class EditableReviewTests
         Assert.Equal(lines.Count, lines.Distinct(StringComparer.Ordinal).Count());
     }
 
-    [Fact]
-    public void Seven_lines_that_meet_three_at_a_point_are_open_curves_in_the_drawing_and_refused_saying_why()
+    // Two squares as seven LINEs, the middle once; four squares of a common-line nest as twelve; one rectangle with a side
+    // in two pieces as six.
+    private static readonly string Seven = Line((0, 0), (20, 0)) + Line((20, 0), (40, 0)) + Line((40, 0), (40, 20)) + Line((40, 20), (20, 20)) +
+                                           Line((20, 20), (0, 20)) + Line((0, 20), (0, 0)) + Line((20, 0), (20, 20));
+
+    private static readonly string Nest = Line((0, 0), (20, 0)) + Line((20, 0), (40, 0)) + Line((40, 0), (40, 20)) + Line((40, 20), (40, 40)) +
+                                          Line((40, 40), (20, 40)) + Line((20, 40), (0, 40)) + Line((0, 40), (0, 20)) + Line((0, 20), (0, 0)) +
+                                          Line((20, 0), (20, 20)) + Line((20, 20), (20, 40)) + Line((0, 20), (20, 20)) + Line((20, 20), (40, 20));
+
+    private static readonly string Six = Line((0, 0), (20, 0)) + Line((20, 0), (40, 0)) + Line((40, 0), (40, 20)) + Line((40, 20), (20, 20)) +
+                                         Line((20, 20), (0, 20)) + Line((0, 20), (0, 0));
+
+    [Theory]
+    [InlineData("seven", 2, 800, "(20, 0)")]
+    [InlineData("nest", 4, 1600, "(20, 0)")]
+    public async Task Open_lines_that_branch_are_the_faces_they_enclose_said_with_the_place_and_made_editable_by_Every_region(string which, int count, double area, string place)
     {
-        // Two squares as seven LINEs, the middle once: three meet at each end of it, so the importer chains none of them
-        // there, and the drawing is seven open curves with no face. A sketch of them has faces by Every region, and branches
-        // by Every closed path: refused, saying each, never as Swarf's fault.
-        var seven = Line((0, 0), (20, 0)) + Line((20, 0), (40, 0)) + Line((40, 0), (40, 20)) + Line((40, 20), (20, 20)) + Line((20, 20), (0, 20)) + Line((0, 20), (0, 0)) + Line((20, 0), (20, 20));
-        var (made, refused) = EditableDrawing.Of(Import("seven.dxf", Dxf(seven)), Token);
+        // The review: three ends meet at each end of the middle line, so the importer chained none of them there, and the
+        // drawing was open curves with no face, though a cutter reads two squares. Every area they enclose is a face, as a
+        // sketch's Every region gives, said with where they branch; Make editable then makes it by Every region.
+        var import = Import(which + ".dxf", Dxf(which == "seven" ? Seven : Nest));
+        var value = await Evaluated(import);
+        Assert.True(value is SketchValue, value is ErrorValue e ? e.Code + ": " + e.Message : value.Kind.ToString());
+        var drawing = (SketchValue)value;
+        Assert.Equal(count, drawing.Sketch.Faces().Count);
+        Assert.Equal(area, drawing.Sketch.Area, 6);
+        var said = Assert.Single(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
+        Assert.Contains(place, said.Message, StringComparison.Ordinal);
+        var made = Made(import);
+        Assert.False(made.Tally.EveryClosedPath);
+        await SameModel(import, made.Sketch);
+    }
+
+    [Fact]
+    public async Task Six_lines_round_one_rectangle_are_its_face_as_before_with_no_word_of_branching()
+    {
+        var import = Import("six.dxf", Dxf(Six));
+        var drawing = Assert.IsType<SketchValue>(await Evaluated(import));
+        Assert.Single(drawing.Sketch.Faces());
+        Assert.Equal(800, drawing.Sketch.Area, 6);
+        Assert.DoesNotContain(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
+    }
+
+    [Fact]
+    public async Task Open_lines_that_branch_inside_a_plate_stay_open_curves_never_faces_on_its_face()
+    {
+        // Their areas would lie on the plate's face, two faces at once: left as open curves, as the import gave them.
+        var import = Import("inside.dxf", Dxf(Lw((-10, -10, 0), (50, -10, 0), (50, 30, 0), (-10, 30, 0)) + Seven));
+        var drawing = Assert.IsType<SketchValue>(await Evaluated(import));
+        Assert.Single(drawing.Sketch.Faces());
+        Assert.DoesNotContain(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
+    }
+
+    // ----- The second review: Béziers, a crescent's words, ends listed once, a straight curve running back on itself
+
+    [Fact]
+    public async Task A_Bezier_whose_handles_meet_in_the_middle_is_made_exactly()
+    {
+        // The review: P1 = P2 is an ordinary curve, refused by a check meant for a handle on an end.
+        var import = Import("b.svg", Svg("<path d=\"M10 10 C 30 0 30 0 50 10 L 50 50 L 10 50 Z\"/>"));
+        var made = Made(import);
+        Assert.Equal(1, Kinds(made.Sketch)["spline"]);
+        Assert.True(made.Tally.Deviation <= EditableDrawing.Exactly, made.Tally.Deviation.ToString(CultureInfo.InvariantCulture));
+        await SameModel(import, made.Sketch);
+    }
+
+    [Fact]
+    public void A_straight_Bezier_whose_handles_reach_past_its_ends_is_refused_up_front_saying_why()
+    {
+        var (made, refused) = EditableDrawing.Of(Import("b.svg", Svg("<path d=\"M10 10 C 0 10 60 10 50 10 L 50 50 L 10 50 Z\"/>")), Token);
+        Assert.Null(made);
+        Assert.Equal(EditableDrawing.InexactCode, refused!.Code);
+        Assert.Contains("handles reach past its ends", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_filled_circles_crossing_even_odd_are_refused_in_plain_words()
+    {
+        // The review: the refusal is right (two crescents round a middle the fill rule leaves out), but it read as two
+        // rules failing; said plainly first, how each fails as the detail.
+        var (made, refused) = EditableDrawing.Of(Import("c.svg", Svg("<path d=\"M 10 30 A 20 20 0 1 0 50 30 A 20 20 0 1 0 10 30 Z M 30 30 A 20 20 0 1 0 70 30 A 20 20 0 1 0 30 30 Z\" fill-rule=\"evenodd\"/>")), Token);
         Assert.Null(made);
         Assert.Equal(EditableDrawing.FacesCode, refused!.Code);
-        Assert.Contains("By Every closed path, Every closed path needs each curve's end to meet exactly one other", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("By Every region, it would have 2 faces where the drawing has 0", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("round a middle left unpainted", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("A sketch can't hold that.", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("By Every", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("By Every closed path", refused.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ends_too_far_apart_to_join_are_listed_each_place_once()
+    {
+        // The review: a place where three ends lie apart was listed once for each pair.
+        const double e = 0.9e-6;
+        var lines = Line((0, 0), (10, 0)) + Line((10 + e, 0), (10, 10)) + Line((10 + (2 * e), 0), (20, -10)) + Line((10 + (3 * e), 0), (20, 10)) + Line((10 + (4 * e), 0), (10, -10));
+        var (_, refused) = EditableDrawing.Of(Import("chain.dxf", Dxf(lines)), Token);
+        Assert.Equal(EditableDrawing.EndsCode, refused!.Code);
+        var near = refused.Message[refused.Message.IndexOf("near ", StringComparison.Ordinal)..refused.Message.IndexOf(" lie in a chain", StringComparison.Ordinal)];
+        var places = near["near ".Length..].Split("), ").Select(p => p.TrimEnd(')') + ")").ToList();
+        Assert.Equal(places.Count, places.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]

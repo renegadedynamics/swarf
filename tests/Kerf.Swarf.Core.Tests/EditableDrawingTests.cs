@@ -336,8 +336,11 @@ public sealed class EditableDrawingTests
         // A five-pointed star by the even-odd rule: its points, not its middle. Its points meet only at corners, so by Every
         // closed path its outline branches there, and by Every region its middle would be a face.
         var refused = Refused(Import("star.svg", Svg("<path d=\"M 50 10 L 74 84 L 11 38 L 89 38 L 26 84 Z\" fill-rule=\"evenodd\"/>")), EditableDrawing.FacesCode);
-        Assert.Contains("By Every closed path, Every closed path needs each curve's end to meet exactly one other", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("By Every region, it would have 6 faces where the drawing has 5", refused.Message, StringComparison.Ordinal);
+        // Said plainly first (the review), with how each Faces from fails as the detail.
+        Assert.Contains("round a middle left unpainted", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("A sketch can't hold that.", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("By Every closed path, Every closed path needs each curve's end to meet exactly one other", refused.Detail, StringComparison.Ordinal);
+        Assert.Contains("By Every region, it would have 6 faces where the drawing has 5", refused.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -232,7 +232,7 @@ public static class EditableDrawing
         var (outlined, outlining) = (0, new HashSet<int>());
         for (var k = 0; k < plan.Faces.Count; k++)
         {
-            if (plan.Faces[k] is DrawingSketch.FaceOf or DrawingSketch.RegionsOf { Keep: DrawingSketch.Keep.Levels })
+            if (plan.Faces[k] is DrawingSketch.FaceOf or DrawingSketch.RegionsOf { Keep: DrawingSketch.Keep.Levels or DrawingSketch.Keep.Every })
             {
                 taken.UnionWith(LoopsOf(plan.Faces[k]));
                 continue;
@@ -291,10 +291,11 @@ public static class EditableDrawing
 
         Name(curves);
         var (coincident, apart) = Joined(curves, cancellationToken);
+        var places = apart.Select(Point).Distinct(StringComparer.Ordinal).ToList();
         if (apart.Count > 0)
         {
             return (null, new ErrorValue(EndsCode,
-                $"{name} can't be made editable: ends that meet in the file near {string.Join(", ", apart.Take(3).Select(Point))}{(apart.Count > 3 ? Invariant($" and {apart.Count - 3:N0} more places") : "")} " +
+                $"{name} can't be made editable: ends that meet in the file near {string.Join(", ", places.Take(3))}{(places.Count > 3 ? Invariant($" and {places.Count - 3:N0} more places") : "")} " +
                 $"lie in a chain wider than a sketch makes one point ({DrawingSketch.N(DrawingSketch.Closes)} mm), so Swarf can't join them without moving one further than that.")
             {
                 Try = "Join the ends in the program that made the file (snap them to one point), and import it again.",
@@ -328,6 +329,20 @@ public static class EditableDrawing
             }
 
             reasons.Add($"{(closedPaths ? "By Every closed path" : "By Every region")}, {cant}");
+        }
+
+        // Faces its fill rule paints of shapes that overlap (two crescents, a star's points), meeting only at points or
+        // along their edges round a middle it leaves unpainted: said so, plainly, with how each choice fails as the detail.
+        if (outlined > 0 && reasons.Count > 0 && reasons[0].Contains("meet exactly one other", StringComparison.Ordinal))
+        {
+            return (null, new ErrorValue(FacesCode,
+                Invariant($"{name} can't be made editable: its faces are what its fill rule paints of filled shapes that overlap, {outlined:N0} ") +
+                "faces that meet only at points or along their edges round a middle left unpainted, a hole that no closed outline of its own bounds. A sketch can't hold that.")
+            {
+                Detail = string.Join(" ", reasons),
+                Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made it, " +
+                      "make the shapes into one path with its holes (Path, Union or Combine), and import it again.",
+            });
         }
 
         return (null, new ErrorValue(FacesCode,
@@ -497,6 +512,9 @@ public static class EditableDrawing
             case BezierPiece b when b.Points.Count == 2:
                 return ([Line(b.Points[0], b.Points[1], piece, construction, (0, 1))], null);
 
+            case BezierPiece b when b.Points.Count is 3 or 4 && Collinear(b.Points) && !Straight(b.Points):
+                return ([], "a straight Bézier curve whose handles reach past its ends, so it runs back over itself, which a sketch's curves can't be");
+
             case BezierPiece b when b.Points.Count is 3 or 4 && Straight(b.Points):
                 // A Bézier whose control points lie in order along one line is that line, every point of it (the review: a
                 // cubic with both handles pulled back to its ends, common in SVGs, is straight).
@@ -551,9 +569,22 @@ public static class EditableDrawing
         return true;
     }
 
-    // Whether two control points next to each other are at one place, which Kerf's spline can't be solved with.
-    private static bool Doubled(IReadOnlyList<P2> points) =>
-        Enumerable.Range(1, points.Count - 1).Any(i => (points[i] - points[i - 1]).Length <= 1e-9 * Math.Max(1, (points[^1] - points[0]).Length));
+    // Whether a handle is pulled back onto an end (the first two control points at one place, or the last two), which Kerf's
+    // spline can't be solved with; handles meeting each other in the middle (P1 = P2) are an ordinary curve (the review).
+    private static bool Doubled(IReadOnlyList<P2> points)
+    {
+        var tolerance = 1e-9 * Math.Max(1, (points[^1] - points[0]).Length);
+        return (points[1] - points[0]).Length <= tolerance || (points[^1] - points[^2]).Length <= tolerance;
+    }
+
+    // Whether control points lie along one line, in any order.
+    private static bool Collinear(IReadOnlyList<P2> points)
+    {
+        var (a, b) = (points[0], points[^1]);
+        var d = b - a;
+        var length = d.Length;
+        return length > 0 && points.All(p => Math.Abs(((p - a).X * d.Y) - ((p - a).Y * d.X)) / length <= 1e-12 * Math.Max(1, length));
+    }
 
     private static Curve Line(P2 from, P2 to, Piece piece, bool construction, (double, double) span) =>
         new("line", [from, to]) { From = piece, Construction = construction, Span = span, Level = from.Y == to.Y, Upright = from.X == to.X };
@@ -874,7 +905,7 @@ public static class EditableDrawing
         var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>(), closedPaths);
         // Every closed path can't be said of these curves (they branch, a loop crosses itself, a face too thin to judge):
         // not a fault, but why that choice can't hold the drawing.
-        if (solved.Result is ErrorValue { Code: SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.TooThin } cannot)
+        if (solved.Result is ErrorValue { Code: SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.TooThin or SketchFaces.NotClosed or SketchFaces.Failed } cannot)
         {
             return (null, null, cannot.Message);
         }
