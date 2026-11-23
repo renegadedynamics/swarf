@@ -38,6 +38,20 @@ public sealed class PrintGeometryTests
     }
 
     [Fact]
+    public void A_joined_part_turned_and_then_moved_is_closed_and_found_as_it_was_unmoved()
+    {
+        // Kerf request 47: Kerf's own mesh of this part, turned and moved, is open at six edges, so its walls couldn't be
+        // measured. The checks' mesh is the as-drawn mesh moved: closed, and the same findings turned with the part.
+        var joined = (new Part(Box(40, 20, 10, -20, -10, 0)) + Box(5, 5, 5, 12.5, 2.5, 10)).Shape;
+        var unmoved = Check(joined, -Vector3.UnitY); // the way that is down once turned
+        var found = Check(joined.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10)));
+        Assert.Empty(unmoved.NotClosed);
+        Assert.Empty(found.NotClosed);
+        Assert.Equal(unmoved.Samples, found.Samples);
+        Assert.Equal(unmoved.Regions.Select(r => (r.Kind, Math.Round(r.Area, 3))), found.Regions.Select(r => (r.Kind, Math.Round(r.Area, 3))));
+    }
+
+    [Fact]
     public void A_balls_underside_is_the_cap_past_the_limit_not_the_whole_ball()
     {
         // r = 10: the cap within 45° of the bottom pole faces down more than 45° from vertical: 2πr²(1 − cos 45°).
