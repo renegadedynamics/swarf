@@ -90,8 +90,37 @@ their units (96 pixels to the inch where it gives none), a DXF's `$INSUNITS` (ch
 it says wrongly). Text, images, hatches and dimensions are left out and said; turn text into paths in the program that
 made the file to import it. A path whose ends almost meet is left open and the gap is said.
 
-The sketch follows its file. To change a shape, change the file and take the new one, or draw over it in a sketch of
-your own.
+The sketch follows its file. To change a shape, change the file and take the new one, make the drawing editable
+(below), or draw over it in a sketch of your own.
+
+## Make a drawing editable
+
+To move a hole, widen a slot or round a corner of an imported drawing in Swarf itself, select its node and choose **Make
+editable**: in the palette, on the node's menu (right-click), or under its file in the inspector. The drawing becomes an
+ordinary sketch, in the same place, with the same name, and whatever used it now uses the sketch: the model doesn't
+change. One undo puts the drawing back.
+
+- **Every curve stays exactly the file's.** A line is a line, an arc an arc, a circle a circle, a whole ellipse an
+  ellipse, a Bézier curve or a spline a spline of the same points and degree. Swarf checks this before it changes
+  anything: the sketch is solved and compared with the drawing, curve by curve and face by face.
+- **Only what the file makes certain is held.** Ends that meet in the file are joined (Coincident), and a line exactly
+  level or upright in the file is held Horizontal or Vertical. Nothing else is: no tangents, sizes or positions are
+  guessed, so the rest is free to drag, and nothing moves when the sketch is first solved.
+- **It no longer follows its file.** The message says so, and so does the undo history. A file kept in the document
+  goes with the node, unless another node keeps the same file; a file kept beside the document is left where it is.
+- An outline with no fill beside filled shapes stays a construction line, which a sketch leaves out of its result: an
+  SVG or DXF export of the sketch doesn't draw it.
+
+Some drawings can't be made editable yet, and Swarf says which and why rather than give another model:
+
+- **A face with a hole in it** (a plate with holes, a letter O). A sketch's faces are every region its curves enclose,
+  so the inside of a hole would be a face of its own. The same goes for filled shapes the drawing unites, and for open
+  lines that would enclose a face in a sketch.
+- **A curve a sketch can't hold exactly**: an elliptical arc (a sketch holds whole ellipses), a rational spline, or a
+  spline of degree four or more. The message names each, where it starts and ends. Swarf never approximates one.
+- **More than 2,000 curves**: a sketch solves and draws every curve at each change, which would be slow.
+
+For these, keep the drawing fixed to its file and draw what you want to change in a sketch of your own over it.
 
 ## Where the file is kept
 

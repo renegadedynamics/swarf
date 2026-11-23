@@ -88,6 +88,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*) | C28 |
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
@@ -3430,6 +3431,10 @@ node after the selected one, named after the file, one undo step. Every head imp
     their areas, and an overlap is said with its area (`swarf.import-drawing-faces-overlap`), never given quietly as
     faces stacked. How paths stand is worked out by points of each tested against the other with that tolerance, so a
     side running along another's or a corner on it is touching, never inside or crossing.
+  - **Every face faces up**, as a sketch's do (*changed* 23 November 2026, *proposed*, found by Make editable, below): a
+    face's outer loop is run counter-clockwise and its holes clockwise before Kerf makes it, so a path drawn clockwise in
+    the file no longer makes a face facing down, which an Extrude took below the plane. The C# export makes the faces
+    from the same plan, so it agrees; no kept file changed.
   - True size: SVG's width and height over its view box (preserveAspectRatio's meet, slice and none), 96 pixels an inch
     where it gives no size, every transform and nested group, the drawing's own coordinates scaled but never moved to
     where they fall on the page; a shape measured in em, ex or percent isn't read, said, and a root width or height in
@@ -3446,6 +3451,49 @@ node after the selected one, named after the file, one undo step. Every head imp
     images, `use`, hatches, dimensions, inserted blocks, points, hidden shapes, layers switched off or frozen, circles and
     ellipses of no size, splines whose knots go back; strokes' widths over a tenth of a millimetre said. A path of an
     outline whose ends nearly meet (within 0.05 mm) is left open, said with the gap.
+- **Make editable** (*added* 23 November 2026, *proposed*; the roadmap's "a drawing made editable as sketch geometry"):
+  one command, **Make editable**, in the palette, on the node's menu and under the file in the inspector of an Import
+  drawing, of the one shape (`Editable.Unavailable`: nothing selected, several, not an imported drawing, suppressed, its
+  file not read, its sketch not worked out or failed, a sketch open), turns the drawing into an ordinary **Sketch**
+  (`sketch.drawn`) **in its place**: its id, name, plane and suppression kept, so whatever used the drawing uses the
+  sketch, one edit, one undo step. No new kind of node and no change to the file: the sketch is one a maker could have
+  drawn. The work (`EditableDrawing`, Core) is done off the UI thread and the store given only the answer, refused where
+  the node changed meanwhile (`swarf.editable-changed`).
+  - **Exactness first, never approximated.** Each curve becomes the geometry that is the same curve: a line a line; a
+    circular arc an arc (its centre, and its ends where the file's circle of its major radius puts them, as Kerf makes the
+    drawing's own edge); a whole circle a circle; a whole ellipse an ellipse; a quadratic or cubic Bézier a spline of its
+    own three or four points (Kerf's clamped spline with no inner knot is that Bézier); a DXF B-spline one spline of its
+    points where its knots are clamped and evenly spaced and its degree is the one a sketch's spline of that many points
+    has, else its spans, each a Bézier of its degree found by blossoming (a line each for degree one). What a sketch can't
+    hold is refused by name and place, never approximated (`swarf.editable-inexact`): an **elliptical arc** (a sketch
+    draws no elliptical arc yet, C20's "Not built"), a **rational spline** (weights that differ), a spline or Bézier of
+    **degree four or more** (a sketch's spline is quadratic or cubic, its degree its count's).
+  - **Constraints, conservatively.** Ends that meet in the file (within the importer's own 10⁻⁶ mm, as it joins its
+    paths) are made one point, an arc's end where one is (its circle puts it there), and held by a chain of `coincident`,
+    one fewer than the ends that meet, so nothing is held twice; a line whose ends have exactly one Y in the file (after
+    its unit) is `horizontal`, exactly one X `vertical`. Nothing else is inferred: no tangents, equal sizes, dimensions or
+    hold to the origin. A drawing's curves are free to drag where the file says nothing.
+  - **Checked before it is given** (`EditableDrawing.Check`): the sketch is solved as the evaluator solves it and refused
+    (`swarf.editable-differs`, said as Swarf's fault) where the solve fails or Kerf says anything is held twice or against
+    itself, where any point moves more than 10⁻⁶ mm when first solved (nothing at all where the file's ends meet exactly),
+    or where any curve, sampled by its own parameter against the file's piece, is further than 10⁻⁹ mm (with the
+    joining's 10⁻⁶) from it; and its faces are compared with the drawing's, face for face by area and box, and its open
+    curves by their length.
+  - **Faces a sketch can't give, refused** (`swarf.editable-faces`): a sketch's faces are every region its curves enclose
+    (C20), so **a face with a hole** (a plate with holes, a letter O) would gain its hole's inside as a face of its own,
+    **filled shapes the drawing unites** would be their pieces, and **open curves** joined into a loop would enclose a
+    face. Each is refused, saying which, before anything is solved where the plan shows it, else by the comparison.
+    *For the owner:* a sketch holding a face with a hole needs a sketch to say which regions are faces (a choice on the
+    Sketch, every region or nesting even-odd), a change to the file's form, so it isn't made here (the lane's report).
+  - **Bounded:** the drawing's own bounds first (C28's), then at most **2,000 curves** (`EditableDrawing.MaxCurves`),
+    refused past it with the count (`swarf.editable-too-large`) before anything is solved: a sketch solves, draws and
+    offers handles for every curve at each change.
+  - **What it no longer is, said** (`Told.Said`, so in the undo history too): what the sketch holds by kind, what holds
+    it, that nothing else does, that **it no longer follows its file**, and what became of the file: kept in the document,
+    it goes with the node unless another node keeps the same file (said by name); kept by path, the document no longer
+    reads it, and the file on the disk is left. An outline with no fill that was a construction line stays one, which a
+    sketch leaves out of its result, so an SVG or DXF export of it no longer draws it: said. What the import left out of
+    the file (text, images) is said not to be in the sketch either.
 - **3MF** (*added* 23 November 2026, *proposed*; the import lane had left it out, as Kerf reads none, request 37;
   *changed by its review* the same day) gives a **mesh**, on the path an STL takes, read by Swarf's own reader
   (`ThreeMfReader`). **Behind one boundary:** whatever a damaged file makes .NET throw (a zip directory whose count lies,
@@ -3580,8 +3628,9 @@ node after the selected one, named after the file, one undo step. Every head imp
   default, a typed unit, a screw table's key, and a choice's options in a driven switch's refusal (an interpolated string
   a key could end, and a brace open). A kept test puts a hostile string in each and the program parses to the same shape.
 - **No new keys.** The palette's **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)**, **Reference image…**, **Scale
-  reference image by two points** and **Hide the reference image**, dropping a file on the window, and the inspector's
-  **Read it**, **Take the new file**, **Keep it in the document** and **Choose file…**.
+  reference image by two points**, **Hide the reference image** and **Make editable** (on the node's menu too), dropping
+  a file on the window, and the inspector's **Read it**, **Take the new file**, **Keep it in the document**, **Make
+  editable** and **Choose file…**.
 
 **C29. What the print checks say, and which way up a part prints.** *Proposed* (22 November 2026, the roadmap's
 "Print checks", for the owner): three questions decide whether a first print works (does it fit the bed; what will
