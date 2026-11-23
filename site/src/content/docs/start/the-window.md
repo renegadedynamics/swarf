@@ -134,18 +134,13 @@ Select an Extrude and an arrow stands on its sketch, pointing the way it goes; d
 A Fillet's radius and a Chamfer's length have a short arrow across their first edge, an Offset's distance one across
 its outline, and a Rotate's, a Revolve's or a circular pattern's angle a ring round its axis, with a knob at the angle.
 A Move has three arrows, along X, Y and Z, each moving it along its own axis. A Box's length, width and height have an
-arrow each, out to its faces, and each **gives way to the box**: only the part of the arrow that isn't over the box as
-you see it is drawn and taken, so a click on the box is always the box's, which you'll want far more often. Seen from
-above, the length's and width's heads stand out beyond the box; to drag its height, look from the side. A Hole's depth
-would lie inside the part wherever you looked, so it is shown only when you ask: **Change Depth in the view** in the
-palette, in the node's menu, or beside Depth in the inspector; **Esc** puts it away. Hover a handle and its label says
-what dragging it does before you drag.
+arrow each, out to its faces. A Hole's depth would lie inside the part wherever you looked, so it is shown only when
+you ask: **Change Depth in the view** in the palette, in the node's menu, or beside Depth in the inspector; **Esc** puts
+it away. Hover a handle and its label says what dragging it does before you drag.
 
 - **Seen end on,** an arrow isn't drawn (looking straight down at an Extrude, say): turn the view a little, or use
-  the keys and the palette below. A click at an arrow's tip, or close round it, is always the face's, and a Box's sizes
-  give way wherever the box is under them; but the other handles shown when you select a step (an Extrude's arrow, a
-  ring) still take a click on or within a few pixels of their own lines, even where a face lies under them: click a little
-  further off to pick the face.
+  the keys and the palette below. Over your model, a handle you didn't ask for is taken only where you click on
+  the handle itself, never just beside it, so a click on a face beside it is the face's.
 - **The figure snaps** to round numbers: 1 mm, or 0.5 or 0.1 as you zoom in, in the unit the value is written in.
   Hold **Alt** while dragging for no snap.
 - **Let go** to keep it: that's one change, and **Ctrl+Z** takes it back. **Esc** while dragging leaves it as it was.
