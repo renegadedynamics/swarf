@@ -85,6 +85,16 @@ public sealed class Dependencies
 /// wiring (vision.md; D1 of docs/format-4.md).</summary>
 public static class NodeText
 {
+    // A sketch's summary, by the node and the graph it was written in (Describe).
+    private sealed class SketchSummary
+    {
+        public WeakReference<Graph>? Graph { get; set; }
+
+        public string? Said { get; set; }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, SketchSummary> SketchSummaries = new();
+
     /// <param name="graph">The graph the node is in.</param>
     /// <param name="registry">The operations.</param>
     /// <param name="node">The node.</param>
@@ -103,10 +113,28 @@ public static class NodeText
         {
             // What it holds, in brief, so a collapsed sketch says what's inside (docs/sketch-nodes.md).
             // Written as the graph writes it, so a dimension using a number from outside the sketch reads (inputs.width).
+            // Kept for the graph and the node it was written for: writing a sketch's text costs as many steps as it has
+            // nodes, and the graph's rows are drawn again as each result comes in, so a sketch of two thousand curves
+            // made editable (C28) wrote it thousands of times as it was worked out (the review of 23 November 2026).
+            var known = SketchSummaries.GetOrCreateValue(node);
+            lock (known)
+            {
+                if (known.Graph is { } g && g.TryGetTarget(out var was) && ReferenceEquals(was, graph) && known.Said is { } said)
+                {
+                    return said;
+                }
+            }
+
             var written = graph.Find(node.Id) is not null ? SketchText.Of(graph, node) : Core.Sketching.SketchNodes.Text(node);
-            return written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _)
+            var summary = written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _)
                 ? $"{op.DisplayName}: {drawing.Summary}"
                 : $"{op.DisplayName}: a drawing it can't write";
+            lock (known)
+            {
+                (known.Graph, known.Said) = (new WeakReference<Graph>(graph), summary);
+            }
+
+            return summary;
         }
 
         if (Core.Sketching.SketchNodes.InSketchOnly(op.Id))
