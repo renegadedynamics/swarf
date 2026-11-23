@@ -135,13 +135,20 @@ public sealed record ChoiceValue(string Choice) : Value
     /// </summary>
     public Graphs.TableRow? Row { get; init; }
 
+    /// <summary>
+    /// With <see cref="Row"/>, what looks wrong with it beside the document's other tables (<see cref="Graphs.TableKind.Doubts(Graphs.TableRow, IEnumerable{Graphs.Table})"/>),
+    /// put here by the evaluator, which has the document's tables, for the node to say; part of what the choice is, so the
+    /// cache knows a changed screw row as a changed input of a nut trap. Never written to a file.
+    /// </summary>
+    public IReadOnlyList<string> RowDoubts { get; init; } = [];
+
     public override ValueKind Kind => ValueKind.Choice;
     public override string Summary => Choice;
 
     // By what it is: the key, the options and the row, compared by content (a list compares by reference otherwise).
     public bool Equals(ChoiceValue? other) =>
         other is not null && Choice == other.Choice && (Of is null ? other.Of is null : other.Of is not null && Of.SequenceEqual(other.Of)) &&
-        Equals(Row, other.Row);
+        Equals(Row, other.Row) && RowDoubts.SequenceEqual(other.RowDoubts);
 
     public override int GetHashCode() => HashCode.Combine(Choice, Of?.Count, Row);
 }
@@ -273,6 +280,17 @@ public sealed record ThreadPlace((double X, double Y, double Z) Origin, (double 
     }
 }
 
+/// <summary>
+/// Where a nut trap's pocket is (the nut traps' first review, 23 November 2026), for the print checks' advice: the point on
+/// its axis where the hole starts, the axis out of the part, the way to one of the pocket's corners square to it, the
+/// pocket's width across flats and the bolt's hole's radius; the pocket's two ends as heights along the axis (0 at the
+/// start, negative into the part); where the nut goes in, its bridging and the layers' heights (from and to, empty for
+/// none), the trap's Layer height, and the nut in words ("M8 nut").
+/// </summary>
+public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, double Y, double Z) Axis, (double X, double Y, double Z) Corner,
+                              double Across, double Hole, double Top, double Bottom, string Entry, string Bridging, double LayersFrom, double LayersTo,
+                              double Layer, string Nut);
+
 public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
@@ -317,6 +335,14 @@ public sealed record PartValue(Part Part) : Value
     /// nothing is known, and nothing said. Never part of what the value is.
     /// </summary>
     public IReadOnlyList<ThreadMark> Threads { get; init; } = [];
+
+    /// <summary>
+    /// The nut traps a Hole cut into this solid, where each is (<see cref="NutPlace"/>), on the Hole's own result only: not
+    /// carried by later steps. The print checks find them again on the part they check by looking for each pocket where it
+    /// was, so advice about a trap's bridging is given only where the trap is still there as made. Never part of what the
+    /// value is.
+    /// </summary>
+    public IReadOnlyList<NutPlace> NutTraps { get; init; } = [];
 
     /// <summary>
     /// For a pattern's result, where each copy of its Shape went beside the solid itself (each a rigid move of it), so what

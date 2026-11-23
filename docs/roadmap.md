@@ -404,9 +404,10 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Handles (C15, C17, proposed): a parameter declares where its handle is (`Parameter.Grips`), and the view draws an arrow along a length, across an edge or a ring about an axis for it, dragged with the model following (worked out beside the store, the cache shared), snapped by unit and zoom, one undo step when let go, Esc leaving the file as it was, Tab or a figure typing it at the handle, the arrows nudging it; an Extrude's Distance, a Fillet's Radius, a Chamfer's Length, an Offset's Distance, a Move's By, three angles and a line pattern's Spacing; a solid's arrows add a Move after it, and a Move's own edit it | `view/handles-and-placement` |
 | Phase 3 | Print checks (C29, proposed; file draft 27): will it print, in one place: the bed's fit, overhangs past 45° from vertical split truly on curved faces, bridges held at both sides, and walls thinner than two nozzle lines measured by rays, drawn on the part with the bed under it; which way up the part prints kept in the document as the face set by Put on the bed, found again each time and said when in doubt, and every STL, 3MF and STEP export turned onto it, resting on the bed, and saying it; the printer's figures kept on the machine; the app, `swarf print-check` and the assistants' `print_check` alike, and an export noting a fresh result's findings without ever waiting on the checks | `check/overhangs-and-thin-walls` |
 | Phase 3 | Threads and insert pockets (file draft 29): a threaded Hole and a Thread on a cylinder, real ISO 68-1 geometry with an allowance so a print fits, checked by Pappus and measured; a Hole that is a pocket for a heat-set insert; thread and insert tables in the document; a Mirror of a threaded part warns (C22's notes, proposed) | `feature/threads-and-insert-pockets` |
+| Phase 3 | Nut traps (file draft 31): a Hole of Kind Nut trap, a hexagonal pocket for a hex nut from the document's nut table (ISO 4032, ISO 4035, ISO 273 medium) with the allowance and the bolt's hole through it, from the face, the far side or a side by a slot; sacrificial or stepped bridging for printing it upright; the print checks saying a ceiling with a hole through it, a ceiling held on two sides that meet and a flat skin truly (C22's and C29's notes, proposed) | `feature/nut-traps` |
 
-**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 27
-(the print checks' `settings.print`; 24 was patterns and mirrors about anything's).
+**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 31
+(nut traps' `nuts` table; 30 was the reference image's, 29 threads', 27 the print checks' `settings.print`).
 
 - **F13, closing the window:** the draft counter goes, the kept files are fixed, the promise is written down. Not to
   be done while GitHub is unavailable: the freeze fixes the kept files, which must first pass on every platform.
@@ -774,7 +775,9 @@ Beside it, in the lanes it leaves free:
   enlarged or reduced by an **allowance** (0.2 mm on the diameter by default), each checked against Pappus and measured
   on the result; and a Hole that is a pocket for a heat-set insert (M2 to M6), warned where shallower or thinner-walled
   than the makers' guidance. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
-  *Still to come:* "pick a face or points and get a Hole" (another lane's); a nut trap; a run-out at a bolt's shoulder.
+  *In (23 November 2026, draft 31):* a nut trap, a Hole of Kind Nut trap (M2 to M12, regular or thin), from the face, the
+  far side or a side by a slot, with sacrificial or stepped bridging (conventions.md, C22's notes).
+  *Still to come:* "pick a face or points and get a Hole" (another lane's); a run-out at a bolt's shoulder; inch nuts.
   *For the owner to check:* the insert table's figures were gathered from makers' published guidance by search, not from
   manufacturers' datasheets; M2.5 varies most between makers; the wall figure is Swarf's own rule of thumb.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and

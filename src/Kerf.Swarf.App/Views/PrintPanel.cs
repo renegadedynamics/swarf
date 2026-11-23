@@ -321,6 +321,8 @@ public sealed class PrintPanel : UserControl
         Figure("first layer", "First layer", printer.Limits.FirstLayer, "mm", (l, v) => l with { FirstLayer = v },
             "How high the first layer is printed. A slicer cuts each layer at its middle, so a face facing down lower than half of it " +
             "above the bed prints in the first layer and isn't checked as a ceiling or an overhang; one higher is printed over air, and is.");
+        Figure("layer height", "Layer height", printer.Limits.Layer, "mm", (l, v) => l with { Layer = v },
+            "How high each layer after the first is printed. A flat skin is printed as layers: one at least this thick prints, one thinner may be left out.");
         return row;
     }
 

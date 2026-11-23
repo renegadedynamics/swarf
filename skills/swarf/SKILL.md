@@ -392,6 +392,19 @@ radius left = 8 mm                            # or a value written here
   (`swarf.thread-wall`, `swarf.thread-shallow`, `swarf.thread-crests`, `swarf.insert-shallow`, `swarf.insert-wall`);
   a Mirror of a threaded part warns `swarf.mirror-thread`, as a mirrored thread is left-handed. A thread takes a second
   or two to cut: suppress it while working on the rest.
+- **Nut traps:** a Hole of `kind=Nut trap` with `nut` `M2` to `M12` is a hexagonal pocket for a hex nut with the bolt's
+  clearance hole through it, sized from the document's `nuts` table (`flats`, `thickness`, `thin`, `clearance`: ISO
+  4032, ISO 4035, ISO 273 medium) and the `allowance` (0.2 mm, across the flats and in depth). `nut-kind` `Regular` or
+  `Thin`; `entry` `From the face`, `From the far side` (the hole Through) or `From the side` (with `slot-direction`,
+  `slot-length` from the hole's centre, `nut-depth` below the face); `pocket` `The nut's thickness` or `To a depth` with
+  `pocket-depth`; `turn` (0: two flats along the model's X made square to the hole, its Y for a hole along X);
+  `bridging` `None`, `Sacrificial layer` or `Stepped layers`, each `layer` thick, for printing the pocket upright. It
+  holds no thread (the nut carries it). Refused: `swarf.nut-deep` (no part left to hold it), `swarf.nut-depth` (the hole
+  ends in or before the pocket, or from the far side not Through), `swarf.nut-slot` (the slot ends inside the part),
+  `swarf.nut-no-way-in` (from the far side or by a slot into a closed hollow, where no nut can get in),
+  `swarf.nut-overlap` (pockets or slots running into one another), `swarf.nut-size`, `swarf.nut-wrong`; warned: `swarf.nut-wall`, `swarf.nut-floor`,
+  `swarf.nut-slot-beyond`, `swarf.nut-face`, `swarf.nut-way-in` (a hollow whose openings can't be measured simply). The print checks say a ceiling with a hole through it
+  (`swarf.print-bridge-hole`) and a flat skin (`swarf.print-flat-skin`).
 - **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
   list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
   `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; extent `Through` or

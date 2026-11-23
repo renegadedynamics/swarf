@@ -260,6 +260,8 @@ public sealed class PaletteSearchTests
         Assert.Equal("Thread", thread.Found[0].Item.Title);
         Assert.Contains(Find("tapped hole").Found, f => f.Item.Title == "Hole");
         Assert.Contains(Find("heat-set insert").Found, f => f.Item.Title == "Hole");
+        Assert.Contains(Find("nut trap").Found, f => f.Item.Title == "Hole");
+        Assert.Contains(Find("captive nut").Found, f => f.Item.Title == "Hole");
     }
 
     [AvaloniaFact]

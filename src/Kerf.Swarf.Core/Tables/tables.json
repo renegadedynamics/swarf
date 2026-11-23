@@ -845,5 +845,178 @@
       },
       "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M6 \u00d7 12.7 insert; hole: 8.0 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     }
+  },
+  "nuts": {
+    "M2": {
+      "flats": {
+        "number": 4,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 1.2,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M2.5": {
+      "flats": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 2.0,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 2.9,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M3": {
+      "flats": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 1.8,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 3.4,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M4": {
+      "flats": {
+        "number": 7,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 2.2,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M5": {
+      "flats": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 4.7,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 2.7,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M6": {
+      "flats": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 5.2,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 6.6,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M8": {
+      "flats": {
+        "number": 13,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 6.8,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 9,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M10": {
+      "flats": {
+        "number": 16,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 8.4,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 5.0,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 11,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M12": {
+      "flats": {
+        "number": 18,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 10.8,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 6.0,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 13.5,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    }
   }
 }

@@ -117,7 +117,7 @@ internal static class EveryView
         // options open.
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.hole"));
         var hole = view.Store.State.Selected!.Value;
-        foreach (var kind in new[] { "threaded", "insert" })
+        foreach (var kind in new[] { "threaded", "insert", "nut" })
         {
             view.Store.Dispatch(s => Commands.SetArgument(s, hole, "kind", new Literal(new Core.Values.ChoiceValue(kind)), view.Store.Registry));
             await Settle();

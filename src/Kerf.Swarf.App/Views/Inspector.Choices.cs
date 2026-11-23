@@ -156,7 +156,7 @@ public sealed partial class Inspector
         }
 
         // Figures that give away a slip (34 typed for 3.4) are said here, where they are mended, as the hole says them.
-        foreach (var doubt in table.Doubts(row))
+        foreach (var doubt in table.Doubts(row, S.Graph.Tables))
         {
             var said = Ui.Text(doubt, Tokens.TextSmall, Tokens.Warning);
             said.TextWrapping = Avalonia.Media.TextWrapping.Wrap;

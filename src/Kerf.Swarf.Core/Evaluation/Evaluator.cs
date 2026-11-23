@@ -1289,7 +1289,7 @@ public sealed class Evaluator
                         return ([], MissingRow(rowed, table, named.Choice));
                     }
 
-                    values[p] = named with { Row = row };
+                    values[p] = named with { Row = row, RowDoubts = table.Doubts(row, graph.Tables) };
                 }
             }
 
