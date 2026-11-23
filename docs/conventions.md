@@ -201,6 +201,28 @@ build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet (it does s
 settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the app's own, the server collector took two
 Booleans at once from 114 ms to 47 ms.
 
+*Found by the nut traps' second review* (*proposed*, 23 November 2026): **every program compiles methods with loops
+optimised from their first call** (`TieredCompilationQuickJitForLoops` false, once, in `Directory.Build.props`, so the
+`runtimeconfig.json` of the desktop app, the command line and its MCP server, the docs tool and every test project has
+`System.Runtime.TieredCompilation.QuickJitForLoops` false). The reason is a fault in .NET 10's JIT (10.0.11, arm64), not
+in Swarf: a method jitted quickly (Tier0) whose loop runs long is swapped for optimised code part way through it
+(on-stack replacement), and that code keeps the method's locals in the Tier0 frame, where a struct holding a `Vector3`
+at its end (`Bounds`, its `Max` at offset 12 of 24 bytes) is stored with a 16-byte store whose last 4 bytes overwrite the
+local beside it. The print checks' faces' centres so read X as garbage from the fourth check in a process, and a
+patterned part's ceilings were all taken for the original trap's. Found in Swarf's code, it was reproduced in a 50-line
+program with neither Swarf nor Kerf (wrong in every pass by default; right with `DOTNET_TC_OnStackReplacement=0`,
+`DOTNET_TieredCompilation=0` or `DOTNET_TC_QuickJitForLoops=0`; still wrong with TieredPGO or `EnableHWIntrinsic` off),
+and the disassembly (`DOTNET_JitDisasm`) shows the overlapping store in the Tier1-OSR code. Nothing unsafe in Swarf took
+part: no `Unsafe`, spans over the arrays or shared state in the checks. Turning on-stack replacement alone off would cost
+less, but it can only be set in the environment, which a shipped program can't carry; this setting is the narrowest a
+`runtimeconfig.json` can. Its cost, measured on an Apple-silicon Mac: the command line's `print-check` of the bracket
+884 to 916 ms as published (ReadyToRun, as it ships), 1.40 to 2.31 s as built (IL only, as in development and tests);
+the headless app from start to the bracket example shown, 2.2 to 3.5 s as built. The browser heads run on Mono's
+WebAssembly runtime, which has no tiered JIT, so no on-stack replacement. `RepeatedRunTests` evaluates and print-checks
+a patterned part forty times in one process, every answer the first pass's to the last digit, and checks the setting
+is in the test project's `runtimeconfig.json`: with `DOTNET_TC_QuickJitForLoops=1` it fails from the second pass. A
+program of its own that uses Swarf's packages should set the same until .NET's fault is fixed.
+
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
 something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
