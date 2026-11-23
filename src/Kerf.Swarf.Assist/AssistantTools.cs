@@ -440,6 +440,70 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
+    /// <summary>
+    /// The print checks (PrintChecks): whether what an export would write fits the printer's bed, its overhangs and its
+    /// thin walls, the way up the document says it prints, against the maker's printer's figures (their preferences, as
+    /// the app has them; Swarf's where there are none, said). Each finding with its code, figures and faces, what was left
+    /// out and why, and what the checks don't cover. Given <paramref name="face"/> (a face of the graph's result by number,
+    /// from 0, as export's <c>--face</c> takes one; or <c>as-drawn</c>) or <paramref name="turnExports"/>, the document's
+    /// print orientation is set first: one edit, undoable. The face is kept as a selector of the part, as a pick's is.
+    /// </summary>
+    public async Task<string> PrintCheck(string? face = null, string? turnExports = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        if (face is not null)
+        {
+            var t = face.Trim().ToLowerInvariant();
+            if (t is "as-drawn" or "as drawn")
+            {
+                Edit(st => Commands.SetPrint(st, st.Graph.Settings.Print with { Face = null }));
+            }
+            else if (int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && PrintFace.Printed(workspace.State) is var (_, printed))
+            {
+                var put = PrintFace.PutOnBed(workspace.State, printed, number);
+                if (put.Refusal is { } refused)
+                {
+                    throw new AssistException(refused);
+                }
+
+                Edit(_ => put);
+            }
+            else
+            {
+                throw new AssistException($"face is a face of the graph's result by number, from 0, or as-drawn, not \"{face}\".");
+            }
+
+            await Settled(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (turnExports is not null)
+        {
+            var turn = turnExports.Trim().ToLowerInvariant() switch
+            {
+                "yes" or "true" or "on" => true,
+                "no" or "false" or "off" => false,
+                _ => throw new AssistException($"turn-exports is yes or no, not \"{turnExports}\"."),
+            };
+            Edit(st => Commands.SetPrint(st, st.Graph.Settings.Print with { TurnExports = turn }));
+            await Settled(cancellationToken).ConfigureAwait(false);
+        }
+
+        var s = workspace.State;
+        try
+        {
+            var report = PrintChecks.Run(s, Printer.Load(workspace.Makers), cancellationToken: cancellationToken);
+            return PrintChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+        catch (PrintCheckException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+    }
+
     /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
     /// the nodes marked as an assistant's.</summary>
     private string Summary()
@@ -1777,7 +1841,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
             : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
         return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
-               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}")) +
+               string.Concat(file.Remarks.Select(r => $"\nNOTE {r}"));
     }
 
     /// <summary>

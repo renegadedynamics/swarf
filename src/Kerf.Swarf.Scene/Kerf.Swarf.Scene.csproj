@@ -4,5 +4,8 @@
   <ItemGroup>
     <PackageReference Include="Kerf.Modeling" />
     <InternalsVisibleTo Include="Kerf.Swarf.Scene.Tests" />
+    <!-- The common printers' beds (PrinterBed.Common): data, edited without touching the code. Here, not in the viewer,
+         so the print checks (Kerf.Swarf.State) read the same figures the view draws. -->
+    <EmbeddedResource Include="printers.tsv" LogicalName="Kerf.Swarf.Scene.printers.tsv" />
   </ItemGroup>
 </Project>

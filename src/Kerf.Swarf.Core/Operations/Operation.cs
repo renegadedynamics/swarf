@@ -441,6 +441,14 @@ public sealed class Operation
         : Chain.Base is { } name ? Parameter(name) : null;
 
     /// <summary>
+    /// Where the operation's result is its input shape (the parameter named) under one rigid move, mirror or uniform
+    /// scale, and that transform for its inputs (null where they make it no such step: a mirror joined to its solid): so
+    /// what was on the input is carried to the result exactly by the transform (C29: the face on the bed, followed). Null
+    /// for an operation whose result is anything else.
+    /// </summary>
+    public (string Shape, Func<Inputs, RigidTransform?> Transform)? Rigid { get; init; }
+
+    /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
     /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
     /// </summary>

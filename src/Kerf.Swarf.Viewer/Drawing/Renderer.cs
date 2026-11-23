@@ -172,6 +172,9 @@ public sealed record FrameState(
     /// <summary>The places the selected node's problems concern, or none.</summary>
     public ProblemFrame? Problems { get; init; }
 
+    /// <summary>Regions tinted over the model (the print checks'), and the print bed's plane under it.</summary>
+    public IReadOnlyList<Tint> Tints { get; init; } = [];
+
     /// <summary>Measurements drawn over the model, or none.</summary>
     public MeasureFrame? Measures { get; init; }
 
@@ -852,6 +855,11 @@ public sealed class Renderer
             SetClips(_uPointClip, clip);
             _gl.BindVertexArray(_overlayPoints);
             _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
+        }
+
+        if (s.Tints.Count > 0)
+        {
+            DrawTints(s, mvp, view, clip);
         }
 
         if (s.Problems is { } problems)
@@ -2069,6 +2077,89 @@ public sealed class Renderer
             _gl.Enable(Gl.DepthTest);
         }
 
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
+    }
+
+    // The tints' triangles, each tint's run, made again only when the tints, the scene or what's hidden change.
+    private int _tintTriangles;
+    private (int First, int Count)[] _tintRuns = [];
+    private object? _tintKey;
+
+    /// <summary>
+    /// Regions tinted over the model (the print checks' overhangs and thin walls) and the print bed's plane: blended,
+    /// writing no depth, and drawn a little towards the eye, as their triangles lie on the model's own faces but are cut
+    /// from them, so their depths can differ from the faces' by a rounding. A tint on an item that's hidden isn't drawn.
+    /// </summary>
+    private void DrawTints(FrameState s, Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
+    {
+        var key = (s.Tints, s.Scene, s.Hidden);
+        if (!Equals(key, _tintKey))
+        {
+            _tintKey = key;
+            if (_tintTriangles != 0)
+            {
+                _gl.DeleteVertexArray(_tintTriangles);
+                _tintTriangles = 0;
+            }
+
+            var all = new List<float>();
+            _tintRuns = new (int, int)[s.Tints.Count];
+            for (var i = 0; i < s.Tints.Count; i++)
+            {
+                var tint = s.Tints[i];
+                var first = all.Count / 6;
+                if (tint.Item is null || (s.Scene.Find(tint.Item) is not null && !s.Hidden.Contains(tint.Item)))
+                {
+                    var o = tint.Item is null ? Vector3.Zero : s.Scene.OffsetOf(tint.Item);
+                    for (var k = 0; k + 5 < tint.Triangles.Length; k += 6)
+                    {
+                        all.AddRange([tint.Triangles[k] + o.X, tint.Triangles[k + 1] + o.Y, tint.Triangles[k + 2] + o.Z,
+                                      tint.Triangles[k + 3], tint.Triangles[k + 4], tint.Triangles[k + 5]]);
+                    }
+                }
+
+                _tintRuns[i] = (first, all.Count / 6 - first);
+            }
+
+            if (all.Count > 0)
+            {
+                _tintTriangles = _gl.VertexArray(Bytes([.. all]), [], [3, 3]);
+            }
+        }
+
+        if (_tintTriangles == 0)
+        {
+            return;
+        }
+
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(-1, -4);
+        _gl.UseProgram(_mesh);
+        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uMeshView, Columns(view));
+        SetClips(_uMeshClip, clip);
+        _gl.Uniform3f(_uMeshOffset, 0, 0, 0);
+        _gl.Uniform1f(_uMeshStripes, 0);
+        _gl.BindVertexArray(_tintTriangles);
+        for (var i = 0; i < s.Tints.Count; i++)
+        {
+            var (first, count) = _tintRuns[i];
+            if (count == 0)
+            {
+                continue;
+            }
+
+            _gl.Uniform1f(_uMeshAlpha, s.Tints[i].Alpha);
+            Colour3(_uMeshColour, s.Tints[i].Colour);
+            _gl.DrawArrays(Gl.Triangles, first, count);
+        }
+
+        _gl.Uniform1f(_uMeshAlpha, 1);
+        _gl.Disable(Gl.PolygonOffsetFill);
         _gl.DepthMask(true);
         _gl.Disable(Gl.Blend);
     }

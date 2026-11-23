@@ -163,6 +163,9 @@ public sealed record Settings(NumberUnit Length)
     /// <summary>What an export of the document is made to (D18).</summary>
     public ExportSettings Export { get; init; } = ExportSettings.Default;
 
+    /// <summary>Which way up the part is printed, and whether exports turn it so (draft 27).</summary>
+    public PrintSettings Print { get; init; } = PrintSettings.AsDrawn;
+
     /// <summary>A number of a dimension as this document shows it: a length in its unit, an angle in degrees, a plain
     /// number as it is. With a point, always.</summary>
     public string Show(NumberValue n) => n.Dimension == Dimension.Length ? Length.Show(Length.FromValue(n.Number)) : n.Summary;

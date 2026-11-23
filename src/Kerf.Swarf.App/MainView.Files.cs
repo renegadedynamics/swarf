@@ -304,9 +304,9 @@ public sealed partial class MainView
     /// it. What was left out or approximated is said with the file; a body hidden in the view is left out, with a button to
     /// export again with it.
     /// </summary>
-    public async Task ExportShapeAsync(ShapeFormat format, bool withHidden = false)
+    public async Task ExportShapeAsync(ShapeFormat format, bool withHidden = false, bool asDrawn = false)
     {
-        if (await WriteExportAsync(format, withHidden) is not var (file, s))
+        if (await WriteExportAsync(format, withHidden, asDrawn) is not var (file, s))
         {
             return;
         }
@@ -326,7 +326,8 @@ public sealed partial class MainView
 
         if (name is not null)
         {
-            SayExported(file, s, format, $"as {name}", () => Ui.Observe(ExportShapeAsync(format, withHidden: true)));
+            SayExported(file, s, format, $"as {name}", () => Ui.Observe(ExportShapeAsync(format, withHidden: true, asDrawn)),
+                        () => Ui.Observe(ExportShapeAsync(format, withHidden, asDrawn: true)));
         }
     }
 
@@ -334,7 +335,7 @@ public sealed partial class MainView
     /// Exports the model as 3MF and opens it in the maker's slicer (desktop only: <see cref="SlicerService"/>), the file
     /// written where the slicer can load it again when it is exported again. Said as any export is, with the slicer's name.
     /// </summary>
-    public async Task OpenInSlicerAsync(bool withHidden = false)
+    public async Task OpenInSlicerAsync(bool withHidden = false, bool asDrawn = false)
     {
         if (Slicer is not { } slicer)
         {
@@ -342,7 +343,7 @@ public sealed partial class MainView
             return;
         }
 
-        if (await WriteExportAsync(ShapeFormat.ThreeMf, withHidden) is not var (file, s))
+        if (await WriteExportAsync(ShapeFormat.ThreeMf, withHidden, asDrawn) is not var (file, s))
         {
             return;
         }
@@ -351,7 +352,8 @@ public sealed partial class MainView
         {
             var (path, used, notes) = slicer.Open(file.Data, Path.GetFileNameWithoutExtension(s.FileName ?? "Model"), "3mf");
             var where = used is null ? $"and opened {Path.GetFileName(path)} with the system's program for 3MF" : $"and opened it in {used}";
-            SayExported(file, s, ShapeFormat.ThreeMf, where, () => Ui.Observe(OpenInSlicerAsync(withHidden: true)), notes);
+            SayExported(file, s, ShapeFormat.ThreeMf, where, () => Ui.Observe(OpenInSlicerAsync(withHidden: true, asDrawn)),
+                        () => Ui.Observe(OpenInSlicerAsync(withHidden, asDrawn: true)), notes);
         }
         catch (SlicerException e)
         {
@@ -369,7 +371,7 @@ public sealed partial class MainView
     /// once, never behind a message waiting to be dismissed (see BannerMessage): a warning about what was just written
     /// mustn't wait behind something else.
     /// </summary>
-    private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden)
+    private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden, bool asDrawn = false)
     {
         await Store.Idle;
         var s = Store.State;
@@ -391,7 +393,10 @@ public sealed partial class MainView
         });
         try
         {
-            var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token), cancel.Token);
+            // The print checks' findings where the panel has them for this very state; an export never runs them itself.
+            var report = Model.Print.Stale ? null : Model.Print.Report;
+            var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token,
+                                                          checkedReport: report, asDrawn: asDrawn), cancel.Token);
             return (file, s);
         }
         catch (ShapeExportException e)
@@ -416,15 +421,20 @@ public sealed partial class MainView
     /// the tolerance for a mesh), then every note with its code, Kerf's words after Swarf's (D17). A body left out as
     /// hidden gives the button to do it again with it.
     /// </summary>
-    private void SayExported(ShapeFile file, AppState s, ShapeFormat format, string where, Action again, IReadOnlyList<string>? more = null)
+    private void SayExported(ShapeFile file, AppState s, ShapeFormat format, string where, Action again, Action? asDrawn = null, IReadOnlyList<string>? more = null)
     {
         var label = Tree.Label(s.Graph, file.Node);
         var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export)}.";
         var said = string.Concat(file.Warnings.Select(w => $" {w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
         var beside = more is { Count: > 0 } ? string.Concat(more.Select(m => $" {m}.")) : "";
+        // What is neither a warning nor a refusal (the print checks not run on it): said, quietly, after.
+        var remarks = string.Concat(file.Remarks.Select(r => $" {r}"));
         var hidden = file.Warnings.Any(w => w.Code == "swarf.export-hidden-left-out");
-        ShowMessage(message + said + beside, error: false, warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
-                    action: hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again) : null, now: true);
+        // The choice where the maker is: a part turned for printing can go out again as drawn, from the message itself.
+        (string, string, Action)? action = hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again)
+            : file.Turned && asDrawn is not null ? ("Export again as drawn", "ExportAsDrawn", asDrawn) : null;
+        ShowMessage(message + said + beside + remarks, error: false, warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
+                    action: action, now: true);
     }
 
     /// <summary>An export's size as a maker reads it: "2 bodies, 24,812 triangles, 1.2 MB, to 0.01 mm". With a point and
