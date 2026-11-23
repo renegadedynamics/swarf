@@ -2537,11 +2537,14 @@ written inline in an argument.
     stays beside), **Axes in line** (two round faces' axes one line, centre on centre along it). Edge on edge, corner
     on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
     not built.
-  - **The turn rule** (*changed* after the review, 22 November 2026): **turned as little as possible**, the shortest arc
-    from the face's normal (axis) to where it must point, which changes smoothly with both faces; where it must turn
-    right over (within a millionth of a radian of a half turn: a lid put on by its top), **turned over about its own X**
-    (or Y, or Z: the one most nearly square to the face, X first), then the small rest of the way. So a hair of tilt
-    changes nothing, and the one jump left is at the edge of that band, where no model is drawn. (The first rule, keeping
+  - **The turn rule** (*changed* after the reviews, 22 and 23 November 2026): **turned as little as possible**, the
+    shortest arc from the face's normal (axis) to where it must point; but **wherever it must turn more than 150°** (the
+    normals within 30° of opposite: a lid put on by its top, onto a level face or one a few degrees off), **first turned
+    right over about its own X** (or Y, or Z: the one most nearly square to the face, X first), then the shortest arc the
+    rest of the way. Each regime is smooth within itself; the answer changes only at 150°, a slope a maker sees, where a
+    part's end can go from one side to the other (a bracket put on by its top onto a face tilted 29° and 31°: its lug
+    goes from +X to −X along the face). (The second rule's band of a millionth of a radian put that change at a tilt of
+    0.001°, and the first rule's at a hair: both found by the reviews.) (The first rule, keeping
     +Z up then X then Y, chose between them at a hair's width: a face tilted 1e-7° spun the part a quarter or a half turn.)
     Read from the two directions alone, never from a face's parameters or edge order. The part keeps its own way round
     when the other part turns about that face's normal (no steady direction in a face is read: its edges aren't steady,
@@ -2555,7 +2558,17 @@ written inline in an argument.
     each able to be put back; a reference by id before it or outside the List keeps the part as drawn (the step's own
     Face, a copy after the List); a place or a name in the List means the item, now the step. One edit, one undo
     step, said once. A part in the graph's own chain is placed after it as before. Whether any step added to an item
-    should do this is the owner's to decide.
+    should do this is the owner's to decide. *After the second review (23 November 2026):* only where it is sound: an
+    item that uses another item of its List (a Rotate of the lid in the List with the lid) can't leave it, so the step
+    goes after it as any step does and the edit says, as a warning, that the List holds both, why and what to do (a
+    stated limit, in the roadmap's known faults). A placement placed again is **edited** (its Against, How and, where
+    another face was picked, its Face set afresh, found again on the part as drawn; its adjustments set back; said:
+    "lid was on box; now on shelf"), never stacked, as a Move's own arrows edit it; a Move is never added after a Move by
+    arrows. A part before its target in the List is refused in true words (move it below). **Deleting the step** puts the
+    part as drawn back in its slot with its name, the question saying "lid goes back into parts as it was drawn", where
+    nothing outside the List uses it; **suppressing** it hands the part as drawn on in the List, shown once, unplaced. A
+    Group shows its shape, its last node (C8), before and after alike: one body with nothing selected is its own rule.
+    The actions' words name nodes by the maker's names.
   - **Adjustments with handles, by declaration** (`Parameter.Grips`): Turn a ring, Slide X and Y arrows along the other
     face's own X and Y (Swarf's frame rule), Gap an arrow along its normal, Along an arrow along the axis; Flip a tick.
     **A grip may carry named positions** (`Grip.Snaps`): a drag within half a snap step of one takes it, and the label

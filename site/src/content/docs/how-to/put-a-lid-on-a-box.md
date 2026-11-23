@@ -24,7 +24,8 @@ You'll put a 30 × 16 × 4 mm lid on a 40 × 20 × 10 mm box.
    sets a gap (under **More options** in the inspector, with **Flip**). Or type the values in the inspector.
 
 The lid is turned as little as possible to sit face down on the top. Where it must turn right over (picked by its
-top), it is turned over about its own X. It keeps its own way round if the box is later turned about its top's normal:
+top, onto a top that is level or a little off it), it is turned over about its own X. Put on again, on a shelf say, the
+same Place against is changed, not another added. It keeps its own way round if the box is later turned about its top's normal:
 set **Turn** to turn it with it. Beside each slide the inspector says which named position it is at, and that it is a
 figure: if the box changes size, a lid slid to **edges in line** stays where the figure puts it.
 
@@ -48,6 +49,11 @@ the lid follows it: it is held to the box's top face, not to where that face was
   edge, so no part of it is over the top. Drag it back: the arrow snaps to centred. A lid that only overhangs the top,
   or is bigger than it, isn't warned of.
 - **"Both faces are of the same part":** pick the second face on the other part.
+- **"parts now holds both lid as it was and lid placed":** the lid uses another part inside the List (it is turned or
+  cut by it there), so it couldn't be taken out of the List. Hide or suppress the lid as it was, or draw it outside the
+  List.
+- **"lid comes before box in parts":** a part placed in its own place in a List must come after what it goes on. Drag
+  its row below the box's, then put it on again.
 - **"… is made from …: each would be placed against the other":** you placed the box on the lid that was placed on the
   box. Place each part once, against a part that isn't made from it.
 - **A face is curved, or isn't round:** **Put on that face** and **Make flush** take flat faces; **Align axes** takes

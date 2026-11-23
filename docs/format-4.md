@@ -2085,7 +2085,10 @@ warnings through `Warned`). Kept forms: `forms/place-a-lid-on-a-box`, `place-tur
 review (23 November 2026), no change to the file:* the turn is the shortest arc (turned over about the part's own
 axis most nearly square to the face within a millionth of a radian of right over), so no kept result moved; and a
 Place against (or a Move in the view) added to an item of a List or a Group takes the item's slot and name, the part
-as drawn moving to just before the List as `name_drawn` (conventions.md, C15's "in an item's place").
+as drawn moving to just before the List as `name_drawn` (conventions.md, C15's "in an item's place"). *After the second review:*
+the turn's band is 30° (turned over first wherever the part must turn more than 150°), which moved two of this lane's
+own kept results by rounding (`forms/place-turned-slid-and-lifted`, `problems/place-into-the-box`, in the last bit) and
+no other; two kept forms added (`forms/place-a-lid-in-a-list`, `forms/place-a-bracket-on-a-tilted-box`).
 
 ## D13. Defaults that don't surprise
 

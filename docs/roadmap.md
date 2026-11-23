@@ -455,6 +455,11 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   switches the keyboard layout where more than one is installed, which a Ctrl+Shift drag may meet (pressed and let go
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
   Which keys, the owner's question.
+- Place against in a List (C15's "in an item's place", 23 November 2026): a part that is an item of a List or a Group
+  and uses another item of it (a Rotate of the lid, in the List with the lid) can't be taken out for the placed one to
+  take its place, so the List then holds both the part as it was and the placed one. The edit says so, why, and what
+  to do (hide or suppress the one as it was, or draw it outside the List), never quietly; a stated limit until the
+  owner rules on whether any step added to a List's item should take its place.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it; its header says so).
 - Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
   to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
