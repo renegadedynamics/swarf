@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -209,5 +210,49 @@ public sealed class ThreadMarkTests
         var moved = await Last(Linked(plate, hole, Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 10)))));
         Quiet(moved);
         Assert.Single(((PartValue)moved).Threads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tapped_part_placed_against_another_turned_or_flipped_carries_its_thread_once_and_where_the_hole_went(bool flip)
+    {
+        // A 30 × 20 × 10 plate, centred, an M5 through it from the top; put by its bottom on the +X side of a 40 mm block at
+        // x = 100, turned 30°. The plate's up becomes +X (flipped, −X), so the hole's axis is the line y = z = 0 from x = 120
+        // to 130 (flipped, 110 to 120). A record carries no place of its own (which node, size and hand): where the thread
+        // is is the solid's, so the thread's faces are measured there. Place against turns, never mirrors (its Flip is a
+        // half turn), so the hand stays right and nothing is said; a Mirror after names the one thread.
+        var plate = Box(30, 20, 10);
+        var hole = Node("op.hole", ("at", Vector(0, 0, 5)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M5"))).Named("tapped");
+        var block = Box(40, 40, 40);
+        var moved = Node("op.move", ("shape", Ref(block)), ("by", Vector(100, 0, 0)));
+        var placed = Node(BuiltIn.PlaceAgainst, ("face", Select("select.faces", Ref(hole), ".GroupBy(Axis.Z).First()")),
+            ("against", Select("select.faces", Ref(moved), ".GroupBy(Axis.X).Last()")), ("how", Choice("on")), ("turn", Deg(30)),
+            ("flip", new Literal(new BooleanValue(flip))));
+        var value = await Last(Linked(plate, hole, block, moved, placed));
+        Assert.True(value is PartValue, $"{(value as ErrorValue)?.Code}: {(value as ErrorValue)?.Message}");
+        var result = (PartValue)value;
+        Quiet(result);
+        Assert.DoesNotContain(result.Warnings, w => w.Code == BuiltIn.ScaleThread);
+        var mark = Assert.Single(result.Threads);
+        Assert.Equal(("M5", false), (mark.Size, mark.LeftHanded));
+
+        var (from, to) = flip ? (110.0, 120.0) : (120.0, 130.0);
+        var thread = result.Part.Faces().Where(f => f.GeomType is not (GeomType.Plane or GeomType.Cylinder or GeomType.Cone)).ToList();
+        Assert.NotEmpty(thread);
+        foreach (var v in thread.SelectMany(f => f.Vertices()))
+        {
+            Assert.InRange(System.Math.Sqrt(v.Y * v.Y + v.Z * v.Z), 2.1, 2.8);
+            Assert.InRange(v.X, from - 0.01, to + 0.01);
+        }
+
+        One5(await Last(Linked(plate, hole, block, moved, placed, Mirrored(placed))));
+    }
+
+    private static void One5(Value v)
+    {
+        var said = Said(v);
+        Assert.Contains("the M5 thread of tapped, now left-hand", said.Message);
+        Assert.DoesNotContain("M5 threads", said.Message);
     }
 }

@@ -63,9 +63,9 @@ public sealed class ThreadedHoleTests
         var part = PartOf(result);
         Assert.Empty(((PartValue)result).Warnings);
         // With no lead-in the mouth is opened to a hair over the major radius (2.6 + 0.005) for P / 16 = 0.05 mm: that
-        // cylinder less what the form already takes of it (Pappus over 0.05 mm).
+        // cylinder less what the form already takes of it (Pappus over 0.05 mm); and so at the far face, through.
         var mouth = Math.PI * 2.605 * 2.605 * 0.05 - Removed(5, 0.8, 0.2, 0.05);
-        Assert.Equal(40 * 20 * 5 - 2 * (Removed(5, 0.8, 0.2, 5) + mouth), part.Volume, 4);
+        Assert.Equal(40 * 20 * 5 - 2 * (Removed(5, 0.8, 0.2, 5) + 2 * mouth), part.Volume, 4);
         Assert.Single(part.Solids());
     }
 

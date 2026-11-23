@@ -72,6 +72,18 @@ public sealed class SleeveFaceTests
         var cutPicked = await Run(graph.InsertAfter(hole.Id, faces).InsertAfter(faces.Id, edges), cut: true);
         Assert.Equal(((SelectionValue)cutPicked[edges.Id]).Count, ((SelectionValue)picked[edges.Id]).Count);
 
+        // Through, the face it leaves by is one face too, both ways (the placement review: Place against refused "the
+        // bottom" of a tapped plate as two faces, the thread's crest cut off there a sliver of its own).
+        if (!blind)
+        {
+            var bottom = Node.Create(BuiltIn.SelectFaces, 1, ("select", new Selector(Selects.Faces, new NodeReference(hole.Id), SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null)));
+            foreach (var cutting in new[] { false, true })
+            {
+                var found = await Run(graph.InsertAfter(hole.Id, bottom), cut: cutting);
+                Assert.True(((SelectionValue)found[bottom.Id]).Count == 1, $"the {(cutting ? "cut" : "sleeved")} hole's bottom is {((SelectionValue)found[bottom.Id]).Count} faces");
+            }
+        }
+
         // A sketch on the top face, a Shell with the top open, a fillet of the plate's top outer edges: each works.
         var sketch = Core.Sketching.SketchNodes.Create("point p (10, 5)\nfix p") with { };
         sketch = sketch.WithArgument("plane", Top(hole.Id, Selects.Faces));

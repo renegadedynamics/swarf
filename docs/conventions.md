@@ -5170,7 +5170,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
   which stays a one-step add.
 
-*Proposed* (threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 28): **a thread is
+*Proposed* (threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 
 - **Where they live.** A threaded hole is a Hole (Kind **Threaded**); a pocket for a heat-set insert is a Hole (Kind
@@ -5229,7 +5229,9 @@ real geometry, sized so the printed part works.**
   table test over every operation in the registry proves it); a pattern's once a copy. The records are **set, never
   appended**: a result's own threads are those its operation made less those it was handed, so a step that gives back
   what it was given (a Scale of 1, a Move by nothing, a pattern of one, a suppressed step, a function returning its
-  argument) holds each thread once. Mirror turns the hand of what it
+  argument) holds each thread once. A record says which node, size and hand, not where: where a thread is is its
+  solid's, so a rigid step (Move, Rotate, Place against, C29's `Operation.Rigid`) carries it by the same rule, with no
+  case of its own; Place against's Flip is a half turn, never a mirror, so it says nothing. Mirror turns the hand of what it
   mirrors, never of its target, warning exactly when that holds one (a mirror of a mirror is right-hand again, and says
   so). A Scale other than 1 warns (`swarf.scale-thread`): a scaled thread, its diameter and pitch both scaled, fits no
   standard screw, and is named so ("M5 scaled by 2"). A Kind from a Choice
@@ -5245,7 +5247,8 @@ real geometry, sized so the printed part works.**
   A hole with no lead-in has a **mouth**, a plain counterbore a hair wider than the thread's major radius and P/16 deep,
   so the face it starts on stays one face round it (the thread's crest would otherwise leave a sliver of the top as a
   face of its own); the sleeve and the cut both make it, turned to the thread's phase, so the two ways give the same
-  faces and edges. Kerf 0.9.0 can't Shell a part with a blind thread (`modeling.offset-failed`, either way); a through
+  faces and edges. A thread through the whole hole has one at the face it leaves by as well, so that face is one face
+  too (Place against takes a tapped plate by its bottom). Kerf 0.9.0 can't Shell a part with a blind thread (`modeling.offset-failed`, either way); a through
   thread shells.
 - **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
   30° half-angle), one overhang; its teeth, narrower than two nozzle lines over most of their height (P/2 at the pitch

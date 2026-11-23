@@ -26,18 +26,27 @@ public sealed class ThreadCarryTests
     /// and why: so a Mirror after them has no thread to speak of.</summary>
     private static readonly IReadOnlyDictionary<string, string> NoPartOfIt = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["op.thicken"] = "a face of the plate thickened into a new solid of its own (not joined), which holds none of the plate's threads",
+        // None now: a Thicken of the plate's face is added joined to the plate (its Result Join, its Target the plate), so it
+        // holds the thread and the Mirror rightly warns.
     };
 
-    [Fact]
-    public async Task Every_operation_taking_a_solid_carries_its_threads_to_a_mirror_after_it()
+    /// <summary>Every operation of the registry that takes a solid, its edges or its faces: one case each, so no one case
+    /// runs near the run's two-minute hang limit (all together took three minutes, 23 November 2026).</summary>
+    public static TheoryData<string> Operations() =>
+    [
+        .. Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory && !Core.Sketching.SketchNodes.InSketchOnly(o.Id) &&
+                                   o.Parameters.Any(p => p.Kind is ValueKind.Part or ValueKind.Faces or ValueKind.Edges || p.AlsoAccepts.Contains(ValueKind.Part)))
+            .Select(o => o.Id).Order(StringComparer.Ordinal),
+    ];
+
+    [Theory]
+    [MemberData(nameof(Operations))]
+    public async Task Every_operation_taking_a_solid_carries_its_threads_to_a_mirror_after_it(string id)
     {
         var token = TestContext.Current.CancellationToken;
         var failures = new List<string>();
         var none = new List<string>();
-        foreach (var op in Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory && !Core.Sketching.SketchNodes.InSketchOnly(o.Id) &&
-                                                   o.Parameters.Any(p => p.Kind is ValueKind.Part or ValueKind.Faces or ValueKind.Edges || p.AlsoAccepts.Contains(ValueKind.Part)))
-                                        .OrderBy(o => o.Id, StringComparer.Ordinal))
+        foreach (var op in new[] { Registry.Find(id)! })
         {
             var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
             var tapped = Node.Create("op.hole", Registry.Find("op.hole")!.Version, ("at", Literals.Vector(5, 0, 10)), ("target", new NodeReference(plate.Id)),
@@ -91,17 +100,28 @@ public sealed class ThreadCarryTests
             }
             else if (warned && NoPartOfIt.ContainsKey(op.Id))
             {
-                failures.Add($"{op.Id}: listed as holding no part of the plate, yet the Mirror warns");
+                failures.Add($"{op.Id}: listed as holding no part of the plate, yet the Mirror warns ({Describe(mirrored)})");
             }
         }
 
-        Assert.True(failures.Count == 0, string.Join("\n", failures) + "\n(no solid with defaults: " + string.Join("; ", none) + ")");
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+        if (none.Count > 0)
+        {
+            // An operation that needs more than a maker's first click gives no solid here: said, not passed in silence.
+            Assert.Skip($"no solid with its defaults after the plate: {none[0]}");
+        }
     }
 
     private static IEnumerable<(string Name, Argument Argument)> Given(string op, Node block, Node tapped) => op switch
     {
         "op.cut" or "op.join" or "op.intersect" => [("target", new NodeReference(tapped.Id)), ("tool", new NodeReference(block.Id))],
         "op.hole" => [("target", new NodeReference(tapped.Id)), ("at", Literals.Vector(-12, 0, 10))],
+        // The tapped plate by its bottom on the block's top: a rigid step, carried by the one rule as a Move is.
+        BuiltIn.PlaceAgainst =>
+        [
+            ("face", new Selector(Selects.Faces, new NodeReference(tapped.Id), SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null)),
+            ("against", new Selector(Selects.Faces, new NodeReference(block.Id), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null)),
+        ],
         _ => [],
     };
 

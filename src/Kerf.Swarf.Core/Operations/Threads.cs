@@ -381,6 +381,18 @@ public static class Threads
     }
 
     /// <summary>
+    /// The same at the far end of a thread through the whole hole, <paramref name="length"/> below its start: the face it leaves by meets
+    /// only a plain bore, so it too is one face (the placement review, 23 November 2026: "the bottom" of a tapped plate read
+    /// as two faces, and Place against refused it).
+    /// </summary>
+    public static Shape Exit(double major, double pitch, double allowance, double length)
+    {
+        var rMajor = (major + allowance) / 2;
+        return new Cylinder(rMajor + Hair, pitch + pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Max))
+            .Moved(new Location(new Vector3D(0, 0, -length + pitch / 16))).Shape;
+    }
+
+    /// <summary>
     /// The thread's three diameters and its hand, measured on the cut part (wrong must be loud): at four angles, at a
     /// height in the middle of the thread, the points where the form puts its surface (the middle of the flat at the
     /// major diameter, the middle of the flat at the minor, and both flanks where they cross the pitch diameter) must lie
@@ -616,7 +628,13 @@ public static class Threads
         var (coneTip, coneLow) = (rMinor * 0.625, -(rMajor + pitch / 4 - rMinor * 0.625));
         Measure(blank, sleeve, new Location(), rMajor, rMinor, pitch, bottom, -System.Math.Min(threadDepth ?? length, length) / 2, leftHanded, inside: true, 1,
             leadIn ? coneTip - coneLow : double.NaN, leadIn ? 1 : 0);
-        sleeve = Cut(sleeve, [leadIn ? LeadIn(major, pitch, allowance) : Mouth(major, pitch, allowance)], size);
+        var ends = new System.Collections.Generic.List<Shape> { leadIn ? LeadIn(major, pitch, allowance) : Mouth(major, pitch, allowance) };
+        if (through && threadDepth is null)
+        {
+            ends.Add(Exit(major, pitch, allowance, length));
+        }
+
+        sleeve = Cut(sleeve, ends, size);
 
         var made = new SleeveCut(sleeve, sleeve.Volume, radius, tall);
         lock (Sleeves)
@@ -847,7 +865,17 @@ public static class Threads
             var mouth = new Part(leadIn ? LeadIn(major, pitch, allowance) : Mouth(major, pitch, allowance));
             // Turned to each hole's phase as its screw is, so the mouth's seam lies where a sleeve's does, and the two ways give one
             // result edge for edge.
-            cut = Cut(cut, at.Select((l, n) => (Shape)(l * new Part(Turned(mouth.Shape, turns[n]))).Shape).ToList(), size).Clean();
+            var ends = at.Select((l, n) => (Shape)(l * new Part(Turned(mouth.Shape, turns[n]))).Shape).ToList();
+            // At the far face where it is flat and square, by its exact depth (a sleeve's length): the probed depth is a
+            // little short, and a mouth placed by it leaves a sliver of the crest. A face that isn't flat and square has no
+            // "the bottom" a sliver could spoil.
+            if (through && threadDepth is null)
+            {
+                ends.AddRange(at.Select((l, n) => (l, n)).Where(x => fits[x.n] is not null)
+                    .Select(x => (Shape)(x.l * new Part(Turned(Exit(major, pitch, allowance, fits[x.n]!.Value), turns[x.n]))).Shape));
+            }
+
+            cut = Cut(cut, ends, size).Clean();
 
             for (var n = 0; n < at.Count; n++)
             {
