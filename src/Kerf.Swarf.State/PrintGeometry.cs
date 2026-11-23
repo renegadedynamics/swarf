@@ -198,11 +198,6 @@ public static class PrintGeometry
     /// the bed, in the shapes' coordinates. Throws <see cref="PrintCheckException"/> where a shape can't be meshed, and
     /// stops at <paramref name="cancellationToken"/> between Kerf's meshes and each triangle's rays.
     /// </summary>
-    /// <remarks>Compiled optimised from its first call, never swapped in part way through its loops (on-stack replacement):
-    /// .NET 10's code for it so swapped, on arm64, read the faces' centres with X as 0 after it had run a while (the nut traps'
-    /// second review, 23 November 2026; right every time with DOTNET_TC_OnStackReplacement=0). NutTrapPrintCheckTests holds
-    /// it, checking one pattern three times in a run.</remarks>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     public static PrintFound Check(IReadOnlyList<PrintItem> items, Vector3 down, PrintLimits limits, bool walls = true,
                                    IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -761,29 +756,22 @@ internal sealed class CheckMesh
     }
 
     /// <summary>A face's area, its centre (by area) and its bounds.</summary>
-    // Read straight from the arrays and summed in doubles, one coordinate each, as plainly as can be (the nut traps' second
-    // review, 23 November 2026). The centres it gave came back with X as 0 once Check had run a while, on arm64: .NET 10's
-    // code for Check swapped in part way through its loop (on-stack replacement) lost it, so each copy of a patterned
-    // part's ceiling was put on the original's axis. Right every time with DOTNET_TC_OnStackReplacement=0; Check is now
-    // compiled optimised from its first call, and NutTrapPrintCheckTests checks one pattern three times in a run.
+    // The centre is summed in double precision, as the area is: a face of many thousand triangles summed in single precision
+    // loses the small ones' share. (The centres once read X as garbage after Check had run a while; that was .NET 10's
+    // on-stack replacement on arm64, not this sum, and every program now compiles methods with loops optimised from the
+    // start: C4, 23 November 2026.)
     public (double Area, Vector3 Centre, Bounds Box) FaceArea((int First, int Count) range)
     {
         double area = 0, x = 0, y = 0, z = 0;
         var box = Bounds.Empty;
         for (var t = range.First; t < range.First + range.Count; t++)
         {
-            var (i, j, k) = (3 * Triangles[3 * t], 3 * Triangles[3 * t + 1], 3 * Triangles[3 * t + 2]);
-            double ax = Positions[i], ay = Positions[i + 1], az = Positions[i + 2];
-            double bx = Positions[j], by = Positions[j + 1], bz = Positions[j + 2];
-            double cx = Positions[k], cy = Positions[k + 1], cz = Positions[k + 2];
-            // Half the length of the cross product of the two sides from the first corner.
-            var (ux, uy, uz, vx, vy, vz) = (bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az);
-            var ta = Math.Sqrt(Math.Pow(uy * vz - uz * vy, 2) + Math.Pow(uz * vx - ux * vz, 2) + Math.Pow(ux * vy - uy * vx, 2)) / 2;
+            var (a, b, c) = Corners(t);
+            var ta = TriangleArea(t);
+            var middle = (a + b + c) / 3;
             area += ta;
-            x += (ax + bx + cx) / 3 * ta;
-            y += (ay + by + cy) / 3 * ta;
-            z += (az + bz + cz) / 3 * ta;
-            box = box.Including(new Vector3((float)ax, (float)ay, (float)az)).Including(new Vector3((float)bx, (float)by, (float)bz)).Including(new Vector3((float)cx, (float)cy, (float)cz));
+            (x, y, z) = (x + middle.X * ta, y + middle.Y * ta, z + middle.Z * ta);
+            box = box.Including(a).Including(b).Including(c);
         }
 
         return (area, area > 0 ? new Vector3((float)(x / area), (float)(y / area), (float)(z / area)) : Vector3.Zero, box);
