@@ -3436,11 +3436,14 @@ node after the selected one, named after the file, one undo step. Every head imp
   isn't finite, a vertex a kilometre away, or a transform that flattens (its determinant against the product of its
   rows' lengths, so a uniform scale of 1e-5 is a scale) is refused, and what is wrong is said: a comma where a decimal
   point belongs, a vertex with no coordinates. **What comes in:** each item of the build is a **body**, named from its
-  object's `name` by the one rule for names from a file (`ImportNames`, STEP's too; *changed by the second review*,
-  which found Fusion's "Component1:1" and "Bracket & nut" changed: everything a node's name may hold is kept, and only
-  what `Commands.CheckName` refuses, a dot, a slash or a bracket, and a control character or a line's end, becomes a
-  space; at most 80 characters; a change said with its reason, "cut to 80 characters" or "a dot, a slash or a bracket
-  made a space", `swarf.import-name-changed`; so a slicer's "cube.stl" comes in as "cube stl", said), else
+  object's `name` by the one rule for names from a file (`ImportNames`, STEP's too; *changed by the second and third
+  reviews*). **A body's name is a label**, never a node's name nor a step of a path or a selector: it is shown (the
+  view's bodies, a mesh's summary, its warnings) and written as the body's name in an export, and nothing reaches into
+  it. So it keeps what the file gives, dots, slashes and brackets too ("ring 2.5mm", "M2.5", "Component1:1", "Bracket
+  & nut"); a trailing model file's extension (`.stl`, `.obj`, `.3mf`, `.step`, `.stp`, `.iges`, `.igs`, `.amf`, `.ply`,
+  any case), as slicers name an object after its file ("3DBenchy.stl"), is dropped without a word where something is
+  left; and only what no label shows, a control character or a line's end, becomes a space, and it is at most 80
+  characters, each change said with its reason (`swarf.import-name-changed`), else
   the file's name and its place ("bracket 2"; a lone unnamed one the file's name), a name used twice numbered ("pair
   (2)"); its item's and its components' transforms applied (a mirroring one winds the triangles the other way, so the
   mesh still faces out); the production extension's objects in other model parts read, bounded as the root is. **The
@@ -3457,20 +3460,30 @@ node after the selected one, named after the file, one undo step. Every head imp
   painting and the like), and any other file, by kind and count, once (`swarf.import-3mf-left-out`); a signature said
   unchecked (`swarf.import-3mf-signature-unchecked`). **Refused, never half read:** encrypted content (a keystore, or the
   secure content extension required: `swarf.import-3mf-encrypted`) and an extension the file requires that Swarf doesn't
-  know (`swarf.import-3mf-extension`). **The C# holds a mesh as Swarf does** (`SwarfMesh`: Kerf's face of its triangles,
-  written into the program as an STL for Kerf's reader, and how many triangles each body has), so its Mesh to solid
-  makes each body from that body's own triangles, as the graph does, never finding bodies again from points that touch,
-  and refuses where a body isn't closed, wound one way, facing out and one piece, or crosses itself, as the node does:
-  **one check of soundness** (`MeshCheck`, of plain arrays, within the same 200,000-triangle crossing bound) is compiled
-  into Swarf and written into the program from the same source, so the two can't disagree (*the second review*: the
-  program had passed a body crossing itself). Bodies apart, face to
+  know (`swarf.import-3mf-extension`). **Which points are one point** (*the third review*: the program built a solid of a
+  soup of triangles, or of a corner given twice 1e-9 mm apart, where the app refused, as Kerf's STL reader had merged
+  them as floats): **points at exactly the same place, in the precision the file gives them, are one** (an STL's floats
+  as read, a 3MF's doubles; 0 and -0 alike), and nothing near is welded: a copy 1e-12 mm off is another point. One rule
+  (`MeshCheck.Weld`), for an STL and a 3MF, in the app and the program alike, so a 3MF written as a soup is the mesh
+  it describes, as the same triangles in an STL are. **The C# holds a mesh as Swarf does** (`SwarfMesh`): for a 3MF,
+  each body's own triangles as the file gave them (its points' positions as doubles, written in as their bits, and its
+  corners), which the program welds, places (Move and Rotate by the same sums, `MeshCheck.Moved` and `Turned`), judges
+  and sews (`MeshCheck.Sewn`, a solid that isn't valid or doesn't enclose the body's volume refused) as the node does,
+  in the same order; for an STL, Kerf's face of its triangles, read as the node reads it; and, to show it, Kerf's face
+  of a 3MF's triangles as an STL. So its Mesh to solid makes each body from that body's own triangles, as the graph does,
+  never finding bodies again from points that touch, and refuses where a body isn't closed, wound one way, facing out
+  and one piece, or crosses itself, as the node does: **one check of soundness** (`MeshCheck`, of plain arrays, within
+  the same 200,000-triangle crossing bound) is compiled into Swarf and written into the program from the same source,
+  so the two can't disagree (*the second review*: the program had passed a body crossing itself). A 3MF soup, moved and
+  turned then made a solid, is a kept file the export sweep builds. Bodies apart, face to
   face, sharing an edge or a corner, one inside the other, and an STL of two touching cubes (one mesh whose edges are
   shared by four triangles: refused by the graph and by the code alike) are held so. It never reads the 3MF's path.
   **No document text reaches the program but through `CodeText`** (*the second review* found a made-by label and a
   function's name in its comment written raw): a kept guard (`ExportTextSweepTests`) puts hostile text (every line end C# knows,
-  `*/`, a quote, braces, a `#error`) on every string of every kept file in turn, one in ten in the
-  ordinary run and all under `SWARF_EXPORT_ALL=1`, and finds each program parses with that text only as a literal or
-  in a comment.
+  `*/`, a quote, braces, a `#error`) on every string of every kept file in turn, and finds each program parses with
+  that text only as a literal or in a comment: under `SWARF_EXPORT_ALL=1` every string; in the ordinary run a
+  stratified sample, every kind of string (its path's shape: a node's name, a function's, each argument's text) at
+  least once and one in ten beyond (*the third review*).
   Round trip (`ThreeMfImportTests`): every kept model Swarf writes as 3MF reads back as the same bodies, names, counts
   and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
   **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
