@@ -55,6 +55,7 @@ public static partial class BuiltIn
                 : result;
         },
         Export = e => Combined(e, "mirror", $"Mirror({e["shape"]}, {e["plane"]})"),
+        Rigid = ("shape", i => i.Choice("result") == NewSolid),
     };
 
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>

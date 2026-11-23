@@ -124,7 +124,8 @@ public static class PrintChecks
 {
     /// <summary>What the checks never cover, said in the panel and the tools.</summary>
     public const string NotCovered = "Not checked: warping, how well the first layer sticks, stringing, the fit between mating parts, " +
-                                     "and anything the slicer decides (supports, infill, the walls it lays).";
+                                     "and anything the slicer decides (supports, infill, the walls it lays). An edge is said as sharp where its faces meet at under 60°, " +
+                                     "a point where one face closes in (a cone's) at under 87°, or several faces at under 60°: a blunter point (a pyramid's 80° apex, say) isn't said, though it prints blunt too.";
 
     /// <summary>
     /// Runs the checks on what an export of the state would write. Throws <see cref="ShapeExportException"/> where there's
@@ -144,7 +145,7 @@ public static class PrintChecks
 
         var (id, what, whole, items) = Exports.Items(s, ShapeFormat.ThreeMf, node);
         // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
-        var orientation = PrintFace.Of(s.Graph.Settings.Print, whole);
+        var orientation = PrintFace.Of(s, id, whole);
         var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies };
         if (items.Any(i => i.Shape is not Part))
         {

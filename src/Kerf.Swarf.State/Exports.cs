@@ -166,7 +166,7 @@ public static class Exports
         var print = s.Graph.Settings.Print;
         if (print.Face is not null && print.TurnExports && !asDrawn)
         {
-            var wayUp = PrintFace.Of(print, shape);
+            var wayUp = PrintFace.Of(s, id, shape);
             if (wayUp.Doubt is { } doubt)
             {
                 notes.Add(new Notice("swarf.export-not-turned", $"Not turned for printing: {doubt} It was written as drawn, its Z up, not on another face.")

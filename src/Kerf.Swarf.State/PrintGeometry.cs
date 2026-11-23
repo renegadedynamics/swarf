@@ -272,7 +272,7 @@ public static class PrintGeometry
                 // hollow), up to the stated diameter. Its overhang is only its own roof, which prints as a slight droop. A
                 // cove or a groove (part of a round) is no hole, and is judged as any face is.
                 if (f.GeomType == GeomType.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
-                    f.AxisOfRotation is { } bore && mesh.WholeRound(range, bore))
+                    f.AxisOfRotation is { } bore && mesh.WholeRound(range, bore, r))
                 {
                     if (mesh.MaxSlope(range, d) >= limit)
                     {
@@ -772,7 +772,7 @@ internal sealed class CheckMesh
 
     /// <summary>Whether a cylindrical face goes all the way round its axis: its points, seen along the axis, leave no gap
     /// of more than 45° (a mesh at 15° leaves none over 15° on a whole bore); a cove, a groove or a half round leaves one.</summary>
-    public bool WholeRound((int First, int Count) range, Axis axis)
+    public bool WholeRound((int First, int Count) range, Axis axis, double radius)
     {
         var o = new Vector3((float)axis.Position.X, (float)axis.Position.Y, (float)axis.Position.Z);
         var a = Vector3.Normalize(new Vector3((float)axis.Direction.X, (float)axis.Direction.Y, (float)axis.Direction.Z));
@@ -788,6 +788,61 @@ internal sealed class CheckMesh
             }
         }
 
+        if (LargestGap(angles) >= Math.PI / 4)
+        {
+            return false;
+        }
+
+        // Whole all along, not only somewhere: across the face at stations along its axis (one a millimetre, at most 64),
+        // the triangles crossing each must go round it, leaving no gap over 45°. A bore through two posts, open as a
+        // half round between them, is no small hole: judged as any face is, all of it (its roof in the posts with it).
+        var heights = new List<(double Low, double High, int T)>();
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            var (pa, pb, pc) = Corners(t);
+            var (ha, hb, hc) = (Vector3.Dot(pa - o, a), Vector3.Dot(pb - o, a), Vector3.Dot(pc - o, a));
+            heights.Add((Math.Min(ha, Math.Min(hb, hc)), Math.Max(ha, Math.Max(hb, hc)), t));
+        }
+
+        var (low, high) = (heights.Min(h => h.Low), heights.Max(h => h.High));
+        // A diameter in from each end: a bore leaving a face at a tilt has its ends cut slant, part round there.
+        var (first, last) = (low + 2 * radius, high - 2 * radius);
+        var stations = last > first ? Math.Clamp((int)Math.Ceiling(last - first), 1, 64) : 0;
+        for (var k = 0; k < stations; k++)
+        {
+            var at = first + (k + 0.5) * (last - first) / stations;
+            var covered = new List<(double From, double To)>();
+            foreach (var (lo, hi, t) in heights)
+            {
+                if (lo > at || hi < at)
+                {
+                    continue;
+                }
+
+                var (pa, pb, pc) = Corners(t);
+                var own = new List<double> { Angle(pa), Angle(pb), Angle(pc) };
+                own.Sort();
+                // The triangle spans the arc that leaves out the largest gap between its corners.
+                var gaps = new[] { (own[1] - own[0], 1), (own[2] - own[1], 2), (2 * Math.PI - (own[2] - own[0]), 0) };
+                var (_, after) = gaps.MaxBy(g => g.Item1);
+                var from = own[after];
+                var span = 2 * Math.PI - gaps.Max(g => g.Item1);
+                covered.Add((from, from + span));
+            }
+
+            if (covered.Count == 0 || Uncovered(covered) >= Math.PI / 4)
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        double Angle(Vector3 q) => Math.Atan2(Vector3.Dot(q - o, v), Vector3.Dot(q - o, u));
+    }
+
+    private static double LargestGap(List<double> angles)
+    {
         angles.Sort();
         var gap = 2 * Math.PI - (angles[^1] - angles[0]);
         for (var i = 1; i < angles.Count; i++)
@@ -795,7 +850,24 @@ internal sealed class CheckMesh
             gap = Math.Max(gap, angles[i] - angles[i - 1]);
         }
 
-        return gap < Math.PI / 4;
+        return gap;
+    }
+
+    // The largest stretch of the circle no arc covers.
+    private static double Uncovered(List<(double From, double To)> arcs)
+    {
+        var points = new List<double>();
+        foreach (var (from, to) in arcs)
+        {
+            for (var x = from; x <= to + 1e-12; x += Math.PI / 90)
+            {
+                points.Add(Math.IEEERemainder(Math.Min(x, to), 2 * Math.PI));
+            }
+
+            points.Add(Math.IEEERemainder(to, 2 * Math.PI));
+        }
+
+        return LargestGap(points);
     }
 
     /// <summary>The steepest a face's surface faces down anywhere, as n·d at its nodes.</summary>

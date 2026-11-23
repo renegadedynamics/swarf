@@ -156,6 +156,7 @@ public static partial class BuiltIn
             ? MeshPlaced(mesh, s => new Location(i.Vector("by").ToVector()) * s)
             : SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
         Export = e => $"new Location({e["by"]}) * {e["shape"]}",
+        Rigid = ("shape", _ => true),
     };
 
     private static Operation Rotate() => new()
@@ -185,6 +186,7 @@ public static partial class BuiltIn
             ? MeshPlaced(mesh, s => s.Rotate(i.Axis("axis"), i.Number("angle")))
             : SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
         Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
+        Rigid = ("shape", _ => true),
     };
 
     // ----- Join, Cut and Intersect: of solids or of sketches, the tool one shape or a list of them

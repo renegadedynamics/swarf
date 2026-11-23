@@ -23,6 +23,14 @@ public sealed record PrintSettings
     /// it was picked on, the graph's result then); null as drawn.</summary>
     public Graphs.Selector? Face { get; init; }
 
+    /// <summary>
+    /// The part as seen from the face when it was chosen (the file's <c>seen</c>): in the face's own frame (its point,
+    /// the model's X, or Y where the face faces along X, laid into it, the second axis square to that, and its normal),
+    /// the mean of the part's corners along each, and the means of their products two by two and all three. A face found
+    /// again with the part lying otherwise from it (turned half round, mirrored) is not the face chosen. Seven numbers.
+    /// </summary>
+    public IReadOnlyList<double>? Seen { get; init; }
+
     /// <summary>Whether STL, 3MF and STEP exports turn the part so its face is on the bed (on unless the maker turns it
     /// off: a part that reaches the slicer the right way up is the point of choosing).</summary>
     public bool TurnExports { get; init; } = true;
@@ -30,7 +38,8 @@ public sealed record PrintSettings
     /// <summary>Whether the part is as drawn: no face chosen.</summary>
     public bool IsAsDrawn => Face is null;
 
-    public bool Equals(PrintSettings? other) => other is not null && Equals(Face, other.Face) && TurnExports == other.TurnExports;
+    public bool Equals(PrintSettings? other) => other is not null && Equals(Face, other.Face) && TurnExports == other.TurnExports &&
+                                                (Seen ?? []).SequenceEqual(other.Seen ?? []);
 
     public override int GetHashCode() => HashCode.Combine(Face, TurnExports);
 }

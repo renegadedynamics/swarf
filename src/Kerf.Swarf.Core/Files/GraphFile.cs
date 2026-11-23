@@ -190,6 +190,13 @@ public static partial class GraphFile
             w.WriteStartObject("print");
             w.WritePropertyName("face");
             WriteSelector(w, face, registry);
+            w.WriteStartArray("seen");
+            foreach (var n in graph.Settings.Print.Seen ?? [])
+            {
+                w.WriteNumberValue(n);
+            }
+
+            w.WriteEndArray();
             w.WriteBoolean("turn-exports", graph.Settings.Print.TurnExports);
             w.WriteEndObject();
         }
@@ -1067,7 +1074,7 @@ public static partial class GraphFile
                 throw new GraphFileException("settings, print: it must be an object.");
             }
 
-            Fields(given, "settings, print", "face", "turn-exports");
+            Fields(given, "settings, print", "face", "seen", "turn-exports");
             var face = Selector(Property(given, "face", "settings, print", JsonValueKind.Object), "settings, print, the face on the bed");
             if (face.Selects != Selection.Selects.Faces || face.Of is not NodeReference)
             {
@@ -1079,7 +1086,13 @@ public static partial class GraphFile
                 throw new GraphFileException("settings, print: \"turn-exports\" is missing, or isn't true or false.");
             }
 
-            print = new PrintSettings { Face = face, TurnExports = turn.GetBoolean() };
+            var seen = Property(given, "seen", "settings, print", JsonValueKind.Array).EnumerateArray().Select(x => Number(x, "settings, print, seen")).ToArray();
+            if (seen.Length != 7)
+            {
+                throw new GraphFileException("settings, print: \"seen\" is seven numbers, the part as seen from the face when chosen.");
+            }
+
+            print = new PrintSettings { Face = face, Seen = seen, TurnExports = turn.GetBoolean() };
         }
 
         return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")), Print = print };

@@ -144,6 +144,13 @@ public sealed class PrintGeometryTests
         var under = Assert.Single(Of(coved, PrintRegionKind.Overhang));
         Assert.True(under.Area > 160); // the ledge's free underside, 8 × 20, and the cove's steep part with it
 
+        // A Ø5 bore through two posts and the lintel between them, its top half open under the lintel there: that stretch
+        // is an overhang, never left out as a small hole.
+        var posts = Box(30, 10, 12) - Box(10, 10, 6, 10, 0, 0) - Solid.MakeCylinder(2.5, 30, new Kerf.Modeling.Plane(new Point3D(0, 5, 6), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        var lintel = Check(posts, walls: false);
+        Assert.Contains(Of(lintel, PrintRegionKind.Overhang).Concat(Of(lintel, PrintRegionKind.LongBridge)).Concat(Of(lintel, PrintRegionKind.Bridge)),
+                        r => r.Box.Min.X < 19 && r.Box.Max.X > 11 && r.Box.Max.Z > 7);
+
         // A half-round Ø5 groove along a ledge's ceiling: no whole bore, an overhang.
         var ceiling = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) - Solid.MakeCylinder(2.5, 20, new Kerf.Modeling.Plane(new Point3D(25, 0, 8), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
         var grooved2 = Check(ceiling, walls: false);

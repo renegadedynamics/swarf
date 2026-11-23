@@ -95,7 +95,7 @@ public sealed class PrintCheckTests : IDisposable
         Assert.NotNull(read.Settings.Print.Face);
         Assert.Equal(text, GraphFile.Write(read)); // byte for byte
         var s = await Read(graph);
-        var wayUp = PrintFace.Of(s.Graph.Settings.Print, PrintFace.Printed(s)!.Value.Shape);
+        var wayUp = PrintFace.Of(s);
         Assert.True(wayUp.Turned);
         Assert.Equal(-System.Numerics.Vector3.UnitY, wayUp.Down);
     }
@@ -148,14 +148,14 @@ public sealed class PrintCheckTests : IDisposable
         await Program.Run(["add", graph, "op.rotate", "shape=@part", "axis=Z", "angle=90 deg", "--name", "turned"], Data);
         var s = await Read(graph);
         var printed = PrintFace.Printed(s)!.Value.Shape;
-        var wayUp = PrintFace.Of(s.Graph.Settings.Print, printed);
+        var wayUp = PrintFace.Of(s);
         var file = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
         if (wayUp.Turned)
         {
             // The same face, turned with the part: 400 mm², facing +X now, and it is what rests on the bed.
             var face = printed.Faces()[wayUp.Face!.Value];
             Assert.Equal(400, face.Area, 6);
-            Assert.Equal(System.Numerics.Vector3.UnitX, wayUp.Down);
+            Assert.True(System.Numerics.Vector3.Distance(System.Numerics.Vector3.UnitX, wayUp.Down) < 1e-5f, $"{wayUp.Down}");
             Assert.Equal((0, 20), Heights(file.Data), Within);
         }
         else
@@ -169,73 +169,132 @@ public sealed class PrintCheckTests : IDisposable
         Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-turned-for-print" && !wayUp.Turned);
     }
 
-    // The bumped plate (or a 20 × 20 one) with its −Y side on the bed, then the edits given: which way up now, and its STL.
-    private async Task<(PrintWayUp WayUp, ShapeFile File, ModelShape Printed)> AfterEdits(bool square, params string[][] edits)
+    // A plate with bumps where given, 40 × 20 × 10 (or 20 × 20 × 10), joined as "part", then "last", a Move of nothing,
+    // the node the face is picked on; its −Y side put on the bed; then the edits given.
+    private async Task<(PrintWayUp WayUp, ShapeFile File, ModelShape Printed)> AfterEdits(double length, (double X, double Y)[] bumps, params string[][] edits)
     {
-        var graph = await Bumped();
-        if (square)
+        var graph = File($"bumps{++_bumped}.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Box", $"length={length} mm", "width=20 mm", "height=10 mm", "--name", "plate"], Data);
+        var target = "plate";
+        for (var i = 0; i < bumps.Length; i++)
         {
-            await Program.Run(["set", graph, "plate", "length=20 mm"], Data);
-            await Program.Run(["set", graph, "placed", "by=(5 mm, -3 mm, 10 mm)"], Data);
+            FormattableString by = $"by=({bumps[i].X} mm, {bumps[i].Y} mm, 10 mm)";
+            await Program.Run(["add", graph, "Box", "length=5 mm", "width=5 mm", "height=5 mm", "--name", $"bump{i}"], Data);
+            await Program.Run(["add", graph, "op.move", $"shape=@bump{i}", FormattableString.Invariant(by), "--name", $"placed{i}"], Data);
+            await Program.Run(["add", graph, "op.join", $"target=@{target}", $"tool=@placed{i}", "--name", $"joined{i}"], Data);
+            target = $"joined{i}";
         }
 
-        await PutOn(graph, -System.Numerics.Vector3.UnitY, square ? 200 : 400);
+        await Program.Run(["add", graph, "op.move", $"shape=@{target}", "by=(0 mm, 0 mm, 0 mm)", "--name", "last"], Data);
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 10 * length);
         foreach (var edit in edits)
         {
-            await Program.Run([edit[0], graph, .. edit[1..]], Data);
+            await Program.Run([edit[0], graph, .. edit[1..].Select(e => e.Replace("@part", "@" + target, StringComparison.Ordinal))], Data);
         }
 
         var s = await Read(graph);
         var printed = PrintFace.Printed(s)!.Value.Shape;
-        return (PrintFace.Of(s.Graph.Settings.Print, printed), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed);
+        return (PrintFace.Of(s), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed);
     }
 
-    // In doubt: said, and the STL as drawn (the bumped plate stands 15 tall), never on another face.
-    private static void InDoubt((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after)
+    // A step inserted before "last", the node the face was picked on: added at the end, moved up above it, and given to it.
+    private static string[][] Before(params string[] add) =>
+        [["add", .. add, "--name", "inserted"], ["move", "inserted", "up"], ["set", "last", "shape=@inserted"]];
+
+    private static readonly (double, double)[] OneBump = [(15, 1.5)];
+    private static readonly (double, double)[] TwoBumps = [(15, 5), (5, -5)];
+
+    // In doubt: said, and the STL as drawn, never on another face.
+    private static void InDoubt((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after, string why)
     {
-        Assert.NotNull(after.WayUp.Doubt);
+        Assert.True(after.WayUp.Doubt is not null, why);
         Assert.Single(after.File.Warnings, w => w.Code == "swarf.export-not-turned");
         Assert.False(after.File.Turned);
     }
 
-    // Quiet: the chosen face still down, measured: a face of its size lowest, at z = 0.
-    private static void Quiet((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after, double area)
+    // Quiet: the chosen face still down, measured: a face of its size, facing down, the part's lowest at z = 0.
+    private static void Quiet((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after, double area, string why)
     {
-        Assert.Null(after.WayUp.Doubt);
-        Assert.True(after.File.Turned);
+        Assert.True(after.WayUp.Doubt is null, $"{why}: {after.WayUp.Doubt}");
+        Assert.True(after.File.Turned, why);
         Assert.Equal(area, after.Printed.Faces()[after.WayUp.Face!.Value].Area, 3);
         Assert.Equal(0, Heights(after.File.Data).Item1, 3);
     }
 
     [Fact]
-    public async Task A_half_turn_a_mirror_or_a_square_parts_quarter_turn_puts_another_face_where_the_chosen_was_and_is_in_doubt()
+    public async Task A_half_turn_or_a_mirror_after_the_pick_is_followed_and_the_chosen_face_stays_down()
     {
-        var half = await AfterEdits(false, ["add", "op.rotate", "shape=@part", "axis=Z", "angle=180 deg"]);
-        Assert.True(half.WayUp.Doubt is not null, "half turn");
-        InDoubt(half);
-        var mirrored = await AfterEdits(false, ["add", "op.mirror", "shape=@part", "plane=XZ", "result=new"]);
-        Assert.True(mirrored.WayUp.Doubt is not null, "mirror");
-        InDoubt(mirrored);
-        InDoubt(await AfterEdits(true, ["add", "op.rotate", "shape=@part", "axis=Z", "angle=90 deg"]));
+        foreach (var bumps in new[] { OneBump, TwoBumps })
+        {
+            Quiet(await AfterEdits(40, bumps, ["add", "op.rotate", "shape=@last", "axis=Z", "angle=180 deg"]), 400, "half turn after");
+            Quiet(await AfterEdits(40, bumps, ["add", "op.mirror", "shape=@last", "plane=XZ", "result=new"]), 400, "mirror after");
+        }
     }
 
     [Fact]
-    public async Task Edits_that_keep_the_face_are_quiet_and_those_that_change_it_are_in_doubt()
+    public async Task A_half_turn_or_a_mirror_before_the_picked_node_is_in_doubt_by_how_the_part_lies_from_the_face()
     {
-        Quiet(await AfterEdits(false, ["add", "op.move", "shape=@part", "by=(5 mm, 3 mm, 0 mm)"]), 400);
-        Quiet(await AfterEdits(false, ["set", "plate", "length=50 mm"]), 500);
-        // A Ø4 hole through the face, along Y.
-        var hole = await AfterEdits(false, ["add", "part.cylinder", "diameter=4 mm", "height=40 mm", "align=centre", "--name", "drill"],
-                                    ["add", "op.rotate", "shape=@drill", "axis=X", "angle=90 deg", "--name", "across"],
-                                    ["add", "op.move", "shape=@across", "by=(0 mm, 0 mm, 5 mm)", "--name", "raised"],
-                                    ["add", "op.cut", "target=@part", "tool=@raised"]);
-        Quiet(hole, 400 - Math.PI * 4);
-        InDoubt(await AfterEdits(false, ["add", "op.rotate", "shape=@part", "axis=Z", "angle=90 deg"]));
-        InDoubt(await AfterEdits(false, ["add", "op.scale", "shape=@part", "factor=2"]));
-        // A slot across the face, splitting it in two.
-        InDoubt(await AfterEdits(false, ["add", "Box", "length=2 mm", "width=20 mm", "height=12 mm", "--name", "slot"],
+        foreach (var bumps in new[] { OneBump, TwoBumps })
+        {
+            InDoubt(await AfterEdits(40, bumps, Before("op.rotate", "shape=@part", "axis=Z", "angle=180 deg")), "half turn before");
+            InDoubt(await AfterEdits(40, bumps, Before("op.mirror", "shape=@part", "plane=XZ", "result=new")), "mirror before");
+        }
+
+        // A square part's quarter turn before it, a bump off its diagonal.
+        InDoubt(await AfterEdits(20, [(5, -3)], Before("op.rotate", "shape=@part", "axis=Z", "angle=90 deg")), "square quarter turn before");
+    }
+
+    [Fact]
+    public async Task Rigid_steps_after_are_followed_and_other_steps_after_carry_the_face_or_doubt_it()
+    {
+        Quiet(await AfterEdits(40, OneBump, ["add", "op.move", "shape=@last", "by=(5 mm, 3 mm, 0 mm)"]), 400, "move");
+        Quiet(await AfterEdits(40, OneBump, ["add", "op.mirror", "shape=@last", "plane=YZ", "result=new"]), 400, "mirror across X");
+        // Turned about the face's own normal, and a quarter turn of the 40 × 20 plate: the same face down.
+        Quiet(await AfterEdits(40, OneBump, ["add", "op.rotate", "shape=@last", "axis=Y", "angle=90 deg"]), 400, "about its normal");
+        Quiet(await AfterEdits(40, OneBump, ["add", "op.rotate", "shape=@last", "axis=Z", "angle=90 deg"]), 400, "quarter turn");
+        Quiet(await AfterEdits(40, OneBump, ["add", "op.scale", "shape=@last", "factor=2"]), 1600, "scaled");
+        // A Ø4 hole through the face, along Y, after: the face, less the hole.
+        Quiet(await AfterEdits(40, OneBump, ["add", "part.cylinder", "diameter=4 mm", "height=40 mm", "align=centre", "--name", "drill"],
+                               ["add", "op.rotate", "shape=@drill", "axis=X", "angle=90 deg", "--name", "across"],
+                               ["add", "op.move", "shape=@across", "by=(0 mm, 0 mm, 5 mm)", "--name", "raised"],
+                               ["add", "op.cut", "target=@last", "tool=@raised"]), 400 - Math.PI * 4, "a hole through it");
+        // The upright edges rounded after: the face, its corners rounded.
+        var rounded = await AfterEdits(40, OneBump, ["add", "op.fillet", "edges=edges(@last: .ParallelTo(Axis.Z))", "radius=1 mm"]);
+        Assert.Null(rounded.WayUp.Doubt);
+        Assert.True(rounded.File.Turned);
+        // A slot splitting it, and a Cut taking it away: in doubt.
+        InDoubt(await AfterEdits(40, OneBump, ["add", "Box", "length=2 mm", "width=20 mm", "height=12 mm", "--name", "slot"],
                                  ["add", "op.move", "shape=@slot", "by=(0 mm, -10 mm, 0 mm)", "--name", "edge"],
-                                 ["add", "op.cut", "target=@part", "tool=@edge"]));
+                                 ["add", "op.cut", "target=@last", "tool=@edge"]), "split");
+        InDoubt(await AfterEdits(40, OneBump, ["add", "Box", "length=50 mm", "width=4 mm", "height=30 mm", "align=centre", "--name", "strip"],
+                                 ["add", "op.move", "shape=@strip", "by=(0 mm, -10 mm, 5 mm)", "--name", "along"],
+                                 ["add", "op.cut", "target=@last", "tool=@along"]), "cut away");
+    }
+
+    [Fact]
+    public async Task A_chosen_face_that_does_not_touch_the_bed_is_said_so_with_how_far_above_it_is()
+    {
+        // The bracket's face 13 (320 mm²): a lower face facing the same way is what touches the bed.
+        var bracket = await Worked(Examples.Bracket());
+        var printed = PrintFace.Printed(bracket)!.Value.Shape;
+        Assert.Equal(320, printed.Faces()[13].Area, 0);
+        var put = await Worked(PrintFace.PutOnBed(bracket, printed, 13).Graph);
+        var wayUp = PrintFace.Of(put);
+        Assert.True(wayUp.Turned);
+        Assert.True(wayUp.Above > 1);
+        Assert.Contains("doesn't touch the bed", wayUp.Said);
+        var file = Exports.Write(put, ShapeFormat.Stl, cancellationToken: Token);
+        Assert.Contains(file.Warnings, w => w.Code == "swarf.export-turned-for-print" && w.Message.Contains("rests on what lies lower", StringComparison.Ordinal));
+        var report = PrintChecks.Run(put, Printer.Default, cancellationToken: Token);
+        Assert.Contains("doesn't touch the bed", report.Orientation.Said);
+    }
+
+    [Fact]
+    public async Task Changes_upstream_that_keep_the_face_are_quiet()
+    {
+        Quiet(await AfterEdits(40, OneBump, ["set", "plate", "length=50 mm"]), 500, "lengthened");
+        Quiet(await AfterEdits(40, OneBump, Before("op.move", "shape=@part", "by=(5 mm, 3 mm, 0 mm)")), 400, "a move before");
     }
 
     // The kept files (tests/files/4), found from the repository's root.
@@ -296,7 +355,8 @@ public sealed class PrintCheckTests : IDisposable
                 }
 
                 var turned = Exports.Write(await Worked(put.Graph), ShapeFormat.Stl, cancellationToken: Token);
-                Assert.True(turned.Turned, $"{Path.GetFileName(path)}, face {face}: not turned");
+                var turnedState = await Worked(put.Graph);
+                Assert.True(turned.Turned, $"{Path.GetFileName(path)}, face {face}: not turned: {PrintFace.Of(turnedState).Doubt}");
                 Assert.DoesNotContain(turned.Warnings, w => w.Code == "swarf.mesh-open");
                 Assert.Equal(drawn.Triangles, turned.Triangles);
                 Assert.InRange(StlVolume(turned.Data), StlVolume(drawn.Data) * (1 - 1e-5) - 1e-6, StlVolume(drawn.Data) * (1 + 1e-5) + 1e-6);
@@ -333,7 +393,7 @@ public sealed class PrintCheckTests : IDisposable
         await Program.Run(["add", graph, "op.rotate", "shape=@plate", "axis=Z", "angle=180 deg"], Data);
         var s = await Read(graph);
         var printed = PrintFace.Printed(s)!.Value.Shape;
-        Quiet((PrintFace.Of(s.Graph.Settings.Print, printed), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed), 400);
+        Quiet((PrintFace.Of(s), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed), 400, "plain box");
     }
 
     [Fact]
@@ -343,7 +403,7 @@ public sealed class PrintCheckTests : IDisposable
         await PutOn(graph, -System.Numerics.Vector3.UnitY, 400);
         await Program.Run(["set", graph, "plate", "length=50 mm"], Data);
         var s = await Read(graph);
-        var wayUp = PrintFace.Of(s.Graph.Settings.Print, PrintFace.Printed(s)!.Value.Shape);
+        var wayUp = PrintFace.Of(s);
         if (wayUp.Turned)
         {
             Assert.Equal(-System.Numerics.Vector3.UnitY, wayUp.Down);
@@ -363,7 +423,7 @@ public sealed class PrintCheckTests : IDisposable
         await PutOn(graph, System.Numerics.Vector3.UnitZ, 25);
         await Program.Run(["suppress", graph, "placed", "on"], Data);
         var s = await Read(graph);
-        var wayUp = PrintFace.Of(s.Graph.Settings.Print, PrintFace.Printed(s)!.Value.Shape);
+        var wayUp = PrintFace.Of(s);
         Assert.True(wayUp.Doubt is not null, $"{string.Join(" ", s.Graph.Settings.Print.Face!.Steps!.Steps.Select(x => x.Text))} found {wayUp.Face}: {PrintFace.Printed(s)!.Value.Shape.Faces()[wayUp.Face ?? 0].Area}");
         var file = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
         var said = Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned");
@@ -374,7 +434,7 @@ public sealed class PrintCheckTests : IDisposable
         Assert.Contains("(swarf.print-way-up-in-doubt)", checks);
         // The remedy: keep what the rule finds now, one edit.
         var kept = PrintFace.Remember(s);
-        Assert.True(kept.Refusal is not null || PrintFace.Of(kept.Graph.Settings.Print, PrintFace.Printed(kept)!.Value.Shape).Doubt is null);
+        Assert.True(kept.Refusal is not null || PrintFace.Of(await Worked(kept.Graph)).Doubt is null, kept.Refusal ?? PrintFace.Of(await Worked(kept.Graph)).Doubt);
     }
 
     [Fact]

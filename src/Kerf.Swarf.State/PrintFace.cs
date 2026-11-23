@@ -33,7 +33,12 @@ public sealed record PrintWayUp(Vector3 Down)
     public bool Turned => Face is not null && Doubt is null;
 
     /// <summary>In words: "as drawn, its Z up", or "on the face chosen for the bed (its outward normal (0, −1, 0))".</summary>
-    public string Said => Turned ? $"with the face chosen for the bed down (it faces {Describe(Down)} in the model)" : "as drawn, its Z up";
+    public string Said => !Turned ? "as drawn, its Z up"
+        : Above > PrintGeometry.OnBed ? $"printed with the face chosen for the bed downwards (it faces {Describe(Down)} in the model), though it doesn't touch the bed: the part rests on what lies lower, {NumberValue.Format(Math.Round(Above, 2))} mm below it"
+        : $"with the face chosen for the bed down (it faces {Describe(Down)} in the model)";
+
+    /// <summary>How far the face chosen stands above where the part rests on the bed, in millimetres: 0 where it is on it.</summary>
+    public double Above { get; init; }
 
     /// <summary>"−Y" for an axis, "(0.71, 0, −0.71)" for any other direction.</summary>
     public static string Describe(Vector3 d)
@@ -77,83 +82,352 @@ public static class PrintFace
     }
 
     /// <summary>
-    /// Which way up <paramref name="shape"/> goes, by the document's print settings: as drawn; or the face chosen, found on
-    /// it by its rule and checked against what it selected when chosen. In doubt where its rule finds nothing, more than
-    /// one face, a face that isn't flat, or one unlike what was chosen (D6's judgement, the selectors' own words).
+    /// Which way up the printed part (<paramref name="shape"/>, the result of <paramref name="node"/>) goes, by the
+    /// document's print settings: as drawn; or the face chosen. Where the node the face was picked on (its selector's
+    /// <c>of</c>) is on the way to <paramref name="node"/>, step by step through what each hands on, the face is found on
+    /// that node by its rule (what is upstream of it decides it, so a change there is judged by <see cref="Found"/>) and
+    /// carried forward, node by node (<see cref="Carried"/>); otherwise it is found on the printed part afresh, judged the
+    /// same way. In doubt wherever it can't be told which face it is.
     /// </summary>
-    public static PrintWayUp Of(PrintSettings print, ModelShape shape)
+    public static PrintWayUp Of(AppState s) => Printed(s) is var (node, shape) ? Of(s, node, shape) : PrintWayUp.AsDrawn;
+
+    /// <summary>Which way up the printed part goes (<see cref="Of(AppState)"/>), for a given node's shape.</summary>
+    public static PrintWayUp Of(AppState s, NodeId node, ModelShape shape)
     {
-        if (print.Face is not { Steps: { } steps } face)
+        var print = s.Graph.Settings.Print;
+        if (print.Face is not { } face)
         {
-            return print.Face is null ? PrintWayUp.AsDrawn : PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed has no rule, so it can't be found." };
+            return PrintWayUp.AsDrawn;
         }
 
-        var selected = BuiltIn.Select(shape, Selects.Faces, steps);
-        if (selected is ErrorValue error)
+        // The steps from the face's node to the printed one, along what each hands on: null where it isn't on the way.
+        var path = face.Of is NodeReference { Node: var of } ? PathFrom(s, of, node) : null;
+        Face found;
+        if (path is null)
         {
-            return PrintWayUp.AsDrawn with { Doubt = $"The face chosen for the bed can't be found on the part now: {error.Message}" };
-        }
-
-        var faces = ((FacesValue)selected).Faces;
-        if (faces.Count != 1)
-        {
-            return PrintWayUp.AsDrawn with { Doubt = $"The face chosen for the bed is {faces.Count} faces on the part now, so which goes down can't be told." };
-        }
-
-        if (BuiltIn.Remembered(selected, face.Expect, Selects.Faces).Warnings.FirstOrDefault(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered) is { } changed)
-        {
-            return PrintWayUp.AsDrawn with { Doubt = $"The face chosen for the bed isn't the face it was: {changed.Message}" };
-        }
-
-        // Beyond D6's judgement, which takes "the top face" for the top face however it changed (right for a fillet's
-        // edges): a face for the bed must still be that face, so one of another size by more than half as much again (or two thirds of it), or
-        // facing another way, is in doubt. A face resized within that, facing the same way, is still it.
-        if (face.Expect?.Elements is [var was] && Expectation.Of(faces, shape).Elements is [var now])
-        {
-            if (was.Measure > 0 && (now.Measure < was.Measure / 1.5 || now.Measure > was.Measure * 1.5))
+            var (f, doubt) = Found(print, shape);
+            if (doubt is not null)
             {
-                return PrintWayUp.AsDrawn with
-                {
-                    Doubt = $"The face chosen for the bed isn't the face it was: its rule finds a face of {NumberValue.Format(Math.Round(now.Measure, 1))} mm², where the face chosen was {NumberValue.Format(Math.Round(was.Measure, 1))} mm².",
-                };
+                return PrintWayUp.AsDrawn with { Doubt = doubt };
             }
 
-            if (was.Facing.Count > 0 && now.Facing.Count > 0 && Dot(was.Facing[0], now.Facing[0]) < Math.Cos(Math.PI / 180))
+            found = f;
+        }
+        else
+        {
+            var at = path[0];
+            if (Shown.ShapeOf(OffValue.Shown(s.ResultOf(at))) is not { } there)
             {
-                return PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed isn't the face it was: its rule finds a face facing another way." };
+                return PrintWayUp.AsDrawn with { Doubt = $"The face chosen for the bed was picked on {Telling.Name(s.Graph, at)}, which is off or failed now, so it can't be found." };
             }
 
-            // Another face can sit just where the chosen one was, as large and facing the same way (the part turned half
-            // round, mirrored, or a square part turned a quarter). What tells them apart is where the rest of the part
-            // lies from the face: how far the part's middle (the mean of its corners, D6's) is behind the face, along
-            // its normal, then and now. Beyond a twentieth of the part's diagonal (at least 0.5 mm) it has moved
-            // relative to the face, and the face is in doubt; a part alike either way (a plain box turned) reads the same,
-            // and the same shape is down, which is right.
-            if (face.Expect.Mean is { Length: 3 } meanThen && Expectation.Of(faces, shape) is { Mean: { Length: 3 } meanNow, Shape: { } box } &&
-                was.Facing.Count > 0 && now.Facing.Count > 0)
+            var (f, doubt) = Found(print, there);
+            if (doubt is not null)
             {
-                var behindThen = Dot(Minus(meanThen, was.At), was.Facing[0]);
-                var behindNow = Dot(Minus(meanNow, now.At), now.Facing[0]);
-                var diagonal = Math.Sqrt(box.Size[0] * box.Size[0] + box.Size[1] * box.Size[1] + box.Size[2] * box.Size[2]);
-                if (Math.Abs(behindThen - behindNow) > Math.Max(0.5, diagonal / 20))
+                return PrintWayUp.AsDrawn with { Doubt = doubt };
+            }
+
+            var carried = f;
+            var originalArea = carried.Area;
+            for (var k = 1; k < path.Count; k++)
+            {
+                var step = path[k];
+                var result = Shown.ShapeOf(OffValue.Shown(s.ResultOf(step)));
+                if (s.ResultOf(step) is OffValue)
                 {
-                    return PrintWayUp.AsDrawn with
-                    {
-                        Doubt = $"The face chosen for the bed isn't the face it was: the face its rule finds now is where the chosen one was, but the rest of the part lies {NumberValue.Format(Math.Round(-behindNow, 1))} mm behind it, where it lay {NumberValue.Format(Math.Round(-behindThen, 1))} mm behind the chosen one (the part was turned or mirrored).",
-                    };
+                    continue; // switched off: it hands on what it worked on, unchanged
                 }
+
+                if (result is null)
+                {
+                    return PrintWayUp.AsDrawn with { Doubt = $"The face chosen for the bed can't be followed through {Telling.Name(s.Graph, step)}." };
+                }
+
+                var (next, lost) = Carried(s, step, carried, result, originalArea);
+                if (lost is not null)
+                {
+                    return PrintWayUp.AsDrawn with { Doubt = lost };
+                }
+
+                carried = next;
             }
+
+            found = carried;
         }
 
-        var found = faces[0];
         if (found.IsPlanar is null)
         {
             return PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed isn't flat now, so it can't lie on the bed." };
         }
 
+        var index = shape.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsSame(found)).Select(x => x.i).DefaultIfEmpty(-1).First();
+        if (index < 0)
+        {
+            return PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed isn't on the part being printed." };
+        }
+
         var n = found.NormalAt();
-        var index = shape.Faces().Select((f, i) => (f, i)).First(x => x.f.IsSame(found)).i;
-        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index };
+        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = Above(shape, found) };
+    }
+
+    // How far a flat face stands above the lowest point of the part, the way up it puts the part: both turned by the one
+    // turn, by Kerf's tight bounds.
+    private static double Above(ModelShape shape, Face face)
+    {
+        var n = face.NormalAt();
+        if (PrintGeometry.TurningExactly((n.X, n.Y, n.Z)) is not var (axis, degrees))
+        {
+            return ((Kerf.Topology.Shape)face).Bounds().Min.Z - shape.Shape.Bounds().Min.Z;
+        }
+
+        var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
+        return ((Kerf.Topology.Shape)face).Rotate(turn, degrees).Bounds().Min.Z - shape.Shape.Rotate(turn, degrees).Bounds().Min.Z;
+    }
+
+    // The nodes from the face's node to the printed one, each handing its shape to the next (its base, or a rigid step's
+    // moved shape); null where the printed node isn't reached from the face's node so.
+    private static List<NodeId>? PathFrom(AppState s, NodeId of, NodeId node)
+    {
+        var path = new List<NodeId> { node };
+        var at = node;
+        for (var guard = 0; at != of && guard < 4096; guard++)
+        {
+            if (s.Graph.Find(at)?.Node is not { } n || Previous(s, n) is not { } before)
+            {
+                return null;
+            }
+
+            path.Add(before);
+            at = before;
+        }
+
+        if (at != of)
+        {
+            return null;
+        }
+
+        path.Reverse();
+        return path;
+    }
+
+    // The node whose shape a node carries on: a rigid step's moved shape, else its base, where that is a plain reference.
+    private static NodeId? Previous(AppState s, Node node)
+    {
+        var registry = Registry.Default;
+        if (registry.Find(node.Operation) is { Rigid: var (shapeName, _) } && node.Arguments.GetValueOrDefault(shapeName) is NodeReference moved)
+        {
+            return moved.Node;
+        }
+
+        return HandingOn.BaseOf(s.Graph, registry, node) is { Reference: NodeReference r } ? r.Node : null;
+    }
+
+    // The face carried through one step to its result: through a rigid one, moved with it and found where it lies (the
+    // same plane, centre and area: exact); through any other, the face of the result on the same plane whose extent overlaps
+    // it, one only, much the same size as the face chosen. Null with why where it can't be told.
+    private static (Face Face, string? Doubt) Carried(AppState s, NodeId step, Face face, ModelShape result, double originalArea)
+    {
+        var node = s.Graph.Find(step)!.Node;
+        var name = Telling.Name(s.Graph, step);
+        if (Registry.Default.Find(node.Operation) is { Rigid: var (shapeName, when) } operation && Inputs(s, node, operation) is { } inputs && when(inputs))
+        {
+            var values = operation.Parameters.ToDictionary(p => p.Name, p => p.Name == shapeName ? new PartValue(new Part(face)) : inputs[p.Name], StringComparer.Ordinal);
+            if (operation.Evaluate(new Core.Operations.Inputs(values)) is not PartValue { Part: var moved } || moved.Faces() is not [var image])
+            {
+                return (default, $"The face chosen for the bed can't be carried through {name}.");
+            }
+
+            var match = result.Faces().Where(f => f.IsPlanar is not null && Same(f, image) && Math.Abs(f.Area - image.Area) <= 1e-6 * Math.Max(1, image.Area) &&
+                                                  f.Center().DistanceTo(image.Center()) <= 1e-5).ToList();
+            return match is [var one] ? (one, null) : (default, $"The face chosen for the bed, carried through {name}, isn't one face of its result.");
+        }
+
+        // Any other step: the face on the same plane that overlaps the one carried.
+        var box = face.Bounds();
+        var candidates = result.Faces().Where(f => f.IsPlanar is not null && Same(f, face) && Overlap(box, f.Bounds())).ToList();
+        if (candidates is not [var only])
+        {
+            return (default, candidates.Count == 0
+                ? $"The face chosen for the bed is gone after {name}: nothing of it is left on its plane."
+                : $"The face chosen for the bed is {candidates.Count} faces after {name}, so which goes down can't be told.");
+        }
+
+        return only.Area < originalArea / 1.5 || only.Area > originalArea * 1.5
+            ? (default, $"The face chosen for the bed isn't the face it was after {name}: it is {NumberValue.Format(Math.Round(only.Area, 1))} mm², where the face chosen was {NumberValue.Format(Math.Round(originalArea, 1))} mm².")
+            : (only, null);
+    }
+
+    // An argument's value now: as the inspector works it out, and an inline call (a vector written in) by its operation.
+    private static Value? ValueOf(AppState s, Argument argument)
+    {
+        if (Expressions.Value(s, argument) is { } known)
+        {
+            return known;
+        }
+
+        if (argument is not Call call || Registry.Default.Find(call.Operation) is not { } op)
+        {
+            return null;
+        }
+
+        var values = new Dictionary<string, Value>(StringComparer.Ordinal);
+        foreach (var p in op.Parameters)
+        {
+            if ((call.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, a) : p.Default) is not { } v || v is ErrorValue)
+            {
+                return null;
+            }
+
+            values[p.Name] = v;
+        }
+
+        return op.Evaluate(new Core.Operations.Inputs(values));
+    }
+
+    // A node's inputs, from its arguments' values now; null where one isn't known.
+    private static Core.Operations.Inputs? Inputs(AppState s, Node node, Operation operation)
+    {
+        var values = new Dictionary<string, Value>(StringComparer.Ordinal);
+        foreach (var p in operation.Parameters)
+        {
+            var value = node.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, a) : p.Default;
+            if (value is null or ErrorValue)
+            {
+                return null;
+            }
+
+            values[p.Name] = OffValue.Shown(value) ?? value;
+        }
+
+        return new Core.Operations.Inputs(values);
+    }
+
+    // Two flat faces on one plane facing one way: their normals within a millionth, and the one's centre on the other's
+    // plane within a ten-thousandth of a millimetre.
+    private static bool Same(Face a, Face b)
+    {
+        var (na, nb) = (a.NormalAt(), b.NormalAt());
+        if (na.X * nb.X + na.Y * nb.Y + na.Z * nb.Z < 1 - 1e-6)
+        {
+            return false;
+        }
+
+        var (ca, cb) = (a.Center(), b.Center());
+        return Math.Abs((ca.X - cb.X) * na.X + (ca.Y - cb.Y) * na.Y + (ca.Z - cb.Z) * na.Z) <= 1e-4;
+    }
+
+    private static bool Overlap(Kerf.Geometry.BoundingBox a, Kerf.Geometry.BoundingBox b)
+    {
+        // Overlapping along at least two axes by more than a hair (a flat box has no extent along its normal).
+        var (x, y, z) = (Math.Min(a.Max.X, b.Max.X) - Math.Max(a.Min.X, b.Min.X), Math.Min(a.Max.Y, b.Max.Y) - Math.Max(a.Min.Y, b.Min.Y),
+                         Math.Min(a.Max.Z, b.Max.Z) - Math.Max(a.Min.Z, b.Min.Z));
+        return x >= -1e-6 && y >= -1e-6 && z >= -1e-6 && new[] { x, y, z }.Count(v => v > 1e-3) >= 2;
+    }
+
+    /// <summary>
+    /// The face chosen, found by its rule on a shape, and judged: in doubt where its rule finds nothing, more than one
+    /// face, one D6 calls changed, one of another size by more than half as much again (or two thirds), or facing another
+    /// way, or where the part lies otherwise from it than when chosen (<see cref="See"/>: the mean of the part's corners
+    /// and of their products, in the face's own frame, within a hundredth of the part's diagonal, at least 0.1 mm).
+    /// </summary>
+    private static (Face Face, string? Doubt) Found(PrintSettings print, ModelShape shape)
+    {
+        if (print.Face is not { Steps: { } steps } face)
+        {
+            return (default, "The face chosen for the bed has no rule, so it can't be found.");
+        }
+
+        var selected = BuiltIn.Select(shape, Selects.Faces, steps);
+        if (selected is ErrorValue error)
+        {
+            return (default, $"The face chosen for the bed can't be found on the part now: {error.Message}");
+        }
+
+        var faces = ((FacesValue)selected).Faces;
+        if (faces.Count != 1)
+        {
+            return (default, $"The face chosen for the bed is {faces.Count} faces on the part now, so which goes down can't be told.");
+        }
+
+        if (BuiltIn.Remembered(selected, face.Expect, Selects.Faces).Warnings.FirstOrDefault(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered) is { } changed)
+        {
+            return (default, $"The face chosen for the bed isn't the face it was: {changed.Message}");
+        }
+
+        // Beyond D6's judgement, which takes "the top face" for the top face however it changed (right for a fillet's
+        // edges): a face for the bed must still be that face.
+        if (face.Expect?.Elements is [var was] && Expectation.Of(faces, shape).Elements is [var now])
+        {
+            if (was.Measure > 0 && (now.Measure < was.Measure / 1.5 || now.Measure > was.Measure * 1.5))
+            {
+                return (default, $"The face chosen for the bed isn't the face it was: its rule finds a face of {NumberValue.Format(Math.Round(now.Measure, 1))} mm², where the face chosen was {NumberValue.Format(Math.Round(was.Measure, 1))} mm².");
+            }
+
+            if (was.Facing.Count > 0 && now.Facing.Count > 0 && Dot(was.Facing[0], now.Facing[0]) < Math.Cos(Math.PI / 180))
+            {
+                return (default, "The face chosen for the bed isn't the face it was: its rule finds a face facing another way.");
+            }
+        }
+
+        // Another face can sit just where the chosen one was, as large and facing the same way (the part turned half round,
+        // mirrored, or a square part turned a quarter, upstream of the face's node). What tells them apart is how the rest
+        // of the part lies from the face: seen from it, the part's corners' mean and the means of their products.
+        if (print.Seen is { Count: 7 } then && See(shape, faces[0]) is { } seenNow)
+        {
+            var box = shape.Bounds();
+            var diagonal = box.Min.DistanceTo(box.Max);
+            var tolerance = Math.Max(0.1, diagonal / 100);
+            // Each figure compared in its own units: the means in millimetres, the products in square and cubic ones.
+            double[] scale = [1, 1, 1, diagonal, diagonal, diagonal, diagonal * diagonal];
+            for (var k = 0; k < 7; k++)
+            {
+                if (Math.Abs(then[k] - seenNow[k]) > tolerance * Math.Max(1, scale[k]))
+                {
+                    return (default, "The face chosen for the bed isn't the face it was: the face its rule finds now is where the chosen one was, but the rest of the part lies otherwise from it (the part was turned or mirrored).");
+                }
+            }
+        }
+
+        return (faces[0], null);
+    }
+
+    /// <summary>
+    /// The part as seen from a flat face (<see cref="PrintSettings.Seen"/>): its corners, in the face's frame (origin the
+    /// face's centre; u the model's X laid into the face, or Y where the face faces along X; v square to it in the face; w
+    /// its outward normal), their mean along u, v and w, and the means of uv, vw, wu and uvw.
+    /// </summary>
+    public static double[]? See(ModelShape shape, Face face)
+    {
+        var n = face.NormalAt();
+        var w = (n.X, n.Y, n.Z);
+        var axis = Math.Abs(n.X) < 0.9 ? (1.0, 0.0, 0.0) : (0.0, 1.0, 0.0);
+        var along = axis.Item1 * w.X + axis.Item2 * w.Y + axis.Item3 * w.Z;
+        var u = (axis.Item1 - along * w.X, axis.Item2 - along * w.Y, axis.Item3 - along * w.Z);
+        var length = Math.Sqrt(u.Item1 * u.Item1 + u.Item2 * u.Item2 + u.Item3 * u.Item3);
+        u = (u.Item1 / length, u.Item2 / length, u.Item3 / length);
+        var v = (w.Y * u.Item3 - w.Z * u.Item2, w.Z * u.Item1 - w.X * u.Item3, w.X * u.Item2 - w.Y * u.Item1);
+        var c = face.Center();
+        var corners = shape.Vertices();
+        if (corners.Count == 0)
+        {
+            return null;
+        }
+
+        var sum = new double[7];
+        foreach (var vertex in corners)
+        {
+            var (x, y, z) = (vertex.X - c.X, vertex.Y - c.Y, vertex.Z - c.Z);
+            var (pu, pv, pw) = (x * u.Item1 + y * u.Item2 + z * u.Item3, x * v.Item1 + y * v.Item2 + z * v.Item3, x * w.X + y * w.Y + z * w.Z);
+            sum[0] += pu;
+            sum[1] += pv;
+            sum[2] += pw;
+            sum[3] += pu * pv;
+            sum[4] += pv * pw;
+            sum[5] += pw * pu;
+            sum[6] += pu * pv * pw;
+        }
+
+        return [.. sum.Select(x => Math.Round(x / corners.Count, 9))];
     }
 
     private static double[] Minus(double[] a, double[] b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -210,7 +484,7 @@ public static class PrintFace
 
                 var faces = steps.Faces(printed);
                 var face = new Selector(Selects.Faces, new NodeReference(node), steps, Expectation.Of(faces, printed));
-                return Commands.SetPrint(s, s.Graph.Settings.Print with { Face = face });
+                return Commands.SetPrint(s, s.Graph.Settings.Print with { Face = face, Seen = See(printed, faces[0]) });
             }
             catch (SelectorException)
             {
@@ -225,7 +499,7 @@ public static class PrintFace
     /// selection): an edit, undone as any is. Nothing where there is no face or its rule finds nothing.</summary>
     public static AppState Remember(AppState s)
     {
-        if (s.Graph.Settings.Print.Face is not { Steps: { } steps } face || Printed(s) is not var (_, printed))
+        if (s.Graph.Settings.Print.Face is not { Steps: { } steps } face || Printed(s) is not var (printedNode, printed))
         {
             return s;
         }
@@ -233,7 +507,7 @@ public static class PrintFace
         try
         {
             var faces = steps.Faces(printed);
-            return faces.Count == 1 ? Commands.SetPrint(s, s.Graph.Settings.Print with { Face = face with { Expect = Expectation.Of(faces, printed) } })
+            return faces.Count == 1 ? Commands.SetPrint(s, s.Graph.Settings.Print with { Face = new Selector(Selects.Faces, new NodeReference(printedNode), steps, Expectation.Of(faces, printed)), Seen = See(printed, faces[0]) })
                 : s with { Refusal = "The face chosen for the bed isn't one face on the part now: put another on the bed." };
         }
         catch (SelectorException)
