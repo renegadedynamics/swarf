@@ -60,7 +60,9 @@ default: each one, so a circle drawn inside a rectangle is a disc, and the recta
 an outline. Choose it to draw a plate with its holes in one sketch and extrude it whole. Open lines and construction are
 never faces, and an open line across a face still divides it. Each curve's end must meet exactly one other: where
 three or more meet (a line joined across the middle of a rectangle, two squares sharing a side), which side is inside
-means nothing, so the sketch says where, and Every region is the choice for it.
+means nothing, so the sketch says where and which curves, and Every region is the choice for it. Every face must be
+bounded by closed paths: an outline left open, even by a thousandth of a millimetre, is said with its gap, never quietly
+left out.
 
 ## A sketch's plane and origin
 

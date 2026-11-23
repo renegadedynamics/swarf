@@ -76,7 +76,8 @@ is drawn:
   how many. Shapes hidden, or whose fill isn't drawn (an opacity of 0), paint nothing.
 - **Outlines** (a DXF, or an SVG drawn as lines with no fill, as laser files are): an outline inside another is a hole,
   one inside that a face again, as a cutter reads them. Outlines that cross each other are cut where they cross, each
-  piece a face, and Swarf says so.
+  piece a face, and Swarf says so. Where separate lines meet three or more at a point (two squares drawn as seven lines,
+  the middle once; parts nested on common lines), every area they enclose is a face, and Swarf says where they meet.
 - **A shape drawn twice** (common in exported DXF and laser files) comes in once, and Swarf says how many copies it
   dropped. No two faces of an imported drawing ever overlap; if one did, Swarf would say so, with how much.
 - **Faces from**, under More options, chooses otherwise: **What is filled** takes only the filled shapes, and **Every
@@ -120,13 +121,16 @@ meet there and bends the outline with them; what isn't joined to what you drag s
 
 Some drawings can't be made editable yet, and Swarf says which and why rather than give another model:
 
-- **Faces that both nest and meet side by side** (two plates with holes touching along a side, a star whose points
-  meet only at corners): neither Faces from holds them exactly, and the message says why for each.
+- **Faces that both nest and meet side by side** (two plates with holes touching along a side): neither Faces from
+  holds them exactly, and the message says why for each.
+- **Filled shapes overlapping round a middle the fill leaves empty** (two filled circles crossing, by the even-odd
+  rule; a star's points): the faces meet only at points round a hole no outline of its own bounds, which a sketch can't
+  hold.
 - **An open line across a face** (or open lines joined into a loop). In a sketch every curve that isn't construction
   divides the areas it crosses, where the drawing keeps its open lines apart from its faces.
 - **A curve a sketch can't hold exactly**: an elliptical arc (a sketch holds whole ellipses), a rational spline, a
-  spline of degree four or more, or a Bézier with one handle pulled back onto its end (one with both is straight, and
-  comes in as a line). The message names each, where it starts and ends. Swarf never approximates one.
+  spline of degree four or more, a Bézier with one handle pulled back onto its end (one with both is straight, and
+  comes in as a line), or a straight Bézier whose handles reach past its ends, so that it runs back over itself. The message names each, where it starts and ends. Swarf never approximates one.
 - **More than 2,000 curves**: a sketch solves and draws every curve at each change, which would be slow.
 
 For these, keep the drawing fixed to its file and draw what you want to change in a sketch of your own over it.

@@ -60,5 +60,41 @@ public sealed class EditableCostTests(ITestOutputHelper output)
             var results = await new Evaluator { Caches = false }.Evaluate(Graph.Of(made.Sketch), Token);
             output.WriteLine($"{label}: made in {making:0.00} s; the sketch worked out in {watch.Elapsed.TotalSeconds:0.00} s ({results[made.Sketch.Id].Kind})");
         }
+
+        // The second review: a plate with many holes by Every closed path against Every region (12.5 s against 0.9 s for
+        // 1,600 holes then); the target, within twice Every region.
+        foreach (var holes in new[] { 100, 400, 1600 })
+        {
+            var side = (int)Math.Sqrt(holes);
+            var text = string.Join('\n', new[]
+                {
+                    "line b (0, 0) (100, 0)", "line r (100, 0) (100, 100)", "line t (100, 100) (0, 100)", "line l (0, 100) (0, 0)",
+                    "coincident b.end r.start", "coincident r.end t.start", "coincident t.end l.start", "coincident l.end b.start",
+                }.Concat(Enumerable.Range(0, holes).Select(k =>
+                    string.Create(CultureInfo.InvariantCulture, $"circle h{k} ({(100.0 / side * ((k % side) + 0.5)):R}, {(100.0 / side * ((k / side) + 0.5)):R}) {(100.0 / side * 0.16):R}"))));
+            var times = new List<double>();
+            foreach (var paths in new[] { false, true })
+            {
+                var node = Sketching.SketchNodes.Create(text);
+                if (paths)
+                {
+                    node = node.WithArgument(Sketching.SketchNodes.FacesFrom, new Literal(new Values.ChoiceValue(Sketching.SketchNodes.ClosedPaths)));
+                }
+
+                // Twice, the second timed: the first pays for what loads once.
+                for (var run = 0; run < 2; run++)
+                {
+                    var watch = Stopwatch.StartNew();
+                    var value = (await new Evaluator { Caches = false }.Evaluate(Graph.Of(node), Token))[node.Id];
+                    if (run == 1)
+                    {
+                        times.Add(watch.Elapsed.TotalSeconds);
+                        output.WriteLine($"{holes:N0} holes in a plate by {(paths ? "Every closed path" : "Every region")}: {watch.Elapsed.TotalSeconds:0.00} s ({value.Kind}{(value is Values.SketchValue s ? $", {s.Sketch.Faces().Count} faces" : "")})");
+                    }
+                }
+            }
+
+            output.WriteLine($"   Every closed path takes {times[1] / times[0]:0.0} times Every region's time");
+        }
     }
 }
