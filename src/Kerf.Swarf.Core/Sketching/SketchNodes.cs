@@ -991,46 +991,44 @@ public static partial class SketchNodes
     /// </summary>
     public static Node WithPositions(Node sketch, SketchSolution solution, IReadOnlyDictionary<string, NodeId> ids)
     {
-        static Literal P(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
         var byNode = ids.ToDictionary(kv => kv.Value, kv => kv.Key);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
             !IsGeometry(n) || !byNode.TryGetValue(n.Id, out var id) ? n
             // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
             : ModelEdges.Is(n) ? Stored(n, solution.Entities.FirstOrDefault(e => e.Id == id))
-            // What the solve left where it is drawn stays exactly as drawn: rounding it to the thousandth would move an
-            // imported drawing's curves that nothing touched (Make editable, 23 November 2026).
-            : solution.Entities.FirstOrDefault(e => e.Id == id) is { } unmoved && Unmoved(n, unmoved) ? n
-            : solution.Entities.FirstOrDefault(e => e.Id == id) switch
-            {
-                SketchPoint e => n.WithArgument("at", P(e.Position)),
-                SketchLine e => n.WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
-                SketchCircle e => n.WithArgument("center", P(e.Center)).WithArgument("radius", new Literal(new NumberValue(Math.Round(e.Radius, 3), Dimension.Length))),
-                SketchArc e => n.WithArgument("center", P(e.Center)).WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
-                SketchEllipse e => n.WithArgument("center", P(e.Center)).WithArgument("major", P(e.Major))
-                                    .WithArgument("minor", new Literal(new NumberValue(Math.Round(e.MinorRadius, 3), Dimension.Length))),
-                SketchSpline e => n.WithArgument("points", Points(e.ControlPoints.Select(p => (Value)P(p).Value))),
-                _ => n,
-            })]));
+            : Positioned(n, solution.Entities.FirstOrDefault(e => e.Id == id)))]));
     }
 
-    // Whether a solve left an entity where its node draws it: every point and size within a billionth of a millimetre.
-    private static bool Unmoved(Node n, SketchEntity e)
+    // An entity's node with where a solve put it: each value the solve moved written to the thousandth of a millimetre, and
+    // each it left where it is drawn (within a billionth) kept exactly as written, so a drag rounds only what it changed: an
+    // imported drawing's curves, a hole's radius, a spline's other control points stay as the file had them (Make editable,
+    // 23 November 2026, and its review).
+    private static Node Positioned(Node n, SketchEntity? solved)
     {
-        static bool Near(Argument? a, Point2D p) => a is Literal { Value: VectorValue v } && Math.Abs(v.X - p.X) <= 1e-9 && Math.Abs(v.Y - p.Y) <= 1e-9;
-        static bool Size(Argument? a, double x) => a is Literal { Value: NumberValue v } && Math.Abs(v.Number - x) <= 1e-9;
-        var a = n.Arguments;
-        return e switch
+        Literal P(string name, Point2D p) => n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } kept && Near(v, p) ? kept : Rounded(p);
+        Literal L(string name, double x) => n.Arguments.GetValueOrDefault(name) is Literal { Value: NumberValue v } kept && Math.Abs(v.Number - x) <= 1e-9
+            ? kept : new Literal(new NumberValue(Math.Round(x, 3), Dimension.Length));
+        Literal Points(SketchSpline e)
         {
-            SketchPoint p => Near(a.GetValueOrDefault("at"), p.Position),
-            SketchLine l => Near(a.GetValueOrDefault("start"), l.Start) && Near(a.GetValueOrDefault("end"), l.End),
-            SketchCircle c => Near(a.GetValueOrDefault("center"), c.Center) && Size(a.GetValueOrDefault("radius"), c.Radius),
-            SketchArc r => Near(a.GetValueOrDefault("center"), r.Center) && Near(a.GetValueOrDefault("start"), r.Start) && Near(a.GetValueOrDefault("end"), r.End),
-            SketchEllipse o => Near(a.GetValueOrDefault("center"), o.Center) && Near(a.GetValueOrDefault("major"), o.Major) && Size(a.GetValueOrDefault("minor"), o.MinorRadius),
-            SketchSpline s => a.GetValueOrDefault("points") is Literal { Value: ListValue list } && list.Items.Count == s.ControlPoints.Length &&
-                              list.Items.Zip(s.ControlPoints).All(q => Near(new Literal(q.First), q.Second)),
-            _ => false,
+            var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } && list.Items.Count == e.ControlPoints.Length ? list.Items : null;
+            return SketchNodes.Points(e.ControlPoints.Select((p, i) => was?[i] is VectorValue v && Near(v, p) ? v : (Value)Rounded(p).Value));
+        }
+
+        return solved switch
+        {
+            SketchPoint e => n.WithArgument("at", P("at", e.Position)),
+            SketchLine e => n.WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
+            SketchCircle e => n.WithArgument("center", P("center", e.Center)).WithArgument("radius", L("radius", e.Radius)),
+            SketchArc e => n.WithArgument("center", P("center", e.Center)).WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
+            SketchEllipse e => n.WithArgument("center", P("center", e.Center)).WithArgument("major", P("major", e.Major)).WithArgument("minor", L("minor", e.MinorRadius)),
+            SketchSpline e => n.WithArgument("points", Points(e)),
+            _ => n,
         };
     }
+
+    private static bool Near(VectorValue v, Point2D p) => Math.Abs(v.X - p.X) <= 1e-9 && Math.Abs(v.Y - p.Y) <= 1e-9;
+
+    private static Literal Rounded(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
 
     /// <summary>A sketch's Faces from (<see cref="SketchFaces"/>, draft 32): its argument's key, Every region where it has
     /// none.</summary>

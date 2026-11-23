@@ -177,6 +177,95 @@ public sealed class EditableUiTests
     private static double Apart(Part a, Kerf.Topology.Shape b) =>
         a.Subtract(b).Value.Volume + new Part(b).Subtract(a).Value.Volume;
 
+    // A DXF imported, an Extrude of it, and Make editable from the inspector: the window, the view, the sketch and the extrusion.
+    private async Task<(Window Window, MainView View, NodeId Sketch, NodeId Extrude)> MadeEditable(string name, string dxf)
+    {
+        var (window, view) = Open();
+        _files.ToImport = (name, null, Encoding.ASCII.GetBytes(dxf));
+        await view.ImportAsync();
+        await Until(view, () => view.Store.State.Graph.Nodes.Count == 1 && view.Store.State.ResultOf(view.Store.State.Graph.Nodes[0].Id) is not null, "the import");
+        var drawing = view.Store.State.Graph.Nodes[0].Id;
+        var extrude = Node.Create("op.extrude", 1, ("profile", new NodeReference(drawing)), ("distance", new Literal(new NumberValue(5, Dimension.Length))));
+        view.Store.Dispatch(s => Commands.Edit(s, s.Graph.Append(extrude), drawing));
+        await Until(view, () => view.Store.State.ResultOf(extrude.Id) is not null, "the extrusion");
+        Find<Button>(view, "MakeEditable").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(view, () => view.Store.State.Graph.Find(drawing)?.Node.Operation == Flow.Sketch && view.Store.State.ResultOf(extrude.Id) is not null, "the sketch");
+        return (window, view, drawing, extrude.Id);
+    }
+
+    // A point of the sketch grabbed in sketch mode, dragged in steps to where it goes, let go, and sketch mode left.
+    private static async Task Drag(MainView view, NodeId sketch, NodeId extrude, Kerf.Geometry.Point2D from, Kerf.Geometry.Point2D to)
+    {
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Until(view, () => view.Store.State.Sketching is not null, "sketch mode");
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(view.Store.State, from, tolerance: 0.5));
+        for (var i = 1; i <= 4; i++)
+        {
+            grab = SketchCommands.DragTo(grab, new Kerf.Geometry.Point2D(from.X + ((to.X - from.X) * i / 4), from.Y + ((to.Y - from.Y) * i / 4)));
+        }
+
+        view.Store.Dispatch(s => SketchCommands.Drop(s, grab));
+        view.Store.Dispatch(SketchCommands.Exit);
+        await Until(view, () => view.Store.State.Sketching is null && view.Store.State.ResultOf(extrude) is not null, "the drop");
+    }
+
+    private static string Circle(double x, double y, double r) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"0\r\nCIRCLE\r\n10\r\n{x}\r\n20\r\n{y}\r\n40\r\n{r}\r\n");
+
+    private static string Lw(params (double X, double Y)[] points) =>
+        "0\r\nLWPOLYLINE\r\n90\r\n" + points.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\r\n70\r\n1\r\n" +
+        string.Concat(points.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"10\r\n{p.X}\r\n20\r\n{p.Y}\r\n")));
+
+    private static string DxfOf(string entities) =>
+        "0\r\nSECTION\r\n2\r\nHEADER\r\n9\r\n$INSUNITS\r\n70\r\n4\r\n0\r\nENDSEC\r\n0\r\nSECTION\r\n2\r\nENTITIES\r\n" + entities + "0\r\nENDSEC\r\n0\r\nEOF\r\n";
+
+    [AvaloniaFact]
+    public async Task A_hole_dragged_level_with_another_plates_hole_leaves_both_plates_whole()
+    {
+        // The review's B2: two plates, each with a Ø6 hole; the right one dragged down level with the left. Every closed path
+        // decides from loops and regions, so neither plate goes.
+        var (window, view, sketch, extrude) = await MadeEditable("two.dxf",
+            DxfOf(Lw((0, 0), (40, 0), (40, 20), (0, 20)) + Circle(10, 10, 3) + Lw((60, 0), (100, 0), (100, 20), (60, 20)) + Circle(80, 13, 3)));
+        await Drag(view, sketch, extrude, new Kerf.Geometry.Point2D(80, 13), new Kerf.Geometry.Point2D(80, 10));
+        var part = Assert.IsType<PartValue>(view.Store.State.ResultOf(extrude)).Part;
+        Assert.Equal(2 * ((800 - (9 * Math.PI)) * 5), part.Volume, 4);
+        Assert.Equal(2, part.Solids().Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_side_two_squares_share_is_one_line_and_dragging_it_moves_both_faces()
+    {
+        // The review's B1 and N4: two DXF squares sharing a side come in by Every region, the side drawn once, so dragging it
+        // 3 mm right widens one face and narrows the other, and nothing comes apart.
+        var (window, view, sketch, extrude) = await MadeEditable("share.dxf",
+            DxfOf(Lw((0, 0), (20, 0), (20, 20), (0, 20)) + Lw((20, 0), (40, 0), (40, 20), (20, 20))));
+        Assert.False(Core.Sketching.SketchNodes.EveryClosedPath(view.Store.State.Graph.Find(sketch)!.Node));
+        await Drag(view, sketch, extrude, new Kerf.Geometry.Point2D(20, 10), new Kerf.Geometry.Point2D(23, 10));
+        var faces = ((SketchValue)view.Store.State.ResultOf(sketch)!).Sketch.Faces().Select(f => f.Area).Order().ToList();
+        Assert.Equal(2, faces.Count);
+        Assert.Equal(340, faces[0], 6);
+        Assert.Equal(460, faces[1], 6);
+        Assert.Equal(800 * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrude)).Part.Volume, 4);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Letting_go_of_a_hole_rounds_only_where_it_moved_never_its_radius()
+    {
+        // The review's N3: a hole of radius 4.123456789 dragged by its centre keeps its radius to the last digit; its centre,
+        // moved, is written to the thousandth.
+        var (window, view, sketch, extrude) = await MadeEditable("hole.dxf", DxfOf(Lw((0, 0), (40, 0), (40, 40), (0, 40)) + Circle(20, 20, 4.123456789)));
+        await Drag(view, sketch, extrude, new Kerf.Geometry.Point2D(20, 20), new Kerf.Geometry.Point2D(21.2345, 21.2345));
+        var circle = Core.Sketching.SketchNodes.NodesOf(view.Store.State.Graph.Find(sketch)!.Node).Single(n => n.Operation == "geometry.circle");
+        Assert.Equal(4.123456789, ((NumberValue)((Literal)circle.Arguments["radius"]).Value).Number);
+        var centre = (VectorValue)((Literal)circle.Arguments["center"]).Value;
+        foreach (var c in new[] { centre.X, centre.Y })
+        {
+            Assert.True(Math.Abs(c - 21.2345) <= 6e-4 && c == Math.Round(c, 3), $"{c}");
+        }
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Import_a_DXF_plate_make_it_editable_drag_a_hole_and_the_plate_has_its_hole_there_and_nothing_else_moved()
     {
