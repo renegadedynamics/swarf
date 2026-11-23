@@ -214,7 +214,8 @@ public static class PrintFace
     private static NodeId? Previous(AppState s, Node node)
     {
         var registry = Registry.Default;
-        if (registry.Find(node.Operation) is { Rigid: var (shapeName, _) } && node.Arguments.GetValueOrDefault(shapeName) is NodeReference moved)
+        if (registry.Find(node.Operation) is { Rigid: var (shapeName, transform) } operation && Inputs(s, node, operation) is { } inputs &&
+            transform(inputs) is not null && node.Arguments.GetValueOrDefault(shapeName) is NodeReference moved)
         {
             return moved.Node;
         }
@@ -229,17 +230,24 @@ public static class PrintFace
     {
         var node = s.Graph.Find(step)!.Node;
         var name = Telling.Name(s.Graph, step);
-        if (Registry.Default.Find(node.Operation) is { Rigid: var (shapeName, when) } operation && Inputs(s, node, operation) is { } inputs && when(inputs))
+        if (Registry.Default.Find(node.Operation) is { Rigid: var (_, transformOf) } operation && Inputs(s, node, operation) is { } inputs &&
+            transformOf(inputs) is { } transform)
         {
-            var values = operation.Parameters.ToDictionary(p => p.Name, p => p.Name == shapeName ? new PartValue(new Part(face)) : inputs[p.Name], StringComparer.Ordinal);
-            if (operation.Evaluate(new Core.Operations.Inputs(values)) is not PartValue { Part: var moved } || moved.Faces() is not [var image])
-            {
-                return (default, $"The face chosen for the bed can't be carried through {name}.");
-            }
-
-            var match = result.Faces().Where(f => f.IsPlanar is not null && Same(f, image) && Math.Abs(f.Area - image.Area) <= 1e-6 * Math.Max(1, image.Area) &&
-                                                  f.Center().DistanceTo(image.Center()) <= 1e-5).ToList();
-            return match is [var one] ? (one, null) : (default, $"The face chosen for the bed, carried through {name}, isn't one face of its result.");
+            // The face's centre, outward normal and area carried by the step's own transform (a reflection of the whole
+            // solid reflects its outward normals with it), and the result's face found exactly there; else in doubt,
+            // never a face nearby.
+            var c = face.Center();
+            var n = face.NormalAt();
+            var centre = transform.Apply((c.X, c.Y, c.Z));
+            var normal = transform.Direction((n.X, n.Y, n.Z));
+            var area = face.Area * transform.Factor * transform.Factor;
+            var scale = Math.Max(1, Math.Sqrt(area));
+            var match = result.Faces().Where(f => f.IsPlanar is not null && f.NormalAt() is var fn &&
+                                                  fn.X * normal.X + fn.Y * normal.Y + fn.Z * normal.Z > 1 - 1e-6 &&
+                                                  Math.Abs(f.Area - area) <= 1e-6 * Math.Max(1, area) &&
+                                                  f.Center() is var fc && Math.Sqrt((fc.X - centre.X) * (fc.X - centre.X) + (fc.Y - centre.Y) * (fc.Y - centre.Y) +
+                                                                                    (fc.Z - centre.Z) * (fc.Z - centre.Z)) <= 1e-6 * scale).ToList();
+            return match is [var one] ? (one, null) : (default, $"The face chosen for the bed, carried through {name}, isn't a face of its result where it should be.");
         }
 
         // Any other step: the face on the same plane that overlaps the one carried.

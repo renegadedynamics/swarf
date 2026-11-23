@@ -288,6 +288,95 @@ public sealed class PrintCheckTests : IDisposable
         Assert.Contains(file.Warnings, w => w.Code == "swarf.export-turned-for-print" && w.Message.Contains("rests on what lies lower", StringComparison.Ordinal));
         var report = PrintChecks.Run(put, Printer.Default, cancellationToken: Token);
         Assert.Contains("doesn't touch the bed", report.Orientation.Said);
+        Assert.DoesNotContain("resting on the bed", file.Warnings.First(w => w.Code == "swarf.export-turned-for-print").Message);
+        // The bed is drawn where the part rests: its plane that far below the face chosen, along the way down.
+        var d = report.Orientation.Down;
+        var f = printed.Faces()[13].Center();
+        var below = System.Numerics.Vector3.Dot(report.BedCentre, d) - System.Numerics.Vector3.Dot(new System.Numerics.Vector3((float)f.X, (float)f.Y, (float)f.Z), d);
+        Assert.Equal(wayUp.Above, below, 1);
+    }
+
+    // The bumped plate with a mark on its −Y side, a Ø3 blind hole 1 mm deep at x = 5, z = 3, then "last"; that side
+    // put on the bed; then the edits given.
+    private async Task<(PrintWayUp WayUp, ShapeFile File, ModelShape Printed)> Marked(params string[][] edits)
+    {
+        var graph = File($"marked{++_bumped}.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=20 mm", "height=10 mm", "--name", "plate"], Data);
+        await Program.Run(["add", graph, "Box", "length=5 mm", "width=5 mm", "height=5 mm", "--name", "bump"], Data);
+        await Program.Run(["add", graph, "op.move", "shape=@bump", "by=(15 mm, 1.5 mm, 10 mm)", "--name", "placed"], Data);
+        await Program.Run(["add", graph, "op.join", "target=@plate", "tool=@placed", "--name", "joined"], Data);
+        await Program.Run(["add", graph, "part.cylinder", "diameter=3 mm", "height=2 mm", "align=centre", "--name", "pin"], Data);
+        await Program.Run(["add", graph, "op.rotate", "shape=@pin", "axis=X", "angle=90 deg", "--name", "pointed"], Data);
+        await Program.Run(["add", graph, "op.move", "shape=@pointed", "by=(5 mm, -10 mm, 3 mm)", "--name", "at"], Data);
+        await Program.Run(["add", graph, "op.cut", "target=@joined", "tool=@at", "--name", "markedpart"], Data);
+        await Program.Run(["add", graph, "op.move", "shape=@markedpart", "by=(0 mm, 0 mm, 0 mm)", "--name", "last"], Data);
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 400 - Math.PI * 1.5 * 1.5);
+        foreach (var edit in edits)
+        {
+            await Program.Run([edit[0], graph, .. edit[1..]], Data);
+        }
+
+        var s = await Read(graph);
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        return (PrintFace.Of(s), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed);
+    }
+
+    // The face down is the marked one: it has the mark's round edge, and it is what the part rests on.
+    private static void MarkDown((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after, string why)
+    {
+        Assert.True(after.WayUp.Doubt is null, $"{why}: {after.WayUp.Doubt}");
+        Assert.True(after.File.Turned, why);
+        var down = after.Printed.Faces()[after.WayUp.Face!.Value];
+        Assert.True(down.Edges().Any(e => e.GeomType == GeomType.Circle), $"{why}: the face down has no mark");
+        Assert.True(after.WayUp.Above <= PrintGeometry.OnBed, $"{why}: the face is {after.WayUp.Above} mm above the bed");
+        Assert.Equal(0, Heights(after.File.Data).Item1, 3);
+    }
+
+    private static readonly string[][] RigidSteps =
+    [
+        ["op.rotate", "shape=@last", "axis=Z", "angle=90 deg"], ["op.move", "shape=@last", "by=(5 mm, 0 mm, 0 mm)"],
+        ["op.mirror", "shape=@last", "plane=XY", "result=new"], ["op.mirror", "shape=@last", "plane=XZ", "result=new"],
+        ["op.mirror", "shape=@last", "plane=YZ", "result=new"], ["op.scale", "shape=@last", "factor=0.5"], ["op.scale", "shape=@last", "factor=2"],
+    ];
+
+    [Fact]
+    public async Task A_chiral_part_through_each_rigid_step_keeps_its_marked_face_down()
+    {
+        foreach (var step in RigidSteps)
+        {
+            MarkDown(await Marked(["add", .. step]), string.Join(" ", step));
+        }
+    }
+
+    [Fact]
+    public async Task A_chiral_part_through_rigid_steps_in_pairs_keeps_its_marked_face_down()
+    {
+        foreach (var (first, second) in new[] { (0, 3), (4, 1), (6, 2), (3, 4), (5, 0) })
+        {
+            var a = RigidSteps[first];
+            var b = RigidSteps[second].Select(x => x.Replace("@last", "@one", StringComparison.Ordinal)).ToArray();
+            MarkDown(await Marked(["add", .. a, "--name", "one"], ["add", .. b]), $"{string.Join(" ", a)}, then {string.Join(" ", b)}");
+        }
+    }
+
+    [Fact]
+    public async Task The_reviewers_mirror_and_chain_carry_the_chosen_face_where_it_truly_goes()
+    {
+        // A Mirror across Y after the pick: the chosen face goes to (0, 10, 5), facing +Y.
+        var mirrored = await AfterEdits(40, OneBump, ["add", "op.mirror", "shape=@last", "plane=XZ", "result=new"]);
+        Quiet(mirrored, 400, "mirror");
+        var c = mirrored.Printed.Faces()[mirrored.WayUp.Face!.Value].Center();
+        Assert.Equal((0.0, 10.0, 5.0), (Math.Round(c.X, 6) + 0.0, Math.Round(c.Y, 6) + 0.0, Math.Round(c.Z, 6) + 0.0));
+
+        // Rotate Z 90°, Move (5, 0, 0), Mirror YZ, Rotate Z 90°: it ends at (0, −15, 5).
+        var chain = await AfterEdits(40, OneBump, ["add", "op.rotate", "shape=@last", "axis=Z", "angle=90 deg", "--name", "one"],
+                                     ["add", "op.move", "shape=@one", "by=(5 mm, 0 mm, 0 mm)", "--name", "two"],
+                                     ["add", "op.mirror", "shape=@two", "plane=YZ", "result=new", "--name", "three"],
+                                     ["add", "op.rotate", "shape=@three", "axis=Z", "angle=90 deg"]);
+        Quiet(chain, 400, "chain");
+        var e = chain.Printed.Faces()[chain.WayUp.Face!.Value].Center();
+        Assert.Equal((0.0, -15.0, 5.0), (Math.Round(e.X, 6) + 0.0, Math.Round(e.Y, 6) + 0.0, Math.Round(e.Z, 6) + 0.0));
     }
 
     [Fact]

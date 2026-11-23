@@ -2489,7 +2489,7 @@ document, undoable, and never a side effect of exporting.
   by its review the same day, from a direction to a face): an optional `"print": {"face": {"select": "faces", "of":
   {"node": "…"}, "steps": […], "expect": {…}}, "seen": [7 numbers], "turn-exports": true}` in `settings` (`seen` *added* with the third review, 23
   November 2026: the part as seen from the face when chosen, conventions.md C29, seven numbers, required with the
-  face). `face` is written and read as any
+  face from draft 27 on: a file with a face and no `seen` is refused, saying so, as draft 27 is this branch's alone). `face` is written and read as any
   selector is (D4 to D6, its four fields): a selector of faces, its `of` the node it was picked on (the graph's result
   then), its steps a rule of the part's own geometry and its `expect` what it selected then; it is found again on the
   printed part as it is now, and the way down is its outward normal, never stored. A face that doesn't select faces of a

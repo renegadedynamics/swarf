@@ -3276,11 +3276,16 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   otherwise from the face found. *Changed* (the third review, 23 November 2026): **the face is followed through the
   steps after its node, not found afresh.** The selector's `of` is the node it was picked on; its rule is run there,
   where only what is upstream can have changed, and the face found is carried forward node by node, along what each
-  hands on, to the printed node (`PrintFace.Of`). Through a **rigid step** (an operation declares it, `Operation.Rigid`:
-  Move, Rotate, a Mirror making a new solid, a positive Scale; the placement lane's Place would declare the same) the
-  face is moved by the operation's own evaluation of it alone and found where it lies on the result (the same plane,
-  centre and area: exact), so after a half turn or a mirror at the end the maker's face stays on the bed and nothing is
-  said. Through **any other step** (a Fillet, a Hole, a Cut) it is the one face of the result on the same plane whose
+  hands on, to the printed node (`PrintFace.Of`). Through a **rigid step** (an operation declares it, `Operation.Rigid`,
+  with its **transform** for the node's inputs, a `RigidTransform` p ↦ M·p + T: Move a translation, Rotate a rotation
+  about its axis, a Mirror making a new solid the reflection in its plane, a positive Scale a scaling about its point;
+  the placement lane's Place would declare the same) the face's centre, outward normal and area are carried by that
+  transform (a reflection of the whole solid reflects its outward normals with it) and the result's face found exactly
+  there: the same normal, centre and area, to a millionth; anything else is in doubt, never a face nearby. *Changed*
+  (the fourth review): the step was evaluated on the face alone, and a Mirror so gave back the face on its own place.
+  A test applies every rigid operation's transform to a chiral solid's corners and compares them with the operation's
+  own result's, as sets, to 1e-9 mm, so whatever declares itself rigid later is held to it. After a half turn or a
+  mirror at the end the maker's face stays on the bed and nothing is said. Through **any other step** (a Fillet, a Hole, a Cut) it is the one face of the result on the same plane whose
   extent overlaps it, of much the same size (half as much again, or two thirds); none, or several, is in doubt. The
   face's node off or failed is in doubt. **Upstream changes** (the rule run afresh) are judged too by how the part lies
   from the face found: the file keeps `seen`, the part as seen from the face when chosen (in the face's frame: its
@@ -3327,7 +3332,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   0.5% of 2πr²(1 − cos 45°) = 184.03 mm²). Faces that touch are one region. Left out: faces resting on the bed (flat,
   facing down, within 0.05 mm of the lowest point), and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
   a hole is a whole bore, a hollow cylinder all the way round (its mesh's points, seen along its axis, leave no gap
-  over 45°, all along it: at stations a millimetre apart, the triangles crossing each go round it), through or blind,
+  over 45°, all along it: at stations a millimetre apart, a diameter in from each end, the triangles crossing each go
+  round it; a bore shorter than two diameters has no stations and is left out on the first test alone), through or blind,
   whose overhang
   is only its own roof, which prints as a slight droop; a cove or a groove (part of a round) is judged by its slope as
   any face is. A thread's flanks in a bigger hole, or a vertical one, are said. A flat ceiling held at
