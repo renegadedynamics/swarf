@@ -713,8 +713,10 @@ followed through a reference to a group to its shape's (it was refused, `swarf.e
 step whose selector is of a group and whose maker is that group's shape reaching it by a path agrees, its maker given
 what it was given as a shape (it said `swarf.made-by-elsewhere`, or didn't compile); and a made-by step's maker reached
 by a path through a list (`parts[4]`) is written as the node it reaches, typed (older than these, it didn't compile:
-the review's N7). A node off hands on a group as its base input takes it, the group's shape, as the graph does. The
-export sweeps measure a group as the graph's result by its shape too.
+the review's N7). A call of a function that gives a group is taken as its shape through what the call gives, by its
+shape node's name (`((Part)call["cap"])`): before, the function's own local was written at the call site, which didn't
+compile (review round 2); where that node has no name, using it as a shape is refused, saying so. The export sweeps
+measure a group as the graph's result by its shape too.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1 and D3, pull request F3a): **every input is written by the name of
 the node it refers to**; nothing is taken from the statement before by its place. A loop's running variable starts as
@@ -2186,12 +2188,17 @@ written inline in an argument.
     them; (2) **anything else reaches in by a path**: a reference to another of them, to the shape node anywhere else (an
     input of any value, a function's group input, a made-by step's maker), or a path into one, becomes a path by name
     (`group1.plate`, `group1.lid.body`), a node it needs a name for named as on demand (D1, `box1`) and said; (3)
-    **inside, nothing changes**: they see each other and everything outside as before. One exception to (1), going by
-    the path, where the group isn't exactly its shape node: a shape that is, or may be, a list (a List, a group, a call
+    **inside, nothing changes**: they see each other and everything outside as before. Two exceptions to (1), going
+    by the path, where the group isn't exactly its shape node: a shape that is, or may be, a list (a List, a group, a call
     whose result isn't known, as in a function's body), as a list's value through a group leaves out what is off in it
-    otherwise. Five more were found by the sweep and are gone: four were the exported C# taking a group otherwise than the
-    graph (C9), and one a node that is off, which now hands a group on as its input takes it, the group's shape (D2,
-    "Suppress"). **Names given on the way** are free where the node lives and where its group lives, the two places a path
+    otherwise; and **a reference held by a node that is off as it is grouped**. An off node hands its input on unchanged
+    (D2, "Suppress": suppress is delete, and whatever uses it takes what is handed as its own input takes it), so given
+    the group it would hand on the group, not its shape; by the path it hands on what it did. *Keep this exception:*
+    making an off node hand a group on as its shape instead (review round 1's N5, withdrawn the same day) changed
+    documents with no group made in them, a function's group input given a suppressed Move of a group failing and an
+    if's From given a solid, and made suppress differ from delete. A node suppressed after grouping then hands on the
+    group, as a delete would leave it. Four more exceptions were found by the sweep and are gone: each was the exported C#
+    taking a group otherwise than the graph (C9). **Names given on the way** are free where the node lives and where its group lives, the two places a path
     and Ungroup see it in (the review's N4: `box1` given inside while `box1` was outside, which Ungroup then renamed).
     **Labels of unnamed nodes follow their place** ("node 2, nodes 1" where it was "node 2"): an export's body named for
     an unnamed node, and a message, say the new place; Group these says so where it wraps an unnamed node that makes a
@@ -2200,7 +2207,10 @@ written inline in an argument.
     on any other node it keeps that node's id, as the file holds it (an id, never a path), and is followed through the
     group to it. The view's options name nodes by id, which grouping keeps, or bodies by what they are. A body is named
     for the node that made it through a group's items too, never for a step switched off (the review's suppressed
-    cases: a 3MF's body was named for the suppressed Cut in a group, where it was the plate). A later node using the last of
+    cases: a 3MF's body was named for the suppressed Cut in a group, where it was the plate). A group that is the graph's
+    result and shows one shape is exported as that shape, said as the result is ("The graph's result, node 1 (group1),
+    is sketch, …"), where it was said as "What node 1 shows is sketches or curves": so an export says of a grouped part
+    what it said of the part, but for the subject (review round 2). A later node using the last of
     them, one in the middle, two of them, and one used by another of them are each a test (`GroupTheseTests`).
   - **Refused, saying why, where the model would change:** a sketch's own nodes; one of the graph's parameters (only a
     top-level Number or Choice can be one, an argument of the exported method); the last node of a block whose owner
@@ -2224,7 +2234,10 @@ written inline in an argument.
     uses it, where the group is used as a whole (an if's From, a function's group input, a path naming nothing in it),
     or as a shape it hasn't got, or whose node is off with nothing (the group gives an earlier one); where it is
     suppressed; and by the same block, List and last-node rules (the graph's last node let out where it is the group's
-    shape, as the result is the same). A name inside it that is taken outside it is given its
+    shape, as the result is the same). The face on the bed picked on the group names the node its shape is found on now
+    (the shape node, or, where that is off with nothing, the earlier shape the group gives), never the group taken away;
+    where the group has no shape to find it on, Ungroup is refused, saying to choose the face again (review round 2). A
+    name inside it that is taken outside it is given its
     next free number (`body2`) and said. **Group these, then Ungroup, gives the file back byte for byte**, but for a name
     given on the way, which Ungroup can't tell from the maker's and keeps.
   - **Kept by a sweep** (`GroupTheseSweepTests`): over every kept file (`SWARF_EXPORT_ALL=1`; every eighth otherwise),
