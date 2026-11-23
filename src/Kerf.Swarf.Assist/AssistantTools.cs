@@ -504,6 +504,49 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
+    /// <summary>
+    /// Check fit (FitChecks): whether the bodies of what an export would write (a list's items, a part of several solids)
+    /// overlap, touch or come closer than the least gap the maker wants between parts printed together (their preference, as
+    /// the app has it; Swarf's 0.2 mm where there is none, said). Each pair with its code and figures, from Kerf's exact
+    /// solids: an overlap's volume and box, a gap's least distance and its two nearest points; a thread's or a nut trap's own
+    /// fit said as such. <paramref name="bodies"/>, where given, names the bodies to check (by name or number from 1, comma
+    /// between): two or more, the pairs among them; one, it with every other. <paramref name="gap"/>, where given, is the least
+    /// gap for this check only. Reads only: nothing changes.
+    /// </summary>
+    public async Task<string> FitCheck(string? bodies = null, string? gap = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var printer = Printer.Load(workspace.Makers);
+        var (least, chosen) = (printer.Gap, printer.GapChosen);
+        if (gap is not null)
+        {
+            var t = gap.Trim();
+            t = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? t[..^2].TrimEnd() : t;
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out least) || Printer.GapProblem(least) is { } why)
+            {
+                throw new AssistException($"gap is a length in millimetres from 0 to 5, such as 0.2 mm, not \"{gap}\".");
+            }
+
+            chosen = true;
+        }
+
+        var only = bodies?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        try
+        {
+            var report = FitChecks.Run(workspace.State, least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
+            var text = FitChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            return printer.Problem is { } problem ? $"WARNING {problem} (swarf.print-preferences)\n{text}" : text;
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+        catch (FitCheckException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+    }
+
     /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
     /// the nodes marked as an assistant's.</summary>
     private string Summary()

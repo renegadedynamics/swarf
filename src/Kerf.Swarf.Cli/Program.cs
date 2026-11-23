@@ -29,6 +29,9 @@ public static class Program
           swarf print-check FILE [face=N|as-drawn] [turn-exports=yes|no]
                                                will it print: the bed's fit, overhangs and thin walls, against your
                                                printer's figures; face= first puts that face of the result on the bed
+          swarf fit-check FILE [bodies=NAME,NAME] [gap=0.2mm]
+                                               check fit: which bodies overlap (by how much), touch, or come closer than
+                                               the least gap you want between parts (0.2 mm unless your preferences say)
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
           swarf new FILE                       an empty graph
@@ -185,6 +188,7 @@ public static class Program
             "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
             "check" => await tools.Check().ConfigureAwait(false),
             "print-check" => await tools.PrintCheck(Pairs(rest).GetValueOrDefault("face"), Pairs(rest).GetValueOrDefault("turn-exports")).ConfigureAwait(false),
+            "fit-check" => await tools.FitCheck(Pairs(rest).GetValueOrDefault("bodies"), Pairs(rest).GetValueOrDefault("gap")).ConfigureAwait(false),
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
