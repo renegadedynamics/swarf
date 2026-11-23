@@ -850,12 +850,38 @@ public static partial class DrawingSketch
             });
         }
 
-        return new Planned([.. loops.Select(l => l.Pieces)], faces, open, construction, warnings, null)
+        // A face faces up, as a sketch's faces do (C20, C28), whichever way the file winds its paths: Kerf's face of a loop
+        // faces the way the loop turns, so a path drawn clockwise made a face facing down, and an Extrude of it went below
+        // the plane (found by Make editable, 23 November 2026, whose sketch of the same curves faces up). A face's outer loop
+        // is run counter-clockwise and its holes clockwise; Kerf's regions face up already.
+        var oriented = loops.Select(l => l.Pieces).ToList();
+        foreach (var f in faces.SelectMany(FacesOfLoops))
+        {
+            if (loops[f.Outer].SignedArea < 0)
+            {
+                oriented[f.Outer] = Reversed(loops[f.Outer].Pieces);
+            }
+
+            foreach (var h in f.Holes.Where(h => loops[h].SignedArea > 0))
+            {
+                oriented[h] = Reversed(loops[h].Pieces);
+            }
+        }
+
+        return new Planned(oriented, faces, open, construction, warnings, null)
         {
             Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline, l.Times, l.Copies))],
             Suspects = Suspected(faces, relations, work),
         };
     }
+
+    // The faces made of a loop and its holes in a recipe, those it unites with others too.
+    private static IEnumerable<FaceOf> FacesOfLoops(Recipe recipe) => recipe switch
+    {
+        FaceOf f => [f],
+        United u => u.Parts.SelectMany(FacesOfLoops),
+        _ => [],
+    };
 
     // The group a loop's crossings count towards for Kerf's regions: its filled shape's, or an outline's own.
     private static (bool Filled, int Key) Group(List<Loop> loops, int i) => loops[i].Filled ? (true, loops[i].Shape) : (false, i);
