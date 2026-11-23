@@ -2081,7 +2081,11 @@ used for `on` and `flush`), `along` (a length, 0 mm, used for `axes`), `gap` (a 
 runs and the C# export writes as the nested class `Placing` (`Placing.Placed(...)`, its overlap and off-the-face
 warnings through `Warned`). Kept forms: `forms/place-a-lid-on-a-box`, `place-turned-slid-and-lifted`, `place-flush`,
 `place-a-peg-in-a-hole`; kept problems: `problems/place-against-itself`, `place-a-curved-face-on`,
-`place-axes-of-flat-faces`, `place-each-on-the-other`, `place-into-the-box`, `place-slid-off-the-face`.
+`place-axes-of-flat-faces`, `place-each-on-the-other`, `place-into-the-box`, `place-slid-off-the-face`. *After the
+review (23 November 2026), no change to the file:* the turn is the shortest arc (turned over about the part's own
+axis most nearly square to the face within a millionth of a radian of right over), so no kept result moved; and a
+Place against (or a Move in the view) added to an item of a List or a Group takes the item's slot and name, the part
+as drawn moving to just before the List as `name_drawn` (conventions.md, C15's "in an item's place").
 
 ## D13. Defaults that don't surprise
 
