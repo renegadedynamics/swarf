@@ -74,6 +74,8 @@ public static class Keys
                 P("Unsuppress the node", "Switch the selected suppressed node back on."),
                 P("Suppress or switch back on", "The key's own command: suppress the selected node, or switch it back on if it's suppressed. Moving its key moves both entries above."),
                 P("Copy the node"), P("Cut the node"), P("Paste", "Paste a copy after the selected node."),
+                P("Group these", "Put the selected nodes, side by side, in a new group in their place (*proposed*). What used them reaches them in it, so the model doesn't change."),
+                P("Ungroup", "Let the selected group's nodes out into its place, and take the group away (*proposed*)."),
                 P("Move the node up", "Move the node up, with the whole run it is in, taking what they use along. No input changes."),
                 P("Move the node down", "Move the node down, with the whole run it is in, pushing what uses them along. No input changes."),
                 P("Move the node into the block above"), P("Move the node out of its block"),
@@ -89,7 +91,7 @@ public static class Keys
             ],
             "### Several nodes at once\n\n" +
             "With several nodes selected, the one last clicked is the one the view shows and the inspector edits (its row is " +
-            "outlined); **Delete**, **Ctrl+E**, **Ctrl+D**, **Ctrl+C**, **Ctrl+X** and the move keys act on them all, each in " +
+            "outlined); **Delete**, **Ctrl+E**, **Ctrl+D**, **Ctrl+C**, **Ctrl+X**, **Ctrl+G** and the move keys act on them all, each in " +
             "one step that one undo takes back; a paste, or a node added, goes below the last of them. **F2**, **Enter**, " +
             "**Right** and **Left** act on the one the view shows; **Up** and **Down** select one node again. The move keys " +
             "move them only while they're side by side (each with its run, or with **Ctrl+Shift** as they are); dragging any " +
@@ -98,7 +100,7 @@ public static class Keys
             "**fn+Delete** does. On Windows and Linux **Backspace** doesn't delete a node, as in their own apps. In the " +
             "problems list they delete the selected node, as here, and in the view too.\n\n" +
             "The keys that act on the selected node or move the selection (the arrows, **F2** and **Enter**, Delete, " +
-            "Backspace, cut, copy, paste and duplicate) act on the node only while you're in the graph, the view or the " +
+            "Backspace, cut, copy, paste, duplicate, group and ungroup) act on the node only while you're in the graph, the view or the " +
             "problems list, or have just clicked a button. If you've clicked into something that holds a value of its own " +
             "(a box you type in, text you can select, such as an error, a checkbox, a choice, a slider), they are its " +
             "keys, wherever it is, and the node is left alone: a slider moves with the arrows, and ticking a checkbox and " +
@@ -179,7 +181,7 @@ public static class Keys
             ],
             "Clicks join the nearest point within a few pixels: hold **Alt** (**Option** on a Mac) to draw exactly where you " +
             "click. **Shift**+click adds to the selection or takes from it. In sketch mode **Ctrl+C**, **Ctrl+X**, " +
-            "**Ctrl+V**, **Ctrl+D**, **Ctrl+E** and naming a node with **F2** or **Enter** are off. See " +
+            "**Ctrl+V**, **Ctrl+D**, **Ctrl+E**, **Ctrl+G** and naming a node with **F2** or **Enter** are off. See " +
             "[a constrained sketch](/swarf/tutorials/a-constrained-sketch/)."),
         new("On the keys page",
             "**Keys and navigation…** in the palette changes any command's key (not those above with a settled meaning: Esc, " +
@@ -303,7 +305,7 @@ public static class Keys
         var part = new StringBuilder("\n## Whose key it is\n\n");
         part.Append("A key goes first to what you've clicked (what has the focus), if that has a use for it; only a key it has " +
                     "no use for goes on to Swarf's shortcuts. The keys that act on the selected node or move the selection " +
-                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+D**, **Ctrl+E** and **Ctrl+A**) " +
+                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+D**, **Ctrl+E**, **Ctrl+G**, **Ctrl+Shift+G** and **Ctrl+A**) " +
                     "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
                     "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
                     "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +

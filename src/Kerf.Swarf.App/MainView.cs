@@ -63,6 +63,7 @@ public sealed partial class MainView : UserControl
             ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
             ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
+            GroupSelected = () => Ui.Observe(GroupAsync()),
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;

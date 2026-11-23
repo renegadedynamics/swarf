@@ -58,7 +58,8 @@ internal static partial class ExportSweep
             return null;
         }
 
-        var value = OffValue.Shown(results[last.Id]);
+        // A group as the graph's result is its shape, as the view, the exports and the code take it.
+        var value = OffValue.Shown(results[last.Id]) is GroupValue { Shape: { } shape } ? shape : OffValue.Shown(results[last.Id]);
         if (value is ErrorValue { IsNotRun: true, Cause: { } cause } && results.TryGetValue(cause, out var root) && OffValue.Shown(root) is ErrorValue rooted)
         {
             failed = cause;

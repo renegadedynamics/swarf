@@ -428,8 +428,7 @@ waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: han
 as one step each (under way); of the print checks, a printer's named profiles (after 1.0), what a thread's flanks in a
 bigger hole should say, and the checks on an imported mesh; of reaching things, Hole here at several points and the menu drawn
 over the view in the browser; and of feature depth,
-wrapping several selected nodes in a group, editing a value they share at once, and showing every selected node's
-result. Import's 3MF, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry and the
+showing every selected node's result. Import's 3MF, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry and the
 reference image. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
@@ -570,6 +569,8 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 - Shift+I suggested for Pattern in a line (not built: today it has no key).
 - What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).
 - A question moves no focus, and only the first Tab after one goes to its answers.
+- Ctrl+G (Cmd+G) groups the nodes selected, and Ctrl+Shift+G (Cmd+Shift+G) ungroups the group selected; in the browsers
+  both are find next and previous, which the page may take.
 - An export's Cancel, result and warnings shown at once, before a message waiting to be dismissed, never over a question.
 
 *Decisions reversed or open:*
@@ -594,6 +595,13 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 - What Kerf should do with a tangent join: refuse it, or give mitres and say so (Kerf's decision 1960).
 
 *Rules proposed as built, for him to confirm:*
+
+- C15: Group these and Ungroup never change the model (a reference to the group's shape node becomes the group, any
+  other a path into it by name, a node named on demand where a path needs it; what would change the model refused,
+  nodes not side by side included, never gathered); C9: a graph whose result is a group gives its shape from the
+  exported Build, as everything else does; in a List a group is one item,
+  so the List holds fewer (refused where it is used whole); a value the selected nodes share shown once, *mixed* where
+  they differ, plain figures and choices only.
 
 - C7: Suppress, by a delete's own rule, and off as a third outcome beside a result and an error (C12); a graph holding
   one id twice refused, never edited; a delete reaching a sketch's geometry by a path's name.
@@ -789,9 +797,10 @@ Beside it, in the lanes it leaves free:
   *Suppress is built* (`format-4/suppress-a-node`, 22 November 2026; D2's "Suppress"). Duplicate, copy and paste were
   built with F3b and F4. *Several nodes selected at once is built* (`graph/several-nodes-selected`, 22 November 2026,
   *proposed*: C15's table of what each command does with several, D2's "Several selected"): siblings only, a primary
-  the view shows, and delete, suppress, duplicate, copy, cut, paste and move on them all in one step. *Not built:*
-  wrapping the selection in a group ("Group these"; there is no command to wrap nodes in a group yet), editing a value
-  the selected nodes share all at once, and showing every selected node's result in the view.
+  the view shows, and delete, suppress, duplicate, copy, cut, paste and move on them all in one step. *Group these and
+  Ungroup are built* (`graph/group-these`, 23 November 2026, *proposed*, C15: Ctrl+G and Ctrl+Shift+G, never changing
+  the model, held to it over the kept files), and so is *a value the selected nodes share*, edited once in the inspector.
+  *Not built:* showing every selected node's result in the view.
   *The C# export's known faults of 22 November 2026 are mended* (an empty intersection, a list taken by place in a
   function, the hole-kind problems): C9's note of that date.
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into

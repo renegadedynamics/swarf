@@ -342,8 +342,13 @@ status line says how many too.
   other move keys move them while they're side by side. A splice takes one node, so with several selected it's refused,
   saying so.
 
+- **Ctrl+G** (**Cmd+G**) puts them in a new group in their place, and **Ctrl+Shift+G** takes a group's nodes out again
+  ([putting nodes in a group](/swarf/concepts/names-and-groups/#putting-nodes-in-a-group-and-taking-them-out)).
+- A **value they all share**, such as three Boxes' Height, is shown once in the inspector, *mixed* where they differ, and
+  a figure typed there is written to them all.
+
 Each of these is one step: one **Ctrl+Z** puts them all back. Naming (**F2**), drawing in a sketch and expanding act on
-the one the view shows.
+the one the view shows, as do the inspector's other values.
 
 ## Names and references
 

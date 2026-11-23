@@ -58,6 +58,7 @@ public sealed partial class MainView
     [
         ["Name the node", "Draw the selected sketch in the view", "Move in the view"],
         ["Duplicate the node", "Suppress the node", "Unsuppress the node"],
+        [GroupTheseTitle, UngroupTitle],
         ["Copy the node", "Cut the node", "Paste"],
         ["Show the problem on the model", "Open the guide"],
         ["Delete the node"],
@@ -116,8 +117,11 @@ public sealed partial class MainView
         var palette = PaletteItems();
         var sketch = SketchCommands.SketchFor(s) is not null;
         var suppressed = s.SelectedInOrder.Count > 0 && s.SelectedInOrder.All(id => s.Graph.Find(id)?.Node.Suppressed == true);
+        // Ungroup only on a group, as the other entries are about what's selected.
+        var group = !s.Selection.Several && s.SelectedNode is { Operation: Core.Operations.Flow.Group };
         var groups = NodeMenu.Select(g => g.Where(k => (k != "Draw the selected sketch in the view" || sketch) &&
-                                                       (k != "Suppress the node" || !suppressed) && (k != "Unsuppress the node" || suppressed))).ToList();
+                                                       (k != "Suppress the node" || !suppressed) && (k != "Unsuppress the node" || suppressed) &&
+                                                       (k != UngroupTitle || group))).ToList();
         var entries = Groups(palette, groups);
         // The selected node's handles, each typed at it in the view (and one shown only when asked for, a Hole's Depth,
         // asked for so): the palette's own "Change … in the view", after Move in the view.

@@ -10,6 +10,8 @@
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <!-- Real drawing (Skia) on the headless platform, so tests can capture frames -->
     <PackageReference Include="Avalonia.Skia" />
+    <!-- Compiling the exported C#, for the sweep that holds Group these to the model it was (ExportSweep, shared). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
   </ItemGroup>
@@ -18,5 +20,7 @@
     <Compile Include="..\Kerf.Swarf.Assist.Tests\StandInApi.cs" Link="StandInApi.cs" />
     <!-- The pictures of the guide's reference pages, so a recipe that stops making its picture fails here. -->
     <Compile Include="..\..\tools\Kerf.Swarf.Docs\OperationPictures.cs" Link="OperationPictures.cs" />
+    <!-- What the export sweeps share: compiling and running exported C#, and measuring a value against what it gave. -->
+    <Compile Include="..\Kerf.Swarf.Core.Tests\ExportSweep.cs" Link="ExportSweep.cs" />
   </ItemGroup>
 </Project>

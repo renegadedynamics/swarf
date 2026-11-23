@@ -387,6 +387,10 @@ public static class CSharpExport
         /// <summary>A group's shape (Flow.ShapeOf): the C# of its last node that makes one, used where a shape goes.</summary>
         public (string Expression, Shape Shape)? Made { get; init; }
 
+        /// <summary>Why a group's shape can't be written where it is (a call's group whose shape node has no name), said
+        /// as the export's refusal where it is used as a shape.</summary>
+        public string? Unreached { get; init; }
+
         /// <summary>
         /// For a selection the exporter can follow to its shape (D4 of docs/format-4.md: an inline selector, a selector
         /// node, a named reference to one): that shape's C#, so Kerf's call is written as it always was,
@@ -442,6 +446,9 @@ public static class CSharpExport
         // What each function written so far gives, where that is a selection: carried with its shape (D4), so a call's
         // result is typed as the tuple. A function not yet written gives what C# finds when it runs, as before.
         private readonly Dictionary<string, Shape> _returns = new(StringComparer.Ordinal);
+
+        // For a function that gives a group: the name its shape node has in what it gives, or null where it has none.
+        private readonly Dictionary<string, string?> _returnedShape = new(StringComparer.Ordinal);
 
         public Writer(Graph graph, Registry registry)
         {
@@ -625,6 +632,13 @@ public static class CSharpExport
             var body = new StringBuilder();
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), null, "Node");
             var last = Nodes(_graph.Nodes, context, body, "        ");
+            // A graph whose result is a group gives the group's shape (Flow.ShapeOf), as the view, the shape exports and the
+            // graph's result (GraphResult) take it; a group with nothing in it that makes a shape gives its named nodes.
+            if (last.Shape is { Kind: ValueKind.Group, Made: { } shapeMade })
+            {
+                last = shapeMade;
+            }
+
             var s = new StringBuilder();
             s.Append("    public static ").Append(TypeOf(last.Shape)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
@@ -711,6 +725,12 @@ public static class CSharpExport
                 _returns[function.Id] = last.Shape;
             }
 
+            // Where it gives a group, the name its shape node is reached by in what it gives (Flow.ShapeOf), if it has one.
+            if (function.Body.LastOrDefault(n => !_absent.Contains(n.Id)) is { Operation: Operations.Flow.Group } given)
+            {
+                _returnedShape[function.Id] = Operations.Flow.ShapeOf(given, _registry.Find, _absent.Contains) is { Name: { } shapeName, Operation: not Operations.Flow.Group } ? shapeName : null;
+            }
+
             // C#'s optional parameters take constants only, and only after the required ones. Every call in the graph
             // gives every input (its default where the call leaves it out), so a default that C# can't hold (a vector)
             // is said in a comment instead, and so is every default before it.
@@ -791,7 +811,7 @@ public static class CSharpExport
             switch (argument)
             {
                 case NodeReference r:
-                    return r.Node;
+                    return Shaped(r.Node);
                 case PathReference { Root: NodeReference root } path:
                 {
                     var at = root.Node;
@@ -818,12 +838,28 @@ public static class CSharpExport
                         at = next.Id;
                     }
 
-                    return at;
+                    return Shaped(at);
                 }
 
                 default:
                     return null;
             }
+
+            // A group gives its shape's sketch (Flow.ShapeOf), as the graph gives it.
+            NodeId Shaped(NodeId id) => ShapeNode(id);
+        }
+
+        /// <summary>The node whose shape a node gives: itself, or for a group its shape's node (Flow.ShapeOf, passing over
+        /// what is left out), as deep as groups nest.</summary>
+        private NodeId ShapeNode(NodeId id)
+        {
+            for (var guard = 0; guard < 256 && _graph.Find(id)?.Node is { Operation: Operations.Flow.Group } group &&
+                                Operations.Flow.ShapeOf(group, _registry.Find, _absent.Contains) is { } made; guard++)
+            {
+                id = made.Id;
+            }
+
+            return id;
         }
 
         // The plane of the sketch a node is given, as C#, for one of that sketch's own axes; refused, saying so, where the
@@ -922,6 +958,19 @@ public static class CSharpExport
             {
                 expression = Call(node, operation, inner, nodes, index, where);
                 shape = _returns.GetValueOrDefault(node.Operation) ?? new Shape(operation.Output); // a selection a function gives comes back with its shape
+                // A group a call gives: its shape is what the call gives under its shape node's name, never the function's
+                // own local, which isn't in scope here; where that node has no name, using it as a shape is refused.
+                if (shape.Kind == ValueKind.Group && shape.Made is not null)
+                {
+                    shape = _returnedShape.TryGetValue(node.Operation, out var key) && key is not null && shape.Named?.GetValueOrDefault(key) is { } member
+                        ? shape with { Made = ($"(({TypeOf(member)}){_ids[node.Id]}[{StringLiteral(key)}])", member) }
+                        : shape with
+                        {
+                            Made = null,
+                            Unreached = $"{where}: the group a call of {operation.DisplayName} gives has its shape in a node with no name, which the exported code can't reach; " +
+                                        "name that node (its last that makes a shape) to export this.",
+                        };
+                }
             }
             else if (BuiltIn.IsSelectorNode(operation.Id))
             {
@@ -1644,7 +1693,7 @@ public static class CSharpExport
             // A group goes where a shape goes as its shape, as in the graph.
             if (value.Shape.Kind == ValueKind.Group && parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group))
             {
-                var made = value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, $"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
+                var made = value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, value.Shape.Unreached ?? $"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
                 return (made, made);
             }
 
@@ -1724,10 +1773,18 @@ public static class CSharpExport
             return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
         }
 
+        // A shape as Kerf's ModelShape: cast where the exporter can't type it (an item of a mixed list).
+        private static string AsShape((string Expression, Shape Shape) value) =>
+            value.Shape.Kind is ValueKind.Part or ValueKind.Sketch ? value.Expression : $"((ModelShape){Wrapped(value.Expression)})";
+
+        // The node a reference reaches, a path through groups and lists followed (HandingOn.Resolve); null for anything else.
+        private NodeId? Reached(Argument argument) =>
+            argument is NodeReference or PathReference && HandingOn.Resolve(_graph, argument) is { Left.Count: 0 } reached ? reached.Target : null;
+
         /// <summary>A value used as a shape: a group as its shape (Flow.ShapeOf), as in the graph.</summary>
         private static (string Expression, Shape Shape) Shaped((string Expression, Shape Shape) value, string where) =>
             value.Shape.Kind == ValueKind.Group
-                ? value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, $"{where}: it selects of a group with nothing in it that makes a shape.")
+                ? value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, value.Shape.Unreached ?? $"{where}: it selects of a group with nothing in it that makes a shape.")
                 : value;
 
         /// <summary>An expression that a member can be taken of: a name or a member as it is, anything else in brackets.</summary>
@@ -1764,6 +1821,14 @@ public static class CSharpExport
                     if (ThroughAList(p) && HandingOn.Resolve(_graph, p) is { Left.Count: 0 } reached && _shapes.ContainsKey(reached.Target))
                     {
                         return (Use(reached.Target), ShapeOf(reached.Target));
+                    }
+
+                    // A path that reaches a group (an item of a list, a member of a group) is that group, written in place,
+                    // with its shape: so it goes where a shape goes as its shape, as in the graph, where a list's item type
+                    // alone would leave it a dictionary.
+                    if (HandingOn.Resolve(_graph, p) is { Left.Count: 0 } group && ShapeOf(group.Target) is { Kind: ValueKind.Group } groupShape)
+                    {
+                        return (Use(group.Target), groupShape);
                     }
 
                     var (expression, shape) = Value(p.Root, false, context, nodes, index, where);
@@ -1830,7 +1895,8 @@ public static class CSharpExport
                     // rather than write code that selects what some earlier operation made.
                     foreach (var made in steps.Steps.OfType<MadeByStep>())
                     {
-                        if (!Literals.Same(made.Node, selector.Of))
+                        if (!Literals.Same(made.Node, selector.Of) &&
+                            !(Reached(made.Node) is { } maker && Reached(selector.Of) is { } of2 && ShapeNode(maker) == ShapeNode(of2)))
                         {
                             throw new ExportException("swarf.made-by-elsewhere", $"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
                                                       $"what a node made through the steps after it, in the graph or in C#.");
@@ -1863,6 +1929,13 @@ public static class CSharpExport
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
                         var written = Value(argument, false, context, nodes, index, where).Expression;
+                        // A maker reached by a path (a list's item by its number) is the node it reaches, written in place,
+                        // typed, as the graph judges it by that node.
+                        if (name == "node" && argument is PathReference && Reached(argument) is { } item && _shapes.ContainsKey(item))
+                        {
+                            written = Use(item);
+                        }
+
                         // A maker reached by a path is judged by the node it reaches, as in the graph; a function's input
                         // by the shape given, which the code can check only for a record.
                         if (name == "node" && (SwarfSteps.Reached(argument, id => _graph.Find(id)?.Node) is { } made ? made : null) is var reached &&
@@ -1874,8 +1947,8 @@ public static class CSharpExport
                             var given = reached is not null && Operation(reached)?.Base(reached.Arguments) is { } basis && reached.Arguments.GetValueOrDefault(basis.Name) is { } input
                                 ? input switch
                                 {
-                                    NodeReference => Value(input, false, context, nodes, index, where).Expression,
-                                    Selector { Of: var shapeOf } => Value(shapeOf, false, context, nodes, index, where).Expression,
+                                    NodeReference or PathReference => AsShape(Shaped(Value(input, false, context, nodes, index, where), where)),
+                                    Selector { Of: var shapeOf } => AsShape(Shaped(Value(shapeOf, false, context, nodes, index, where), where)),
                                     _ => null,
                                 }
                                 : null;

@@ -1,0 +1,106 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 31,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    },
+    "print": {
+      "face": {
+        "select": "faces",
+        "of": {
+          "node": "uke6u45k4h"
+        },
+        "steps": [
+          {
+            "step": "group",
+            "along": {
+              "axis": "Y"
+            },
+            "take": {
+              "number": 0
+            }
+          }
+        ],
+        "expect": {
+          "count": 1,
+          "types": [
+            "plane"
+          ],
+          "shape": {"centre": [0, 0, 3], "size": [20, 30, 6], "mean": [0, 0, 3]},
+          "elements": [
+            {"type": "plane", "at": [0, -15, 3], "size": [20, 0, 6], "measure": 120, "facing": [[0, -1, 0]]}
+          ],
+          "frame": {
+            "x": [
+              1,
+              0,
+              0
+            ],
+            "normal": [
+              0,
+              -1,
+              0
+            ]
+          }
+        }
+      },
+      "seen": [
+        0,
+        0,
+        -15,
+        0,
+        0,
+        0,
+        0
+      ],
+      "turn-exports": true
+    }
+  },
+  "nodes": [
+    {
+      "id": "3r52vxcynm",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "uke6u45k4h",
+      "name": "turned",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "3r52vxcynm"
+        },
+        "angle": {
+          "number": 90,
+          "unit": "deg"
+        }
+      }
+    }
+  ]
+}
