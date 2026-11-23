@@ -86,6 +86,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026) | C15, C17, C26 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
+| (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*) | C28 |
@@ -3635,7 +3636,18 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   any face is. A thread's flanks are said in a hole of any size and tilt (a thread isn't a
   plain bore; C22 has what is said of one). A flat ceiling held at
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
-  limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang.
+  limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang. *Added* (nut
+  traps, 23 November 2026, *proposed*), measured on a nut trap's pocket printed upside down, where the rules alone
+  misled: **a ceiling is held at both sides too where, in some direction (every 5°), every line a slicer could lay
+  across it (24, evenly) ends on a held edge at both ends**, its span the longest such line where that is shortest (a
+  stepped bridging layer's piece, held on the hexagon's two sides that meet, read as an overhang needing supports; it is
+  a 5.1 mm bridge). **A ceiling with a hole through it** (a loop of its outline with no held edge, not its outside: a
+  round hole going on up through it) is said as such, `swarf.print-bridge-hole`, never quietly: "A flat ceiling 5.7 mm
+  across, held at both sides, with a hole 3.39 mm across through it: short enough to bridge (up to 10 mm), the lines laid
+  beside the hole end at its edge, held at one end only, so they may droop into it; stepped bridging layers (a slot, then
+  a square, then the hole) avoid that". Only where the ceiling reaches at least a wall's width (two nozzle lines) beyond
+  the hole on each side across its span: narrower, the rim is the hole's own perimeter lines (a stepped layer's top).
+  A counterbore's ceiling printed upside down is said the same way, as it is true of it too.
 - **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
   normal before it leaves the solid; not the largest inscribed ball (truer and far dearer; Kerf request 46 asks Kerf for
   both, and for the part of a face past a slope, exactly). True across parallel sides;
@@ -3658,7 +3670,12 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   spread evenly so the first and last are a quarter of the limit from the sides, so even
   a cylinder's or cone's sliver triangles are measured along their length; a thin place bounded by faces of its own is
   measured on every triangle, and a slope is found to within half the limit. Said under the limit by more than 0.02 mm
-  (the mesh's two sides' tolerance): plates of 0.5 and 0.77 mm are walls, 0.79 and 0.8 aren't.
+  (the mesh's two sides' tolerance): plates of 0.5 and 0.77 mm are walls, 0.79 and 0.8 aren't. *Added* (nut traps, 23
+  November 2026, *proposed*): **a flat skin** (a thin place measured up and down everywhere, within 15° of the way up) is
+  no wall: it prints as layers, not nozzle lines across, so it is said as a skin (`swarf.print-flat-skin`), quietly
+  where it is at least one layer thick and with "a slicer may leave it out" where it is thinner, the first layer's
+  height standing for a layer's (the printer's figures have no other). A sacrificial layer of 0.2 mm read as "a wall 0.2
+  mm thick … may not print with a 0.4 mm nozzle".
   **Bounded**: at most 4,000,000 points (past it the spacing grows, said) and a mesh of 4,000,000 triangles (past it,
   refused, said); cancelled between Kerf's mesh and each triangle's rays. Measured on the owner's Mac (a report, not a
   check): the bracket 270 ms (74,000 points), a plate of 100 holes 540 ms (147,000), an open box of 2 mm walls 22 ms.
@@ -5540,6 +5557,43 @@ real geometry, sized so the printed part works.**
   face, a tapped part exports closed, its thread whole. A through thread's far-face mouth, standing on the bed, is lower
   than half the first layer for every pitch under 1.6 mm (P/16 under 0.1 mm: an M10's 0.094 mm), so prints in it (C29);
   a coarser one's (an M12's 0.11 mm) is printed over air by the second layer, and is said.
+
+*Proposed* (nut traps, 23 November 2026; `docs/format-4.md`, D18's addition, draft 31): **a nut trap is a Hole, its
+nut a row of the document's nut table, and it prints.**
+
+- **Where it lives.** A Hole of Kind **Nut trap**, reached as every Kind is (Hole here, then Nut trap; the simple case
+  is a face, M3, and nothing more). Its nut is a row of the **nut table** (`nuts`), copied in as every table's rows are:
+  ISO 4032's width across flats (nominal) and greatest thickness, ISO 4035's greatest thickness for a thin nut, and the
+  bolt's clearance hole, ISO 273 medium as in the screw table, M2 to M12. **The row holds its own clearance hole**, so a
+  Hole names one row of one table, as every Hole does; the screw table's row of the same size isn't read, and the guide
+  says that a trap's hole is opened in the nut's row. (Reading both rows would need a choice that names rows in two
+  tables, for the copying in, the error of a missing row and the assistants' tool alike: more than one figure earns.)
+- **The pocket** is the nut's width across flats and the **allowance** (0.2 mm, the thread's word and figure, said in
+  the same words), as deep as the nut is thick and the allowance, or a depth given; the bolt's clearance hole goes on
+  beyond it, Through or to the Hole's Depth. **Nut goes in** from the face the hole starts on, from the far side (where
+  the hole first leaves the part along its axis, found exactly by Kerf's intersection of the axis with the part; the hole
+  must go Through), or from a side by a slot as wide as the pocket, its flats along the slot. **Its turn:** at Turn 0 two
+  flats lie along the model's X made square to the hole's axis (its Y, for a hole along X), the rule a thread's phase is
+  anchored by; Turn and the Slot direction are anticlockwise looking into the hole.
+- **Bridging** (a choice, None to start): a **sacrificial layer** closing the pocket's end, to drill through after
+  printing; or **stepped layers**, a layer with a slot as wide as the hole across the hexagon's flats, then a square as
+  wide as the hole, then the round hole, each a hair (0.05 mm) wider than the hole each side so the round hole never
+  touches their sides at a point. They are laid at the pocket's end towards the face the hole starts on, or at its other
+  end where the pocket opens on that face: a trap from the face prints with that face on the bed, one from the far side
+  or a side with the hole's face uppermost. The print checks are the judge of what is true (C29's notes below).
+- **Loud:** refused, with codes: a pocket (with its bridging) that leaves no part to hold the nut (`swarf.nut-deep`); a
+  hole to a depth ending in its pocket, or a nut from the far side with no hole there (`swarf.nut-depth`); a slot that
+  ends inside the part, with the least length that comes out (`swarf.nut-slot`); two pockets nearer than their corners
+  reach (`swarf.nut-overlap`); a pocket no wider than its hole (`swarf.nut-size`); a result whose flats, sacrificial
+  layer or hole beyond aren't where the pocket puts them, measured on it (`swarf.nut-wrong`). Warned: less than 1 mm of
+  part round a pocket (probed at its corners and flats at three heights), or none at all where it breaks out of a side,
+  or another pocket that near (`swarf.nut-wall`); less than 1 mm beyond its closed end, or over and under it from the
+  side (`swarf.nut-floor`); a slot that comes out and runs into the part again (`swarf.nut-slot-beyond`); a face the nut
+  goes in by that isn't flat and square to the hole (`swarf.nut-face`); and what its tools cut behind the start face,
+  as a hole's (`swarf.hole-cuts-behind`).
+- **No thread.** A nut trap records none: the nut carries the thread. A Mirror of a part with one says nothing.
+- **The exported program** runs the same code (`NutTraps`, embedded and written into the exported class, as `Threads`
+  is), refusing and warning as the node does.
 
 ## Assistants
 
