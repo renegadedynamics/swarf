@@ -64,7 +64,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var (map, positions, firsts, bound, joined) = Weld(mesh.Positions.Span, exact);
+        var (map, positions, firsts, bound, joined, _) = Weld(mesh.Positions.Span, exact);
         cancellationToken.ThrowIfCancellationRequested();
         var triangles = new List<int>(mesh.TriangleCount * 3);
         var cornerNormals = new List<float>(normals ? mesh.TriangleCount * 9 : 0);
@@ -144,7 +144,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// a node is within the bound of its cell's side; each point takes its first node's single-precision place, so a mesh
     /// nothing split is exactly what the exact weld gave.
     /// </summary>
-    internal static (int[] Map, float[] Positions, int[] Firsts, double Bound, double Joined) Weld(ReadOnlySpan<float> single, double[] exact)
+    internal static (int[] Map, float[] Positions, int[] Firsts, double Bound, double Joined, long Compared) Weld(ReadOnlySpan<float> single, double[] exact)
     {
         var count = single.Length / 3;
         var largest = 0.0;
@@ -181,6 +181,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         var heads = new Dictionary<(long, long, long), int>();
         var next = new int[count];
         var joined = 0.0;
+        var compared = 0L;
         Span<long> xs = stackalloc long[2], ys = stackalloc long[2], zs = stackalloc long[2];
         for (var i = 0; i < count; i++)
         {
@@ -197,6 +198,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
                     {
                         for (var j = heads.GetValueOrDefault((xs[a], ys[b], zs[c]), -1); j >= 0; j = next[j])
                         {
+                            compared++;
                             var apart = Math.Max(Math.Abs(exact[3 * j] - x), Math.Max(Math.Abs(exact[3 * j + 1] - y), Math.Abs(exact[3 * j + 2] - z)));
                             if (apart <= bound)
                             {
@@ -237,7 +239,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
             map[i] = pointOf[root];
         }
 
-        return (map, [.. positions], [.. firsts], bound, joined);
+        return (map, [.. positions], [.. firsts], bound, joined, compared);
     }
 
     private static long Cell(double v, double size) => (long)Math.Floor(v / size);

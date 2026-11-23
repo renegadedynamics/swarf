@@ -102,6 +102,81 @@ public sealed class MovedMeshTests
 
     private static BodyMesh Mesh(Shape solid, List<Notice> notices) => BodyMeshes.Mesh(new ExportBody(null, solid), "it", ExportSettings.Default, notices, cancellationToken: Token);
 
+    // A 20 × 20 × 10 block with its upright edges rounded 0.3 mm, and a 10 mm cube with a Ø0.1 mm hole through it, each
+    // drawn with its corner at (far, far, 0).
+    private static Shape Rounded(double far)
+    {
+        var block = Box(20, 20, 10, far, far, 0);
+        return Kerf.Modeling.Operations.Fillet(block, block.Edges().Where(e => Math.Abs(e.Center().Z - 5) < 1).ToList(), 0.3).Value.Shape;
+    }
+
+    private static Shape Holed(double far) =>
+        new Part(Box(10, 10, 10, far, far, 0)).Subtract(new Part(Solid.MakeCylinder(0.05, 30).Moved(new Location(new Vector3D(far + 5, far + 5, -5))))).Value.Shape;
+
+    // The review's finding (23 November 2026): a part drawn a long way off and moved home lost what single precision can't
+    // hold where it was drawn (steps of 0.0625 mm at 1e6), as its points were first made one where they were drawn. The file
+    // holds the moved points, so they are made one where they are moved to: the part is as it is drawn at home.
+    [Theory]
+    [InlineData(1e5)]
+    [InlineData(1e6)]
+    public void A_part_drawn_far_off_and_moved_home_keeps_its_small_features(double far)
+    {
+        foreach (var (what, make) in new (string, Func<double, Shape>)[] { ("rounded block", Rounded), ("Ø0.1 hole", Holed) })
+        {
+            var home = Mesh(make(0), []);
+            foreach (var (how, placed) in new[]
+                     {
+                         ("moved home", make(far).Translate(new Vector3D(-far, -far, 0))),
+                         ("moved home and turned", make(far).Translate(new Vector3D(-far, -far, 0)).Rotate(Axis.X, 90)),
+                     })
+            {
+                var notices = new List<Notice>();
+                var mesh = Mesh(placed, notices);
+                var said = $"{what} drawn at {far}, {how}: {mesh.Positions.Length / 3} points and {mesh.TriangleCount} triangles, " +
+                           $"{mesh.Volume} mm³, where drawn at home {home.Positions.Length / 3}, {home.TriangleCount}, {home.Volume} mm³";
+                Assert.True(mesh.Positions.Length == home.Positions.Length && mesh.TriangleCount == home.TriangleCount, said);
+                Assert.True(Math.Abs(mesh.Volume - home.Volume) < 1e-3, said);
+                Assert.Equal(0, mesh.OpenEdges);
+                Assert.Empty(notices);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_part_drawn_home_and_moved_far_off_is_said_where_single_precision_cant_hold_it()
+    {
+        // The other way: a Ø0.1 hole moved a million millimetres off can't be held in an STL's single precision (steps of
+        // 0.0625 mm there), and the export says so, as it did before; and what it calls open is what the file holds open.
+        var notices = new List<Notice>();
+        var mesh = Mesh(Holed(0).Translate(new Vector3D(1e6, 1e6, 0)), notices);
+        Assert.Contains(notices, n => n.Code == "swarf.export-tolerance-unkept");
+        Assert.Equal(OpenByValue(mesh), mesh.OpenEdges);
+    }
+
+    // Open edges counted with the file's points made one where their single-precision values are equal, as a slicer does.
+    private static int OpenByValue(BodyMesh mesh)
+    {
+        var index = new Dictionary<(float, float, float), int>();
+        var map = new int[mesh.Positions.Length / 3];
+        for (var i = 0; i < map.Length; i++)
+        {
+            var key = (mesh.Positions[3 * i] + 0f, mesh.Positions[3 * i + 1] + 0f, mesh.Positions[3 * i + 2] + 0f);
+            map[i] = index.TryGetValue(key, out var at) ? at : index[key] = index.Count;
+        }
+
+        var triangles = new List<int>();
+        for (var t = 0; t < mesh.Triangles.Length; t += 3)
+        {
+            var (a, b, c) = (map[mesh.Triangles[t]], map[mesh.Triangles[t + 1]], map[mesh.Triangles[t + 2]]);
+            if (a != b && b != c && a != c)
+            {
+                triangles.AddRange([a, b, c]);
+            }
+        }
+
+        return BodyMeshes.OpenEdges([.. triangles]);
+    }
+
     [Theory]
     [MemberData(nameof(Drawn))]
     public void Each_solid_placed_by_any_steps_meshes_as_its_as_drawn_mesh_moved(string drawn)
@@ -249,7 +324,7 @@ public sealed class MovedMeshTests
         {
             var (single, exact, nodes) = Tetrahedron(off);
             Assert.NotEqual(single[3 * 10], single[3 * 5]); // the corner differs in single precision too
-            var (map, positions, _, bound, _) = SolidMesh.Weld(single, exact);
+            var (map, positions, _, bound, _, _) = SolidMesh.Weld(single, exact);
             int[] triangles = [.. nodes.Select(n => map[n])];
             Assert.Equal(open, BodyMeshes.OpenEdges(triangles) > 0);
             Assert.Equal(open ? 5 : 4, positions.Length / 3);
