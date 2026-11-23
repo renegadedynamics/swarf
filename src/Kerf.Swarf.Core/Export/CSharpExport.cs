@@ -722,6 +722,9 @@ public static class CSharpExport
 
             return context.Seed is { } seed
                 ? (seed, context.SeedShape ?? Shape.Unknown)
+                : nodes.Count > 0 && nodes.Any(n => n.Operation == BuiltIn.ImportImageId)
+                    ? throw new ExportException(ExportException.Nothing, $"{context.Where}s: there is nothing here but reference images{(nodes.All(n => n.Operation == BuiltIn.ImportImageId) ? "" : " and nodes that are off")}, " +
+                                                                         "and a picture to draw over is never part of the model, so there is nothing to export. Make something to export first.")
                 : nodes.Count > 0
                     ? throw new ExportException(ExportException.Nothing, $"{context.Where}s: every node here is off (suppressed, or off with one that is) and hands nothing on, so there is nothing to export. Switch one back on.")
                     : throw new ExportException("swarf.empty-block", $"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");

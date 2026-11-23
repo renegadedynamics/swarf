@@ -785,9 +785,9 @@ public sealed partial class MainView
             {
                 Unavailable = ReferenceImages.Unavailable(s),
             },
-            new(hidden ? "Show the reference image" : "Hide the reference image", "View", Icons.Eye,
+            new(hidden ? "Show the reference image" : "Hide the reference image", "View", hidden ? Icons.Eye : Icons.EyeOff,
                 () => Store.Dispatch(st => st.Selected is { } id ? ReferenceImages.Show(st, id, hidden) : st),
-                Description: "Only the view: the picture stays in the document, and Show all brings it back.")
+                Description: "Only the view: the picture stays in the document, and Show all faces and shapes brings it back.")
             {
                 Unavailable = selected is null ? "Select a reference image first: this hides or shows it in the view." : null,
             },

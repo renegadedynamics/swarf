@@ -1,6 +1,6 @@
 ---
 title: Importing
-description: Bring in a STEP file's solids, an STL mesh with a report of its health, or an SVG or DXF drawing as a sketch.
+description: Bring in a STEP file's solids, an STL or 3MF mesh with a report of its health, an SVG or DXF drawing as a sketch, or a picture to draw over.
 sidebar:
   order: 13
 ---
@@ -10,15 +10,18 @@ a laser file as DXF. Swarf brings each in at its true size, with nothing asked.
 
 ## Import a file
 
-Run **Import… (STEP, STL, SVG, DXF)** in the palette and choose the file, or **drop the file on the window**. A new node
+Run **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette and choose the file, or **drop the file on the window**. A new node
 appears after the selected one, named after the file, and the message bar says what it became and how it is kept. One
 undo takes it out again.
 
 | File | Becomes | Node |
 |---|---|---|
 | STEP (`.step`, `.stp`) | a solid, each of its solids a body | **Import STEP** |
-| STL (`.stl`) | a mesh, with a report of its health | **Import mesh** |
+| STL (`.stl`), 3MF (`.3mf`) | a mesh, with a report of its health | **Import mesh** |
 | SVG (`.svg`), DXF (`.dxf`) | a sketch, to extrude | **Import drawing** |
+| PNG (`.png`), JPEG (`.jpg`, `.jpeg`) | a picture to draw over, never part of the model | **Reference image** |
+
+A picture has a page of its own: [Draw over a picture](/swarf/how-to/draw-over-a-picture/).
 
 ## STEP: solids like any other
 
@@ -41,6 +44,25 @@ inches. Choose **Inches** as its **Unit** in the inspector.
 To model on a mesh, add **Mesh to solid** after it: a sound mesh (closed, facing out, not crossing itself) of at most
 20,000 triangles becomes a solid of flat faces. Anything else is refused, saying what is wrong; repair it in a mesh
 program first.
+
+## 3MF: meshes, each named
+
+A 3MF (what slicers and model sites share) comes in as a mesh too, on the same terms as an STL: shown, placed and
+measured, its health reported, and **Mesh to solid** for a sound one. What differs is what the file says for itself:
+
+- **Each part on its build plate is a body**, named as the file names it ("lid", "base"), else after the file and a
+  number ("bracket 2"). The health is each body's own, so a hole in the lid is said as the lid's. **Mesh to solid** makes
+  a solid of each, named the same.
+- **Where each part stands** is the file's: its placing on the plate, and the parts a part is made of, are applied.
+- **Its unit** is the file's, converted to millimetres and said ("pair.3mf, in inches, converted to mm"). A file that
+  states none is in millimetres, as 3MF says. The inspector's Unit is for STL only.
+- **What isn't triangles is left out and said**: colours and materials, thumbnails, slicer settings, beam lattices and
+  slices, and any part the file holds but doesn't place. A file with encrypted content, or one that needs a 3MF
+  extension Swarf doesn't know, is refused rather than half read. Parts a slicer keeps in files of their own inside the
+  3MF (Bambu Studio and OrcaSlicer do) are read.
+
+A 3MF is a zip of files, so Swarf reads one with care: no more files, bytes, nesting or triangles than any real part
+needs (a file made to fill memory is refused at once), and nothing that would lead outside it.
 
 ## SVG and DXF: a sketch
 

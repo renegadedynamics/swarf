@@ -44,8 +44,8 @@ internal static partial class ExportSweep
             .Select(p => Path.GetRelativePath(root, p).Replace(Path.DirectorySeparatorChar, '/'))
             .Order(StringComparer.Ordinal)];
 
-    /// <summary>The graph's result as the export's Build gives it: its last node not off with nothing, as what it hands
-    /// on; a node not run is its cause's failure, which is what the code throws.</summary>
+    /// <summary>The graph's result as the export's Build gives it: its last node not off with nothing (nor a reference image,
+    /// never part of the model), as what it hands on; a node not run is its cause's failure, which is what the code throws.</summary>
     public static Value? Expected(Graph graph, IReadOnlyDictionary<NodeId, Value> results) => Failing(graph, results, out _);
 
     /// <summary>The same, and the node that failed, where the result is a failure: the cause of a "not run", else the last
@@ -53,7 +53,7 @@ internal static partial class ExportSweep
     public static Value? Failing(Graph graph, IReadOnlyDictionary<NodeId, Value> results, out NodeId? failed)
     {
         failed = null;
-        if (graph.Nodes.LastOrDefault(n => results[n.Id] is not OffValue { Passed: null }) is not { } last)
+        if (graph.Nodes.LastOrDefault(n => !Export.ShapeExport.SteppedOver(n, results[n.Id])) is not { } last)
         {
             return null;
         }

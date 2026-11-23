@@ -777,8 +777,14 @@ Beside it, in the lanes it leaves free:
   placed and measured, its health reported (holes, flipped and crossing triangles, inside out, its volume), its unit a
   choice with its size said, and Mesh to solid for a sound one of up to 20,000 triangles; SVG and DXF as a sketch at
   true size, every curve its own kind, holes by the even-odd rule, what was left out said; a file kept in the document
-  or beside it, a missing file the node's error and a changed one a warning until taken. *Not yet:* 3MF (Kerf reads
-  none, request 37); a mesh in a Boolean (request 38); a drawing made editable as sketch geometry; the reference image; a watch of files kept by path while the document is
+  or beside it, a missing file the node's error and a changed one a warning until taken. *In (23 November 2026,
+  C28's "3MF" and "A reference image", proposed; draft 30):* 3MF as meshes, read by Swarf (Kerf reads none, request 37),
+  each body its build places named from the file, its transforms applied, its unit converted and said, what isn't
+  triangles said, every piece of work bounded first (a zip bomb, an expanding build, a hostile name refused by
+  counting); a reference image (PNG, JPEG) on a plane to draw over, scaled by two points and their true distance (kept
+  as asked), drawn under a sketch on its plane, never part of the model. *Not yet:* a mesh in a Boolean (request 38); a
+  drawing made editable as sketch geometry; tracing a picture automatically; a 3MF's bodies hidden one by one in the view
+  (a mesh is one item; made solids, they are bodies); a watch of files kept by path while the document is
   open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
   again). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one
   outside offered with Read it and remembered on the machine; never a network path; what an SVG paints and what a cutter
