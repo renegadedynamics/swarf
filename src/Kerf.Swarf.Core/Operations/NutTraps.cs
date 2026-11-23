@@ -274,17 +274,20 @@ public static class NutTraps
         // inspector would never have let through.
         if (entry != FromFace && entry != FromFar && entry != FromSide)
         {
-            throw new Refused("swarf.wrong-argument", $"Nut goes in must be From the face, From the far side or From the side; it is \"{entry}\".");
+            throw new Refused("swarf.wrong-argument", $"Nut goes in must be From the face, From the far side or From the side; it is \"{entry}\".",
+                "Give \"face\", \"far\" or \"side\", in lower case, as the node writes them.");
         }
 
         if (bridging != NoBridging && bridging != Sacrificial && bridging != Stepped)
         {
-            throw new Refused("swarf.wrong-argument", $"Bridging must be None, Sacrificial layer or Stepped layers; it is \"{bridging}\".");
+            throw new Refused("swarf.wrong-argument", $"Bridging must be None, Sacrificial layer or Stepped layers; it is \"{bridging}\".",
+                "Give \"none\", \"sacrificial\" or \"stepped\", in lower case, as the node writes them.");
         }
 
         if (bridging != NoBridging && !(layer > 0))
         {
-            throw new Refused("swarf.wrong-argument", $"Layer height must be more than 0; it is {F(layer)} mm.");
+            throw new Refused("swarf.wrong-argument", $"Layer height must be more than 0; it is {F(layer)} mm.",
+                "Give a Layer height more than 0: the printer's layer height, 0.2 mm for most.");
         }
 
         var across = flats + allowance;
@@ -314,7 +317,7 @@ public static class NutTraps
 
         var most = target.Shape.Bounds().Diagonal + 1;
         var thick = at.Select(l => Thickness(target, l)).ToList();
-        var hollow = HollowFaces(target);
+        var ways = new WayIn(target);
         var bridgingDepth = layers * layer;
         for (var n = 0; n < at.Count; n++)
         {
@@ -325,13 +328,28 @@ public static class NutTraps
                     "Put the hole on a face of the part, going into it.");
             }
 
-            // From the far side, the hole must come out where a nut can be put in: not into a closed hollow inside the part.
-            if (entry == FromFar && IntoHollow(hollow, At(new Plane(at[n]), 0, 0, -thick[n])))
+            // From the far side, the hole must come out where a nut can be put in: not into a hollow inside the part whose way
+            // out no nut can pass.
+            if (entry == FromFar)
             {
-                throw new Refused("swarf.nut-no-way-in",
-                    $"From the far side, {(at.Count == 1 ? "the hole" : $"hole {n + 1}")} comes out {F(thick[n])} mm down into a closed hollow inside the part: " +
-                    $"the {nut} can't be put in there.",
-                    "Choose From the face or From the side for Nut goes in, or open the hollow to the outside.");
+                var frame = new Plane(at[n]);
+                var (way, widest) = ways.Past(At(frame, 0, 0, -thick[n]), -frame.ZDir.ToVector(), 2 * corner, deep);
+                var which = at.Count == 1 ? "the hole" : $"hole {n + 1}";
+                if (way == WayIn.Closed)
+                {
+                    throw new Refused("swarf.nut-no-way-in",
+                        $"From the far side, {which} comes out {F(thick[n])} mm down into {WayIn.Hollow(widest)}: the {nut}, {F(2 * corner)} mm across its corners and " +
+                        $"{F(deep)} mm thick, can't be put in there.",
+                        "Choose From the face or From the side for Nut goes in, or open the hollow to the outside wider than the nut.");
+                }
+
+                if (way == WayIn.Unsure)
+                {
+                    said.Add(new Finding("swarf.nut-way-in",
+                        $"From the far side, {which} comes out {F(thick[n])} mm down into a hollow inside the part whose way out Swarf can't measure simply: check that the " +
+                        $"{nut}, {F(2 * corner)} mm across its corners and {F(deep)} mm thick, can be put in through it.",
+                        "Look at the hollow's openings to the outside in the view; if none takes the nut, choose From the face or From the side for Nut goes in."));
+                }
             }
 
             // Where the pocket is along the axis, from the start face (0) down: its top and its bottom.
@@ -436,7 +454,7 @@ public static class NutTraps
         }
 
         Overlapping(at, nut, corner, entry, pockets);
-        WarnAbout(target, hollow, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
+        WarnAbout(target, ways, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
         var made = target.Subtract(tools);
         var other = entry == FromSide ? "Slot direction" : "Turn";
         if (!made.TryGetValue(out var cut))
@@ -480,9 +498,112 @@ public static class NutTraps
         return faces;
     }
 
-    // Whether a point where a line leaves the part is on a closed hollow's face: it leaves into the part's inside.
-    private static bool IntoHollow(System.Collections.Generic.IReadOnlyList<Face> hollow, Point3D point) =>
-        hollow.Any(f => ((Shape)f).DistanceTo(point) < 1e-4);
+    /// <summary>
+    /// What a nut meets where its way in leaves the part (the nut traps' second review, 23 November 2026: a hollow vented by
+    /// a Ø1 hole was open, so taken as the outside). Past that point, either the outside, beyond the part's own box; or a
+    /// hollow inside the box: the air there (the box less the part, worked out once) and its openings, the faces it has on
+    /// the box's sides. The nut passes an opening at least as long as the nut is across its corners and as wide as it is
+    /// thick, measured on the opening's own box; a closed hollow (an inner shell, or air with no opening) has none. Where the
+    /// only openings that might take it aren't plain rectangles or circles, their box overstates them, and that is said.
+    /// </summary>
+    private sealed class WayIn(Part target)
+    {
+        public const int Open = 0, Closed = 1, Unsure = 2;
+
+        private System.Collections.Generic.List<Face>? _hollow;
+        private System.Collections.Generic.List<Part>? _air;
+        private bool _failed;
+
+        // "a closed hollow inside the part", or one open only by openings at most this wide.
+        public static string Hollow(double widest) =>
+            widest <= 0 ? "a closed hollow inside the part" : $"a hollow inside the part, open to the outside only by openings at most {F(widest)} mm across,";
+
+        public (int Way, double Widest) Past(Point3D exit, Vector3D direction, double corners, double thick)
+        {
+            _hollow ??= HollowFaces(target);
+            if (_hollow.Any(f => ((Shape)f).DistanceTo(exit) < 1e-4))
+            {
+                return (Closed, 0);
+            }
+
+            var box = target.Shape.Bounds();
+            var past = exit + direction * 0.05;
+            if (past.X <= box.Min.X + 1e-6 || past.X >= box.Max.X - 1e-6 || past.Y <= box.Min.Y + 1e-6 || past.Y >= box.Max.Y - 1e-6 ||
+                past.Z <= box.Min.Z + 1e-6 || past.Z >= box.Max.Z - 1e-6)
+            {
+                return (Open, 0);
+            }
+
+            if (_air is null && !_failed)
+            {
+                var size = box.Max - box.Min;
+                var whole = new Location(new Vector3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2)) *
+                            new Part(new Box(size.X, size.Y, size.Z).Shape);
+                var made = whole.Subtract(new[] { target.Shape });
+                _air = made.TryGetValue(out var air) ? [.. air.Solids().Select(x => new Part((Shape)x))] : null;
+                _failed = _air is null;
+            }
+
+            if (_air is null)
+            {
+                return (Unsure, 0);
+            }
+
+            var here = _air.FirstOrDefault(a => a.IsInside(past));
+            if (here is null)
+            {
+                return (Open, 0);
+            }
+
+            // Its openings: its flat faces on the box's own sides.
+            var widest = 0.0;
+            var unsure = false;
+            foreach (var face in here.Faces())
+            {
+                if (face.GeomType != GeomType.Plane)
+                {
+                    continue;
+                }
+
+                var b = ((Shape)face).Bounds();
+                var (lo, hi) = (b.Min, b.Max);
+                double[] spans;
+                if (System.Math.Abs(hi.X - lo.X) < 1e-6 && (System.Math.Abs(lo.X - box.Min.X) < 1e-6 || System.Math.Abs(lo.X - box.Max.X) < 1e-6))
+                {
+                    spans = [hi.Y - lo.Y, hi.Z - lo.Z];
+                }
+                else if (System.Math.Abs(hi.Y - lo.Y) < 1e-6 && (System.Math.Abs(lo.Y - box.Min.Y) < 1e-6 || System.Math.Abs(lo.Y - box.Max.Y) < 1e-6))
+                {
+                    spans = [hi.X - lo.X, hi.Z - lo.Z];
+                }
+                else if (System.Math.Abs(hi.Z - lo.Z) < 1e-6 && (System.Math.Abs(lo.Z - box.Min.Z) < 1e-6 || System.Math.Abs(lo.Z - box.Max.Z) < 1e-6))
+                {
+                    spans = [hi.X - lo.X, hi.Y - lo.Y];
+                }
+                else
+                {
+                    continue;
+                }
+
+                var (small, large) = (System.Math.Min(spans[0], spans[1]), System.Math.Max(spans[0], spans[1]));
+                widest = System.Math.Max(widest, large);
+                if (large >= corners - 1e-6 && small >= thick - 1e-6)
+                {
+                    // A plain rectangle or circle is its box; anything else may be narrower than its box.
+                    var edges = face.Edges();
+                    var plain = edges.Count == 4 && edges.All(e => e.GeomType == GeomType.Line) || edges.All(e => e.GeomType == GeomType.Circle);
+                    if (plain)
+                    {
+                        return (Open, large);
+                    }
+
+                    unsure = true;
+                }
+            }
+
+            return (unsure ? Unsure : Closed, widest);
+        }
+    }
 
     /// <summary>
     /// Whether any trap's pocket or slot runs into another's, measured, never guessed from where they start: two nuts can't
@@ -562,7 +683,7 @@ public static class NutTraps
     /// along the axis; a slot that ends in the part, or in a closed hollow inside it (refused); and a slot that runs on into
     /// the part again past a gap.
     /// </summary>
-    private static void WarnAbout(Part target, System.Collections.Generic.IReadOnlyList<Face> hollow, System.Collections.Generic.IReadOnlyList<Location> at, string nut,
+    private static void WarnAbout(Part target, WayIn ways, System.Collections.Generic.IReadOnlyList<Location> at, string nut,
                                   double across, double corner, string entry, double slotLength, System.Collections.Generic.IReadOnlyList<double> thick,
                                   System.Collections.Generic.IReadOnlyList<(double Top, double Bottom)> ends, System.Collections.Generic.IReadOnlyList<double> angles,
                                   System.Collections.Generic.List<Finding> said)
@@ -572,7 +693,8 @@ public static class NutTraps
         var notFlat = new System.Collections.Generic.List<int>();
         var shallow = new System.Collections.Generic.List<int>();
         var beyond = new System.Collections.Generic.List<int>();
-        var ending = new System.Collections.Generic.List<(int Hole, double Needed, double? Hollow)>();
+        var ending = new System.Collections.Generic.List<(int Hole, double Needed, double? Hollow, double Widest)>();
+        var unsure = new System.Collections.Generic.List<int>();
         for (var n = 0; n < at.Count; n++)
         {
             var frame = new Plane(at[n]);
@@ -637,7 +759,9 @@ public static class NutTraps
                 var direction = frame.XDir.ToVector() * c + frame.YDir.ToVector() * s;
                 var square = frame.XDir.ToVector() * -s + frame.YDir.ToVector() * c;
                 var exits = new System.Collections.Generic.List<double>();
+                var firstOut = double.MaxValue;
                 double? hollowAt = null;
+                var widest = 0.0;
                 foreach (var off in new[] { -(across / 2 - 0.02), 0, across / 2 - 0.02 })
                 {
                     foreach (var z in new[] { top - 0.02, middle, bottom + 0.02 })
@@ -650,11 +774,25 @@ public static class NutTraps
                             continue;
                         }
 
-                        // Where the slot comes out of the part: past any closed hollow it goes into, which is still inside.
+                        // Where the slot comes out of the part: past any hollow it goes into whose way out no nut can pass, which is
+                        // still inside.
+                        firstOut = System.Math.Min(firstOut, stretches[0].To);
                         var k = 0;
-                        while (k + 1 < stretches.Count && IntoHollow(hollow, from + direction * stretches[k].To))
+                        while (k + 1 < stretches.Count)
                         {
+                            var (way, open) = ways.Past(from + direction * stretches[k].To, direction, 2 * corner, top - bottom);
+                            if (way == WayIn.Unsure && !unsure.Contains(n + 1))
+                            {
+                                unsure.Add(n + 1);
+                            }
+
+                            if (way != WayIn.Closed)
+                            {
+                                break;
+                            }
+
                             hollowAt = System.Math.Min(hollowAt ?? double.MaxValue, stretches[k].To);
+                            widest = System.Math.Max(widest, open);
                             k++;
                         }
 
@@ -670,11 +808,12 @@ public static class NutTraps
                 var needed = exits.Max();
                 if (needed > slotLength - 1e-6)
                 {
-                    ending.Add((n + 1, needed, hollowAt is { } h && h < slotLength ? h : null));
+                    ending.Add((n + 1, needed, hollowAt is { } h && h < slotLength ? h : null, widest));
                 }
 
-                // The slot's sides, from the pocket out to where the part ends.
-                for (var d = corner / 2; d < needed - (across / 2 + LeastWall); d += 1)
+                // The slot's sides, from the pocket out to where it first comes out of the part (into a hollow or the
+                // outside): its own walls stop there.
+                for (var d = corner / 2; d < System.Math.Min(needed, firstOut) - (across / 2 + LeastWall); d += 1)
                 {
                     foreach (var sign in new[] { -1.0, 1.0 })
                     {
@@ -722,9 +861,17 @@ public static class NutTraps
             var longer = $"Make the Slot length at least {Least(needed + 0.5)} mm, so it comes out of the part's side, or turn it by Slot direction towards a nearer side.";
             throw into.Count > 0
                 ? new Refused("swarf.nut-no-way-in",
-                    $"The slot of {holes} runs into a closed hollow inside the part, {F(into.Min(x => x.Hollow!.Value))} mm from the hole, and ends {F(slotLength)} mm " +
+                    $"The slot of {holes} runs into {WayIn.Hollow(into.Max(x => x.Widest))} {F(into.Min(x => x.Hollow!.Value))} mm from the hole, and ends {F(slotLength)} mm " +
                     $"from it, still inside the part: the {nut} can't get in.", longer)
                 : new Refused("swarf.nut-slot", $"The slot of {holes} ends inside the part, {F(slotLength)} mm from the hole: the {nut} can't be slid in.", longer);
+        }
+
+        if (unsure.Count > 0)
+        {
+            said.Add(new Finding("swarf.nut-way-in",
+                $"The slot of {Holes(unsure)} runs into a hollow inside the part whose way out Swarf can't measure simply: check that the {nut}, {F(2 * corner)} mm " +
+                "across its corners, can be put in through it.",
+                "Look at the hollow's openings to the outside in the view; if none takes the nut, make the Slot length reach the part's side."));
         }
 
         if (notFlat.Count > 0)

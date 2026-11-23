@@ -284,14 +284,24 @@ public sealed class NutTrapTests
         Assert.Equal("swarf.nut-slot", error.Code);
         Assert.Contains("at least 15.5 mm", error.Try);
 
-        // A plate 40 long with a 2 mm gap cut across it 10 mm from the hole: the slot comes out at 10 and runs on in at 12.
+        // A plate 40 long with an 8 mm gap cut across it 10 mm from the hole, wide enough for the nut to come in by: the slot
+        // comes out at 10 and runs on in at 18.
         var plate = Box(40, 30, 10);
-        var gap = Node("part.box", ("length", Mm(2)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
-        var placed = Node("op.move", ("shape", Ref(gap)), ("by", Vector(11, 0, 0)));
+        var gap = Node("part.box", ("length", Mm(8)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
+        var placed = Node("op.move", ("shape", Ref(gap)), ("by", Vector(14, 0, 0)));
         var cut = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(placed)));
         var trap = await Last(Tabled(Linked(plate, gap, placed, cut, Node("op.hole", ("at", Vector(0, 0, 5)), ("target", Ref(cut)), ("kind", Choice("nut")),
-                                                                         ("entry", Choice("side")), ("slot-length", Mm(16))))));
+                                                                         ("entry", Choice("side")), ("slot-length", Mm(19))))));
         Assert.Equal("swarf.nut-slot-beyond", Assert.Single(trap.Warnings).Code);
+
+        // A 2 mm slit is open to the outside, but no M3 nut, 2.6 mm thick with its allowance, comes in through it: the slot
+        // must reach the part's side.
+        var slit = Node("part.box", ("length", Mm(2)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
+        var slitPlaced = Node("op.move", ("shape", Ref(slit)), ("by", Vector(11, 0, 0)));
+        var slitCut = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(slitPlaced)));
+        var refused = Assert.IsType<ErrorValue>(await Last(Tabled(Linked(plate, slit, slitPlaced, slitCut, Node("op.hole", ("at", Vector(0, 0, 5)),
+            ("target", Ref(slitCut)), ("kind", Choice("nut")), ("entry", Choice("side")), ("slot-length", Mm(16)))))));
+        Assert.Equal("swarf.nut-no-way-in", refused.Code);
     }
 
     [Fact]
@@ -332,6 +342,46 @@ public sealed class NutTrapTests
         // A U channel's gap is open to the outside: from the far side there is the gap, and the nut goes in.
         var channel = ((Part)new Box(30, 30, 20)).Subtract(new Box(40, 20, 14)).Value;
         NutTraps.Trapped(channel, [On(channel, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0, null, 0, 0, 0, 0, NutTraps.NoBridging, 0, []);
+    }
+
+    // ----- The second review (23 November 2026): whether a nut can pass the way in, not whether the hollow is closed.
+
+    private static Part Hollow() => ((Part)new Box(30, 30, 20)).Subtract(new Box(20, 20, 6)).Value;
+
+    [Fact]
+    public void A_nut_from_the_far_side_into_a_hollow_with_only_a_vent_is_refused()
+    {
+        // The hollow joined to the outside by a Ø1 vent through its floor: open, but no M3 nut passes a Ø1 vent.
+        var vented = Hollow().Subtract(new Location(new Point3D(8, 8, -6)) * new Cylinder(0.5, 10)).Value;
+        var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(vented, [On(vented, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0,
+                                                                    null, 0, 0, 0, 0, NutTraps.NoBridging, 0, []));
+        Assert.Equal("swarf.nut-no-way-in", refused.Code);
+        Assert.Contains("1 mm", refused.Said);
+        // A 10 × 4 window in its side takes the nut edgeways: 6.58 mm across its corners, 2.6 mm thick.
+        var windowed = Hollow().Subtract(new Location(new Point3D(12, 0, 0)) * new Box(10, 10, 4)).Value;
+        var said = new List<NutTraps.Finding>();
+        NutTraps.Trapped(windowed, [On(windowed, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0, null, 0, 0, 0, 0, NutTraps.NoBridging, 0, said);
+        Assert.DoesNotContain(said, f => f.Code.StartsWith("swarf.nut-way", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_slot_ending_in_a_hollow_with_only_a_vent_is_refused()
+    {
+        var voided = Plate30().Subtract(new Location(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
+        var vented = voided.Subtract(new Location(new Point3D(10, 0, -6)) * new Cylinder(0.5, 10)).Value;
+        var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(vented, [On(vented, new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, true, 0,
+                                                                    null, 0, 0, 10, 2, NutTraps.NoBridging, 0, []));
+        Assert.Equal("swarf.nut-no-way-in", refused.Code);
+    }
+
+    [Fact]
+    public void A_slot_through_a_closed_hollow_and_out_has_no_false_thin_wall()
+    {
+        // The slot's own walls stop where it first comes out, into the hollow: none is probed inside it.
+        var voided = Plate30().Subtract(new Location(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
+        var said = new List<NutTraps.Finding>();
+        NutTraps.Trapped(voided, [On(voided, new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, true, 0, null, 0, 0, 20, 2, NutTraps.NoBridging, 0, said);
+        Assert.DoesNotContain(said, f => f.Code == "swarf.nut-wall");
     }
 
     [Fact]
@@ -414,5 +464,7 @@ public sealed class NutTrapTests
                                                                     0, 0, 0, 0, bridging, layer, []));
         Assert.Equal("swarf.wrong-argument", refused.Code);
         Assert.Contains(said, refused.Said);
+        // What to give, never an empty Try: the choices, or the least figure.
+        Assert.Contains(layer == 0 ? "more than 0" : "\"", refused.Try);
     }
 }

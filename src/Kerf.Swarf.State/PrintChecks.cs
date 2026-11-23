@@ -283,6 +283,19 @@ public static class PrintChecks
         return null;
     }
 
+    // Whether Bridging, chosen, would lay its layers at the pocket's end a region is at: from the face, its far end; from the far
+    // side or a side, its end towards the hole's face.
+    private static bool BridgedHere(Trap trap, PrintRegion r) =>
+        Math.Abs(trap.Of(r.Centre).Height - (trap.Place.Entry == Kerf.Swarf.Core.Operations.NutTraps.FromFace ? trap.Place.Bottom : trap.Place.Top)) <= 0.05;
+
+    // Whether, the way up it prints, a trap's pocket lies under its bridging layers (they are its ceiling) rather than over them.
+    private static bool PocketBelow(Trap trap, Vector3 down)
+    {
+        var pocket = (trap.Place.Top + trap.Place.Bottom) / 2;
+        var layers = (trap.Place.LayersFrom + trap.Place.LayersTo) / 2;
+        return Vector3.Dot(trap.Axis * (float)(pocket - layers), down) > 0;
+    }
+
     // Whether a region is at a trap's bridged end: its bridging layers, the first of them on the pocket's end itself.
     private static bool InLayers(Trap trap, PrintRegion r) =>
         trap.Layers is var (low, high) && trap.Of(r.Centre).Height is var h && h >= low - 0.05 && h <= high + 0.05;
@@ -330,9 +343,18 @@ public static class PrintChecks
                     $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides, with a hole through it: " +
                     (r.Kind == PrintRegionKind.Bridge ? $"short enough to bridge (up to {Mm(limits.Bridge)} mm), but " : $"longer than a {Mm(limits.Bridge)} mm bridge, so likely to sag, and ") +
                     $"the hole cuts the lines laid across it into pieces up to {NumberValue.Format(Math.Round(piece, 1))} mm long, held at one end only, which may droop into it; " +
-                    (trap is null || InLayers(trap, r) ? "print it the other way up, or support it"
+                    (trap is not null && InLayers(trap, r) && trap.Place.Bridging == Kerf.Swarf.Core.Operations.NutTraps.Stepped
+                        ? $"these are the stepped bridging layers of {trap.Name}, for an {trap.Place.Nut}: for a nut this large the corners of their square, " +
+                          "beyond the round hole, aren't all held at both ends, so print them where your printer bridges well, or support the pocket, or print it " +
+                          "open side up"
+                        : trap is null || InLayers(trap, r) ? "print it the other way up, or support it"
                         : trap.Place.Bridging == Kerf.Swarf.Core.Operations.NutTraps.NoBridging
-                            ? $"it is the pocket of {trap.Name}: choose Stepped layers for the Bridging of {trap.Name}, so each line is held at both ends, or print it the other way up"
+                            // Bridging is advised only where it would lay its layers over this end; from the side, printed with
+                            // the hole's face down, it would lay them at the other (the second review: a dead end).
+                            ? BridgedHere(trap, r)
+                                ? $"it is the pocket of {trap.Name}: choose Stepped layers for the Bridging of {trap.Name}, so each line is held at both ends, or print it the other way up"
+                                : $"it is the pocket of {trap.Name}, and Bridging lays its layers at the pocket's other end: print it the other way up and choose Stepped " +
+                                  $"layers for the Bridging of {trap.Name}, so each line is held at both ends"
                             : $"it is the pocket of {trap.Name}, and the bridging layers are at the other end of the pocket: print it the other way up" +
                               (trap.Place.Entry == Kerf.Swarf.Core.Operations.NutTraps.FromSide ? "" : ", or put the nut in from the other side")) +
                     $", over {Area(r.Area)}.", false),
@@ -362,11 +384,20 @@ public static class PrintChecks
                 var height = skinTrap?.Place.Layer ?? limits.Layer;
                 var whose = skinTrap is null ? $"{Mm(height)} mm, the printer's layer height" : $"{Mm(height)} mm, the Layer height of {skinTrap.Name}";
                 var (layer, exactly) = (r.Figure >= height - PrintLimits.WallTolerance, r.Figure >= height);
+                // A trap's layer thinner than the printer lays its layers may be left out, whatever the trap says: warned
+                // (the second review). What it bridges is what lies under it as printed: the pocket, or the bolt's hole.
+                var underThin = skinTrap is not null && r.Figure < limits.Layer - PrintLimits.WallTolerance;
+                layer &= !underThin;
+                var across = skinTrap is not null && PocketBelow(skinTrap, report.Orientation.Down) ? "the pocket" : "the bolt hole";
                 var words = skinTrap is not null
                     ? $"A flat skin {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): the sacrificial layer of {skinTrap.Name}, " +
-                      (layer ? $"one layer at its Layer height, {Mm(height)} mm: it prints as a bridge across the pocket, to drill or push through after printing."
-                             : $"thinner than its Layer height, {Mm(height)} mm, so a slicer may leave it out.") +
-                      (Math.Abs(skinTrap.Place.Layer - limits.Layer) > 1e-9
+                      (underThin
+                          ? $"one layer at its Layer height, {Mm(height)} mm, but thinner than the printer's layer height, {Mm(limits.Layer)} mm, so a slicer may leave it out: " +
+                            $"make the trap's Layer height {Mm(limits.Layer)} mm, the printer's, or the printer's {Mm(height)} mm."
+                          : layer
+                              ? $"one layer at its Layer height, {Mm(height)} mm: it prints as a bridge across {across}, to drill or push through after printing."
+                              : $"thinner than its Layer height, {Mm(height)} mm, so a slicer may leave it out.") +
+                      (!underThin && Math.Abs(skinTrap.Place.Layer - limits.Layer) > 1e-9
                           ? $" The printer's layer height here is {Mm(limits.Layer)} mm: if you print at that, make the trap's Layer height the same."
                           : "")
                     : $"A flat skin {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): laid flat, it prints as layers, not as a wall of nozzle lines, and it is " +

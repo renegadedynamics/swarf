@@ -67,8 +67,11 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
         Assert.Equal("swarf.print-bridge-hole", finding.Code);
         Assert.False(finding.Note);
         Assert.Equal(5.7, finding.Region!.Figure, 1);
-        // The line across the flats through the Ø3.4 hole is cut into pieces of (5.7 − 3.4) / 2 = 1.15 mm, each held at one end.
-        Assert.InRange(finding.Region.Pierced!.Value, 1.1, 1.2);
+        // The lines across the flats just inside the hole's sides, where its chord is a nozzle line, are cut into pieces of the
+        // hexagon's half height there less half a nozzle line: at x = √(1.7² − 0.2²) = 1.688, √3 (3.291 − 1.688) − 0.2 = 2.58 mm.
+        var x = Math.Sqrt(1.7 * 1.7 - 0.04);
+        var expected = Math.Sqrt(3) * (5.7 / Math.Sqrt(3) - x) - 0.2;
+        Assert.InRange(finding.Region.Pierced!.Value, expected - 0.4, expected + 0.4);
         Assert.Contains("held at one end only", finding.Message);
         // The advice is the trap's own setting, as it has no bridging.
         Assert.Contains("Stepped layers for the Bridging of trap", finding.Message);
@@ -116,7 +119,13 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
             var findings = PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token).Findings;
             var longest = findings.Where(f => f.Check == PrintCheck.Overhangs).Max(f => f.Region!.Figure);
             output.WriteLine($"{key}: longest bridge {longest:0.00} mm; {string.Join("; ", findings.Select(f => $"{f.Code} {f.Region?.Figure:0.00}"))}");
-            Assert.All(findings, f => Assert.Contains(f.Code, new[] { "swarf.print-bridge", "swarf.print-long-bridge" }));
+            Assert.All(findings, f => Assert.Contains(f.Code, new[] { "swarf.print-bridge", "swarf.print-long-bridge", "swarf.print-bridge-hole" }));
+            // Up to M6 every line is a short bridge; from M8, what isn't is said as the trap's stepped layers, never left unsaid.
+            Assert.All(findings.Where(f => f.Code == "swarf.print-bridge-hole"), f => Assert.Contains($"stepped bridging layers of trap, for an {key} nut", f.Message));
+            if (key is "M2" or "M2.5" or "M3" or "M4" or "M5" or "M6")
+            {
+                Assert.All(findings, f => Assert.Equal("swarf.print-bridge", f.Code));
+            }
             Assert.All(findings.Where(f => f.Code == "swarf.print-long-bridge"), f => Assert.Contains($"stepped bridging layers of trap, for an {key} nut", f.Message));
         }
     }
@@ -134,9 +143,16 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
         Assert.Equal("swarf.print-flat-skin", skin.Code);
         Assert.True(skin.Note);
         Assert.Equal(2, findings.Count);
-        // At the trap's own Layer height of 0.1 mm, it is one layer of that; the printer's 0.2 mm is said beside it.
+        // At the trap's own Layer height of 0.1 mm, but the printer laying 0.2 mm layers: a slicer may leave it out, warned,
+        // with how to make them agree.
         var thin = PrintChecks.Run(await FaceDown(("bridging", Choice("sacrificial")), ("layer", Mm(0.1))), Printer.Default, cancellationToken: Token);
-        Assert.Contains("make the trap's Layer height the same", Assert.Single(thin.Findings, f => f.Code == "swarf.print-flat-skin").Message);
+        var thinSkin = Assert.Single(thin.Findings, f => f.Code == "swarf.print-flat-skin");
+        Assert.False(thinSkin.Note);
+        Assert.Contains("may leave it out", thinSkin.Message);
+        Assert.Contains("make the trap's Layer height 0.2 mm", thinSkin.Message);
+        // Printed the other way up, the layer is the pocket's floor, and bridges the bolt hole under it.
+        var upright = PrintChecks.Run(await Worked(Trapped(("bridging", Choice("sacrificial")))), Printer.Default, cancellationToken: Token);
+        Assert.Contains("a bridge across the bolt hole", Assert.Single(upright.Findings, f => f.Code == "swarf.print-flat-skin").Message);
     }
 
     [Fact]
@@ -164,5 +180,68 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
         Assert.All(stepped, f => Assert.Equal("swarf.print-bridge", f.Code));
         // From the face, printed as drawn, the pocket opens upwards: nothing to say.
         Assert.Empty(Said("face, as drawn", PrintChecks.Run(await Worked(Trapped()), Printer.Default, cancellationToken: Token)));
+    }
+
+    // ----- The second review (23 November 2026): advice that, followed, clears the finding.
+
+    private async Task<IReadOnlyList<PrintFinding>> Checked(string entry, string bridging, bool faceDown)
+    {
+        var more = new List<(string, Argument)> { ("entry", Choice(entry)), ("bridging", Choice(bridging)) };
+        if (entry == "side")
+        {
+            more.Add(("slot-length", Mm(20)));
+        }
+
+        var s = faceDown ? await FaceDown([.. more]) : await Worked(Trapped([.. more]));
+        return Said($"{entry}, {bridging}, {(faceDown ? "hole's face down" : "as drawn")}", PrintChecks.Run(s, Printer.Default, cancellationToken: Token));
+    }
+
+    [Theory]
+    [InlineData("face", false)]
+    [InlineData("face", true)]
+    [InlineData("far", false)]
+    [InlineData("far", true)]
+    [InlineData("side", false)]
+    [InlineData("side", true)]
+    public async Task Following_a_traps_advice_clears_its_ceiling(string entry, bool faceDown)
+    {
+        var holed = (await Checked(entry, "none", faceDown)).Where(f => f.Code == "swarf.print-bridge-hole").ToList();
+        if (holed.Count == 0)
+        {
+            return; // the pocket opens upwards this way up: nothing to clear
+        }
+
+        var advice = Assert.Single(holed).Message;
+        var (bridging, flip) = advice.Contains("print it the other way up and choose Stepped layers", StringComparison.Ordinal) ? ("stepped", true)
+            : advice.Contains("choose Stepped layers for the Bridging of trap", StringComparison.Ordinal) ? ("stepped", false)
+            : advice.Contains("print it the other way up", StringComparison.Ordinal) ? ("none", true)
+            : throw new Xunit.Sdk.XunitException($"no advice for the trap: {advice}");
+        // From the side printed with the hole's face down, Bridging lays its layers at the pocket's other end, so choosing
+        // it alone would be a dead end: the advice says to turn it over as well.
+        Assert.Equal(entry == "side" && faceDown, flip);
+        Assert.DoesNotContain(await Checked(entry, bridging, flip ? !faceDown : faceDown), f => f.Code == "swarf.print-bridge-hole");
+    }
+
+    [Fact]
+    public async Task A_patterned_traps_copies_are_advised_as_any_ceiling_every_time()
+    {
+        // The Hole records its trap where it made it: a pattern's copies, placed elsewhere, are any ceiling's, and only the
+        // trap in its own place is told its own setting, however often it is checked and after whatever else ran.
+        for (var pass = 0; pass < 3; pass++)
+        {
+            await Checked("side", "stepped", true);
+            var plate = Node.Create("part.box", 1, ("length", Mm(30)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+            var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
+                                   ("kind", Choice("nut"))).WithName("trap");
+            var pattern = Node.Create("op.pattern-line", Registry.Default.Find("op.pattern-line")!.Version, ("shape", new NodeReference(hole.Id)),
+                                      ("count", new Literal(new NumberValue(3, Dimension.None))), ("spacing", Mm(40)));
+            var drawn = await Worked(Graph.Of(plate, hole, pattern).WithRow(TableKind.Nuts, TableLibrary.Swarf.Row(TableKind.Nuts, "M3")!));
+            var part = PrintFace.Printed(drawn)!.Value.Shape;
+            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsPlanar is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
+            var findings = Said($"pattern, pass {pass}", PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token));
+            var holed = findings.Where(f => f.Code == "swarf.print-bridge-hole").ToList();
+            Assert.Equal(3, holed.Count);
+            Assert.Single(holed, f => f.Message.Contains("pocket of trap", StringComparison.Ordinal));
+        }
     }
 }
