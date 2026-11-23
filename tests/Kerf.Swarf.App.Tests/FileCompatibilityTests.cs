@@ -324,6 +324,14 @@ public sealed class FileCompatibilityTests
             await Save(folder, Path.Combine("suppressed", name), off.Aggregate(filled, (g, id) => g.Replace(g[id] with { Suppressed = true })));
         }
 
+        // The face on the bed (C29), the one setting of a document that names a node: as drawn, on the part's last step
+        // after a turn, and picked on a step before the last one, so what follows it carries it (Group these, review B2).
+        Directory.CreateDirectory(Path.Combine(folder, "print"));
+        foreach (var (name, graph) in await Printed())
+        {
+            await Save(folder, Path.Combine("print", name), graph);
+        }
+
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
         var registry = Registry.Default;
         // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
@@ -362,6 +370,37 @@ public sealed class FileCompatibilityTests
         {
             await Save(folder, Path.Combine("operations", id + ".with-a-rule"), graph);
         }
+    }
+
+    /// <summary>Graphs with a face on the bed (C29): as drawn; after a turn, the face picked on the last step; and the face
+    /// picked on a step before the last, which a later turn carries.</summary>
+    public static async Task<IEnumerable<(string Name, Graph Graph)>> Printed()
+    {
+        static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
+        var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(6))).WithName("plate");
+        var turned = N("op.rotate", ("shape", new NodeReference(plate.Id)), ("angle", Deg(90))).WithName("turned");
+        var again = N("op.rotate", ("shape", new NodeReference(turned.Id)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Deg(90))).WithName("again");
+
+        // The face facing −Y on the turned plate, put on the bed with turned the graph's result.
+        var two = Graph.Of(plate, turned);
+        var s = Commands.WithResults(Commands.Opened(two, "print.swarf"), two, await new Evaluator().Evaluate(two, TestContext.Current.CancellationToken), evaluating: false);
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        var faces = printed.Faces();
+        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].IsPlanar is not null && faces[i].NormalAt().Y < -0.9);
+        var put = PrintFace.PutOnBed(s, printed, index);
+        if (put.Refusal is { } refused)
+        {
+            throw new InvalidOperationException(refused);
+        }
+
+        return
+        [
+            ("as-drawn", Graph.Of(plate, turned)),
+            ("after-a-turn", put.Graph),
+            ("picked-before-the-last", put.Graph with { Nodes = put.Graph.Nodes.Push(again) }),
+        ];
     }
 
     /// <summary>The operations that work on a selection, each after a box with a rule chosen for it: the operation's own
