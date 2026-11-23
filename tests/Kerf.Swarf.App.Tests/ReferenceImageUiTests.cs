@@ -104,7 +104,14 @@ public sealed class ReferenceImageUiTests
         Assert.True(view.Model.Scaling);
         Assert.True(view.Model.ScalingClick(new Vector3(25, 0, 0)));
         Assert.False(view.Model.Scaling);
-        await Until(view, () => view.Store.State.ResultOf(id) is PictureValue { Scaled: true }, "the scale");
+        // The points picked and no distance typed yet: not scaled, and it says the distance is wanted, never a distance
+        // nobody gave.
+        await Until(view, () => view.Store.State.Graph[id].Arguments.ContainsKey("to-x") && view.Store.State.ResultOf(id) is PictureValue, "the points");
+        var waiting = (PictureValue)view.Store.State.ResultOf(id)!;
+        Assert.False(waiting.Scaled);
+        Assert.Equal(100, waiting.Width, 9);
+        Assert.Contains(waiting.Warnings, w => w.Code == "swarf.image-unscaled" && w.Message.Contains("distance between them is wanted", StringComparison.Ordinal));
+        Assert.False(view.Store.State.Graph[id].Arguments.ContainsKey("distance"));
 
         var node = view.Store.State.Graph[id];
         Assert.Equal(BuiltIn.ScaleByPoints, ((ChoiceValue)((Core.Graphs.Literal)node.Arguments["scale"]).Value).Choice);

@@ -71,8 +71,12 @@ public static partial class BuiltIn
             PicturePixel("to-y", "Second point Y", 0, "The second point's place down the picture, in its pixels from its top edge."),
             Length("distance", "Distance", 100) with
             {
+                // No default: a distance nobody typed is never a scale. Until it is given, the picture is not yet scaled.
+                Default = null,
+                Optional = true,
                 OnlyWhen = new UsedWhen("scale", [ScaleByPoints]),
-                Documentation = "The true distance between the two points: the picture is scaled so they lie that far apart.",
+                Documentation = "The true distance between the two points: the picture is scaled so they lie that far apart. Until it is typed, the " +
+                                "picture is shown at the size it would have unscaled, and says the distance is wanted.",
             },
             Length("width", "Width", UnscaledWidth) with
             {
@@ -134,6 +138,18 @@ public static partial class BuiltIn
                     };
                 }
 
+                if (!i.All.Any(kv => kv.Key == "distance"))
+                {
+                    // The points picked, the distance not yet given: not scaled, said, never a distance nobody typed.
+                    perPixel = UnscaledWidth / width;
+                    warnings.Add(new Notice("swarf.image-unscaled",
+                        $"{file.Name} isn't scaled yet: its two points are picked, and the true distance between them is wanted. It is shown {UnscaledWidth:0} mm wide meanwhile, a size Swarf gave it.")
+                    {
+                        Try = "Type the true distance between the two points in Distance.",
+                    });
+                    return Placed(i, file, bytes, width, height, plane, perPixel, scaled: false, warnings);
+                }
+
                 perPixel = i.Number("distance") / apart;
                 break;
             case ScaleByWidth:
@@ -149,16 +165,19 @@ public static partial class BuiltIn
                 break;
         }
 
-        return new PictureValue(file.Name, bytes, file.Hash, width, height, plane.Plane)
+        return Placed(i, file, bytes, width, height, plane, perPixel, scaled: scale != ScaleUnscaled, warnings);
+    }
+
+    private static PictureValue Placed(Inputs i, FileValue file, ReadOnlyMemory<byte> bytes, int width, int height, PlaneValue plane, double perPixel, bool scaled, List<Notice> warnings) =>
+        new(file.Name, bytes, file.Hash, width, height, plane.Plane)
         {
             Centre = (i.Number("x"), i.Number("y")),
             Turn = i.Number("turn"),
             MillimetresPerPixel = perPixel,
             Opacity = i.Number("opacity"),
-            Scaled = scale != ScaleUnscaled,
+            Scaled = scaled,
             Warnings = warnings,
         };
-    }
 
     private static Parameter FileInput(string kinds) => new("file", "File", ValueKind.File)
     {

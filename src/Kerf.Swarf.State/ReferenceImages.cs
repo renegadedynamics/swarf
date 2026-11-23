@@ -115,6 +115,12 @@ public static class ReferenceImages
 
             changed = changed.WithArgument("distance", new Literal(new NumberValue(d, Dimension.Length)));
         }
+        else
+        {
+            // New points with no distance given: any distance there was is for other points, so it goes, and the picture
+            // says the distance is wanted until it is typed.
+            changed = changed with { Arguments = changed.Arguments.Remove("distance") };
+        }
 
         return Commands.Edit(s, s.Graph.Replace(changed), id);
     }

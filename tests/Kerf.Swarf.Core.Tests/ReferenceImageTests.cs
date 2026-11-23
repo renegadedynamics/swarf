@@ -94,6 +94,22 @@ public sealed class ReferenceImageTests
     }
 
     [Fact]
+    public async Task Two_points_with_no_distance_typed_are_not_a_scale_and_the_file_holds_them_so()
+    {
+        var (value, graph, _) = await Picture(PngHeader(200, 100), "photo.png",
+            ("scale", Choice(BuiltIn.ScaleByPoints)), ("from-x", Plain(10)), ("from-y", Plain(40)), ("to-x", Plain(28)), ("to-y", Plain(64)));
+        var picture = Assert.IsType<PictureValue>(value);
+        Assert.False(picture.Scaled);
+        Assert.Equal(BuiltIn.UnscaledWidth, picture.Width, 9);
+        Assert.Contains("the true distance between them is wanted", Assert.Single(picture.Warnings, w => w.Code == "swarf.image-unscaled").Message, StringComparison.Ordinal);
+        // Written and read back, the points are there and the distance isn't.
+        var again = Files.GraphFile.Read(Files.GraphFile.Write(graph));
+        Assert.False(again.Nodes[0].Arguments.ContainsKey("distance"));
+        Assert.True(again.Nodes[0].Arguments.ContainsKey("to-x"));
+        Assert.Equal(Files.GraphFile.Write(graph), Files.GraphFile.Write(again));
+    }
+
+    [Fact]
     public async Task Points_off_the_picture_or_on_one_another_are_refused_with_a_code()
     {
         var (outside, _, _) = await Picture(PngHeader(200, 100), "photo.png", ("scale", Choice(BuiltIn.ScaleByPoints)), ("to-x", Plain(500)));
