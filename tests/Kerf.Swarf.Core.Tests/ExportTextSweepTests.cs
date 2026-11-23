@@ -16,7 +16,10 @@ namespace Kerf.Swarf.Core.Tests;
 /// still reads and exports is exported, with its results where it is worked out, so the warnings' words are in it too.
 /// The program must parse with no error and no token or directive of the hostile text. A place the export writes text
 /// from a document that doesn't go through <c>CodeText</c> fails here, whether or not anyone has listed it. The ordinary
-/// run takes every tenth string; <c>SWARF_EXPORT_ALL=1</c> takes every one.
+/// run is a stratified sample: every kind of string (its path's shape, every place in a list one, so a node's name, a
+/// function's, a made-by label and each argument's text are each a kind) at least once, the first of its kind met, and
+/// every tenth string beyond; <c>SWARF_EXPORT_ALL=1</c> takes every one. (The third review: one in ten alone had no
+/// particular chance of reaching the two places the second review found.)
 /// </summary>
 public sealed class ExportTextSweepTests(ITestOutputHelper output)
 {
@@ -35,12 +38,16 @@ public sealed class ExportTextSweepTests(ITestOutputHelper output)
         int tried = 0, read = 0, exported = 0;
         var failures = new List<string>();
         var index = 0;
+        var kinds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in ExportSweep.KeptFiles(root))
         {
             var text = await File.ReadAllTextAsync(Path.Combine(root, file), Token);
             foreach (var path in Strings(JsonNode.Parse(text)!))
             {
-                if (!all && index++ % 10 != 0)
+                var kind = string.Join(".", path.Select(step => step is int ? "*" : (string)step));
+                var first = kinds.Add(kind);
+                var tenth = index++ % 10 == 0;
+                if (!all && !first && !tenth)
                 {
                     continue;
                 }
@@ -85,7 +92,7 @@ public sealed class ExportTextSweepTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{tried} strings tried; {read} read back; {exported} exported and parsed.");
+        output.WriteLine($"{tried} strings tried, of {index} and {kinds.Count} kinds; {read} read back; {exported} exported and parsed.");
         Assert.True(failures.Count == 0, $"{failures.Count} programs hold the document's text as code:\n{string.Join("\n", failures.Take(30))}");
         Assert.True(exported > 0);
     }
