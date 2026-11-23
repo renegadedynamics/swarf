@@ -125,6 +125,31 @@ internal static class Editors
         return new StackPanel { Spacing = 2, Children = { box, message } };
     }
 
+    /// <summary>A number not given that can be (a reference image's Distance, before it is typed): an empty box saying so,
+    /// which takes whatever a number's box takes.</summary>
+    internal static Control MissingNumberEditor(Graph graph, NodeId node, Parameter p, Func<Argument, string?> set, string name)
+    {
+        var box = new TextBox { Text = "", Name = name, MinWidth = 80, PlaceholderText = $"Not given: type the {p.DisplayName.ToLowerInvariant()}" };
+        var message = About(Problem($"Problem.{p.Name}"), box);
+        Ui.OnCommit(box, () =>
+        {
+            if (string.IsNullOrWhiteSpace(box.Text))
+            {
+                return;
+            }
+
+            var parsed = Expressions.ParseField(graph, node, box.Text, p.Dimension ?? Dimension.None);
+            if (parsed.Argument is not { } typed)
+            {
+                Say(message, $"\"{box.Text}\" can't be read: {parsed.Problem} {p.DisplayName} is still not given.");
+                return;
+            }
+
+            Say(message, set(typed));
+        });
+        return new StackPanel { Spacing = 2, Children = { box, message } };
+    }
+
     /// <summary>
     /// A vector written in (D9 of docs/format-4.md): three boxes, x, y and z, each taking whatever a number's box takes
     /// (a length with its unit, a bare number in the document's unit, a decimal comma, a name, an expression). What a box

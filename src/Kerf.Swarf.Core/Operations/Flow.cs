@@ -64,7 +64,7 @@ public static class Flow
         var id when id.StartsWith(Function.Prefix, StringComparison.Ordinal) => true,
         // What it makes, as its operation states it (Operation.Makes): a Move or a Join makes a shape whatever it is given.
         _ => operation(node.Operation)?.Makes.Any(kind => kind is not (ValueKind.Number or ValueKind.Boolean or ValueKind.Text or ValueKind.Choice
-            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis)) ?? true,
+            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis or ValueKind.Picture)) ?? true,
     };
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any

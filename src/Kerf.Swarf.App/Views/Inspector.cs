@@ -136,6 +136,12 @@ public sealed partial class Inspector : UserControl
     {
         // Rebuilding replaces the editors; if one had the focus, give it to its replacement so Tab keeps working.
         var focused = (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control)?.Name;
+        if (_focusing is { } wanted && S.Selected == wanted.Node)
+        {
+            focused = $"Edit.{wanted.Parameter}"; // asked for (FocusParameter): the box it names, once it is built
+        }
+
+        _focusing = null;
         _parameters.Children.Clear();
         if (S.SelectedNode is not { } node)
         {
@@ -347,6 +353,22 @@ public sealed partial class Inspector : UserControl
         }
 
         Opening();
+    }
+
+    // A parameter's box asked to have the keyboard's focus (FocusParameter), given it when the inspector is next built.
+    private (NodeId Node, string Parameter)? _focusing;
+
+    /// <summary>Gives the keyboard's focus to the selected node's box for <paramref name="parameter"/> (a reference image's
+    /// Distance, once its two points are picked), so the next thing typed is that; now where the box is there, else when the
+    /// inspector is next built for the node.</summary>
+    public void FocusParameter(string parameter)
+    {
+        if (this.FindDescendantOfType<Control>(c => c.Name == $"Edit.{parameter}") is { } box && box.Focus())
+        {
+            return;
+        }
+
+        _focusing = S.Selected is { } id ? (id, parameter) : null;
     }
 
     // A choice asked to be opened (OpenChoice), kept open across the rebuilds its node's own evaluation brings, until that

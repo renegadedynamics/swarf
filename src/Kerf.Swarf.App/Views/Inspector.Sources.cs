@@ -257,6 +257,10 @@ public sealed partial class Inspector
                 panel.Children.Add(note);
                 break;
             }
+            case null when p.Optional && p.Kind == ValueKind.Number:
+                // A number that may be left out and typed later (a reference image's Distance): its box, empty.
+                panel.Children.Add(MissingNumberEditor(S.Graph, node.Id, p, SetTo, $"Edit.{p.Name}"));
+                break;
             case null when p.Optional:
                 panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
                 break;

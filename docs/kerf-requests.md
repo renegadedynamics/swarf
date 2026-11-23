@@ -522,6 +522,8 @@ here is older than it: check them before sending. Each is short; the branch or c
   hostile data as `ImportLimits`.
 - **Example:** `Importers.ImportDxf(File.OpenRead("plate.dxf")).Value.Area` is 800 mm² for a 40 × 20 mm plate written in
   inches with `$INSUNITS` 1; an SVG of a `<rect width="96" height="96"/>` with no size gives 25.4 × 25.4 mm.
+- *Changed 23 November 2026:* Swarf reads 3MF itself now (`ThreeMfReader`, conventions.md C28), so Kerf's reader is
+  wanted only to move it down, as the SVG and DXF readers could; making Kerf's face of its triangles is request 48.
 - *Raised 22 November 2026 (phase 3, Import).*
 
 ### 38. Booleans and measuring with a mesh
@@ -878,3 +880,17 @@ sparse solves: a chain of 200 lines re-solves in about 1 ms. Every point of the 
   ```
 
 - *Raised 15 November 2026 (roadmap step 10).*
+
+### 48. A face of given triangles
+
+- **What:** `Face.FromTriangles(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)` (or `Mesh.Make`): Kerf's face
+  of triangles with no surface, as `ImportStl` gives, made from a mesh's nodes (x, y, z each) and three node numbers a
+  triangle, in the order given, its nodes kept as they are (not merged, not rounded to single precision).
+- **Why:** Swarf now reads 3MF itself (23 November 2026, conventions.md C28's "3MF"; request 37's 3MF reader is still
+  wanted), and to show its triangles it must give Kerf's STL reader an STL of them, built in memory: that rounds every
+  node to a single-precision number for the view (Swarf keeps its own exact copy for measuring and Mesh to solid), merges
+  nodes the file kept apart, costs a second copy of the mesh, and meets request 39 (a sound binary STL Kerf reads nothing
+  from) on the way, which Swarf works round by giving it the same triangles again as text.
+- **Example:** `Face.FromTriangles([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3])`: a
+  tetrahedron's four triangles, `Triangulate().TriangleCount` 4, its nodes the four given, in that order.
+- *Raised 23 November 2026 (phase 3, Import: 3MF).*

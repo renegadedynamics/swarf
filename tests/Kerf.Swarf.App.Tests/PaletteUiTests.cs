@@ -124,7 +124,7 @@ public sealed class PaletteUiTests
         var note = Find<TextBlock>(view, "PaletteNote");
         Assert.True(note.IsEffectivelyVisible);
         Assert.StartsWith("Swarf imports STEP", note.Text, StringComparison.Ordinal);
-        Assert.Equal(["Import… (STEP, STL, SVG, DXF)"], Rows(view).Select(r => r[0]));
+        Assert.Equal([MainView.ImportTitle], Rows(view).Select(r => r[0]));
 
         // A real word: no note.
         Search(window, view, "helix");

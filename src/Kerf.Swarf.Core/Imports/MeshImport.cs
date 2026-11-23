@@ -33,6 +33,11 @@ public static class MeshImport
     /// <summary>A mesh of an STL file's triangles, in a unit by key, or the file's error.</summary>
     public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken = default)
     {
+        if (file.Name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
+        {
+            return ReadThreeMf(file, bytes, unit, cancellationToken);
+        }
+
         var u = Units.First(x => x.Key == unit);
         var notes = new List<Notice>();
         // Text that starts with a byte-order mark or a space before "solid" is text all the same: given to Kerf from "solid".
@@ -142,7 +147,97 @@ public static class MeshImport
 
         var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
         var health = MeshHealth.Of(mesh, said, cancellationToken);
-        return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, u.Key)] };
+        return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, unitAssumed: u.Key == "mm")] };
+    }
+
+    /// <summary>
+    /// A 3MF file's mesh (<see cref="ThreeMfReader"/>): each body its build places, named as the file names it, in the unit
+    /// the file states, converted to millimetres and said, as a STEP's is; the health of each worked out on its own, and
+    /// said by the body's name where there are several. The Unit chosen isn't used, as the file says its own, and that is said
+    /// where one other than millimetres is chosen.
+    /// </summary>
+    public static Value ReadThreeMf(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
+    {
+        ThreeMfModel model;
+        try
+        {
+            model = ThreeMfReader.Read(bytes, file.Name, cancellationToken, limits);
+        }
+        catch (ImportException e)
+        {
+            return new ErrorValue(e.Code, e.Words) { Try = e.Try };
+        }
+
+        var notes = new List<Notice>(model.Notes);
+        if (unit != "mm")
+        {
+            notes.Add(new Notice("swarf.import-3mf-unit-ignored",
+                $"A 3MF says its own unit, so the Unit chosen ({Units.First(u => u.Key == unit).Name}) isn't used; {file.Name} was read in {model.Unit}.")
+            {
+                Try = "Choose Millimetres, or Scale the mesh.",
+            });
+        }
+
+        var said = model.Unit == "millimetres" ? "millimetres, as the file says" : $"{model.Unit}, as the file says, converted to mm";
+        var bodies = new List<MeshBody>();
+        foreach (var (name, read) in model.Bodies)
+        {
+            // Its points at exactly one place made one, by the one rule (MeshCheck.Weld): a soup of triangles, each with
+            // its own three points, is the mesh it describes, as the same triangles in an STL are.
+            var (positions, corners) = MeshCheck.Weld(read.Positions, read.Corners);
+            var triangles = new Triangles(positions, corners);
+            bodies.Add(new MeshBody(name, triangles, MeshHealth.Of(triangles, said, cancellationToken)));
+        }
+
+        var all = Triangles.Joined([.. bodies.Select(b => b.Mesh)]);
+        if (FaceOf(all, cancellationToken) is not { } face)
+        {
+            return new ErrorValue("swarf.import-3mf-kerf-refused", Invariant($"{file.Name}'s {all.TriangleCount:N0} triangles were read, but Kerf couldn't make a mesh of them to show."))
+            {
+                Try = "Export it again from the program that made it, or as STL.",
+            };
+        }
+
+        var health = bodies.Count == 1 ? bodies[0].Health : MeshHealth.Together([.. bodies.Select(b => b.Health)], all, said);
+        var warnings = bodies.Count == 1
+            ? Warnings(file.Name, health, unitAssumed: false)
+            : bodies.SelectMany(b => Warnings($"{file.Name}'s {b.Name}", b.Health, unitAssumed: false)).ToList();
+        var imported = model.Unit == "millimetres" ? $"{file.Name}, in millimetres" : $"{file.Name}, in {model.Unit}, converted to mm";
+        return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, Warnings = [.. notes, .. warnings] };
+    }
+
+    /// <summary>
+    /// Kerf's face of a mesh's triangles, to show: given to Kerf's STL reader as a binary STL of them (Kerf makes a face of
+    /// triangles no other way), and again as text where 0.9.0 reads nothing from the binary (request 39). Null where Kerf
+    /// makes nothing of either.
+    /// </summary>
+    public static Face? FaceOf(Triangles mesh, CancellationToken cancellationToken)
+    {
+        var stl = new byte[84 + (50L * mesh.TriangleCount)];
+        BitConverter.TryWriteBytes(stl.AsSpan(80), (uint)mesh.TriangleCount);
+        for (var t = 0; t < mesh.TriangleCount; t++)
+        {
+            var at = 84 + (50 * t) + 12;
+            for (var c = 0; c < 3; c++)
+            {
+                var n = mesh.Node(mesh.Corners[(3 * t) + c]);
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(at + (12 * c)), (float)n.X);
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(at + (12 * c) + 4), (float)n.Y);
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(stl.AsSpan(at + (12 * c) + 8), (float)n.Z);
+            }
+        }
+
+        var limits = new ImportLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles);
+        using (var stream = new MemoryStream(stl, writable: false))
+        {
+            if (Importers.ImportStl(stream, Unit.Millimeter, limits, cancellationToken).TryGetValue(out var face))
+            {
+                return face;
+            }
+        }
+
+        using var text = new MemoryStream(AsText(stl, mesh.TriangleCount, cancellationToken), writable: false);
+        return Importers.ImportStl(text, Unit.Millimeter, limits, cancellationToken).TryGetValue(out var again) ? again : null;
     }
 
     // Where an STL's numbers hold one that isn't finite (or, in text, isn't a number): its line, or its triangle; null for none.
@@ -240,7 +335,7 @@ public static class MeshImport
 
     /// <summary>What a mesh's health says as warnings: each fault, with what to try; and the unit assumed, with its size, so a
     /// 25.4 times mistake is plain.</summary>
-    public static IReadOnlyList<Notice> Warnings(string name, MeshHealth health, string unit)
+    public static IReadOnlyList<Notice> Warnings(string name, MeshHealth health, bool unitAssumed)
     {
         var warnings = new List<Notice>();
         if (health.OpenEdges > 0)
@@ -283,7 +378,7 @@ public static class MeshImport
                     : $"{name}'s triangles crowd together so (many meeting at one place) that checking whether it crosses itself would take too long, so it isn't checked."));
         }
 
-        if (unit == "mm")
+        if (unitAssumed)
         {
             warnings.Add(new Notice("swarf.mesh-unit-assumed",
                 Invariant($"STL says no unit, so {name} is read as millimetres: {health.Size.X:0.###} × {health.Size.Y:0.###} × {health.Size.Z:0.###} mm."))
@@ -295,7 +390,9 @@ public static class MeshImport
         return warnings;
     }
 
-    /// <summary>Kerf's face of triangles as Swarf's mesh: its nodes in millimetres, as doubles, and its triangles.</summary>
+    /// <summary>Kerf's face of triangles as Swarf's mesh: its nodes in millimetres, as doubles, and its triangles, its
+    /// points at exactly one place made one by the one rule (MeshCheck.Weld; Kerf's reader merges an STL's alike, so for
+    /// an STL this changes nothing, and the program does the same to the face it reads).</summary>
     public static Triangles Of(Face face)
     {
         var shown = face.Triangulate();
@@ -318,7 +415,8 @@ public static class MeshImport
             first += f.NodeCount;
         }
 
-        return new Triangles(positions, corners);
+        var (p1, t1) = MeshCheck.Weld(positions, corners);
+        return new Triangles(p1, t1);
     }
 
     /// <summary>
@@ -329,6 +427,11 @@ public static class MeshImport
     /// </summary>
     public static Value ToSolid(MeshValue mesh, CancellationToken cancellationToken = default)
     {
+        if (mesh.Bodies.Count > 0)
+        {
+            return BodiesToSolid(mesh, cancellationToken);
+        }
+
         var health = mesh.Health;
         if (!health.Sound)
         {
@@ -348,31 +451,56 @@ public static class MeshImport
             };
         }
 
-        var t = mesh.Mesh;
-        var faces = new List<Face>(t.TriangleCount);
-        for (var i = 0; i < t.TriangleCount; i++)
-        {
-            if ((i & 0x3FF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
+        return Sewn(mesh.Mesh, health, cancellationToken) is { } made ? new PartValue(new Part([made])) : Unsewn(health);
+    }
 
-            var wire = Wire.MakePolygon([t.Node(t.Corners[3 * i]), t.Node(t.Corners[(3 * i) + 1]), t.Node(t.Corners[(3 * i) + 2])]);
-            faces.Add(Face.Make(wire));
+    /// <summary>A mesh of bodies (a 3MF's) made a solid of each, every one sound, named as the file names it; refused,
+    /// saying which body and why, where any isn't.</summary>
+    private static Value BodiesToSolid(MeshValue mesh, CancellationToken cancellationToken)
+    {
+        string Which(MeshBody b) => mesh.Bodies.Count == 1 ? "The mesh" : $"Its body {b.Name}";
+        foreach (var body in mesh.Bodies)
+        {
+            if (!body.Health.Sound)
+            {
+                return new ErrorValue("swarf.mesh-not-sound", $"{Which(body)} can't be made a solid: it is {string.Join("; ", body.Health.Faults)}.")
+                {
+                    Try = body.Health.Crossings is null
+                        ? Invariant($"It has too many triangles to be checked; a mesh of at most {MaxToSolid:N0} triangles that is closed and facing out can be made a solid.")
+                        : "Repair it in a mesh program (Meshmixer, PrusaSlicer's repair, Blender's 3D-Print toolbox) and import it again.",
+                };
+            }
         }
 
-        var shell = Shell.Make(faces);
-        var solid = Solid.Make(shell).Clean();
-        var volume = ((Shape)solid).Volume;
-        var expected = health.Volume ?? 0;
-        if (!((Shape)solid).IsValid || Math.Abs(volume - expected) > 1e-6 * Math.Max(1, expected))
+        if (mesh.Health.Triangles > MaxToSolid)
         {
-            return new ErrorValue("swarf.mesh-solid-wrong", "Kerf couldn't make a sound solid of the mesh: what it made isn't valid, or doesn't enclose the mesh's volume.")
+            return new ErrorValue("swarf.mesh-too-large-for-solid", Invariant($"The mesh has {mesh.Health.Triangles:N0} triangles, more than the {MaxToSolid:N0} Swarf makes a solid of."))
             {
-                Detail = Invariant($"The mesh encloses {expected:0.###} mm³; the solid {volume:0.###} mm³."),
+                Try = $"Reduce it to fewer triangles in a mesh program (decimate), or use it as a mesh: shown, measured and placed.",
             };
         }
 
-        return new PartValue(new Part([(Shape)solid]));
+        var solids = new List<Shape>();
+        foreach (var body in mesh.Bodies)
+        {
+            if (Sewn(body.Mesh, body.Health, cancellationToken) is not { } made)
+            {
+                return Unsewn(body.Health) with { Message = $"Kerf couldn't make a sound solid of {Which(body).ToLowerInvariant().Replace("its body ", "the body ", StringComparison.Ordinal)}: what it made isn't valid, or doesn't enclose its volume." };
+            }
+
+            solids.Add(made);
+        }
+
+        return new PartValue(new Part(solids)) { BodyNames = [.. mesh.Bodies.Select(b => (string?)b.Name)] };
     }
+
+    private static ErrorValue Unsewn(MeshHealth health) =>
+        new("swarf.mesh-solid-wrong", "Kerf couldn't make a sound solid of the mesh: what it made isn't valid, or doesn't enclose the mesh's volume.")
+        {
+            Detail = Invariant($"The mesh encloses {health.Volume ?? 0:0.###} mm³."),
+        };
+
+    // A solid of one sound mesh's triangles, by the sewing the exported program does too (MeshCheck.Sewn).
+    private static Shape? Sewn(Triangles t, MeshHealth health, CancellationToken cancellationToken) =>
+        MeshCheck.Sewn(t.Positions, t.Corners, health.Volume ?? 0, cancellationToken);
 }

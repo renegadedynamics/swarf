@@ -457,6 +457,13 @@ public sealed class Operation
     public (string Shape, Func<Inputs, RigidTransform?> Transform)? Rigid { get; init; }
 
     /// <summary>
+    /// Whether its node hands nothing on, whatever it gives (a reference image: never part of the model), as a node off
+    /// with nothing to hand on doesn't (<see cref="Graphs.HandingOn.HandsNothingOn"/>, the one rule): passed over as a
+    /// block's result, the graph's, a group's shape or member and a list's item, and left out of the C#.
+    /// </summary>
+    public bool HandsNothingOn { get; init; }
+
+    /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
     /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
     /// </summary>
@@ -573,9 +580,8 @@ public static class Results
     public static Value From(Result<Part> result) =>
         result.TryGetValue(out var part) ? new PartValue(part) { Warnings = Notice.Of(result.Diagnostics) } : ErrorValue.From(result);
 
-    /// <summary>Text as a C# string literal: a Choice node's key, in the export.</summary>
-    public static string String(string text) =>
-        "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    /// <summary>Text as a C# string literal: the one way the export writes one (<see cref="Export.CodeText.Literal"/>).</summary>
+    public static string String(string text) => Export.CodeText.Literal(text);
 
     /// <summary>A number as a C# double literal that reads back to the same double.</summary>
     public static string CSharp(double x)
