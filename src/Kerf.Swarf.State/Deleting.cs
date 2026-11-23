@@ -142,16 +142,29 @@ public static class Deleting
 
         // A step standing in an item's place (Commands.InItsPlace) deleted: the part as drawn, its base, goes back into the
         // slot, as it was, the inverse of taking its place; only where nothing outside the List uses it, which it would
-        // then lose sight of.
-        if (single && Commands.ItemOf(graph, id) is { } list && @base is NodeReference { Node: var drawn } && deleted.Name is { } stepName &&
-            after.Find(drawn) is { Owners: var drawnOwners } drawnPlace && drawnOwners.All(o => o.Owner.Id != list) &&
-            drawnPlace.Node.Name?.StartsWith(stepName + "_drawn", StringComparison.Ordinal) == true &&
-            new Dependencies(after).UsedBy(drawn).All(u => after.Find(u) is { } user && user.Owners.Any(o => o.Owner.Id == list)) &&
-            place.Owners is [.., var (holder, block)])
+        // then lose sight of. Each such step of several deleted at once does the same, so all at once is one at a time.
+        var back = new List<string>();
+        foreach (var top in tops)
         {
-            var back = drawnPlace.Node.WithName(stepName);
-            after = after.Remove(drawn).InsertInto(holder.Id, block, place.Index, back);
-            told = told with { Said = $"{stepName} goes back into {Handles.Called(graph, list)} as it was drawn." };
+            var step = top.Node;
+            if (Commands.ItemOf(graph, step.Id) is not { } list || bases[step.Id].Base is not NodeReference { Node: var drawn } || gone.Contains(drawn) ||
+                step.Name is not { } stepName || after.Find(drawn) is not { } drawnPlace || drawnPlace.Owners.Any(o => o.Owner.Id == list) ||
+                drawnPlace.Node.Name?.StartsWith(stepName + "_drawn", StringComparison.Ordinal) != true ||
+                !new Dependencies(after).UsedBy(drawn).All(u => after.Find(u) is { } user && user.Owners.Any(o => o.Owner.Id == list)) ||
+                top.Owners is not [.., var (holder, block)])
+            {
+                continue;
+            }
+
+            // Its slot among what is left of its block: after the nodes before it there that stay.
+            var slot = top.Nodes.Take(top.Index).Count(n => !gone.Contains(n.Id) && n.Id != drawn);
+            after = after.Remove(drawn).InsertInto(holder.Id, block, slot, drawnPlace.Node.WithName(stepName));
+            back.Add($"{stepName} goes back into {Handles.Called(graph, list)} as it was drawn.");
+        }
+
+        if (back.Count > 0)
+        {
+            told = told with { Said = string.Join(" ", back) };
         }
 
         // Deleting a list's item moves the items after it up one: a reference to one of them by its place is written
