@@ -53,6 +53,9 @@ public sealed record Handle
     /// <summary>What else the node it adds is given, besides its value: a Rotate's axis through the part's middle.</summary>
     public IReadOnlyList<(string Parameter, Argument Value)> AddsWith { get; init; } = [];
 
+    /// <summary>A triad's ring's: the point it turns the part about (the middle of its box, as written), to be said.</summary>
+    public Point3D? Pivot { get; init; }
+
     /// <summary>Why it can't be dragged, in words for the maker (its parameter is worked out from others); null where it
     /// can. Such a handle is not drawn: the view says what drives it instead.</summary>
     public string? Unavailable { get; init; }
@@ -108,7 +111,10 @@ public static class Handles
     /// <param name="registry">The operations.</param>
     /// <param name="moving">Whether the maker asked for the triad on a solid ("Move in the view"): only then its arrows,
     /// squares and rings are drawn, as handles always there at a part's middle would take the clicks meant for its faces.</param>
-    public static IReadOnlyList<Handle> For(AppState s, Registry? registry = null, bool moving = false)
+    /// <param name="asked">The parameter whose handle, shown only when asked for (<see cref="Grip.Asked"/>: a Hole's
+    /// Depth), was asked for; <see cref="EveryAsked"/> for every such handle (what the palette offers to ask for); null for
+    /// none.</param>
+    public static IReadOnlyList<Handle> For(AppState s, Registry? registry = null, bool moving = false, string? asked = null)
     {
         registry ??= Registry.Default;
         if (s.Sketching is not null || s.Choosing is not null || s.Editing is not null || s.Stale || s.Inspecting is not null ||
@@ -130,6 +136,11 @@ public static class Handles
 
             foreach (var grip in grips(inputs))
             {
+                if (grip.Asked && asked != EveryAsked && asked != p.Name)
+                {
+                    continue; // inside the part wherever it is seen: only when asked for
+                }
+
                 if (HandleOf(s, registry, node, p, grip, Input(p.Name)) is { } handle)
                 {
                     handles.Add(handle);
@@ -144,6 +155,13 @@ public static class Handles
 
         return Triad(s, registry, node, op, result, handles);
     }
+
+    /// <summary>What <see cref="For"/> is asked with for every handle shown only when asked for.</summary>
+    public const string EveryAsked = "*";
+
+    /// <summary>The figures a handle writes and shows: as many as the app shows a number with
+    /// (<see cref="NumberValue.Format"/>), so what is written is what the label said, never a float's tail.</summary>
+    public const int ShownDecimals = 4;
 
     /// <summary>The operation the triad's arrows and squares add, or edit where it is the node selected.</summary>
     public const string MoveOperation = "op.move";
@@ -196,7 +214,7 @@ public static class Handles
                     triad.Add(new Handle
                     {
                         Node = node.Id, Parameter = angle, Grip = grip with { Called = $"about {key}" }, Value = 0, Name = $"Turn about {key}", Writes = node.Id,
-                        WritesParameter = "angle", Unit = NumberUnit.Degree, Adds = rotate.Id, AddsWith = [("axis", written)],
+                        WritesParameter = "angle", Unit = NumberUnit.Degree, Adds = rotate.Id, AddsWith = [("axis", written)], Pivot = pivot,
                     });
                 }
             }
@@ -401,10 +419,10 @@ public static class Handles
 
     /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
     /// is written is what the box shows.</summary>
-    public static decimal Unsnapped(Handle handle, double value) => Math.Round((decimal)handle.Unit.FromValue(value), 6, MidpointRounding.AwayFromZero);
+    public static decimal Unsnapped(Handle handle, double value) => Math.Round((decimal)handle.Unit.FromValue(value), ShownDecimals, MidpointRounding.AwayFromZero);
 
     /// <summary>A figure as shown: every figure it has, nothing more.</summary>
-    public static double Exact(double x) => (double)Math.Round((decimal)x, 6, MidpointRounding.AwayFromZero);
+    public static double Exact(double x) => (double)Math.Round((decimal)x, ShownDecimals, MidpointRounding.AwayFromZero);
 
     /// <summary>A figure in the handle's unit as the number written: in that unit, as typing it would write it.</summary>
     public static Literal Written(Handle handle, decimal typed) => Literal.Number((double)typed, handle.Unit);
@@ -457,7 +475,7 @@ public static class Handles
 
     /// <summary>A square's second value (millimetres) as a figure in its unit, rounded to what is shown.</summary>
     public static decimal UnsnappedSecond(Handle handle, double value) =>
-        Math.Round((decimal)(handle.SecondUnit ?? handle.Unit).FromValue(value), 6, MidpointRounding.AwayFromZero);
+        Math.Round((decimal)(handle.SecondUnit ?? handle.Unit).FromValue(value), ShownDecimals, MidpointRounding.AwayFromZero);
 
     /// <summary>A square's second value put to the nearest whole step, in its own unit.</summary>
     public static decimal SnappedSecond(Handle handle, double value, decimal step) =>

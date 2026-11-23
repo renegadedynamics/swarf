@@ -47,11 +47,12 @@ public sealed record GripMark(string Id, GripShape Shape, Vector3 From, Vector3 
     public float LeastRadius { get; init; }
 
     /// <summary>
-    /// An arrow's: a box in the scene its head must stand clear of, as seen, for it to be drawn and taken (the part whose
-    /// faces it stands on: a Box's sizes). Where the head would lie over that box on screen, a press there is the model's.
-    /// Not asked of the arrow being dragged, which stays held wherever the drag takes its head. Null for none.
+    /// Whether it gives way to the model: drawn and taken only at the pixels where nothing a click would pick (a face, an
+    /// edge, a point) lies under it, so a click there is always the model's. A handle shown without being asked for (a
+    /// Box's sizes) gives way; one asked for (the triad, a Hole's Depth) doesn't. The handle being dragged is drawn whole
+    /// wherever the drag takes it.
     /// </summary>
-    public (Vector3 Min, Vector3 Max)? ClearOf { get; init; }
+    public bool Yields { get; init; }
 
     /// <summary>What is shown beside it: the value as the maker reads it, and while held what it would do.</summary>
     public string? Label { get; init; }
@@ -205,11 +206,6 @@ public sealed partial class ViewerSession
             return false;
         }
 
-        if (grip.Shape == GripShape.Arrow)
-        {
-            return grip.ClearOf is not { } box || grip.Id == _gripDown || !HeadOver(grip, box.Min, box.Max);
-        }
-
         if (grip.Shape != GripShape.Ring)
         {
             return true;
@@ -219,74 +215,44 @@ public sealed partial class ViewerSession
         return radius * facing >= GripLeastPixels && radius >= grip.LeastRadius;
     }
 
-    // Whether any of an arrow's head, as drawn (and the reach of a press round it), lies over a box as seen: the line of
-    // sight through points along it meets the box. A box is convex, so points a few pixels apart along the head say it.
-    private bool HeadOver(GripMark grip, Vector3 min, Vector3 max)
-    {
-        var per = WorldPerPixel(grip.Tip) * (float)Scale;
-        var along = per / MathF.Max(Facing(grip), 1e-3f);
-        for (var pixels = GripGap - GripReach; pixels <= GripGap + GripHead + GripReach; pixels += 4)
-        {
-            var at = grip.Tip + grip.Way * (pixels * along);
-            if (SightMeets(at, SightAt(at), min, max))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Whether the line through a point along a direction (either way) meets a box: the slabs' overlap.
-    private static bool SightMeets(Vector3 at, Vector3 way, Vector3 min, Vector3 max)
-    {
-        var (low, high) = (float.NegativeInfinity, float.PositiveInfinity);
-        for (var axis = 0; axis < 3; axis++)
-        {
-            var (p, d, a, b) = axis switch
-            {
-                0 => (at.X, way.X, min.X, max.X),
-                1 => (at.Y, way.Y, min.Y, max.Y),
-                _ => (at.Z, way.Z, min.Z, max.Z),
-            };
-            if (MathF.Abs(d) < 1e-9f)
-            {
-                if (p < a || p > b)
-                {
-                    return false;
-                }
-
-                continue;
-            }
-
-            var (t0, t1) = ((a - p) / d, (b - p) / d);
-            (low, high) = (MathF.Max(low, MathF.Min(t0, t1)), MathF.Min(high, MathF.Max(t0, t1)));
-            if (low > high)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>The handle within reach of a pixel, the nearest by its shape on screen; null where none is, where it isn't
-    /// legible, and within <see cref="GripGap"/> of an arrow's tip or a ring's knob or centre.</summary>
+    /// <summary>The handle within reach of a pixel, the nearest by its shape on screen, an arrow before any other (a square
+    /// or a ring beside an arrow's head never takes a press meant for it); null where none is, where it isn't legible,
+    /// within <see cref="GripGap"/> of an arrow's tip or a ring's knob or centre, and, for a handle that gives way
+    /// (<see cref="GripMark.Yields"/>), where a click would pick something of the model.</summary>
     public string? GripAt(double x, double y)
     {
         var reach = GripReach * Scale;
-        string? best = null;
-        var nearest = double.MaxValue;
+        var p = new Vector2((float)x, (float)y);
+        bool? model = null;
+        (string? Id, double Distance) arrow = (null, double.MaxValue), other = (null, double.MaxValue);
         foreach (var grip in _grips.Where(GripLegible))
         {
-            var d = GripDistance(grip, new Vector2((float)x, (float)y));
-            if (d <= reach && d < nearest)
+            var d = GripDistance(grip, p);
+            if (d > reach)
             {
-                (best, nearest) = (grip.Id, d);
+                continue;
+            }
+
+            // Asked once, and only where a handle that gives way is near: what a click here would pick.
+            if (grip.Yields && grip.Id != _gripDown && (model ??= PickAt(x, y, Filter).Top is not null))
+            {
+                continue;
+            }
+
+            if (grip.Shape == GripShape.Arrow ? d < arrow.Distance : d < other.Distance)
+            {
+                if (grip.Shape == GripShape.Arrow)
+                {
+                    arrow = (grip.Id, d);
+                }
+                else
+                {
+                    other = (grip.Id, d);
+                }
             }
         }
 
-        return best;
+        return arrow.Id ?? other.Id;
     }
 
     /// <summary>A handle's segments on screen as drawn, for hitting: an arrow's shaft and head, a ring's circle.</summary>
@@ -352,26 +318,92 @@ public sealed partial class ViewerSession
         return true;
     }
 
-    // A square's four corners in the scene: out from its plane's nought between its two ways, from GripSquareFrom to
-    // GripSquareTo pixels along each, sized on screen at the middle so it reads the same at any zoom.
+    // A square's four corners in the scene: out from its plane's nought between its two ways, its edges GripSquareFrom to
+    // GripSquareTo pixels from the two arrows' lines **as seen**: a square seen at a slant is foreshortened, so it is set
+    // out further in the plane, and an arrow's line and the reach of a press round it never touch it.
     private Vector3[] SquareCorners(GripMark grip)
     {
         var per = WorldPerPixel(grip.Tip) * (float)Scale;
         var (u, v) = (grip.Zero * per, grip.Side * per);
         var o = grip.Tip;
+        var (hu, hv) = (1f, 1f);
+        if (Camera.Project(o, Width, Height) is { } po && Camera.Project(o + u, Width, Height) is { } pu && Camera.Project(o + v, Width, Height) is { } pv)
+        {
+            // How far from the line along one way a step of a pixel's length along the other is seen: the screen's cross.
+            static float Off(Vector2 line, Vector2 step) => line.LengthSquared() < 1e-9f ? 0 : MathF.Abs(line.X * step.Y - line.Y * step.X) / line.Length();
+            (hu, hv) = (Off(pv - po, pu - po), Off(pu - po, pv - po));
+        }
+
+        // Never more than the 20° of legibility allows (1 / sin 20°), so a square seen nearly edge on stays near the middle.
+        var (su, sv) = (1 / Math.Clamp(hu, 0.34f, 1), 1 / Math.Clamp(hv, 0.34f, 1));
         return
         [
-            o + u * GripSquareFrom + v * GripSquareFrom, o + u * GripSquareTo + v * GripSquareFrom,
-            o + u * GripSquareTo + v * GripSquareTo, o + u * GripSquareFrom + v * GripSquareTo,
+            o + u * (GripSquareFrom * su) + v * (GripSquareFrom * sv), o + u * (GripSquareTo * su) + v * (GripSquareFrom * sv),
+            o + u * (GripSquareTo * su) + v * (GripSquareTo * sv), o + u * (GripSquareFrom * su) + v * (GripSquareTo * sv),
         ];
     }
 
+    // What GripLines gave a handle that gives way, kept while the view, the scene and the handle are the same: its pieces
+    // off the model are found by asking what a click would pick, a few pixels apart, which is worth doing once a frame.
+    private readonly Dictionary<GripMark, (object Key, IReadOnlyList<Mark> Lines)> _yielded = [];
+
     /// <summary>The lines a handle is drawn with, in the scene: an arrow's shaft, its head's line and barbs; a ring's
     /// circle, its arc from nought to the value, and its knob; a square's sides and two lines across it. Sized on screen
-    /// at the tip, so they read the same at any zoom.</summary>
+    /// at the tip, so they read the same at any zoom. A handle that gives way (<see cref="GripMark.Yields"/>) keeps only
+    /// the pieces where nothing of the model would be picked, so what is drawn is what a press takes.</summary>
     private IReadOnlyList<Mark> GripLines(GripMark grip, Vector3? colour = null)
     {
-        var c = colour ?? Vector3.Zero;
+        IReadOnlyList<Mark> lines = AllGripLines(grip);
+        if (grip.Yields && grip.Id != _gripDown)
+        {
+            var key = (Camera.Pose, Width, Height, Scale, _scene, Filter, _hidden, _section, _sectionBox, _peeled, _bodies);
+            if (!_yielded.TryGetValue(grip, out var kept) || !Equals(kept.Key, key))
+            {
+                if (_yielded.Count > 64)
+                {
+                    _yielded.Clear();
+                }
+
+                kept = (key, OffTheModel(lines));
+                _yielded[grip] = kept;
+            }
+
+            lines = kept.Lines;
+        }
+
+        return colour is { } c ? [.. lines.Select(l => l with { Colour = c })] : lines;
+    }
+
+    // A handle's lines cut into pieces of a few pixels on screen, those whose middle would pick nothing kept.
+    private List<Mark> OffTheModel(IReadOnlyList<Mark> lines)
+    {
+        const float piece = 4;
+        var kept = new List<Mark>();
+        foreach (var line in lines)
+        {
+            if (Camera.Project(line.From, Width, Height) is not { } a || Camera.Project(line.To, Width, Height) is not { } b)
+            {
+                continue;
+            }
+
+            var count = Math.Clamp((int)MathF.Ceiling(Vector2.Distance(a, b) / (piece * (float)Scale)), 1, 256);
+            for (var n = 0; n < count; n++)
+            {
+                var (t0, t1) = (n / (float)count, (n + 1) / (float)count);
+                var middle = Vector2.Lerp(a, b, (t0 + t1) / 2);
+                if (PickAt(middle.X, middle.Y, Filter).Top is null)
+                {
+                    kept.Add(line with { From = Vector3.Lerp(line.From, line.To, t0), To = Vector3.Lerp(line.From, line.To, t1) });
+                }
+            }
+        }
+
+        return kept;
+    }
+
+    private List<Mark> AllGripLines(GripMark grip)
+    {
+        var c = Vector3.Zero;
         var per = WorldPerPixel(grip.Tip) * (float)Scale;
         var heavy = grip.Active || grip.Id == _gripHover || grip.Id == _gripDown;
         var lines = new List<Mark>();

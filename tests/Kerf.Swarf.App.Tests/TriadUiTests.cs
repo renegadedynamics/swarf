@@ -283,7 +283,7 @@ public sealed class TriadUiTests
         var top = new Vector3(0, 0, 10);
         session.Camera.Pose = new CameraPose(top - Camera.ForwardOf(MathF.PI / 2, pitch) * 200, MathF.PI / 2, pitch, 50);
         var height = session.Grips.Single(g => g.Way.Z > 0.5f);
-        Assert.False(session.GripLegible(height));
+        Assert.True(session.GripLegible(height)); // legible by its angle, but it gives way to the top under its head
         var middle = Screen(session, top);
         foreach (var p in new[] { middle - new Vector2(0, 24), middle - new Vector2(0, 40) })
         {
@@ -306,6 +306,278 @@ public sealed class TriadUiTests
         var tip = Screen(session, height.Tip);
         Assert.Equal(height.Id, session.GripAt(tip.X, tip.Y - 24));
         Assert.Equal(Mm(10), view.Store.State.Graph[plate.Id].Arguments["height"]);
+        window.Close();
+    }
+
+    // A handle clicked, so it has the keys.
+    private static async Task Click(MainView view, ViewerSession session, Vector2 at)
+    {
+        session.PointerDown(at.X, at.Y, PointerButton.Left);
+        session.PointerUp(at.X, at.Y, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+    }
+
+    // Inside a square seen square on: 31 pixels out along both its ways (it runs from 22 to 40).
+    private static Vector2 SquareMiddle(ViewerSession session, GripMark square)
+    {
+        var per = session.WorldPerPixel(square.Tip) * (float)session.Scale;
+        return Screen(session, square.Tip + (square.Zero + square.Side) * (31 * per));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("square")]
+    [InlineData("arrow")]
+    [InlineData("ring")]
+    public async Task The_keys_go_with_a_triad_handle_to_the_node_it_added_so_each_press_changes_that_node(string kind)
+    {
+        var (window, view) = Open();
+        var (plate, session) = await Plate(view, fromAbove: true);
+        var steps = view.Store.State.History.Undo.Count;
+        var grip = kind switch
+        {
+            "square" => session.Grips.Single(g => g.Shape == GripShape.Square && g.Way.Z > 0.5f),
+            "arrow" => session.Grips.Single(g => g.Shape == GripShape.Arrow && g.Way.X > 0.5f),
+            _ => session.Grips.Single(g => g.Shape == GripShape.Ring && session.GripLegible(g)),
+        };
+        var at = kind switch
+        {
+            "square" => SquareMiddle(session, grip),
+            "arrow" => Screen(session, grip.Tip) + new Vector2(24, 0),
+            _ => Screen(session, OnRing(grip, -30)),
+        };
+        await Click(view, session, at);
+        Assert.NotNull(view.Model.ActiveHandle);
+
+        // Right, Right, Up: each press one step (as the arrow keys always are), the first adding the node and the rest
+        // changing it. A square: Right its X, Up its Y; an arrow along X: three more along X; a ring: three steps of 5°.
+        foreach (var key in new[] { Key.Right, Key.Right, Key.Up })
+        {
+            window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+            await Settle(view);
+        }
+
+        Assert.Equal(steps + 3, view.Store.State.History.Undo.Count);
+        var added = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation is "op.move" or "op.rotate");
+        Assert.Equal(added.Id, view.Store.State.Selected); // never the graph's: the selection stayed on what was added
+        Assert.Equal(added.Id, view.Model.ActiveHandle?.Node);
+        switch (kind)
+        {
+            case "square":
+                Assert.Equal(new VectorValue(2, 1, 0), Core.Operations.Literals.Value(added.Arguments["by"]));
+                break;
+            case "arrow":
+                Assert.Equal(new VectorValue(3, 0, 0), Core.Operations.Literals.Value(added.Arguments["by"]));
+                break;
+            default:
+                Assert.Equal(Literal.Number(15, NumberUnit.Degree), added.Arguments["angle"]);
+                break;
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Tab_goes_back_and_forth_between_a_squares_two_figures_and_leaving_with_them_typed_says_so()
+    {
+        var (window, view) = Open();
+        var (_, session) = await Plate(view, fromAbove: true);
+        await Click(view, session, SquareMiddle(session, session.Grips.Single(g => g.Shape == GripShape.Square && g.Way.Z > 0.5f)));
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        window.KeyTextInput("3");
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        window.KeyTextInput("4");
+        // Tab in the second goes back to the first, as typed; Shift+Tab to the second again, as typed.
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        Assert.True(view.Model.HandleEntryFocused);
+        Assert.EndsWith(", X", session.Entry!.Label, StringComparison.Ordinal);
+        Assert.Equal("3", session.Entry.Text);
+        window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.None, null);
+        await Settle(view);
+        Assert.EndsWith(", Y", session.Entry!.Label, StringComparison.Ordinal);
+        Assert.Equal("4", session.Entry.Text);
+        Assert.DoesNotContain(view.Store.State.Graph.Nodes, n => n.Operation == "op.move");
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        var move = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation == "op.move");
+        Assert.Equal(new VectorValue(3, 4, 0), Core.Operations.Literals.Value(move.Arguments["by"]));
+
+        // Typed into and left another way (the focus taken elsewhere): nothing written, and that is said.
+        var edits = view.Store.State.Edits;
+        await Click(view, session, SquareMiddle(session, session.Grips.Single(g => g.Shape == GripShape.Square && g.Way.Z > 0.5f)));
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        window.KeyTextInput("7");
+        view.Graph.Focus();
+        await Settle(view);
+        Assert.False(view.Model.HandleEntryFocused);
+        Assert.Equal(edits, view.Store.State.Edits);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("wasn't kept", StringComparison.Ordinal) == true);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(20.2f)]
+    [InlineData(20.8f)]
+    [InlineData(22f)]
+    [InlineData(30f)]
+    public async Task Near_edge_on_a_press_within_reach_of_an_arrows_head_is_the_arrows_never_the_squares(float down)
+    {
+        var (window, view) = Open();
+        var (_, session) = await Plate(view, fromAbove: true);
+        var pitch = -down * MathF.PI / 180;
+        session.Camera.Pose = new CameraPose(new Vector3(0, 0, 5) - Camera.ForwardOf(MathF.PI / 2, pitch) * 400, MathF.PI / 2, pitch, 50);
+        var x = session.Grips.Single(g => g.Shape == GripShape.Arrow && g.Way.X > 0.5f);
+        var o = Screen(session, x.Tip);
+        foreach (var along in new[] { 20f, 24f, 30f, 36f, 48f })
+        {
+            foreach (var off in new[] { 0f, -3f, -6f, -8f, 3f, 6f, 8f })
+            {
+                var at = session.GripAt(o.X + along, o.Y + off);
+                Assert.True(at is null || at == x.Id, $"{along}, {off}: {at}");
+            }
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_holes_depth_is_shown_only_when_asked_for_from_the_palette_the_menu_or_its_parameter_and_esc_puts_it_away()
+    {
+        var (window, view) = Open(new StillTime());
+        var block = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20))).WithName("block");
+        var hole = Node.Create("op.hole", 1, ("at", Core.Operations.Literals.Vector(0, 0, 20)), ("target", new NodeReference(block.Id)), ("size", new Literal(new ChoiceValue("custom"))),
+            ("extent", new Literal(new ChoiceValue("to-depth"))), ("depth", Mm(8))).WithName("holes");
+        await view.OpenExampleAsync(Graph.Of(block, hole), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, hole.Id));
+        view.Store.Dispatch(s => Commands.View(s, v => v with { Orthographic = true }));
+        await Settle(view);
+        var session = view.Model.Session;
+        session.Resize(1000, 800, 1);
+        var pitch = -MathF.PI / 4;
+        session.Camera.Pose = new CameraPose(new Vector3(0, 0, 10) - Camera.ForwardOf(MathF.PI / 2, pitch) * 400, MathF.PI / 2, pitch, 50);
+
+        // Not asked for: no handle; the review's pixel, on the top 11 mm in front of the hole, and a drag from it, are the model's.
+        Assert.Empty(session.Grips);
+        var p = new Vector2(498, 406);
+        Assert.Equal(Scene.ElementKind.Face, session.PickAt(p.X, p.Y, session.Filter).Top?.Element.Kind);
+        session.PointerDown(p.X, p.Y, PointerButton.Left);
+        session.PointerMove(p.X, p.Y + 30);
+        session.PointerMove(p.X, p.Y + 60);
+        session.PointerUp(p.X, p.Y + 60, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        Assert.Equal(Mm(8), view.Store.State.Graph[hole.Id].Arguments["depth"]);
+
+        // Asked for, one command three ways (the palette, the node's menu, beside the parameter): shown, its box open;
+        // Esc leaves the box, and Esc again puts the handle away.
+        var palette = view.PaletteCommands().Single(c => c.Title == "Change Depth in the view");
+        Assert.Null(palette.Unavailable);
+        Assert.Contains(view.NodeMenuEntries(), e => e.Title == "Change Depth in the view");
+        Assert.Single(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "InTheView.depth");
+        palette.Run();
+        await Settle(view);
+        Assert.Single(session.Grips);
+        Assert.True(view.Model.HandleEntryFocused);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        Assert.Empty(session.Grips);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_alt_drag_of_a_ring_writes_the_figure_the_label_shows_and_the_pivot_is_said()
+    {
+        var (window, view) = Open();
+        var (_, session) = await Plate(view, fromAbove: true);
+        var heard = new List<string>();
+        view.Announcer.Announced += (words, _) => heard.Add(words);
+        var z = session.Grips.Single(g => g.Shape == GripShape.Ring && session.GripLegible(g));
+        var a = Screen(session, OnRing(z, -30));
+        var b = Screen(session, OnRing(z, 7.3f));
+        session.PointerDown(a.X, a.Y, PointerButton.Left);
+        session.PointerMove(b.X, b.Y, Modifiers.Alt);
+        await Settle(view);
+        session.PointerUp(b.X, b.Y, PointerButton.Left, Modifiers.Alt);
+        await Settle(view);
+        var rotate = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation == "op.rotate");
+        var angle = ((NumberValue)((Literal)rotate.Arguments["angle"]).Value).Number;
+        Assert.Equal(Math.Round(angle, 4), angle); // never 37.299992
+        Assert.InRange(angle, 37.2, 37.4);
+        Assert.Contains(heard, w => w.Contains("about Z through (0 mm, 0 mm, 5 mm)", StringComparison.Ordinal));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_triad_on_a_mesh_turns_it_and_with_several_selected_there_is_none_and_the_palette_says_why()
+    {
+        var (window, view) = Open();
+        var stl = new System.Text.StringBuilder("solid t\n");
+        double[][] p = [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]];
+        foreach (var (a, b, c) in new[] { (0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3) })
+        {
+            stl.Append(" facet normal 0 0 0\n  outer loop\n");
+            foreach (var v in new[] { a, b, c })
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"   vertex {p[v][0]} {p[v][1]} {p[v][2]}\n");
+            }
+
+            stl.Append("  endloop\n endfacet\n");
+        }
+
+        stl.Append("endsolid t\n");
+        var mesh = Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Literal(Core.Imports.ImportFiles.Embedded("t.stl", System.Text.Encoding.ASCII.GetBytes(stl.ToString())))));
+        var box = Node.Create("part.box", 1).WithName("box");
+        await view.OpenExampleAsync(Graph.Of(mesh, box), "Mesh");
+        view.Store.Dispatch(s => Commands.Select(s, mesh.Id));
+        await Settle(view);
+        Assert.IsType<MeshValue>(view.Store.State.ResultOf(mesh.Id));
+        view.PaletteCommands().Single(c => c.Title == "Move in the view").Run();
+        await Settle(view);
+        var rings = view.Model.NodeHandles.Where(h => h.Angle).ToList();
+        Assert.Equal(3, rings.Count);
+        Assert.True(view.Model.TypeHandle(rings.Single(h => h.Name == "Turn about Z").Id));
+        await Settle(view);
+        window.KeyTextInput("90");
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        var rotate = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation == "op.rotate");
+        Assert.IsType<MeshValue>(view.Store.State.ResultOf(rotate.Id));
+        Assert.Equal(new NodeReference(mesh.Id), rotate.Arguments["shape"]);
+
+        // Two nodes selected: no handles, and Move in the view says why.
+        view.Store.Dispatch(s => Selecting.ExtendBy(Commands.Select(s, box.Id), -1));
+        await Settle(view);
+        Assert.True(view.Store.State.Selection.Several);
+        Assert.Empty(view.Model.Session.Grips);
+        Assert.Equal("2 nodes are selected, and handles are one node's: select one.", view.PaletteCommands().Single(c => c.Title == "Move in the view").Unavailable);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task With_one_of_a_parts_bodies_hidden_the_triad_still_moves_the_whole_part_about_the_middle_of_both()
+    {
+        var (window, view) = Open();
+        var left = Node.Create("part.box", 1).WithName("left");
+        var right = Node.Create("part.box", 1).WithName("right");
+        var moved = Node.Create("op.move", 1, ("shape", new NodeReference(right.Id)), ("by", Core.Operations.Literals.Vector(40, 0, 0)));
+        var pair = Node.Create("op.join", 1, ("target", new NodeReference(left.Id)), ("tool", new NodeReference(moved.Id))).WithName("pair");
+        await view.OpenExampleAsync(Graph.Of(left, right, moved, pair), "Pair");
+        view.Store.Dispatch(s => Commands.Select(s, pair.Id));
+        await Settle(view);
+        var rightBody = view.Model.BodiesShown.Bodies.Single(b => b.Print.Centre.X > 20);
+        view.Store.Dispatch(s => Bodies.Show(s, rightBody, shown: false));
+        await Settle(view);
+        Assert.NotEmpty(view.Store.State.View.HiddenBodies);
+        view.PaletteCommands().Single(c => c.Title == "Move in the view").Run();
+        await Settle(view);
+        Assert.NotEmpty(view.Store.State.View.HiddenBodies); // asking for the triad shows nothing hidden
+        // Hiding is only the view's: the part is both boxes, so the triad stands at the middle of both, x = 20.
+        var ring = view.Model.NodeHandles.Single(h => h.Name == "Turn about Z");
+        Assert.Equal(20, ring.Grip.From.X, 6);
         window.Close();
     }
 }

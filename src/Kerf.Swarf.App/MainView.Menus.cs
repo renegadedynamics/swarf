@@ -119,6 +119,10 @@ public sealed partial class MainView
         var groups = NodeMenu.Select(g => g.Where(k => (k != "Draw the selected sketch in the view" || sketch) &&
                                                        (k != "Suppress the node" || !suppressed) && (k != "Unsuppress the node" || suppressed))).ToList();
         var entries = Groups(palette, groups);
+        // The selected node's handles, each typed at it in the view (and one shown only when asked for, a Hole's Depth,
+        // asked for so): the palette's own "Change … in the view", after Move in the view.
+        var changes = palette.Where(i => i.Title.StartsWith("Change ", StringComparison.Ordinal) && i.Title.EndsWith(" in the view", StringComparison.Ordinal)).Select(MenuEntry.Of).ToList();
+        entries.InsertRange(entries.FindIndex(e => e.Title == "Move in the view") + 1, changes);
         // A sketch's points are where holes go: its menu holds Hole, which drills at them (the Hole's At is the sketch).
         if (!s.Selection.Several && s.SelectedNode is { Operation: Core.Operations.Flow.Sketch } && s.Sketching is null && palette.Any(i => i.Key == "op.hole"))
         {

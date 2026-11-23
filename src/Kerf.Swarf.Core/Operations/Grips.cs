@@ -63,11 +63,19 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     public string? Second { get; init; }
 
     /// <summary>
-    /// Whether the arrow is taken only where its head stands clear of the node's own shape as seen: a handle on a face a
-    /// maker picks far more often than they drag the size (a Box's), so where its head would lie over the part it isn't
-    /// drawn or taken, and a click there is the face's. Seen more nearly side on, the head is beyond the part, and is.
+    /// Whether the handle gives way to the model (C15's one rule for a handle shown without being asked for): drawn and
+    /// taken only at the pixels where nothing a click would pick lies under it, so a face, an edge or a point under it is
+    /// always the click's. A Box's sizes: its faces are picked far more often than its sizes dragged.
     /// </summary>
-    public bool StandsClear { get; init; }
+    public bool Yields { get; init; }
+
+    /// <summary>
+    /// Whether the handle is shown only when asked for (the palette's, the menu's or the inspector's "Change … in the
+    /// view"), and put away by Esc or another node selected: one that could never give way to the model, as it lies inside
+    /// the part wherever it is seen (a Hole's Depth, down the hole), so drawn unasked it would take the clicks on the faces
+    /// round it.
+    /// </summary>
+    public bool Asked { get; init; }
 
     /// <summary>A plane's: the unit direction its second part grows along.</summary>
     public Vector3D Side => GripsOf.Cross(Way, Zero);
@@ -143,22 +151,30 @@ public static class GripsOf
 
     private static double Diagonal(BoundingBox box) => Length(Minus(box.Max, box.Min));
 
-    /// <summary>The middle of a shape's box: where a handle about the shape as a whole sits.</summary>
-    public static Point3D? CentreOf(Value? shape) => shape switch
+    // A shape's box, worked out once for a value and kept while the value lives (a value is never changed): the triad
+    // asks for it for each of its nine handles, and the view asks for the handles on every change of state and of hover.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, StrongBox> Boxes = [];
+
+    private sealed class StrongBox(BoundingBox box)
     {
-        PartValue p => Middle(p.Part.Shape.Bounds()),
-        SketchValue s => Middle(((Shape)s.Sketch.Shape).Bounds()),
-        MeshValue m => Middle(((Shape)m.Shape).Bounds()),
+        public BoundingBox Box { get; } = box;
+    }
+
+    private static BoundingBox? BoundsOf(Value? shape) => shape switch
+    {
+        PartValue or SketchValue or MeshValue => Boxes.GetValue(shape, v => new StrongBox(v switch
+        {
+            PartValue p => p.Part.Shape.Bounds(),
+            SketchValue s => ((Shape)s.Sketch.Shape).Bounds(),
+            _ => ((Shape)((MeshValue)v).Shape).Bounds(),
+        })).Box,
         _ => null,
     };
 
-    private static double SizeOf(Value? shape) => shape switch
-    {
-        PartValue p => Diagonal(p.Part.Shape.Bounds()),
-        SketchValue s => Diagonal(((Shape)s.Sketch.Shape).Bounds()),
-        MeshValue m => Diagonal(((Shape)m.Shape).Bounds()),
-        _ => 0,
-    };
+    /// <summary>The middle of a shape's box: where a handle about the shape as a whole sits.</summary>
+    public static Point3D? CentreOf(Value? shape) => BoundsOf(shape) is { } box ? Middle(box) : null;
+
+    private static double SizeOf(Value? shape) => BoundsOf(shape) is { } box ? Diagonal(box) : 0;
 
     // A grip worked out where every input it reads is known, and none where Kerf can't answer (a face with no normal):
     // a picture of an input, which the node itself judges.
@@ -305,8 +321,8 @@ public static class GripsOf
     /// A Box's sizes (<paramref name="which"/>: length, width or height): an arrow from its middle out along +X or +Y to
     /// the face there, the tip at half the size (a Box is centred across X and Y, so a millimetre of tip is two of size),
     /// and for its height from its base up +Z to its top (or, centred, from its middle, at half). Worked out from its sizes
-    /// and its Align alone, so a size dragged holds the others still. Each stands clear of the box
-    /// (<see cref="Grip.StandsClear"/>): a box's faces are picked far more often than its sizes are dragged.
+    /// and its Align alone, so a size dragged holds the others still. Each gives way to the model
+    /// (<see cref="Grip.Yields"/>): a box's faces are picked far more often than its sizes are dragged.
     /// </summary>
     public static IReadOnlyList<Grip> BoxSize(GripInputs i, string which)
     {
@@ -319,9 +335,9 @@ public static class GripsOf
         var middle = new Point3D(0, 0, centred ? 0 : height.Number / 2);
         return which switch
         {
-            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2, StandsClear = true }],
-            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2, StandsClear = true }],
-            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1, StandsClear = true }],
+            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2, Yields = true }],
+            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2, Yields = true }],
+            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1, Yields = true }],
             _ => [],
         };
     }
@@ -377,9 +393,9 @@ public static class GripsOf
             return [];
         }
 
-        // A hole goes down its location's −Z, into the material.
+        // A hole goes down its location's −Z, into the material: inside the part wherever it is seen, so asked for.
         var into = place.ZAxis.Direction;
-        return [new Grip(GripKind.Along, points[0], new Vector3D(-into.X, -into.Y, -into.Z))];
+        return [new Grip(GripKind.Along, points[0], new Vector3D(-into.X, -into.Y, -into.Z)) { Asked = true }];
     });
 
     /// <summary>

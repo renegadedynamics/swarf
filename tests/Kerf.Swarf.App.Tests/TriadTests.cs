@@ -209,6 +209,89 @@ public sealed class TriadTests
         Assert.Equal(before, GraphFile.Write(Commands.Undo(after).Graph));
     }
 
+    [Fact]
+    public async Task Steps_added_in_turn_to_a_lists_item_are_named_for_what_they_are_and_only_the_part_as_drawn_is_drawn()
+    {
+        // A lid in a List turned, then moved, then turned again by the triad: each step takes the lid's slot, and what it
+        // moves out is the part as drawn (lid_drawn) the first time, then the step before, named after the lid by its
+        // operation's stem (lid_rotated, lid_moved), as the app names a new node of its kind.
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", box, lid));
+        var s = await Worked(Graph.Of(parts), lid.Id);
+        foreach (var name in new[] { "Turn about Z", "Move along X", "Turn about X" })
+        {
+            var handle = Handles.For(s, Registry, moving: true).Single(h => h.Name == name);
+            var after = Handles.Commit(s, Registry, handle, Handles.Written(handle, handle.Angle ? 30m : 5m));
+            Assert.Equal(Items(after, parts)[1].Id, after.Selected);
+            s = await Worked(after.Graph, after.Selected!.Value);
+        }
+
+        Assert.Equal(["lid_drawn", "lid_rotated", "lid_moved", "parts"], s.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(["part.box", "op.rotate", "op.move"], s.Graph.Nodes.Take(3).Select(n => n.Operation));
+        var item = Items(s, parts)[1];
+        Assert.Equal(("lid", "op.rotate"), (item.Name, item.Operation));
+        Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), item.Arguments["shape"]);
+
+        // Deleting the last step puts the one before back in its slot, by its name, as it stood before.
+        var deleted = Commands.DeleteNode(s, item.Id, Registry);
+        Assert.Equal(["lid_drawn", "lid_rotated", "parts"], deleted.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(("lid", "op.move"), (Items(deleted, parts)[1].Name, Items(deleted, parts)[1].Operation));
+        Assert.Contains("lid goes back into parts as it stood before this step", deleted.Told?.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_lid_turned_in_its_place_then_put_on_its_box_moves_the_turn_out_named_lid_rotated_by_the_same_rule()
+    {
+        // Place against and the triad share the rule (Commands.InItsPlace): the lid turned in its List, then put on the
+        // box, moves the Rotate out of the slot named for what it is; the part as drawn keeps lid_drawn.
+        var box = Box("box", 40, 20, 10);
+        var lid = Box("lid", 30, 16, 4);
+        var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", box, lid));
+        var s = await Worked(Graph.Of(parts), lid.Id);
+        var ring = Handles.For(s, Registry, moving: true).Single(h => h.Name == "Turn about Z");
+        s = await Worked(Handles.Commit(s, Registry, ring, Handles.Written(ring, 90m)).Graph, lid.Id);
+        var turned = Items(s, parts)[1];
+        Assert.Equal(("lid", "op.rotate"), (turned.Name, turned.Operation));
+        var put = Commands.AddPlacement(s, Registry, new PlacedPick(turned.Id, Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null),
+                                        new PlacedPick(box.Id, Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null), "on");
+        Assert.Equal(["lid_drawn", "lid_rotated", "parts"], put.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(("lid", BuiltIn.PlaceAgainst), (Items(put, parts)[1].Name, Items(put, parts)[1].Operation));
+        Assert.True(put.Told?.InPlaceStep);
+        var told = Telling.Text(put.Graph, Registry, put.Told!);
+        Assert.Contains("lid_rotated sits before parts", told, StringComparison.Ordinal);
+        Assert.DoesNotContain("as drawn", told, StringComparison.Ordinal);
+    }
+
+    private static IReadOnlyList<Node> Items(AppState s, Node list) => [.. s.Graph[list.Id].Blocks[^1].Nodes];
+
+    [Fact]
+    public void A_figure_not_snapped_is_written_to_the_figures_the_app_shows_never_a_floats_tail()
+    {
+        // An Alt-drag's ring said 37.29999 (a float's): written as the 37.3 the label shows.
+        var ring = new Handle
+        {
+            Node = new NodeId("n"), Parameter = Registry.Find("op.rotate")!.Parameter("angle")!, Grip = new Grip(GripKind.Turn, default, new Kerf.Geometry.Vector3D(0, 0, 1)),
+            Value = 0, Name = "Angle", Writes = new NodeId("n"), WritesParameter = "angle", Unit = NumberUnit.Degree,
+        };
+        Assert.Equal(37.3m, Handles.Unsnapped(ring, 37.29999237060547));
+        Assert.Equal("37.3°", ring.Shown(37.29999237060547));
+    }
+
+    [Fact]
+    public async Task A_holes_depth_is_shown_only_when_asked_for()
+    {
+        var plate = Box("plate", 40, 20, 10);
+        var hole = Node.Create("op.hole", 1, ("at", Literals.Vector(5, 0, 10)), ("target", new NodeReference(plate.Id)), ("size", new Literal(new ChoiceValue("custom"))),
+            ("extent", new Literal(new ChoiceValue("to-depth"))), ("depth", Mm(6))).WithName("holes");
+        var s = await Worked(Graph.Of(plate, hole), hole.Id);
+        // Down the hole, inside the part wherever it is seen: it would take the clicks on the faces round it.
+        Assert.Empty(Handles.For(s, Registry));
+        Assert.True(Assert.Single(Handles.For(s, Registry, asked: "depth")).Grip.Asked);
+        Assert.Single(Handles.For(s, Registry, asked: Handles.EveryAsked));
+        Assert.Empty(Handles.For(s, Registry, asked: "diameter"));
+    }
+
     [Theory]
     [InlineData("base")]
     [InlineData("centre")]
@@ -251,7 +334,7 @@ public sealed class TriadTests
             ("extent", new Literal(new ChoiceValue("to-depth"))), ("depth", Mm(6))).WithName("holes");
         var s = await Worked(Graph.Of(plate, hole), hole.Id);
         Assert.IsType<PartValue>(s.ResultOf(hole.Id));
-        var depth = Assert.Single(Handles.For(s, Registry));
+        var depth = Assert.Single(Handles.For(s, Registry, asked: "depth"));
         Assert.Equal("depth", depth.Parameter.Name);
         // From the point on the top, straight down into the plate: its tip at the hole's bottom, 6 mm down.
         Near(5, 0, 10, depth.Grip.From);
@@ -265,6 +348,6 @@ public sealed class TriadTests
 
         // Right through, Depth isn't used: no handle.
         var through = await Worked(s.Graph.Replace(s.Graph[hole.Id].WithArgument("extent", new Literal(new ChoiceValue("through")))), hole.Id);
-        Assert.Empty(Handles.For(through, Registry));
+        Assert.Empty(Handles.For(through, Registry, asked: "depth"));
     }
 }

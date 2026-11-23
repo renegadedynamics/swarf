@@ -135,7 +135,7 @@ public static class Keys
             [
                 H("Up or Right", "Change it by one snap step more (1 mm, or less as you zoom in; Shift for ten steps): one change, undone as any. On one of the triad's squares, Right and Left change its first figure and Up and Down its second."),
                 H("Down or Left", "One snap step less (Shift for ten)."),
-                H("Tab", "Type its value in a box at the handle: a figure, a unit, a name or a sum, as in the inspector. Typing a figure does the same. On one of the triad's squares, Tab in the box keeps its first figure and goes on to its second; Enter keeps both, as one change."),
+                H("Tab", "Type its value in a box at the handle: a figure, a unit, a name or a sum, as in the inspector. Typing a figure does the same. On one of the triad's squares, Tab or Shift+Tab in the box goes between its two figures, keeping what's typed; Enter keeps both, as one change."),
                 H("Enter", "In that box: keep what's typed."),
                 H("Esc", "In that box: leave it as it was. While dragging a handle: let go of it, the model as it was, before anything else. Otherwise: let the handle go, so the arrows are the graph's again."),
             ],
