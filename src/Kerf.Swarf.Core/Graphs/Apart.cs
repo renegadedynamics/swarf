@@ -11,19 +11,22 @@ namespace Kerf.Swarf.Core.Graphs;
 public static class Apart
 {
     /// <summary>The refusal of a node whose selections break <see cref="Parameter.Apart"/>, or null: the node the one is
-    /// of is walked back through everything it uses, and through the blocks of what holds others (a list, a group).</summary>
+    /// of (by a reference, or a path through groups and lists to it) is walked back through everything it uses, and through
+    /// the blocks of what holds others (a list, a group).</summary>
     public static ErrorValue? Refusal(Graph graph, Operation operation, IReadOnlyDictionary<string, Argument> arguments)
     {
         foreach (var p in operation.Parameters)
         {
-            if (p.Apart is not { } other || arguments.GetValueOrDefault(p.Name) is not Selector { Of: NodeReference target } ||
-                arguments.GetValueOrDefault(other) is not Selector { Of: NodeReference placed } || target.Node == placed.Node)
+            // Each by the node it reaches: a reference, or a path through groups and lists to one (a part wrapped in a group
+            // is reached so from outside it, and is the same part).
+            if (p.Apart is not { } other || Of(arguments.GetValueOrDefault(p.Name)) is not { } target ||
+                Of(arguments.GetValueOrDefault(other)) is not { } placed || target == placed)
             {
                 continue;
             }
 
             var seen = new HashSet<NodeId>();
-            var next = new Stack<NodeId>([target.Node]);
+            var next = new Stack<NodeId>([target]);
             NodeId? through = null;
             while (next.TryPop(out var id))
             {
@@ -32,10 +35,10 @@ public static class Apart
                     continue;
                 }
 
-                if (id == placed.Node)
+                if (id == placed)
                 {
-                    var (them, it) = (Named(target.Node), Named(placed.Node));
-                    var via = through is { } t && t != target.Node ? $", through {Named(t)}" : "";
+                    var (them, it) = (Named(target), Named(placed));
+                    var via = through is { } t && t != target ? $", through {Named(t)}" : "";
                     return new ErrorValue(BuiltIn.PlaceCycle,
                         $"{operation.Parameter(other)?.DisplayName ?? other} is of {it}, and {p.DisplayName} of {them}, " +
                         $"which is made from {it}{via}: each would be placed against the other.")
@@ -50,12 +53,16 @@ public static class Apart
                     through = id;
                 }
 
-                foreach (var used in Uses(node.Arguments.Values))
+                foreach (var used in Reached(node.Arguments.Values))
                 {
                     next.Push(used);
                 }
 
-                foreach (var inner in node.Blocks.SelectMany(b => b.Nodes))
+                // What a list holds is all of it; a group, where a shape goes, is its shape alone (Flow.ShapeOf): a part
+                // beside it in the group isn't what it is made from.
+                foreach (var inner in node.Operation == Flow.Group
+                             ? Flow.ShapeOf(node, Registry.Default.Find) is { } shape ? [shape] : []
+                             : node.Blocks.SelectMany(b => b.Nodes))
                 {
                     next.Push(inner.Id);
                 }
@@ -65,6 +72,21 @@ public static class Apart
         return null;
 
         string Named(NodeId id) => graph.Find(id)?.Node.Name ?? Label(graph, id);
+
+        // The nodes some arguments reach: as Uses, but a path by the node it reaches (into a group by name, a list by
+        // number), not its root.
+        IEnumerable<NodeId> Reached(IEnumerable<Argument> given) => given.SelectMany(argument => argument switch
+        {
+            NodeReference r => [r.Node],
+            PathReference p => HandingOn.Resolve(graph, p) is { } at ? [at.Target] : Uses([p.Root]),
+            Call c => Reached(c.Arguments.Values),
+            Selector s => Reached(s.Arguments),
+            ArgumentList l => Reached(l.Items),
+            _ => [],
+        });
+
+        NodeId? Of(Argument? argument) =>
+            argument is Selector { Of: NodeReference or PathReference } selector && HandingOn.Resolve(graph, selector.Of) is { Left.Count: 0 } reached ? reached.Target : null;
     }
 
     /// <summary>An unnamed node as the graph's rows call it everywhere ("node 5", "node 2, items 3"): by its place.</summary>
