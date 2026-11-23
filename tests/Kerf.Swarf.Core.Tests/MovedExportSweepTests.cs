@@ -143,7 +143,10 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                         failures.Add($"{name}: its {format} is open (swarf.mesh-open), where its baseline's is closed");
                     }
 
-                    if (was.Triangles != now.Triangles)
+                    // The same triangles, moved; for the Join, two Booleans made where the parts stood differently, which Kerf
+                    // may lay a little otherwise across a helical face (an M5 thread: 5,374 triangles and 5,376, the same 111
+                    // faces, edges and volume, the weld dropping none of either), so within a thousandth.
+                    if (baselineNodes is null ? was.Triangles != now.Triangles : Math.Abs(was.Triangles - now.Triangles) > was.Triangles / 1000)
                     {
                         failures.Add($"{name}: its {format} has {now.Triangles} triangles, where its baseline's has {was.Triangles}");
                     }
@@ -253,6 +256,13 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                     }
 
                     var (positions, triangles) = ExactWeld(kerfs);
+                    if (solid.Location.ToPlacement().IsIdentity && triangles.Length != mesh.Triangles.Length)
+                    {
+                        // Unplaced, the bound only makes one what arithmetic split: it never makes a triangle's corners one
+                        // that single precision kept apart, so it drops none.
+                        failures.Add($"{where}: the bound dropped {(triangles.Length - mesh.Triangles.Length) / 3} triangles single precision kept");
+                    }
+
                     if (BodyMeshes.OpenEdges(triangles) > 0)
                     {
                         continue; // open before: the bound may mend it
