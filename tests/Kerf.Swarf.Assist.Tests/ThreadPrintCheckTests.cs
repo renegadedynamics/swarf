@@ -137,18 +137,81 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
         return Graph.Of(plate, hole).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M10")!);
     }
 
+    // A part standing h above the bed on something small: a 20 × 20 box on a 10 × 10 foot (a ceiling of 300 mm² round it), a
+    // bar on two feet 24 mm apart (a bridge of 240 mm²), or a 20 × 20 box on a Ø1 pin (an overhang of 399 mm²).
+    private static Graph Standing(string what, double h)
+    {
+        var nodes = new List<Node>();
+        Node Add(Node n)
+        {
+            nodes.Add(n);
+            return n;
+        }
+
+        Node Placed(Node shape, double x, double z) => Add(Node.Create("op.move", 1, ("shape", new NodeReference(shape.Id)), ("by", Literals.Vector(x, 0, z))));
+        Node Join(Node a, Node b) => Add(Node.Create("op.join", 1, ("target", new NodeReference(a.Id)), ("tool", new NodeReference(b.Id))));
+        switch (what)
+        {
+            case "foot":
+            {
+                var foot = Add(Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(h))));
+                var top = Add(Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))));
+                Join(foot, Placed(top, 0, h));
+                break;
+            }
+            case "feet":
+            {
+                var left = Add(Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(10)), ("height", Mm(h))));
+                var right = Add(Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(10)), ("height", Mm(h))));
+                var bar = Add(Node.Create("part.box", 1, ("length", Mm(34)), ("width", Mm(10)), ("height", Mm(2))));
+                Join(Join(Placed(left, -14.5, 0), Placed(right, 14.5, 0)), Placed(bar, 0, h));
+                break;
+            }
+            default:
+            {
+                var pin = Add(Node.Create("part.cylinder", 1, ("diameter", Mm(1)), ("height", Mm(h))));
+                var top = Add(Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5))));
+                Join(pin, Placed(top, 0, h));
+                break;
+            }
+        }
+
+        return Graph.Of([.. nodes]);
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.2)]
+    [InlineData(1.0)]
+    public async Task A_face_is_left_to_the_first_layer_only_below_its_middle(double layer)
+    {
+        // Round 6 of the review: a slicer cuts each layer at its middle, so a face facing down between half the first layer and
+        // the whole is printed by the second layer over air. Only one wholly lower than half is printed in the first.
+        var printer = Printer.Default with { Limits = Printer.Default.Limits with { FirstLayer = layer } };
+        foreach (var what in new[] { "foot", "feet", "pin" })
+        {
+            foreach (var h in new[] { 0.06, 0.15, 0.3, 0.9 })
+            {
+                var report = PrintChecks.Run(await Worked(Standing(what, h)), printer, cancellationToken: Token);
+                var said = report.Findings.Any(f => f.Code is "swarf.print-overhang" or "swarf.print-long-bridge" or "swarf.print-bridge");
+                Assert.True(said == h >= layer / 2, $"{what} {h} mm up, first layer {layer} mm: {(said ? "said" : "left out")}; " +
+                                                     string.Join(" / ", report.Findings.Select(f => f.Message)) + " | " + string.Join(" / ", report.LeftOut));
+            }
+        }
+    }
+
     [Fact]
     public async Task A_mouth_lower_than_the_first_layer_prints_with_it_and_one_higher_is_said()
     {
         // Round 5 of the review: an M10 through a 10 mm plate has a mouth P/16 = 0.09 mm deep at the bed, which read as "A flat
-        // ceiling 10.2 mm across … likely to sag". Lower than the first layer (0.2 mm), it prints as part of it, and is said
+        // ceiling 10.2 mm across … likely to sag". Lower than half the first layer (0.1 of 0.2 mm), it prints in it, and is said
         // among what was left out.
         var report = PrintChecks.Run(await Worked(Through(10, ("thread", Choice("M10")))), Printer.Default, cancellationToken: Token);
         Said("M10 through a 10 mm plate", report);
         Assert.DoesNotContain(report.Findings, f => f.Code is "swarf.print-bridge" or "swarf.print-long-bridge" || f.Region is { Box.Max.Z: < 0.3f } r && r.Kind == PrintRegionKind.Overhang);
-        Assert.Contains(report.LeftOut, l => l.Contains("lower than the first layer, 0.2 mm, above the bed", StringComparison.Ordinal));
+        Assert.Contains(report.LeftOut, l => l.Contains("lower than half the first layer (0.1 mm of 0.2 mm) above the bed", StringComparison.Ordinal));
 
-        // A pitch of 4 mm: its mouth is 0.25 mm deep, above the first layer, and is said.
+        // A pitch of 4 mm: its mouth is 0.25 mm deep, above half the first layer, and is said.
         var coarse = PrintChecks.Run(await Worked(Through(16, ("thread", Choice("custom")), ("major", Mm(24)), ("pitch", Mm(4)))), Printer.Default, cancellationToken: Token);
         Said("a 24 mm thread of 4 mm pitch through a 16 mm plate", coarse);
         Assert.Contains(coarse.Findings, f => f.Region is { Box.Max.Z: < 0.3f } r && r.Kind is PrintRegionKind.Bridge or PrintRegionKind.LongBridge or PrintRegionKind.Overhang);

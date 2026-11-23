@@ -3484,11 +3484,14 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   so a chamfer, cone or countersink at exactly the limit isn't; a curved face is cut where its slope, linear between
   each triangle's corners' surface normals on a mesh of 0.01 mm, crosses the limit (a ball of r 10: the cap within
   0.5% of 2πr²(1 − cos 45°) = 184.03 mm²). Faces that touch are one region. Left out: faces resting on the bed (flat,
-  facing down, within 0.05 mm of the lowest point); **a face facing down wholly lower than the first layer's height
-  above the bed** (the printer's figure, 0.2 mm unless given), which is printed as part of the first layer and is no
-  ceiling or overhang, counted and said with what was left out (*proposed*, round 5 of the threads review, 23 November
-  2026: a through thread's mouth, P/16 above the bed, was said as "A flat ceiling 10.2 mm across … likely to sag"; a
-  mouth deeper than the first layer, a pitch over 3.2 mm, is still said); and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
+  facing down, within 0.05 mm of the lowest point); **a face facing down wholly lower than half the first layer's height
+  above the bed** (the printer's figure, 0.2 mm unless given, so 0.1 mm): a slicer cuts each layer at its middle, so such
+  a face is printed in the first layer and is no ceiling or overhang; counted and said with what was left out ("lower
+  than half the first layer (0.1 mm of 0.2 mm) above the bed … a slicer cuts each layer at its middle"). A face between
+  half the first layer and the whole is printed by the second layer over air, and is judged as any face (*proposed*,
+  rounds 5 and 6 of the threads review, 23 November 2026: a through thread's mouth, P/16 above the bed, was said as "A flat
+  ceiling 10.2 mm across … likely to sag"; then the whole layer hid a ceiling on a 0.15 mm foot. A mouth P/16 deep at
+  half a layer or more, a pitch of 1.6 mm or more, is said); and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
   a hole is a whole bore, a hollow cylinder all the way round (its mesh's points, seen along its axis, leave no gap
   over 45°, all along it: at stations a millimetre apart, a diameter in from each end, the triangles crossing each go
   round it; a bore shorter than two diameters has no stations and is left out on the first test alone), through or blind,
@@ -5352,13 +5355,19 @@ real geometry, sized so the printed part works.**
   Scale as a new solid) moves it by the step's own `RigidTransform`, which a reflection turns the hand of and a scale
   scales; a pattern carries it to every copy by the places it put them (`PartValue.Copies`); a Mirror joined to its
   target carries its shape's by the same reflection. Two records of one size and hand on one axis line, their spans
-  meeting, are one thread (a part joined with itself, a list of a part and its own copy). **After any step that isn't
-  rigid** (a Boolean, a Split, a Shell, a Fillet, a pattern's join, anything that may take material away), each record is
-  kept only where its thread is still on the solid, judged from the solid (`ThreadsOnSolid`): at up to 8 stations along
-  its span, the point on the flank a quarter pitch past the crest, at the pitch radius, at four angles, within 0.01 mm of
-  the result's faces by Kerf's exact distance, only to the faces whose boxes reach it (every face's loose box once a step);
-  kept if any station is, its span trimmed to the stations left. Once a result, cached by its solid. Cost: a plate of 100
-  M3 holes, a quarter cut away by a box, 592 ms over 4,058 faces (75 kept), against 88 s for the holes and the cut. The
+  meeting, are one thread (a part joined with itself, a list of a part and its own copy). The phase isn't compared: one
+  pitch and hand on one line is one helix (`Threads.Phase`), so a copy moved along its axis by other than whole pitches
+  (0.4 mm, say) is taken as the same thread before it is judged, as two threads there can't both be. **After any step
+  that isn't rigid** (a Boolean, a Split, a Shell, a Fillet, a pattern's join, anything that may take material away), each
+  record is kept only where its thread is still on the solid, judged from the solid (`ThreadsOnSolid`): at stations at
+  both ends of its span and a pitch apart or less between (32 at most), the point on the flank a quarter pitch past the
+  crest, at the pitch radius, at twelve angles (so a sector 30° wide or more is found at any turn; round 6: at four, a 40°
+  sector of an M5 was lost at most turns, and half a millimetre left at the far end), within 0.01 mm of the result's faces
+  by Kerf's exact distance, only to the faces whose boxes reach it (every face's loose box once a step); kept if any
+  station is, its span trimmed to within half a station of the stations left. Once a result, cached by its solid. Cost:
+  a plate of 100 M3 holes, a quarter cut away by a box, 696 ms over 4,058 faces (75 kept; 592 ms at four angles and 8
+  stations), against 87 s for the holes and the cut; 1,000 marks on that result 6.9 s, as the marks. Known, left as it is: a Mirror joined to its shape, with a thread's axis on the mirror
+  plane, keeps a right-hand and a left-hand record of what is a crossed groove, neither. The
   places are there too for advice a thread's place makes possible (one finding a thread in the print checks, its own
   words, a later lane). A thread an unnamed step of a function cuts is named by the function and the call ("the Hole in
   Tap, called by first"). Place against's Flip is a half turn, never a mirror, so it says nothing. Mirror turns the hand of
@@ -5394,7 +5403,8 @@ real geometry, sized so the printed part works.**
   figure the thinnest a ray reads near a tooth's corners (0.09 mm in an M5 hole, 0.05 mm on an M8 bolt); lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
   of the small holes left out; and the knife edge where a through thread leaves the far face, a note. Put on the bed by a
   face, a tapped part exports closed, its thread whole. A through thread's far-face mouth, standing on the bed, is lower
-  than the first layer for every pitch up to 3.2 mm (P/16 under 0.2 mm), so prints with it (C29); a coarser one's is said.
+  than half the first layer for every pitch under 1.6 mm (P/16 under 0.1 mm: an M10's 0.094 mm), so prints in it (C29);
+  a coarser one's (an M12's 0.11 mm) is printed over air by the second layer, and is said.
 
 ## Assistants
 

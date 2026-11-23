@@ -15,10 +15,11 @@ namespace Kerf.Swarf.State;
 /// rule (each layer then rests at least half on the one below).</param>
 /// <param name="Bridge">The longest flat ceiling, held at both sides, that prints across without supports, in
 /// millimetres: 10 mm, a cautious figure for most printers and filaments.</param>
-/// <param name="FirstLayer">How high the first layer is printed, in millimetres: 0.2 mm, the common one. A face facing down
-/// and wholly lower than it above the bed is printed as part of the first layer, so is neither a ceiling nor an overhang
-/// (round 5 of the threads review, 23 November 2026: a through thread's mouth, P/16 above the bed, read as a 10 mm
-/// bridge likely to sag).</param>
+/// <param name="FirstLayer">How high the first layer is printed, in millimetres: 0.2 mm, the common one. A slicer cuts each
+/// layer at its middle, so a face facing down and wholly lower than half of it above the bed is printed in the first layer,
+/// neither a ceiling nor an overhang (round 5 of the threads review, 23 November 2026: a through thread's mouth, P/16 above
+/// the bed, read as a 10 mm bridge likely to sag); one between half and the whole is printed by the second layer over air,
+/// and is judged as any face (round 6: the whole layer hid a ceiling on a 0.15 mm foot).</param>
 public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10, double FirstLayer = 0.2)
 {
     public static PrintLimits Default { get; } = new();
@@ -100,8 +101,8 @@ public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
     /// <summary>How many round holes lying flat, up to <see cref="PrintLimits.SmallHole"/>, were left out of the overhangs.</summary>
     public int SmallHoles { get; init; }
 
-    /// <summary>How many faces facing down past the limit were left out as part of the first layer, wholly lower than
-    /// <see cref="PrintLimits.FirstLayer"/> above the bed.</summary>
+    /// <summary>How many faces facing down past the limit were left out as printed in the first layer, wholly lower than
+    /// half of <see cref="PrintLimits.FirstLayer"/> above the bed.</summary>
     public int FirstLayer { get; init; }
 
     /// <summary>Where the bed is: the middle of the part's footprint on it, in the model's coordinates.</summary>
@@ -263,9 +264,10 @@ public static class PrintGeometry
                         continue;
                     }
 
-                    if (bed - mesh.Highest(range, d) <= limits.FirstLayer)
+                    if (bed - mesh.Highest(range, d) < limits.FirstLayer / 2)
                     {
-                        // Wholly lower than the first layer is high: printed as part of the first layer, so no ceiling or overhang.
+                        // Wholly lower than half the first layer (a slicer cuts each layer at its middle): printed in the first
+                        // layer, so no ceiling or overhang. Higher, the second layer prints it over air.
                         firstLayer++;
                         continue;
                     }
@@ -302,7 +304,7 @@ public static class PrintGeometry
                 }
 
                 var (past, worst, middle, within) = mesh.Past(range, d, exactly);
-                if (past > 0 && worst >= limit && bed - mesh.Highest(range, d) <= limits.FirstLayer)
+                if (past > 0 && worst >= limit && bed - mesh.Highest(range, d) < limits.FirstLayer / 2)
                 {
                     firstLayer++;
                 }

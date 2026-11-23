@@ -348,6 +348,53 @@ public sealed class ThreadMarkTests
         await Names(Linked(plate, hole, bore, at, drilled), drilled, null);
     }
 
+    // An M5 tapped through a 20 × 20 × 10 plate, centred, its axis the Z axis.
+    private static (Node Plate, Node Hole) TappedM5()
+    {
+        var plate = Box(20, 20, 10);
+        return (plate, Node("op.hole", ("at", Vector(0, 0, 5)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M5"))).Named("tapped"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    [InlineData(45)]
+    [InlineData(70)]
+    [InlineData(100)]
+    [InlineData(135)]
+    [InlineData(160)]
+    [InlineData(200)]
+    [InlineData(225)]
+    [InlineData(250)]
+    [InlineData(290)]
+    [InlineData(315)]
+    public async Task A_sector_of_a_thread_40_degrees_wide_is_still_a_thread_at_any_turn(double turn)
+    {
+        // Round 6 of the review: judged at four angles, a 40° sector of an M5 was gone at most turns. Two quarter spaces about
+        // the axis, turned 50° apart, keep the sector from the turn to 40° past it.
+        var (plate, hole) = TappedM5();
+        var a = Box(20, 20, 30);
+        var aMoved = Node("op.move", ("shape", Ref(a)), ("by", Vector(10, 10, 0)));
+        var aTurned = Node("op.rotate", ("shape", Ref(aMoved)), ("angle", Deg(turn)));
+        var b = Box(20, 20, 30);
+        var bMoved = Node("op.move", ("shape", Ref(b)), ("by", Vector(10, 10, 0)));
+        var bTurned = Node("op.rotate", ("shape", Ref(bMoved)), ("angle", Deg(turn - 50)));
+        var first = Node("op.intersect", ("target", Ref(hole)), ("tool", Ref(aTurned)));
+        var sector = Node("op.intersect", ("target", Ref(first)), ("tool", Ref(bTurned)));
+        await Names(Linked(plate, hole, a, aMoved, aTurned, b, bMoved, bTurned, first, sector), sector, "the M5 thread of tapped");
+    }
+
+    [Fact]
+    public async Task Half_a_millimetre_of_thread_left_at_the_far_end_is_still_a_thread()
+    {
+        // Round 6 of the review: stations 1.175 mm apart missed it. The plate cut away down to 0.5 mm above its bottom.
+        var (plate, hole) = TappedM5();
+        var over = Box(30, 30, 20);
+        var above = Node("op.move", ("shape", Ref(over)), ("by", Vector(0, 0, 5.5)));
+        var cut = Node("op.cut", ("target", Ref(hole)), ("tool", Ref(above)));
+        await Names(Linked(plate, hole, over, above, cut), cut, "the M5 thread of tapped");
+    }
+
     [Fact]
     public async Task A_chamfer_too_large_for_a_mouth_with_no_lead_in_points_to_the_lead_in()
     {

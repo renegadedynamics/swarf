@@ -86,8 +86,12 @@ public sealed class ThreadCostTests(ITestOutputHelper output)
         clock.Restart();
         var kept = ThreadsOnSolid.Kept(part.Part, held.Threads);
         var judged = clock.ElapsedMilliseconds;
+        // A thousand marks (the hundred, ten times over) on the same result: the judge goes as the marks.
+        clock.Restart();
+        var many = ThreadsOnSolid.Kept(part.Part, [.. Enumerable.Repeat(held.Threads, 10).SelectMany(t => t)]);
+        var thousand = clock.ElapsedMilliseconds;
         output.WriteLine($"100 M3 holes, a quarter cut away: whole evaluation {all} ms; the judge alone {judged} ms over {part.Part.Faces().Count} faces; " +
-                         $"{kept.Count} threads kept of {held.Threads.Count} (the result holds {part.Threads.Count})");
+                         $"{kept.Count} threads kept of {held.Threads.Count} (the result holds {part.Threads.Count}); 1,000 marks {thousand} ms, {many.Count} kept");
         Assert.Equal(part.Threads.Count, kept.Count);
     }
 }

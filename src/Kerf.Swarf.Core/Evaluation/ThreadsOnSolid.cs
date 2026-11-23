@@ -11,14 +11,17 @@ namespace Kerf.Swarf.Core.Evaluation;
 /// <para>
 /// A thread is on a solid where its flanks are still the solid's surface. Its place (<see cref="ThreadPlace"/>) says where
 /// the flanks are: at each of several stations along its whole form, the point on the flank a quarter pitch past the crest
-/// nearest the station, at the pitch radius, at four angles round. A station is still there where any of its points lies
+/// nearest the station, at the pitch radius, at twelve angles round (so a sector of a thread 30° wide or more is found
+/// at any turn). A station is still there where any of its points lies
 /// within <see cref="Tolerance"/> of the solid's faces, measured by Kerf's exact distance to the faces whose boxes reach
 /// it (Kerf 0.9.0 can't say reliably whether a point a hundredth into a thread's groove is inside: docs/kerf-requests.md,
 /// 43). A thread with no station left is gone; one with some is kept, its span trimmed to the stations left, to within
 /// half a station's spacing.
 /// </para>
 /// <para>
-/// Bounded: every face's box once a step; each thread at most <see cref="MostStations"/> stations of four points, each
+/// Stations are a pitch apart or less (round 6 of the review: 1.175 mm apart, half a millimetre of thread left at the far
+/// end of an M5 was judged gone, and a 40° sector at most turns).
+/// Bounded: every face's box once a step; each thread at most <see cref="MostStations"/> stations of twelve points, each
 /// measured only against the faces near it, and a station stops at its first point found. Cost on the owner's Mac: see
 /// C22's note (a plate of 100 tapped holes cut by a box).
 /// </para>
@@ -29,7 +32,10 @@ internal static class ThreadsOnSolid
     public const double Tolerance = 2 * Operations.Threads.SurfaceTolerance;
 
     /// <summary>The most stations a thread is judged at.</summary>
-    public const int MostStations = 8;
+    public const int MostStations = 32;
+
+    /// <summary>How many angles round the axis each station is looked for at.</summary>
+    public const int Angles = 12;
 
     /// <summary>The marks whose threads are still on <paramref name="solid"/>, each trimmed to what is left of it.</summary>
     public static List<ThreadMark> Kept(Part solid, IReadOnlyList<ThreadMark> marks)
@@ -80,14 +86,15 @@ internal static class ThreadsOnSolid
             return null;
         }
 
+        // Stations at both ends of the span and a pitch apart or less between, so the last half millimetre at either end is
+        // looked at; a station's points, round the helix, reach a quarter pitch below it and three quarters above.
         var span = place.To - place.From;
-        var count = Math.Clamp((int)Math.Round(span / place.Pitch), 1, MostStations);
-        var step = span / count;
+        var gaps = Math.Clamp((int)Math.Ceiling(span / place.Pitch - 1e-9), 1, MostStations - 1);
+        var step = span / gaps;
         int? first = null, last = null;
-        for (var k = 0; k < count; k++)
+        for (var k = 0; k <= gaps; k++)
         {
-            var t = place.From + (k + 0.5) * step;
-            if (Present(t))
+            if (Present(place.From + k * step))
             {
                 first ??= k;
                 last = k;
@@ -95,14 +102,14 @@ internal static class ThreadsOnSolid
         }
 
         return first is { } from && last is { } to
-            ? place with { From = place.From + from * step, To = place.From + (to + 1) * step }
+            ? place with { From = place.From + Math.Max(0, from - 0.5) * step, To = place.From + Math.Min(gaps, to + 0.5) * step }
             : null;
 
         bool Present(double t)
         {
-            for (var q = 0; q < 4; q++)
+            for (var q = 0; q < Angles; q++)
             {
-                var angle = q * Math.PI / 2;
+                var angle = q * 2 * Math.PI / Angles;
                 // The crest at this angle nearest the station (a right-hand thread's rises along the axis going round), and
                 // the flank a quarter pitch past it, where the form crosses the pitch radius.
                 var crest = (leftHanded ? -1 : 1) * angle / (2 * Math.PI) * place.Pitch;
