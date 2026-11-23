@@ -147,7 +147,8 @@ public sealed class PaletteSearchTests
         // "repeat" is Repeat's title and the patterns' synonym; "group" is Group's title and Join's (Tinkercad's)
         // synonym: the title stays first, the synonym's operation next, before titles that only contain it.
         Assert.Equal(["Repeat", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(3).Select(f => f.Item.Title));
-        Assert.Equal(["Group", "Join"], Find("group").Found.Take(2).Select(f => f.Item.Title));
+        // (Group these, 23 November 2026, is a title starting with the word, which comes before a synonym, as the tiers say.)
+        Assert.Equal(["Group", "Group these", "Join"], Find("group").Found.Take(3).Select(f => f.Item.Title));
 
         // "sketch" is a title and one word of several synonyms ("sketch fillet", "translate sketch"): a word of a longer
         // synonym lifts nothing, so the title stays first.
