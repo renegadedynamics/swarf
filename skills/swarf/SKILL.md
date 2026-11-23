@@ -200,9 +200,11 @@ proportions, not sizes: scale it from one size you know. Say which sizes came fr
 description, and which you estimated.
 
 A file the maker has (a supplier's STEP, an STL, a logo's SVG, a laser DXF) comes in with **`swarf import FILE SOURCE`**
-(the `import` tool): STEP as solids, STL as a mesh (not a solid: read its health in the reply; `mesh.solid` makes a sound
-one a solid), SVG or DXF as a sketch at true size. Read every warning in the reply (a unit assumed, what was left out)
-and tell the maker; an STL's size shows whether it was made in inches.
+(the `import` tool): STEP as solids, STL or 3MF as a mesh (not a solid: read its health in the reply; `mesh.solid` makes
+a sound one a solid, each of a 3MF's named bodies its own), SVG or DXF as a sketch at true size, and a PNG or JPEG as a
+reference image to draw over (`import.image`; never part of the model; scale it with `scale=points` and its two points'
+pixels `from-x`, `from-y`, `to-x`, `to-y` and the true `distance`). Read every warning in the reply (a unit assumed,
+what was left out, a picture not yet scaled) and tell the maker; an STL's size shows whether it was made in inches.
 
 ## Keeping the graph tidy
 

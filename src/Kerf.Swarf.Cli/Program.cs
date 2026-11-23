@@ -35,7 +35,8 @@ public static class Program
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
           swarf import FILE SOURCE [--embed yes|no] [--after NODE] [--name NAME]
-                                                STEP as solids, STL as a mesh (with its health), SVG or DXF as a sketch;
+                                                STEP as solids, STL or 3MF as a mesh (with its health), SVG or DXF as a
+                                                sketch, PNG or JPEG as a reference image to draw over;
                                                 kept in the document up to 2 MB, by its path beside it beyond
           swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
