@@ -152,7 +152,14 @@ public sealed record Told
         : (this with { Kept = null, Renamed = null, Unfollowed = [] }) is { Any: true } rest ? rest : null;
 
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+    /// <summary>
+    /// After a step put in a List's or a Group's item's place (<see cref="Commands.InItsPlace"/>): the item it took the
+    /// place of, now outside the List, and that List, so it is said once that the item is now the step and where the part
+    /// as drawn went.
+    /// </summary>
+    public (NodeId Item, NodeId Outside)? InPlace { get; init; }
+
+    public bool Any => InPlace is not null || Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
@@ -275,6 +282,14 @@ public static class Telling
     public static string? Text(Graph graph, Registry registry, Told told, bool asked = false)
     {
         var sentences = new List<string>();
+        // A step in an item's place: the item is now the step, and the part as drawn sits outside the List.
+        if (told.InPlace is { } inPlace && told.Node is { } step)
+        {
+            var what = graph.Find(step)?.Node is { } made && registry.Find(made.Operation) is { } op ? op.DisplayName : "the step";
+            sentences.Add($"{Name(graph, step)} ({what}) now stands in {Name(graph, inPlace.Outside)} where {Name(graph, inPlace.Item)} was; " +
+                          $"{Name(graph, inPlace.Item)} as drawn sits before {Name(graph, inPlace.Outside)}.");
+        }
+
         // A splice, said afterwards where it wasn't asked ("Don't ask again"): in the question's own sentences, made
         // by the same code, so what is said can't differ from what would have been asked.
         if (!asked && told.Moved is { } moved && (told.Changes.Count > 0 || told.Missing.Count > 0))

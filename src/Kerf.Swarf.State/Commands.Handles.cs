@@ -19,6 +19,12 @@ public static partial class Commands
         }
 
         var node = NewNode(s, registry, op, Spot.AfterNode(place)).WithArgument(parameter, value);
+        // A part that is an item of a List or a Group is moved in its place, so the List shows it once (InItsPlace).
+        if (InItsPlace(s, registry, source, node) is { } inPlace)
+        {
+            return inPlace;
+        }
+
         var graph = WithTarget(s.Graph.InsertAfter(source, node), registry, node.Id, keepResult: false);
         var (placed, told) = Settled(graph, registry, node.Id, copy: false);
         return ExpandNew(Edit(s, Names.OnDemand(placed, registry), node.Id, told), node);
