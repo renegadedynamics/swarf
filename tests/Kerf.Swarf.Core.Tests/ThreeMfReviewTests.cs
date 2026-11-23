@@ -363,14 +363,21 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
     public void A_name_a_body_cant_hold_is_changed_and_said()
     {
         var read = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "a/b[1] &amp; &lt;x&gt; &quot;q&quot;"), "<item objectid=\"1\"/>")));
-        Assert.Equal("a b 1 x q", read.Bodies[0].Name);
-        Assert.Contains("\"a/b[1] & <x> \"q\"\" is \"a b 1 x q\"", Assert.Single(read.Notes, n => n.Code == "swarf.import-name-changed").Message, StringComparison.Ordinal);
-        // Names a body can hold are kept as they are, and nothing is said.
-        var plain = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "Shape-Box (2), v1.5"), "<item objectid=\"1\"/>")));
-        Assert.Equal("Shape-Box (2), v1.5", plain.Bodies[0].Name);
+        // Only what a name of Swarf's can't hold (Commands.CheckName: a dot, a slash, a bracket) is changed; markup it can.
+        Assert.Equal("a b 1 & <x> \"q\"", read.Bodies[0].Name);
+        Assert.Contains("\"a/b[1] & <x> \"q\"\" is \"a b 1 & <x> \"q\"\" (a dot, a slash or a bracket made a space)", Assert.Single(read.Notes, n => n.Code == "swarf.import-name-changed").Message, StringComparison.Ordinal);
+        // Names a body can hold are kept as they are, and nothing is said: Fusion's "Component1:1" among them.
+        var plain = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: "Shape-Box (2), Component1:1 &amp; nut"), "<item objectid=\"1\"/>")));
+        Assert.Equal("Shape-Box (2), Component1:1 & nut", plain.Bodies[0].Name);
         Assert.DoesNotContain(plain.Notes, n => n.Code == "swarf.import-name-changed");
-        Assert.Equal("a b", ImportNames.Body("a\u2028b", out var changed));
+        Assert.Equal("a b", ImportNames.Body("a\u2028b", out bool changed));
         Assert.True(changed);
+        // A name cut short is said to have been cut, not to have held marks (the second review).
+        var cut = Read(ThreeMf(Model(BoxObject(1, 1, 1, 1, name: new string('n', 100)), "<item objectid=\"1\"/>")));
+        Assert.Equal(ImportNames.MaxLength, cut.Bodies[0].Name.Length);
+        var said = Assert.Single(cut.Notes, n => n.Code == "swarf.import-name-changed").Message;
+        Assert.Contains($"(cut to {ImportNames.MaxLength} characters)", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("made a space", said, StringComparison.Ordinal);
     }
 
     [Fact]

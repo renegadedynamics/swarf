@@ -382,7 +382,7 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
             var mesh = Assert.IsType<MeshValue>(await Imported(written.Data, Path.GetFileNameWithoutExtension(file) + ".3mf"));
             var part = ((PartValue)results[last.Id]).Part;
             Assert.Equal(written.Bodies, mesh.Bodies.Count);
-            var names = written.BodyNames.Select((n, i) => n ?? (written.Bodies == 1 ? Path.GetFileNameWithoutExtension(file) : $"{Path.GetFileNameWithoutExtension(file)} {i + 1}")).ToList();
+            var names = written.BodyNames.Select((n, i) => n ?? (written.Bodies == 1 ? Path.GetFileNameWithoutExtension(file) : $"{Path.GetFileNameWithoutExtension(file)} {i + 1}")).Select(n => ImportNames.Body(n, out bool _)).ToList(); // a kept file's name holds dots, which a body's can't
             Assert.Equal(names, mesh.Bodies.Select(b => b.Name));
             var tolerance = graph.Settings.Export.Millimetres;
             var solids = part.Solids();
