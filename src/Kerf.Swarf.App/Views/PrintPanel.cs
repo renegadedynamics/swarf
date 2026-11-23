@@ -279,11 +279,16 @@ public sealed class PrintPanel : UserControl
     private Control Figures(Printer printer)
     {
         var row = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 2 };
-        void Figure(string what, string label, double value, string unit, Func<PrintLimits, double, PrintLimits> set)
+        void Figure(string what, string label, double value, string unit, Func<PrintLimits, double, PrintLimits> set, string? help = null)
         {
             var text = Ui.Label(label);
-            var box = new TextBox { Text = NumberValue.Format(value), Width = 64, Name = $"PrintFigure{char.ToUpperInvariant(what[0])}{what[1..]}" };
+            var box = new TextBox { Text = NumberValue.Format(value), Width = 64, Name = $"PrintFigure{char.ToUpperInvariant(what[0])}{what[1..].Replace(" ", "", StringComparison.Ordinal)}" };
             Ui.Labelled(text, box);
+            if (help is not null)
+            {
+                ToolTip.SetTip(box, help);
+            }
+
             Ui.OnCommit(box, () =>
             {
                 var typed = (box.Text ?? "").Trim().TrimEnd('°').Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim();
@@ -313,6 +318,9 @@ public sealed class PrintPanel : UserControl
         Figure("wall", "Thinnest wall", printer.Limits.WallLimit, "mm", (l, v) => l with { Wall = v });
         Figure("overhang", "Overhangs to", printer.Limits.Overhang, "° from vertical", (l, v) => l with { Overhang = v });
         Figure("bridge", "Bridges to", printer.Limits.Bridge, "mm", (l, v) => l with { Bridge = v });
+        Figure("first layer", "First layer", printer.Limits.FirstLayer, "mm", (l, v) => l with { FirstLayer = v },
+            "How high the first layer is printed. A slicer cuts each layer at its middle, so a face facing down lower than half of it " +
+            "above the bed prints in the first layer and isn't checked as a ceiling or an overhang; one higher is printed over air, and is.");
         return row;
     }
 

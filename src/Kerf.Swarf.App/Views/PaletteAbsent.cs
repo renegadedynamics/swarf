@@ -14,10 +14,6 @@ public static class PaletteAbsent
 {
     public static readonly IReadOnlyList<PaletteAbsence> Table =
     [
-        new(["thread", "threads", "threaded", "tapped"],
-            "Swarf has no thread operation. You can model a thread by sweeping its profile along a Helix (the guide's " +
-            "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
-            ["curve.helix", "op.sweep", "op.hole"]),
         new(["wavefront", "obj file"],
             "Swarf imports STEP, STL, 3MF, SVG and DXF, not OBJ. A mesh saved again as STL or 3MF from the program that made it imports.",
             [MainView.ImportTitle]),

@@ -26,7 +26,8 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
 
     // The preferences' keys: the bed's, as the view has always kept them, and the checks'.
     private const string PrinterKey = "bed.printer", SizeKey = "bed.size", PlacedKey = "bed.origin";
-    private const string NozzleKey = "print.nozzle", WallKey = "print.wall", OverhangKey = "print.overhang", BridgeKey = "print.bridge";
+    private const string NozzleKey = "print.nozzle", WallKey = "print.wall", OverhangKey = "print.overhang", BridgeKey = "print.bridge",
+                         FirstLayerKey = "print.first-layer";
 
     /// <summary>
     /// The printer as the preferences have it, anything they don't have as at first. A printer that's no longer in the
@@ -95,14 +96,16 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
         var wall = Figure("wall", WallKey, "mm");
         var overhang = Figure("overhang", OverhangKey, "°");
         var bridge = Figure("bridge", BridgeKey, "mm");
+        var firstLayer = Figure("first layer", FirstLayerKey, "mm");
         limits = limits with
         {
             Nozzle = nozzle ?? limits.Nozzle, Wall = wall, Overhang = overhang ?? limits.Overhang, Bridge = bridge ?? limits.Bridge,
+            FirstLayer = firstLayer ?? limits.FirstLayer,
         };
         return new Printer(bed with { Origin = placed }, limits)
         {
             Problem = problems.Count == 0 ? null : string.Join(" ", problems),
-            Chosen = key is not null || nozzle is not null || wall is not null || overhang is not null || bridge is not null,
+            Chosen = key is not null || nozzle is not null || wall is not null || overhang is not null || bridge is not null || firstLayer is not null,
         };
     }
 
@@ -133,6 +136,7 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
         preferences.Set(WallKey, Limits.Wall is { } w ? F(w) : "");
         preferences.Set(OverhangKey, F(Limits.Overhang));
         preferences.Set(BridgeKey, F(Limits.Bridge));
+        preferences.Set(FirstLayerKey, F(Limits.FirstLayer));
     }
 
     /// <summary>"250 x 210 x 220", as a size is kept.</summary>
@@ -165,8 +169,9 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
     }
 
     /// <summary>The figures the checks use, as the panel and the tools say them: "Prusa MK4 or MK4S, 250 × 210 × 220 mm;
-    /// a 0.4 mm nozzle, walls from 0.8 mm, overhangs to 45°, bridges to 10 mm".</summary>
+    /// a 0.4 mm nozzle, walls from 0.8 mm, overhangs to 45°, bridges to 10 mm, a first layer of 0.2 mm".</summary>
     public string Describe() =>
         $"{Bed.Describe()}; a {NumberValue.Format(Limits.Nozzle)} mm nozzle, walls from {NumberValue.Format(Limits.WallLimit)} mm" +
-        $"{(Limits.Wall is null ? " (two of its lines)" : "")}, overhangs to {NumberValue.Format(Limits.Overhang)}° from vertical, bridges to {NumberValue.Format(Limits.Bridge)} mm";
+        $"{(Limits.Wall is null ? " (two of its lines)" : "")}, overhangs to {NumberValue.Format(Limits.Overhang)}° from vertical, bridges to {NumberValue.Format(Limits.Bridge)} mm, " +
+        $"a first layer of {NumberValue.Format(Limits.FirstLayer)} mm";
 }

@@ -1,0 +1,72 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 30,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "jbybrwbfgx",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "zh5che3xs9",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 20,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "jbybrwbfgx"
+        },
+        "kind": {
+          "choice": "threaded"
+        },
+        "thread": {
+          "choice": "M5"
+        }
+      }
+    }
+  ]
+}

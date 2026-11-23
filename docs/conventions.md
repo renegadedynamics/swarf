@@ -84,6 +84,9 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
 | Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
 | (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026) | C15, C17, C26 |
+| (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
+| (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
+| (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*) | C28 |
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
@@ -3616,13 +3619,21 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   so a chamfer, cone or countersink at exactly the limit isn't; a curved face is cut where its slope, linear between
   each triangle's corners' surface normals on a mesh of 0.01 mm, crosses the limit (a ball of r 10: the cap within
   0.5% of 2πr²(1 − cos 45°) = 184.03 mm²). Faces that touch are one region. Left out: faces resting on the bed (flat,
-  facing down, within 0.05 mm of the lowest point), and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
+  facing down, within 0.05 mm of the lowest point); **a face facing down wholly lower than half the first layer's height
+  above the bed** (the printer's figure, 0.2 mm unless given, so 0.1 mm): a slicer cuts each layer at its middle, so such
+  a face is printed in the first layer and is no ceiling or overhang; counted and said with what was left out ("lower
+  than half the first layer (0.1 mm of 0.2 mm) above the bed … a slicer cuts each layer at its middle"). A face between
+  half the first layer and the whole is printed by the second layer over air, and is judged as any face (*proposed*,
+  rounds 5 and 6 of the threads review, 23 November 2026: a through thread's mouth, P/16 above the bed, was said as "A flat
+  ceiling 10.2 mm across … likely to sag"; then the whole layer hid a ceiling on a 0.15 mm foot. A mouth P/16 deep at
+  half a layer or more, a pitch of 1.6 mm or more, is said); and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
   a hole is a whole bore, a hollow cylinder all the way round (its mesh's points, seen along its axis, leave no gap
   over 45°, all along it: at stations a millimetre apart, a diameter in from each end, the triangles crossing each go
   round it; a bore shorter than two diameters has no stations and is left out on the first test alone), through or blind,
   whose overhang
   is only its own roof, which prints as a slight droop; a cove or a groove (part of a round) is judged by its slope as
-  any face is. A thread's flanks in a bigger hole, or a vertical one, are said. A flat ceiling held at
+  any face is. A thread's flanks are said in a hole of any size and tilt (a thread isn't a
+  plain bore; C22 has what is said of one). A flat ceiling held at
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
   limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang.
 - **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
@@ -3638,7 +3649,9 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   Sharp edges themselves are found by the part's shape: a convex edge between two faces meeting at under 60° in the
   material, or a point where one face closes on itself at under 87° (a cone's tip, even one whose rays all graze), or
   several at under 60° (so a pyramid's 80° apex is neither wall nor sharp edge, said with what the checks don't cover); one finding each (a face pair's edges together), said once and quietly ("prints blunt",
-  `swarf.print-sharp-edges`), never as a wall of 0 mm, and not at all within the wall limit of the bed. **One thin place is one finding:** each point joined to where its ray left,
+  `swarf.print-sharp-edges`), never as a wall of 0 mm, and not at all within the wall limit of the bed. A ray that
+  leaves by a face sharing an edge with its own, or only a corner (as where a chamfer cuts a thread's tooth off at its
+  end, 23 November 2026), within the wall limit of it, reads the edge's material, not a wall's. **One thin place is one finding:** each point joined to where its ray left,
   and to points within one and a half spacings, so a wall's two sides, and a web between two holes, are one region;
   its area is one side's (half the surface measured thin); points join within two spacings. Points: along each
   triangle's longest side columns no more than half the limit apart, and in each column points no more than that apart,
@@ -3652,7 +3665,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
 - **The printer's figures are the maker's, a preference** (`State.Printer`, the one place that holds them, for the app,
   the command line and the tools on a file alike, from the desktop's preferences): the bed and build height (as before),
   the nozzle (0.4 mm), the thinnest wall (two nozzle lines, 0.8 mm, unless given), the overhang limit (45° from
-  vertical) and the longest bridge (10 mm). A printer's fit profile (after 1.0) is a named list of these.
+  vertical), the longest bridge (10 mm) and the first layer's height (0.2 mm, from 0.05 to 1 mm; added in round 5 of the
+  threads review, `print.first-layer`, the print panel's First layer). A printer's fit profile (after 1.0) is a named list of these.
 - **Said as advice, never as a fault.** Not in the problems list, never red: overhangs in the warning's colour, thin walls
   in another, bridges quietly, the bed a plane under the part; words that say what they are and aren't ("steeper than
   45°, so likely to need supports", "may not print with a 0.4 mm nozzle", never "will fail"); what the checks never cover
@@ -5407,6 +5421,125 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   picked faces **Plane between them**; a Pattern's or a Mirror's plane, axis, direction and path are picked as any is,
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
   which stays a one-step add.
+
+*Proposed* (threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
+real geometry, sized so the printed part works.**
+
+- **Where they live.** A threaded hole is a Hole (Kind **Threaded**); a pocket for a heat-set insert is a Hole (Kind
+  **Heat-set insert**); a thread on a cylinder isn't a hole, so it is **Thread** (`op.thread`), on the cylinder's round
+  face, as a Shell's openings say which solid. Their sizes are the document's **thread table** and **insert table**,
+  rows copied in as the screw table's are, Swarf's own in `Tables/tables.json`, a maker's own beside them; a thread may
+  also be Custom (its major diameter and pitch typed). The glossary has the words.
+- **The form** is the ISO 68-1 basic profile (H = 0.866025·P; flats of P/8 at the major diameter and P/4 at the minor;
+  D1 = D − 1.082532·P, D2 = D − 0.649519·P), every diameter moved by the **allowance**: a hole's each D + a, a bolt's
+  D − a. **0.2 mm** to start (`BuiltIn.FirstAllowance`): an FDM printer's holes come out 0.1 to 0.2 mm small and makers
+  printing threads for metal screws report 0.2 to 0.4 mm; 0 is the standard's own size.
+- **The construction** is one screw solid sewn from ruled faces between one-turn helices, the true helicoid, then one cut
+  (`Threads`, embedded and written into exported code). A thread's tool is checked by Pappus (its volume within 1e-6 of
+  2π times the profile's first moment a turn), and the result measured: the major, pitch and minor diameters and the
+  hand, the form's surface found within 0.005 mm of where it should be at four angles. Either wrong is
+  `swarf.thread-wrong`, never a part shown as right.
+- **Its limits, each with its code:** a size that leaves no thread or no core (`swarf.thread-size`); an allowance that
+  takes the thread away, or is negative (`swarf.thread-allowance`); a thread deeper than its hole, longer than its face
+  or of fewer than three turns (`swarf.thread-length`); a face that isn't one whole round cylinder of solid, or is far
+  from the thread's size (`swarf.thread-face`). Warned: an allowance taking more than half the thread's depth
+  (`swarf.thread-shallow`); less than 1 mm of part round a thread or under a bolt's root (`swarf.thread-wall`); a
+  cylinder narrower than the thread's major diameter, so flat crests (`swarf.thread-crests`); a pocket shallower than
+  its insert (`swarf.insert-shallow`) or with less wall than the table's least (`swarf.insert-wall`); and a Mirror of a
+  solid with threads, which turns their hand (`swarf.mirror-thread`: said, not mended, as re-making the thread would
+  make the mirror something other than a mirror, and a left-hand copy may be meant). A threaded hole's tool reaches two
+  and a half pitches above its start, and what it cuts there is `swarf.hole-cuts-behind`, as a plain hole's.
+- **What it costs** (*proposed*, after the review, 22 November 2026): a hole's thread is cut **once into a sleeve**, a
+  plain cylinder half a pitch wider than its major diameter (`Threads.Sleeve`), kept by what defines it (size, pitch,
+  allowance, hand, length, lead-in) and shared by every hole of that kind; each hole is then the part bored to the
+  sleeve's size and the sleeve, turned to its phase, sewn in face to face (the bore's wall and the sleeve's outside lie one
+  on the other, and go), with no Boolean of the thread. The sleeve is checked once (its thread measured; through, its
+  volume against Pappus's), and the whole result's volume against the part's less the bores' and with the sleeves'. Where a
+  sleeve doesn't fit (a start face not flat and square all round it, something else within its radius, holes too close),
+  the hole is cut into the part as before. A solid's volume is kept by its shape (`Volumes`), so a step after the threads
+  doesn't measure them again. Eight M6 × 20 holes in a plate: an edit to the plate 1.6 s (was 15), a step after them
+  nothing; meshing them 4.6 s. Suppress the threads to work fastest. There is no cosmetic mode. *After the second
+  review* (23 November 2026): the sewn result is cleaned (Kerf's same-domain unify), so each sleeve's end ring is one
+  face with the face it lies in, and the result is face for face what a cut gives (a test over a sample of the table and
+  both hands: the same faces, the top one face, a sketch, a Shell, a Fillet and Hole here on it working). **Where the
+  cheap way can't be used** the hole is cut into the part, about six times the cost (an M5 near a side: 1.9 s against
+  0.3 s): a hole whose sleeve would reach past the part's side or into another feature, one on a face that isn't flat
+  and square to it (a slope, a cylinder's side), one whose far end isn't flat and square, and holes closer together than
+  a sleeve's width (the thread's major diameter and a pitch).
+- **One helix on each axis** (`Threads.Phase`): every thread of one pitch and hand on one axis line is the same helix,
+  anchored on the line (pointed as D10 points an axis; from where it passes nearest the origin; round from the model's X
+  made square to it, its Y for an axis along X), so coaxial tapped parts and a bolt through them are in step whatever
+  their faces. A part moved along its axis afterwards by other than whole pitches isn't. A cut Kerf can't make is tried
+  again changing only what cuts nothing (the order of the cuts; the screw's inner or outer wall), never the thread's place.
+- **The whole form reaches the depth asked:** the screw starts a pitch and a half below a Thread depth (its run-out, in
+  the plain bore below), so the Depth must leave that room; a blind thread the whole hole ends its whole form a pitch and
+  a half above the floor, as a tap's does. A bolt's Length is its whole form's too.
+- **The threads a solid holds travel with it** (`PartValue.Threads`, as `Unrecorded` does): Hole and Thread add theirs,
+  and every result takes those of **what it is made from, by the rule delete and suppress hand on by** (its base: a
+  feature's target while it combines, a mirror's or a pattern's shape, the solid a fillet's, a chamfer's, a shell's or a
+  draft's selection is of; and every input of a Join, a Cut or an Intersect), so a new operation can't forget them (a
+  table test over every operation in the registry proves it, each operation a case, and only the six that give no solid,
+  and Thread, which this plate has no round face for, skip, by name). The records are **set, never
+  appended**: a result's own threads are those its operation made less those it was handed, so a step that gives back
+  what it was given (a Scale of 1, a Move by nothing, a pattern of one, a suppressed step, a function returning its
+  argument) holds each thread once.
+- **A record holds its thread's place** (`ThreadPlace`, round 5 of the review, 23 November 2026, *proposed*): the axis (a
+  point on it where the form's crest lies at a given angle, and its direction, out of the solid at the end the thread
+  starts), the span of its whole form along it, the pitch, the radii as cut and whether it is a hole's or a bolt's, with
+  the size, the hand and the node. A rigid step (C29's `Operation.Rigid`: Move, Rotate, Place against, a Mirror or a
+  Scale as a new solid) moves it by the step's own `RigidTransform`, which a reflection turns the hand of and a scale
+  scales; a pattern carries it to every copy by the places it put them (`PartValue.Copies`); a Mirror joined to its
+  target carries its shape's by the same reflection. Two records of one size and hand on one axis line, their spans
+  meeting, are one thread (a part joined with itself, a list of a part and its own copy). The phase isn't compared: one
+  pitch and hand on one line is one helix (`Threads.Phase`), so a copy moved along its axis by other than whole pitches
+  (0.4 mm, say) is taken as the same thread before it is judged, as two threads there can't both be. **After any step
+  that isn't rigid** (a Boolean, a Split, a Shell, a Fillet, a pattern's join, anything that may take material away), each
+  record is kept only where its thread is still on the solid, judged from the solid (`ThreadsOnSolid`): at stations at
+  both ends of its span and a pitch apart or less between (32 at most), the point on the flank a quarter pitch past the
+  crest, at the pitch radius, at twelve angles (so a sector 30° wide or more is found at any turn; round 6: at four, a 40°
+  sector of an M5 was lost at most turns, and half a millimetre left at the far end), within 0.01 mm of the result's faces
+  by Kerf's exact distance, only to the faces whose boxes reach it (every face's loose box once a step); kept if any
+  station is, its span trimmed to within half a station of the stations left. Once a result, cached by its solid. Cost:
+  a plate of 100 M3 holes, a quarter cut away by a box, 696 ms over 4,058 faces (75 kept; 592 ms at four angles and 8
+  stations), against 87 s for the holes and the cut; 1,000 marks on that result 6.9 s, as the marks. Known, left as it is: a Mirror joined to its shape, with a thread's axis on the mirror
+  plane, keeps a right-hand and a left-hand record of what is a crossed groove, neither. The
+  places are there too for advice a thread's place makes possible (one finding a thread in the print checks, its own
+  words, a later lane). A thread an unnamed step of a function cuts is named by the function and the call ("the Hole in
+  Tap, called by first"). Place against's Flip is a half turn, never a mirror, so it says nothing. Mirror turns the hand of
+  what it mirrors, never of its target, warning exactly when that holds one still on the result (a mirror of a mirror is
+  right-hand again, and says so). A Scale other than 1 warns (`swarf.scale-thread`): a scaled thread, its diameter and pitch both scaled, fits no
+  standard screw, and is named so ("M5 scaled by 2"). A Kind from a Choice
+  node, a thread made in a function or a loop are seen alike; a solid from a file holds none, and nothing is said. Scale
+  refuses a negative factor, so never mirrors. The exported code can't carry the mark (a Kerf solid has nowhere to keep
+  it): its header lists the warning as the app gave it, and the code doesn't say it again at other values.
+- **The wall round a thread is measured exactly:** the least distance from its axis to the part's faces the axis doesn't
+  pass through (so a blind hole deeper than its part isn't a thin wall, and a slot of any width beside it is seen).
+- **What stays:** the plain bore below a blind thread is a hair (0.005 mm) inside the thread's minor radius, as on it two
+  faces would lie one on the other; where the thread runs out above it, that hair is a face 0.005 mm wide, which Kerf's
+  mesher meshes with a few slivers under 0.1 µm high (9 for M6, 27 for M8×1): the mesh is sound and they print as
+  nothing. A bolt's 45° chamfer meets the 0.1-pitch crest flat in a short edge, which is the geometry, not an offset.
+  A hole with no lead-in has a **mouth**, a plain counterbore a hair wider than the thread's major radius and P/16 deep,
+  so the face it starts on stays one face round it (the thread's crest would otherwise leave a sliver of the top as a
+  face of its own); the sleeve and the cut both make it, turned to the thread's phase, so the two ways give the same
+  faces and edges. A thread through the whole hole has one at the face it leaves by as well, so that face is one face
+  too (Place against takes a tapped plate by its bottom); and where it crosses walls (a hole through two plates with a
+  gap, which is cut), each wall's entry and exit on a flat face square to it, held to the face's own plane
+  (`Threads.Crossings`). A fillet or a chamfer of a mouth with no lead-in larger than its P/16 is refused in Swarf's words,
+  pointing to the Hole's lead-in (`swarf.thread-mouth`): the edge is known as a mouth by a thread's place (a circle a
+  hair over its major radius, on its axis). Kerf 0.9.0 can't Shell a part with a blind thread (`modeling.offset-failed`,
+  either way); a through thread shells.
+- **The exported program makes a thread as the app does**, cut once into a sleeve and sewn in (the sleeve's code is
+  exported; only the test hooks aren't): one threaded M5 hole's program, compiled and run, about 3 s, its step in the app
+  0.6 to 4 s. The test of every kept file with Booleans appended builds a program for each step appended, each threaded
+  program cutting its thread again, so it is a case for each threaded file and each kind of step (9 to 32 s each).
+- **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
+  30° half-angle), one overhang; its teeth, narrower than two nozzle lines over most of their height (P/2 at the pitch
+  line, a crest flat of P/4 in a hole and P/8 on a bolt, the allowance moving the whole form), once as a thin wall, its
+  figure the thinnest a ray reads near a tooth's corners (0.09 mm in an M5 hole, 0.05 mm on an M8 bolt); lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
+  of the small holes left out; and the knife edge where a through thread leaves the far face, a note. Put on the bed by a
+  face, a tapped part exports closed, its thread whole. A through thread's far-face mouth, standing on the bed, is lower
+  than half the first layer for every pitch under 1.6 mm (P/16 under 0.1 mm: an M10's 0.094 mm), so prints in it (C29);
+  a coarser one's (an M12's 0.11 mm) is printed over air by the second layer, and is said.
 
 ## Assistants
 

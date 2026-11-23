@@ -651,7 +651,7 @@ public sealed class HoleTests
         var call = Node("fn.drill", ("shape", Ref(plate)), ("kind", Choice("drilled")));
         var graph = Screwed(Linked(plate, call)) with { Functions = [function] };
         var error = Assert.IsType<ErrorValue>(await Last(graph));
-        Assert.Contains("Kind must be Plain, Counterbored or Countersunk; it is \"drilled\".", error.Message);
+        Assert.Contains("Kind must be Plain, Counterbored, Countersunk, Threaded or Heat-set insert; it is \"drilled\".", error.Message);
     }
 
     [Fact]

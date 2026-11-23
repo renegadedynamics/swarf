@@ -37,7 +37,7 @@ public sealed class ChainTests
         ["op.extrude"] = ("profile", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
         ["op.loft"] = ("sections", "-", "target"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
         // Hole: where it goes leads, the target is carried on (D1's table).
-        ["op.hole"] = ("at", "target", "-"),
+        ["op.hole"] = ("at", "target", "-"), ["op.thread"] = ("face", "face", "-"),
         // If, Switch, the loops: From.
         ["flow.if"] = ("from", "from", "-"), ["flow.switch"] = ("from", "from", "-"), ["flow.repeat"] = ("from", "from", "-"),
         ["flow.while"] = ("from", "from", "-"), ["flow.until"] = ("from", "from", "-"),

@@ -1095,9 +1095,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <param name="source">Where the figures come from, for a new size or anew.</param>
     /// <param name="mine">"keep" to keep the document's row of the size as one of the maker's own, offered to later
     /// documents in place of Swarf's; "forget" to forget one of the maker's own (documents holding it keep it).</param>
-    public string Table(string? size = null, IReadOnlyDictionary<string, string>? figures = null, string? source = null, string? mine = null)
+    /// <param name="table">Which table: screws (the default), threads or inserts.</param>
+    public string Table(string? size = null, IReadOnlyDictionary<string, string>? figures = null, string? source = null, string? mine = null, string? table = null)
     {
-        var kind = TableKind.Screws;
+        var kind = table is null ? TableKind.Screws
+            : TableKind.Find(table.Trim().ToLowerInvariant()) ?? throw new AssistException(
+                $"\"{table}\" isn't one of Swarf's tables; they are {string.Join(", ", TableKind.All.Select(k => k.Key))}.");
         string? kept = null;
         var notes = new List<string>();
         if (mine is not null && size is null)

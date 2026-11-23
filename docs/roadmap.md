@@ -403,6 +403,7 @@ checks on every platform come before anything else is built on it.
 | Keeping the work sound | Follow-ups after the phase 3 reviews: what an edit leaves unused found in one sweep of each block (linear on branchy graphs); a path pattern's doubt about its start reaching a hundredth of the path; a taper of straight sides Kerf can't offset checked by Swarf's own offset; import's words for crossing outlines, and the most shapes united brought to about 2.5 s; an export's outcome shown at once, never behind a message waiting; a sketch whose curves cross written as its curves as drawn; this section | `fix/follow-ups-after-the-phase-3-reviews` |
 | Phase 3 | Handles (C15, C17, proposed): a parameter declares where its handle is (`Parameter.Grips`), and the view draws an arrow along a length, across an edge or a ring about an axis for it, dragged with the model following (worked out beside the store, the cache shared), snapped by unit and zoom, one undo step when let go, Esc leaving the file as it was, Tab or a figure typing it at the handle, the arrows nudging it; an Extrude's Distance, a Fillet's Radius, a Chamfer's Length, an Offset's Distance, a Move's By, three angles and a line pattern's Spacing; a solid's arrows add a Move after it, and a Move's own edit it | `view/handles-and-placement` |
 | Phase 3 | Print checks (C29, proposed; file draft 27): will it print, in one place: the bed's fit, overhangs past 45° from vertical split truly on curved faces, bridges held at both sides, and walls thinner than two nozzle lines measured by rays, drawn on the part with the bed under it; which way up the part prints kept in the document as the face set by Put on the bed, found again each time and said when in doubt, and every STL, 3MF and STEP export turned onto it, resting on the bed, and saying it; the printer's figures kept on the machine; the app, `swarf print-check` and the assistants' `print_check` alike, and an export noting a fresh result's findings without ever waiting on the checks | `check/overhangs-and-thin-walls` |
+| Phase 3 | Threads and insert pockets (file draft 29): a threaded Hole and a Thread on a cylinder, real ISO 68-1 geometry with an allowance so a print fits, checked by Pappus and measured; a Hole that is a pocket for a heat-set insert; thread and insert tables in the document; a Mirror of a threaded part warns (C22's notes, proposed) | `feature/threads-and-insert-pockets` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 27
 (the print checks' `settings.print`; 24 was patterns and mirrors about anything's).
@@ -758,7 +759,15 @@ Beside it, in the lanes it leaves free:
   turned part's own axes (reading them falls out of Rotate and Place against, but a drag along them would write figures
   no one typed, conventions.md C15); a second ring on a Rotate (a Rotate shows its own ring only); a taper's angle.
 - **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry
-  with clearance, never cosmetic; pockets for heat-set inserts.
+  with clearance, never cosmetic; pockets for heat-set inserts. *In (22 November 2026, draft 29):* a threaded Hole (ISO
+  metric coarse and fine, UNC and UNF, or typed; through or to a depth; its thread the whole hole or a depth; right or
+  left hand; a lead-in chamfer) and a Thread on a cylinder's face for a printed bolt, both the ISO 68-1 basic profile
+  enlarged or reduced by an **allowance** (0.2 mm on the diameter by default), each checked against Pappus and measured
+  on the result; and a Hole that is a pocket for a heat-set insert (M2 to M6), warned where shallower or thinner-walled
+  than the makers' guidance. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
+  *Still to come:* "pick a face or points and get a Hole" (another lane's); a nut trap; a run-out at a bolt's shoulder.
+  *For the owner to check:* the insert table's figures were gathered from makers' published guidance by search, not from
+  manufacturers' datasheets; M2.5 varies most between makers; the wall figure is Swarf's own rule of thumb.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
   *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two

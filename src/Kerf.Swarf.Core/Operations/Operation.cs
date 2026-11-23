@@ -487,6 +487,14 @@ public sealed class Operation
             return true;
         }
 
+        // A choice that isn't used decides nothing (proposed, 22 November 2026): a screw's Fit is used where its Size is,
+        // and the Size only where the Hole's Kind takes a screw, so a threaded hole uses neither. (Registry refuses a
+        // parameter used only when a choice is that the choice depends on, so this ends.)
+        if (Parameter(when.Choice) is { } decider && !Uses(decider, arguments, chosen))
+        {
+            return false;
+        }
+
         var choice = arguments.GetValueOrDefault(when.Choice) switch
         {
             Literal { Value: ChoiceValue given } => given.Choice,

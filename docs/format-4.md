@@ -2523,6 +2523,23 @@ document, undoable, and never a side effect of exporting.
   a selector gives edges or faces, not points, so a pick there would need a point stored with it, which belongs with
   F7's "near" step; a point typed or worked out serves meanwhile.
 
+*Added* (threads and insert pockets, draft 29 after placement's 28, 22 November 2026, *proposed*):
+
+- **Two more tables**, read as the screw table is (copied in by the edit that first names a row, the document's copy
+  read thereafter, a maker's own rows beside Swarf's): **`threads`**, each row `{"major": {"number": 5, "unit": "mm"},
+  "pitch": {"number": 0.8, "unit": "mm"}, "source": "…"}` (ISO 261 coarse M2 to M12 and ten fine pitches; ASME B1.1 UNC
+  and UNF in inches, the pitch 1/TPI in); and **`inserts`**, `{"diameter": …, "depth": …, "wall": …, "source": "…"}`
+  (M2 to M6). A file writes its tables in the order `screws`, `threads`, `inserts`.
+- **The Hole's Kind** gains `threaded` and `insert`. A threaded Hole writes `"thread"` (a row's key, or `custom` with
+  `"major"` and `"pitch"`), `"allowance"`, `"thread-extent"` (`whole` or `to-depth`, with `"thread-depth"`), and, where
+  not their defaults, `"hand"` (`right`, `left`) and `"lead-in"` (true). An insert's Hole writes `"insert"`. Neither
+  writes the screw's `size`, `fit` or figures: **a choice not used decides nothing** (`Operation.Uses`), so a node of
+  one kind names no row of another's table. A Hole's `extent` and `depth` are the hole's, as before.
+- **`op.thread`**: `{"face": <a selector of one round face>, "thread": "M8", "allowance": …, "extent": "whole" |
+  "to-length", "length": …, "hand": …, "chamfer": true}`.
+- **Not in the file:** a thread's sleeve (cut once, kept in memory) and the threads a solid holds (a mark on the value,
+  for Mirror), both worked out again when the file is read.
+
 **Touches.** `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs`, `BuiltIn.Holes.cs`, `Holes.cs`, a data file,
 `ShapeExport.cs`, the export dialogue. **Conventions:** C22 (holes), C13.
 
@@ -2745,7 +2762,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; the reference image takes draft 30 for `import.image` (D19), 29 being another lane's. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19). F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

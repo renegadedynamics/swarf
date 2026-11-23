@@ -1,0 +1,103 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 30,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "threads": {
+      "M5": {
+        "major": {
+          "number": 5,
+          "unit": "mm"
+        },
+        "pitch": {
+          "number": 0.8,
+          "unit": "mm"
+        },
+        "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "4uyrdd3pnm",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "rk56nmbq2a",
+      "operation": "op.thread",
+      "arguments": {
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "4uyrdd3pnm"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0], "measure": 1200, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "thread": {
+          "choice": "M5"
+        }
+      }
+    }
+  ]
+}

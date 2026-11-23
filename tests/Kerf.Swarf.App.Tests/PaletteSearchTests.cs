@@ -212,8 +212,6 @@ public sealed class PaletteSearchTests
     // ----- What Swarf hasn't got
 
     [AvaloniaTheory]
-    [InlineData("thread", new[] { "Helix", "Sweep", "Hole" })]
-    [InlineData("threads", new[] { "Helix", "Sweep", "Hole" })]
     [InlineData("wavefront", new[] { MainView.ImportTitle })]
     [InlineData("trace a picture", new[] { MainView.PictureTitle })]
     [InlineData("assembly", new[] { "List", "Group" })]
@@ -253,13 +251,14 @@ public sealed class PaletteSearchTests
     }
 
     [AvaloniaFact]
-    public void Thread_says_Swarf_has_none_and_that_a_helix_and_a_sweep_make_one()
+    public void Thread_finds_the_Thread_and_the_Hole_that_cut_real_threads()
     {
+        // Swarf has threads now (22 November 2026): "thread" is no longer something it hasn't got.
         var thread = Find("thread");
-        Assert.StartsWith("Swarf has no thread operation.", thread.Absent!.Message, StringComparison.Ordinal);
-        Assert.Contains("Helix", thread.Absent.Message, StringComparison.Ordinal);
-        // True today: the helix is a path to sweep a thread's profile along.
-        Assert.Contains("thread", Registry.Default["curve.helix"].Documentation, StringComparison.Ordinal);
+        Assert.Null(thread.Absent);
+        Assert.Equal("Thread", thread.Found[0].Item.Title);
+        Assert.Contains(Find("tapped hole").Found, f => f.Item.Title == "Hole");
+        Assert.Contains(Find("heat-set insert").Found, f => f.Item.Title == "Hole");
     }
 
     [AvaloniaFact]

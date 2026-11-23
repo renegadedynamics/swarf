@@ -113,6 +113,32 @@ internal static class EveryView
             Look($"a Chamfer, {kind}");
         }
 
+        // A Hole of each kind, a threaded one with its thread to a depth and of a custom size, and a Thread with More
+        // options open.
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.hole"));
+        var hole = view.Store.State.Selected!.Value;
+        foreach (var kind in new[] { "threaded", "insert" })
+        {
+            view.Store.Dispatch(s => Commands.SetArgument(s, hole, "kind", new Literal(new Core.Values.ChoiceValue(kind)), view.Store.Registry));
+            await Settle();
+            Look($"a Hole, {kind}");
+        }
+
+        view.Store.Dispatch(s => Commands.SetArgument(s, hole, "kind", new Literal(new Core.Values.ChoiceValue("threaded")), view.Store.Registry));
+        view.Store.Dispatch(s => Commands.SetArgument(s, hole, "thread-extent", new Literal(new Core.Values.ChoiceValue("to-depth")), view.Store.Registry));
+        view.Store.Dispatch(s => Commands.SetArgument(s, hole, "thread", new Literal(new Core.Values.ChoiceValue("custom")), view.Store.Registry));
+        await Settle();
+        Look("a threaded Hole, custom, to a depth");
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.thread"));
+        await Settle();
+        if (view.GetVisualDescendants().OfType<Expander>().FirstOrDefault(e => e.Name == "MoreOptions") is { } threadMore)
+        {
+            threadMore.IsExpanded = true;
+            await Settle();
+        }
+
+        Look("a new Thread, More options open");
+
         // Patterns about the model (22 November 2026): a Pattern along a path with each Spacing is, and a line pattern
         // whose Direction is a face, its More options open.
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.pattern-path"));
