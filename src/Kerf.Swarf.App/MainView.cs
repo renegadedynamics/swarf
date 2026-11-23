@@ -59,7 +59,7 @@ public sealed partial class MainView : UserControl
         var inspector = _inspector = new Inspector(store, Model.Measures, Model.BodiesPanel)
         {
             OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
-            HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow,
+            HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow, AskHandle = (node, parameter) => Model.AskHandle(node, parameter),
             ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
             ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),

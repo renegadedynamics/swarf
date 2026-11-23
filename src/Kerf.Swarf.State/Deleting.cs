@@ -27,6 +27,12 @@ public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
 /// left in the graph.</summary>
 public static class Deleting
 {
+    // Whether a node outside a List is what a step in an item's place moved out (Commands.InItsPlace): named after the
+    // step, as drawn (lid_drawn) or, a step put there before, by its operation's stem (lid_rotated), numbered where taken.
+    private static bool MovedOut(Registry registry, Node node, string stepName) =>
+        node.Name is { } name && (name.StartsWith(stepName + "_drawn", StringComparison.Ordinal) ||
+                                  registry.Find(node.Operation)?.NameStem is { } stem && name.StartsWith($"{stepName}_{stem}", StringComparison.Ordinal));
+
     /// <summary>What deleting a node would do; null if it isn't in the graph.</summary>
     /// <param name="graph">The graph.</param>
     /// <param name="registry">The operations.</param>
@@ -149,7 +155,7 @@ public static class Deleting
             var step = top.Node;
             if (Commands.ItemOf(graph, step.Id) is not { } list || bases[step.Id].Base is not NodeReference { Node: var drawn } || gone.Contains(drawn) ||
                 step.Name is not { } stepName || after.Find(drawn) is not { } drawnPlace || drawnPlace.Owners.Any(o => o.Owner.Id == list) ||
-                drawnPlace.Node.Name?.StartsWith(stepName + "_drawn", StringComparison.Ordinal) != true ||
+                !MovedOut(registry, drawnPlace.Node, stepName) ||
                 !new Dependencies(after).UsedBy(drawn).All(u => after.Find(u) is { } user && user.Owners.Any(o => o.Owner.Id == list)) ||
                 top.Owners is not [.., var (holder, block)])
             {
@@ -159,7 +165,8 @@ public static class Deleting
             // Its slot among what is left of its block: after the nodes before it there that stay.
             var slot = top.Nodes.Take(top.Index).Count(n => !gone.Contains(n.Id) && n.Id != drawn);
             after = after.Remove(drawn).InsertInto(holder.Id, block, slot, drawnPlace.Node.WithName(stepName));
-            back.Add($"{stepName} goes back into {Handles.Called(graph, list)} as it was drawn.");
+            var drawnAs = drawnPlace.Node.Name!.StartsWith(stepName + "_drawn", StringComparison.Ordinal) ? "as it was drawn" : "as it stood before this step";
+            back.Add($"{stepName} goes back into {Handles.Called(graph, list)} {drawnAs}.");
         }
 
         if (back.Count > 0)

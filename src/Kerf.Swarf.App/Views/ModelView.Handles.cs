@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -30,7 +31,29 @@ public sealed partial class ModelView
     private NodeId? _activeNode;
 
     /// <summary>Whether a handle is the keys' (pressed or dragged, and not let go).</summary>
-    public bool HasActiveHandle => _activeHandle is not null || _moveOffered is not null;
+    public bool HasActiveHandle => _activeHandle is not null || _moveOffered is not null || _askedFor is not null;
+
+    // A handle shown only when asked for (a Hole's Depth: Grip.Asked), asked for on this node: until another node is
+    // selected or Esc.
+    private (NodeId Node, string Parameter)? _askedFor;
+
+    /// <summary>
+    /// Shows a handle that is shown only when asked for (a Hole's Depth, which lies inside the part wherever it is seen)
+    /// and opens the box to type it: the palette's, the menu's and the inspector's "Change … in the view". Esc, or another
+    /// node selected, puts it away. False where the node has no such handle now.
+    /// </summary>
+    public bool AskHandle(NodeId node, string parameter)
+    {
+        if (_store.State.Selected != node || Handles.Unavailable(_store.State) is not null)
+        {
+            return false;
+        }
+
+        _askedFor = (node, parameter);
+        ShowHandles();
+        FocusView();
+        return _handles.FirstOrDefault(h => h.Node == node && h.Parameter.Name == parameter && h.Adds is null) is { } handle && TypeHandle(handle.Id);
+    }
 
     // A drag in progress: the handle, the state it began from, the figure it is at (in the handle's unit), and what the
     // view shows meanwhile (the state letting go would make, with the results worked out so far).
@@ -42,6 +65,11 @@ public sealed partial class ModelView
         public decimal? Wanted { get; set; }
         public AppState? Shown { get; set; }
         public decimal? ShownTyped { get; set; }
+
+        /// <summary>A square's second figure, beside each of the three above.</summary>
+        public decimal? Typed2 { get; set; }
+        public decimal? Wanted2 { get; set; }
+        public decimal? ShownTyped2 { get; set; }
         public string? Refused { get; set; }
 
         /// <summary>The named position the drag is snapped to ("centred"), said at the handle; null where none.</summary>
@@ -83,10 +111,11 @@ public sealed partial class ModelView
             }
 
             var h = drag.Handle;
-            var value = h.Unit.Show((double)typed);
+            var value = h.Unit.Show((double)typed) + (drag.Typed2 is { } second ? ", " + (h.SecondUnit ?? h.Unit).Show((double)second) : "");
             if (drag.Refused is { } why)
             {
-                return $"{h.Name} {value} is refused: {why} Shown: the last shape that worked, at {(drag.ShownTyped is { } good ? h.Unit.Show((double)good) : h.Shown(h.Value))}; letting go writes {value} with its error, as typing it would";
+                var good = drag.ShownTyped is { } shown ? h.Unit.Show((double)shown) + (drag.ShownTyped2 is { } shown2 ? ", " + (h.SecondUnit ?? h.Unit).Show((double)shown2) : "") : h.ShownNow;
+                return $"{h.Name} {value} is refused: {why} Shown: the last shape that worked, at {good}; letting go writes {value} with its error, as typing it would";
             }
 
             // With one thread (the browser's single-threaded build) only the dragged step is worked out while it is held.
@@ -95,7 +124,7 @@ public sealed partial class ModelView
                 return $"{h.Name} {value}: the step shown as it would be; the model after it is worked out when you let go (Esc leaves it as it was)";
             }
 
-            return drag.Settled && drag.ShownTyped == typed ? $"{h.Name} {value}: let go to keep it, Esc to leave it as it was"
+            return drag.Settled && drag.ShownTyped == typed && drag.ShownTyped2 == drag.Typed2 ? $"{h.Name} {value}: let go to keep it, Esc to leave it as it was"
                 : $"{h.Name} {value}: still working out the model after it, shown as it stood";
         }
     }
@@ -112,6 +141,7 @@ public sealed partial class ModelView
         };
         Session.GripPressed += (id, _) => Ui.Run(() => GripPressed(id));
         Session.GripDragged += (id, along, keys) => Ui.Run(() => GripDragged(id, along, keys));
+        Session.GripDraggedInPlane += (id, along, across, keys) => Ui.Run(() => GripDraggedInPlane(id, along, across, keys));
         Session.GripReleased += (id, moved, keys) => Ui.Run(() => GripReleased(id, moved, keys));
         Session.GripHovered += _ => ShowHandles();
     }
@@ -149,9 +179,7 @@ public sealed partial class ModelView
         // Alt held: no snap, as Alt draws exactly where you click in sketch mode (C15). A named position the grip offers
         // ("centred") wins over the round figures where it is within half a step.
         var step = Handles.Step(handle, PerPixelAt(handle));
-        var named = keys.HasFlag(Viewer.Modifiers.Alt) ? null : Handles.Named(handle, value, step);
-        var typed = keys.HasFlag(Viewer.Modifiers.Alt) ? Handles.Unsnapped(handle, value)
-            : named is { } at ? Handles.Unsnapped(handle, at.Value) : Handles.Snapped(handle, value, step);
+        var (typed, named) = Handles.Dragged(handle, value, step, exact: keys.HasFlag(Viewer.Modifiers.Alt));
         if (typed == drag.Typed)
         {
             return;
@@ -160,6 +188,34 @@ public sealed partial class ModelView
         drag.Named = named?.Name;
         drag.Typed = typed;
         drag.Wanted = typed;
+        ShowHandles();
+        ShowStatus();
+        if (!drag.Busy)
+        {
+            _handlePreview = PreviewHandle(drag);
+        }
+    }
+
+    // A square dragged: both figures snapped (Alt: neither), each in its own unit by the same step on screen, and the model
+    // following as for any handle.
+    private void GripDraggedInPlane(string id, double along, double across, Viewer.Modifiers keys)
+    {
+        if (_handleDrag is not { } drag || drag.Handle.Id != id || !drag.Handle.Twofold)
+        {
+            return;
+        }
+
+        var handle = drag.Handle;
+        var step = Handles.Step(handle, PerPixelAt(handle));
+        var exact = keys.HasFlag(Viewer.Modifiers.Alt);
+        var typed = exact ? Handles.Unsnapped(handle, along) : Handles.Snapped(handle, along, step);
+        var typed2 = exact ? Handles.UnsnappedSecond(handle, across) : Handles.SnappedSecond(handle, across, step);
+        if (typed == drag.Typed && typed2 == drag.Typed2)
+        {
+            return;
+        }
+
+        (drag.Typed, drag.Typed2, drag.Wanted, drag.Wanted2) = (typed, typed2, typed, typed2);
         ShowHandles();
         ShowStatus();
         if (!drag.Busy)
@@ -181,8 +237,9 @@ public sealed partial class ModelView
         {
             while (drag.Wanted is { } typed && _handleDrag == drag)
             {
-                drag.Wanted = null;
-                var after = Handles.Previewed(drag.From, _store.Registry, drag.Handle, typed);
+                var typed2 = drag.Wanted2;
+                (drag.Wanted, drag.Wanted2) = (null, null);
+                var after = Handles.Previewed(drag.From, _store.Registry, drag.Handle, typed, typed2);
                 if (after.Selected is not { } node || ReferenceEquals(after.Graph, drag.From.Graph))
                 {
                     continue;
@@ -226,6 +283,7 @@ public sealed partial class ModelView
                     drag.Refused = null;
                     drag.Shown = Showing(settled: false);
                     drag.ShownTyped = typed;
+                    drag.ShownTyped2 = typed2;
                     drag.Settled = false;
                     Update();
                 }
@@ -270,32 +328,58 @@ public sealed partial class ModelView
         if (!moved || drag.Typed is not { } typed)
         {
             // A click on a handle: it is the keys' now (arrows nudge it, Tab or a figure types it), said once.
-            Announcer.Say(this, $"{drag.Handle.Name}, {drag.Handle.Shown(drag.Handle.Value)}: the arrow keys change it by a step, Shift by ten, Tab types it, Esc lets it go.");
+            var told = drag.Handle.Twofold
+                ? "the left and right arrow keys change its first figure by a step, up and down its second, Shift by ten, Tab types them in turn"
+                : "the arrow keys change it by a step, Shift by ten, Tab types it";
+            Announcer.Say(this, $"{drag.Handle.Name}, {drag.Handle.ShownNow}: {told}, Esc lets it go.");
             ShowHandles();
             return;
         }
 
-        CommitHandle(drag.Handle, Handles.Written(drag.Handle, typed));
+        CommitHandle(drag.Handle, Handles.Written(drag.Handle, typed), drag.Typed2 is { } typed2 ? Handles.WrittenSecond(drag.Handle, typed2) : null);
     }
 
-    // Writes a handle's value as one edit, and says what it came to, once.
-    private void CommitHandle(Handle handle, Argument value)
+    // Writes a handle's value (a square's two) as one edit, and says what it came to, once. A handle that added a node
+    // carries the triad over to it, so the next drag of any of its handles edits what was just added, never stacking a
+    // second (a Move's arrows and squares; a Rotate's ring).
+    private void CommitHandle(Handle handle, Argument value, Argument? second = null)
     {
         var before = _store.State.Edits;
+        // Asked before the edit: the state's change selects the node added, which by itself would put the triad away.
+        var triad = _moveOffered is not null && _moveOffered == _store.State.Selected;
+        var keys = _activeHandle == handle.Id;
         _handleCommitted = true;
-        _store.Dispatch(s => Handles.Commit(s, _store.Registry, handle, value));
+        _store.Dispatch(s => Handles.Commit(s, _store.Registry, handle, value, second));
         if (_store.State.Edits == before)
         {
             return;
         }
 
         var now = _store.State;
-        var written = Expressions.Write(now.Graph, handle.Writes, value);
+        var written = Expressions.Write(now.Graph, handle.Writes, value) + (second is null ? "" : ", " + Expressions.Write(now.Graph, handle.Writes, second));
         var label = Tree.Label(now.Graph, handle.Adds is null ? handle.Writes : now.Selected ?? handle.Node);
-        Announcer.Say(this, handle.Adds is not null ? $"Added {label}, moving {Tree.Label(now.Graph, handle.Node)} {written} {handle.Grip.Called}." : $"{label}'s {(handle.Writes == handle.Node ? handle.Name : "value")} is {written}.");
-        if (handle.Adds is not null)
+        // A ring's Rotate says the point it turns about as well as the angle and the axis (a figure: it stays there).
+        var settings = now.Graph.Settings;
+        var through = handle.Pivot is { } pivot ? $" through ({settings.ShowLength(pivot.X)}, {settings.ShowLength(pivot.Y)}, {settings.ShowLength(pivot.Z)})" : "";
+        Announcer.Say(this, handle.Adds is not null
+            ? $"Added {label}, {(handle.Angle ? "turning" : "moving")} {Tree.Label(now.Graph, handle.Node)} {written} {handle.Grip.Called}{through}."
+            : $"{label}'s {(handle.Writes == handle.Node ? handle.Name : "value")} is {written}.");
+        if (handle.Adds is not null && now.Selected is { } added)
         {
+            // The keys go with it: to the handle of the node added that writes what this one did (a Move's By along X, in
+            // XY; a Rotate's Angle), so the next nudge changes that node, as a drag would; and the triad goes with it.
             _activeHandle = null;
+            if (triad)
+            {
+                _moveOffered = added;
+            }
+
+            if (keys)
+            {
+                (_activeHandle, _activeNode) = ($"{added.Value}/{handle.WritesParameter}{(handle.Grip.Part is { } part ? "." + part + handle.Grip.Second : "")}", added);
+            }
+
+            ShowHandles();
         }
     }
 
@@ -321,7 +405,7 @@ public sealed partial class ModelView
 
         Session.LetGoOfGrip();
         EndHandleDrag();
-        Announcer.Say(this, $"{drag.Handle.Name} left as it was, {drag.Handle.Shown(drag.Handle.Value)}.");
+        Announcer.Say(this, $"{drag.Handle.Name} left as it was, {drag.Handle.ShownNow}.");
         return true;
     }
 
@@ -329,13 +413,14 @@ public sealed partial class ModelView
     /// put the arrows away. True if there was one.</summary>
     public bool LetGoOfHandle()
     {
-        if (_activeHandle is null && _moveOffered is null || _handleDrag is not null)
+        if (_activeHandle is null && _moveOffered is null && _askedFor is null || _handleDrag is not null)
         {
             return false;
         }
 
         _activeHandle = null;
         _moveOffered = null;
+        _askedFor = null;
         CloseHandleEntry(apply: false);
         ShowHandles();
         return true;
@@ -366,7 +451,12 @@ public sealed partial class ModelView
                 _moveOffered = null; // asked for one node: another selected puts the arrows away
             }
 
-            _handles = Handles.For(_store.State, _store.Registry, moving: _moveOffered is not null);
+            if (_askedFor is { } asked && _store.State.Selected != asked.Node)
+            {
+                _askedFor = null;
+            }
+
+            _handles = Handles.For(_store.State, _store.Registry, moving: _moveOffered is not null, asked: _askedFor?.Parameter);
             // The keys' handle is kept while its node is selected, through the working out after a nudge (when the node
             // has no handles to show for a moment); another node selected, or the handle gone, lets it go.
             if (_activeHandle is { } active && (_store.State.Selected != _activeNode || !_store.State.Evaluating && _handles.All(h => h.Id != active)))
@@ -377,6 +467,7 @@ public sealed partial class ModelView
 
         var drag = _handleDrag;
         var marks = new List<GripMark>();
+        var triad = _moveOffered is not null && _moveOffered == _store.State.Selected;
         foreach (var h in _handles)
         {
             if (h.Unavailable is not null)
@@ -386,21 +477,26 @@ public sealed partial class ModelView
 
             var held = drag?.Handle.Id == h.Id;
             var value = held && drag!.Typed is { } typed ? Handles.ValueOf(h, typed) : h.Value;
+            var second = held && drag!.Typed2 is { } typed2 ? Handles.ValueOfSecond(h, typed2) : h.Second ?? 0;
             var g = h.Grip;
             static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
-            var label = held || h.Id == _activeHandle || h.Id == Session.GripHover
-                ? h.Id == Session.GripHover && !held ? $"{h.Shown(value)} · {h.Does(_store.State.Graph)}" : h.Shown(value)
-                : h.Shown(value);
+            var shown = h.Twofold ? h.Shown(value, second) : h.Shown(value);
+            var label = h.Id == Session.GripHover && !held ? $"{shown} · {h.Does(_store.State.Graph)}" : shown;
             if (held && drag!.Named is { } name)
             {
                 label = $"{label} · {name}";
             }
 
-            marks.Add(new GripMark(h.Id, h.Angle ? GripShape.Ring : GripShape.Arrow, V(g.From.X, g.From.Y, g.From.Z), V(g.Way.X, g.Way.Y, g.Way.Z),
-                                   (float)Handles.AlongAt(h, value))
+            var shape = h.Twofold ? GripShape.Square : h.Angle ? GripShape.Ring : GripShape.Arrow;
+            marks.Add(new GripMark(h.Id, shape, V(g.From.X, g.From.Y, g.From.Z), V(g.Way.X, g.Way.Y, g.Way.Z), (float)Handles.AlongAt(h, value))
             {
-                Zero = V(g.Zero.X, g.Zero.Y, g.Zero.Z), Radius = (float)g.Radius, Label = label,
+                Zero = V(g.Zero.X, g.Zero.Y, g.Zero.Z), Radius = (float)g.Radius, Label = label, Across = (float)second,
                 Refused = held && drag!.Refused is not null, Active = h.Id == _activeHandle,
+                // With the triad up, a ring stands clear of its arrows' heads and squares, or is put away (drop what overlaps).
+                LeastRadius = triad && h.Angle ? ViewerSession.GripArrowsReach : 0,
+                // Asked for (the triad, a Hole's Depth): taken with reach everywhere. Else, over the model, only on its own
+                // drawn pixels (C17).
+                Asked = triad || g.Asked,
             });
         }
 
@@ -416,6 +512,14 @@ public sealed partial class ModelView
     private TextBox? _handleEntry;
     private string? _handleEntryFor, _handleEntryProblem, _handleStarted;
 
+    // The text the problem shown under the box is about: typing anything else clears it.
+    private string? _handleEntryProblemText;
+
+    // A square's figures are typed in turn: which is being typed (0, its first; 1, its second), and what is typed in each
+    // (null: not touched, so its value as it is), kept until Enter writes them both or Esc drops them.
+    private int _handleEntryPart;
+    private readonly string?[] _handleEntryTexts = new string?[2];
+
     private TextBox HandleEntryBox()
     {
         var box = new TextBox
@@ -425,9 +529,15 @@ public sealed partial class ModelView
             IsHitTestVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
         Avalonia.Automation.AutomationProperties.SetName(box, "A value typed at a handle in the view");
+        // A problem goes once what it was about is typed over: not when the box's text is set to that very text (a square's
+        // Enter showing the figure that can't be read, whose change is said after the problem is set).
         box.TextChanged += (_, _) =>
         {
-            _handleEntryProblem = null;
+            if (box.Text != _handleEntryProblemText)
+            {
+                (_handleEntryProblem, _handleEntryProblemText) = (null, null);
+            }
+
             ShowHandleEntry();
         };
         box.PropertyChanged += (_, e) =>
@@ -437,7 +547,7 @@ public sealed partial class ModelView
                 ShowHandleEntry();
             }
         };
-        box.LostFocus += (_, _) => CloseHandleEntry(apply: false);
+        box.LostFocus += (_, _) => CloseHandleEntry(apply: false, left: true);
         // The figure that opened the box is in it already: its text, following its key, isn't typed twice.
         box.AddHandler(InputElement.TextInputEvent, (_, e) =>
         {
@@ -468,7 +578,8 @@ public sealed partial class ModelView
         _handleEntryFor = handle.Id;
         _handleEntryProblem = null;
         _handleStarted = started;
-        Avalonia.Automation.AutomationProperties.SetName(box, $"The value of {Tree.Label(_store.State.Graph, handle.Node)}'s {handle.Name}");
+        (_handleEntryPart, _handleEntryTexts[0], _handleEntryTexts[1]) = (0, null, null);
+        Avalonia.Automation.AutomationProperties.SetName(box, $"The value of {Tree.Label(_store.State.Graph, handle.Node)}'s {EntryName(handle)}");
         box.Text = started ?? Expressions.Exact(handle.Unit.FromValue(handle.Value));
         box.Focus();
         if (started is null)
@@ -485,27 +596,81 @@ public sealed partial class ModelView
         return true;
     }
 
-    private void CloseHandleEntry(bool apply)
+    // What the box at a handle is called: the handle, and for a square which of its two figures is being typed.
+    private string EntryName(Handle handle) =>
+        handle.Twofold ? $"{handle.Name}, {(_handleEntryPart == 0 ? handle.Grip.Part : handle.Grip.Second)?.ToUpperInvariant()}" : handle.Name;
+
+    // A square's figure as shown in its box before anything is typed: its value now, in its unit.
+    private static string FigureShown(Handle handle, int part) =>
+        Expressions.Exact(part == 0 ? handle.Unit.FromValue(handle.Value) : (handle.SecondUnit ?? handle.Unit).FromValue(handle.Second ?? 0));
+
+    // Tab or Shift+Tab in a square's box: what is typed there kept, the box on to its other figure (two, so either way is
+    // the other), that figure's text as it was left, all selected. False where the box isn't a square's.
+    private bool OtherHandleFigure()
+    {
+        if (_handleEntryFor is not { } id || _handles.FirstOrDefault(h => h.Id == id) is not { Twofold: true } handle || _handleEntry is not { } box)
+        {
+            return false;
+        }
+
+        _handleEntryTexts[_handleEntryPart] = box.Text ?? "";
+        (_handleEntryPart, _handleEntryProblem) = (1 - _handleEntryPart, null);
+        Avalonia.Automation.AutomationProperties.SetName(box, $"The value of {Tree.Label(_store.State.Graph, handle.Node)}'s {EntryName(handle)}");
+        box.Text = _handleEntryTexts[_handleEntryPart] ?? FigureShown(handle, _handleEntryPart);
+        box.SelectAll();
+        ShowHandleEntry();
+        return true;
+    }
+
+    // Closes the box at a handle: with apply, what's typed is read and written (a square's two figures as one edit, the one
+    // that can't be read shown with its problem, the box kept open); without, dropped. Left without Enter or Esc (the focus
+    // gone elsewhere) with something typed, that it wasn't kept is said, never lost without a word.
+    private void CloseHandleEntry(bool apply, bool left = false)
     {
         if (_handleEntryFor is not { } id)
         {
             return;
         }
 
-        var text = _handleEntry?.Text ?? "";
-        if (apply && _handles.FirstOrDefault(h => h.Id == id) is { } handle)
+        var handle = _handles.FirstOrDefault(h => h.Id == id);
+        _handleEntryTexts[_handleEntryPart] = _handleEntry?.Text ?? "";
+        if (apply && handle is not null)
         {
-            if (ReadHandle(handle, text) is var (argument, problem) && argument is null)
+            var parts = handle.Twofold ? 2 : 1;
+            var read = new Argument?[2];
+            for (var part = 0; part < parts; part++)
             {
-                _handleEntryProblem = problem;
-                ShowHandleEntry();
-                return; // kept open, the problem under it
+                var text = _handleEntryTexts[part] ?? FigureShown(handle, part);
+                if (ReadHandle(handle, text) is var (argument, problem) && argument is null)
+                {
+                    // Shown in the box that can't be read.
+                    if (part != _handleEntryPart)
+                    {
+                        OtherHandleFigure();
+                    }
+
+                    (_handleEntryProblem, _handleEntryProblemText) = (problem, text);
+                    _handleEntry?.SelectAll(); // the figure that can't be read, ready to be typed over, in either box
+                    ShowHandleEntry();
+                    return; // kept open, the problem under it
+                }
+
+                read[part] = argument;
             }
 
             _handleEntryFor = null;
-            CommitHandle(handle, argument!);
+            CommitHandle(handle, read[0]!, handle.Twofold ? read[1] : null);
+        }
+        else if (left && handle is not null)
+        {
+            var typed = Enumerable.Range(0, handle.Twofold ? 2 : 1).Where(n => _handleEntryTexts[n] is { } t && t != FigureShown(handle, n)).Select(n => _handleEntryTexts[n]!).ToList();
+            if (typed.Count > 0)
+            {
+                Said?.Invoke($"{handle.Name} left as it was: what was typed ({string.Join(", ", typed)}) wasn't kept, as the box was left without Enter.");
+            }
         }
 
+        (_handleEntryPart, _handleEntryTexts[0], _handleEntryTexts[1]) = (0, null, null);
         _handleEntryFor = null;
         _handleEntryProblem = null;
         if (_handleEntry?.IsFocused == true)
@@ -525,8 +690,9 @@ public sealed partial class ModelView
             return (null, "The node has gone.");
         }
 
-        var parsed = handle.Grip.Part is not null
-            ? Expressions.ParseField(s.Graph, node.Id, text, Dimension.Length)
+        // A part of a vector is a length; an angle of a Rotate the triad adds an angle; else read as its parameter is.
+        var parsed = handle.Grip.Part is not null ? Expressions.ParseField(s.Graph, node.Id, text, Dimension.Length)
+            : handle.Adds is not null ? Expressions.ParseField(s.Graph, node.Id, text, handle.Angle ? Dimension.Angle : Dimension.Length)
             : _store.Registry.Find(node.Operation)?.Parameter(handle.WritesParameter) is { } p ? Typing.Read(s.Graph, node, p, text) : Expressions.ParseField(s.Graph, node.Id, text);
         return (parsed.Argument, parsed.Argument is null ? $"\"{text}\" can't be read: {parsed.Problem}" : null);
     }
@@ -544,12 +710,12 @@ public sealed partial class ModelView
             return false;
         }
 
-        var at = handle.Grip.At(handle.Value);
+        var at = handle.Twofold ? handle.Grip.At(handle.Value, handle.Second ?? 0) : handle.Grip.At(handle.Value);
         var selection = box.SelectionStart != box.SelectionEnd ? (box.SelectionStart, box.SelectionEnd) : ((int, int)?)null;
         var text = box.Text ?? "";
         Session.Entry = new EntryBox(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z), text, IsAll(selection, text))
         {
-            Label = handle.Name, Suffix = SketchCommands.EditUnit(_store.State, text), Problem = _handleEntryProblem,
+            Label = EntryName(handle), Suffix = SketchCommands.EditUnit(_store.State, text), Problem = _handleEntryProblem,
             Offset = new System.Numerics.Vector2(18, 22), Caret = box.CaretIndex, Selection = IsAll(selection, text) ? null : selection,
         };
         return true;
@@ -574,6 +740,9 @@ public sealed partial class ModelView
             case Key.Escape:
                 CloseHandleEntry(apply: false);
                 return true;
+            case Key.Tab:
+                // A square's two figures, typed in turn, either way round; any other box keeps Tab's own meaning.
+                return OtherHandleFigure();
             default:
                 return false;
         }
@@ -603,8 +772,17 @@ public sealed partial class ModelView
         if (e.Key is Key.Up or Key.Right or Key.Down or Key.Left)
         {
             var step = Handles.Step(handle, PerPixelAt(handle)) * (shift ? 10 : 1);
-            var now = Handles.Unsnapped(handle, handle.Value);
-            var typed = now + (e.Key is Key.Up or Key.Right ? step : -step);
+            var more = e.Key is Key.Up or Key.Right ? step : -step;
+            if (handle.Twofold)
+            {
+                // A square: left and right its first figure, up and down its second, the other kept as it is.
+                var first = Handles.Unsnapped(handle, handle.Value) + (e.Key is Key.Left or Key.Right ? more : 0);
+                var second = Handles.UnsnappedSecond(handle, handle.Second ?? 0) + (e.Key is Key.Up or Key.Down ? more : 0);
+                CommitHandle(handle, Handles.Written(handle, first), Handles.WrittenSecond(handle, second));
+                return true;
+            }
+
+            var typed = Handles.Unsnapped(handle, handle.Value) + more;
             CommitHandle(handle, Handles.Written(handle, typed));
             return true;
         }
@@ -628,14 +806,38 @@ public sealed partial class ModelView
     {
         var s = _store.State;
         var why = Handles.Unavailable(s);
+        // The handles shown now, and those shown only when asked for (a Hole's Depth), which this asks for.
         var own = why is null ? _handles.Where(h => h.Unavailable is null && h.Adds is null).ToList() : [];
+        if (why is null)
+        {
+            own.AddRange(Handles.For(s, _store.Registry, asked: Handles.EveryAsked).Where(h => h.Grip.Asked && h.Unavailable is null && own.All(o => o.Id != h.Id)));
+        }
+
         foreach (var h in own)
         {
             yield return new PaletteItem($"Change {h.Name} in the view", "View", Icons.Move, () =>
             {
+                if (h.Grip.Asked)
+                {
+                    AskHandle(h.Node, h.Parameter.Name);
+                    return;
+                }
+
                 FocusView();
                 TypeHandle(h.Id);
-            }, Description: $"Types {Handles.Called(s.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.Shown(h.Value)} now); the arrow keys then change it by a step.");
+            }, Description: $"Types {Handles.Called(s.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.ShownNow} now){(h.Twofold ? ", its two figures in turn (Tab between them)" : "")}; the arrow keys then change it by a step.");
+        }
+
+        // The triad's handles that add a node, while it is up: each typed at its handle, so a maker who can't drag moves or
+        // turns the part by the same rule (C26).
+        foreach (var h in why is null ? _handles.Where(h => h.Unavailable is null && h.Adds is not null) : [])
+        {
+            yield return new PaletteItem($"{h.Name} in the view", "View", h.Angle ? Icons.Rotate3d : Icons.Move, () =>
+            {
+                FocusView();
+                TypeHandle(h.Id);
+            }, Description: $"Types how far to {(h.Angle ? "turn" : "move")} {Handles.Called(s.Graph, h.Node)} {h.Grip.Called}{(h.Twofold ? ", its two figures in turn (Tab between them)" : "")}, at its handle in the view: " +
+                            $"Enter adds a {Core.Operations.Registry.Default.Find(h.Adds!)?.DisplayName} after it, which the next one changes.");
         }
 
         // With none to offer, the command is still there, saying why (C15: a command's one shape).
@@ -649,24 +851,22 @@ public sealed partial class ModelView
             };
         }
 
-        // A solid (or a mesh) with no handle of its own: its arrows, which add a Move after it, drawn only when asked for.
-        var arrows = why is null ? Handles.For(s, _store.Registry, moving: true) : [];
-        var moves = arrows.Count > 0 && arrows.All(a => a.Adds is not null);
+        // The triad on a solid or a mesh: its arrows, squares and rings, drawn only when asked for.
         var selected = s.Selected;
+        var solid = why is null && selected is { } at && s.ResultOf(at) is PartValue or MeshValue;
         yield return new PaletteItem("Move in the view", "View", Icons.Move, () =>
         {
             _moveOffered = selected;
             FocusView();
             ShowHandles();
             Announcer.Say(this, Handles.Words(_store.State, _handles) ?? "");
-        }, Description: "Arrows along X, Y and Z on the selected solid: dragging one adds a Move after it, which the next drag changes. Esc puts them away.")
+        }, Description: "The triad on the selected solid: arrows along X, Y and Z, squares to move it in XY, YZ or ZX, and rings to turn it about " +
+                        "X, Y or Z through its middle. Dragging one adds a Move or a Rotate after it (a Move's own arrows and a Rotate's own ring " +
+                        "change it), and the next drag changes what was added. Esc puts them away.")
         {
             Unavailable = why
-                ?? (moves && _moveOffered == selected ? "Its arrows are in the view already: drag one, or Esc to put them away." : null)
-                ?? (moves ? null
-                    : arrows.Count > 0 || s.SelectedNode?.Operation is "op.move" or "op.rotate"
-                        ? $"{Handles.Called(s.Graph, selected!.Value)} has handles of its own in the view: drag those."
-                        : $"{Handles.Called(s.Graph, selected!.Value)} isn't a solid or a mesh, so it can't be moved in the view."),
+                ?? (solid && _moveOffered == selected ? "The triad is in the view already: drag one of its handles, or Esc to put it away." : null)
+                ?? (solid ? null : $"{Handles.Called(s.Graph, selected!.Value)} isn't a solid or a mesh, so it can't be moved in the view."),
         };
     }
 }

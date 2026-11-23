@@ -20,6 +20,11 @@ public enum GripKind
     /// <summary>An angle about an axis: a ring round it, a knob at the angle from where nought is (a Rotate's Angle, a
     /// Revolve's, a pattern's round a circle).</summary>
     Turn,
+
+    /// <summary>Two lengths at once, in a plane: a small square between two arrows, dragged anywhere in the plane, writing
+    /// two parts of a vector together (a Move's By in XY, YZ or ZX). Its plane's normal is <see cref="Grip.Way"/>; its first
+    /// part grows along <see cref="Grip.Zero"/>, its second along <see cref="Grip.Way"/> × <see cref="Grip.Zero"/>.</summary>
+    Plane,
 }
 
 /// <summary>
@@ -53,6 +58,20 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     /// <summary>What the handle is called where it isn't the parameter's name alone: "By along X".</summary>
     public string? Called { get; init; }
 
+    /// <summary>A plane's (<see cref="GripKind.Plane"/>): the second part of the vector it writes, which grows along
+    /// <see cref="Way"/> × <see cref="Zero"/>; null for every other kind.</summary>
+    public string? Second { get; init; }
+
+    /// <summary>
+    /// Whether the handle is shown only when asked for (the palette's, the menu's or the inspector's "Change … in the
+    /// view"), and put away by Esc or another node selected: one that lies inside the part wherever it is seen (a Hole's
+    /// Depth, down the hole), so drawn unasked it would always be over the faces round it, in front of nothing of its own.
+    /// </summary>
+    public bool Asked { get; init; }
+
+    /// <summary>A plane's: the unit direction its second part grows along.</summary>
+    public Vector3D Side => GripsOf.Cross(Way, Zero);
+
     /// <summary>
     /// Named positions the handle snaps to beside its round figures (a placement's "centred", "edges in line"): a drag
     /// that comes within a snap step of one takes it, and the view says its name at the handle. Values are the
@@ -70,8 +89,16 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
             return GripsOf.Plus(GripsOf.Plus(From, GripsOf.Times(Zero, c * Radius)), GripsOf.Times(side, s * Radius));
         }
 
+        if (Kind == GripKind.Plane)
+        {
+            return At(value, 0);
+        }
+
         return GripsOf.Plus(From, GripsOf.Times(Way, value / Per));
     }
+
+    /// <summary>A plane's: the point its two values put it at.</summary>
+    public Point3D At(double first, double second) => GripsOf.Plus(GripsOf.Plus(From, GripsOf.Times(Zero, first)), GripsOf.Times(Side, second));
 }
 
 /// <summary>A named position a handle snaps to (<see cref="Grip.Snaps"/>): the parameter's value there, and what it is
@@ -116,22 +143,30 @@ public static class GripsOf
 
     private static double Diagonal(BoundingBox box) => Length(Minus(box.Max, box.Min));
 
-    /// <summary>The middle of a shape's box: where a handle about the shape as a whole sits.</summary>
-    public static Point3D? CentreOf(Value? shape) => shape switch
+    // A shape's box, worked out once for a value and kept while the value lives (a value is never changed): the triad
+    // asks for it for each of its nine handles, and the view asks for the handles on every change of state and of hover.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, StrongBox> Boxes = [];
+
+    private sealed class StrongBox(BoundingBox box)
     {
-        PartValue p => Middle(p.Part.Shape.Bounds()),
-        SketchValue s => Middle(((Shape)s.Sketch.Shape).Bounds()),
-        MeshValue m => Middle(((Shape)m.Shape).Bounds()),
+        public BoundingBox Box { get; } = box;
+    }
+
+    private static BoundingBox? BoundsOf(Value? shape) => shape switch
+    {
+        PartValue or SketchValue or MeshValue => Boxes.GetValue(shape, v => new StrongBox(v switch
+        {
+            PartValue p => p.Part.Shape.Bounds(),
+            SketchValue s => ((Shape)s.Sketch.Shape).Bounds(),
+            _ => ((Shape)((MeshValue)v).Shape).Bounds(),
+        })).Box,
         _ => null,
     };
 
-    private static double SizeOf(Value? shape) => shape switch
-    {
-        PartValue p => Diagonal(p.Part.Shape.Bounds()),
-        SketchValue s => Diagonal(((Shape)s.Sketch.Shape).Bounds()),
-        MeshValue m => Diagonal(((Shape)m.Shape).Bounds()),
-        _ => 0,
-    };
+    /// <summary>The middle of a shape's box: where a handle about the shape as a whole sits.</summary>
+    public static Point3D? CentreOf(Value? shape) => BoundsOf(shape) is { } box ? Middle(box) : null;
+
+    private static double SizeOf(Value? shape) => BoundsOf(shape) is { } box ? Diagonal(box) : 0;
 
     // A grip worked out where every input it reads is known, and none where Kerf can't answer (a face with no normal):
     // a picture of an input, which the node itself judges.
@@ -249,7 +284,9 @@ public static class GripsOf
 
     /// <summary>
     /// A Move's By: three arrows, along X, Y and Z, at the middle of the shape where the move puts it, each writing its own
-    /// part of the vector, so dragging one moves the shape along that axis alone.
+    /// part of the vector, so dragging one moves the shape along that axis alone; and three squares between them, in XY,
+    /// YZ and ZX, each writing two parts at once, so dragging one moves the shape in that plane (the triad's plane squares,
+    /// which the view draws only with the triad asked for).
     /// </summary>
     public static IReadOnlyList<Grip> MoveBy(GripInputs i)
     {
@@ -259,12 +296,42 @@ public static class GripsOf
         }
 
         var moved = new Point3D(centre.X + by.X, centre.Y + by.Y, centre.Z + by.Z);
+        var (x, y, z) = (new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
         return
         [
-            new Grip(GripKind.Along, new Point3D(moved.X - by.X, moved.Y, moved.Z), new Vector3D(1, 0, 0)) { Part = "x", Called = "along X" },
-            new Grip(GripKind.Along, new Point3D(moved.X, moved.Y - by.Y, moved.Z), new Vector3D(0, 1, 0)) { Part = "y", Called = "along Y" },
-            new Grip(GripKind.Along, new Point3D(moved.X, moved.Y, moved.Z - by.Z), new Vector3D(0, 0, 1)) { Part = "z", Called = "along Z" },
+            new Grip(GripKind.Along, new Point3D(moved.X - by.X, moved.Y, moved.Z), x) { Part = "x", Called = "along X" },
+            new Grip(GripKind.Along, new Point3D(moved.X, moved.Y - by.Y, moved.Z), y) { Part = "y", Called = "along Y" },
+            new Grip(GripKind.Along, new Point3D(moved.X, moved.Y, moved.Z - by.Z), z) { Part = "z", Called = "along Z" },
+            // Each square's first part along Zero and its second along Way × Zero: Z × X is Y, X × Y is Z, Y × Z is X.
+            new Grip(GripKind.Plane, new Point3D(moved.X - by.X, moved.Y - by.Y, moved.Z), z) { Zero = x, Part = "x", Second = "y", Called = "in XY" },
+            new Grip(GripKind.Plane, new Point3D(moved.X, moved.Y - by.Y, moved.Z - by.Z), x) { Zero = y, Part = "y", Second = "z", Called = "in YZ" },
+            new Grip(GripKind.Plane, new Point3D(moved.X - by.X, moved.Y, moved.Z - by.Z), y) { Zero = z, Part = "z", Second = "x", Called = "in ZX" },
         ];
+    }
+
+    /// <summary>
+    /// A Box's sizes (<paramref name="which"/>: length, width or height): an arrow from its middle out along +X or +Y to
+    /// the face there, the tip at half the size (a Box is centred across X and Y, so a millimetre of tip is two of size),
+    /// and for its height from its base up +Z to its top (or, centred, from its middle, at half). Worked out from its sizes
+    /// and its Align alone, so a size dragged holds the others still. Over the box each takes a
+    /// press only on its own drawn pixels, as every handle shown unasked does (C17): its faces are picked far more often.
+    /// </summary>
+    public static IReadOnlyList<Grip> BoxSize(GripInputs i, string which)
+    {
+        if (i["height"] is not NumberValue height)
+        {
+            return [];
+        }
+
+        var centred = i["align"] is ChoiceValue { Choice: BuiltIn.Centre };
+        var middle = new Point3D(0, 0, centred ? 0 : height.Number / 2);
+        return which switch
+        {
+            "length" => [new Grip(GripKind.Along, middle, new Vector3D(1, 0, 0)) { Per = 2 }],
+            "width" => [new Grip(GripKind.Along, middle, new Vector3D(0, 1, 0)) { Per = 2 }],
+            "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1 }],
+            _ => [],
+        };
     }
 
     /// <summary>
@@ -284,7 +351,9 @@ public static class GripsOf
         var foot = Plus(p, Times(d, t));
         var out_ = Minus(centre, foot);
         var size = Math.Max(SizeOf(i[shape]) / 2, 1);
-        var zero = Unit(out_) ?? Unit(Cross(d, Math.Abs(d.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)))!.Value;
+        // A middle a hair off the axis (a box's bounds carry Kerf's tolerance) is on it: nought square to the axis, by rule,
+        // never along a direction a rounding chose.
+        var zero = (Length(out_) > size * 1e-6 ? Unit(out_) : null) ?? Unit(Cross(d, Math.Abs(d.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)))!.Value;
         var radius = Length(out_) > size / 4 ? Length(out_) : size;
         return [new Grip(GripKind.Turn, foot, d) { Zero = zero, Radius = radius }];
     });
@@ -304,17 +373,21 @@ public static class GripsOf
     });
 
     /// <summary>
-    /// A Hole's Depth: along its sketch's normal into the target, from the first point the holes go at.
+    /// A Hole's Depth: from the first point the holes go at, into the target square to the face that point is on, as the
+    /// hole itself goes (<see cref="Holes.Locations"/>, the node's own rule: so the arrow runs down the hole whether At is a
+    /// sketch, a point or a list). None where the point can't take a hole: the node says why, and no handle is guessed.
     /// </summary>
     public static IReadOnlyList<Grip> HoleDepth(GripInputs i) => Safely(() =>
     {
-        if (i["at"] is not SketchValue { Frame: { } frame } sketch || sketch.Sketch.Vertices() is not { Count: > 0 } points)
+        if (i["at"] is not { } at || i["target"] is not PartValue { Part: var target } || Holes.PointsOf(at) is not ({ Count: > 0 } points, null) ||
+            Holes.Locations(target, [points[0]], at) is not ([var place], null))
         {
             return [];
         }
 
-        var at = points[0].Center();
-        return [new Grip(GripKind.Along, at, Times(V(frame.ZDir), -1))];
+        // A hole goes down its location's −Z, into the material: inside the part wherever it is seen, so asked for.
+        var into = place.ZAxis.Direction;
+        return [new Grip(GripKind.Along, points[0], new Vector3D(-into.X, -into.Y, -into.Z)) { Asked = true }];
     });
 
     /// <summary>

@@ -198,8 +198,9 @@ public sealed class HandlesTests
     {
         var box = Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("cube");
         var s = await Worked(Graph.Of(box), box.Id);
-        Assert.Empty(Handles.For(s, Registry)); // not drawn until asked for: they'd take the clicks on its faces
-        var arrows = Handles.For(s, Registry, moving: true);
+        // Its own sizes only, until asked for: arrows always at its middle would take the clicks on its faces.
+        Assert.All(Handles.For(s, Registry), h => Assert.Null(h.Adds));
+        var arrows = Handles.For(s, Registry, moving: true).Where(h => h.Grip.Kind == GripKind.Along).ToList();
         Assert.Equal(["x", "y", "z"], arrows.Select(h => h.Grip.Part));
         Assert.All(arrows, h => Assert.Equal("op.move", h.Adds));
         Assert.Contains("Drag to add a Move after cube", arrows[0].Does(s.Graph), StringComparison.Ordinal);

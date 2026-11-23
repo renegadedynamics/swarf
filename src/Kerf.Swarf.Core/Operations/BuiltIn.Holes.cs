@@ -117,7 +117,7 @@ public static partial class BuiltIn
             },
             Length("depth", "Depth", 10) with
             {
-                OnlyWhen = new UsedWhen("extent", [ToDepth]),
+                OnlyWhen = new UsedWhen("extent", [ToDepth]), Grips = GripsOf.HoleDepth,
                 Documentation = "How deep the hole goes from the surface, its counterbore or countersink included.",
             },
         ],

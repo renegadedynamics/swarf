@@ -73,7 +73,13 @@ public static partial class Commands
         // later steps now continuing from it; then the item as drawn moves out, its id unchanged, so what used it by id
         // for something else (a Cut's tool) still uses it.
         var original = s.Graph[item];
-        var drawn = original.Name is { } called ? Free(s.Graph, outside, $"{called}_drawn") : null;
+        // Only the part as drawn is called drawn. An item that is itself a step put in its place before (its base a node
+        // outside the List: a Rotate, a Move, a Place against added so) is moved out named for what it is, after the part,
+        // by its operation's stem, numbered only where that name is taken: lid_rotated, lid_moved, lid_rotated2.
+        var stepped = HandingOn.BaseOf(s.Graph, registry, original) is { Reference: NodeReference r } &&
+                      s.Graph.Find(r.Node) is { } under && under.Owners.All(o => o.Owner.Id != outside);
+        var stem = stepped ? OperationOf(s.Graph, registry, original.Operation)?.NameStem ?? "step" : "drawn";
+        var drawn = original.Name is { } called ? Free(s.Graph, outside, $"{called}_{stem}") : null;
         var named = original.Name is { } name ? step.WithName(name) : step;
         var graph = drawn is null ? s.Graph : s.Graph.Replace(original.WithName(drawn));
         graph = WithTarget(graph.InsertAfter(item, named), registry, step.Id, keepResult: false);
@@ -84,7 +90,7 @@ public static partial class Commands
         settled = around.Index > 0 ? settled.InsertAfter(around.Nodes[around.Index - 1].Id, moved)
             : around.Owners is [.., var (owner, block)] ? settled.InsertInto(owner.Id, block, 0, moved)
             : settled.Insert(0, moved);
-        told = (told ?? new Told { Node = step.Id }) with { InPlace = (item, outside) };
+        told = (told ?? new Told { Node = step.Id }) with { InPlace = (item, outside), InPlaceStep = stepped };
         return ExpandNew(Edit(s, Names.OnDemand(settled, registry), step.Id, told), named);
     }
 

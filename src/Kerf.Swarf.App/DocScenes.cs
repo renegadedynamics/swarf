@@ -308,6 +308,16 @@ public static class DocScenes
             Select(v, "boss");
         },
 
+        // A box selected, its three size arrows drawn over everything (the width's runs behind the box in this view, and is
+        // seen through it); and the triad asked for on it (Move in the view).
+        ["view-box-sizes"] = v => Script(v, "part.box | length=40 mm; width=20 mm; height=10 mm | plate"),
+        ["view-triad"] = async v =>
+        {
+            await Script(v, "part.box | length=40 mm; width=20 mm; height=10 mm | plate");
+            v.PaletteCommands().Single(c => c.Title == "Move in the view").Run();
+            await Settled(v);
+        },
+
         // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
         ["view-bed"] = async v =>
         {

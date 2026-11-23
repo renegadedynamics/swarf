@@ -225,15 +225,17 @@ public sealed class HandlesUiTests
         var session = view.Model.Session;
         session.Resize(1000, 800, 1);
         session.Camera.Pose = new CameraPose(new System.Numerics.Vector3(0, -200, 5), MathF.PI / 2, 0, 50);
-        Assert.Empty(session.Grips); // nothing over the cube's faces until asked for
+        Assert.All(session.Grips, g => Assert.Equal(GripShape.Arrow, g.Shape)); // its sizes only: nothing over its middle until asked for
         view.PaletteCommands().Single(c => c.Title == "Move in the view").Run();
         await Settle(view);
-        Assert.Equal(3, session.Grips.Count);
+        // The triad: three arrows, three squares and three rings, its sizes put away.
+        Assert.Equal(9, session.Grips.Count);
+        Assert.Equal(3, session.Grips.Count(g => g.Shape == GripShape.Arrow));
 
         // The X arrow, pressed 20 pixels right of its tip, dragged 80 pixels right: 80 × 100 / height = 10 mm along X.
         async Task DragX(double pixels)
         {
-            var x = session.Grips.Single(g => g.Way.X > 0.5f);
+            var x = session.Grips.Single(g => g.Shape == GripShape.Arrow && g.Way.X > 0.5f);
             var tip = session.Camera.Project(x.Tip, session.Width, session.Height)!.Value;
             session.PointerDown(tip.X + 20, tip.Y, PointerButton.Left);
             session.PointerMove(tip.X + 20 + pixels, tip.Y);
