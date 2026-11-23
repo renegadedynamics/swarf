@@ -2523,7 +2523,7 @@ document, undoable, and never a side effect of exporting.
   a selector gives edges or faces, not points, so a pick there would need a point stored with it, which belongs with
   F7's "near" step; a point typed or worked out serves meanwhile.
 
-*Added* (threads and insert pockets, draft 28, 22 November 2026, *proposed*):
+*Added* (threads and insert pockets, draft 29 after placement's 28, 22 November 2026, *proposed*):
 
 - **Two more tables**, read as the screw table is (copied in by the edit that first names a row, the document's copy
   read thereafter, a maker's own rows beside Swarf's): **`threads`**, each row `{"major": {"number": 5, "unit": "mm"},
