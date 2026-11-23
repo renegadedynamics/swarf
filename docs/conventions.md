@@ -3417,11 +3417,15 @@ node after the selected one, named after the file, one undo step. Every head imp
   (`ThreeMfLimits`, `swarf.import-too-large` past each, each with its reason): the zip's entries from its own end
   record before its directory is read (1,000: a slicer's project holds tens); each model part's bytes as they
   decompress (512 MB, about four million triangles of XML; the relationships 1 MB) and all parts' (1 GB), never the
-  sizes the zip claims, which is how a zip bomb stops, not a ratio; **the longest run of characters between XML's
-  delimiters** (64 KB: a value, a text or a run of spaces), so no string is ever large; the nesting (32); the vertices and
+  sizes the zip claims, which is how a zip bomb stops, not a ratio; **the longest run of characters inside a tag** (64
+  KB: a name or an attribute's value, the only text the reader makes strings of), so no string is ever large, while
+  text between tags, a comment or a CDATA section (a slicer's long description in `<metadata>`) is read past in bounded
+  memory and never refused (*the second review*: a 40 MB description is read in a tenth of a megabyte); the nesting (32); the vertices and
   triangles read; the objects and components (100,000), the build's items (10,000: a plate holds tens, a plate of small
   parts hundreds), the model parts (1,000) and how deep components nest (8: slicers write one or two levels), which also
-  ends an object made of itself; and **the triangles and the vertices the build places once every component is
+  ends an object made of itself, counted per placing as the tree is walked (*the second review*: a chain of 5,000
+  components overflowed the stack; the walk and the placing now keep their own stack, so no file is recursion deep,
+  and a chain at the bound reads while one past it is refused); and **the triangles and the vertices the build places once every component is
   expanded**, counted through the component tree before any is placed, an object's vertices copied for a placing only
   where its triangles use them. Allocation is measured in the tests (a fan of 5,000-vertex objects, a thousand items, a
   16-million-character attribute: each refused or read in a megabyte or two). The XML is read with its DTD prohibited and
@@ -3432,8 +3436,11 @@ node after the selected one, named after the file, one undo step. Every head imp
   isn't finite, a vertex a kilometre away, or a transform that flattens (its determinant against the product of its
   rows' lengths, so a uniform scale of 1e-5 is a scale) is refused, and what is wrong is said: a comma where a decimal
   point belongs, a vertex with no coordinates. **What comes in:** each item of the build is a **body**, named from its
-  object's `name` by the one rule for names from a file (`ImportNames`, STEP's too: letters, digits, spaces and
-  `- _ . , ( ) + # '`, any other mark a space, at most 80 characters, a change said, `swarf.import-name-changed`), else
+  object's `name` by the one rule for names from a file (`ImportNames`, STEP's too; *changed by the second review*,
+  which found Fusion's "Component1:1" and "Bracket & nut" changed: everything a node's name may hold is kept, and only
+  what `Commands.CheckName` refuses, a dot, a slash or a bracket, and a control character or a line's end, becomes a
+  space; at most 80 characters; a change said with its reason, "cut to 80 characters" or "a dot, a slash or a bracket
+  made a space", `swarf.import-name-changed`; so a slicer's "cube.stl" comes in as "cube stl", said), else
   the file's name and its place ("bracket 2"; a lone unnamed one the file's name), a name used twice numbered ("pair
   (2)"); its item's and its components' transforms applied (a mirroring one winds the triangles the other way, so the
   mesh still faces out); the production extension's objects in other model parts read, bounded as the root is. **The
@@ -3453,9 +3460,17 @@ node after the selected one, named after the file, one undo step. Every head imp
   know (`swarf.import-3mf-extension`). **The C# holds a mesh as Swarf does** (`SwarfMesh`: Kerf's face of its triangles,
   written into the program as an STL for Kerf's reader, and how many triangles each body has), so its Mesh to solid
   makes each body from that body's own triangles, as the graph does, never finding bodies again from points that touch,
-  and refuses where a body isn't closed, wound one way, facing out and one piece, as the node does. Bodies apart, face to
+  and refuses where a body isn't closed, wound one way, facing out and one piece, or crosses itself, as the node does:
+  **one check of soundness** (`MeshCheck`, of plain arrays, within the same 200,000-triangle crossing bound) is compiled
+  into Swarf and written into the program from the same source, so the two can't disagree (*the second review*: the
+  program had passed a body crossing itself). Bodies apart, face to
   face, sharing an edge or a corner, one inside the other, and an STL of two touching cubes (one mesh whose edges are
   shared by four triangles: refused by the graph and by the code alike) are held so. It never reads the 3MF's path.
+  **No document text reaches the program but through `CodeText`** (*the second review* found a made-by label and a
+  function's name in its comment written raw): a kept guard (`ExportTextSweepTests`) puts hostile text (every line end C# knows,
+  `*/`, a quote, braces, a `#error`) on every string of every kept file in turn, one in ten in the
+  ordinary run and all under `SWARF_EXPORT_ALL=1`, and finds each program parses with that text only as a literal or
+  in a comment.
   Round trip (`ThreeMfImportTests`): every kept model Swarf writes as 3MF reads back as the same bodies, names, counts
   and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
   **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
@@ -3464,8 +3479,10 @@ node after the selected one, named after the file, one undo step. Every head imp
   *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
   **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
   above (in the document or beside it, read without asking only inside the document's folder by real path, a missing one
-  its error, a changed one a warning until taken, never another computer's: `\\server`, `//server`, and now any URL's
-  form, `smb://`, `file://`, judged by its text, a drive letter still this computer's). Its **plane** is a Sketch's (a
+  its error, a changed one a warning until taken, never another computer's: `\\server`, `//server`, any `scheme://`, and
+  `scheme:` only for a named network scheme (`https:`, `smb:`, `file:` and the like) or a device (`CON:`, `COM1:`),
+  judged by its text; *the second review* found "photo: front.png" refused, so a drive letter, relative or not, and any
+  other name with a colon are this computer's). Its **plane** is a Sketch's (a
   standard plane, moved, a plane node, or a flat face, its warnings its own); its **Centre X and Y** on the plane, its
   **Turn** about its middle and its **Opacity**. **What was asked is kept, not the number it gives** (`scale`): two
   points in the picture's own pixels, **as it is shown upright** (its EXIF orientation applied, all eight, read from a
@@ -3487,7 +3504,8 @@ node after the selected one, named after the file, one undo step. Every head imp
   declared by the node's kind: passed over as a block's result (a group's, a list's items, a loop's and a branch's and a
   function's result), a group's shape and members, the graph's result (*D20's "the graph's result is its last top-level
   node" changed so*, `ShapeExport.SteppedOver`), every export and the C#; naming one as an input stays the plain
-  refusal of a value of the wrong kind. A kept guard puts a picture last in every block of every kept file (sampled; all
+  refusal of a value of the wrong kind, and a group's picture member named by a later node is refused by the program
+  with the graph's own code and words (`swarf.no-property`, *the second review*: the program had thrown its own). A kept guard puts a picture last in every block of every kept file (sampled; all
   of them under `SWARF_EXPORT_ALL=1`) and finds the result, the STL and the built code what they were. So it is never
   exported to STL, 3MF, STEP, SVG or DXF nor checked for printing; asked to export it alone, the export refuses as for
   any value that isn't a solid. Drawn by the view after the faces and before the lines (`PictureFrame`), so a sketch on
