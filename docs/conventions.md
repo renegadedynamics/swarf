@@ -3962,7 +3962,13 @@ nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are t
   past either, the pairs left are said by name as not checked (`swarf.fit-limit`), with the way round it (pick the
   parts that matter). Off the UI thread, with progress and Cancel, the store never held; Kerf's distance and intersection
   take the run's cancellation. Measured on the owner's Mac (a report, not a check): the bolt in its hole about 8 s (the
-  distance between two threads' ruled faces, 105 solutions), a lid on a box and two cubes a few milliseconds each.
+  distance between two threads' ruled faces, 105 solutions; 17 s on one thread), a lid on a box 9 ms; of the kept
+  files, the most bodies, a pattern along a helix's 17 (136 pairs, every one clear by its boxes, no Kerf call), 9 ms,
+  and a sketch's circle pattern extruded, 7 bodies with 6 pairs touching (6 distances, 6 intersections), 84 ms.
+  **Kerf request 43:** Kerf 0.9.0 takes a point a hundredth into a cut thread's groove for inside, so it can refuse a
+  true intersection of a tapped part and its bolt. A bolt in step with its hole never asks for one (the distance says
+  they don't meet); where a threaded pair meets and Kerf refuses the intersection, the pair is not checked
+  (`swarf.fit-thread-unchecked`, naming the thread), never clear and never an overlap.
 - **Meshes on their triangles, said** (`OnMeshes`): a pair where a body is an imported mesh is measured between
   triangles (a solid meshed for it at the print checks' 0.01 mm), exactly for the triangles, through a grid of the
   triangles within the least gap, bounded at 20,000,000 triangle pairs (past it, not checked, said); crossing triangles

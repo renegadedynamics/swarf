@@ -232,6 +232,29 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_bolt_out_of_step_with_its_tapped_hole_is_an_overlap_or_said_not_checked_never_its_fit_or_clear()
+    {
+        // The same bolt moved a quarter pitch (0.2 mm) along its axis: its flanks are 0.2 × cos 30° = 0.17 mm across a 0.1 mm
+        // gap, so it meets the hole's. Kerf 0.9.0 may refuse that intersection (docs/kerf-requests.md, 43): then the pair is
+        // said as not checked, naming the thread. Either way it is loud, never the thread's fit and never clear.
+        var plate = Box(20, 20, 10, "plate");
+        var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
+            ("kind", Choice("threaded")), ("thread", Choice("M5"))).WithName("tapped");
+        var rod = Node.Create("part.cylinder", 1, ("diameter", Mm(5)), ("height", Mm(20))).WithName("rod");
+        var lowered = Moved(rod, 0, 0, -5, "lowered");
+        var face = new Selector(Selects.Faces, new NodeReference(lowered.Id), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null);
+        var bolt = Node.Create("op.thread", 1, ("face", face), ("thread", Choice("M5")), ("chamfer", new Literal(new BooleanValue(false)))).WithName("bolt");
+        var graph = Graph.Of(plate, rod, lowered, bolt, List(hole, Moved(bolt, 0, 0, 0.2, "out_of_step"))).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+        var pair = Assert.Single((await Check(graph)).Pairs);
+        output.WriteLine($"{pair.Kind} {pair.Code}");
+        Assert.True(pair is { Kind: FitKind.Overlap, Code: "swarf.fit-overlap" } or { Kind: FitKind.Unchecked, Code: "swarf.fit-thread-unchecked" }, pair.Message);
+        if (pair.Kind == FitKind.Unchecked)
+        {
+            Assert.Contains("their M5 threads go together, but couldn't be checked further", pair.Message);
+        }
+    }
+
+    [Fact]
     public async Task A_nut_in_a_nut_trap_is_the_traps_fit_its_allowance_on_every_side()
     {
         // An M3 trap from the top of a plate 8 thick: its pocket 5.7 mm across flats (5.5 and 0.2), 2.6 deep (2.4 and 0.2). A

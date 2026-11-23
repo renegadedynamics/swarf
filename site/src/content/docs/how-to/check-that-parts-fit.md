@@ -59,6 +59,9 @@ it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
 - **"… couldn't be checked: Kerf couldn't measure the distance …" or "… couldn't intersect them …":** the geometry
   kernel failed on that pair. It is never taken as clear: check that pair by eye, or change one part a little and check
   again.
+- **"… meet, and their M5 threads go together, but couldn't be checked further":** a bolt that meets its tapped hole
+  (out of step with the thread, or too large) is a case the geometry kernel can't yet intersect reliably. Check that the
+  bolt and the hole are on one axis and the bolt hasn't been moved along it by other than whole pitches.
 - **"… weren't checked: the check stops after 100 exact intersections …":** a large model has more pairs that meet
   than the check will measure in one go. Pick faces on the parts that matter and check again.
 - **An imported mesh (STL or 3MF)** is checked on its triangles, and said so: an overlap with a mesh has no volume,
