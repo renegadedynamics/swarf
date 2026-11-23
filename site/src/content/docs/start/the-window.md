@@ -132,12 +132,16 @@ can't know it again (it moves or changes shape), and it's shown again, which the
 Select an Extrude and an arrow stands on its sketch, pointing the way it goes; drag the arrow and the solid follows.
 A Fillet's radius and a Chamfer's length have a short arrow across their first edge, an Offset's distance one across
 its outline, and a Rotate's, a Revolve's or a circular pattern's angle a ring round its axis, with a knob at the angle.
-A Move has three arrows, along X, Y and Z, each moving it along its own axis. Select a solid with no handle of its own
-(a box, a join) and choose **Move in the view** in the palette: its three arrows add a Move after it when you drag one; select that Move and drag again, and it's
-that Move that changes, never a second one. Hover a handle and its label says which before you drag.
+A Move has three arrows, along X, Y and Z, each moving it along its own axis. A Box's length, width and height have an
+arrow each, out to its faces. A Hole's depth would lie inside the part wherever you looked, so it is shown only when
+you ask: **Change Depth in the view** in the palette, in the node's menu, or beside Depth in the inspector; **Esc** puts
+it away. Hover a handle and its label says what dragging it does before you drag.
 
+- **Handles are drawn over everything,** so one behind the part (a Box's width arrow, looking from the front) is seen
+  through it, and taken where it is seen.
 - **Seen end on,** an arrow isn't drawn (looking straight down at an Extrude, say): turn the view a little, or use
-  the keys and the palette below. A click on the face under an arrow is always the face's.
+  the keys and the palette below. Over your model, a handle you didn't ask for is taken only where you click on
+  the handle itself, never just beside it, so a click on a face beside it is the face's.
 - **The figure snaps** to round numbers: 1 mm, or 0.5 or 0.1 as you zoom in, in the unit the value is written in.
   Hold **Alt** while dragging for no snap.
 - **Let go** to keep it: that's one change, and **Ctrl+Z** takes it back. **Esc** while dragging leaves it as it was.
@@ -151,6 +155,41 @@ that Move that changes, never a second one. Hover a handle and its label says wh
   error, as typing it would be.
 - A value that comes from a **Number** node is changed there, so everything using it follows. A value worked out from
   others (`width * 2`) has no handle: change it in the inspector.
+
+### Moving and turning a part: the triad
+
+![A box selected with the triad up: three arrows from its middle along X, Y and Z, three small hatched squares between them, and three rings round the box about X, Y and Z.](../../../assets/generated/screens/view-triad.png)
+
+Select a solid (a box, a join, an import) and choose **Move in the view** in the palette, or in the node's menu. The
+**triad** appears at the part's middle:
+
+- **Three arrows**, along X, Y and Z: drag one to move the part along it.
+- **Three small squares** between them, in XY, YZ and ZX: drag one to move the part anywhere in that plane, two
+  figures at once.
+- **Three rings**, about X, Y and Z, through the middle of the part's bounding box: drag one to turn the part about it.
+
+The first drag adds a step after the part, a **Move** for an arrow or a square and a **Rotate** for a ring, and selects
+it; the triad stays up, and the next drag changes that step rather than adding another. Each drag is one change, undone
+with **Ctrl+Z**. Drag a ring after a Move and a Rotate is added after the Move; drag an arrow after a Rotate and a Move
+is added after the Rotate. A Rotate shows only its own ring: to turn about a second axis, drag an arrow or a square
+first, or add a Rotate from the palette. If the part is an item of a list, the step takes its place in the list, as
+**Put on that face** does.
+
+- **Seen edge on,** a square or a ring isn't drawn, and a click there is the model's. A ring too small to stand clear of
+  the arrows is put away too: zoom in to see it, or type the angle.
+- **The axes are the world's.** The triad doesn't line up with a part you've already turned: its arrows still move along
+  X, Y and Z.
+- **The ring turns the part about its middle as it is now.** The Rotate is written with that point (`Z through (30 mm,
+  0 mm, 5 mm)`), so if you later change the part before it, it still turns about that point. Change the Rotate's Axis
+  in the inspector if you want another.
+- **Type it** instead: click a square, press **Tab**, type the first figure, **Tab** again for the second (**Tab** or
+  **Shift+Tab** go back and forth between the two, keeping what you've typed), and **Enter** keeps both; **Esc** leaves
+  both as they were. Leave the box any other way and nothing is written, which the line under the view says. The arrow keys nudge a square: **Left** and **Right** its first figure, **Up** and **Down** its second.
+  With the triad up, the palette has **Move along X in the view**, **Move in XY in the view**, **Turn about Z in the
+  view** and the rest, each opening the box at its handle.
+- **The keys stay with it.** Click a handle of the triad and nudge it: the first press adds the Move or the Rotate,
+  and the next presses change that one (each press is one change).
+- **Esc** puts the triad away.
 
 ## Measuring
 

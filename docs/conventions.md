@@ -90,6 +90,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
+| (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -2529,6 +2530,84 @@ written inline in an argument.
     undo), another node selected, sketch mode or choosing ends the drag, said ("The drag on Distance ended: …").
   - **Seen and heard** (C26): the view's description says what its handles change and what can't be, with why; the
     typing box is named ("The value of extrusion1's Distance"); what letting go did is said once, never as it moves.
+- *Proposed* (23 November 2026, the roadmap's phase 3, "handles and placement"; `view/triad-rings-and-squares`): **the
+  triad, and a Box's sizes and a Hole's Depth by handle.** No change to the file.
+  - **The triad** is **Move in the view**'s, on any solid or mesh, asked for as before: three arrows along X, Y and Z,
+    three **squares** between them in XY, YZ and ZX (each writing two figures of a Move's By at once, its first along
+    the first letter, its second along the next), and three **rings** about X, Y and Z **through the middle of the part's
+    box** (the bounding box's centre, rounded to what is shown, so the Rotate is written about exactly the point its ring
+    was drawn about). A ring about an axis the middle stands on writes that axis as it is (`Z`); any other writes
+    `axis.through` it (`Z through (30 mm, -12.5 mm, 5 mm)`). The pivot is a figure, as a Move's By is: a part changed
+    upstream later turns about the point written, not its new middle.
+  - **One rule for adding or editing**, Move in the view's, through one command (`Commands.AddPlaced`, its arguments
+    now a list) and so one rule for a List's item (`Commands.InItsPlace`, `Holds`, `Beside`): a Move's own arrows and
+    squares edit its By; a Rotate's own ring edits its Angle; on anything else the arrows and squares add a Move and the
+    rings a Rotate after it, one undo step, selected; a node is never added after one of its own kind (refused, saying
+    to drag its own). **The triad is carried over to the node added**, so a drag straight after an add, on any of its
+    handles, edits what was added and never stacks a second. A Rotate shows its own ring and no other (the brief's "a
+    solid that is not itself a Rotate shows three rings"), and its arrows and squares add a Move after it; a Move shows
+    its arrows and squares and its rings add a Rotate after it. *Changed:* Move in the view is now offered on a Move and
+    a Rotate too (it was unavailable, "has handles of its own"), since the triad adds there what they have not got.
+  - **What is drawn, so a part isn't buried:** nothing of the triad until asked for, as before; a Move's squares only
+    with it (selected alone, a Move shows its three arrows, as before), since squares sit over the part's middle where
+    its faces are clicked; while the triad is up the node's other handles (a Box's sizes, an Extrude's Distance) are put
+    away, as they'd stand on its arrows. Arrows and squares are sized on screen (a square from 22 to 40 pixels out along
+    its two ways: clear of the middle's 16 and of each arrow's line by more than the 8 of a press's reach); rings are
+    sized by the part (half its box's diagonal) and **put away where they would cross the arrows' heads** (a ring of
+    the triad is drawn only where its radius on screen is at least 60 pixels: the heads' 52 and a press's 8). Labels
+    show only on the handle hovered or held, there being more than three.
+  - **Legible, or not there**, as for every handle: a square is drawn and taken only while its plane is 20° or more from
+    edge on, a ring as before; seen edge on, a press where it would be is the model's (tested from above: where the
+    rings about X and Y lie edge on, beyond the arrows' heads, a click picks the top face). A square seen edge on always
+    lies along an arrow's line, so where that arrow is legible the press is the arrow's.
+  - **Keys and typing:** a square clicked takes the keys: Right and Left change its first figure by a step, Up and Down
+    its second (Shift ten), each press one edit; Tab opens the box at it for its first figure, **Tab in the box keeps
+    that figure and goes on to its second**, Enter keeps both as one edit (Enter on the first keeps that one alone). With
+    the triad up, the palette has **Move along X in the view**, **Move in XY in the view**, **Turn about Z in the view**
+    and the rest, each opening the box at its handle, so a maker who can't drag reaches what a drag does. **Move in the
+    view** is on the node's menu too.
+  - **The triad is aligned to the world, never to the part.** Reading a part's own axes would fall out of what Rotate
+    and Place against record (`Operation.Rigid`, as the print checks follow a face), but writing a drag along them
+    would not: a Move's By and a Rotate's axis are written in the world's frame, so a drag along a turned part's X would
+    write three figures no one typed (cos 30° of a millimetre), and its rings would write a rounded direction. Not built.
+  - **A Box's sizes** are arrows out from its middle to its +X and +Y faces (the tip at half the size, as a Box is
+    centred across them) and from its base to its top (from its middle, at half, centred), each **standing clear of the
+    box** (`Grip.StandsClear`): where its head would lie over the box as seen, it isn't drawn or taken and the face
+    under it is picked (a box's faces are picked far more often than its sizes dragged; looked down on at 45°, the
+    height's head over the top is put away, and from the front it is beyond the top and taken). The arrow held stays
+    held wherever its head goes. A size dragged to nought or past it is written with its error, as typing it would be.
+    Why they were left off before isn't recorded (no grip was declared): this is the reason found.
+  - **A Hole's Depth** is an arrow from its first point down the hole, square to the face that point is on, by the
+    Hole's own rule (`Holes.Locations`), so it is right for a sketch's points, a point or a list; none where the point
+    can't take a hole or the hole goes through. It was left off to keep clear of the threads lane; it touches only the
+    Depth's declaration.
+  - *Changed after the reviews* (23 November 2026): **a handle shown without being asked for takes a press over the
+    model only on its own drawn pixels** (C17's one rule, which replaces the Box's "standing clear" and, after the second
+    review, the "giving way" that hid a handle's pieces over the model: a maker looking down on an Extrude saw a floating
+    head or nothing). A handle that could never be taken there by its drawn pixels without hiding what is under it,
+    lying inside the part wherever it is seen, is **shown only when asked for** (`Grip.Asked`), as the triad is:
+    **Change … in the view** in the palette, the node's menu and beside its parameter in the inspector
+    (`InTheView.depth`), Esc or another node selected putting it away. **A Hole's Depth is asked for** (its arrow runs down
+    inside the part: the review found 3,050 pixels over the faces round a hole taken by it, and a drag there wrote Depth
+    19 for 8).
+  - The **keys go with a triad handle** to the handle of the node it added that writes the same (a Move's By along X or
+    in XY, a Rotate's Angle), so Right, Right, Up on the XY square gives one Move of (2, 1, 0), three edits and three undo
+    steps, as the arrow keys always are; for arrows, squares and rings alike.
+  - A square's box: **Tab and Shift+Tab go between its two figures**, each kept as typed, until Enter writes both (one
+    edit) or Esc drops both; the box left any other way with something typed says it wasn't kept.
+  - A square's offsets are set on screen: its edges 22 pixels from each arrow's line **as seen** (a square seen at a
+    slant is set further out in its plane, up to 1 / sin 20°), and where a press is within reach of an arrow and a
+    square, **the arrow wins**.
+  - **In an item's place, named for what it is:** only the part as drawn is `lid_drawn`; a step put in the slot before
+    and moved out by the next is named after the part by its operation's stem, as a new node of its kind is named
+    (`lid_rotated`, `lid_moved`, `lid_placed`), numbered only where taken; the edit's words drop "as drawn" for it, and
+    deleting the step puts that one back in its slot "as it stood before this step". One rule, `Commands.InItsPlace`, for
+    the triad and Place against.
+  - **A figure is written to the figures the app shows** (`Handles.ShownDecimals`, four, as `NumberValue.Format`), for
+    every handle: an Alt-drag that read 37.299992° writes 37.3°. *After the second review:* a figure snapped to a
+    **named position** is written exactly (`Handles.Dragged`), so it is still that position when read back (edges in
+    line at 4.938272 mm, not 4.9383); only a free drag is rounded. A ring's Rotate **says its pivot** ("turning plate 37.3°
+    about Z through (0 mm, 0 mm, 5 mm)"). A shape's box is worked out once for a value and kept (`GripsOf`).
 - *Proposed* (22 November 2026, the roadmap's phase 3, "put this on that face" and align; `view/placement-and-align`,
   draft 26): **a part placed against another, on the handle pattern.**
   - **One node, Place against** (`op.place-against`; there was no `op.place`: `sketch.place` puts a sketch on a plane and
@@ -3665,6 +3744,36 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   `LetGoOfGrip` for the host's Esc. Never picked, fitted to, boxed or exported. Only a legible handle is drawn or hit
   (`GripLegible`: 20° from end on or edge on, a ring 24 pixels across its narrower half; C15's handles), and none within
   `GripGap` (16 pixels on screen) of an arrow's tip or a ring's knob or centre.
+  *Proposed* (23 November 2026, `view/triad-rings-and-squares`; C15's triad): a third shape, **a square**
+  (`GripShape.Square`: its plane's normal, its first way, and its two values, `Along` and `Across`), drawn a fixed size
+  on screen and taken anywhere inside it as drawn, a drag said as millimetres along both ways where the ray meets its
+  plane (`GripDraggedInPlane`, `GripPlaceInPlane`); legible 20° from edge on, as a ring. A ring may ask to be drawn only
+  where its radius on screen is at least so many pixels (`GripMark.LeastRadius`, `GripArrowsReach`), and an arrow only
+  where its head, as seen, stands clear of a box in the scene (`GripMark.ClearOf`), except while it is held. (Both
+  replaced the same day, below.)
+  *Proposed* (23 November 2026, after the triad's second review; **in place of** the hitting both lanes wrote above):
+  **one rule for taking a handle.** Every handle is drawn whole while legible (20° from end on or edge on; a ring's least
+  radius), and a press takes the nearest within `GripReach` (8 pixels) of its drawn lines, an arrow before any other,
+  none within `GripGap` of an arrow's tip or a ring's knob or centre, as before. **A handle shown without being asked
+  for** (a node's own, shown as it is selected: an Extrude's Distance, a Fillet's Radius, a Box's sizes, the rings),
+  **over the model takes a press only on its own drawn pixels** (its lines at the width they are drawn, not hovered: no
+  reach), so a pixel that shows the model is the model's and a pixel that shows the handle is the handle's; **over empty
+  space it keeps the reach**, nothing else being meant there. "Over the model" is whether a click at the pixel would pick
+  something, by the view's filter, asked once a press and only where such a handle is near. **A handle asked for**
+  (`GripMark.Asked`: the triad, a Hole's Depth) takes with reach everywhere; **a handle held keeps hold** wherever it
+  goes. To be taken by its drawn pixels alone, **an arrow's head is drawn 8 pixels wide** (its barbs 4, 8 pixels long),
+  **a ring's line 4** (its arc 6, its knob 5), widths that don't change with hover where a press is measured. The rule
+  is in one place, `ViewerSession.GripAt`; `GripDrawnAt` says whether a pixel is one a handle is drawn on, by the code that
+  draws it. No handle kind opts in or out: the only distinction is asked for or not. *After the third review:* **the
+  renderer draws the handles as this says, over everything**: their lines go to the renderer apart from the host's marks
+  (`FrameState.Grips`), in a pass of their own after the model and the other marks with the depth test off (the other
+  marks keep theirs), the arrows after the squares and rings; so a handle behind a part is seen through it, and "drawn"
+  is what is seen. (Until then a piece behind a face was hidden yet counted as drawn, and taken: a Box's width arrow
+  behind its top took a press there and wrote 25 mm.) **Two arrows seen along one line** (a Move's Y and Z looked down on
+  at 45° from the front): the one nearer the line of sight is drawn with half its head (`ShortHead`) and takes a press on
+  it first, the other keeping the far half of its own. The guard
+  (`HandlesOverTheModelUiTests`) sweeps every kind shown by default over 54 views and asserts every pixel over the model
+  a handle takes is one it is drawn on, and every drawn pixel is taken.
   **What a drag works out** (`AppStore.Preview`): with threads, the whole graph, the dragged step's own result shown at
   once and the rest stale until it is in; with **one thread** (the browser's single-threaded build, `Evaluator.OneThread`,
   where the whole would run on the page's thread at every figure) only the dragged step and what comes before it at the

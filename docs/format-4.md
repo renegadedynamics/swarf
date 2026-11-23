@@ -2084,7 +2084,7 @@ warnings through `Warned`). Kept forms: `forms/place-a-lid-on-a-box`, `place-tur
 `place-axes-of-flat-faces`, `place-each-on-the-other`, `place-into-the-box`, `place-slid-off-the-face`. *After the
 review (23 November 2026), no change to the file:* the turn is the shortest arc (turned over about the part's own
 axis most nearly square to the face within a millionth of a radian of right over), so no kept result moved; and a
-Place against (or a Move in the view) added to an item of a List or a Group takes the item's slot and name, the part
+Place against (or a Move or a Rotate the view's triad adds, 23 November 2026) added to an item of a List or a Group takes the item's slot and name, the part
 as drawn moving to just before the List as `name_drawn` (conventions.md, C15's "in an item's place"). *After the second review:*
 the turn's band is 37.5° (turned over first wherever the part must turn more than 142.5°; 30° after the second
 review, moved off the 30° roof by the third), which moved two of this lane's

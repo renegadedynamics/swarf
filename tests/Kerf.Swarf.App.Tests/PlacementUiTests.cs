@@ -217,7 +217,7 @@ public sealed class PlacementUiTests
     }
 
     [AvaloniaFact]
-    public async Task Move_in_the_view_on_a_Move_in_a_List_is_unavailable_saying_it_has_handles_of_its_own()
+    public async Task Move_in_the_view_on_a_Move_in_a_List_shows_its_own_arrows_which_edit_it_and_never_a_second_Move()
     {
         var (window, view) = Open();
         var box = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
@@ -227,7 +227,14 @@ public sealed class PlacementUiTests
         view.Store.Dispatch(s => Commands.Select(s, moved.Id));
         await Settle(view);
         var item = view.PaletteCommands().Single(i => i.Title == "Move in the view");
-        Assert.Equal("moved has handles of its own in the view: drag those.", item.Unavailable);
+        // The triad on a Move: its own arrows and squares edit its By (none adds a Move); its rings add a Rotate.
+        Assert.Null(item.Unavailable);
+        item.Run();
+        await Settle(view);
+        var handles = view.Model.NodeHandles;
+        Assert.All(handles.Where(h => h.Parameter.Name == "by"), h => Assert.Null(h.Adds));
+        Assert.Equal(3, handles.Count(h => h.Adds == Handles.RotateOperation));
+        Assert.DoesNotContain(handles, h => h.Adds == Handles.MoveOperation);
         window.Close();
     }
 
