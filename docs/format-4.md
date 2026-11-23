@@ -2503,6 +2503,20 @@ document, undoable, and never a side effect of exporting.
   examples.
 - **`settings` is required**, with `units` and `export` both: a file without them is refused rather than given this
   Swarf's defaults.
+- **Which way up** (draft 27, 22 November 2026, the roadmap's "Print checks", conventions.md C29, *proposed*; *changed*
+  by its review the same day, from a direction to a face): an optional `"print": {"face": {"select": "faces", "of":
+  {"node": "…"}, "steps": […], "expect": {…}}, "seen": [7 numbers], "turn-exports": true}` in `settings` (`seen` *added* with the third review, 23
+  November 2026: the part as seen from the face when chosen, conventions.md C29, seven numbers, required with the
+  face from draft 27 on: a file with a face and no `seen` is refused, saying so, as draft 27 is this branch's alone). `face` is written and read as any
+  selector is (D4 to D6, its four fields): a selector of faces, its `of` the node it was picked on (the graph's result
+  then), its steps a rule of the part's own geometry and its `expect` what it selected then; it is found again on the
+  printed part as it is now, and the way down is its outward normal, never stored. A face that doesn't select faces of a
+  node is refused, as is a missing `turn-exports` or anything else in `print`. Absent means as drawn (−Z down), by the
+  format, so it is written only where a face is chosen, and a document never turned is written as before: the kept
+  files changed only their draft. It is the part's, so the document's; the printer's figures (its bed, nozzle, thinnest
+  wall, overhang limit and longest bridge) are the maker's, preferences (`State.Printer`), never in the file. Setting it
+  (Put on the bed, Print as drawn, `print-check face=N`) is an ordinary edit, undoable, and a file reads back byte for
+  byte.
 - **The Hole's `at`** takes a sketch's points, a point (a vector), or a list of points. Picks on a face are not built:
   a selector gives edges or faces, not points, so a pick there would need a point stored with it, which belongs with
   F7's "near" step; a point typed or worked out serves meanwhile.
@@ -2698,7 +2712,8 @@ The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then 
 then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7, and
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
-rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists). F11b, F12, V1,
+rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

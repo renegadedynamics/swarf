@@ -41,6 +41,7 @@ public static partial class BuiltIn
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = EvaluateScale,
+        Rigid = ("shape", i => i.Number("factor") > 0 && i["about"] is VectorValue about ? RigidTransform.Scaling((about.X, about.Y, about.Z), i.Number("factor")) : null),
         Export = e => $"Scale({e["shape"]}, FeatureDepth.Factor({e["factor"]}), {AsPoint(e["about"])})",
     };
 

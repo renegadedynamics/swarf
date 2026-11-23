@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 26;
+    public const int Draft = 28;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -182,6 +182,25 @@ public static partial class GraphFile
         w.WritePropertyName("angle");
         WriteLiteral(w, graph.Settings.Export.Angle);
         w.WriteEndObject();
+        // Which way up the part prints (draft 27), only where the maker has turned it: as drawn is what a file without it
+        // means, by the format, not by a default of this Swarf's, so a document never turned is written as before.
+        if (graph.Settings.Print.Face is { } face)
+        {
+            // The face on the bed, as any selector is written (D4 to D6): its rule and what it selected when chosen.
+            w.WriteStartObject("print");
+            w.WritePropertyName("face");
+            WriteSelector(w, face, registry);
+            w.WriteStartArray("seen");
+            foreach (var n in graph.Settings.Print.Seen ?? [])
+            {
+                w.WriteNumberValue(n);
+            }
+
+            w.WriteEndArray();
+            w.WriteBoolean("turn-exports", graph.Settings.Print.TurnExports);
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
         if (graph.Tables.Count > 0)
         {
@@ -1026,7 +1045,7 @@ public static partial class GraphFile
             throw new GraphFileException("the file: \"settings\" must be an object.");
         }
 
-        Fields(settings, "settings", "units", "export");
+        Fields(settings, "settings", "units", "export", "print");
         // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
         var units = Property(settings, "units", "settings", JsonValueKind.Object);
         Fields(units, "settings, units", "length");
@@ -1046,7 +1065,37 @@ public static partial class GraphFile
                 : throw new GraphFileException($"{here}: {(value is Literal l ? ExportSettings.Unreadable(name, l) : "it is a number written in, with its unit")}.");
         }
 
-        return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")) };
+        // Which way up the part prints (draft 27): absent, as drawn. Both fields are required where it is given.
+        var print = PrintSettings.AsDrawn;
+        if (settings.TryGetProperty("print", out var given))
+        {
+            if (given.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException("settings, print: it must be an object.");
+            }
+
+            Fields(given, "settings, print", "face", "seen", "turn-exports");
+            var face = Selector(Property(given, "face", "settings, print", JsonValueKind.Object), "settings, print, the face on the bed");
+            if (face.Selects != Selection.Selects.Faces || face.Of is not NodeReference)
+            {
+                throw new GraphFileException("settings, print, the face on the bed: it is a selector of faces of a node.");
+            }
+
+            if (!given.TryGetProperty("turn-exports", out var turn) || turn.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new GraphFileException("settings, print: \"turn-exports\" is missing, or isn't true or false.");
+            }
+
+            var seen = Property(given, "seen", "settings, print", JsonValueKind.Array).EnumerateArray().Select(x => Number(x, "settings, print, seen")).ToArray();
+            if (seen.Length != 7)
+            {
+                throw new GraphFileException("settings, print: \"seen\" is seven numbers, the part as seen from the face when chosen.");
+            }
+
+            print = new PrintSettings { Face = face, Seen = seen, TurnExports = turn.GetBoolean() };
+        }
+
+        return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")), Print = print };
     }
 
     /// <summary>

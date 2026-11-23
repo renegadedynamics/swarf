@@ -78,6 +78,12 @@ public static class PickActions
                     PicksPanel.SketchOn(store, picks, steps, selected);
                 }, sketching, Toolbar: "Sketch here"));
                 actions.Add(sketching is null ? HoleHere(store, picks, rule, clicked, holeMade) : HoleNotHere(sketching));
+                // This face down on the printer's bed (the document's print orientation): the checks and exports follow.
+                if (picks.Part is Part onBed && picks.Numbers is [var bedFace])
+                {
+                    actions.Add(new("bed", "Put on the bed", "arrow-down", () => store.Dispatch(st => PrintFace.PutOnBed(st, onBed, bedFace))));
+                }
+
                 // The solid mirrored about its own face, joined to it: half a part made whole about its flat side.
                 actions.Add(new("mirror", "Mirror about it", "split", () => store.Dispatch(st =>
                 {

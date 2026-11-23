@@ -590,6 +590,42 @@ here is older than it: check them before sending. Each is short; the branch or c
   gives frames whose Z is +X and then +Y, the second turned exactly 90° about +Z from the first; `Corners(1e-4)` gives
   none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
 
+### 47. A joined solid rotated and then translated meshes open (a bug)
+
+- **What:** `Mesh` of a solid made by a Boolean, then `Rotate` and then `Translate` (two placements composed), gives a
+  mesh with T-junctions: edges with a triangle on one side only, the other face's nodes not on them. Either move alone,
+  or the two as one `Moved(location)`, meshes closed; so does a plain box moved both ways.
+- **Why:** Swarf's turned exports did exactly this (22 November 2026) and wrote open STLs; they now mesh the part as
+  drawn and move the mesh's points, so they are the as-drawn mesh exactly. But a maker's own Rotate followed by a Move of
+  a joined part does the same through Kerf, and its STL and 3MF are written open (Swarf says so,
+  `swarf.mesh-open`); the view meshes the same result, so it may show slits there. Anything else that moves a moved
+  Boolean result is exposed.
+- **Example:** `var part = (new Part(Solid.MakeBox(40, 20, 10).Moved(new Location(new Vector3D(-20, -10, 0)))) +
+  (Shape)Solid.MakeBox(5, 5, 5).Moved(new Location(new Vector3D(12.5, 2.5, 10)))).Shape;`
+  `part.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10)).Mesh(new MeshOptions { LinearDeflection = 0.01,
+  AngularDeflection = 15 * Math.PI / 180, Relative = false })`: 28 triangles, 6 edges with one triangle (as drawn, rotated alone or
+  translated alone: 28, all closed).
+
+### 46. A solid's wall thickness, and the part of a face past a slope
+
+- **What:** `Result<ThicknessMap> WallThickness(this Shape solid, double spacing, ThicknessMethod method, CancellationToken)`
+  giving, at points on every face no further apart than `spacing` (and at least one on each), the solid's thickness
+  there, by `ThicknessMethod.Ray` (inwards along the surface's normal to where it leaves) or `ThicknessMethod.Ball` (twice
+  the radius of the largest ball inside the solid touching there), each reading's face and point, and the readings it
+  couldn't make, said; bounded by a count of points, failing with a code past it. Beside it,
+  `IReadOnlyList<(Face Face, Shape Region, double Area, double Steepest)> FacingPast(this Shape solid, Vector3D down,
+  double angle)`: the parts of each face whose outward normal is more than `angle` from square to `down`, cut exactly
+  where it crosses (a sphere's cap is a spherical face bounded by its circle).
+- **Why:** Swarf's print checks (22 November 2026, conventions.md C29) need both, and Kerf 0.9.0 has neither: Swarf
+  meshes the part at 0.01 mm and casts its own rays against the mesh (`PrintGeometry`), so its thickness is the mesh's
+  to within 0.02 mm, and it cuts curved faces on the mesh by the normals Kerf gives at its nodes, so an overhang's area is
+  right to about half a percent. Kerf's exact surfaces would make both exact, the inscribed-ball measure (truer on
+  walls whose sides aren't parallel: a 60° wedge's ray reads 50% more than its ball) possible at a cost Swarf can't
+  reach on a mesh, and the region a real face the view could draw and an export could name.
+- **Example:** a box 30 × 30 × 0.5: every reading 0.5 by either method. A wedge 50 long rising from nothing to 5 mm: by
+  either, under 0.78 mm from x = 42.2 on (so shallow a wedge reads alike both ways; at 60° they part). A sphere of radius 10 with `down` = −Z and 45°: one region,
+  the cap of area 2π·10²(1 − cos 45°) = 184.03 mm², steepest 90°.
+
 ## Done
 
 ### 10. A 2D constraint solver
