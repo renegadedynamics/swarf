@@ -3272,14 +3272,29 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   graph's result (Kerf's sameness of faces), or refused, saying a later step changes it. **In doubt** where the rule
   finds nothing, several faces, a face that isn't flat, one D6 calls changed, or one of another size by more than half
   as much again (or two thirds), or facing more than 1° another way (D6 takes "the top face" for the top face however it
-  changed, which is right for a fillet's edges but not for the face a part stands on), or where the rest of the part
-  has moved relative to the face found: the part's middle (the mean of its corners, D6's) lies a distance behind the
-  face along its normal, and where that differs then and now by more than a twentieth of the part's diagonal (at least
-  0.5 mm), another face sits where the chosen one was (a half turn, a mirror, a square part's quarter turn). A part
-  alike either way (a plain box turned half round) reads the same, and the same shape is down, which is right; a part
-  that is its own mirror image about a plane through the face's normal reads the same too, and lies in mirror image,
-  which prints alike. Followed through a rigid move of the whole part rather than doubted: not built (the doubt is
-  loud, and following would have to be exact): the checks say so
+  changed, which is right for a fillet's edges but not for the face a part stands on), or where the part lies
+  otherwise from the face found. *Changed* (the third review, 23 November 2026): **the face is followed through the
+  steps after its node, not found afresh.** The selector's `of` is the node it was picked on; its rule is run there,
+  where only what is upstream can have changed, and the face found is carried forward node by node, along what each
+  hands on, to the printed node (`PrintFace.Of`). Through a **rigid step** (an operation declares it, `Operation.Rigid`:
+  Move, Rotate, a Mirror making a new solid, a positive Scale; the placement lane's Place would declare the same) the
+  face is moved by the operation's own evaluation of it alone and found where it lies on the result (the same plane,
+  centre and area: exact), so after a half turn or a mirror at the end the maker's face stays on the bed and nothing is
+  said. Through **any other step** (a Fillet, a Hole, a Cut) it is the one face of the result on the same plane whose
+  extent overlaps it, of much the same size (half as much again, or two thirds); none, or several, is in doubt. The
+  face's node off or failed is in doubt. **Upstream changes** (the rule run afresh) are judged too by how the part lies
+  from the face found: the file keeps `seen`, the part as seen from the face when chosen (in the face's frame: its
+  centre, the model's X laid into it (Y where it faces along X), the axis square to that, and its normal: the mean of
+  the part's corners along each, and the means of their products two by two and all three), compared now within a
+  hundredth of the part's diagonal (at least 0.1 mm; the products in their own units). A half turn, a mirror or a
+  square part's quarter turn inserted upstream is caught so, the reviewer's balanced parts with them. **The limit,
+  truly:** a part whose corners seen from the face are unchanged by the turn (it is its own image, or as near as the
+  tolerance) reads the same: harmless where the part truly is symmetric, as the same shape is down; a lopsided part
+  balanced to within the tolerance could slip through. Its box is not compared: a part lengthened upstream changes its
+  box, and is still the face. Where the face chosen doesn't touch the bed (a lower face, facing the same way, does), the
+  words say so ("printed with the face chosen for the bed downwards, though it doesn't touch the bed: the part rests on
+  what lies lower, N mm below it"), in the panel, the checks and the export's note, and the bed is drawn where the part
+  rests. In doubt, the checks say so
   (`swarf.print-way-up-in-doubt`) and take the part as drawn; the panel says so and offers **Keep the face found now**
   (the selectors' remedy) beside choosing again; an export is never turned by guesswork: it goes out as drawn, saying
   so (`swarf.export-not-turned`). Measured: a Rotate of 90° about Z added after is in doubt (said); the plate the face
@@ -3312,7 +3327,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   0.5% of 2πr²(1 − cos 45°) = 184.03 mm²). Faces that touch are one region. Left out: faces resting on the bed (flat,
   facing down, within 0.05 mm of the lowest point), and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
   a hole is a whole bore, a hollow cylinder all the way round (its mesh's points, seen along its axis, leave no gap
-  over 45°), through or blind, whose overhang
+  over 45°, all along it: at stations a millimetre apart, the triangles crossing each go round it), through or blind,
+  whose overhang
   is only its own roof, which prints as a slight droop; a cove or a groove (part of a round) is judged by its slope as
   any face is. A thread's flanks in a bigger hole, or a vertical one, are said. A flat ceiling held at
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
@@ -3329,7 +3345,7 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   whatever the angle between its sides (a rib with a 0.4 mm flat top, its sides 35° or 45° apart, is one thin wall).
   Sharp edges themselves are found by the part's shape: a convex edge between two faces meeting at under 60° in the
   material, or a point where one face closes on itself at under 87° (a cone's tip, even one whose rays all graze), or
-  several at under 60°; one finding each (a face pair's edges together), said once and quietly ("prints blunt",
+  several at under 60° (so a pyramid's 80° apex is neither wall nor sharp edge, said with what the checks don't cover); one finding each (a face pair's edges together), said once and quietly ("prints blunt",
   `swarf.print-sharp-edges`), never as a wall of 0 mm, and not at all within the wall limit of the bed. **One thin place is one finding:** each point joined to where its ray left,
   and to points within one and a half spacings, so a wall's two sides, and a web between two holes, are one region;
   its area is one side's (half the surface measured thin); points join within two spacings. Points: along each

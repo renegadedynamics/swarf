@@ -432,6 +432,10 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 
 **Known and not yet fixed:**
 
+- A joined part rotated and then moved (a Rotate followed by a Move) can mesh open, in exports and in the view: Kerf
+  0.9.0's mesher, Kerf request 47. Exports say so (`swarf.mesh-open`); the print checks' turned exports move the
+  as-drawn mesh instead, so they never meet it.
+
 - Adding a node (from the palette, a pick's action, a key) empties the view while the new node is worked out, so the
   next scene is a first scene: the camera is fitted afresh from the isometric default, and about 50 frames are drawn
   with nothing in them. On the base too; a handle that adds a Move keeps its scene and camera (C15's handles), nothing
