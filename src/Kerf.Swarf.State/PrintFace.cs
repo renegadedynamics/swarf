@@ -292,13 +292,21 @@ public static class PrintFace
         return op.Evaluate(new Core.Operations.Inputs(values));
     }
 
+    // What a node's selector selects now: as the evaluation said it, else its rule applied to its shape's result.
+    private static Value? SelectionOf(AppState s, Node node, Selector selector) =>
+        Selectors.Selection(s, node.Id, selector) ??
+        (selector is { Of: NodeReference of, Steps: { } steps } && Shown.ShapeOf(OffValue.Shown(s.ResultOf(of.Node))) is { } shape
+            ? BuiltIn.Select(shape, selector.Selects, steps.On(shape))
+            : null);
+
     // A node's inputs, from its arguments' values now; null where one isn't known.
     private static Core.Operations.Inputs? Inputs(AppState s, Node node, Operation operation)
     {
         var values = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var p in operation.Parameters)
         {
-            var value = node.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, a) : p.Default;
+            // A selection (a Place against's faces) as the node was given it; any other argument as worked out now.
+            var value = node.Arguments.TryGetValue(p.Name, out var a) ? a is Selector selector ? SelectionOf(s, node, selector) : ValueOf(s, a) : p.Default;
             if (value is null or ErrorValue)
             {
                 return null;

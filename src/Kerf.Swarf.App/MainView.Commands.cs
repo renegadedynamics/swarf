@@ -347,6 +347,9 @@ public sealed partial class MainView
                     PicksPanel.SelectSimilar(Store, picks);
                 }
             }),
+            // Placing one part against another (the roadmap's phase 3): the pick's actions, so the palette, the panel and the
+            // menu say the same, each always here, unavailable saying what to pick where the picks don't fit.
+            .. PlacementCommands(state),
             new("Keys and navigation…", "View", Icons.SlidersHorizontal, ShowKeys,
                 Description: "Change any command's key, and choose how the mouse and the touchpad move the view (as in another program you know). Kept on this computer, never in the document."),
             new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light)),
@@ -364,6 +367,33 @@ public sealed partial class MainView
     /// <summary>Why a node of <paramref name="operation"/> can't be added now: in sketch mode, anything but a sketch's own
     /// kinds of node, as it would go beside the sketch being drawn, the selection leaving it (C15, proposed: the base's
     /// palette added it there; a capital letter, now a key, would do it by accident).</summary>
+    /// <summary>The placements of the picks (Put on that face, Make flush, Align axes) as palette commands: the pick's own
+    /// actions where two faces on two parts are picked, or one face is; else each unavailable, saying what to pick.</summary>
+    private IEnumerable<PaletteItem> PlacementCommands(AppState s)
+    {
+        var actions = PicksPanel.ReadPair(s) is { Pair: { } pair } ? PickActions.ForPair(Store, pair)
+            : PicksPanel.Read(s).Picks is { Of: Core.Selection.Selects.Faces, Part: Kerf.Modeling.Part } picks ? PickActions.For(Store, picks, () => PicksPanel.Simplest(Store, picks))
+            : [];
+        const string pick = "Pick a face of the part to move, then Shift+click the face it goes against on the other part.";
+        foreach (var (id, title, icon) in new[] { ("place-on", "Put on that face", Icons.Layers), ("place-flush", "Make flush", Icons.ScanLine), ("place-axes", "Align axes", Icons.CircleDot) })
+        {
+            var action = actions.FirstOrDefault(a => a.Id == id);
+            // Titled from the picks where there is a pair ("Put lid on box"), so the palette says which part moves; found by
+            // its id whatever the title, so its key and its place among the recently used stay put.
+            yield return new PaletteItem(action is { Unavailable: null } ? action.Label : title, "Placing", icon, () => action?.Invoke(Say), Id: id)
+            {
+                Unavailable = action is null ? PicksPanel.ReadPair(s).Problem ?? pick : action.Unavailable,
+                Description = id switch
+                {
+                    "place-on" => "The part picked first put on the face picked second, facing it, centre on centre (a lid on its box). It moves in the model; " +
+                                  "Put on the bed is the way up a part prints.",
+                    "place-flush" => "The part picked first moved along the second face's normal until the two faces are level, side by side.",
+                    _ => "Two round faces' axes put in line, centre on centre: a peg in its hole.",
+                },
+            };
+        }
+    }
+
     internal static string? OutsideTheSketch(AppState s, string operation) =>
         s.Sketching is not null && !Core.Sketching.SketchNodes.Allowed(operation)
             ? "In sketch mode only the sketch's own geometry, constraints and numbers are added: finish or leave the sketch first (Finish, or Esc until out)."

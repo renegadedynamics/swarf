@@ -956,6 +956,66 @@ public sealed class FileCompatibilityTests
             yield return ("pattern-along-a-helix-as-many-as-fit", Graph.Of(helix, cube, bead, N("op.pattern-path", ("shape", Ref(bead)), ("path", Ref(helix)),
                 ("spacing-is", Choice("fit")), ("spacing", Mm(12)))));
         }
+
+        // Place against (the roadmap's phase 3): each pair, and the adjustments.
+        {
+            static Selector PlacedFaces(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), new NodeReference(of.Id));
+            static Node Place(Selector face, Selector against, params (string, Argument)[] more) => N(BuiltIn.PlaceAgainst, [("face", face), ("against", against), .. more]);
+
+            // A lid 30 × 16 × 4 put on a box 40 × 20 × 10, centre on centre.
+            var box = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+            var lid = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4)));
+            var away = N("op.move", ("shape", Ref(lid)), ("by", By(100, 50, 0)));
+            yield return ("place-a-lid-on-a-box", Graph.Of(box, lid, away, Place(PlacedFaces(away, ".GroupBy(Axis.Z).First()"), PlacedFaces(box, ".GroupBy(Axis.Z).Last()"))));
+
+            // The same, turned a quarter, slid, lifted and flipped back the right way by its top.
+            box = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+            lid = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4)));
+            yield return ("place-turned-slid-and-lifted", Graph.Of(box, lid, Place(PlacedFaces(lid, ".GroupBy(Axis.Z).Last()"), PlacedFaces(box, ".GroupBy(Axis.Z).Last()"),
+                ("turn", new Literal(new NumberValue(90, Dimension.Angle))), ("slide-x", Mm(3)), ("slide-y", Mm(-2)), ("gap", Mm(1)),
+                ("flip", new Literal(new BooleanValue(false))))));
+
+            // A cube's top made flush with a taller box's, beside it.
+            var cube = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+            var tall = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(20)));
+            var beside = N("op.move", ("shape", Ref(tall)), ("by", By(30, 0, 0)));
+            yield return ("place-flush", Graph.Of(cube, tall, beside, Place(PlacedFaces(cube, ".GroupBy(Axis.Z).Last()"), PlacedFaces(beside, ".GroupBy(Axis.Z).Last()"),
+                ("how", Choice("flush")))));
+
+            // A peg 6 across put in a hole 8 across, its end level with the plate's top.
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(10)));
+            var drill = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(10)));
+            var at = N("op.move", ("shape", Ref(drill)), ("by", By(5, 3, 0)));
+            var holed = N("op.cut", ("target", Ref(plate)), ("tool", Ref(at)));
+            var peg = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)));
+            var far = N("op.move", ("shape", Ref(peg)), ("by", By(100, 0, 0)));
+            yield return ("place-a-peg-in-a-hole", Graph.Of(plate, drill, at, holed, peg, far, Place(PlacedFaces(far, ".Where(GeomType.Cylinder)"), PlacedFaces(holed, ".Where(GeomType.Cylinder)"),
+                ("how", Choice("axes")), ("along", Mm(-10)))));
+
+            // A lid placed in its List's place, as Put lid on box leaves it: the lid as drawn before the List.
+            var listed = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+            var cover = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4))).WithName("lid");
+            var parts = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", listed, cover));
+            var inPlace = Commands.AddPlacement(AppState.Empty with { Graph = Graph.Of(parts) }, Registry.Default,
+                new PlacedPick(cover.Id, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null),
+                new PlacedPick(listed.Id, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null), "on");
+            // Then the List's two items joined, by place: the box and the placed lid, one solid. (A List itself as the model's
+            // end can't be put on the bed: the print checks' own limit, said there; the joined part can.)
+            var joinedParts = N("op.join", ("target", new PathReference(new NodeReference(parts.Id), [new IndexStep(0)])),
+                ("tool", new PathReference(new NodeReference(parts.Id), [new IndexStep(1)])));
+            yield return ("place-a-lid-in-a-list", inPlace.Graph.Append(joinedParts));
+
+            // A bracket (a plate with a lug at +X) put on by its top onto a box's top tilted 0.001° about Y: turned over
+            // about X, as onto a level top.
+            var bracketPlate = N("part.box", ("length", Mm(10)), ("width", Mm(4)), ("height", Mm(2)));
+            var lug = N("part.box", ("length", Mm(2)), ("width", Mm(4)), ("height", Mm(3)));
+            var lugAt = N("op.move", ("shape", Ref(lug)), ("by", By(4, 0, 2)));
+            var bracket = N("op.join", ("target", Ref(bracketPlate)), ("tool", Ref(lugAt)));
+            var base0 = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+            var tilted = N("op.rotate", ("shape", Ref(base0)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", new Literal(new NumberValue(0.001, Dimension.Angle))));
+            yield return ("place-a-bracket-on-a-tilted-box", Graph.Of(bracketPlate, lug, lugAt, bracket, base0, tilted,
+                Place(PlacedFaces(bracket, ".GroupBy(Axis.Z).Last()"), PlacedFaces(tilted, ".GroupBy(Axis.Z).Last()"))));
+        }
     }
 
     /// <summary>A sketch (its node, with no block yet) holding model edges by these rules, then these lines of the text
@@ -1482,6 +1542,31 @@ public sealed class FileCompatibilityTests
             path = Path();
             pin = Pin();
             yield return ("path-count-of-one", Graph.Of(path, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", Count(1)))));
+        }
+
+        // Place against's refusals and warnings, each with its code.
+        {
+            static Selector PlacedFaces(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), new NodeReference(of.Id));
+            static Node Place(Selector face, Selector against, params (string, Argument)[] more) => N(BuiltIn.PlaceAgainst, [("face", face), ("against", against), .. more]);
+            const string top = ".GroupBy(Axis.Z).Last()", bottom = ".GroupBy(Axis.Z).First()", side = ".Where(GeomType.Cylinder)";
+            var box = Box();
+            yield return ("place-against-itself", Graph.Of(box, Place(PlacedFaces(box, bottom), PlacedFaces(box, top))));
+            box = Box();
+            var peg = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)));
+            yield return ("place-a-curved-face-on", Graph.Of(box, peg, Place(PlacedFaces(peg, side), PlacedFaces(box, top))));
+            box = Box();
+            peg = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)));
+            yield return ("place-axes-of-flat-faces", Graph.Of(box, peg, Place(PlacedFaces(peg, top), PlacedFaces(box, top), ("how", new Literal(new ChoiceValue("axes"))))));
+            box = Box();
+            var lid = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4)));
+            var seated = Place(PlacedFaces(lid, bottom), PlacedFaces(box, top));
+            yield return ("place-each-on-the-other", Graph.Of(box, lid, seated, Place(PlacedFaces(box, bottom), PlacedFaces(seated, top))));
+            box = Box();
+            lid = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4)));
+            yield return ("place-into-the-box", Graph.Of(box, lid, Place(PlacedFaces(lid, bottom), PlacedFaces(box, top), ("flip", new Literal(new BooleanValue(true))))));
+            box = Box();
+            lid = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4)));
+            yield return ("place-slid-off-the-face", Graph.Of(box, lid, Place(PlacedFaces(lid, bottom), PlacedFaces(box, top), ("slide-x", Mm(40)))));
         }
     }
 

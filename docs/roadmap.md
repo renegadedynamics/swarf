@@ -461,6 +461,11 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   switches the keyboard layout where more than one is installed, which a Ctrl+Shift drag may meet (pressed and let go
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
   Which keys, the owner's question.
+- Place against in a List (C15's "in an item's place", 23 November 2026): a part that is an item of a List or a Group
+  and uses another item of it (a Rotate of the lid, in the List with the lid) can't be taken out for the placed one to
+  take its place, so the List then holds both the part as it was and the placed one. The edit says so, why, and what
+  to do (hide or suppress the one as it was, or draw it outside the List), never quietly; a stated limit until the
+  owner rules on whether any step added to a List's item should take its place.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it; its header says so).
 - Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
   to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
@@ -733,8 +738,14 @@ Beside it, in the lanes it leaves free:
   figures by unit and zoom (Alt: not snapped), one undo step when let go, Esc leaving the file as it was; Tab or a figure
   types it at the handle, the arrows nudge it; a solid with no Move gets one added after it by its arrows (Move in the view), and a
   Move's own arrows edit it. *Not yet:* the triad's rings and plane squares for a solid with no Rotate, aligning it to the part,
-  a Box's sizes and a Hole's Depth by handle (declared, not turned on), a taper's angle; "put this on that face" and
-  align.
+  a Box's sizes and a Hole's Depth by handle (declared, not turned on), a taper's angle.
+  *"Put this on that face" and align are in (22 November 2026, `view/placement-and-align`, draft 26; conventions.md
+  C15, proposed):* one node, **Place against** (`op.place-against`): a face of the part to move against a face of
+  another, On it, Flush with it or Axes in line, held by both faces' selectors so it follows the other part; Turn, Slide,
+  Along and Gap by handle, snapping to named positions (centred, edges in line, ends in line, touching); Flip; loud where
+  the faces don't fit, where the parts overlap, and where two parts are each placed on the other. Reached by two faces
+  picked on two parts: **Put on that face**, **Make flush**, **Align axes**. *Not yet:* the triad's rings and plane
+  squares; edge-on-edge and point-on-point pairs; a mesh as the part placed.
 - **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry
   with clearance, never cosmetic; pockets for heat-set inserts.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and

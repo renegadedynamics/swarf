@@ -185,6 +185,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool OfSolid { get; init; }
 
     /// <summary>
+    /// For edges or faces: the name of another selection parameter whose shape this one's may not be made from (Place
+    /// against's Against, apart from its Face): a part placed against a part made from itself would be two parts each
+    /// placed on the other. The evaluator refuses it, naming both, before the node runs; a selection of the same shape is
+    /// the operation's own to refuse.
+    /// </summary>
+    public string? Apart { get; init; }
+
+    /// <summary>
     /// For a number (or a vector) a maker may drag in the view: where its handles are, worked out from the node's inputs
     /// (<see cref="GripsOf"/>), so the view draws an arrow along a length, across an edge for a radius, or a ring
     /// about an axis for an angle, and writes what is dragged as typing it would. Null: no handle. Said here, once, by

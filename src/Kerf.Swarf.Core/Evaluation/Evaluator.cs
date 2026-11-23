@@ -977,6 +977,13 @@ public sealed class Evaluator
                 bare[p] = operation.Parameters[p].PassesWarnings ? values[p] : Bare(values[p]);
             }
 
+            // A selection whose shape may not be made from another's (Place against's Against, apart from its Face): only the
+            // graph knows what a shape was made from, which the cached result doesn't hold, so it is refused here, naming both.
+            if (Graphs.Apart.Refusal(graph, operation, arguments) is { } cycle)
+            {
+                return (cycle, false);
+            }
+
             var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
 

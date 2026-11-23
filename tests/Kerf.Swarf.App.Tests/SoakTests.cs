@@ -91,6 +91,8 @@ public sealed class SoakTests
         "intersect-a-list-of-tools", "intersect-two-sketches",
         "join-a-list-of-tools", "join-two-sketches", "scale-a-sketch", "scale-a-solid", "sketch-on-a-face", "sketch-with-a-circle-held-to-a-model-edge",
         "sketch-with-its-origin-moved", "sketch-with-model-edges", "text-on-a-face", "sketch-with-an-ellipse-extruded", "sketch-with-a-spline-extruded",
+        // Place against: a lid on a box whose sizes run through many values, and a peg in a hole that moves.
+        "place-a-lid-on-a-box", "place-a-peg-in-a-hole",
     ];
 
     private static IEnumerable<(string Name, string Path)> KeptFiles(string root)

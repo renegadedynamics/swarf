@@ -560,6 +560,14 @@ public sealed partial class Inspector : UserControl
         {
             comes.IsVisible = false;
             Show(plain is not null ? p.Check(plain.Value) : null);
+            // A value whose handle snaps to named positions (a placement's slides): which it is at, and that it is a figure.
+            if (plain is not null && p.Grips is not null && Handles.For(S, _store.Registry).FirstOrDefault(h => h.Node == node.Id && h.Parameter.Name == p.Name) is { } handle &&
+                Handles.Positions(handle, ((NumberValue)plain.Value).Number) is { } positions)
+            {
+                comes.Text = positions;
+                comes.TextWrapping = TextWrapping.Wrap;
+                comes.IsVisible = true;
+            }
         }
 
         Ui.OnCommit(box, () =>
