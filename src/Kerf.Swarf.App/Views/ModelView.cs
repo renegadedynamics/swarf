@@ -421,9 +421,11 @@ public sealed partial class ModelView : UserControl
             // click selects the node it came from instead, where it can be picked on.
             if (_shown is { IsWhole: true } whole)
             {
-                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item)?.Node is { } node)
+                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item) is { } item)
                 {
-                    _store.Dispatch(s => Commands.Select(s, node));
+                    // A shape no node stands behind (a loop's or a call's list) has no node to select: said, never a click
+                    // that seems to be ignored.
+                    _store.Dispatch(s => item.Node is { } node ? Commands.Select(s, node) : s with { Refusal = Unrowed(s, whole.Node) });
                 }
 
                 return;
@@ -1812,6 +1814,12 @@ public sealed partial class ModelView : UserControl
 
     // The last click on a face, where on it, and how far a hole may snap from there: Hole here's point (C15, proposed).
     private (ElementRef Face, System.Numerics.Vector3 At, double Reach)? _clicked;
+
+    /// <summary>What a click on a shape shown together with others says where no node stands behind it (one of the shapes
+    /// a loop or a call gives in a list): there is nothing of its own to select or pick on.</summary>
+    internal static string Unrowed(AppState s, Kerf.Swarf.Core.Graphs.NodeId whole) =>
+        $"This shape is one of those {Tree.Label(s.Graph, whole)} gives, made by no node of its own (a loop's or a call's), so it can't be selected " +
+        $"or picked on by itself: to work on it, add a step after {Tree.Label(s.Graph, whole)} that takes it.";
 
     private void Clicked(PickResult pick)
     {

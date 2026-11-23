@@ -64,6 +64,44 @@ public sealed class SelectorStateTests
         Assert.Same(store.State, Commands.Remember(store.State, fillet.Id, "edges")); // nothing more to remember
     }
 
+    [Fact]
+    public async Task A_pick_on_a_solid_inside_a_group_is_used_by_a_path_into_it_or_refused_saying_why()
+    {
+        // A pick on a solid inside a group, used for a node after the group, was ignored without a word (the roadmap's known
+        // faults): the node can't see into the group by name. It reaches it by a path now (parts.plate), and an unnamed
+        // solid there is named so a path can say it; a node that can't reach it at all says why.
+        var stock = Box("stock");
+        var early = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(stock))), ("radius", Mm(1))).WithName("first");
+        var plate = Box("plate");
+        var spare = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10)));
+        var parts = Node.Create(Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes", plate, spare));
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(parts))), ("radius", Mm(2))).WithName("eased");
+        var store = await Opened(stock, early, parts, fillet);
+        var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+
+        store.Dispatch(s => Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, top, TopEdges, plate.Id));
+        await store.Settle();
+        var path = Assert.IsType<PathReference>(Sel.In(Named(store.State, "eased")).Of);
+        Assert.Equal(Ref(parts), path.Root);
+        Assert.Equal("plate", Assert.IsType<NameStep>(Assert.Single(path.Steps)).Name);
+        var rounded = Assert.IsType<PartValue>(store.State.ResultOf(fillet.Id));
+        Assert.Empty(rounded.Warnings);
+        Assert.True(rounded.Part.Volume < 40 * 30 * 10);
+
+        // The unnamed box beside it is named in the same edit, so the path can say it.
+        store.Dispatch(s => Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, top, TopEdges, spare.Id));
+        await store.Settle();
+        var named = store.State.Graph[spare.Id].Name;
+        Assert.NotNull(named);
+        Assert.Equal(named, Assert.IsType<NameStep>(Assert.Single(Assert.IsType<PathReference>(Sel.In(Named(store.State, "eased")).Of).Steps)).Name);
+        Assert.IsType<PartValue>(store.State.ResultOf(fillet.Id));
+
+        // A node above the group can't use what is in it: refused, saying why, and nothing changed.
+        var refused = Commands.UseSelection(store.State, Registry, early.Id, "edges", Selects.Edges, top, TopEdges, plate.Id);
+        Assert.Same(store.State.Graph, refused.Graph);
+        Assert.Contains("first can't use what is picked on plate", refused.Refusal, StringComparison.Ordinal);
+    }
+
     // ----- A deleted shape, and a removed input: the selector keeps its rule, and its shape is a missing input
 
     [Fact]

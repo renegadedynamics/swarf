@@ -126,10 +126,12 @@ public static class PickActions
 
         actions.Add(new("selector", "Selector node", "mouse-pointer-click", () => Add(Selectors.NodeOperation(picks.Of)), Toolbar: "Selector"));
 
-        // The selected node's own input of this kind, if it is below the picked solid and so can use it (C7).
+        // The selected node's own input of this kind, where it can reach the picked solid (C7): by name, or by a path into
+        // the group or list that holds it; where it can't, offered all the same, saying why, never left out without a word.
         var s = store.State;
-        if (s.SelectedNode is { } node && registry.Find(node.Operation) is { } op && Tree.Visible(s.Graph, node.Id).Any(v => v.Node.Id == picks.Source && !v.Owner))
+        if (s.SelectedNode is { } node && node.Id != picks.Source && registry.Find(node.Operation) is { } op)
         {
+            var why = Commands.Reach(s.Graph, registry, node.Id, picks.Source).Why;
             var kind = picks.Of == Selects.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
             foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
             {
@@ -137,7 +139,7 @@ public static class PickActions
                 {
                     var (steps, selected) = rule();
                     return Commands.UseSelection(st, registry, node.Id, p.Name, picks.Of, steps, selected, picks.Source);
-                })));
+                }), why));
             }
         }
 

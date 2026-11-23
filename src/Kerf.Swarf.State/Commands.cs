@@ -1927,17 +1927,67 @@ public static partial class Commands
     /// this makes, from that graph's own evaluation (D6). Nothing is worked out here.</summary>
     public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, Selects of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
-        if (s.Graph.Find(node) is null || !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == source && !v.Owner))
+        if (s.Graph.Find(node) is null || s.Graph.Find(source) is null)
         {
-            return s; // a node can only use a solid it can see (C7)
+            return s;
+        }
+
+        // A node uses a solid it can see (C7) by name, and one inside a group or a list by a path into it (the roadmap's
+        // known faults: a pick on a solid inside a group was ignored without a word); where nothing can reach it, said.
+        var (graph, shape, why) = Reach(s.Graph, registry, node, source);
+        if (shape is null)
+        {
+            return s with { Refusal = why };
         }
 
         expect = Choose.Remembers(s, source) ? expect : null; // as in AddForSelection (D6)
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
-        var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
-        var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
-        return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
+        var selector = Selectors.Make(of, steps.Bound(shape), shape, expect);
+        var changed = graph[node].WithArgument(parameter, PlaneArguments.WithSelector(graph[node].Arguments.GetValueOrDefault(parameter), selector));
+        return Edit(s, Names.OnDemand(graph.Replace(changed), registry));
+    }
+
+    /// <summary>
+    /// How a node reaches a solid picked on, to select of it: by reference where it can see it (C7); by a path through the
+    /// groups and lists that hold it where it can't (<c>parts.plate</c>, <c>kit[2]</c>), each node the path steps to by
+    /// name named first where it has none (the graph given back holds the names, to be used in the same edit); or nothing,
+    /// with why in words for the maker, where no path can reach it: inside an if, a switch, a loop or a function the node
+    /// isn't in, or below it.
+    /// </summary>
+    public static (Graph Graph, Argument? Shape, string? Why) Reach(Graph graph, Registry registry, NodeId node, NodeId source)
+    {
+        if (Tree.Visible(graph, node).Any(v => v.Node.Id == source && !v.Owner))
+        {
+            return (graph, new NodeReference(source), null);
+        }
+
+        // A group's node is reached by its name: those on the way out that have none are named, as a path needs them.
+        var named = graph;
+        for (var at = named.Find(source); at is { Owners.Count: > 0 } && !Tree.Visible(named, node).Any(v => v.Node.Id == at.Node.Id && !v.Owner);)
+        {
+            var owner = at.Owners[^1].Owner;
+            if (owner.Operation == Flow.Group && at.Node.Name is null)
+            {
+                named = named.EnsureNamed(at.Node.Id, OperationOf(named, registry, at.Node.Operation)?.NameStem ?? "node");
+            }
+
+            if (owner.Operation is not (Flow.Group or Flow.List))
+            {
+                break;
+            }
+
+            at = named.Find(owner.Id);
+        }
+
+        if (References.Express(named, node, source, []) is { } path)
+        {
+            return (named, path, null);
+        }
+
+        var (user, picked) = (Handles.Called(graph, node), Handles.Called(graph, source));
+        return (graph, null, $"{user} can't use what is picked on {picked}: {picked} is inside an if, a switch, a loop or a function that {user} isn't in, " +
+                             $"or comes after {user}. Pick it on a solid {user} comes after, or move {user} below {picked}'s block.");
     }
 
     /// <summary>
