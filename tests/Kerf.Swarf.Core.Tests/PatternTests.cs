@@ -351,6 +351,112 @@ public sealed class PatternTests
     }
 
     [Fact]
+    public async Task Copies_joined_to_their_own_solid_that_stand_apart_are_said()
+    {
+        // Three 4 mm bosses 10 mm apart, joined to the solid they copy (a new pattern's default): three solids where one
+        // was meant. It said nothing (the roadmap's known faults, 21 November 2026); now each copy apart is named.
+        var boss = Box(4, 4, 4);
+        var row = await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
+            ("result", Choice("join")), ("target", Ref(boss))));
+        Assert.Equal(3, PartOf(row).Solids().Count);
+        var apart = Assert.Single(row.Warnings);
+        Assert.Equal(BuiltIn.JoinApart, apart.Code);
+        Assert.Equal("2 of the pattern's 3 don't touch the solid itself or a copy joined to it (counting the solid itself as number 1): the last 2, " +
+                     "numbers 2 and 3, so the result is 3 separate solids.", apart.Message);
+        Assert.Contains("New solid", apart.Try, StringComparison.Ordinal);
+
+        // A pattern of a pattern: the solid copied is two solids already, and the second copy of both stands apart.
+        var pair = Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(2)), ("result", Choice("new")));
+        var four = await Last(boss, pair, Node("op.pattern-line", ("shape", Up), Dir(0, 10, 0), Spacing(0, 10, 0), ("count", Plain(2)),
+            ("result", Choice("join")), ("target", Ref(pair))));
+        Assert.Equal(4, PartOf(four).Solids().Count);
+        Assert.Equal("2 of the 4 solids the pattern's 2 make (2 in each) don't touch the solid itself or a copy joined to it (counting the solid itself " +
+                     "as number 1): in number 2, solids 1 and 2, so the result is 4 separate solids.", Assert.Single(four.Warnings).Message);
+
+        // Round a circle, off its axis: six pins apart.
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(4)));
+        var placed = Node("op.move", ("shape", Up), ("by", Vector(20, 0, 0)));
+        var ring = await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", AxisOf("Z")),
+            ("result", Choice("join")), ("target", Ref(placed))));
+        Assert.Equal(BuiltIn.JoinApart, Assert.Single(ring.Warnings).Code);
+
+        // As a new solid, separate solids are what was asked for, and nothing is said; touching copies are one solid.
+        Assert.Empty((await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
+            ("result", Choice("new"))))).Warnings);
+        var touching = await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(4, 0, 0), Spacing(4, 0, 0), ("count", Plain(3)),
+            ("result", Choice("join")), ("target", Ref(boss))));
+        Assert.Single(PartOf(touching).Solids());
+        Assert.Empty(touching.Warnings);
+    }
+
+    [Theory]
+    [InlineData("op.pattern-line")]
+    [InlineData("op.pattern-circle")]
+    public async Task A_row_or_a_rings_overlapping_copies_are_one_lump_and_the_node_says_so_in_its_words(string operation)
+    {
+        // The owner's question is open (C22's notes): whether a row's or a ring's overlapping copies should warn, as a path's
+        // do. Until he rules, they are joined into one solid without a warning, and the node's own words say so, so that
+        // it is never a surprise: four 10 mm cubes 5 mm apart are one 2,500 mm³ lump.
+        var cube = Box(10, 10, 10);
+        var lump = await Last(cube, Node("op.pattern-line", ("shape", Up), Dir(5, 0, 0), Spacing(5, 0, 0), ("count", Plain(4)),
+            ("result", Choice("join")), ("target", Ref(cube))));
+        Assert.Equal(2500, PartOf(lump).Volume, 6);
+        Assert.Single(PartOf(lump).Solids());
+        Assert.Empty(lump.Warnings);
+
+        var documentation = Registry.Default.Find(operation)!.Documentation;
+        Assert.Contains("Copies that overlap are joined into one solid where they meet, without a warning", documentation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Pins_that_no_longer_go_through_a_thicker_plate_say_they_cut_blind_holes_from_below()
+    {
+        // A plate standing on the bed 5 mm thick, three 3 mm pins 6 mm tall on the bed beside it, copied 10 mm apart and cut
+        // from it: holes through. The plate made 8 mm thick, the pins stop inside it and cut blind holes up from below,
+        // which said nothing (the roadmap's known faults, 21 November 2026).
+        Node Plate(double thick) => Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(thick)));
+        var pin = Node("part.cylinder", ("diameter", Mm(3)), ("height", Mm(6)));
+        var corner = Node("op.move", ("shape", Up), ("by", Vector(-10, 0, 0)));
+        Node Holes(Node plate) => Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
+            ("result", Choice("cut")), ("target", Ref(plate)));
+
+        var thin = Plate(5);
+        var through = await Last(thin, pin, corner, Holes(thin));
+        Assert.Equal(40 * 20 * 5 - 3 * Math.PI * 1.5 * 1.5 * 5, PartOf(through).Volume, 4);
+        Assert.Empty(through.Warnings);
+
+        var thick = Plate(8);
+        var blind = await Last(thick, pin, corner, Holes(thick));
+        Assert.Equal(40 * 20 * 8 - 3 * Math.PI * 1.5 * 1.5 * 6, PartOf(blind).Volume, 4);
+        var said = Assert.Single(blind.Warnings);
+        Assert.Equal(BuiltIn.CutBlind, said.Code);
+        Assert.Equal("Every one of the pattern's 3 stops inside the target, cutting a blind hole up from its underside, not through it.", said.Message);
+
+        // Only some of them: 20 mm apart, the third is off the plate's end and cuts nothing, which is said too.
+        var some = await Last(thick, pin, corner, Node("op.pattern-line", ("shape", Up), Dir(20, 0, 0), Spacing(20, 0, 0), ("count", Plain(3)),
+            ("result", Choice("cut")), ("target", Ref(thick))));
+        Assert.Contains(some.Warnings, w => w.Code == BuiltIn.CutMissed);
+        Assert.Contains(some.Warnings, w => w.Code == BuiltIn.CutBlind &&
+                                            w.Message == "2 of the pattern's 3 stop inside the target: the first 2, numbers 1 and 2, the solid itself the first, " +
+                                                         "cutting blind holes up from its underside, not through it.");
+        Assert.Contains("Extent Through", said.Try, StringComparison.Ordinal);
+        Assert.Contains("To a depth", said.Try, StringComparison.Ordinal);
+
+        // A Cut of one pin, and of a list of them, says the same of its tool.
+        var one = await Last(thick, pin, Node("op.cut", ("target", Ref(thick)), ("tool", Up)));
+        var cut = Assert.Single(one.Warnings);
+        Assert.Equal(BuiltIn.CutBlind, cut.Code);
+        Assert.Equal("The tool stops inside the target, cutting a blind hole up from its underside, not through it.", cut.Message);
+
+        // A pocket cut down from the top, and a pin buried wholly inside, are no hole from below, and say nothing of it.
+        var high = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 4)));
+        Assert.DoesNotContain((await Last(thick, pin, high, Node("op.cut", ("target", Ref(thick)), ("tool", Up)))).Warnings, w => w.Code == BuiltIn.CutBlind);
+        var small = Node("part.cylinder", ("diameter", Mm(3)), ("height", Mm(2)));
+        var buried = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 3)));
+        Assert.DoesNotContain((await Last(thick, small, buried, Node("op.cut", ("target", Ref(thick)), ("tool", Up)))).Warnings, w => w.Code == BuiltIn.CutBlind);
+    }
+
+    [Fact]
     public async Task Copies_cut_from_the_solid_they_copy_are_an_error_not_an_empty_solid()
     {
         // A new pattern starts joined to the solid it copies; set to Cut, its target is still that solid, and the cut
