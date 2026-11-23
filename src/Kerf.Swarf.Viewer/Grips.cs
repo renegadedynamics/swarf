@@ -227,7 +227,7 @@ public sealed partial class ViewerSession
         var reach = GripReach * Scale;
         var p = new Vector2((float)x, (float)y);
         bool? model = null;
-        (string? Id, double Distance) arrow = (null, double.MaxValue), other = (null, double.MaxValue);
+        (string? Id, double Distance) arrow = (null, double.MaxValue), other = (null, double.MaxValue), shortened = (null, double.MaxValue);
         foreach (var grip in _grips.Where(GripLegible))
         {
             var d = GripDistance(grip, p);
@@ -243,6 +243,13 @@ public sealed partial class ViewerSession
                 continue;
             }
 
+            // An arrow drawn shorter where its head lay on another's takes its own head before the longer one, which keeps
+            // the rest of its head beyond: so both can be taken.
+            if (grip.Shape == GripShape.Arrow && Shortened(grip) && d < shortened.Distance)
+            {
+                shortened = (grip.Id, d);
+            }
+
             if (grip.Shape == GripShape.Arrow ? d < arrow.Distance : d < other.Distance)
             {
                 if (grip.Shape == GripShape.Arrow)
@@ -256,7 +263,58 @@ public sealed partial class ViewerSession
             }
         }
 
-        return arrow.Id ?? other.Id;
+        return shortened.Id ?? arrow.Id ?? other.Id;
+    }
+
+    /// <summary>How long an arrow's head is drawn, of <see cref="GripHead"/>, where it would lie on another arrow's head on
+    /// screen: half, so the longer's far half is its own.</summary>
+    public const float ShortHead = 0.5f;
+
+    // The arrows drawn shorter: of two legible arrows from the same point on screen whose heads would lie on each other (seen
+    // within 8° of one way), the one nearer the line of sight (a Move's Y arrow behind its Z, looked down on at 45° from
+    // the front). Kept while the view and the handles are the same.
+    private (object Key, HashSet<string> Ids) _short = (new object(), []);
+
+    private bool Shortened(GripMark grip)
+    {
+        var key = (Camera.Pose, Width, Height, Scale, _grips);
+        if (!Equals(_short.Key, key))
+        {
+            _short = (key, ShortenedNow());
+        }
+
+        return _short.Ids.Contains(grip.Id);
+    }
+
+    private HashSet<string> ShortenedNow()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var arrows = _grips.Where(g => g.Shape == GripShape.Arrow && GripLegible(g)).ToList();
+        foreach (var a in arrows)
+        {
+            foreach (var b in arrows)
+            {
+                if (ReferenceEquals(a, b) || Camera.Project(a.Tip, Width, Height) is not { } ta || Camera.Project(b.Tip, Width, Height) is not { } tb ||
+                    Vector2.Distance(ta, tb) > GripReach * Scale || Camera.Project(a.Tip + a.Way, Width, Height) is not { } wa ||
+                    Camera.Project(b.Tip + b.Way, Width, Height) is not { } wb)
+                {
+                    continue;
+                }
+
+                var (da, db) = (wa - ta, wb - tb);
+                if (da.LengthSquared() < 1e-9f || db.LengthSquared() < 1e-9f || Vector2.Dot(Vector2.Normalize(da), Vector2.Normalize(db)) < MathF.Cos(8 * MathF.PI / 180))
+                {
+                    continue;
+                }
+
+                // The nearer the line of sight is drawn shorter; where both are seen alike, the first in the list.
+                var (fa, fb) = (Facing(a), Facing(b));
+                var shorter = fa < fb - 1e-4f || MathF.Abs(fa - fb) <= 1e-4f && _grips.ToList().IndexOf(a) < _grips.ToList().IndexOf(b) ? a : b;
+                ids.Add(shorter.Id);
+            }
+        }
+
+        return ids;
     }
 
     /// <summary>A handle's lines on screen as drawn when it isn't hovered or held, each with half its width in pixels, for
@@ -412,7 +470,7 @@ public sealed partial class ViewerSession
             var tip = grip.Tip;
             var along = per / MathF.Max(Facing(grip), 1e-3f);
             var start = tip + grip.Way * (GripGap * along);
-            var head = tip + grip.Way * ((GripGap + GripHead) * along);
+            var head = tip + grip.Way * ((GripGap + GripHead * (Shortened(grip) ? ShortHead : 1)) * along);
             lines.Add(new Mark(grip.From, start, c) { Width = 2, Dash = 4 });
             lines.Add(new Mark(start, head, c) { Width = heavy ? 10 : 8 });
             // Two barbs at the head's end, square to the way and to the line of sight, so the arrow reads which way it points.
@@ -447,8 +505,10 @@ public sealed partial class ViewerSession
 
     // The handles' lines and labels, drawn with the host's marks in the viewer's own colours: the accent, or the error's
     // where what a handle shows is refused.
+    // Arrows last, so where a square or a ring lies across one on screen (the triad's ZX square seen from above the front
+    // spans the Y arrow), the arrow, which wins the press there, is the one seen on top.
     private IEnumerable<Mark> GripMarks() =>
-        _grips.Where(GripLegible).SelectMany(g => GripLines(g, g.Refused ? _colours.Error : _colours.Accent));
+        _grips.Where(GripLegible).OrderBy(g => g.Shape == GripShape.Arrow ? 1 : 0).SelectMany(g => GripLines(g, g.Refused ? _colours.Error : _colours.Accent));
 
     private IEnumerable<Note> GripNotes() =>
         _grips.Where(GripLegible).Where(g => g.Label is not null && (g.Active || g.Id == _gripHover || g.Id == _gripDown || _grips.Count(o => o.Label is not null) <= 3))

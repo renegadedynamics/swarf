@@ -16,12 +16,13 @@ public sealed class GripsTests
     private const int W = 1000, H = 800;
 
     private readonly ViewerSession _session;
+    private readonly RecordingGl _gl = new();
 
     public GripsTests()
     {
         _session = new ViewerSession(labels: null, time: new ManualTime());
         _session.Resize(W, H, 1);
-        _session.GlReady(new RecordingGl());
+        _session.GlReady(_gl);
         _session.Scene = new SceneModel([SceneItem.FromShape("box", new Box(30, 20, 10))]);
         _session.Orthographic = true;
         // Straight down, +Y up the screen: x pixels = (x / 62.5 + 1) / 2 × 1000, y pixels = (1 − y / 50) / 2 × 800.
@@ -136,6 +137,32 @@ public sealed class GripsTests
         _session.PointerMove(W / 2 + 30, H / 2 + 30);
         _session.PointerUp(W / 2 + 30, H / 2 + 30, PointerButton.Left, Modifiers.None);
         Assert.NotEqual(camera, _session.Camera.Pose);
+    }
+
+    [Fact]
+    public void Handles_are_drawn_in_a_pass_of_their_own_over_everything_with_the_depth_test_off_and_other_marks_keep_theirs()
+    {
+        // A handle's lines in one vertex array, a host's mark in another, told apart by their colours (the handles take
+        // the viewer's accent; the mark is pure red): every draw of the handle's is with the depth test off, after the
+        // model's and the mark's, and the mark's with it on. What a press takes is then what is seen, behind a part too.
+        _session.Marks = [new Mark(Vector3.Zero, new Vector3(10, 0, 0), new Vector3(1, 0, 0))];
+        _session.Grips = [new GripMark("a", GripShape.Arrow, new Vector3(0, 0, -20), Vector3.UnitX, 10)];
+        _gl.Draws.Clear();
+        _gl.DrawnArrays.Clear();
+        _gl.DrawUniforms.Clear();
+        _session.Render();
+
+        // Each thick-line array by whether it holds the red mark (r = 1, g = 0, b = 0: the ninth to eleventh of a corner's twelve floats).
+        var thick = _gl.DrawnArrays.Select((a, i) => (Array: a, Draw: _gl.Draws[i], Index: i)).Where(d => _gl.DrawUniforms[d.Index].ContainsKey("width")).ToList();
+        bool Red(int array) => _gl.VertexData[array].Data.Chunk(_gl.VertexData[array].Sizes.Sum()).Any(v => v.Skip(8).Take(3).SequenceEqual([1f, 0f, 0f]));
+        var mark = thick.Where(d => Red(d.Array)).ToList();
+        var grip = thick.Where(d => !Red(d.Array)).ToList();
+        Assert.NotEmpty(mark);
+        Assert.NotEmpty(grip);
+        Assert.All(mark, d => Assert.True(d.Draw.DepthTest, "a host's mark keeps the depth test"));
+        Assert.All(grip, d => Assert.False(d.Draw.DepthTest, "a handle is drawn over everything"));
+        Assert.True(grip.Min(d => d.Index) > mark.Max(d => d.Index), "the handles come after the other marks");
+        Assert.Contains(Drawing.Gl.DepthTest, _gl.Enabled); // and the depth test is back on after them
     }
 
     [Fact]

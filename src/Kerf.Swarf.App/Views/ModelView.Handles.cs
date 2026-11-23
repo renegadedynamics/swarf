@@ -512,6 +512,9 @@ public sealed partial class ModelView
     private TextBox? _handleEntry;
     private string? _handleEntryFor, _handleEntryProblem, _handleStarted;
 
+    // The text the problem shown under the box is about: typing anything else clears it.
+    private string? _handleEntryProblemText;
+
     // A square's figures are typed in turn: which is being typed (0, its first; 1, its second), and what is typed in each
     // (null: not touched, so its value as it is), kept until Enter writes them both or Esc drops them.
     private int _handleEntryPart;
@@ -526,9 +529,15 @@ public sealed partial class ModelView
             IsHitTestVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
         Avalonia.Automation.AutomationProperties.SetName(box, "A value typed at a handle in the view");
+        // A problem goes once what it was about is typed over: not when the box's text is set to that very text (a square's
+        // Enter showing the figure that can't be read, whose change is said after the problem is set).
         box.TextChanged += (_, _) =>
         {
-            _handleEntryProblem = null;
+            if (box.Text != _handleEntryProblemText)
+            {
+                (_handleEntryProblem, _handleEntryProblemText) = (null, null);
+            }
+
             ShowHandleEntry();
         };
         box.PropertyChanged += (_, e) =>
@@ -640,7 +649,8 @@ public sealed partial class ModelView
                         OtherHandleFigure();
                     }
 
-                    _handleEntryProblem = problem;
+                    (_handleEntryProblem, _handleEntryProblemText) = (problem, text);
+                    _handleEntry?.SelectAll(); // the figure that can't be read, ready to be typed over, in either box
                     ShowHandleEntry();
                     return; // kept open, the problem under it
                 }

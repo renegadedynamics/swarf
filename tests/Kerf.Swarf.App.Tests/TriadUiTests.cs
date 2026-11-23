@@ -587,4 +587,73 @@ public sealed class TriadUiTests
         Assert.Equal(20, ring.Grip.From.X, 6);
         window.Close();
     }
+
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_squares_figure_that_cant_be_read_keeps_the_box_open_on_it_with_its_problem_said(int bad)
+    {
+        var (window, view) = Open();
+        var (_, session) = await Plate(view, fromAbove: true);
+        await Click(view, session, SquareMiddle(session, session.Grips.Single(g => g.Shape == GripShape.Square && g.Way.Z > 0.5f)));
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        window.KeyTextInput(bad == 0 ? "nonsense" : "3");
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        window.KeyTextInput(bad == 1 ? "nonsense" : "2");
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+
+        // Nothing written; the box open on the figure that can't be read, its problem under it.
+        Assert.DoesNotContain(view.Store.State.Graph.Nodes, n => n.Operation == "op.move");
+        Assert.True(view.Model.HandleEntryFocused);
+        Assert.EndsWith(bad == 0 ? ", X" : ", Y", session.Entry!.Label, StringComparison.Ordinal);
+        Assert.Equal("nonsense", session.Entry.Text);
+        Assert.Contains("can't be read", session.Entry.Problem, StringComparison.Ordinal);
+
+        // Typed over, the problem goes, and Enter writes both.
+        window.KeyTextInput("4");
+        await Settle(view);
+        Assert.Null(session.Entry!.Problem);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+        await Settle(view);
+        var move = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation == "op.move");
+        Assert.Equal(bad == 0 ? new VectorValue(4, 2, 0) : new VectorValue(3, 4, 0), Core.Operations.Literals.Value(move.Arguments["by"]));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Looked_down_on_at_45_degrees_from_the_front_a_moves_y_and_z_arrows_are_both_taken()
+    {
+        // From the front 45° down a Move's Y arrow (away) and Z arrow (up) are seen along one line, their heads on each
+        // other: the one nearer the line of sight is drawn shorter and takes its own head, the other the rest of its own.
+        var (window, view) = Open();
+        var box = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+        var moved = Node.Create("op.move", 1, ("shape", new NodeReference(box.Id)), ("by", Core.Operations.Literals.Vector(0, 0, 0))).WithName("moved");
+        await view.OpenExampleAsync(Graph.Of(box, moved), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, moved.Id));
+        view.Store.Dispatch(s => Commands.View(s, v => v with { Orthographic = true }));
+        await Settle(view);
+        var session = view.Model.Session;
+        session.Resize(1000, 800, 1);
+        var pitch = -MathF.PI / 4;
+        session.Camera.Pose = new CameraPose(new Vector3(0, 0, 5) - Camera.ForwardOf(MathF.PI / 2, pitch) * 400, MathF.PI / 2, pitch, 50);
+        var (y, z) = (session.Grips.Single(g => g.Way.Y > 0.5f), session.Grips.Single(g => g.Way.Z > 0.5f));
+        Assert.True(session.GripLegible(y) && session.GripLegible(z));
+        var tip = Screen(session, z.Tip);
+        var up = Vector2.Normalize(Screen(session, z.Tip + z.Way) - tip);
+        var taken = new HashSet<string>();
+        for (var along = 18f; along <= 52f; along += 2)
+        {
+            if (session.GripAt(tip.X + up.X * along, tip.Y + up.Y * along) is { } id)
+            {
+                taken.Add(id);
+            }
+        }
+
+        Assert.Contains(y.Id, taken);
+        Assert.Contains(z.Id, taken);
+        window.Close();
+    }
 }
