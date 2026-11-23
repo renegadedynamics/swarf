@@ -68,6 +68,14 @@ public sealed record PrintRegion(PrintRegionKind Kind, int Body, IReadOnlyList<i
 
     /// <summary>Which of the items checked it is on (<see cref="PrintItem"/>).</summary>
     public int Item { get; init; }
+
+    /// <summary>For a bridge, the width of a hole through it, where it has one (a round hole going on up through it), or
+    /// null: the lines laid beside the hole are held at one end only.</summary>
+    public double? Pierced { get; init; }
+
+    /// <summary>For a thin place, whether it is a flat skin: measured up and down, within 15° of the way up, so it prints as
+    /// layers, never as nozzle lines across.</summary>
+    public bool Flat { get; init; }
 }
 
 public enum PrintRegionKind
@@ -276,11 +284,18 @@ public static class PrintGeometry
                     {
                         // Facing straight down: a ceiling, a bridge where it is held at both sides.
 
-                        var (held, span) = mesh.Held(range, d);
+                        var (held, span, pierced) = mesh.Held(range, d);
                         if (held)
                         {
                             regions.Add(new PrintRegion(span <= limits.Bridge ? PrintRegionKind.Bridge : PrintRegionKind.LongBridge, map.Of(ElementKind.Face, face),
-                                                        [face], area, span, centre, box) { Item = item, WholeFaces = true });
+                                                        [face], area, span, centre, box)
+                            {
+                                Item = item, WholeFaces = true,
+                                // A hole through it is said only where the ceiling reaches at least a wall's width (two nozzle
+                                // lines) beyond it on each side across its span: narrower, the rim round it is the hole's own
+                                // perimeter lines, laid round it, not bridge lines across it (a stepped bridging layer's top).
+                                Pierced = pierced is { } hole && span - hole >= 2 * limits.WallLimit - PrintLimits.WallTolerance ? hole : null,
+                            });
                             continue;
                         }
                     }
@@ -521,9 +536,11 @@ public static class PrintGeometry
             var box = members.Aggregate(Bounds.Empty, (bx, m) => bx.Including(m.At));
             var centre = members.Aggregate(Vector3.Zero, (c, m) => c + m.At) / members.Count;
             var points = members.GroupBy(m => m.Face).ToDictionary(g => g.Key, g => (IReadOnlyList<Vector3>)[.. g.Select(m => m.At)]);
+            // Measured up and down everywhere, it is a flat skin: printed as layers, its thinness no wall's.
+            var flat = members.All(m => Math.Abs(Vector3.Dot(Vector3.Normalize(m.Exit - m.At), d)) >= 0.9659f);
             regions.Add(new PrintRegion(PrintRegionKind.ThinWall, members[0].Body, [.. points.Keys.Order()], regionArea, members.Min(m => m.Thickness), centre, box)
             {
-                Item = members[0].Item, Points = points,
+                Item = members[0].Item, Points = points, Flat = flat,
             });
         }
 
@@ -996,10 +1013,19 @@ internal sealed class CheckMesh
     /// Whether a flat ceiling is held at both sides, and its span. Held along an edge of its outline where the face across
     /// that edge goes down from it, to material below. Across each of its outline's hull's widths (the directions square to
     /// the hull's sides), it is held at both sides where held edges lie within a quarter of that width of each side; its
-    /// span is the narrowest such width, the way a bridge is printed across. Where no width is held at both sides it is
-    /// a ledge or a roof over nothing, and its span is its hull's least width.
+    /// span is the narrowest such width, the way a bridge is printed across. Failing that, it is held at both sides where,
+    /// in some direction (every 5°), every line a slicer could lay across it ends on a held edge at both ends (24 lines
+    /// evenly across it), as a triangle held on two sides that meet is, printed along the third; its span is then the
+    /// longest such line, in the direction where that is shortest. (*Added* with nut traps, 23 November 2026: a stepped
+    /// bridging layer's piece, held on the hexagon's two sides, read as an overhang.) Where neither, it is a ledge or a
+    /// roof over nothing, and its span is its hull's least width.
+    /// <para>
+    /// <b>Pierced</b>: the width of a hole through it, where a loop of its outline has no held edge at all and isn't its
+    /// outside (a round hole going on up through a ceiling, as over a counterbore or a nut trap's pocket printed upside
+    /// down); null where none. The lines laid across such a ceiling beside the hole end at its edge, held at one end only.
+    /// </para>
     /// </summary>
-    public (bool Held, double Span) Held((int First, int Count) range, Vector3 d)
+    public (bool Held, double Span, double? Pierced) Held((int First, int Count) range, Vector3 d)
     {
         // The face's own edges seen once are its outline; the triangle across each, in another face, is beside it.
         var mine = new Dictionary<(int, int), int>();
@@ -1014,7 +1040,7 @@ internal sealed class CheckMesh
         var outline = mine.Keys.Where(e => !mine.ContainsKey((e.Item2, e.Item1))).ToList();
         if (outline.Count == 0)
         {
-            return (false, 0);
+            return (false, 0, null);
         }
 
         // The plane's own axes, to measure across it.
@@ -1025,14 +1051,16 @@ internal sealed class CheckMesh
         var widths = Widths(points);
         if (widths.Count == 0)
         {
-            return (false, 0);
+            return (false, 0, null);
         }
 
-        // The middles of the outline's edges held from below.
+        // Each outline edge, and whether it is held from below.
         var beside = Beside();
+        var isHeld = new Dictionary<(int, int), bool>();
         var held = new List<Vector2>();
         foreach (var e in outline)
         {
+            isHeld[e] = false;
             if (!beside.TryGetValue((e.Item2, e.Item1), out var other))
             {
                 continue;
@@ -1046,20 +1074,122 @@ internal sealed class CheckMesh
             if (far > edgeHeight + 1e-4f)
             {
                 held.Add(Flat((a + b) / 2));
+                isHeld[e] = true;
             }
         }
 
+        var pierced = Pierced(outline, isHeld, Flat);
         foreach (var (width, across) in widths)
         {
             var along = points.Select(p => Vector2.Dot(p, across)).ToList();
             var (low, high) = (along.Min(), along.Max());
             if (held.Any(h => Vector2.Dot(h, across) - low <= width / 4) && held.Any(h => high - Vector2.Dot(h, across) <= width / 4))
             {
-                return (true, width);
+                return (true, width, pierced);
             }
         }
 
-        return (false, widths[0].Width);
+        // Lines laid across it in some direction, each ending on a held edge at both ends.
+        var segments = outline.Select(e => (A: Flat(Point(e.Item1)), B: Flat(Point(e.Item2)), Held: isHeld[e])).ToList();
+        double? best = null;
+        for (var degrees = 0; degrees < 180; degrees += 5)
+        {
+            var angle = degrees * Math.PI / 180;
+            var dir = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+            var normal = new Vector2(-dir.Y, dir.X);
+            var offsets = points.Select(p => Vector2.Dot(p, normal)).ToList();
+            var (lo, hi) = (offsets.Min(), offsets.Max());
+            if (hi - lo < 1e-6f)
+            {
+                continue;
+            }
+
+            var longest = 0.0;
+            var all = true;
+            for (var k = 1; k < 24 && all; k++)
+            {
+                var o = lo + (hi - lo) * k / 24;
+                var crossings = new List<(float At, bool Held)>();
+                foreach (var (a, b, h) in segments)
+                {
+                    var (sa, sb) = (Vector2.Dot(a, normal) - o, Vector2.Dot(b, normal) - o);
+                    if (sa < 0 != sb < 0)
+                    {
+                        var t = sa / (sa - sb);
+                        crossings.Add((Vector2.Dot(a + (b - a) * t, dir), h));
+                    }
+                }
+
+                crossings.Sort((p, q) => p.At.CompareTo(q.At));
+                if (crossings.Count < 2 || crossings.Count % 2 != 0)
+                {
+                    all = false;
+                    break;
+                }
+
+                for (var c = 0; c + 1 < crossings.Count; c += 2)
+                {
+                    all &= crossings[c].Held && crossings[c + 1].Held;
+                    longest = Math.Max(longest, crossings[c + 1].At - crossings[c].At);
+                }
+            }
+
+            if (all && (best is null || longest < best))
+            {
+                best = longest;
+            }
+        }
+
+        return best is { } span ? (true, span, pierced) : (false, widths[0].Width, pierced);
+    }
+
+    // The width of a hole through a ceiling: a loop of its outline with no held edge, other than the loop that reaches
+    // furthest (its outside); null where none.
+    private double? Pierced(List<(int, int)> outline, Dictionary<(int, int), bool> isHeld, Func<Vector3, Vector2> flat)
+    {
+        var from = new Dictionary<int, (int, int)>();
+        foreach (var e in outline)
+        {
+            from.TryAdd(e.Item1, e);
+        }
+
+        var seen = new HashSet<(int, int)>();
+        var loops = new List<(List<(int, int)> Edges, float Reach)>();
+        foreach (var e in outline)
+        {
+            if (seen.Contains(e))
+            {
+                continue;
+            }
+
+            var loop = new List<(int, int)>();
+            for (var at = e; seen.Add(at); )
+            {
+                loop.Add(at);
+                if (!from.TryGetValue(at.Item2, out at))
+                {
+                    break;
+                }
+            }
+
+            var flats = loop.Select(x => flat(Point(x.Item1))).ToList();
+            var (min, max) = (flats.Aggregate(Vector2.Min), flats.Aggregate(Vector2.Max));
+            loops.Add((loop, (max - min).Length()));
+        }
+
+        if (loops.Count < 2)
+        {
+            return null;
+        }
+
+        var outside = loops.MaxBy(l => l.Reach);
+        var holes = loops.Where(l => l != outside && l.Edges.Count >= 3 && l.Edges.All(x => !isHeld[x])).ToList();
+        if (holes.Count == 0)
+        {
+            return null;
+        }
+
+        return holes.Max(l => Widths([.. l.Edges.Select(x => flat(Point(x.Item1)))]) is { Count: > 0 } w ? w[^1].Width : 0);
     }
 
     /// <summary>The mesh's edges between faces, and its sharp edges and tips, for the walls' rule.</summary>

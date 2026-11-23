@@ -232,6 +232,13 @@ public static class PrintChecks
         {
             var (code, message, note) = r.Kind switch
             {
+                // A hole through a ceiling: the lines laid beside it end at its edge, held at one end only, which a bridge's
+                // rule alone would call sound (nut traps, 23 November 2026).
+                PrintRegionKind.Bridge or PrintRegionKind.LongBridge when r.Pierced is { } hole => ("swarf.print-bridge-hole",
+                    $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides, with a hole {Mm(hole)} mm across through it: " +
+                    (r.Kind == PrintRegionKind.Bridge ? $"short enough to bridge (up to {Mm(limits.Bridge)} mm), " : $"longer than a {Mm(limits.Bridge)} mm bridge, so likely to sag, and ") +
+                    "the lines laid beside the hole end at its edge, held at one end only, so they may droop into it; stepped bridging layers (a slot, then a " +
+                    $"square, then the hole) avoid that, over {Area(r.Area)}.", false),
                 PrintRegionKind.Bridge => ("swarf.print-bridge",
                     $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides: a bridge short enough to print across (up to {Mm(limits.Bridge)} mm), over {Area(r.Area)}.", true),
                 PrintRegionKind.LongBridge => ("swarf.print-long-bridge",
@@ -244,6 +251,21 @@ public static class PrintChecks
 
         foreach (var r in found.Regions.Where(r => r.Kind == PrintRegionKind.ThinWall))
         {
+            // A flat skin is printed as layers, so a nozzle's lines don't decide it (nut traps' sacrificial layer, 23 November
+            // 2026): it prints where it is at least a layer thick, the first layer's height standing for a layer's.
+            if (r.Flat)
+            {
+                var layer = r.Figure >= limits.FirstLayer - PrintLimits.WallTolerance;
+                findings.Add(new PrintFinding(PrintCheck.Walls, "swarf.print-flat-skin",
+                                              $"A flat skin {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): laid flat, it prints as layers, not as a wall " +
+                                              (layer ? $"of nozzle lines, and it is at least one layer ({Mm(limits.FirstLayer)} mm, the first layer's height), so it prints."
+                                                     : $"of nozzle lines, and it is thinner than one layer ({Mm(limits.FirstLayer)} mm, the first layer's height), so a slicer may leave it out."))
+                {
+                    Note = layer, Item = ItemOf(r), Body = BodyOf(r), Region = r,
+                });
+                continue;
+            }
+
             findings.Add(new PrintFinding(PrintCheck.Walls, "swarf.print-thin-wall",
                                           $"A wall {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): thinner than {Mm(limits.WallLimit)} mm, so it may not print with a {Mm(limits.Nozzle)} mm nozzle.")
             {
