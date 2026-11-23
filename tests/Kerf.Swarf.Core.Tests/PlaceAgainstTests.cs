@@ -359,51 +359,81 @@ public sealed class PlaceAgainstTests
     // ----- The turn holds steady through a hair of tilt
 
     [Fact]
-    public void A_hair_of_tilt_in_the_target_moves_the_part_by_no_more_than_the_tilt()
+    public void A_tilt_in_the_target_moves_the_part_by_no_more_than_the_tilt_within_each_regime()
     {
         // A part 10 × 4 × 2 placed by each of its six faces On each of a box's six faces, the box tilted about X and about
-        // Y by 0 to 1°: the placement of every point of the part moves by no more than the tilt explains (a turn of the
-        // tilt about a line through the box, so at most the tilt in radians times the distance, plus rounding). The one
-        // exception is said: where the part must turn right over, beyond the band of a millionth of a radian a tilt about
-        // the other axis turns it over about that axis instead (no smooth rule exists there), so only within the band.
+        // Y by 0 to 45°. Between any two tilts with the part in the same regime (turned over first where it must turn more
+        // than 150°, else the shortest arc), every point of the part moves by no more than the change of tilt explains: a
+        // turn of that much about a line through the box's middle, so at most the change in radians times the distance
+        // (every point is within 60 mm of it), twice over for the part's own turn, plus rounding. Only where the regime
+        // changes (at 150°, a face turned 30° from opposite) may it jump, and that is said in the rule.
         var part = new Box(10, 4, 2);
         var probes = part.Vertices().Select(v => v.Center()).ToList();
-        double[] tilts = [1e-9, 1e-7, 1e-5, 0.001, 0.1, 1];
+        double[] tilts = [0, 1e-9, 1e-7, 1e-5, 0.001, 0.1, 1, 5, 15, 29, 31, 45];
         foreach (var about in new[] { new Kerf.Geometry.Vector3D(1, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0) })
         {
             for (var target = 0; target < 6; target++)
             {
                 for (var mine = 0; mine < 6; mine++)
                 {
-                    List<Kerf.Geometry.Point3D> At(double degrees, out double apart)
+                    (List<Kerf.Geometry.Point3D> Points, bool Over) At(double degrees)
                     {
                         var box = new Box(40, 20, 10).Rotate(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), degrees);
                         var theirs = box.Faces()[target];
                         var face = part.Faces()[mine];
                         var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([face]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
                         var (n, m) = (face.NormalAt(), theirs.NormalAt());
-                        apart = Math.Acos(Math.Clamp(-(n.X * m.X + n.Y * m.Y + n.Z * m.Z), -1, 1));
-                        return [.. probes.Select(landing.Map)];
+                        var apart = Math.Acos(Math.Clamp(-(n.X * m.X + n.Y * m.Y + n.Z * m.Z), -1, 1));
+                        return ([.. probes.Select(landing.Map)], Math.PI - apart <= Placing.TurnedOverBand);
                     }
 
-                    var level = At(0, out var levelApart);
-                    var overturned = Math.PI - levelApart < 1e-3;
-                    foreach (var tilt in tilts)
+                    var previous = At(tilts[0]);
+                    for (var k = 1; k < tilts.Length; k++)
                     {
-                        var radians = tilt * Math.PI / 180;
-                        if (overturned && radians > Placing.TurnedOverBand)
+                        var now = At(tilts[k]);
+                        if (now.Over == previous.Over)
                         {
-                            continue; // beyond the band of right over, said above
+                            var change = (tilts[k] - tilts[k - 1]) * Math.PI / 180;
+                            var most = previous.Points.Zip(now.Points).Max(p => Math.Sqrt(Math.Pow(p.First.X - p.Second.X, 2) + Math.Pow(p.First.Y - p.Second.Y, 2) + Math.Pow(p.First.Z - p.Second.Z, 2)));
+                            Assert.True(most <= 2 * change * 60 + 1e-9, $"face {mine} on face {target}, tilted {tilts[k - 1]}° to {tilts[k]}° about {about}: a point moved {most} mm");
                         }
 
-                        var tilted = At(tilt, out _);
-                        var most = level.Zip(tilted).Max(p => Math.Sqrt(Math.Pow(p.First.X - p.Second.X, 2) + Math.Pow(p.First.Y - p.Second.Y, 2) + Math.Pow(p.First.Z - p.Second.Z, 2)));
-                        // Every point is within 60 mm of the box's middle, through which the tilt turns.
-                        Assert.True(most <= 2 * radians * 60 + 1e-9, $"face {mine} on face {target}, tilted {tilt}° about {about}: a point moved {most} mm");
+                        previous = now;
                     }
                 }
             }
         }
+    }
+
+    [Fact]
+    public void A_lid_put_on_by_its_top_onto_a_face_a_hair_off_level_is_turned_over_about_its_X()
+    {
+        // The review's case: a part with a lug at +X put on by its top onto a box's top tilted about Y by 0 to 1e-5° and by
+        // 0.001° and more: always turned over about X, so the lug stays at +X (x of the lug's corner unchanged in sign).
+        var plate = new Box(10, 4, 2);
+        var top = plate.Faces().Single(f => f.NormalAt().Z > 0.5);
+        foreach (var tilt in new[] { 0, 1e-7, 1e-5, 0.001, 0.1, 1, 15, 29 })
+        {
+            var box = new Box(40, 20, 10).Rotate(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0)), tilt);
+            var theirs = box.Faces().MaxBy(f => f.NormalAt().Z)!;
+            var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([top]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
+            // Turned over about X, the part's +X end (5, 0, 1) stays towards +X of the top's centre, and its +Y side goes to −Y.
+            var end = landing.Map(new Kerf.Geometry.Point3D(5, 0, 1));
+            var side = landing.Map(new Kerf.Geometry.Point3D(0, 2, 1));
+            var (c, sn) = (Math.Cos(tilt * Math.PI / 180), Math.Sin(tilt * Math.PI / 180));
+            var along = (end.X - landing.At.X) * c - (end.Z - landing.At.Z) * sn; // along the tilted top's own X
+            Assert.True(along > 4.9, $"tilted {tilt}°: the +X end went to {along} along the top's X");
+            Assert.True(side.Y - landing.At.Y < -1.9, $"tilted {tilt}°: the +Y side went to {side.Y - landing.At.Y}");
+        }
+
+        // At the regime's edge, 150°, the two rules meet and differ: said in the rule. Tilted 31° about Y, the shortest arc
+        // turns the part over about Y, so its +X end goes to −X: a half turn about the normal from the answer at 29°.
+        var steep = new Box(40, 20, 10).Rotate(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0)), 31);
+        var face = steep.Faces().MaxBy(f => f.NormalAt().Z)!;
+        var beyond = Placing.Land(new ShapeList<Kerf.Topology.Face>([top]), new ShapeList<Kerf.Topology.Face>([face]), "on", 0, 0, 0, 0, 0, false);
+        var x = new Kerf.Geometry.Vector3D(Math.Cos(31 * Math.PI / 180), 0, -Math.Sin(31 * Math.PI / 180));
+        var moved = beyond.Map(new Kerf.Geometry.Point3D(5, 0, 1));
+        Assert.True((moved.X - beyond.At.X) * x.X + (moved.Z - beyond.At.Z) * x.Z < -4.9);
     }
 
     // ----- Snap points

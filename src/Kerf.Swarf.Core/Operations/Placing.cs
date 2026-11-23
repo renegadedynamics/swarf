@@ -20,8 +20,10 @@ namespace Kerf.Swarf.Core.Operations;
 /// <b>The turn.</b> The part is turned as little as possible: of every turn that takes the face's normal (or axis) where
 /// it must go, the smallest, the shortest arc between the two directions. Where it must turn right over (a lid put on by
 /// its top), it is turned over about its own X (or Y, or Z: the one most nearly square to the face), then the rest of
-/// the way. So a lid stays the way it was, a bracket stands upright against a wall, a lid by its top is turned over about
-/// X, and a hair of tilt in either face changes nothing. It is read from the two directions alone, never from a face's
+/// the way: whenever it must turn more than 150°, so a lid put on by its top onto a face a few degrees off level is
+/// turned over about X just as onto a level one. So a lid stays the way it was, a bracket stands upright against a
+/// wall, a lid by its top is turned over about X, and a hair of tilt in either face changes nothing; the answer
+/// changes only at 150°, where the two rules meet. It is read from the two directions alone, never from a face's
 /// parameters or the order of its edges, so rebuilding a face upstream turns nothing. The part keeps its own way round
 /// when the other part turns about that face's normal; the Turn sets it, a turn about the normal (the axis) on top of
 /// the rule, anticlockwise seen from its tip.
@@ -316,12 +318,12 @@ public static class Placing
 
     /// <summary>
     /// The turn that takes <paramref name="from"/> to <paramref name="to"/> by the rule, then <paramref name="degrees"/>
-    /// more about <paramref name="to"/>. The rule: the part is turned as little as possible, the shortest arc from the
-    /// one direction to the other, which is one turn and changes smoothly with both everywhere but where the part must turn
-    /// right over. There no smooth rule can exist, so within <see cref="TurnedOverBand"/> of right over it is turned over
-    /// about the one of its own X, Y and Z most nearly square to the direction (X before Y before Z where they tie), then
-    /// by the small rest of the way: so a hair of tilt changes nothing, and the one place the answer jumps is at the edge
-    /// of that band, a millionth of a radian from right over, where no model is drawn.
+    /// more about <paramref name="to"/>. The rule has two regimes, each smooth within itself. Where the part must turn
+    /// more than 150° (the two normals within <see cref="TurnedOverBand"/>, 30°, of opposite: a lid put on by its top,
+    /// onto a face level or tilted), it is first turned right over about the one of its own X, Y and Z most nearly square
+    /// to the face (X before Y before Z where they tie), then by the shortest arc the rest of the way; otherwise by the
+    /// shortest arc alone, turned as little as possible. No smooth rule can exist across right over, so the answer changes
+    /// at 150° only, a slope a maker sees, never at a hair's tilt.
     /// </summary>
     private static Turned Turn(V from, V to, double degrees)
     {
@@ -351,8 +353,8 @@ public static class Placing
         return Turned.About(w, degrees * System.Math.PI / 180).Then(start);
     }
 
-    /// <summary>How near right over (radians short of a half turn) a part is taken as turned right over.</summary>
-    public const double TurnedOverBand = 1e-6;
+    /// <summary>How near right over (radians short of a half turn) a part is turned right over first: 30°.</summary>
+    public const double TurnedOverBand = System.Math.PI / 6;
 
     private static System.Func<Point3D, Point3D> Mapping(Turned turned, V move) => p => (turned.Apply(V.Of(p)) + move).Point;
 
