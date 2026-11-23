@@ -187,4 +187,38 @@ public sealed class GroupTheseUiTests
         Assert.StartsWith("\"plate.height * 2\"", Find<TextBlock>(view, "Problem.height").Text);
         window.Close();
     }
+
+    /// <summary>B3 of the review: a mixed value has no current option, so choosing the parameter's default (what one of
+    /// them holds) writes it to all; and typing the figure one of them holds writes it to the others.</summary>
+    [AvaloniaFact]
+    public async Task A_mixed_value_set_to_what_one_of_them_holds_is_written_to_all()
+    {
+        var (window, view) = Open();
+        var a = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(5)), ("align", new Literal(new ChoiceValue("centre")))).WithName("a");
+        var b = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(8))).WithName("b");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(a, b, Node.Create("part.box", 1).WithName("last")), "r.swarf"));
+        await Settle(view);
+        view.Store.Dispatch(s => Selecting.Nodes(s, [a.Id, b.Id]));
+        await Settle(view);
+        var p = Registry.Default.Find("part.box")!.Parameter("align")!;
+        var usual = ((ChoiceValue)p.Default!).Choice;
+        var combo = Find<ComboBox>(view, "Edit.align");
+        Assert.Null(combo.SelectedItem); // mixed: no option shown as if all held it
+        Assert.Equal("mixed", combo.PlaceholderText);
+        var undos = view.Store.State.History.Undo.Count;
+        combo.SelectedItem = p.Choices!.First(c => c.Key == usual);
+        await Settle(view);
+        var s1 = view.Store.State;
+        Assert.Equal(new Literal(new ChoiceValue(usual)), s1.Graph[a.Id].Arguments["align"]);
+        Assert.Equal(undos + 1, s1.History.Undo.Count);
+
+        // The figure a holds (5 mm), typed with the heights mixed: written to b too.
+        var height = Find<TextBox>(view, "Edit.height");
+        height.Focus();
+        height.Text = "5";
+        Key(window, Avalonia.Input.Key.Enter);
+        await Settle(view);
+        Assert.Equal(5, ((NumberValue)((Literal)view.Store.State.Graph[b.Id].Arguments["height"]).Value).Number);
+        window.Close();
+    }
 }

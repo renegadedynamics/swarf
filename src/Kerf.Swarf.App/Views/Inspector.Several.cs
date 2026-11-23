@@ -85,13 +85,20 @@ public sealed partial class Inspector
         note.Note(); // the control's help: what each holds, where they differ
         if (p.Kind == ValueKind.Choice)
         {
-            var combo = Editors.ChoiceEditor(p, shared.Value, choice => _store.Dispatch(s => Sharing.Set(s, Registry, ids, p.Name, (Literal)choice)), $"Edit.{p.Name}");
-            if (shared.Mixed)
+            // Mixed, there is no current option: whichever is chosen, its default too, is written to all of them.
+            var current = shared.Value is { Value: ChoiceValue held } ? p.Option(held.Choice) : null;
+            var combo = new ComboBox
             {
-                combo.SelectedItem = null;
-                combo.PlaceholderText = "mixed";
-            }
-
+                ItemsSource = p.Choices ?? [], SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Edit.{p.Name}",
+                PlaceholderText = shared.Mixed ? "mixed" : null,
+            };
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedItem is ChoiceOption chosen && chosen != current)
+                {
+                    _store.Dispatch(s => Sharing.Set(s, Registry, ids, p.Name, new Literal(new ChoiceValue(chosen.Key))));
+                }
+            };
             return new StackPanel { Spacing = 2, Children = { combo, note } };
         }
 

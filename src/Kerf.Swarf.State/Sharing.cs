@@ -59,7 +59,8 @@ public static class Sharing
                 continue; // one of them worked out (an expression, a name): not a plain figure to write over
             }
 
-            shared.Add(new SharedValue(p, values.Skip(1).All(v => Literals.Same(v!, values[0]!)) ? values[0] : null));
+            // Alike by value, not by how each was typed: 1 in and 25.4 mm are one length, shown as the first holds it.
+            shared.Add(new SharedValue(p, values.Skip(1).All(v => Equals(v!.Value, values[0]!.Value)) ? values[0] : null));
         }
 
         return shared;
