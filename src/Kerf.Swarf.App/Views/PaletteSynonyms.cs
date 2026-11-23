@@ -180,6 +180,8 @@ public static class PaletteSynonyms
         ["Show all faces and shapes"] = ["unhide", "show hidden", "reveal"],
         ["Focus on the selected shape"] = ["solo", "ghost the rest"],
         ["Pin the measurement"] = ["measure", "ruler", "inspect", "distance"],
+        // Check fit: the words other programs use for it (Fusion's and SolidWorks' interference, OrcaSlicer's), and a maker's own.
+        ["Check fit: do the parts overlap or touch?"] = ["interference", "check interference", "clearance", "collision", "clash", "intersecting parts", "parts fit", "gap between parts"],
         ["List everything under the cursor"] = ["pick behind", "cycle selection", "select other"],
         ["Select similar"] = ["select same", "select like", "matching"],
         ["Dark theme"] = ["dark mode", "night"],
