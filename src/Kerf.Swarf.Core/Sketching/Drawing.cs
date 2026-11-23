@@ -712,14 +712,18 @@ public sealed partial class Drawing
     /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds and has no points:
     /// one that has is written as <see cref="CSharpSolved"/> held in a local, then <see cref="CSharpWithPoints"/>.
     /// </summary>
-    public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null) =>
-        $"MakeRegions({Edges(CSharpSolved(node, indent, reference, was))}).Value";
+    /// <param name="everyClosedPath">The sketch's Faces from is Every closed path: the regions kept by the even-odd rule of its
+    /// closed curves (SketchFaces, written into the program), as the node keeps them.</param>
+    public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null, bool everyClosedPath = false) =>
+        everyClosedPath
+            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.EvenOdd(MakeRegions({Edges("s")}).Value, {Edges("s", Loose)})))({CSharpSolved(node, indent, reference, was)})"
+            : $"MakeRegions({Edges(CSharpSolved(node, indent, reference, was))}).Value";
 
     /// <summary>
     /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
     /// makes them, and its points as vertices beside them, as the node's evaluation does (ConstrainedSketches).
     /// </summary>
-    public string CSharpWithPoints(string solved)
+    public string CSharpWithPoints(string solved, bool everyClosedPath = false)
     {
         var derived = Lines.Any(l => Derived.Contains(l.Kind));
         var named = string.Join(", ", Points.Select(p => $"\"{p}\""));
@@ -732,7 +736,9 @@ public sealed partial class Drawing
             : $".Concat({solved}.Edges().Where(e => e.Id is {string.Join(" or ", loose.Order(StringComparer.Ordinal).Select(l => $"\"{l}\""))}).Select(e => (Shape)e.Edge))";
         return Profile.Count == 0 || Profile.All(loose.Contains)
             ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
-            : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
+            : everyClosedPath
+                ? $"new Sketch(SketchFaces.EvenOdd(MakeRegions({Edges(solved)}).Value, {Edges(solved, loose)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
+                : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is
@@ -882,15 +888,18 @@ public sealed partial class Drawing
     }
 
     // The solution's edges that make the faces, as C#: all but construction (a point has no edge, so isn't named).
-    private string Edges(string solution)
+    // Without what's given (its open curves, for the even-odd rule, which counts only the closed ones).
+    private string Edges(string solution, IReadOnlySet<string>? without = null)
     {
         if (Lines.Any(l => Derived.Contains(l.Kind)))
         {
             // Its patterns' copies and offsets' curves with what they stand for (C20), as the app makes its faces.
-            return $"SketchDerived.Curves({solution}, new[] {{ {string.Join(", ", Profile.Order(StringComparer.Ordinal).Select(p => $"\"{p}\""))} }})";
+            var profile = Profile.Where(p => without?.Contains(p) != true).Order(StringComparer.Ordinal).Select(p => $"\"{p}\"");
+            return $"SketchDerived.Curves({solution}, new[] {{ {string.Join(", ", profile)} }})";
         }
 
-        var construction = Lines.Where(l => l.Construction && l.Kind != "point").Select(l => $"\"{l.Words[0]}\"").ToList();
+        var construction = Lines.Where(l => l.Construction && l.Kind != "point").Select(l => l.Words[0]).Concat(without ?? Enumerable.Empty<string>())
+                                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(w => $"\"{w}\"").ToList();
         var which = construction.Count > 0 ? $".Where(e => e.Id is not ({string.Join(" or ", construction)}))" : "";
         return $"{solution}.Edges(){which}.Select(e => (IShape)e.Edge)";
     }

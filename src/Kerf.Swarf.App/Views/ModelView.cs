@@ -128,9 +128,11 @@ public sealed partial class ModelView : UserControl
                 }
 
                 var frame = _frame;
+                // Its Faces from, as the node keeps its faces (C20): every region, or by its closed paths, even-odd.
+                var everyClosedPath = grab.Node is { } dragged && _store.State.Graph.Find(dragged)?.Node is { } sketchNode && Core.Sketching.SketchNodes.EveryClosedPath(sketchNode);
                 var (item, problem) = await Task.Run(() =>
                 {
-                    var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
+                    var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution, everyClosedPath);
                     // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
                     return faces.TryGetValue(out var sketch)
                         ? (SceneItem.FromMesh(grab.Node.Value, (Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch).Triangulate()), (string?)null)

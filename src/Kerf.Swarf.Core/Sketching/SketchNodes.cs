@@ -997,6 +997,9 @@ public static partial class SketchNodes
             !IsGeometry(n) || !byNode.TryGetValue(n.Id, out var id) ? n
             // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
             : ModelEdges.Is(n) ? Stored(n, solution.Entities.FirstOrDefault(e => e.Id == id))
+            // What the solve left where it is drawn stays exactly as drawn: rounding it to the thousandth would move an
+            // imported drawing's curves that nothing touched (Make editable, 23 November 2026).
+            : solution.Entities.FirstOrDefault(e => e.Id == id) is { } unmoved && Unmoved(n, unmoved) ? n
             : solution.Entities.FirstOrDefault(e => e.Id == id) switch
             {
                 SketchPoint e => n.WithArgument("at", P(e.Position)),
@@ -1009,6 +1012,33 @@ public static partial class SketchNodes
                 _ => n,
             })]));
     }
+
+    // Whether a solve left an entity where its node draws it: every point and size within a billionth of a millimetre.
+    private static bool Unmoved(Node n, SketchEntity e)
+    {
+        static bool Near(Argument? a, Point2D p) => a is Literal { Value: VectorValue v } && Math.Abs(v.X - p.X) <= 1e-9 && Math.Abs(v.Y - p.Y) <= 1e-9;
+        static bool Size(Argument? a, double x) => a is Literal { Value: NumberValue v } && Math.Abs(v.Number - x) <= 1e-9;
+        var a = n.Arguments;
+        return e switch
+        {
+            SketchPoint p => Near(a.GetValueOrDefault("at"), p.Position),
+            SketchLine l => Near(a.GetValueOrDefault("start"), l.Start) && Near(a.GetValueOrDefault("end"), l.End),
+            SketchCircle c => Near(a.GetValueOrDefault("center"), c.Center) && Size(a.GetValueOrDefault("radius"), c.Radius),
+            SketchArc r => Near(a.GetValueOrDefault("center"), r.Center) && Near(a.GetValueOrDefault("start"), r.Start) && Near(a.GetValueOrDefault("end"), r.End),
+            SketchEllipse o => Near(a.GetValueOrDefault("center"), o.Center) && Near(a.GetValueOrDefault("major"), o.Major) && Size(a.GetValueOrDefault("minor"), o.MinorRadius),
+            SketchSpline s => a.GetValueOrDefault("points") is Literal { Value: ListValue list } && list.Items.Count == s.ControlPoints.Length &&
+                              list.Items.Zip(s.ControlPoints).All(q => Near(new Literal(q.First), q.Second)),
+            _ => false,
+        };
+    }
+
+    /// <summary>A sketch's Faces from (<see cref="SketchFaces"/>, draft 32): its argument's key, Every region where it has
+    /// none.</summary>
+    public const string FacesFrom = "faces", EveryRegion = "regions", ClosedPaths = "paths";
+
+    /// <summary>Whether a sketch's faces are its closed curves' by the even-odd rule (Faces from: Every closed path).</summary>
+    public static bool EveryClosedPath(Node sketch) =>
+        sketch.Arguments.GetValueOrDefault(FacesFrom) is Literal { Value: ChoiceValue { Choice: ClosedPaths } };
 
     /// <summary>A spline's control points as its node holds them: a list of points.</summary>
     public static Literal Points(IEnumerable<Value> points) => new(new ListValue(points.ToSchematiqList()));
@@ -1276,7 +1306,7 @@ public static partial class SketchNodes
             return new Solved(Carrying(ConstrainedSketches.Empty), parts);
         }
 
-        var outcome = ConstrainedSketches.Solve(input, dimensions);
+        var outcome = ConstrainedSketches.Solve(input, dimensions, EveryClosedPath(sketch));
         if (outcome.Solution is not { } solution)
         {
             // Not built: the node it names is the one at fault, its message without the sketch's words around it; the
