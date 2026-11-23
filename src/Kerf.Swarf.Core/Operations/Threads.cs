@@ -274,7 +274,7 @@ public static class Threads
     /// <summary>
     /// Where a hole's axis, below its start, enters and leaves the part on a flat face square to it, exactly (the face's own
     /// plane): each wall a through thread crosses has its entry and its exit (round 5 of the review: a hole through two
-    /// walls had a mouth at the top alone, the faces between carrying the crest's slivers). Probed as
+    /// walls had a mouth at the top alone, the faces between carrying the crest's slivers). Found down the axis as
     /// <see cref="DepthAlong"/> is, then held to the face found there; where the face isn't flat and square, nothing.
     /// </summary>
     public static System.Collections.Generic.List<(double Depth, bool Entering)> Crossings(Part target, Location start, double pitch, double most)
