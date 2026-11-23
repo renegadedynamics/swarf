@@ -156,6 +156,32 @@
           ]
         }
       ]
+    },
+    {
+      "id": "75mb7bpdks",
+      "operation": "op.join",
+      "arguments": {
+        "target": {
+          "path": {
+            "root": {
+              "node": "2mmvvnuewk"
+            },
+            "steps": [
+              0
+            ]
+          }
+        },
+        "tool": {
+          "path": {
+            "root": {
+              "node": "2mmvvnuewk"
+            },
+            "steps": [
+              1
+            ]
+          }
+        }
+      }
     }
   ]
 }

@@ -2569,7 +2569,11 @@ written inline in an argument.
     part as drawn back in its slot with its name, the question saying "lid goes back into parts as it was drawn", where
     nothing outside the List uses it; **suppressing** it hands the part as drawn on in the List, shown once, unplaced. A
     Group shows its shape, its last node (C8), before and after alike: one body with nothing selected is its own rule.
-    The actions' words name nodes by the maker's names.
+    The actions' words name nodes by the maker's names. **A rigid step** (C29; `Operation.Rigid`, with the print checks'
+    merge): a Place against declares its turn and move as p ↦ M·p + T, so the face chosen for the bed is carried through
+    it exactly; the guard test applies it to a chiral solid on, flush and axes, turned, slid and flipped. "Put on the bed"
+    (one face: which way up the part prints) and "Put on that face" (two faces, a move in the model) are offered side by
+    side with one face picked, and only the placements, named from the picks, with two.
   - **Adjustments with handles, by declaration** (`Parameter.Grips`): Turn a ring, Slide X and Y arrows along the other
     face's own X and Y (Swarf's frame rule), Gap an arrow along its normal, Along an arrow along the axis; Flip a tick.
     **A grip may carry named positions** (`Grip.Snaps`): a drag within half a snap step of one takes it, and the label

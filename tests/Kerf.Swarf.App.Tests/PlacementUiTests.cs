@@ -195,6 +195,16 @@ public sealed class PlacementUiTests
         var one = PicksPanel.Read(view.Store.State).Picks!;
         var offered = PickActions.For(view.Store, one, () => PicksPanel.Simplest(view.Store, one));
         Assert.Contains("Shift+click the face it goes against", offered.Single(a => a.Id == "place-on").Unavailable);
+        // Beside Put on the bed (one face: which way up the part prints), read apart: a move in the model names its parts.
+        Assert.Equal("Put on the bed", offered.Single(a => a.Id == "bed").Label);
+        Assert.Equal("Put on that face", offered.Single(a => a.Id == "place-on").Label);
+
+        // Two faces on two parts: the placements, named from the picks, and no Put on the bed (that takes one face).
+        PickInOrder(view, (lid, 0), (box, 1));
+        var pair = PickActions.ForPair(view.Store, PicksPanel.ReadPair(view.Store.State).Pair!);
+        Assert.Equal("Put lid on box", pair.Single(a => a.Id == "place-on").Label);
+        Assert.Equal("Put lid on box", pair.Single(a => a.Id == "place-on").Toolbar);
+        Assert.DoesNotContain(pair, a => a.Label.Contains("bed", StringComparison.Ordinal));
 
         // Three faces on two parts.
         PickInOrder(view, (lid, 0), (lid, 1), (box, 0));

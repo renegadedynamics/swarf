@@ -96,6 +96,9 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.Leads("face", carriesOn: "face"),
         Evaluate = PlaceAgainstEvaluate,
+        // A rigid step (C29): the part placed is its Face's solid turned and moved, so what is on it (the face chosen for the
+        // bed) is carried by the same transform.
+        Rigid = ("face", PlaceAgainstTransform),
         Export = e =>
         {
             var how = (e.Literal("how") as ChoiceValue)?.Choice;
@@ -106,6 +109,26 @@ public static partial class BuiltIn
                    $"{Or("slide-x", faces)}, {Or("slide-y", faces)}, {Or("along", axes)}, {Or("gap", faces)}, {e["flip"]})";
         },
     };
+
+    private static RigidTransform? PlaceAgainstTransform(Inputs i)
+    {
+        if (i["face"] is not FacesValue face || i["against"] is not FacesValue against)
+        {
+            return null;
+        }
+
+        double Number(string name) => i.All.FirstOrDefault(p => p.Key == name).Value is NumberValue n ? n.Number : 0;
+        try
+        {
+            var landing = Placing.Land(face.Faces, against.Faces, i.Choice("how"), i.Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"),
+                Number("gap"), ((BooleanValue)i["flip"]).Boolean);
+            return new RigidTransform(landing.M, landing.T);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
 
     private static Value PlaceAgainstEvaluate(Inputs i)
     {

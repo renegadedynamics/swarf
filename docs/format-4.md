@@ -2088,7 +2088,8 @@ Place against (or a Move in the view) added to an item of a List or a Group take
 as drawn moving to just before the List as `name_drawn` (conventions.md, C15's "in an item's place"). *After the second review:*
 the turn's band is 30° (turned over first wherever the part must turn more than 150°), which moved two of this lane's
 own kept results by rounding (`forms/place-turned-slid-and-lifted`, `problems/place-into-the-box`, in the last bit) and
-no other; two kept forms added (`forms/place-a-lid-in-a-list`, `forms/place-a-bracket-on-a-tilted-box`).
+no other; two kept forms added (`forms/place-a-lid-in-a-list`, its two items then joined by place, and
+`forms/place-a-bracket-on-a-tilted-box`). Merged after the print checks' draft 27, the file is at draft 28.
 
 ## D13. Defaults that don't surprise
 

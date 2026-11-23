@@ -93,6 +93,11 @@ public static class Placing
         /// <summary>Where the placement takes a point of the part as given.</summary>
         public System.Func<Point3D, Point3D> Map { get; init; } = p => p;
 
+        /// <summary>The same as p ↦ M·p + T: the turn row by row, and the move, for what follows a rigid step.</summary>
+        public double[] M { get; init; } = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+        public double[] T { get; init; } = [0, 0, 0];
+
         /// <summary>Where the face's centre lands, with every adjustment as given.</summary>
         public Point3D At { get; init; }
 
@@ -186,7 +191,7 @@ public static class Placing
         var baseY = (at0 - t).Dot(y);
         return new Landing
         {
-            Location = location, Map = Mapping(turned, at - turned.Apply(c)), At = at.Point, Base = (at0 + m * gap).Point, Normal = m.Vector, X = x.Vector, Y = y.Vector,
+            Location = location, Map = Mapping(turned, at - turned.Apply(c)), M = turned.Rows, T = (at - turned.Apply(c)).Array, At = at.Point, Base = (at0 + m * gap).Point, Normal = m.Vector, X = x.Vector, Y = y.Vector,
             Size = System.Math.Max(px.Max - px.Min, py.Max - py.Min),
             Square = EdgesInLine(mine, theirs, Turn(n, w, 0), x, y),
             AlongX = Named(-baseX, px.Min - slideX, px.Max - slideX, tx),
@@ -224,7 +229,7 @@ public static class Placing
         var size = System.Math.Max(mineAlong.Max - mineAlong.Min, 2 * across);
         return new Landing
         {
-            Location = location, Map = Mapping(turned, at - turned.Apply(foot)), At = at.Point, Base = at0.Point, Normal = w.Vector, X = x.Vector, Y = w.Cross(x).Vector, Size = size,
+            Location = location, Map = Mapping(turned, at - turned.Apply(foot)), M = turned.Rows, T = (at - turned.Apply(foot)).Array, At = at.Point, Base = at0.Point, Normal = w.Vector, X = x.Vector, Y = w.Cross(x).Vector, Size = size,
             Square = [0, 90, 180, -90],
             Ends = Named(0, mineAlong.Min, mineAlong.Max, theirsAlong, centre: "centred", edges: "ends in line"),
         };
@@ -427,6 +432,8 @@ public static class Placing
 
         public Vector3D Vector => new(X, Y, Z);
 
+        public double[] Array => [X, Y, Z];
+
         public static V operator +(V a, V b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
 
         public static V operator -(V a, V b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
@@ -450,6 +457,9 @@ public static class Placing
         public static Turned None => new(new V(1, 0, 0), new V(0, 1, 0), new V(0, 0, 1));
 
         public V Apply(V v) => Xi * v.X + Yj * v.Y + Zk * v.Z;
+
+        /// <summary>The turn as a matrix, row by row (its columns are where X, Y and Z go).</summary>
+        public double[] Rows => [Xi.X, Yj.X, Zk.X, Xi.Y, Yj.Y, Zk.Y, Xi.Z, Yj.Z, Zk.Z];
 
         public Turned Then(Turned first) => new(Apply(first.Xi), Apply(first.Yj), Apply(first.Zk));
 

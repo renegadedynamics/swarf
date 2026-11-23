@@ -999,7 +999,11 @@ public sealed class FileCompatibilityTests
             var inPlace = Commands.AddPlacement(AppState.Empty with { Graph = Graph.Of(parts) }, Registry.Default,
                 new PlacedPick(cover.Id, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null),
                 new PlacedPick(listed.Id, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null), "on");
-            yield return ("place-a-lid-in-a-list", inPlace.Graph);
+            // Then the List's two items joined, by place: the box and the placed lid, one solid. (A List itself as the model's
+            // end can't be put on the bed: the print checks' own limit, said there; the joined part can.)
+            var joinedParts = N("op.join", ("target", new PathReference(new NodeReference(parts.Id), [new IndexStep(0)])),
+                ("tool", new PathReference(new NodeReference(parts.Id), [new IndexStep(1)])));
+            yield return ("place-a-lid-in-a-list", inPlace.Graph.Append(joinedParts));
 
             // A bracket (a plate with a lug at +X) put on by its top onto a box's top tilted 0.001° about Y: turned over
             // about X, as onto a level top.

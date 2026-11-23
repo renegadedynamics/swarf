@@ -38,12 +38,58 @@ public sealed class RigidTransformTests
             Mirror(Kerf.Modeling.Plane.XY), Mirror(Kerf.Modeling.Plane.XZ), Mirror(Kerf.Modeling.Plane.YZ),
             Mirror(new Kerf.Modeling.Plane(new Point3D(2, 1, 0), new Vector3D(1, -1, 0), new Vector3D(1, 1, 0.5))),
         ],
+        // Place against: the chiral solid by its bottom, its top and its side, on, flush and with axes in line, turned,
+        // slid and flipped; its Face is a selection of the solid itself, the face it goes against another solid's.
+        [BuiltIn.PlaceAgainst] =
+        [
+            Place("on", Bottom, TiltedTop()), Place("on", Top, TiltedTop()),
+            Place("on", Side, TiltedTop(), ("turn", new NumberValue(37, Dimension.Angle)), ("slide-x", new NumberValue(3, Dimension.Length)),
+                ("slide-y", new NumberValue(-2, Dimension.Length)), ("gap", new NumberValue(1.5, Dimension.Length))),
+            Place("flush", Top, TiltedTop(), ("flip", new BooleanValue(true))),
+            Place("axes", Round, Bore(), ("turn", new NumberValue(20, Dimension.Angle)), ("along", new NumberValue(4, Dimension.Length))),
+            Place("axes", Round, Bore(), ("flip", new BooleanValue(true))),
+        ],
         ["op.scale"] =
         [
             new() { ["factor"] = new NumberValue(0.5, Dimension.None), ["about"] = new VectorValue(1, 2, 3) },
             new() { ["factor"] = new NumberValue(2, Dimension.None), ["about"] = new VectorValue(0, 0, 0) },
         ],
     };
+
+    // The chiral solid's faces by what they are: its bottom, its top, its −Y side; and a round one, for axes, on a chiral solid
+    // with a boss.
+    private static Face Bottom(Part p) => p.Faces().Where(f => f.IsPlanar is not null).MinBy(f => f.NormalAt().Z + 1e-3 * f.Center().Z)!;
+
+    private static Face Top(Part p) => p.Faces().Where(f => f.IsPlanar is not null && f.NormalAt().Z > 0.5).MaxBy(f => f.Area)!;
+
+    private static Face Side(Part p) => p.Faces().Where(f => f.IsPlanar is not null && f.NormalAt().Y < -0.5).MaxBy(f => f.Area)!;
+
+    private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeomType.Cylinder);
+
+    private static Part TiltedTop() => new(Solid.MakeBox(60, 30, 8).Moved(new Location(new Vector3D(-30, -15, 0))).Rotate(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), 12));
+
+    private static Part Bore() => new(Solid.MakeBox(30, 30, 10).Moved(new Location(new Vector3D(50, 0, 0))) -
+                                       Solid.MakeCylinder(4, 30).Moved(new Location(new Vector3D(65, 15, -10))));
+
+    // The chiral solid with a boss on its top, for a round face of its own.
+    private static Part WithBoss() => new((Shape)Chiral().Shape + Solid.MakeCylinder(3, 6).Moved(new Location(new Vector3D(-10, 0, 10))));
+
+    private static Dictionary<string, Value> Place(string how, Func<Part, Face> mine, Part theirs, params (string Name, Value Value)[] more)
+    {
+        var solid = how == "axes" ? WithBoss() : Chiral();
+        var given = new Dictionary<string, Value>(StringComparer.Ordinal)
+        {
+            ["face"] = new FacesValue(new ShapeList<Face>([mine(solid)]), solid),
+            ["against"] = new FacesValue(new ShapeList<Face>([how == "axes" ? Round(theirs) : Top(theirs)]), theirs),
+            ["how"] = new ChoiceValue(how),
+        };
+        foreach (var (name, value) in more)
+        {
+            given[name] = value;
+        }
+
+        return given;
+    }
 
     private static Dictionary<string, Value> Mirror(Kerf.Modeling.Plane plane) => new() { ["plane"] = new PlaneValue(plane), ["result"] = new ChoiceValue("new") };
 
@@ -61,14 +107,16 @@ public sealed class RigidTransformTests
                 var values = new Dictionary<string, Value>(StringComparer.Ordinal);
                 foreach (var p in operation.Parameters)
                 {
-                    values[p.Name] = p.Name == shapeName || p.Name == "target" ? new PartValue(solid) : given.GetValueOrDefault(p.Name) ?? p.Default!;
+                    values[p.Name] = given.GetValueOrDefault(p.Name) ?? (p.Name == shapeName || p.Name == "target" ? new PartValue(solid) : p.Default!);
                 }
 
                 var inputs = new Inputs(values);
                 var transform = transformOf(inputs);
                 Assert.NotNull(transform);
                 var result = Assert.IsType<PartValue>(operation.Evaluate(inputs)).Part;
-                var expected = Corners(solid).Select(c => transform.Apply(c)).Select(Key).Order().ToList();
+                // The solid moved: the chiral one, or a selection's own solid (a Place against's Face).
+                var moved = given.GetValueOrDefault(shapeName) is SelectionValue { Of: Part own } ? own : solid;
+                var expected = Corners(moved).Select(c => transform.Apply(c)).Select(Key).Order().ToList();
                 var actual = Corners(result).Select(Key).Order().ToList();
                 Assert.Equal(expected, actual);
             }

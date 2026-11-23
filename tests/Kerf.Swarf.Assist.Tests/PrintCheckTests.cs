@@ -350,6 +350,23 @@ public sealed class PrintCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task A_chiral_part_placed_against_a_shelf_keeps_its_marked_face_down()
+    {
+        // Place against is a rigid step: the part put on a shelf by its side, by its top (turned over), and flush with it,
+        // turned and slid, still prints on the face chosen for the bed.
+        string[] shelf = ["add", "Box", "length=80 mm", "width=60 mm", "height=5 mm", "--name", "shelf"];
+        foreach (var place in new[]
+                 {
+                     new[] { "add", "op.place-against", "face=faces(@last: .GroupBy(Axis.X).Last())", "against=faces(@shelf: .GroupBy(Axis.Z).Last())" },
+                     ["add", "op.place-against", "face=faces(@last: .GroupBy(Axis.Z).Last())", "against=faces(@shelf: .GroupBy(Axis.Z).Last())", "turn=30 deg", "slide-x=4 mm"],
+                     ["add", "op.place-against", "face=faces(@last: .GroupBy(Axis.Z).Last())", "against=faces(@shelf: .GroupBy(Axis.Z).Last())", "how=flush"],
+                 })
+        {
+            MarkDown(await Marked(shelf, place), string.Join(" ", place));
+        }
+    }
+
+    [Fact]
     public async Task A_chiral_part_through_rigid_steps_in_pairs_keeps_its_marked_face_down()
     {
         foreach (var (first, second) in new[] { (0, 3), (4, 1), (6, 2), (3, 4), (5, 0) })

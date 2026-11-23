@@ -20,5 +20,22 @@
     "kind": "list",
     "count": 2,
     "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 11,
+    "edges": 24,
+    "volume": 9920,
+    "area": 3168,
+    "bounds": [
+      -20,
+      -10,
+      0,
+      20,
+      10,
+      14
+    ],
+    "warnings": []
   }
 }
