@@ -33,7 +33,9 @@ public sealed record BodyMesh(string? Name, float[] Positions, int[] Triangles, 
 /// millimetres, the most a facet may stand off the true surface anywhere on the model, whatever the model's size, and the
 /// angle the most two facets may turn from one to the next along a curve, which keeps a small hole round where the
 /// tolerance alone would let it be a few flats. Kerf 0.9.0's exporters take the tolerance only as a share of each edge's
-/// size, so Swarf meshes with Kerf's mesher itself, at the distance, and writes the files from the meshes (MeshFiles).
+/// size, so Swarf meshes with Kerf's mesher itself, at the distance, and writes the files from the meshes (MeshFiles). Each
+/// body is meshed as drawn and moved by its placement (<see cref="SolidMesh"/>), so a part turned and moved is its
+/// as-drawn mesh moved.
 /// </summary>
 public static class BodyMeshes
 {
@@ -68,7 +70,8 @@ public static class BodyMeshes
             Parallel = true,
             MaxTriangles = MaxTriangles,
         };
-        var meshed = body.Solid.Mesh(options, progress, cancellationToken);
+        // As drawn, and moved by its placement (SolidMesh): a part turned and moved is its as-drawn mesh, moved.
+        var meshed = SolidMesh.Of(body.Solid, options, progress: progress, cancellationToken: cancellationToken);
         if (!meshed.TryGetValue(out var mesh))
         {
             var tooLarge = meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge);
@@ -98,63 +101,13 @@ public static class BodyMeshes
             });
         }
 
-        var welded = Weld(body.Name, mesh, cancellationToken);
+        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles));
         Check(welded, body.Solid, called, settings, notices);
         return welded;
     }
 
     /// <summary>A tolerance as a maker reads it: <c>0.01 mm</c>.</summary>
     public static string Tolerance(ExportSettings settings) => $"{NumberValue.Format(settings.Millimetres)} mm";
-
-    /// <summary>
-    /// The mesh's points made one where they are the same point. Kerf meshes each edge once and each face from its edges,
-    /// so the faces either side of an edge share its points exactly; a seam's or a pole's repeated points are made one
-    /// too, and a triangle left with two corners at one point (a sliver at a pole) is dropped, as it encloses nothing.
-    /// </summary>
-    internal static BodyMesh Weld(string? name, Kerf.Meshing.ShapeMesh mesh, CancellationToken cancellationToken)
-    {
-        var source = mesh.Positions.Span;
-        var index = new Dictionary<(float, float, float), int>();
-        var positions = new List<float>();
-        var map = new int[mesh.NodeCount];
-        for (var n = 0; n < mesh.NodeCount; n++)
-        {
-            // +0.0f makes -0 and 0 one point.
-            var key = (source[3 * n] + 0.0f, source[3 * n + 1] + 0.0f, source[3 * n + 2] + 0.0f);
-            if (!index.TryGetValue(key, out var at))
-            {
-                at = positions.Count / 3;
-                index.Add(key, at);
-                positions.Add(key.Item1);
-                positions.Add(key.Item2);
-                positions.Add(key.Item3);
-            }
-
-            map[n] = at;
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        var triangles = new List<int>(mesh.TriangleCount * 3);
-        foreach (var face in mesh.Faces)
-        {
-            // Each face's triangles index its own points, from its first.
-            var own = face.Triangles.Span;
-            for (var i = 0; i + 2 < own.Length; i += 3)
-            {
-                var (a, b, c) = (map[face.FirstNode + own[i]], map[face.FirstNode + own[i + 1]], map[face.FirstNode + own[i + 2]]);
-                if (a != b && b != c && a != c)
-                {
-                    triangles.Add(a);
-                    triangles.Add(b);
-                    triangles.Add(c);
-                }
-            }
-        }
-
-        var p = positions.ToArray();
-        var tri = triangles.ToArray();
-        return new BodyMesh(name, p, tri, OpenEdges(tri), Volume(p, tri));
-    }
 
     /// <summary>How many edges aren't between exactly two triangles running opposite ways along them.</summary>
     internal static int OpenEdges(int[] triangles)

@@ -635,23 +635,60 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **Example:** Kerf's `Sweep` of the M10 truncated profile (Frenet) along `new Helix(1.5, 46, 5.1)`, then a 30 × 30 ×
   40 box less the swept ridge and a cylinder of radius 4.29.
 - *Raised 22 November 2026 (phase 3, threads).*
-=======
 
-### 47. A joined solid rotated and then translated meshes open (a bug)
+### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
 
-- **What:** `Mesh` of a solid made by a Boolean, then `Rotate` and then `Translate` (two placements composed), gives a
-  mesh with T-junctions: edges with a triangle on one side only, the other face's nodes not on them. Either move alone,
-  or the two as one `Moved(location)`, meshes closed; so does a plain box moved both ways.
-- **Why:** Swarf's turned exports did exactly this (22 November 2026) and wrote open STLs; they now mesh the part as
-  drawn and move the mesh's points, so they are the as-drawn mesh exactly. But a maker's own Rotate followed by a Move of
-  a joined part does the same through Kerf, and its STL and 3MF are written open (Swarf says so,
-  `swarf.mesh-open`); the view meshes the same result, so it may show slits there. Anything else that moves a moved
-  Boolean result is exposed.
+- **What:** a `ShapeMesh`'s points along an edge should be the same numbers in both faces' nodes, as they are the same
+  points. Kerf 0.9.0 works each face's nodes out through that face's own placement (its `EnginePlacement`: the solid's
+  placement composed with the face's own, from a part moved before a Boolean), and the composite's `Transform3D` is
+  multiplied out once per composition, so two faces with different placements of their own, under a placement that
+  turns, round the same point apart by about 1e-15 mm. Away from zero, single precision hides it nearly always; on a
+  coordinate that is zero (a face on a plane through the origin, turned a quarter or a half: cos 90° is 6e-17), it keeps
+  1.1e-15 and 1.8e-15 apart, so a mesh read by its stored points (an STL, a 3MF, a slicer, any weld) is open along those
+  edges. It isn't a T-junction: the nodes are all there, each a hair apart. *Rewritten 23 November 2026 from measurement*:
+  the first report said T-junctions, and that one `Moved(location)` of the two composed meshed closed; neither is so.
+- **Measured** (Kerf 0.9.0 from the package, the same at 0.01 mm and 15°, 0.05 mm and 30°, and 0.1 mm and 0.2 rad, so not
+  a matter of tolerance; open edges counted on the points welded by their single-precision values):
+  - *Which solids:* only those whose faces carry placements of their own that differ: a Join, a Cut, and a Fillet of a
+    Join, of parts moved before the Boolean (the target moved: open; only the tool moved: closed in every placement
+    below; neither moved: closed). A box or a cylinder never (all its faces have the solid's placement alone); nor the
+    same Join written to STEP and read back (the reader's faces carry none).
+  - *Which placements*, on the example below: a quarter turn about X then a move up, 6 open edges; a half turn about X
+    then a move, 6; the two composed into one `Location` and `Moved` once, 6; that location made a single datum
+    (`Located(new Location(transform))`), 6, so not the chain's length; a Mirror after the turn and the move, 6 (Mirror
+    keeps the placement it is given); three steps (turn, move, turn), 6. Closed: a move alone, a turn alone, a move then
+    a turn, two quarter turns, 30° about Z then a move, 33° about a tilted axis off the origin then a move, a Mirror before
+    the turn and move, a Scale before them. Which of these open is which coordinates come out at zero.
+  - *Over Swarf's kept files* (the guard sweep, all 121 solids, each turned about X then moved up, moved up then
+    turned, and turned about an axis beside the origin): 23 of the 363 placed open where unmoved they are closed, among
+    them every hole example, the Join and Cut of a list, a Mirror about a face and a lid placed in a list; and an
+    extruded ellipse turned about the axis beside it meshes to 3,528 triangles where unmoved it has 3,448, so Kerf's
+    mesh of a placed solid isn't always its unplaced mesh moved either.
+  - *Placed faces inside a Boolean:* a Join of the turned and moved part with a box is open as drawn (6 edges), as its
+    faces keep the turned placements composed into their own; and anything made from it.
+- **What Swarf does meanwhile** (23 November 2026, conventions C27 and C29): every welded mesh of a solid (`SolidMesh`:
+  an STL's and a 3MF's bodies, the print checks') meshes the solid without its own placement
+  (`Located(new Location())`), moves each node once in double precision by the placement, and makes the points one
+  where they are one in the file: the moved nodes' single-precision values equal, or their double-precision places
+  within 1e-12 of the model's size of each other (the farthest apart Kerf gives one point, over every kept solid turned,
+  moved and joined, is 4.2e-17 of the size). A solid moved, turned or placed by any steps is its as-drawn mesh moved, the
+  same triangles, closed whenever that is; and a Join or Cut of a part turned and moved is closed, as the same parts
+  joined as drawn and moved are. So Swarf meets none of the three now, but only by working round it: Kerf still owes
+  the cause, and any other reader of Kerf's mesh (Kerf's own STL writer, a viewer joining points by value) still meets it.
+- **Asked:** that the faces either side of an edge give its points as the same numbers in `ShapeMesh.Positions`:
+  each edge's nodes worked out once (as its polyline in `Edges` is) and the same values given to both faces; or each
+  face's nodes found as the solid's placement applied last, to the points as placed within the solid, which mends the
+  first two cases; or, at the least, which of a face's nodes are which edge's (the polygon on the triangulation), so a
+  caller can join them by the shape's topology rather than by value.
 - **Example:** `var part = (new Part(Solid.MakeBox(40, 20, 10).Moved(new Location(new Vector3D(-20, -10, 0)))) +
   (Shape)Solid.MakeBox(5, 5, 5).Moved(new Location(new Vector3D(12.5, 2.5, 10)))).Shape;`
   `part.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10)).Mesh(new MeshOptions { LinearDeflection = 0.01,
-  AngularDeflection = 15 * Math.PI / 180, Relative = false })`: 28 triangles, 6 edges with one triangle (as drawn, rotated alone or
-  translated alone: 28, all closed).
+  AngularDeflection = 15 * Math.PI / 180, Relative = false })`: 28 triangles on 48 nodes, which are 18 distinct points
+  where there are 16: the corners (−20, −10, 0) and (20, −10, 0) each come as z = 1.1102230e-15 from one face and
+  1.7763568e-15 from another; 6 edges have a triangle on one side only. As drawn, turned alone or moved alone: 16
+  points, all closed. Swarf's tests `MovedMeshTests.Request_47s_part_turned_then_moved_is_closed_where_Kerfs_own_mesh_of_it_is_open`
+  and `A_join_or_a_cut_with_a_part_turned_and_moved_is_closed_as_the_same_parts_joined_and_then_moved` fail when a Kerf
+  mends it.
 
 ### 46. A solid's wall thickness, and the part of a face past a slope
 

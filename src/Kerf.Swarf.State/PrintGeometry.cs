@@ -1,6 +1,7 @@
 using System.Numerics;
 using Kerf.Meshing;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Scene;
 using Kerf.Topology;
 
@@ -674,8 +675,8 @@ public sealed class PrintCheckException(string message, string code) : Exception
 }
 
 /// <summary>
-/// A shape's mesh for the print checks: Kerf's mesher at <see cref="PrintGeometry.MeshTolerance"/> and 15°, its points
-/// made one where faces share them (so faces that touch can be found, and a body's mesh checked closed), with the
+/// A shape's mesh for the print checks: Kerf's mesher at <see cref="PrintGeometry.MeshTolerance"/> and 15°, made as every
+/// welded mesh of a solid is (<see cref="SolidMesh"/>), its points made one where faces share them (so faces that touch can be found, and a body's mesh checked closed), with the
 /// surface's own normal at every corner of every triangle, and each triangle's face.
 /// </summary>
 internal sealed class CheckMesh
@@ -697,7 +698,9 @@ internal sealed class CheckMesh
             LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, Relative = false, Parallel = true,
             MaxTriangles = PrintGeometry.MaxTriangles,
         };
-        var meshed = shape.Shape.Mesh(options, null, cancellationToken);
+        // As drawn, and moved by its placement, as the export's mesh is (SolidMesh): a part turned and moved is closed
+        // wherever it is as drawn.
+        var meshed = SolidMesh.Of(shape.Shape, options, normals: true, cancellationToken: cancellationToken);
         if (!meshed.TryGetValue(out var mesh))
         {
             throw meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge)
@@ -705,59 +708,17 @@ internal sealed class CheckMesh
                 : new PrintCheckException("Kerf couldn't mesh the part, so it couldn't be checked.", "swarf.print-not-meshed");
         }
 
-        var index = new Dictionary<(float, float, float), int>();
-        var positions = new List<float>();
-        var triangles = new List<int>(mesh.TriangleCount * 3);
-        var normals = new List<float>(mesh.TriangleCount * 9);
-        var faceOf = new List<int>(mesh.TriangleCount);
-        var runs = new List<(int, (int, int))>();
+        cancellationToken.ThrowIfCancellationRequested();
+        var faceOf = new int[mesh.TriangleCount];
+        var runs = new List<(int, (int, int))>(mesh.Faces.Count);
         for (var f = 0; f < mesh.Faces.Count; f++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var face = mesh.Faces[f];
-            var nodes = face.Positions.Span;
-            var own = face.Triangles.Span;
-            var faceNormals = face.Normals.Span;
-            var map = new int[face.NodeCount];
-            for (var n = 0; n < face.NodeCount; n++)
-            {
-                // +0.0f makes -0 and 0 one point, as the export's weld does.
-                var key = (nodes[3 * n] + 0.0f, nodes[3 * n + 1] + 0.0f, nodes[3 * n + 2] + 0.0f);
-                if (!index.TryGetValue(key, out var at))
-                {
-                    at = positions.Count / 3;
-                    index.Add(key, at);
-                    positions.Add(key.Item1);
-                    positions.Add(key.Item2);
-                    positions.Add(key.Item3);
-                }
-
-                map[n] = at;
-            }
-
-            var first = faceOf.Count;
-            for (var i = 0; i + 2 < own.Length; i += 3)
-            {
-                var (a, b, c) = (map[own[i]], map[own[i + 1]], map[own[i + 2]]);
-                if (a == b || b == c || a == c)
-                {
-                    continue;
-                }
-
-                triangles.AddRange([a, b, c]);
-                for (var k = 0; k < 3; k++)
-                {
-                    var node = own[i + k];
-                    normals.AddRange([faceNormals[3 * node], faceNormals[3 * node + 1], faceNormals[3 * node + 2]]);
-                }
-
-                faceOf.Add(f);
-            }
-
-            runs.Add((f, (first, faceOf.Count - first)));
+            var (first, count) = mesh.Faces[f];
+            Array.Fill(faceOf, f, first, count);
+            runs.Add((f, (first, count)));
         }
 
-        return new CheckMesh { Positions = [.. positions], Triangles = [.. triangles], FaceOf = [.. faceOf], _normals = [.. normals], Faces = runs };
+        return new CheckMesh { Positions = mesh.Positions, Triangles = mesh.Triangles, FaceOf = faceOf, _normals = mesh.Normals, Faces = runs };
     }
 
     public Vector3 Point(int vertex) => new(Positions[3 * vertex], Positions[3 * vertex + 1], Positions[3 * vertex + 2]);
