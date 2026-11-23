@@ -41,7 +41,7 @@ public sealed class OperationTests
                     continue;
                 }
 
-                Assert.True(p.Choices is { Count: > 0 }, $"{op.Id}'s {p.Name} has no choices");
+                Assert.True(p.Choices is { Count: > 0 } || p.Table is not null, $"{op.Id}'s {p.Name} has no choices");
                 if (p.Table is { } table)
                 {
                     Assert.NotNull(Kerf.Swarf.Core.Graphs.TableLibrary.Swarf.Row(table, ((ChoiceValue)p.Default!).Choice));

@@ -590,6 +590,50 @@ here is older than it: check them before sending. Each is short; the branch or c
   gives frames whose Z is +X and then +Y, the second turned exactly 90° about +Z from the first; `Corners(1e-4)` gives
   none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
 
+### 43. A point a hundredth of a millimetre into a cut thread's groove is said to be in the solid (a bug)
+
+- **What:** `IsInside` (`ClassifyPoint`) right to its tolerance on a solid whose faces are ruled B-spline surfaces after
+  a cut. Today a point 0.016 mm inside a threaded hole's groove, where `DistanceTo` the solid says it is 0.01 mm from
+  the surface and outside it, is classified In.
+- **Why:** Swarf measures every thread it cuts (wrong must be loud), and first did so by asking whether points either
+  side of each diameter were in the part; this misclassification made sound threads fail the check at a quarter turn
+  round. Swarf now measures by distance from the surface, which is exact (1e-12), so nothing waits on this; but any
+  caller testing points near such a face is misled, Swarf's hole shoulder checks among them.
+- **Example:** a 20 × 20 × 8 box (top at z = 0) less an M5 screw solid of ruled faces between one-turn helices and a
+  core cylinder (Swarf's `Threads.HoleTool(5, 0.8, 0.2, 8, true, null, false)`): at (0, 2.59, −3.84),
+  `IsInside` is true and `DistanceTo` 0.01; at (0, 2.59, −3.83), false and 0.01.
+- **And Kerf's own Boolean checks are misled by it** (found 23 November 2026): a tapped plate and a bolt that pass each
+  other with a gap (each 0.2 mm off the standard) are refused by `Common` ("its result is wrong: it's empty, but the point
+  (0.98014824, 2.3675831, −4.7349581) and others are inside both inputs") and by `Subtract`, though that point, 2.56 mm
+  from the axis, is in the hole's groove, outside the bolt (major radius 2.4). The smallest case: a 20 × 20 × 5 box (top at
+  0) tapped M5 through at the origin with a lead-in (`Threads.Tapped(box, [new Location()], "M5", 5, 0.8, 0.2, true, 0,
+  null, false, true, [])`), and a cylinder Ø5 from z = −9 to 4 threaded M5 with its chamfer (`Threads.Threaded(rod, its
+  round face, "M5", 5, 0.8, 0.2, null, false, true, [])`); then `tapped.Common(bolt)`. Without the chamfers, or with no
+  allowance, it gives the empty solid, rightly.
+- *Raised 22 November 2026 (phase 3, threads).*
+
+### 44. A cone and a helical solid cut in one go give an invalid result (a bug)
+
+- **What:** `Subtract` of a list holding a cone and a helical solid that overlap (a thread's lead-in chamfer and the
+  thread), valid, or a failure that says why. Today the result fails Kerf's own check, "Unorientable shape", at M3 in
+  every cone tried (half-angles 30°, 45° and 60°, tips at three radii); cutting the thread first and then the cone works.
+- **Why:** Swarf cuts the chamfer by a second cut, which costs a second Boolean of a threaded part.
+- **Example:** a 20 × 20 × 8 box less `[screw, core, cone]` with the screw M3 × 0.5, allowance 0.2 (`Threads.HoleTool(3,
+  0.5, 0.2, 8, true, null, false)`) and the cone `new Cone(0.83, 2.225, 1.39)` from z = −0.89.
+- *Raised 22 November 2026 (phase 3, threads).*
+
+### 45. A long helical face meets a cylinder in time near its length
+
+- **What:** the intersection of a helicoidal face many turns long with a cylinder (or a plane) in time about linear in
+  its turns. Today a ridge swept or ruled along a 31-turn helix, cut with a cylinder its root meets, takes 51 s (M10 ×
+  40); the same ridge in pieces of three turns, 4.7 s; of one turn, 6 s.
+- **Why:** a thread is the obvious construction: a ridge swept along a helix and a tap-drill core. Swarf builds its
+  threads another way (one solid sewn turn by turn, whose long faces meet nothing but the part's own faces near the
+  hole's ends), so it doesn't wait on this; but anyone building a thread the obvious way meets it.
+- **Example:** Kerf's `Sweep` of the M10 truncated profile (Frenet) along `new Helix(1.5, 46, 5.1)`, then a 30 × 30 ×
+  40 box less the swept ridge and a cylinder of radius 4.29.
+- *Raised 22 November 2026 (phase 3, threads).*
+
 ### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
 
 - **What:** a `ShapeMesh`'s points along an edge should be the same numbers in both faces' nodes, as they are the same

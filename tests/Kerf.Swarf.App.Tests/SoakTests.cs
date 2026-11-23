@@ -64,7 +64,12 @@ public sealed class SoakTests
 
     /// <summary>A model to soak: where it came from, its graph as saved, and what its sketches are held to, to check where
     /// their geometry lands (only the soak's own models say).</summary>
-    private sealed record Model(string Name, string Source, Graph Graph, Held[]? Holds = null, bool Draw = false);
+    private sealed record Model(string Name, string Source, Graph Graph, Held[]? Holds = null, bool Draw = false)
+    {
+        /// <summary>The nodes whose numbers are changed, by name; all, where null. A thread costs seconds, so a threaded model
+        /// runs the thread's own figures through values, not every dimension of the part round it.</summary>
+        public IReadOnlySet<string>? Only { get; init; }
+    }
 
     /// <summary>A point of a sketch held to a model edge: its distance from the edge must be the dimension's value now (or,
     /// with no dimension, the point at the edge's centre), and the point within the xy bounds of a solid.</summary>
@@ -108,7 +113,8 @@ public sealed class SoakTests
             foreach (var path in Directory.GetFiles(Path.Combine(four, folder), "*.swarf").Order(StringComparer.Ordinal))
             {
                 var name = Path.GetFileNameWithoutExtension(path);
-                if (name != "export-settings") // a plate alone
+                // A plate alone; and the threads' kept forms, costly, which the soak's own threaded models stand for.
+                if (name != "export-settings" && !(folder == "holes" && name.StartsWith("thread", StringComparison.Ordinal)))
                 {
                     yield return ($"kept/{folder}/{name}", path);
                 }
@@ -357,6 +363,35 @@ public sealed class SoakTests
                 "length bottom = 40 mm", "length left = 20 mm",
                 "offset wall of bottom right top left distance 2 mm inside")).WithName("walls");
             yield return new Model("own/offset-wall", "the soak's own", Graph.Of(box, N("op.extrude", ("profile", Ref(box)), ("distance", Mm(15))).WithName("tray")));
+        }
+
+        // Threads (22 November 2026), each costly, so each runs its own figures through values, not the part's: an M3 through a
+        // thin plate and one blind, their allowance, depths and thread depth (halved, the thread depth goes under three turns;
+        // doubled, past the hole); and a printed M8 bolt, its allowance and length.
+        static Graph Rows(Graph graph, TableKind kind, params string[] keys) =>
+            keys.Aggregate(graph, (g, k) => g.WithRow(kind, TableLibrary.Swarf.Row(kind, k)!));
+        {
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(3))).WithName("plate");
+            var through = N("op.hole", ("at", Literals.Vector(-10, 0, 3)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M3")),
+                ("allowance", Mm(0.2))).WithName("tapped");
+            yield return new Model("own/threaded-m3-through", "the soak's own", Rows(Graph.Of(plate, through), TableKind.Threads, "M3")) { Only = new HashSet<string> { "tapped" } };
+        }
+
+        {
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+            var blind = N("op.hole", ("at", Literals.Vector(0, 0, 10)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M3")),
+                ("allowance", Mm(0.2)), ("extent", Choice("to-depth")), ("depth", Mm(6)), ("thread-extent", Choice("to-depth")), ("thread-depth", Mm(3))).WithName("blind");
+            yield return new Model("own/threaded-m3-blind", "the soak's own", Rows(Graph.Of(plate, blind), TableKind.Threads, "M3")) { Only = new HashSet<string> { "blind" } };
+        }
+
+        {
+            var head = N("part.cylinder", ("diameter", Mm(13)), ("height", Mm(5))).WithName("head");
+            var shank = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(16))).WithName("shank");
+            var moved = N("op.move", ("shape", Ref(shank)), ("by", Literals.Vector(0, 0, 5))).WithName("raised");
+            var bolt = N("op.join", ("target", Ref(head)), ("tool", Ref(moved))).WithName("blank");
+            var face = new Selector(Selects.Faces, Ref(bolt), SelectorSteps.Parse(".Where(GeomType.Cylinder).GroupBy(Axis.Z).Last()"), null);
+            var thread = N("op.thread", ("face", face), ("thread", Choice("M8")), ("allowance", Mm(0.2)), ("extent", Choice("to-length")), ("length", Mm(12))).WithName("bolt");
+            yield return new Model("own/printed-m8-bolt", "the soak's own", Rows(Graph.Of(head, shank, moved, bolt, thread), TableKind.Threads, "M8")) { Only = new HashSet<string> { "bolt" } };
         }
 
         // Patterns and mirrors about the model (22 November 2026): a mirror about a face that moves as the part is resized;
@@ -944,7 +979,7 @@ public sealed class SoakTests
 
             var before = await Evaluate(evaluator, graph, abandoned);
             slowest.Add((before.Milliseconds, $"{model.Name}, as saved"));
-            var numbers = Numbers(graph).ToList();
+            var numbers = Numbers(graph).Where(n => model.Only is null || graph.Find(n.Node)?.Node.Name is { } named && model.Only.Contains(named) && n.Path[0] != "at").ToList();
             var taken = numbers;
             var sampled = "";
             if (numbers.Count > MostNumbers)

@@ -64,6 +64,17 @@ public sealed record RigidTransform(double[] M, double[] T)
         return (x / length, y / length, z / length);
     }
 
+    /// <summary>Kerf's place as a transform: the standard frame carried to the place's own (a pattern's copy).</summary>
+    public static RigidTransform Of(Kerf.Modeling.Location location)
+    {
+        var p = new Kerf.Modeling.Plane(location);
+        var (x, y, z, o) = (p.XDir, p.YDir, p.ZDir, p.Origin);
+        return new([x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z], [o.X, o.Y, o.Z]);
+    }
+
+    /// <summary>Whether it turns a solid inside out: a reflection, which turns a thread's hand.</summary>
+    public bool Mirrors => M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]) < 0;
+
     /// <summary>How much it scales lengths: 1 for a rigid move or a reflection.</summary>
     public double Factor => Math.Cbrt(Math.Abs(M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6])));
 }

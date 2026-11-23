@@ -1,0 +1,101 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 29,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "threads": {
+      "M4": {
+        "major": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "pitch": {
+          "number": 0.7,
+          "unit": "mm"
+        },
+        "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "sbe3qjjw6t",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "7ysgvuirxk",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "sbe3qjjw6t"
+        },
+        "kind": {
+          "choice": "threaded"
+        },
+        "thread": {
+          "choice": "M4"
+        },
+        "thread-extent": {
+          "choice": "to-depth"
+        },
+        "thread-depth": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "extent": {
+          "choice": "to-depth"
+        },
+        "depth": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

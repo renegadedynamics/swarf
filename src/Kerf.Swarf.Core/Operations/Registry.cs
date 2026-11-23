@@ -128,6 +128,16 @@ public sealed class Registry
                 throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {when.Choice} is an option it doesn't have.", nameof(operation));
             }
 
+            // A choice not used decides nothing (Operation.Uses follows the chain), so the chain must end.
+            var seen = new HashSet<string>(StringComparer.Ordinal) { p.Name };
+            for (var at = p.OnlyWhen; at is not null; at = operation.Parameter(at.Choice)?.OnlyWhen)
+            {
+                if (!seen.Add(at.Choice))
+                {
+                    throw new ArgumentException($"{operation.Id}, {p.Name}: what it is used when goes round in a circle, through {at.Choice}.", nameof(operation));
+                }
+            }
+
             // A sketch's own axes go only in an axis, of a sketch the same operation takes (D10 of docs/format-4.md); a
             // default of one stands in for a default value, never beside one.
             if (p.SketchAxesOf is { } sketch && (p.Kind != Values.ValueKind.Axis || operation.Parameter(sketch) is not { Kind: Values.ValueKind.Sketch }))

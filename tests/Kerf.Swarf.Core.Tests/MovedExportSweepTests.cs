@@ -21,7 +21,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// unmoved part's program does. And every kept solid's mesh, and its turned and moved ones, are what the exact weld gave
 /// wherever that was closed: the bound changes nothing else. <c>SWARF_EXPORT_ALL=1</c> runs every kept file; the
 /// ordinary run a fixed sample, every tenth, and the kept files that are a Join of moved parts (the case request 47 was
-/// found on).
+/// found on) or threaded (a thread's tools are moved before they are cut or joined).
 /// </summary>
 public sealed class MovedExportSweepTests(ITestOutputHelper output)
 {
@@ -344,10 +344,11 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
         return ([.. positions], [.. triangles]);
     }
 
-    // Whether a graph joins (or cuts) parts that were moved first: the shape request 47 was met on, so the ordinary run
-    // always has some.
+    // Whether a graph joins (or cuts) parts that were moved first, the shape request 47 was met on, or threads a part (a
+    // thread or a threaded hole, which moves its tools before it cuts or joins them): so the ordinary run always has some.
     private static bool JoinsMovedParts(Graph graph) =>
-        graph.Nodes.Any(n => n.Operation is "op.join" or "op.cut") && graph.Nodes.Any(n => n.Operation is "op.move" or "op.rotate" or "op.place-against");
+        graph.Nodes.Any(n => n.Operation is "op.join" or "op.cut") && graph.Nodes.Any(n => n.Operation is "op.move" or "op.rotate" or "op.place-against") ||
+        graph.Nodes.Any(n => n.Operation == "op.thread" || n.Arguments.ContainsKey("thread"));
 
     // The graph's result written as STL and as 3MF; null where it isn't written (refused).
     private static (ShapeFile Stl, ShapeFile ThreeMf)? Files(Graph graph, IReadOnlyDictionary<NodeId, Value> results, out string? refused)
