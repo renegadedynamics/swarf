@@ -1,6 +1,9 @@
 // This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
 // graph is exported as (C9), wherever the program makes a solid of a mesh: so the app and the exported code judge a mesh
-// sound by the very same code, not two copies that could drift apart. It uses only System, on plain arrays.
+// sound by the very same code, not two copies that could drift apart: which points are one, how a placing moves them,
+// the check and the sewing. It works on plain arrays, and names Kerf's types in full, so it reads alike in both places.
+
+using Kerf.Modeling;
 
 namespace Kerf.Swarf.Core.Imports;
 
@@ -270,6 +273,124 @@ public static class MeshCheck
             > 0 and var n => $"crossing itself ({n} pairs of triangles)",
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// A mesh's triangles with its points at exactly the same place made one point: the one rule for which points are one
+    /// (C28), for an STL and a 3MF, in the app and the exported program alike. Exactly the same numbers, in the precision
+    /// the file gave them (an STL's floats as read, a 3MF's doubles), and nothing else: a point any distance off is another
+    /// point, never welded to its neighbour. Of each place, the point first in the file is kept, and the kept points are in
+    /// the file's order; 0 and -0 are one. Done by sorting the points' numbers, so it holds only arrays of their count.
+    /// The same arrays back where no two points are at one place.
+    /// </summary>
+    public static (double[] P, int[] T) Weld(double[] p, int[] t)
+    {
+        var n = p.Length / 3;
+        var order = new int[n];
+        for (var i = 0; i < n; i++)
+        {
+            order[i] = i;
+        }
+
+        // double's CompareTo puts 0 and -0 together; the point first in the file breaks a tie, so it leads its place.
+        Array.Sort(order, (a, b) =>
+        {
+            var c = p[3 * a].CompareTo(p[3 * b]);
+            c = c != 0 ? c : p[(3 * a) + 1].CompareTo(p[(3 * b) + 1]);
+            c = c != 0 ? c : p[(3 * a) + 2].CompareTo(p[(3 * b) + 2]);
+            return c != 0 ? c : a.CompareTo(b);
+        });
+
+        var one = new int[n];
+        var welded = 0;
+        for (var k = 0; k < n; k++)
+        {
+            var (i, before) = (order[k], k > 0 ? order[k - 1] : -1);
+            var same = before >= 0 && p[3 * i] == p[3 * before] && p[(3 * i) + 1] == p[(3 * before) + 1] && p[(3 * i) + 2] == p[(3 * before) + 2];
+            one[i] = same ? one[before] : i;
+            welded += same ? 1 : 0;
+        }
+
+        if (welded == 0)
+        {
+            return (p, t);
+        }
+
+        // The points kept, numbered afresh in the file's order; each triangle's corners by those numbers.
+        var number = new int[n];
+        var kept = new double[(n - welded) * 3];
+        var m = 0;
+        for (var i = 0; i < n; i++)
+        {
+            if (one[i] == i)
+            {
+                number[i] = m;
+                (kept[3 * m], kept[(3 * m) + 1], kept[(3 * m) + 2]) = (p[3 * i], p[(3 * i) + 1], p[(3 * i) + 2]);
+                m++;
+            }
+        }
+
+        var corners = new int[t.Length];
+        for (var k = 0; k < t.Length; k++)
+        {
+            corners[k] = number[one[t[k]]];
+        }
+
+        return (kept, corners);
+    }
+
+    /// <summary>A mesh's points moved by a vector (Move), each by the same sums, in the app and the program alike.</summary>
+    public static double[] Moved(double[] p, double x, double y, double z)
+    {
+        var moved = new double[p.Length];
+        for (var i = 0; i < p.Length; i += 3)
+        {
+            (moved[i], moved[i + 1], moved[i + 2]) = (p[i] + x, p[i + 1] + y, p[i + 2] + z);
+        }
+
+        return moved;
+    }
+
+    /// <summary>A mesh's points turned about an axis (a point on it, its unit direction) by an angle in degrees,
+    /// anticlockwise seen from the axis's tip (Rotate; Rodrigues' formula), in the app and the program alike.</summary>
+    public static double[] Turned(double[] p, double ax, double ay, double az, double kx, double ky, double kz, double degrees)
+    {
+        var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
+        var turned = new double[p.Length];
+        for (var i = 0; i < p.Length; i += 3)
+        {
+            var (vx, vy, vz) = (p[i] - ax, p[i + 1] - ay, p[i + 2] - az);
+            var dot = (kx * vx) + (ky * vy) + (kz * vz);
+            var (cx, cy, cz) = ((ky * vz) - (kz * vy), (kz * vx) - (kx * vz), (kx * vy) - (ky * vx));
+            turned[i] = ax + (vx * c) + (cx * s) + (kx * dot * (1 - c));
+            turned[i + 1] = ay + (vy * c) + (cy * s) + (ky * dot * (1 - c));
+            turned[i + 2] = az + (vz * c) + (cz * s) + (kz * dot * (1 - c));
+        }
+
+        return turned;
+    }
+
+    /// <summary>
+    /// A solid of one sound mesh's triangles (Mesh to solid): each triangle a flat face, sewn by Kerf into a shell, the
+    /// solid it closes, faces in one plane merged. Null where what Kerf makes isn't valid or doesn't enclose the volume the
+    /// triangles do (given), so a solid that isn't the mesh is never made quietly. Cancellable.
+    /// </summary>
+    public static Kerf.Topology.Shape? Sewn(double[] p, int[] t, double volume, System.Threading.CancellationToken cancellationToken)
+    {
+        var faces = new System.Collections.Generic.List<Kerf.Topology.Face>(t.Length / 3);
+        Kerf.Geometry.Point3D At(int k) => new Kerf.Geometry.Point3D(p[3 * k], p[(3 * k) + 1], p[(3 * k) + 2]);
+        for (var i = 0; i < t.Length; i += 3)
+        {
+            if (((i / 3) & 0x3FF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            faces.Add(Kerf.Topology.Face.Make(Kerf.Topology.Wire.MakePolygon(new[] { At(t[i]), At(t[i + 1]), At(t[i + 2]) })));
+        }
+
+        var solid = (Kerf.Topology.Shape)Kerf.Topology.Solid.Make(Kerf.Topology.Shell.Make(faces)).Clean();
+        return !solid.IsValid || Math.Abs(solid.Volume - volume) > 1e-6 * Math.Max(1, volume) ? null : solid;
     }
 
     private static bool SharesCorner(int[] t, int s, int u)

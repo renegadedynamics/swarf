@@ -180,8 +180,12 @@ public static class MeshImport
 
         var said = model.Unit == "millimetres" ? "millimetres, as the file says" : $"{model.Unit}, as the file says, converted to mm";
         var bodies = new List<MeshBody>();
-        foreach (var (name, triangles) in model.Bodies)
+        foreach (var (name, read) in model.Bodies)
         {
+            // Its points at exactly one place made one, by the one rule (MeshCheck.Weld): a soup of triangles, each with
+            // its own three points, is the mesh it describes, as the same triangles in an STL are.
+            var (positions, corners) = MeshCheck.Weld(read.Positions, read.Corners);
+            var triangles = new Triangles(positions, corners);
             bodies.Add(new MeshBody(name, triangles, MeshHealth.Of(triangles, said, cancellationToken)));
         }
 
@@ -386,7 +390,9 @@ public static class MeshImport
         return warnings;
     }
 
-    /// <summary>Kerf's face of triangles as Swarf's mesh: its nodes in millimetres, as doubles, and its triangles.</summary>
+    /// <summary>Kerf's face of triangles as Swarf's mesh: its nodes in millimetres, as doubles, and its triangles, its
+    /// points at exactly one place made one by the one rule (MeshCheck.Weld; Kerf's reader merges an STL's alike, so for
+    /// an STL this changes nothing, and the program does the same to the face it reads).</summary>
     public static Triangles Of(Face face)
     {
         var shown = face.Triangulate();
@@ -409,7 +415,8 @@ public static class MeshImport
             first += f.NodeCount;
         }
 
-        return new Triangles(positions, corners);
+        var (p1, t1) = MeshCheck.Weld(positions, corners);
+        return new Triangles(p1, t1);
     }
 
     /// <summary>
@@ -493,26 +500,7 @@ public static class MeshImport
             Detail = Invariant($"The mesh encloses {health.Volume ?? 0:0.###} mm³."),
         };
 
-    // A solid of one sound mesh's triangles, each a flat face, sewn; null where what Kerf makes isn't valid or doesn't
-    // enclose the mesh's volume.
-    private static Shape? Sewn(Triangles t, MeshHealth health, CancellationToken cancellationToken)
-    {
-        var faces = new List<Face>(t.TriangleCount);
-        for (var i = 0; i < t.TriangleCount; i++)
-        {
-            if ((i & 0x3FF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            var wire = Wire.MakePolygon([t.Node(t.Corners[3 * i]), t.Node(t.Corners[(3 * i) + 1]), t.Node(t.Corners[(3 * i) + 2])]);
-            faces.Add(Face.Make(wire));
-        }
-
-        var shell = Shell.Make(faces);
-        var solid = Solid.Make(shell).Clean();
-        var volume = ((Shape)solid).Volume;
-        var expected = health.Volume ?? 0;
-        return !((Shape)solid).IsValid || Math.Abs(volume - expected) > 1e-6 * Math.Max(1, expected) ? null : (Shape)solid;
-    }
+    // A solid of one sound mesh's triangles, by the sewing the exported program does too (MeshCheck.Sewn).
+    private static Shape? Sewn(Triangles t, MeshHealth health, CancellationToken cancellationToken) =>
+        MeshCheck.Sewn(t.Positions, t.Corners, health.Volume ?? 0, cancellationToken);
 }

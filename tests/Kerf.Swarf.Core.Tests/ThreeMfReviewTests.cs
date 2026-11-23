@@ -327,6 +327,74 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         Assert.All(cases.Skip(5), c => Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(c.Expected).Code));
     }
 
+    // ----- The third review: which points are one point, for the graph and the code alike
+
+    private static readonly (int, int, int)[] BoxTriangles = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)];
+    private static readonly (double X, double Y, double Z)[] BoxCorners = [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0), (0, 0, 10), (10, 0, 10), (10, 10, 10), (0, 10, 10)];
+
+    private static string MeshObject(IEnumerable<(double X, double Y, double Z)> points, IEnumerable<(int, int, int)> triangles) =>
+        "<object id=\"1\" type=\"model\" name=\"b\"><mesh><vertices>" +
+        string.Concat(points.Select(q => string.Create(CultureInfo.InvariantCulture, $"<vertex x=\"{q.X:R}\" y=\"{q.Y:R}\" z=\"{q.Z:R}\"/>"))) + "</vertices><triangles>" +
+        string.Concat(triangles.Select(t => $"<triangle v1=\"{t.Item1}\" v2=\"{t.Item2}\" v3=\"{t.Item3}\"/>")) + "</triangles></mesh></object>";
+
+    // Half the box's triangles use a second point for the corner at (10, 10, 10), at that place or a little off it.
+    private static string CornerTwice(double off) =>
+        MeshObject(BoxCorners.Append((10 + off, 10, 10)), BoxTriangles.Select((t, i) => i % 2 == 0 ? (t.Item1 == 6 ? 8 : t.Item1, t.Item2 == 6 ? 8 : t.Item2, t.Item3 == 6 ? 8 : t.Item3) : t));
+
+    [Fact]
+    public async Task Points_at_exactly_one_place_are_one_point_for_the_graph_and_the_code_alike_and_nothing_near_is_welded()
+    {
+        var cases = new List<(string What, Graph Graph, Value? Expected)>();
+        async Task Add(string what, byte[] file, string name, Func<Graphs.Node, Graphs.Node[]>? then = null)
+        {
+            var mesh = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, [("file", new Literal(ImportFiles.Embedded(name, file)))]);
+            var placed = then?.Invoke(mesh) ?? [];
+            var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, [("mesh", new NodeReference((placed.LastOrDefault() ?? mesh).Id))]);
+            var graph = Graph.Of([mesh, .. placed, solid]);
+            var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+            cases.Add((what, graph, ExportSweep.Expected(graph, results)));
+        }
+
+        // A soup: every triangle its own three points, as many programs write a mesh; an STL is always one.
+        var soup = new List<(double, double, double)>();
+        foreach (var (a, b, c) in BoxTriangles)
+        {
+            soup.AddRange([BoxCorners[a], BoxCorners[b], BoxCorners[c]]);
+        }
+
+        var soupFile = ThreeMf(Model(MeshObject(soup, Enumerable.Range(0, 12).Select(i => (3 * i, (3 * i) + 1, (3 * i) + 2))), "<item objectid=\"1\"/>"));
+        await Add("a 3MF soup", soupFile, "soup.3mf");
+        await Add("an STL of the same box", ImportTests.BoxStl(10, 10, 10), "box.stl");
+        await Add("a 3MF soup moved", soupFile, "soup.3mf", m => [Graphs.Node.Create("op.move", 1, [("shape", new NodeReference(m.Id)), ("by", new Literal(new VectorValue(3.3, -1.7, 0.1)))])]);
+        await Add("a 3MF soup turned", soupFile, "soup.3mf", m => [Graphs.Node.Create("op.rotate", 1, [("shape", new NodeReference(m.Id)), ("angle", new Literal(new NumberValue(33, Dimension.Angle)))])]);
+        await Add("a corner given twice, at one place", ThreeMf(Model(CornerTwice(0), "<item objectid=\"1\"/>")), "twice.3mf");
+        foreach (var off in new[] { 1e-12, 1e-9, 1e-6, 1e-3 })
+        {
+            await Add($"a corner given twice, {off:R} mm apart", ThreeMf(Model(CornerTwice(off), "<item objectid=\"1\"/>")), "near.3mf");
+        }
+
+        // Two cubes as one body touching along an edge: one point shared by number, the edge's top given twice.
+        var second = BoxCorners.Select(q => (q.X + 10, q.Y + 10, q.Z));
+        static int Shifted(int i) => i == 0 ? 2 : 8 + i;
+        await Add("two cubes as one body along an edge", ThreeMf(Model(MeshObject(BoxCorners.Concat(second), BoxTriangles.Concat(BoxTriangles.Select(t => (Shifted(t.Item1), Shifted(t.Item2), Shifted(t.Item3))))), "<item objectid=\"1\"/>")), "two.3mf");
+
+        var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            output.WriteLine($"{cases[i].What}: the graph gives {(cases[i].Expected is ErrorValue e ? e.Code : cases[i].Expected?.Summary)}");
+            Assert.True(ExportSweep.Same(cases[i].Expected, built[i], out var why), $"{cases[i].What}: {why}");
+        }
+
+        // Equal points are one: the soups, the STL and the corner given twice at one place are the box.
+        foreach (var made in cases.Take(5))
+        {
+            Assert.Equal(1000, Assert.IsType<PartValue>(made.Expected).Part.Solids().Single().Volume, 6);
+        }
+
+        // Nothing near is welded: a copy any distance off is another point, so the box has a hole, in both.
+        Assert.All(cases.Skip(5), c => Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(c.Expected).Code));
+    }
+
     // ----- 8 to 13. The slicers' files, part names, scales, names and words
 
     [Fact]

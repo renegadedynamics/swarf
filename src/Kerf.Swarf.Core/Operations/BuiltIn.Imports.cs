@@ -228,13 +228,15 @@ public static partial class BuiltIn
         Evaluate = i => Imported(i, ImportMeshId, (file, bytes) => MeshImport.Read(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current)),
         Export = e => e.Literal("file") is FileValue { Name: var name } file && name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase)
             ? ThreeMfCode(file)
-            : $"new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value, null)",
+            : $"new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value, null, null)",
     };
 
     /// <summary>
-    /// The C# of a 3MF's mesh: its triangles as Swarf read them, every transform applied and in millimetres, written into the
-    /// program as a binary STL for Kerf's reader (Kerf reads no 3MF), so the program needs no reader of Swarf's and makes the
-    /// mesh the node does. Its bodies come apart again where Mesh to solid makes a solid of each piece.
+    /// The C# of a 3MF's mesh: each body's own triangles as the file gave them, every transform applied and in millimetres
+    /// (its points' positions as doubles, written as their very bits, and three point numbers a triangle), so the program
+    /// makes its points one by the rule the node does (MeshCheck.Weld) and judges and sews the same arrays; and, only to
+    /// show it, Kerf's face of the triangles, written in as a binary STL for Kerf's reader (Kerf reads no 3MF). The program
+    /// needs no reader of Swarf's, and never reads the file's path.
     /// </summary>
     private static string ThreeMfCode(FileValue file)
     {
@@ -250,10 +252,33 @@ public static partial class BuiltIn
             throw new Export.ExportException(refused?.Code ?? Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: {refused?.Message ?? "its triangles aren't known."}");
         }
 
+        // The bodies as read, before their points are made one: the program does that itself, by the same code.
+        var read = ThreeMfReader.Read(bytes, file.Name, CancellationToken.None).Bodies;
+        static byte[] Doubles(double[] xs)
+        {
+            var b = new byte[8 * xs.Length];
+            for (var i = 0; i < xs.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(b.AsSpan(8 * i), xs[i]);
+            }
+
+            return b;
+        }
+
+        static byte[] Ints(int[] xs)
+        {
+            var b = new byte[4 * xs.Length];
+            for (var i = 0; i < xs.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4 * i), xs[i]);
+            }
+
+            return b;
+        }
+
         var stl = Export.MeshFiles.Stl([new Export.BodyMesh(file.Name, [.. mesh.Mesh.Positions.Select(x => (float)x)], [.. mesh.Mesh.Corners], 0, 0)]);
-        var embedded = Base64Code(stl);
-        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}, as STL */ new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({embedded}), Unit.Millimeter).Value, " +
-               $"new[] {{ {string.Join(", ", mesh.Bodies.Select(b => b.Mesh.TriangleCount.ToString(System.Globalization.CultureInfo.InvariantCulture)))} }})";
+        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter).Value,\n        " +
+               $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }})";
     }
 
     private static Operation ImportDrawing() => new()
@@ -477,12 +502,44 @@ public static partial class BuiltIn
     /// </summary>
     public const string MeshExportedType = """
 
-        /// <summary>A mesh: Kerf's face of its triangles, and how many triangles each body has, in order (null: one body).</summary>
-        public sealed record SwarfMesh(Face Face, int[]? Bodies)
+        /// <summary>A mesh: Kerf's face of its triangles, to show; and each body's own triangles (a 3MF's: its points'
+        /// positions, and three point numbers a triangle, its points at one place made one as Swarf makes them), or null for
+        /// an STL's one body, which is the face's own.</summary>
+        public sealed record SwarfMesh(Face Face, double[][]? Points, int[][]? Corners)
         {
-            public static SwarfMesh operator *(Location location, SwarfMesh mesh) => new(location * mesh.Face, mesh.Bodies);
+            /// <summary>A 3MF's mesh, from its bodies' numbers as Swarf read them (little-endian doubles and ints).</summary>
+            public static SwarfMesh Of(Face face, byte[][] points, byte[][] corners)
+            {
+                var p = new double[points.Length][];
+                var t = new int[corners.Length][];
+                for (var b = 0; b < points.Length; b++)
+                {
+                    var xs = new double[points[b].Length / 8];
+                    for (var i = 0; i < xs.Length; i++)
+                    {
+                        xs[i] = System.Buffers.Binary.BinaryPrimitives.ReadDoubleLittleEndian(points[b].AsSpan(8 * i));
+                    }
 
-            public SwarfMesh Rotate(Axis axis, double angle) => new(Face.Rotate(axis, angle), Bodies);
+                    var ns = new int[corners[b].Length / 4];
+                    for (var i = 0; i < ns.Length; i++)
+                    {
+                        ns[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(corners[b].AsSpan(4 * i));
+                    }
+
+                    (p[b], t[b]) = MeshCheck.Weld(xs, ns);
+                }
+
+                return new SwarfMesh(face, p, t);
+            }
+
+            // Moved as Swarf's Move moves a mesh, its bodies' points by the same sums (only a Move makes a Location here).
+            public static SwarfMesh operator *(Location location, SwarfMesh mesh) =>
+                mesh.Points is null ? new(location * mesh.Face, null, null)
+                : location.Orientation.Magnitude != 0 ? throw new Refused("swarf.mesh-placing", "A mesh's bodies are only moved by a vector here, and this placing also turns them.")
+                : new(location * mesh.Face, mesh.Points.Select(p => MeshCheck.Moved(p, location.Position.X, location.Position.Y, location.Position.Z)).ToArray(), mesh.Corners);
+
+            public SwarfMesh Rotate(Axis axis, double angle) =>
+                new(Face.Rotate(axis, angle), Points?.Select(p => MeshCheck.Turned(p, axis.Position.X, axis.Position.Y, axis.Position.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle)).ToArray(), Corners);
         }
 
     """;
@@ -495,71 +552,58 @@ public static partial class BuiltIn
                 new Part(((Shape)Importers.ImportStep(new System.IO.MemoryStream(file)).Value).Solids().Select(s => (Shape)s));
 
             /// <summary>
-            /// A solid of each body of a mesh, from that body's own triangles (a 3MF's bodies, where the mesh says how many
-            /// triangles each has; an STL's one), each triangle a flat face, those in one plane merged (Swarf's Mesh to solid).
-            /// Refused, as the node refuses and by the same check (MeshCheck, Swarf's own code), where a body isn't closed,
-            /// wound one way, facing out, of triangles with area, crossing nothing and one piece, or the mesh has more than
-            /// 20,000 triangles.
+            /// A solid of each body of a mesh, from that body's own triangles (a 3MF's bodies, as the file gave them; an STL's
+            /// one, Kerf's face's), its points at one place made one, each triangle a flat face, those in one plane merged
+            /// (Swarf's Mesh to solid). Refused, as the node refuses and by the same code (MeshCheck, Swarf's own), where a
+            /// body isn't closed, wound one way, facing out, of triangles with area, crossing nothing and one piece; where the
+            /// mesh has more than 20,000 triangles; and where Kerf's solid isn't valid or doesn't enclose the body's volume.
             /// </summary>
             private static Part MeshSolid(SwarfMesh mesh)
             {
-                var shown = mesh.Face.Triangulate();
-                var positions = new System.Collections.Generic.List<double>();
-                var corners = new System.Collections.Generic.List<int>();
-                foreach (var f in shown.Faces)
+                var bodies = new System.Collections.Generic.List<(double[] P, int[] T)>();
+                if (mesh.Points is { } points)
                 {
-                    var first = positions.Count / 3;
-                    positions.AddRange(f.Positions.ToArray().Select(x => (double)x));
-                    corners.AddRange(f.Triangles.ToArray().Select(i => first + i));
+                    for (var b = 0; b < points.Length; b++)
+                    {
+                        bodies.Add((points[b], mesh.Corners![b]));
+                    }
+                }
+                else
+                {
+                    // An STL's: Kerf's face's nodes as doubles, made one by the same rule as the node's.
+                    var shown = mesh.Face.Triangulate();
+                    var positions = new System.Collections.Generic.List<double>();
+                    var corners = new System.Collections.Generic.List<int>();
+                    foreach (var f in shown.Faces)
+                    {
+                        var first = positions.Count / 3;
+                        positions.AddRange(f.Positions.ToArray().Select(x => (double)x));
+                        corners.AddRange(f.Triangles.ToArray().Select(i => first + i));
+                    }
+
+                    bodies.Add(MeshCheck.Weld(positions.ToArray(), corners.ToArray()));
                 }
 
-                var count = corners.Count / 3;
-                var bodies = mesh.Bodies ?? new[] { count };
-                if (bodies.Sum() != count)
+                foreach (var (p, t) in bodies)
                 {
-                    throw new Refused("swarf.mesh-solid-wrong", "The mesh's triangles aren't the bodies it says it holds.");
+                    if (MeshCheck.Unsound(p, t, System.Threading.CancellationToken.None) is { } fault)
+                    {
+                        throw new Refused("swarf.mesh-not-sound", $"The mesh can't be made a solid: it is {fault}.");
+                    }
                 }
 
+                var count = bodies.Sum(b => b.T.Length / 3);
                 if (count > 20000)
                 {
                     throw new Refused("swarf.mesh-too-large-for-solid", $"The mesh has {count} triangles, more than the 20,000 Swarf makes a solid of.");
                 }
 
                 var solids = new System.Collections.Generic.List<Shape>();
-                var start = 0;
-                foreach (var size in bodies)
+                foreach (var (p, t) in bodies)
                 {
-                    // The body's own triangles, its nodes numbered afresh from 0, checked as the node checks them.
-                    var number = new System.Collections.Generic.Dictionary<int, int>();
-                    var p = new System.Collections.Generic.List<double>();
-                    var t = new int[size * 3];
-                    for (var i = 0; i < size * 3; i++)
-                    {
-                        var node = corners[(start * 3) + i];
-                        if (!number.TryGetValue(node, out var n))
-                        {
-                            number[node] = n = number.Count;
-                            p.AddRange(new[] { positions[3 * node], positions[(3 * node) + 1], positions[(3 * node) + 2] });
-                        }
-
-                        t[i] = n;
-                    }
-
-                    var points = p.ToArray();
-                    if (MeshCheck.Unsound(points, t, System.Threading.CancellationToken.None) is { } fault)
-                    {
-                        throw new Refused("swarf.mesh-not-sound", $"The mesh can't be made a solid: it is {fault}.");
-                    }
-
-                    var faces = new System.Collections.Generic.List<Face>();
-                    Point3D At(int k) => new Point3D(points[3 * k], points[(3 * k) + 1], points[(3 * k) + 2]);
-                    for (var i = 0; i < t.Length; i += 3)
-                    {
-                        faces.Add(Face.Make(Wire.MakePolygon(new[] { At(t[i]), At(t[i + 1]), At(t[i + 2]) })));
-                    }
-
-                    solids.Add((Shape)Solid.Make(Shell.Make(faces)).Clean());
-                    start += size;
+                    var volume = Math.Abs(MeshCheck.Count(p, t, System.Threading.CancellationToken.None).SignedVolume);
+                    solids.Add(MeshCheck.Sewn(p, t, volume, System.Threading.CancellationToken.None)
+                        ?? throw new Refused("swarf.mesh-solid-wrong", "Kerf couldn't make a sound solid of the mesh: what it made isn't valid, or doesn't enclose the mesh's volume."));
                 }
 
                 return new Part(solids);

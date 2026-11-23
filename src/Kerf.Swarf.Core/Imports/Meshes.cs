@@ -64,19 +64,6 @@ public sealed class Triangles
 
         return new Triangles(positions, corners);
     }
-
-    /// <summary>The same triangles with every node mapped (a mesh moved or turned), in the same order.</summary>
-    public Triangles Mapped(Func<Point3D, Point3D> map)
-    {
-        var positions = new double[Positions.Length];
-        for (var i = 0; i < NodeCount; i++)
-        {
-            var q = map(Node(i));
-            (positions[3 * i], positions[(3 * i) + 1], positions[(3 * i) + 2]) = (q.X, q.Y, q.Z);
-        }
-
-        return new Triangles(positions, Corners);
-    }
 }
 
 /// <summary>

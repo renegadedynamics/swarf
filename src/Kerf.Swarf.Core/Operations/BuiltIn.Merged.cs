@@ -126,9 +126,9 @@ public static partial class BuiltIn
 
     // A mesh placed: its face of triangles moved by Kerf, as a shape is, and its triangles and health read again from it
     // (a placing changes neither whether it is closed nor whether it crosses itself, so that long check isn't made again).
-    // A mesh of bodies (a 3MF's) has each body's triangles mapped by the same placing, point by point in their own order, so
-    // each keeps its name and its health.
-    private static Value MeshPlaced(MeshValue mesh, Func<Kerf.Topology.Shape, Kerf.Topology.Shape> place, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map)
+    // A mesh of bodies (a 3MF's) has each body's points mapped by the same placing, in their own order, by the sums the
+    // exported program does too (MeshCheck.Moved and Turned), so each keeps its name and its health and the two agree.
+    private static Value MeshPlaced(MeshValue mesh, Func<Kerf.Topology.Shape, Kerf.Topology.Shape> place, Func<double[], double[]> map)
     {
         var face = (Kerf.Topology.Face)place((Kerf.Topology.Shape)mesh.Shape);
         if (mesh.Bodies.Count == 0)
@@ -137,7 +137,7 @@ public static partial class BuiltIn
             return new MeshValue(triangles, face, Imports.MeshHealth.Of(triangles, mesh.Health.Unit, crossings: mesh.Health.Crossings));
         }
 
-        var bodies = mesh.Bodies.Select(b => b.Mesh.Mapped(map) is var moved ? b with { Mesh = moved, Health = Imports.MeshHealth.Of(moved, b.Health.Unit, crossings: b.Health.Crossings) } : b).ToList();
+        var bodies = mesh.Bodies.Select(b => new Imports.Triangles(map(b.Mesh.Positions), b.Mesh.Corners) is var moved ? b with { Mesh = moved, Health = Imports.MeshHealth.Of(moved, b.Health.Unit, crossings: b.Health.Crossings) } : b).ToList();
         var all = Imports.Triangles.Joined([.. bodies.Select(b => b.Mesh)]);
         var health = bodies.Count == 1 ? bodies[0].Health : Imports.MeshHealth.Together([.. bodies.Select(b => b.Health)], all, mesh.Health.Unit);
         return new MeshValue(all, face, health) { Bodies = bodies, Imported = mesh.Imported };
@@ -163,7 +163,7 @@ public static partial class BuiltIn
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => i["shape"] is MeshValue mesh
-            ? MeshPlaced(mesh, s => new Location(i.Vector("by").ToVector()) * s, Planes.Moving(i.Vector("by").ToVector()))
+            ? MeshPlaced(mesh, s => new Location(i.Vector("by").ToVector()) * s, p => Imports.MeshCheck.Moved(p, i.Vector("by").X, i.Vector("by").Y, i.Vector("by").Z))
             : SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
         Export = e => $"new Location({e["by"]}) * {e["shape"]}",
         Rigid = ("shape", i => i.Vector("by") is var by ? RigidTransform.Translation(by.X, by.Y, by.Z) : null),
@@ -193,7 +193,8 @@ public static partial class BuiltIn
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => i["shape"] is MeshValue mesh
-            ? MeshPlaced(mesh, s => s.Rotate(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle")))
+            ? MeshPlaced(mesh, s => s.Rotate(i.Axis("axis"), i.Number("angle")), p => i.Axis("axis") is var a
+                ? Imports.MeshCheck.Turned(p, a.Position.X, a.Position.Y, a.Position.Z, a.Direction.X, a.Direction.Y, a.Direction.Z, i.Number("angle")) : p)
             : SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
         Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
         Rigid = ("shape", i => i.Axis("axis") is var a

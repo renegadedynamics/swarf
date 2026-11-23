@@ -494,6 +494,36 @@ public sealed class FileCompatibilityTests
         }
     }
 
+    // A 10 mm box as a 3MF soup: each of its twelve triangles with three points of its own, the same bytes every time.
+    private static byte[] SoupThreeMf()
+    {
+        (int, int, int)[] triangles = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)];
+        (int, int, int)[] corners = [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0), (0, 0, 10), (10, 0, 10), (10, 10, 10), (0, 10, 10)];
+        var vertices = string.Concat(triangles.SelectMany(t => new[] { corners[t.Item1], corners[t.Item2], corners[t.Item3] }).Select(c => $"<vertex x=\"{c.Item1}\" y=\"{c.Item2}\" z=\"{c.Item3}\"/>"));
+        var faces = string.Concat(Enumerable.Range(0, 12).Select(i => $"<triangle v1=\"{3 * i}\" v2=\"{(3 * i) + 1}\" v3=\"{(3 * i) + 2}\"/>"));
+        var model = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" unit=\"millimeter\"><resources>" +
+                    $"<object id=\"1\" type=\"model\" name=\"box\"><mesh><vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>";
+        (string Name, string Text)[] entries =
+        [
+            ("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>"),
+            ("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rel0\" Target=\"/3D/3dmodel.model\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>"),
+            ("3D/3dmodel.model", model),
+        ];
+        using var stream = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in entries)
+            {
+                var entry = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
+                entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+                writer.Write(text);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
     /// <summary>
     /// Each merged operation in each of its forms (D12 of docs/format-4.md), a primitive in each Align (D13), and what a
     /// Sketch takes (D11): a plane, a face, its origin moved, nothing drawn; as no
@@ -535,6 +565,13 @@ public sealed class FileCompatibilityTests
                                                      Core.Export.ShapeFormat.ThreeMf, settings).Data;
         var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));
         yield return ("3mf-two-bodies-made-solids", Graph.Of(bodies, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(bodies.Id)))));
+
+        // A 3MF written as a soup (every triangle its own three points, as many programs write one), moved and turned, then
+        // made a solid: its points at one place are one (C28), in the graph and the exported code alike.
+        var soup = N(BuiltIn.ImportMeshId, ("file", File("soup.3mf", SoupThreeMf())));
+        var soupMoved = N("op.move", ("shape", new NodeReference(soup.Id)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(3.3, -1.7, 0.1)));
+        var soupTurned = N("op.rotate", ("shape", new NodeReference(soupMoved.Id)), ("angle", new Literal(new NumberValue(33, Dimension.Angle))));
+        yield return ("3mf-soup-moved-made-solid", Graph.Of(soup, soupMoved, soupTurned, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(soupTurned.Id)))));
 
         // A reference image (a 40 × 20 pixel picture) scaled by two points 30 pixels apart said to be 15 mm, turned and moved
         // on XY, half seen through; and one not yet scaled, which says so.

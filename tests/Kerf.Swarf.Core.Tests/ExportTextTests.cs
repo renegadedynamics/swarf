@@ -23,7 +23,7 @@ public sealed class ExportTextTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private const string Hostile = "a\u2028System.Console.WriteLine(\"P\");\u2029int q = 1;\u0085*/ static void Q() { } /* \"); class Z { } // {x}\r\n#error no\n";
+    private const string Hostile = "a\u2028System.Console.WriteLine(\"P\");\u2029int qzq = 1;\u0085*/ static void Qzq() { } /* \"); class Zqz { } // {x}\r\n#error no\n";
 
     private static async Task<string> Code(string text)
     {
@@ -54,7 +54,7 @@ public sealed class ExportTextTests
         var hostile = await Code(Hostile);
         Assert.Equal(Shape(plain), Shape(hostile));
         var tree = CSharpSyntaxTree.ParseText(hostile, cancellationToken: Token);
-        Assert.DoesNotContain(tree.GetRoot(Token).DescendantTokens(), t => t.ValueText is "Q" or "Z" or "q");
+        Assert.DoesNotContain(tree.GetRoot(Token).DescendantTokens(), t => t.ValueText is "Qzq" or "Zqz" or "qzq"); // words no program of Swarf's uses
         Assert.DoesNotContain(tree.GetDiagnostics(Token), d => d.Severity == DiagnosticSeverity.Error);
     }
 
