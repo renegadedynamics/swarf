@@ -39,13 +39,42 @@ public sealed class ExportAppendedTests(ITestOutputHelper output)
         yield return ("a tapered join", [boss, Node("op.extrude", ("profile", Ref(boss)), ("distance", Mm(5)), ("taper", Deg(5)), ("result", Choice("join")), ("target", Ref(last)))]);
     }
 
-    [Fact]
-    public async Task Every_solid_with_Booleans_and_a_taper_appended_exports_code_that_agrees()
+    // A kept file with a thread: each of its programs cuts the thread again (each carries its own Threads, so nothing is
+    // shared between them), seconds apiece, so each such file is a case of its own and every case keeps under the run's
+    // two-minute hang limit (23 November 2026: the four in one case with the rest took six minutes).
+    // A kept file of a refusal (under problems/) gives no solid, so nothing is appended to it: it stays with the rest.
+    private static bool Threaded(string root, string file) =>
+        !file.StartsWith("problems/", StringComparison.Ordinal) && File.ReadAllText(Path.Combine(root, file)) is var text &&
+        (text.Contains("\"op.thread\"", StringComparison.Ordinal) || text.Contains("\"threaded\"", StringComparison.Ordinal));
+
+    private static List<string> Files(string root)
     {
-        var root = ExportSweep.Root();
         var all = Environment.GetEnvironmentVariable(SuppressExportSweepTests.AllSwitch) == "1";
         var files = ExportSweep.KeptFiles(root).Where(f => !ExportSweepTests.KnownFaults.ContainsKey(f) && !ExportSweepTests.Unwritable.ContainsKey(f)).ToList();
-        files = all ? files : [.. files.Where((_, i) => i % 10 == 0)];
+        return all ? files : [.. files.Where((_, i) => i % 10 == 0)];
+    }
+
+    /// <summary>The cases: every kept file without a thread together, then each with one alone.</summary>
+    public static TheoryData<string> Groups()
+    {
+        var root = ExportSweep.Root();
+        return [Unthreaded, .. ExportSweep.KeptFiles(root).Where(f => Threaded(root, f))];
+    }
+
+    private const string Unthreaded = "every kept file without a thread";
+
+    [Theory]
+    [MemberData(nameof(Groups))]
+    public async Task Every_solid_with_Booleans_and_a_taper_appended_exports_code_that_agrees(string group)
+    {
+        var root = ExportSweep.Root();
+        var files = Files(root);
+        if (group != Unthreaded && !files.Contains(group))
+        {
+            Assert.Skip($"{group} isn't in this run's sample of the kept files ({SuppressExportSweepTests.AllSwitch}=1 runs every one).");
+        }
+
+        files = group == Unthreaded ? [.. files.Where(f => !Threaded(root, f))] : [group];
         var cases = new List<(string Label, string Code, Value? Expected, IReadOnlySet<string> Warned, IReadOnlyCollection<string>? Node)>();
         var failures = new List<string>();
         foreach (var file in files)

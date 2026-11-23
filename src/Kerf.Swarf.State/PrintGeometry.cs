@@ -620,7 +620,15 @@ internal sealed record EdgeIndex(
             return true;
         }
 
-        return exit == face && Corners.TryGetValue(face, out var corners) && corners.Any(c => Vector3.Distance(c, at) <= reach);
+        if (!Corners.TryGetValue(face, out var corners))
+        {
+            return false;
+        }
+
+        // Leaving by its own face round a tip, or by a face it meets only at a corner (three or more faces closing in
+        // there, as a chamfer cuts a thread's tooth off where it meets the end).
+        var across = exit == face ? corners : Corners.TryGetValue(exit, out var theirs) ? [.. corners.Where(c => theirs.Any(o => Vector3.Distance(o, c) <= 1e-5f))] : [];
+        return across.Any(c => Vector3.Distance(c, at) <= reach);
     }
 
     private static float Distance(Vector3 p, Vector3 a, Vector3 b)

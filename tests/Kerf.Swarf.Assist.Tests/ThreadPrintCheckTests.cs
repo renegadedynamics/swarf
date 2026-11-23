@@ -56,6 +56,12 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
         foreach (var f in report.Findings)
         {
             output.WriteLine($"   [{f.Check}, {f.Code}] {f.Message}");
+            if (f.Region is { Points.Count: > 0 } r)
+            {
+                var points = r.Points.Values.SelectMany(p => p).ToList();
+                output.WriteLine($"      {points.Count} points measured thin, z {points.Min(p => p.Z):0.###} to {points.Max(p => p.Z):0.###}, " +
+                                 $"r {points.Min(p => Math.Sqrt(p.X * p.X + p.Y * p.Y)):0.###} to {points.Max(p => Math.Sqrt(p.X * p.X + p.Y * p.Y)):0.###}");
+            }
         }
 
         return report.Findings;
@@ -74,14 +80,16 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
     private static bool Within(PrintFinding f, double radius) =>
         f.Region is { } r && Math.Max(Math.Max(Math.Abs(r.Box.Min.X), Math.Abs(r.Box.Max.X)), Math.Max(Math.Abs(r.Box.Min.Y), Math.Abs(r.Box.Max.Y))) <= radius;
 
-    // The thread's one thin wall, if said: its crest. An ISO crest is a flat P/4 wide in a hole (P/8 on a bolt), narrowed
-    // by the allowance's 2·(a/2)·tan 30° = 0.115 mm, so a 0.1 mm crest on an M5 hole and a 0.04 mm one on an M8 bolt are
-    // true; what would be wrong is a dozen walls, or one outside the thread.
+    // The thread's one thin wall, if said: its teeth. An ISO tooth is narrower than two nozzle lines over most of its
+    // height (P/2 at the pitch line, its crest a flat P/4 wide in a hole and P/8 on a bolt; the allowance moves the whole
+    // form, so these stay), so a wall is true. Its figure is the thinnest a ray reads, which near a tooth's corners and
+    // cut-off ends is under the crest; never under 0.05 mm (that would be an edge's, said as the edge), never over it.
     private static void CrestAtMost(IReadOnlyList<PrintFinding> findings, double radius, double crest)
     {
         var walls = findings.Where(f => f.Code == "swarf.print-thin-wall").ToList();
         Assert.True(walls.Count <= 1, $"{walls.Count} thin walls for one thread");
-        Assert.All(walls, w => Assert.True(Within(w, radius) && w.Region!.Figure <= crest, $"a wall of {w.Region?.Figure} mm, not the crest"));
+        Assert.All(walls, w => Assert.True(Within(w, radius) && w.Region!.Figure is >= 0.05 && w.Region.Figure <= crest,
+                                           $"a wall of {w.Region?.Figure} mm, not the teeth"));
     }
 
     [Fact]
@@ -92,7 +100,7 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
         var overhang = Assert.Single(findings, f => f.Check == PrintCheck.Overhangs);
         Assert.InRange(overhang.Region!.Figure, 59, 61);
         Assert.True(Within(overhang, 2.7));
-        CrestAtMost(findings, 2.7, 0.15);
+        CrestAtMost(findings, 2.7, 0.2);
         Assert.True(findings.Count <= 2, $"{findings.Count} findings");
     }
 
@@ -105,7 +113,7 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
         // Every finding is the thread's: its roof (flanks by slope, the hole's top), its crest, its knife edge at the far face.
         Assert.All(findings, f => Assert.True(Within(f, 2.7), $"{f.Message} is outside the hole"));
         Assert.All(findings.Where(f => f.Check == PrintCheck.Overhangs), f => Assert.True(f.Region!.Centre.Y > 0, "an overhang not in the hole's roof"));
-        CrestAtMost(findings, 2.7, 0.15);
+        CrestAtMost(findings, 2.7, 0.2);
         Assert.True(findings.Count <= 4, $"{findings.Count} findings");
     }
 
@@ -116,7 +124,7 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
         var overhang = Assert.Single(findings, f => f.Check == PrintCheck.Overhangs);
         Assert.InRange(overhang.Region!.Figure, 59, 61);
         Assert.True(Within(overhang, 4.1));
-        CrestAtMost(findings, 4.1, 0.06);
+        CrestAtMost(findings, 4.1, 0.16);
         Assert.True(findings.Count <= 2, $"{findings.Count} findings");
     }
 

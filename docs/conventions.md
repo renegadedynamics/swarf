@@ -3356,7 +3356,9 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   Sharp edges themselves are found by the part's shape: a convex edge between two faces meeting at under 60° in the
   material, or a point where one face closes on itself at under 87° (a cone's tip, even one whose rays all graze), or
   several at under 60° (so a pyramid's 80° apex is neither wall nor sharp edge, said with what the checks don't cover); one finding each (a face pair's edges together), said once and quietly ("prints blunt",
-  `swarf.print-sharp-edges`), never as a wall of 0 mm, and not at all within the wall limit of the bed. **One thin place is one finding:** each point joined to where its ray left,
+  `swarf.print-sharp-edges`), never as a wall of 0 mm, and not at all within the wall limit of the bed. A ray that
+  leaves by a face sharing an edge with its own, or only a corner (as where a chamfer cuts a thread's tooth off at its
+  end, 23 November 2026), within the wall limit of it, reads the edge's material, not a wall's. **One thin place is one finding:** each point joined to where its ray left,
   and to points within one and a half spacings, so a wall's two sides, and a web between two holes, are one region;
   its area is one side's (half the surface measured thin); points join within two spacings. Points: along each
   triangle's longest side columns no more than half the limit apart, and in each column points no more than that apart,
@@ -5174,8 +5176,9 @@ real geometry, sized so the printed part works.**
   faces and edges. Kerf 0.9.0 can't Shell a part with a blind thread (`modeling.offset-failed`, either way); a through
   thread shells.
 - **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
-  30° half-angle), one overhang; its crest, narrowed by the allowance to under a nozzle line (0.1 mm on an M5 hole, 0.02
-  mm on an M8 bolt), once as a thin wall; lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
+  30° half-angle), one overhang; its teeth, narrower than two nozzle lines over most of their height (P/2 at the pitch
+  line, a crest flat of P/4 in a hole and P/8 on a bolt, the allowance moving the whole form), once as a thin wall, its
+  figure the thinnest a ray reads near a tooth's corners (0.1 mm in an M5 hole, 0.05 mm on an M8 bolt); lying flat, its roof's flanks, as a thread isn't a plain bore and so isn't one
   of the small holes left out; and the knife edge where a through thread leaves the far face, a note. Put on the bed by a
   face, a tapped part exports closed, its thread whole.
 
