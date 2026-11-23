@@ -3753,7 +3753,14 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   goes. To be taken by its drawn pixels alone, **an arrow's head is drawn 8 pixels wide** (its barbs 4, 8 pixels long),
   **a ring's line 4** (its arc 6, its knob 5), widths that don't change with hover where a press is measured. The rule
   is in one place, `ViewerSession.GripAt`; `GripDrawnAt` says whether a pixel is one a handle is drawn on, by the code that
-  draws it. No handle kind opts in or out: the only distinction is asked for or not. The guard
+  draws it. No handle kind opts in or out: the only distinction is asked for or not. *After the third review:* **the
+  renderer draws the handles as this says, over everything**: their lines go to the renderer apart from the host's marks
+  (`FrameState.Grips`), in a pass of their own after the model and the other marks with the depth test off (the other
+  marks keep theirs), the arrows after the squares and rings; so a handle behind a part is seen through it, and "drawn"
+  is what is seen. (Until then a piece behind a face was hidden yet counted as drawn, and taken: a Box's width arrow
+  behind its top took a press there and wrote 25 mm.) **Two arrows seen along one line** (a Move's Y and Z looked down on
+  at 45° from the front): the one nearer the line of sight is drawn with half its head (`ShortHead`) and takes a press on
+  it first, the other keeping the far half of its own. The guard
   (`HandlesOverTheModelUiTests`) sweeps every kind shown by default over 54 views and asserts every pixel over the model
   a handle takes is one it is drawn on, and every drawn pixel is taken.
   **What a drag works out** (`AppStore.Preview`): with threads, the whole graph, the dragged step's own result shown at

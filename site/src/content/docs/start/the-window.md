@@ -138,6 +138,8 @@ arrow each, out to its faces. A Hole's depth would lie inside the part wherever 
 you ask: **Change Depth in the view** in the palette, in the node's menu, or beside Depth in the inspector; **Esc** puts
 it away. Hover a handle and its label says what dragging it does before you drag.
 
+- **Handles are drawn over everything,** so one behind the part (a Box's width arrow, looking from the front) is seen
+  through it, and taken where it is seen.
 - **Seen end on,** an arrow isn't drawn (looking straight down at an Extrude, say): turn the view a little, or use
   the keys and the palette below. Over your model, a handle you didn't ask for is taken only where you click on
   the handle itself, never just beside it, so a click on a face beside it is the face's.
@@ -156,6 +158,8 @@ it away. Hover a handle and its label says what dragging it does before you drag
   others (`width * 2`) has no handle: change it in the inspector.
 
 ### Moving and turning a part: the triad
+
+![A box selected with the triad up: three arrows from its middle along X, Y and Z, three small hatched squares between them, and three rings round the box about X, Y and Z.](../../../assets/generated/screens/view-triad.png)
 
 Select a solid (a box, a join, an import) and choose **Move in the view** in the palette, or in the node's menu. The
 **triad** appears at the part's middle:
