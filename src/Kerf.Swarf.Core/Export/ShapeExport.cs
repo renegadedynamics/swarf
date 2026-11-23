@@ -172,15 +172,17 @@ public static class ShapeExport
     /// A shape's bodies: a part's solids in Kerf's order (the view's order, C17), or the shape as one body where it isn't a
     /// part of several. <paramref name="label"/> names them (null: no name, for a lone body with no name of its own).
     /// </summary>
-    public static IReadOnlyList<ExportBody> BodiesOf(ModelShape shape, string? label)
+    public static IReadOnlyList<ExportBody> BodiesOf(ModelShape shape, string? label, IReadOnlyList<string?>? named = null)
     {
+        // The names its file gives them (FileNames), by the one rule the app's export names them by (BodyName).
+        string? From(int i, int of) => named is { } n && n.Count == of ? n[i] : null;
         if (shape is Part part && part.Solids() is { Count: > 1 } solids)
         {
-            return [.. solids.Select((s, i) => new ExportBody(BodyName(label ?? "body", i, solids.Count), (Shape)s))];
+            return [.. solids.Select((s, i) => new ExportBody(BodyName(label ?? "body", i, solids.Count, From(i, solids.Count)), (Shape)s))];
         }
 
         Shape one = shape is Part lone && lone.Solids() is { Count: 1 } single ? single[0] : shape.Shape;
-        return [new ExportBody(label, one)];
+        return [new ExportBody(label is null ? null : BodyName(label, 0, 1, From(0, 1)), one)];
     }
 
     /// <summary>
@@ -208,7 +210,7 @@ public static class ShapeExport
     {
         var (what, shape) = Of(graph, results, format, nodeId);
         // What is suppressed is said with the file (D2, "Suppress"), first among its notes.
-        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name) : [])
+        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name, FileNames(OffValue.Shown(results.GetValueOrDefault(nodeId)), shape)) : [])
                      {
                          Notes = HandingOn.Said(graph) is { } off ? [off] : [],
                      }, format, graph.Settings.Export, cancellationToken: cancellationToken);

@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Cli;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -43,6 +44,31 @@ public sealed class ExportCommandTests : IDisposable
             Assert.Equal(expected, await System.IO.File.ReadAllBytesAsync(tool, Token));
             Assert.Equal(said.Replace(File($"cli.{format}"), tool, StringComparison.Ordinal), replied); // the same words too
         }
+    }
+
+    [Fact]
+    public async Task A_3MF_made_solid_names_its_bodies_from_the_file_the_same_by_every_way_and_by_Core()
+    {
+        // Two named boxes by Swarf's own 3MF, imported and made solid in a node named "kept".
+        var pair = new Kerf.Modeling.Part([new Kerf.Modeling.Box(10, 10, 10).Shape,
+                                           (new Location(new Kerf.Geometry.Point3D(20, 0, 0)) * new Kerf.Modeling.Box(5, 5, 5)).Shape]);
+        var threeMf = ShapeExport.Write(new ExportTarget(new("p"), "p", pair, [new("lid", pair.Solids()[0]), new("base", pair.Solids()[1])]), ShapeFormat.ThreeMf, Core.Values.ExportSettings.Default, cancellationToken: Token).Data;
+        var mesh = Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, [("file", new Core.Graphs.Literal(Core.Imports.ImportFiles.Embedded("pair.3mf", threeMf)))]);
+        var solid = Core.Graphs.Node.Create(Core.Operations.BuiltIn.MeshSolidId, 1, [("mesh", new Core.Graphs.NodeReference(mesh.Id))]).WithName("kept");
+        var graph = Core.Graphs.Graph.Of(mesh, solid);
+        var path = File("pair.swarf");
+        await System.IO.File.WriteAllTextAsync(path, GraphFile.Write(graph), Token);
+        var results = await new Evaluator().Evaluate(graph, Token);
+        var app = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
+        var expected = Exports.Write(app, ShapeFormat.ThreeMf, cancellationToken: Token);
+        Assert.Equal(["kept, lid", "kept, base"], expected.BodyNames);
+        await Program.Run(["export", path, "3mf", "--out", File("cli.3mf")], Data);
+        var tool = File("tool.3mf");
+        await new AssistantTools(new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)))).Export("3mf", tool, cancellationToken: Token);
+        Assert.Equal(expected.Data, await System.IO.File.ReadAllBytesAsync(File("cli.3mf"), Token));
+        Assert.Equal(expected.Data, await System.IO.File.ReadAllBytesAsync(tool, Token));
+        // Core's own export of the graph names them by the same rule.
+        Assert.Equal(expected.BodyNames, ShapeExport.Write(graph, results, ShapeFormat.ThreeMf, Token).BodyNames);
     }
 
     [Fact]
