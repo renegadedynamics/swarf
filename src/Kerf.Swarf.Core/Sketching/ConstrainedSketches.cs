@@ -119,10 +119,18 @@ public static class ConstrainedSketches
                 return new(ErrorValue.From(regions), solution);
             }
 
-            // Every closed path (C20): of those regions, the ones its closed curves enclose by the even-odd rule.
+            // Every closed path (C20): of those regions, the ones inside an odd number of its closed loops; refused, naming
+            // the place, where its closed paths branch or a region can't be judged.
             if (everyClosedPath)
             {
-                made = SketchFaces.EvenOdd(made, curves.Where(e => !loose.Contains(e.Id)).Select(e => (IShape)e.Edge));
+                try
+                {
+                    made = SketchFaces.Nested(made, curves.Select(e => (IShape)e.Edge));
+                }
+                catch (Refused nested)
+                {
+                    return new(new ErrorValue(nested.Code, nested.Said) { Try = nested.Try }, solution);
+                }
             }
 
             IReadOnlySet<string> helpers = new HashSet<string>();
@@ -226,12 +234,13 @@ public static class ConstrainedSketches
 
     /// <summary>The faces a solution's curves enclose, of those in <paramref name="profile"/> (the curves that aren't
     /// construction).</summary>
-    /// <param name="everyClosedPath">Its faces by Every closed path: all of <paramref name="profile"/> are taken as closed.</param>
+    /// <param name="everyClosedPath">Its faces by Every closed path (<see cref="SketchFaces.Nested"/>, which throws
+    /// <see cref="Refused"/> where that can't be said).</param>
     public static Result<Sketch> Faces(IReadOnlySet<string> profile, SketchSolution solution, bool everyClosedPath = false)
     {
         var curves = solution.Edges(includeReferences: true).Where(e => profile.Contains(e.Id)).ToList();
         var regions = Faces(curves);
-        return everyClosedPath && regions.TryGetValue(out var made) ? Kerf.Result<Sketch>.Success(SketchFaces.EvenOdd(made, curves.Select(e => (IShape)e.Edge)), regions.Diagnostics) : regions;
+        return everyClosedPath && regions.TryGetValue(out var made) ? Kerf.Result<Sketch>.Success(SketchFaces.Nested(made, curves.Select(e => (IShape)e.Edge)), regions.Diagnostics) : regions;
     }
 
     private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.MakeRegions(curves.Select(e => (IShape)e.Edge));
@@ -270,20 +279,7 @@ public static class ConstrainedSketches
     /// The faces a solution's curves enclose, construction left out: the node's result, and the faces sketch mode shows
     /// as a drag goes (the same call, so what's seen while dragging is what letting go will give).
     /// </summary>
-    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution, bool everyClosedPath = false)
-    {
-        var profile = SketchDerived.With(solution, drawing.Profile);
-        if (!everyClosedPath)
-        {
-            return Faces(profile, solution);
-        }
-
-        // Its open curves enclose nothing, so the even-odd rule counts only the closed ones (those its drawing's joins close).
-        var loose = drawing.Loose;
-        var closed = profile.Where(p => !loose.Contains(p) && !loose.Contains(p.Split('/')[^1])).ToHashSet(StringComparer.Ordinal);
-        var regions = Faces(profile, solution);
-        return regions.TryGetValue(out var made)
-            ? Kerf.Result<Sketch>.Success(SketchFaces.EvenOdd(made, solution.Edges(includeReferences: true).Where(e => closed.Contains(e.Id)).Select(e => (IShape)e.Edge)), regions.Diagnostics)
-            : regions;
-    }
+    /// <param name="everyClosedPath">By Every closed path: throws <see cref="Refused"/> where that can't be said.</param>
+    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution, bool everyClosedPath = false) =>
+        Faces(SketchDerived.With(solution, drawing.Profile), solution, everyClosedPath);
 }

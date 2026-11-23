@@ -712,11 +712,11 @@ public sealed partial class Drawing
     /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds and has no points:
     /// one that has is written as <see cref="CSharpSolved"/> held in a local, then <see cref="CSharpWithPoints"/>.
     /// </summary>
-    /// <param name="everyClosedPath">The sketch's Faces from is Every closed path: the regions kept by the even-odd rule of its
-    /// closed curves (SketchFaces, written into the program), as the node keeps them.</param>
+    /// <param name="everyClosedPath">The sketch's Faces from is Every closed path: the regions inside an odd number of its
+    /// closed loops (SketchFaces, written into the program), as the node keeps them.</param>
     public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null, bool everyClosedPath = false) =>
         everyClosedPath
-            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.EvenOdd(MakeRegions({Edges("s")}).Value, {Edges("s", Loose)})))({CSharpSolved(node, indent, reference, was)})"
+            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(MakeRegions({Edges("s")}).Value, {Edges("s")})))({CSharpSolved(node, indent, reference, was)})"
             : $"MakeRegions({Edges(CSharpSolved(node, indent, reference, was))}).Value";
 
     /// <summary>
@@ -737,7 +737,7 @@ public sealed partial class Drawing
         return Profile.Count == 0 || Profile.All(loose.Contains)
             ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
             : everyClosedPath
-                ? $"new Sketch(SketchFaces.EvenOdd(MakeRegions({Edges(solved)}).Value, {Edges(solved, loose)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
+                ? $"new Sketch(SketchFaces.Nested(MakeRegions({Edges(solved)}).Value, {Edges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
                 : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
