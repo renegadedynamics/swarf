@@ -1,0 +1,207 @@
+using Kerf.Geometry;
+using Kerf.Meshing;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+using Shape = Kerf.Topology.Shape;
+using Solid = Kerf.Topology.Solid;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// Kerf request 47: a solid moved by any steps meshes as its as-drawn mesh, the same triangles moved, so it is closed
+/// whenever the as-drawn one is. Kerf 0.9.0 works out each face's points through that face's own placement composed with
+/// the solid's; where a solid's faces carry placements of their own (a Join of parts that were moved) and the solid is then
+/// turned, the two faces either side of an edge round its points apart, by about 1e-15 mm, and a point on Z = 0 is
+/// 1.1e-15 on one face and 1.8e-15 on the next, which single precision keeps apart: six edges open, as measured. Swarf
+/// meshes the solid without its own placement and moves the points once (SolidMesh).
+/// </summary>
+public sealed class MovedMeshTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Shape Box(double l, double w, double h, double x, double y, double z) =>
+        Solid.MakeBox(l, w, h).Moved(new Location(new Vector3D(x, y, z)));
+
+    // Request 47's part: a 40 × 20 × 10 block with a 5 mm boss, each moved before they are joined.
+    private static Shape Joined() => (new Part(Box(40, 20, 10, -20, -10, 0)) + Box(5, 5, 5, 12.5, 2.5, 10)).Shape;
+
+    private static readonly Axis Beside = new(new Point3D(3, 7, 2), new Vector3D(0, 1, 1));
+
+    // The solids, each as drawn: a Join, a Cut, a Fillet's result, a solid read from a STEP file, a plain box.
+    public static TheoryData<string> Drawn() => ["join", "cut", "fillet", "step", "box"];
+
+    private static Shape Of(string drawn)
+    {
+        switch (drawn)
+        {
+            case "join":
+                return Joined();
+            case "cut":
+                return new Part(Box(40, 20, 10, -20, -10, 0)).Subtract(new Part(Solid.MakeCylinder(4, 30).Moved(new Location(new Vector3D(10, 0, -5))))).Value.Shape;
+            case "fillet":
+                var joined = Joined();
+                return Kerf.Modeling.Operations.Fillet(joined, joined.Edges().Where(e => e.Center().Z > 14.9).ToList(), 1).Value.Shape;
+            case "step":
+                using (var stream = new MemoryStream())
+                {
+                    Exporters3D.ExportStep(Joined(), stream, cancellationToken: Token);
+                    stream.Position = 0;
+                    return Importers.ImportStep(stream, cancellationToken: Token).Value.Shape;
+                }
+
+            default:
+                return Solid.MakeBox(40, 20, 10);
+        }
+    }
+
+    // The placements, each as Kerf's own steps make it, and the same worked by hand (never read back from Kerf).
+    private static readonly string[] Placements =
+        ["turned then moved", "moved then turned", "turned twice", "a half turn then moved", "turned about an axis beside it then moved", "the two as one location", "moved twice"];
+
+    private static (Shape Placed, RigidTransform ByHand) Placed(Shape drawn, string how)
+    {
+        var x90 = RigidTransform.Rotation((0, 0, 0), (1, 0, 0), 90);
+        var up = RigidTransform.Translation(0, 0, 10);
+        return how switch
+        {
+            "turned then moved" => (drawn.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10)), Then(x90, up)),
+            "moved then turned" => (drawn.Translate(new Vector3D(0, 0, 10)).Rotate(Axis.X, 90), Then(up, x90)),
+            "turned twice" => (drawn.Rotate(Axis.X, 90).Rotate(Axis.Z, 90), Then(x90, RigidTransform.Rotation((0, 0, 0), (0, 0, 1), 90))),
+            "a half turn then moved" => (drawn.Rotate(Axis.X, 180).Translate(new Vector3D(0, 0, 10)), Then(RigidTransform.Rotation((0, 0, 0), (1, 0, 0), 180), up)),
+            "turned about an axis beside it then moved" => (drawn.Rotate(Beside, 33).Translate(new Vector3D(5, 0, 1)),
+                                                             Then(RigidTransform.Rotation((3, 7, 2), (0, 1, 1), 33), RigidTransform.Translation(5, 0, 1))),
+            "the two as one location" => (drawn.Moved(new Location(new Vector3D(0, 0, 10)) * new Location(Rotation(Axis.X, 90))), Then(x90, up)),
+            _ => (drawn.Translate(new Vector3D(0.1, 0, 0)).Translate(new Vector3D(0.2, 0, 3)), RigidTransform.Translation(0.1 + 0.2, 0, 3)),
+        };
+    }
+
+    private static Transform3D Rotation(Axis axis, double degrees) =>
+        new Transform3D().WithRotation(new Axis3D(axis.Position, new Direction3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z)), degrees * Math.PI / 180);
+
+    // a, then b.
+    private static RigidTransform Then(RigidTransform a, RigidTransform b)
+    {
+        var m = new double[9];
+        for (var r = 0; r < 3; r++)
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                m[3 * r + c] = b.M[3 * r] * a.M[c] + b.M[3 * r + 1] * a.M[3 + c] + b.M[3 * r + 2] * a.M[6 + c];
+            }
+        }
+
+        var (tx, ty, tz) = b.Apply((a.T[0], a.T[1], a.T[2]));
+        return new RigidTransform(m, [tx, ty, tz]);
+    }
+
+    private static BodyMesh Mesh(Shape solid, List<Notice> notices) => BodyMeshes.Mesh(new ExportBody(null, solid), "it", ExportSettings.Default, notices, cancellationToken: Token);
+
+    [Theory]
+    [MemberData(nameof(Drawn))]
+    public void Each_solid_placed_by_any_steps_meshes_as_its_as_drawn_mesh_moved(string drawn)
+    {
+        var solid = Of(drawn);
+        var asDrawn = Mesh(solid, []);
+        Assert.Equal(0, asDrawn.OpenEdges);
+        foreach (var how in Placements)
+        {
+            var (placed, byHand) = Placed(solid, how);
+            var notices = new List<Notice>();
+            var mesh = Mesh(placed, notices);
+            Assert.True(mesh.OpenEdges == 0, $"{drawn}, {how}: {mesh.OpenEdges} edges open");
+            Assert.DoesNotContain(notices, n => n.Code == "swarf.mesh-open");
+
+            // The same triangles, corner for corner, and each point the as-drawn one moved (to single precision's rounding).
+            Assert.Equal(asDrawn.Triangles, mesh.Triangles);
+            Assert.Equal(asDrawn.Positions.Length, mesh.Positions.Length);
+            for (var i = 0; i < asDrawn.Positions.Length; i += 3)
+            {
+                var (x, y, z) = byHand.Apply((asDrawn.Positions[i], asDrawn.Positions[i + 1], asDrawn.Positions[i + 2]));
+                Assert.True(Math.Abs(x - mesh.Positions[i]) < 1e-5 && Math.Abs(y - mesh.Positions[i + 1]) < 1e-5 && Math.Abs(z - mesh.Positions[i + 2]) < 1e-5,
+                            $"{drawn}, {how}: point {i / 3} is ({mesh.Positions[i]}, {mesh.Positions[i + 1]}, {mesh.Positions[i + 2]}), not ({x}, {y}, {z})");
+            }
+
+            Assert.Equal(asDrawn.Volume, mesh.Volume, 2);
+        }
+    }
+
+    [Fact]
+    public void Request_47s_part_turned_then_moved_is_closed_where_Kerfs_own_mesh_of_it_is_open()
+    {
+        // Kerf's mesh of the placed solid, welded as the STL's points are (single precision, exactly): open at six edges
+        // in Kerf 0.9.0. Should a later Kerf mend it, this says so, and request 47 is done.
+        var placed = Joined().Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10));
+        var kerfs = placed.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180, Relative = false }, null, Token).Value;
+        var positions = kerfs.Positions.Span;
+        var points = new HashSet<(float, float, float)>();
+        for (var n = 0; n < kerfs.NodeCount; n++)
+        {
+            points.Add((positions[3 * n] + 0f, positions[3 * n + 1] + 0f, positions[3 * n + 2] + 0f));
+        }
+
+        // The block's corners and the boss's, as drawn: sixteen points; Kerf's placed mesh has more, the same corner twice
+        // where two faces round it apart.
+        Assert.Equal(16, Mesh(Joined(), []).Positions.Length / 3);
+        Assert.True(points.Count > 16, $"Kerf's mesh of the placed part has {points.Count} points: request 47 may be mended in Kerf.");
+
+        var mesh = Mesh(placed, []);
+        Assert.Equal(16, mesh.Positions.Length / 3);
+        Assert.Equal(0, mesh.OpenEdges);
+    }
+
+    [Fact]
+    public void A_mirror_or_a_scale_of_a_turned_and_moved_part_meshes_closed()
+    {
+        // Kerf's Mirror and Scale copy the geometry but keep the placement they were given, so they mesh as drawn and moved too.
+        var turned = Joined().Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10));
+        foreach (var shape in new[] { turned.Mirror(Plane.YZ), turned.Scale(2) })
+        {
+            var mesh = Mesh(shape, []);
+            Assert.Equal(0, mesh.OpenEdges);
+            Assert.Equal(shape.Volume, mesh.Volume, 6);
+        }
+    }
+
+    [Fact]
+    public void A_join_with_a_part_turned_and_moved_is_still_open_and_said()
+    {
+        // Not mended, and loud: the turned part's faces keep their placements inside the Join's result, whose own
+        // placement is none, so the faces round their shared points apart as drawn (Kerf request 47).
+        var joined = (new Part(Joined().Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10))) + Solid.MakeBox(3, 3, 3)).Shape;
+        var notices = new List<Notice>();
+        var mesh = Mesh(joined, notices);
+        Assert.True(mesh.OpenEdges > 0, "The Join of a turned part meshes closed: request 47 may be mended in Kerf; say so there.");
+        Assert.Contains(notices, n => n.Code == "swarf.mesh-open");
+    }
+
+    [Fact]
+    public async Task A_makers_own_turn_then_move_of_a_joined_part_exports_closed_with_the_unmoved_parts_triangles()
+    {
+        var block = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+        var boss = Node("part.box", ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5)));
+        var bossOn = Node("op.move", ("shape", Ref(boss)), ("by", Vector(12.5, 2.5, 10)));
+        var join = Node("op.join", ("target", Ref(block)), ("tool", Ref(bossOn)));
+        var turned = Node("op.rotate", ("shape", Ref(join)), ("axis", AxisOf("X")), ("angle", Deg(90)));
+        var moved = Node("op.move", ("shape", Ref(turned)), ("by", Vector(0, 0, 10)));
+        var graph = Linked(block, boss, bossOn, join, turned, moved);
+        var results = await new Evaluator().Evaluate(graph, Token);
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf })
+        {
+            var unmoved = ShapeExport.Write(graph, results, format, join.Id, Token);
+            var file = ShapeExport.Write(graph, results, format, moved.Id, Token);
+            Assert.DoesNotContain(file.Warnings, n => n.Code == "swarf.mesh-open");
+            Assert.Equal(unmoved.Triangles, file.Triangles);
+            var (volume, open) = format == ShapeFormat.Stl
+                ? (MeshExportTests.ReadStl(file.Data).Volume, 0)
+                : MeshExportTests.Closed(MeshExportTests.Read3Mf(file.Data).Objects[0].Points, MeshExportTests.Read3Mf(file.Data).Objects[0].Triangles);
+            Assert.Equal(0, open);
+            Assert.Equal(((PartValue)results[join.Id]).Part.Volume, volume, 3);
+        }
+    }
+}
