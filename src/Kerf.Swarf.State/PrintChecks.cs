@@ -201,11 +201,29 @@ public static class PrintChecks
 
         // The threads each item holds (its node's result's records, judged against the solid as it is), whose flanks are
         // said as the thread's, in its own words (Said), never as generic overhangs and walls.
-        var marks = items.Select(i => i.Node is { } n && OffValue.Shown(s.ResultOf(n)) is PartValue { Threads: var held } ? held : []).ToList();
+        var marks = items.Select(i => i.Node is { } n && OffValue.Shown(s.ResultOf(n)) is PartValue { Threads: var held }
+            ? (IReadOnlyList<ThreadMark>)[.. held.Select(m => m with { Node = Cutter(s, m) })] : []).ToList();
         var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken,
                                         [.. marks.Select(m => (IReadOnlyList<ThreadPlace>)[.. m.Select(t => t.Place)])]);
         var traps = items.Select(i => Traps(s, (Part)i.Shape)).ToList();
         return Report(report with { Unchecked = missed }, found, names, printer, traps, marks);
+    }
+
+    // The node that cut a thread, as the graph names it now: the Hole or the Thread (only they cut one) whose own result
+    // holds a thread of that size the evaluator named alike. Its name, or its place as the rows call it; a thread a function's
+    // body cut keeps the words it was given ("the Hole in Tap, called by first"). The evaluator's place for an unnamed
+    // node counts within its block, so a node grouped would be named by another's place (the review of Group these).
+    private static string Cutter(AppState s, ThreadMark mark)
+    {
+        foreach (var node in s.Graph.EveryNode().Where(n => n.Operation is "op.hole" or "op.thread"))
+        {
+            if (OffValue.Shown(s.ResultOf(node.Id)) is PartValue { Threads: var held } && held.Any(m => m.Size == mark.Size && m.Node == mark.Node))
+            {
+                return node.Name ?? Tree.Label(s.Graph, node.Id);
+            }
+        }
+
+        return mark.Node;
     }
 
     /// <summary>
