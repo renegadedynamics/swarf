@@ -6,7 +6,7 @@ using Kerf.Swarf.Theme;
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// The click that asks for a menu on a control of the app's own (C15, proposed): a right-click, or, on a Mac, Ctrl with
+/// The click that asks for a menu on a control of the app's own (C15; the clicks settled by the owner, 24 November 2026): a right-click, or, on a Mac, Ctrl with
 /// the main button (its platform's right-click; Cmd+click stays the graph's add-or-take-away). The press is the menu's
 /// alone, taken before the control's own handlers see it (a row's select, a button's press), and the menu is asked for
 /// on the release, as the view's is: what it selects first (a row not selected) is done then too, as a press that

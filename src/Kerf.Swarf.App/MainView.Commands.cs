@@ -660,15 +660,15 @@ public sealed partial class MainView
             (Key.Back, false, _, _) when BackspaceDeletesNode => Through("Delete the node", () => Ui.Observe(DeleteAsync())),
             // Duplicate (D2 of docs/format-4.md): a copy directly below, which nothing uses yet.
             (Key.D, true, false, false) when !sketching => Through("Duplicate the node", () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, s.SelectedInOrder))),
-            // Suppress, or switch back on (D2, "Suppress"; C15, proposed): E for enable, a node key as Ctrl+D is.
+            // Suppress, or switch back on (D2, "Suppress"; C15, settled by the owner's ruling of 24 November 2026): E for enable, a node key as Ctrl+D is.
             (Key.E, true, false, false) when !sketching => Through(SuppressToggle, ToggleSuppressed),
-            // Group these and Ungroup (C15, proposed): G for group, as in drawing programs; with Shift, its inverse. Node
+            // Group these and Ungroup (C15; the keys settled by the owner, 24 November 2026): G for group, as in drawing programs; with Shift, its inverse. Node
             // keys, as Ctrl+D is, so a box being typed in keeps them.
             (Key.G, true, false, false) when !sketching => Through(GroupTheseTitle, () => Ui.Observe(GroupAsync())),
             (Key.G, true, true, false) when !sketching => Through(UngroupTitle, () => Ui.Observe(UngroupAsync())),
             // Moving (release-0.2.0.md; F4 of docs/format-4.md): Alt moves the whole run, carrying what must come too (owner,
             // 20 November 2026); Shift splices the node alone. Ctrl+Shift (Cmd+Shift) moves the node alone as it is, nothing
-            // re-linked (the review of #186; C15, proposed): every arrow chord adding a key to Alt is some system's
+            // re-linked (the review of #186; C15, settled by the owner's ruling of 24 November 2026): every arrow chord adding a key to Alt is some system's
             // (Ctrl+Alt switches GNOME's workspaces and turns some Windows screens, Ctrl+Option is VoiceOver's, Win+Alt
             // and Meta+Alt snap or switch windows), so it leaves Alt out. Alt held too is let be, so a hand already on it
             // isn't refused.

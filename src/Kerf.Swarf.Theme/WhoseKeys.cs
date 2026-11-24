@@ -176,7 +176,7 @@ public static partial class Ui
         // Ctrl+A selects every node at the selection's level (several selected at once): a box's own select all wherever
         // the focus is on a control of its own.
         Key.C or Key.X or Key.V or Key.D or Key.E or Key.A => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Shift) && !modifiers.HasFlag(KeyModifiers.Alt),
-        // Ctrl+G groups the selected nodes, and Ctrl+Shift+G lets a group's out (C15, proposed 23 November 2026).
+        // Ctrl+G groups the selected nodes, and Ctrl+Shift+G lets a group's out (C15; settled by the owner, 24 November 2026).
         Key.G => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Alt),
         _ => false,
     };
