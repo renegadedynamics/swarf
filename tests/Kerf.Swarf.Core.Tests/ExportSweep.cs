@@ -207,10 +207,11 @@ internal static partial class ExportSweep
         }
 
         stream.Position = 0;
-        // Loaded where it can be unloaded once nothing it made is held, so a run's many builds don't each stay loaded to
-        // its end. What the programs use (Kerf, Swarf) still comes from the test's own load context.
-        var context = new AssemblyLoadContext($"Sweep{Guid.NewGuid():N}", isCollectible: true);
-        var assembly = context.LoadFromStream(stream);
+        // Into the default load context, where it stays to the run's end. Not a collectible one, unloaded once nothing it
+        // made is held: tried (24 November 2026), the App suite's process then crashed once in the collector's marking
+        // (SIGSEGV in mark_through_cards_for_segments) while GroupTheseReviewTests was building programs, which no run
+        // before had, and that wasn't settled.
+        var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
         var built = new List<object?>();
         for (var i = 0; i < programs.Count; i++)
         {
@@ -254,7 +255,6 @@ internal static partial class ExportSweep
             words?.Add([.. (said?.Cast<object>() ?? []).Select(w => $"{w.GetType().GetProperty("Code")!.GetValue(w)}: {w.GetType().GetProperty("Said")!.GetValue(w)}")]);
         }
 
-        context.Unload();
         return built;
     }
 
