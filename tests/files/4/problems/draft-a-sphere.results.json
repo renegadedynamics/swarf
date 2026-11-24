@@ -18,7 +18,7 @@
   },
   "2": {
     "kind": "error",
-    "code": "swarf.draft",
+    "code": "modeling.draft-failed",
     "cause": "2",
     "warnings": []
   }

@@ -2,9 +2,9 @@ namespace Kerf.Swarf.Core.Values;
 
 /// <summary>
 /// Kerf's warnings about work that went ahead despite a problem, which reach a caller only through a capture scope (D17):
-/// kept on the value an operation gives (its error too, if it failed after warning), not dropped. Kerf 0.8.0 gives a
-/// scope's words but not its codes (<c>WarningScope.Raised</c> is internal), so each is Swarf's general warning,
-/// <see cref="Explain.KerfWarning"/>, with Kerf's words as the detail.
+/// kept on the value an operation gives (its error too, if it failed after warning), not dropped. Each keeps Kerf's code
+/// and shapes (<c>WarningScope.Diagnostics</c>, from Kerf 0.10.0: request 14), so <see cref="Explain"/> says it in
+/// Swarf's words, with Kerf's as the detail.
 /// </summary>
 public static class KerfWarnings
 {
@@ -25,14 +25,14 @@ public static class KerfWarnings
         var scope = new Scope(Kerf.Modeling.Warnings.Capture());
         Current.Value = scope;
         Value value;
-        IReadOnlyList<string> raised;
+        IReadOnlyList<Kerf.Diagnostic> raised;
         try
         {
             value = work();
         }
         finally
         {
-            raised = scope.Kerf.Messages;
+            raised = scope.Kerf.Diagnostics;
             scope.Kerf.Dispose();
             Current.Value = outer;
         }
@@ -51,22 +51,24 @@ public static class KerfWarnings
             return work();
         }
 
-        var from = scope.Kerf.Messages.Count;
+        var from = scope.Kerf.Diagnostics.Count;
         try
         {
             return work();
         }
         finally
         {
-            scope.Probed.Add((from, scope.Kerf.Messages.Count));
+            scope.Probed.Add((from, scope.Kerf.Diagnostics.Count));
         }
     }
 
     /// <summary>
     /// The value with Kerf's raised warnings added: one that is already a warning of the value's (Kerf gives a result's
-    /// warning both ways) is the same warning, not another; one raised several times is one warning, counted.
+    /// warning both ways) is the same warning, not another; one raised several times is one warning, counted. The same is
+    /// told by Kerf's words, not its code, as a sweep's result gives its warnings under <c>modeling.sweep-warning</c> and the
+    /// scope under the kernel's own code (Kerf's <c>WarningScope.Diagnostics</c>).
     /// </summary>
-    public static Value With(Value value, IReadOnlyList<string> raised)
+    public static Value With(Value value, IReadOnlyList<Kerf.Diagnostic> raised)
     {
         if (raised.Count == 0)
         {
@@ -75,29 +77,30 @@ public static class KerfWarnings
 
         var already = value.Warnings.Select(w => w.Detail).OfType<string>().GroupBy(d => d, StringComparer.Ordinal)
                            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-        var more = new List<(string Words, int Count)>();
-        foreach (var words in raised)
+        var more = new List<(Kerf.Diagnostic Warning, int Count)>();
+        foreach (var warning in raised)
         {
-            if (already.TryGetValue(words, out var left) && left > 0)
+            var words = warning.Message;
+            if (words is not null && already.TryGetValue(words, out var left) && left > 0)
             {
                 already[words] = left - 1;
                 continue;
             }
 
-            var at = more.FindIndex(m => m.Words == words);
+            var at = more.FindIndex(m => m.Warning.Code == warning.Code && m.Warning.Message == words);
             if (at >= 0)
             {
-                more[at] = (words, more[at].Count + 1);
+                more[at] = (more[at].Warning, more[at].Count + 1);
             }
             else if (ErrorValue.Words(words) is not null)
             {
-                more.Add((words, 1));
+                more.Add((warning, 1));
             }
         }
 
         return more.Count == 0 ? value : value with
         {
-            Warnings = [.. value.Warnings, .. more.Select(m => new Notice(Explain.KerfWarning, Explain.GeneralWarning) { Detail = m.Words, Count = m.Count, Unexplained = true })],
+            Warnings = [.. value.Warnings, .. more.Select(m => Notice.From(m.Warning) with { Count = m.Count })],
         };
     }
 }

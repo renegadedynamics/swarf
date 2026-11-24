@@ -24,10 +24,12 @@ public sealed class EvaluatorTests
 
         var error = Assert.IsType<ErrorValue>(results[fillet.Id]);
         Assert.Equal("modeling.fillet-failed", error.Code);
-        // Swarf's words name the fillet and its edges; Kerf's, saying the most that fits, are the detail (D17).
+        // Swarf's words name the fillet and its edges; Kerf's, saying the most that fits, are the detail (D17). The number
+        // Swarf says is Kerf's limit, carried as a value (Kerf 0.10.0), never read from the words.
         Assert.StartsWith("A fillet of radius 50 mm is too large for", error.Message);
         Assert.Contains("the most that fits is 10", error.Detail);
         Assert.DoesNotContain("the most that fits", error.Message);
+        Assert.Contains("the largest that fits is just under 10 mm", error.Message);
         var notRun = Assert.IsType<ErrorValue>(results[moved.Id]);
         Assert.Equal("swarf.not-run", notRun.Code);
         Assert.Equal(fillet.Id, notRun.Cause);

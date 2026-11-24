@@ -69,19 +69,12 @@ public static partial class BuiltIn
                 return new ErrorValue("swarf.zero-angle", Checks.NoAngle);
             }
 
-            try
-            {
-                return OfSolid(i.Faces("faces"), "A draft tilts",
-                    solid => Results.From(Kerf.Modeling.Operations.Draft(solid, i.Faces("faces").Faces, i.Plane("plane"), i.Number("angle"))));
-            }
-            catch (ArgumentException e)
-            {
-                // A sphere's or a spline's face, which Kerf 0.8.0 refuses with an exception
-                // and no code: said in Swarf's words, Kerf's kept as the detail (D17). The exported code says the same.
-                return new ErrorValue("swarf.draft", Checks.Undraftable) { Try = Checks.UndraftableTry, Detail = e.Message };
-            }
+            // A face Kerf can't draft (a sphere's, a spline's) is Kerf's failure, modeling.draft-failed naming the faces
+            // (Kerf 0.10.0; it threw with no code before), which Explain says in Swarf's words.
+            return OfSolid(i.Faces("faces"), "A draft tilts",
+                solid => Results.From(Kerf.Modeling.Operations.Draft(solid, i.Faces("faces").Faces, i.Plane("plane"), i.Number("angle"))));
         },
-        // Kerf's Draft, checked as the node checks it (Checks.Draft): no angle, or faces Kerf can't draft, refused alike.
+        // Kerf's Draft, checked as the node checks it (Checks.Draft): no angle refused alike; Kerf's own failure stays Kerf's.
         Export = e => $"Checks.Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]})",
     };
 
