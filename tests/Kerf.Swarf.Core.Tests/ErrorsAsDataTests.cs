@@ -82,13 +82,22 @@ public sealed class ErrorsAsDataTests
 
         var bound = Shell(Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "They meet at 99.").WithValue(DiagnosticValue.Bound, 15));
         Assert.Equal("offset.faces-meet", bound.Code);
-        Assert.Equal("The shell couldn't be made with walls 16 mm thick: faces 0 and 1 meet, so walls thicker than 15 mm can't fit.", bound.Message);
-        Assert.StartsWith("Make the walls no thicker than 15 mm; that may still be too thick", bound.Try, StringComparison.Ordinal);
+        Assert.Equal("The shell couldn't be made with walls 16 mm thick: faces 0 and 1 meet, so walls of 15 mm or more can't fit.", bound.Message);
+        // Kerf fails within a hundredth of where the faces meet, so what to try steps clear of it.
+        Assert.StartsWith("Make the walls 14.9 mm thick or less, clear of where those faces meet", bound.Try, StringComparison.Ordinal);
 
         // A limit is what fits: a thousandth under it builds, so what to try is the hundredth below that.
         var limit = Shell(Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "They meet at 99.").WithValue(DiagnosticValue.Limit, 10));
         Assert.EndsWith("so the thickest walls that fit are just under 10 mm.", limit.Message, StringComparison.Ordinal);
         Assert.Equal("Make the walls 9.99 mm thick or less.", limit.Try);
+
+        // A limit too small for hundredths keeps its figures, and what to try is never zero; a limit is never said above itself.
+        ErrorValue Fillet(double most) => Explain.Error("op.fillet", "Fillet", null,
+            ErrorValue.From(Diagnostic.Error(new DiagnosticCode("fillet.too-large"), "The most that fits is 99.").WithValue(DiagnosticValue.Limit, most)));
+        Assert.Equal("Make the radius 0.0095 mm or less.", Fillet(0.0105).Try);
+        Assert.EndsWith("the largest that fits is just under 0.0105 mm.", Fillet(0.0105).Message, StringComparison.Ordinal);
+        Assert.EndsWith("the largest that fits is just under 4.995 mm.", Fillet(4.9955).Message, StringComparison.Ordinal);
+        Assert.Equal("Make the radius 4.99 mm or less.", Fillet(4.9955).Try);
 
         // A face's offset left out: the result came back wrong, and the face is named.
         var left = Shell(Diagnostic.Error(new DiagnosticCode("offset.face-left-out"), "It keeps material 4.5 from a face."));
@@ -188,8 +197,43 @@ public sealed class ErrorsAsDataTests
         // Kerf 0.10.0 finds the two long sides, 30 apart, meet at 15 (offset.faces-meet, its bound), where it said only
         // that the volume was 24000 from 24000 (result.invalid, now the error after it).
         var error = Explained((await Run(box, shell))[shell.Id], "offset.faces-meet", "The shell couldn't be made with walls 16 mm thick",
-                              "meet, so walls thicker than 15 mm can't fit");
+                              "meet, so walls of 15 mm or more can't fit");
         Assert.Equal(2, error.Where.Count(p => p.Kind == "face" && p.Source == PlaceSource.Named));
+
+        // Followed, what to try builds; and just under the bound, the message says the faces come too close, not that
+        // they are past it.
+        Assert.StartsWith("Make the walls 14.9 mm thick", error.Try, StringComparison.Ordinal);
+        Node Shell(double t) => Node("op.shell", ("openings", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(t)), ("side", Choice("inside")));
+        var advised = Shell(14.9);
+        Assert.IsType<PartValue>((await Run(box, advised))[advised.Id]);
+        var close = Shell(14.99);
+        var near = Explained((await Run(box, close))[close.Id], "offset.faces-meet", "would come within a hundredth of a millimetre of each other");
+        Assert.DoesNotContain("or more can't fit", near.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_thickening_past_a_curved_faces_centre_says_a_number_only_for_the_face_alone_and_it_builds()
+    {
+        // One round face of radius 10, thickened in by 12: Kerf's limit is the face's radius, and what to try builds.
+        var big = Node("part.cylinder", ("diameter", Mm(20)), ("height", Mm(10)));
+        Node In(Node of, double by) => Node("op.thicken", ("faces", Select("select.faces", of, ".Where(GeomType.Cylinder)")), ("thickness", Mm(by)), ("direction", Choice("in")));
+        var one = In(big, 12);
+        var error = Assert.IsType<ErrorValue>((await Run(big, one))[one.Id]);
+        Assert.Contains("the largest that fits is just under 10 mm", error.Message, StringComparison.Ordinal);
+        Assert.Equal("Thicken by 9.99 mm or less.", error.Try);
+        var advised = In(big, 9.99);
+        Assert.IsType<PartValue>((await Run(big, advised))[advised.Id]);
+
+        // Two round faces, of radius 10 and 5: the limit Kerf gives is one face's, so it is said as that face's, with no
+        // number to type that the other face would refuse.
+        var small = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)));
+        var apart = Node("op.move", ("shape", Ref(small)), ("by", Vector(40, 0, 0)));
+        var both = Node("op.join", ("target", Ref(big)), ("tool", Ref(apart)));
+        var two = In(both, 12);
+        var said = Assert.IsType<ErrorValue>((await Run(big, small, apart, both, two))[two.Id]);
+        Assert.Contains("takes no more than just under", said.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Thicken by 9.99", said.Try ?? "", StringComparison.Ordinal);
+        Assert.Contains("another face may take less", said.Try ?? "", StringComparison.Ordinal);
     }
 
     [Fact]

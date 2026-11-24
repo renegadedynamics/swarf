@@ -239,7 +239,8 @@ so nothing a window showed was ever collected (18 MB a test, past 8 GB in all): 
 after each test, the windows it opened. A test opens what it needs and needn't close it; the hook does.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.9.0 the last published; 0.10.0-offline.2 for the offline period, below), with
+`Kerf.Modeling` package (0.9.0 the last published; for the offline period, below, the `0.10.0-offline.N` that `Directory.Packages.props`
+names), with
 `Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
@@ -266,11 +267,17 @@ build.
   2. set `Kerf.Modeling` and `Kerf.Sketching` to that published version in `Directory.Packages.props`;
   3. build and run every test, and the kept files' check, against it: the published packages must give what the
      offline ones gave (anything else is a Kerf change to read, not to write over);
-  4. strike this paragraph through to "Undone" with the date, and mark request 15 done with the published version.
+  4. read every comment and document that names "Kerf 0.10.0" or an offline build (`git grep -n "0\.10\.0"`) against
+     the published version's changelog, and correct any that the release changed;
+  5. strike this paragraph, and C3's "For the offline period" paragraph, through to "Undone" with the date, and mark
+     request 15, and those answered "unreleased: 0.10.0-offline", done with the published version.
 
   Until then CI's "Rebuilt with a changed Kerf" can't pass (it checks Kerf out at the tag `v<the version Swarf uses>`,
   which an offline build hasn't got), and About says its Kerf isn't one of Kerf's releases, so links to no Kerf source:
-  both right themselves with step 2.
+  both right themselves with steps 1 and 2. And the README's "Building with a changed Kerf" doesn't work as written while
+  `nuget.config` maps Kerf's packages: a source added by `dotnet nuget add source` has no mapping, so Kerf's packages
+  never come from it. Until step 1, a maker adds their folder in `nuget.config` in place of `kerf-local-feed` (the
+  README says so).
 
 ## Projects
 
@@ -1028,8 +1035,11 @@ November 2026, `chore/kerf-0.10-offline`, Kerf 0.10.0 answering request 14): a w
 code and shapes (`WarningScope.Diagnostics`), so `Explain` says it as it says a result's, where each was
 `swarf.kerf-warning` with Kerf's words; and a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
 that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
-from Kerf's words. A limit is said "just under" it, with the hundredth below a thousandth under it to try (Kerf says that
-builds); a bound only as what can't fit. A place says whether Kerf
+from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
+builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces
+meet, which Kerf refuses within a hundredth of, so what to try is clear of it (half a percent or 0.05 mm under); a
+thickness under the bound is said as coming too close, not as past it. A thickening's limit is the face Kerf names, so a
+number to try is given only where the node thickens that face alone. Each piece of advice is tested by following it. A place says whether Kerf
 **named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
 shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
 places by kind, number, source and description), not Kerf's shape objects.

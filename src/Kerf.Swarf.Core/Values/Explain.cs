@@ -142,8 +142,12 @@ public static class Explain
                 ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so the thickest walls that fit are just under {Limit(most)}.",
                    $"Make the walls {Fits(most)} thick or less.")
                 : c.Value("offset.faces-meet", DiagnosticValue.Bound) is { } bound
-                    ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls thicker than {Mm(bound)} can't fit.",
-                       $"Make the walls no thicker than {Mm(bound)}; that may still be too thick, where other faces come close first.")
+                    // Kerf's bound is where the two faces meet, and it fails within a hundredth of it too, so what to try
+                    // steps clear of that margin; a thickness under the bound is said as coming too close, not as past it.
+                    ? (c.Number("thickness") is { } t && Math.Abs(t) < bound
+                          ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} would come within a hundredth of a millimetre of each other (they meet at walls of {Shown(bound)} mm)."
+                          : $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls of {Shown(bound)} mm or more can't fit.",
+                       $"Make the walls {Clear(bound)} mm thick or less, clear of where those faces meet; if it still fails, another pair of faces comes closer first.")
                     : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet.",
                        "Make the walls thinner: they must fit inside the solid's thinnest part.")),
         // An offset that left a face's own out (Kerf 0.10.0): the result came back, wrong, and is refused.
@@ -157,10 +161,15 @@ public static class Explain
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
              "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
              "filleting, or try the other side.")),
+        // Kerf's limit is one face's (the one it names), so a number to try is given only where the node thickens that face
+        // alone; given several, another face may take less, and the limit is said as the face's.
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
             c.Value("offset.too-large", DiagnosticValue.Limit) is { } most
-                ? ($"The faces couldn't be thickened by {c.Mm("thickness")}: a curved face can't be thickened past the centre it curves about, so the largest that fits is just under {Limit(most)}.",
-                   $"Thicken by {Fits(most)} or less.")
+                ? c.Count("faces") == 1
+                    ? ($"The face couldn't be thickened by {c.Mm("thickness")}: a curved face can't be thickened past the centre it curves about, so the largest that fits is just under {Limit(most)}.",
+                       $"Thicken by {Fits(most)} or less.")
+                    : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened past the centre it curves about, so it takes no more than just under {Limit(most)}.",
+                       $"Thicken by less: {Faces(c.Where, "that face")} takes no more than just under {Limit(most)}, and another face may take less; or thicken {Faces(c.Where, "that face")} in a node of its own.")
                 : ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
                    "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
@@ -531,10 +540,34 @@ public static class Explain
     private static string Mm(double x) => $"{NumberValue.Format(Math.Round(x, 2))} mm";
 
     // A limit of Kerf's, said "just under" it: a thousandth under it builds, none beyond it can, and at it exactly may not.
-    private static string Limit(double limit) => Mm(limit);
+    // Rounded down, to three places or four significant figures, so it is never said above itself.
+    private static string Limit(double limit) => $"{Shown(limit)} mm";
 
-    // What fits under a limit of Kerf's: the hundredth at or below the size a thousandth under it, which Kerf says builds.
-    private static string Fits(double limit) => $"{NumberValue.Format(Math.Floor(Math.Round((limit - 1e-3) * 100, 6)) / 100)} mm";
+    // What fits under a limit of Kerf's: a thousandth under it, which Kerf says builds (half the limit, where that is
+    // nothing), rounded down to two places or three significant figures, so it is never zero and never past the limit.
+    private static string Fits(double limit) => $"{NumberValue.Format(Down(limit > 2e-3 ? limit - 1e-3 : limit / 2, 2, 3))} mm";
+
+    // A bound said as a number: rounded down, as a limit is.
+    private static string Shown(double x) => NumberValue.Format(Down(x, 3, 4));
+
+    // A thickness clear of where two faces meet (Kerf's bound): Kerf fails within a hundredth of it, so half a percent
+    // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), rounded down to a place or two significant
+    // figures, so it is never zero.
+    private static string Clear(double bound) =>
+        NumberValue.Format(Down(bound > 0.1 ? bound - Math.Max(0.05, bound * 0.005) : bound / 2, 1, 2));
+
+    // x rounded down to at least the given places, or to the given significant figures where that is finer.
+    private static double Down(double x, int places, int figures)
+    {
+        if (x <= 0)
+        {
+            return 0;
+        }
+
+        var decimals = Math.Max(places, figures - 1 - (int)Math.Floor(Math.Log10(x)));
+        var scale = Math.Pow(10, decimals);
+        return Math.Floor(Math.Round(x * scale, 6)) / scale;
+    }
 
     // The faces a failure names, in words: "face 7", "faces 2 and 5", or what to say where Kerf named none Swarf can number.
     private static string Faces(IReadOnlyList<Place> where, string none)

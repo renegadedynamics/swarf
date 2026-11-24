@@ -160,8 +160,10 @@ commit it was built from and to Kerf's source at the version it uses. To run Swa
    `Kerf.Modeling` and `Kerf.Sketching` version `0.9.0-local.1`, and the kernel's four packages beside them. Outside
    Windows add `-SkipVerify`: the script's own checks run Windows programs. The packages are checked either way.
 3. **Point Swarf at them.** In Swarf's folder, `dotnet nuget add source <folder> --name local-kerf` (or a
-   `nuget.config`), and set both `Kerf.Modeling`'s and `Kerf.Sketching`'s versions in `Directory.Packages.props` to yours
-   (`0.9.0-local.1`).
+   `nuget.config`). *While GitHub is unavailable* (C5) Swarf's own `nuget.config` maps Kerf's packages to a folder of
+   the owner's, and a source added by `dotnet nuget add source` has no mapping, so Kerf's packages never come from it:
+   put your folder in `nuget.config` in place of `kerf-local-feed` instead. Then set both `Kerf.Modeling`'s and
+   `Kerf.Sketching`'s versions in `Directory.Packages.props` to yours (`0.9.0-local.1`).
 4. **Build.** The desktop app as above. The browser build as it is published, compiled ahead of time, needs the
    `wasm-tools` workload (`dotnet workload install wasm-tools`) and takes 5 to 12 minutes:
 
