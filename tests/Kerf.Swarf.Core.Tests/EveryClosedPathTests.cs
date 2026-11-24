@@ -42,6 +42,7 @@ public sealed class EveryClosedPathTests
         "line b (0, 0) (20, 0)", "line r (20, 0) (20, 20)", "line t (20, 20) (0, 20)", I($"line l (0, 20) (0, {gap:R})"), "circle h (10, 10) 3");
 
     [Theory]
+    [InlineData(1.0000001e-6, "0.000001")]
     [InlineData(2e-6, "0.000002")]
     [InlineData(1e-5, "0.00001")]
     [InlineData(1e-3, "0.001")]
@@ -52,6 +53,9 @@ public sealed class EveryClosedPathTests
         var refused = Assert.IsType<ErrorValue>(await ByPaths(OpenCorner(gap)));
         Assert.Equal(SketchFaces.NotClosed, refused.Code);
         Assert.Contains($"are {said} mm apart", refused.Message, StringComparison.Ordinal);
+        // At the join's own tolerance as written, said as just more than it, never "0.000001 mm apart, more than a sketch
+        // joins (0.000001 mm)" (the review's fourth round).
+        Assert.Contains(said == "0.000001" ? "apart, just more than a sketch joins" : "apart, more than a sketch joins", refused.Message, StringComparison.Ordinal);
         Assert.Contains("at (0, ", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Every region", refused.Try, StringComparison.Ordinal);
     }

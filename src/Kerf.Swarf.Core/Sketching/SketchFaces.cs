@@ -447,10 +447,10 @@ public static class SketchFaces
         var names = Names(path.Edges.Select(e => e.Name));
         return Nearly(path)
             ? new Refused(NotClosed,
-                $"Every closed path needs each outline closed, and the one of {names} isn't: its ends at {Place((path.From.X + path.To.X) / 2, (path.From.Y + path.To.Y) / 2)} are {Length(gap)} mm apart, more than a sketch joins ({Length(Meets)} mm), so the face it bounds can't be told inside or out.",
+                $"Every closed path needs each outline closed, and the one of {names} isn't: its ends at {Place((path.From.X + path.To.X) / 2, (path.From.Y + path.To.Y) / 2)} are {Length(gap)} mm apart, {(Length(gap) == Length(Meets) ? "just " : "")}more than a sketch joins ({Length(Meets)} mm), so the face it bounds can't be told inside or out.",
                 "Close it (join the ends, or drag one onto the other), or choose Every region.")
             : new Refused(NotClosed,
-                $"Every closed path needs every face bounded by closed paths, and {names} is an open path (its ends at {Place(path.From.X, path.From.Y)} and {Place(path.To.X, path.To.Y)} meet nothing) that bounds a face.",
+                $"Every closed path needs every face bounded by closed paths, and {names} is an open path (its ends at {Place(path.From.X, path.From.Y)} and {Place(path.To.X, path.To.Y)} meet no other curve's end, so it closes no path, even where an end is held on a curve) that bounds a face.",
                 "Make it construction, close it, or choose Every region.");
     }
 

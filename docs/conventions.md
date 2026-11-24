@@ -3519,7 +3519,11 @@ node after the selected one, named after the file, one undo step. Every head imp
     256 MB. A link that leaves the folder, a target of another kind, a folder, a device: not read, said.
   - **A file outside the folder isn't read on opening.** Its node says "This document links to …, outside its folder;
     Swarf hasn't read it" (`swarf.import-file-outside`, an error so nothing after it runs on nothing) with one action,
-    **Read it**, which is the maker choosing that file. The choice is remembered on this machine for this document and
+    **Read it**, which is the maker choosing that file; the file is read on a worker and given to the document only if
+    the document is as it was, else read again from the document as it now is (the choice is remembered, so that is the
+    same read), and only if it keeps changing, three times, said ("wasn't read: the document kept changing",
+    `swarf.import-file-not-read`), so a second Read it works (*changed by the review's fourth round*: the read was
+    dropped without a word where an edit was made meanwhile). The choice is remembered on this machine for this document and
     that file, by both real paths, in the preferences (`import.chosen`), never in the document: a document moved or sent
     elsewhere asks again. A file the maker picks through Import… or Choose file… is chosen by that act, and remembered for
     the document when it is saved. A document never saved has no folder: nothing kept by path in it is read on opening (a
@@ -3664,8 +3668,13 @@ node after the selected one, named after the file, one undo step. Every head imp
     round (no bridge of its graph) enclose areas, and **every area they enclose is a face**, as a sketch's Every region of
     them gives (`RegionsOf`, `Keep.Every`); a tail stays an open curve. Said, with the place, as a warning
     (`swarf.import-drawing-open-branch`, "Open curves of seven.dxf meet more than two at a point, at (20, 0), so they
-    close no path of their own: every area they enclose is taken as a face"). A cluster whose box meets a face's loop, or
-    another cluster's, is left open curves, as before, as its areas would lie on that face. Six LINEs round one
+    close no path of their own: every area they enclose is taken as a face"). *Changed by the review's fourth round*,
+    which found clusters left open curves without a word where they touched a part, lay inside an L-shaped part's box or
+    two clusters' boxes met, decided by boxes alone: clusters whose boxes meet are taken together, so where they cross
+    Kerf's regions cut them, never two faces stacked; a face of the drawing whose box meets a cluster's is measured
+    against its faces once made, like any suspected pair, and an overlap said with its area
+    (`swarf.import-drawing-faces-overlap`); a cluster of more than 2,000 curves stays open curves and is said
+    (`swarf.import-drawing-open-branch-too-large`). Never a face left out quietly. Six LINEs round one
     rectangle, a side in two pieces, chain into one loop, as before, and say nothing. Make editable converts such a
     drawing by Every region (below).
   - **A path drawn twice is one** (*the third review*: a DXF holding one square twice came in as two faces stacked,
@@ -5054,7 +5063,9 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
   of the sketch makes the plate with its holes. **The sketch's own SVG and DXF export** (C27) writes its faces'
   outlines, a hole's curve once as its face's inner edge, so the file reads back, under the import's Automatic, as the
   same plate (tested). Open curves divide regions as they did, so an open line across a face makes two faces under
-  either rule.
+  Every region; under Every closed path a face bounded by an open line, its ends held on the outline or not, is refused,
+  naming it (`swarf.sketch-path-not-closed`; *changed by the review's fourth round*, where this said "under either
+  rule").
 - **Letting go of a drag** writes to the thousandth of a millimetre only the values the drag changed (each point and
   size further than 10⁻⁹ mm from where it is drawn), and leaves every other exactly as written, where every value of
   every entity was rounded (*changed by the review*: a hole's radius 4.123456789 had become 4.123 when its centre was
@@ -5062,6 +5073,15 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
   second review*: a corner dragged and let go was written as its two lines' ends, each rounded on its own, and the faces
   after differed from the preview's): points the solve put within 10⁻⁹ mm of one another are written, where any of them
   moved, to the same thousandth, from the first, so what was joined stays exactly joined and the result is the preview.
+  **An arc's centre is worked out from its ends** (*changed by the review's fourth round*: a corner arc's centre, rounded on
+  its own, left its ends off its circle, radii 5.5085 and 5.5087, so the arc missed the line joined to it and the result
+  was two faces with curves crossing where the preview was one): where anything of an arc moved, its ends are written as
+  any point is and its centre, unrounded, on the perpendicular of the chord between them at the distance the solved
+  radius puts it, on the solved centre's side. Of the three choices (the centre unrounded as solved, derived from the
+  ends, or the arc by its ends and a bulge) this keeps the format and the ends' tidy thousandths, and the ends are what
+  other curves share; a centre as solved would still leave rounded ends off its circle, and a bulge is a change of
+  format. Both ends are then on its circle to the last bits. An arc whose centre is itself joined to another point
+  (held concentric by a coincidence) has that join kept to within the rounding, which its next solve closes.
 - **Exported C#** writes a constraint's own words by their place (symmetric's `about`, fix's `at`, on's `within`), never
   by their spelling (*changed by the second review*: `on o.end at`, a point held on a line named `at`, was exported as
   `On("…", "o.end")` with no curve, which doesn't compile).
