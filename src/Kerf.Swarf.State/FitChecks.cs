@@ -101,16 +101,11 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     public int Looked { get; init; }
 
     /// <summary>What wasn't checked and why, said beside the pairs, each with its code: bodies hidden or left out
-    /// (<c>swarf.fit-left-out</c>), a mesh the model's list doesn't show (<c>swarf.fit-mesh-left-out</c>), pairs past the
-    /// bound (<c>swarf.fit-limit</c>).</summary>
+    /// (<c>swarf.fit-left-out</c>), pairs past the bound (<c>swarf.fit-limit</c>).</summary>
     public IReadOnlyList<FitLine> Unchecked { get; init; } = [];
 
     /// <summary>The pairs not checked because the check reached its bound: said once, by count and the first few.</summary>
     public int Stopped { get; init; }
-
-    /// <summary>Bodies of the model that couldn't be checked at all, against the maker's wish (a mesh a list doesn't show
-    /// yet): while there are any, "nothing overlaps" is never said.</summary>
-    public int Missing { get; init; }
 
     /// <summary>The exact intersections and distances Kerf was asked for.</summary>
     public (int Booleans, int Distances) Work { get; init; }
@@ -167,15 +162,10 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
                 parts.Add(!Finished ? "not finished" : notChecked == 1 ? "1 pair not checked" : $"{notChecked} pairs not checked");
             }
 
-            if (Missing > 0)
-            {
-                parts.Add(Missing == 1 ? "1 body not checked" : $"{Missing} bodies not checked");
-            }
-
             // Never "nothing overlaps" where a pair or a body wasn't checked: of the rest, only.
             if (overlaps == 0)
             {
-                parts.Add(notChecked > 0 || Missing > 0 || !Finished ? "no overlap among the rest" : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
+                parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest" : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
             }
 
             return string.Join("; ", parts);
@@ -253,7 +243,8 @@ public static class FitChecks
             var label = item.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : item.Id;
             var value = item.Node is { } of ? OffValue.Shown(s.ResultOf(of)) : null;
             var map = BodyMap.Of(item.Shape);
-            if (MeshValue.IsMesh(item.Shape) && value is MeshValue mesh)
+            // A mesh by its shape, so one no node stands behind (a loop's list) is checked as one with a node is.
+            if (MeshValue.Of(item.Shape) is { } mesh)
             {
                 if (hidden.Contains((item.Id, 0)))
                 {
@@ -303,10 +294,7 @@ public static class FitChecks
             }
         }
 
-        // A mesh beside solids in a list isn't one of the shapes the view shows or an export writes yet (Shown.ItemsOf): it
-        // can't be checked either, and that is said, never left out quietly.
-        var meshes = MeshesLeftOut(s, id, items);
-        if (bodies.Count == 0 && meshes == 0)
+        if (bodies.Count == 0)
         {
             throw left > 0
                 ? new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
@@ -323,16 +311,9 @@ public static class FitChecks
             missed.Add(new FitLine("swarf.fit-left-out", $"{(sketches == 1 ? "1 sketch" : $"{sketches} sketches")} {(sketches == 1 ? "isn't" : "aren't")} checked: a sketch has no volume to overlap."));
         }
 
-        if (meshes > 0)
-        {
-            missed.Add(new FitLine("swarf.fit-mesh-left-out",
-                                   $"{(meshes == 1 ? "1 imported mesh" : $"{meshes} imported meshes")} in {Lower(what)} {(meshes == 1 ? "isn't" : "aren't")} checked: a mesh beside solids in a list isn't shown " +
-                                   "or exported with them yet, so it can't be checked against them. Check the mesh's own node, or make it a solid (Mesh to solid) in the list."));
-        }
-
         var report = new FitReport(id, what, gap, [.. bodies.Select(b => b.Body)], [])
         {
-            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen, Missing = meshes,
+            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen,
         };
 
         // Which pairs: all, or those among the bodies asked for (one: it with every other).
@@ -431,37 +412,6 @@ public static class FitChecks
     // A body to check: what is said of it, its box in double precision, and the solid (or the mesh) with its threads and traps.
     private sealed record Checked(FitBody Body, (D3 Min, D3 Max) Box, Shape? Solid, Func<FitMesh>? Mesh, IReadOnlyList<ThreadMark> Threads,
                                   IReadOnlyList<(NutPlace Place, string Name)> Traps);
-
-    // The imported meshes among a list's items (and its groups' and lists' within) that the items shown leave out.
-    private static int MeshesLeftOut(AppState s, NodeId id, IReadOnlyList<ShownItem> items)
-    {
-        if (s.Graph.Find(id)?.Node is not { Operation: Kerf.Swarf.Core.Operations.Flow.List } list)
-        {
-            return 0;
-        }
-
-        var count = 0;
-        void Walk(Node owner)
-        {
-            foreach (var inner in owner.Blocks.SelectMany(b => b.Nodes))
-            {
-                if (OffValue.Shown(s.ResultOf(inner.Id)) is MeshValue && items.All(i => i.Node != inner.Id))
-                {
-                    count++;
-                }
-                else if (inner.Operation is Kerf.Swarf.Core.Operations.Flow.List)
-                {
-                    Walk(inner);
-                }
-            }
-        }
-
-        Walk(list);
-        return count;
-    }
-
-    private static string Lower(string what) => what.StartsWith("The ", StringComparison.Ordinal) || what.StartsWith("What ", StringComparison.Ordinal)
-        ? char.ToLowerInvariant(what[0]) + what[1..].TrimEnd(',') : what.TrimEnd(',');
 
     // The order pairs are listed in: what to look at first.
     private static int Rank(FitKind kind) => kind switch

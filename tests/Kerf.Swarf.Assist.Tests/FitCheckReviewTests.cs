@@ -16,7 +16,7 @@ namespace Kerf.Swarf.Assist.Tests;
 /// same pitch is no thread's fit; a bolt's head over its plate is measured though its thread fits; a clamp round a plate
 /// with a trap is no nut in it; an open mesh never says another isn't inside it; a gap of exactly the least gap is quiet,
 /// one just under it shows it is under; a tiny volume never reads nought; hiding one of two copies keeps the other; a
-/// mesh in a list beside solids is said as not checked; past the bound, one warning.
+/// mesh in a list beside solids is checked against them; past the bound, one warning.
 /// </summary>
 public sealed class FitCheckReviewTests(ITestOutputHelper output)
 {
@@ -244,15 +244,16 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task A_mesh_in_a_list_beside_solids_is_said_as_not_checked_never_left_out_quietly()
+    public async Task A_mesh_in_a_list_beside_solids_is_checked_against_them_never_left_out_quietly()
     {
-        // The view and an export don't show a mesh among a list's solids yet (Shown.ItemsOf): Check fit says it, and never
-        // that nothing overlaps.
+        // The view and an export show a mesh among a list's solids, so Check fit measures it against them on its triangles:
+        // the cubes inside the closed shell overlap it.
         var report = await Check(Graph.Of(List(Imported("shell.stl", Stl(20, 0, open: false), "shell"), Box(4, 4, 4, "inner"), Box(4, 4, 4, "other"))));
-        Assert.Equal(1, report.Missing);
-        Assert.Contains(report.Unchecked, l => l.Code == "swarf.fit-mesh-left-out" && l.Said.Contains("1 imported mesh", StringComparison.Ordinal));
+        Assert.Equal(3, report.Bodies.Count);
+        Assert.Single(report.Bodies, b => b.Mesh && b.Name == "shell");
+        Assert.Empty(report.Unchecked);
+        Assert.Contains(report.Pairs, p => p.Kind == FitKind.Overlap && report.Bodies[p.A].Name == "shell");
         Assert.DoesNotContain("nothing overlaps", report.Counted);
-        Assert.Contains("1 body not checked", report.Counted);
     }
 
     [Theory]
