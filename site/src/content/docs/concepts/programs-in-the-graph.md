@@ -101,8 +101,9 @@ parts: as item 2, and as item 3, moved, a Move of it." Under the warning are two
 
 A node counts as the same part again when the shape it carries on (a Move's or a Fillet's solid, a Cut's target) is an
 earlier item. One that only uses an earlier item, such as a Cut that uses it as its tool, a sketch on its face, or a
-part placed against it, makes another part, and isn't warned of. A **Mirror**, a **Pattern** and a node made with
-**Duplicate** are copies from the start, and never warned of. Several steps one after another (the lid turned, then
+part placed against it, makes another part, and isn't warned of. A **Mirror**, a **Pattern**, and a node made with
+**Duplicate** or pasted from a copy are copies from the start, and never warned of. A node cut and pasted is the node
+moved, not a copy, so it is warned of like any other. Several steps one after another (the lid turned, then
 moved) are one warning, on the last, and Edit it in place takes them all out of the list together.
 
 ## Functions

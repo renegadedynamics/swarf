@@ -560,8 +560,10 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       run before it, which is warned of in turn: each is the maker's to answer.
     - **Duplicate** in a List keeps the copy it makes as a copy where it works on an earlier item that wasn't copied with
       it (a copy of `moved` beside it), so a duplicate is never warned of; copies working on each other (a bracket and
-      its Move duplicated together) are that copy again, and are said as any item is. Paste does not mark what it pastes:
-      a pasted Move of an item is warned of, and the maker answers it.
+      its Move duplicated together) are that copy again, and are said as any item is. **Paste** does the same for what was
+      copied (`Clip`): a copy pasted is as much a copy as Duplicate's. What was **cut** (`Clip.Cut`, Ctrl+X) is the node
+      moved, not a copy, so pasted into a List it is warned of where it is the part again; a clip from a cut whose delete
+      the maker declined is still taken as cut, so its paste errs towards the warning.
     - Both answers are the inspector's buttons under the warning (named for assistive technology by their words), and
       the assistants' tools; not palette commands, since they answer one warning on one node.
     - This settles the owner's question left open by "in an item's place" (below, 22 November 2026): a step added to an

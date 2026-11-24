@@ -230,8 +230,8 @@ copy: it's a branch until the maker uses it.
 same part twice in a List"). A List's item that works on an earlier item's part (its base is that item: a Move of the
 lid in the List with the lid) is warned of, `swarf.part-again`; kept as a copy, the maker's answer that the List is meant
 to hold both, it carries `"copy": true`, left out when false, by the one rule for every flag above. It changes nothing
-the node computes, nor its C#. A copy made with Duplicate in a List, of an item that works on another not copied with
-it, carries it from the start. The flag is read on any node and means nothing outside a List: it stays with a node a
+the node computes, nor its C#. A copy made with Duplicate or pasted from a copy (not a cut) in a List, of an item that
+works on another not copied with it, carries it from the start. The flag is read on any node and means nothing outside a List: it stays with a node a
 move takes out of one, so moving it back keeps the maker's answer, and refusing it there would refuse the move.
 
 **Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 21; the roadmap's phase 3).

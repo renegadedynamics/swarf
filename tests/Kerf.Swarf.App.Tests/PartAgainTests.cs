@@ -155,6 +155,24 @@ public sealed class PartAgainTests
     }
 
     [Fact]
+    public async Task A_copy_pasted_into_a_List_is_kept_as_a_copy_but_what_was_cut_and_pasted_is_the_node_moved()
+    {
+        // Copied and pasted below itself, the moved lid is a second one, as Duplicate's copy is: kept so, not warned of.
+        var (_, _, moved, parts, s) = TwoParts();
+        var clip = Clip.Of(s.Graph, moved.Id)!;
+        var (pasted, refused) = Commands.Paste(s with { Selected = moved.Id }, Registry.Default, clip);
+        Assert.Null(refused);
+        var copy = Items(pasted.Graph, parts.Id)[3];
+        Assert.True(copy.Copy);
+        Assert.Single(Again(await Run(pasted.Graph))); // moved itself still is the lid again
+
+        // Cut, it is the node moved: pasted back, it is the lid again as it was, and said.
+        var (moving, _) = Commands.Paste(s with { Selected = moved.Id }, Registry.Default, clip with { Cut = true });
+        Assert.False(Items(moving.Graph, parts.Id)[3].Copy);
+        Assert.Equal(2, Again(await Run(moving.Graph)).Count());
+    }
+
+    [Fact]
     public async Task An_item_that_cuts_with_an_earlier_items_part_is_not_warned_of_but_one_cut_from_it_is()
     {
         // A peg in the List, and the plate (drawn outside it) cut by it: the cut is another part, the peg its tool.
