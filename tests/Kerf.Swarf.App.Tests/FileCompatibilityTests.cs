@@ -1293,6 +1293,23 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // A List's item that is an earlier item's part again (C8, the owner's ruling of 24 November 2026): the lid, and
+            // the lid moved, both in the List, warned of; and the same kept as a copy (draft 33), not warned of.
+            static (Node Box, Node Lid, Node Moved) Parts()
+            {
+                var box = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
+                var lid = N("part.box", ("length", Mm(30)), ("width", Mm(16)), ("height", Mm(4))).WithName("lid");
+                return (box, lid, N("op.move", ("shape", Ref(lid)), ("by", By(50))).WithName("moved"));
+            }
+
+            static Node List(params Node[] items) => N(Flow.List).WithName("parts").WithBlocks(Block.Of("items", items));
+            var (box, lid, moved) = Parts();
+            yield return ("part-again-in-a-list", Graph.Of(List(box, lid, moved)));
+            (box, lid, moved) = Parts();
+            yield return ("part-kept-as-a-copy-in-a-list", Graph.Of(List(box, lid, moved with { Copy = true })));
+        }
+
+        {
             // A point as near two edges as each other, the middle of the box's right end: which is meant can't be told,
             // so the selector is an error, never one of them chosen.
             var box = Box();

@@ -16,7 +16,7 @@ public static partial class BuiltIn
 
     private static Operation Mirror() => new()
     {
-        Id = "op.mirror", DisplayName = "Mirror", Category = "Patterns", Icon = "split", NameStem = "mirrored",
+        Id = "op.mirror", DisplayName = "Mirror", Category = "Patterns", Icon = "split", NameStem = "mirrored", Copies = true,
         Documentation = "A solid mirrored about a plane: YZ (across X), XZ (across Y), XY (across Z), a flat face, so a part mirrors about its own " +
                         "side, or a plane node: one midway between two faces, a sketch's plane, a plane moved along its normal. Joined to the solid " +
                         "by default, so half a part becomes the whole. " + Normals,
@@ -72,7 +72,7 @@ public static partial class BuiltIn
 
     private static Operation PatternLine() => new()
     {
-        Id = "op.pattern-line", DisplayName = "Pattern in a line", Category = "Patterns", Icon = "layout-grid", NameStem = "pattern",
+        Id = "op.pattern-line", DisplayName = "Pattern in a line", Category = "Patterns", Icon = "layout-grid", NameStem = "pattern", Copies = true,
         Documentation = "Copies of a solid in a line, the solid itself the first, the Spacing apart along a Direction: X, Y or Z, a straight edge, a " +
                         "flat face's normal, a round face's axis or a sketch's line. Joined to it by default (a row of bosses), or cut from a target " +
                         "(a row of holes in a plate). A pattern of a pattern makes a grid. " + Overlaps + " " + Standing,
@@ -137,7 +137,7 @@ public static partial class BuiltIn
 
     private static Operation PatternPath() => new()
     {
-        Id = "op.pattern-path", DisplayName = "Pattern along a path", Category = "Patterns", Icon = "spline", NameStem = "pattern",
+        Id = "op.pattern-path", DisplayName = "Pattern along a path", Category = "Patterns", Icon = "spline", NameStem = "pattern", Copies = true,
         Documentation = "Copies of a solid along a path, the solid itself the first, where it is: each copy is moved by how far the path has gone from " +
                         "its start, measured along its true length. The path is a sketch's (open, or closed into one loop), a helix, or edges picked " +
                         "on a solid that join end to end. Spread over the whole path by default; or a Spacing apart. Each copy keeps the solid's " +
@@ -272,7 +272,7 @@ public static partial class BuiltIn
 
     private static Operation PatternCircle() => new()
     {
-        Id = "op.pattern-circle", DisplayName = "Pattern round a circle", Category = "Patterns", Icon = "orbit", NameStem = "pattern",
+        Id = "op.pattern-circle", DisplayName = "Pattern round a circle", Category = "Patterns", Icon = "orbit", NameStem = "pattern", Copies = true,
         Documentation = "Copies of a solid turned about an axis, the solid itself the first, spread over the angle (360° all the way round): " +
                         "joined to it by default, or cut from a target (a bolt circle). The axis is X, Y or Z through the origin, an axis node, a " +
                         "straight edge, or a round face's axis (a ring of holes round a boss). " + Turning + " " + Overlaps + " " + Standing,

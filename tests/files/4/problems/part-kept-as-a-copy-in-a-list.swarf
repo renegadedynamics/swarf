@@ -1,0 +1,101 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 33,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "vuwzmmwix6",
+      "name": "parts",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "gycv8rj9q9",
+              "name": "box",
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "number": 40,
+                  "unit": "mm"
+                },
+                "width": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "height": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4tw64z2h5a",
+              "name": "lid",
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "number": 30,
+                  "unit": "mm"
+                },
+                "width": {
+                  "number": 16,
+                  "unit": "mm"
+                },
+                "height": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "7ygrfsjtfd",
+              "name": "moved",
+              "copy": true,
+              "operation": "op.move",
+              "arguments": {
+                "shape": {
+                  "node": "4tw64z2h5a"
+                },
+                "by": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 50,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 0,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

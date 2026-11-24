@@ -348,6 +348,13 @@ public sealed class Evaluator
                 result = (failed with { Cause = node.Id }, result.FromCache);
             }
 
+            // An item of a List that is an earlier item's part again (C8, the owner's ruling): the model has the part twice,
+            // which is said on the item, as a fact of the graph, whatever the item worked out to be.
+            if (result.Value is not (ErrorValue or OffValue) && PartAgain.Of(graph, evaluator._registry).TryGetValue(node.Id, out var again))
+            {
+                result = (result.Value with { Warnings = [.. result.Value.Warnings, PartAgain.Warning(graph, evaluator._registry, again)] }, result.FromCache);
+            }
+
             if (scope.Reported)
             {
                 Results[node.Id] = result.Value;

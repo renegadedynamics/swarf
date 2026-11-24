@@ -365,6 +365,14 @@ public sealed record Node(NodeId Id, string? Name, string Operation, int Version
     /// </summary>
     public bool Suppressed { get; init; }
 
+    /// <summary>
+    /// Kept as a copy by the maker: an item of a List that is an earlier item's part again (moved, filleted, cut), which
+    /// the List is meant to hold beside that part, so it isn't warned of (<see cref="PartAgain"/>; C8, the owner's ruling
+    /// of 24 November 2026). Changes nothing the node computes, nor its C#: only whether it is said. Saved with the graph
+    /// as <c>"copy": true</c>.
+    /// </summary>
+    public bool Copy { get; init; }
+
     public static Node Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
         new(NodeId.New(), null, operation, version, Args(arguments));
 
