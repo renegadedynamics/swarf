@@ -19,16 +19,18 @@ public static class ConstrainedSketches
 
     /// <summary>A sketch's nodes, read for the solver, worked out with the values its dimensions name: its errors and
     /// warnings said in Swarf's words, Kerf's kept as their detail (D17).</summary>
-    public static Solving Solve(SketchInput input, IReadOnlyDictionary<string, Value> values)
+    /// <param name="everyClosedPath">The sketch's Faces from is Every closed path (<see cref="SketchFaces"/>): its faces the
+    /// regions its closed curves enclose by the even-odd rule, not every region.</param>
+    public static Solving Solve(SketchInput input, IReadOnlyDictionary<string, Value> values, bool everyClosedPath = false)
     {
         // The solve and its regions run outside the evaluator's operations, so the warnings Kerf raises in them are
         // kept here.
         Solving? outcome = null;
-        var result = KerfWarnings.Around(() => (outcome = Solved(input, values)).Result);
+        var result = KerfWarnings.Around(() => (outcome = Solved(input, values, everyClosedPath)).Result);
         return outcome! with { Result = Explain.Value(Operations.Flow.Sketch, "Sketch", null, result) };
     }
 
-    private static Solving Solved(SketchInput input, IReadOnlyDictionary<string, Value> values)
+    private static Solving Solved(SketchInput input, IReadOnlyDictionary<string, Value> values, bool everyClosedPath)
     {
         // Nothing drawn yet (D11): an empty sketch is a value, with no error and no warning, as a new sketch starts. What
         // needs faces says it has none, where it is given one.
@@ -117,10 +119,24 @@ public static class ConstrainedSketches
                 return new(ErrorValue.From(regions), solution);
             }
 
+            // Every closed path (C20): of those regions, the ones inside an odd number of its closed loops; refused, naming
+            // the place, where its closed paths branch or a region can't be judged.
+            if (everyClosedPath)
+            {
+                try
+                {
+                    made = SketchFaces.Nested(made, curves.Select(e => (e.Id, (IShape)e.Edge)));
+                }
+                catch (Refused nested)
+                {
+                    return new(new ErrorValue(nested.Code, nested.Said) { Try = nested.Try }, solution);
+                }
+            }
+
             IReadOnlySet<string> helpers = new HashSet<string>();
             if (crossings.Count > 0)
             {
-                var (notice, open) = Crossed(crossings, made, profile, loose, solution);
+                var (notice, open) = Crossed(crossings, made, profile, loose, solution, everyClosedPath);
                 warnings.Add(notice);
                 helpers = open;
             }
@@ -168,10 +184,10 @@ public static class ConstrainedSketches
     // only where curves cross.
     // The warning, with the open curves it names as helpers (none where it says the faces changed).
     private static (Notice Notice, IReadOnlySet<string> Helpers) Crossed(IReadOnlyList<Crossings.Crossing> crossings, Sketch made, IReadOnlySet<string> profile,
-        IReadOnlySet<string> loose, SketchSolution solution)
+        IReadOnlySet<string> loose, SketchSolution solution, bool everyClosedPath)
     {
         if (crossings.All(c => loose.Contains(c.A) || loose.Contains(c.B)) &&
-            Faces(profile.Where(p => !loose.Contains(p)).ToHashSet(StringComparer.Ordinal), solution).TryGetValue(out var without) &&
+            Faces(profile.Where(p => !loose.Contains(p)).ToHashSet(StringComparer.Ordinal), solution, everyClosedPath).TryGetValue(out var without) &&
             without.Faces().Count == made.Faces().Count &&
             Math.Abs(without.Faces().Sum(f => f.Area) - made.Faces().Sum(f => f.Area)) <= 1e-6 * Math.Max(1, made.Faces().Sum(f => f.Area)))
         {
@@ -215,8 +231,14 @@ public static class ConstrainedSketches
 
     /// <summary>The faces a solution's curves enclose, of those in <paramref name="profile"/> (the curves that aren't
     /// construction).</summary>
-    public static Result<Sketch> Faces(IReadOnlySet<string> profile, SketchSolution solution) =>
-        Faces([.. solution.Edges(includeReferences: true).Where(e => profile.Contains(e.Id))]);
+    /// <param name="everyClosedPath">Its faces by Every closed path (<see cref="SketchFaces.Nested"/>, which throws
+    /// <see cref="Refused"/> where that can't be said).</param>
+    public static Result<Sketch> Faces(IReadOnlySet<string> profile, SketchSolution solution, bool everyClosedPath = false)
+    {
+        var curves = solution.Edges(includeReferences: true).Where(e => profile.Contains(e.Id)).ToList();
+        var regions = Faces(curves);
+        return everyClosedPath && regions.TryGetValue(out var made) ? Kerf.Result<Sketch>.Success(SketchFaces.Nested(made, curves.Select(e => (e.Id, (IShape)e.Edge))), regions.Diagnostics) : regions;
+    }
 
     private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.MakeRegions(curves.Select(e => (IShape)e.Edge));
 
@@ -254,5 +276,7 @@ public static class ConstrainedSketches
     /// The faces a solution's curves enclose, construction left out: the node's result, and the faces sketch mode shows
     /// as a drag goes (the same call, so what's seen while dragging is what letting go will give).
     /// </summary>
-    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution) => Faces(SketchDerived.With(solution, drawing.Profile), solution);
+    /// <param name="everyClosedPath">By Every closed path: throws <see cref="Refused"/> where that can't be said.</param>
+    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution, bool everyClosedPath = false) =>
+        Faces(SketchDerived.With(solution, drawing.Profile), solution, everyClosedPath);
 }

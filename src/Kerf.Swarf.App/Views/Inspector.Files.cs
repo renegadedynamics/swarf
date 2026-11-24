@@ -22,6 +22,10 @@ public sealed partial class Inspector
     /// <summary>Reads a file outside the document's folder that the maker chooses to (C28: "Read it").</summary>
     public Action<NodeId>? ReadOutside { get; set; }
 
+    /// <summary>Make editable (C28): the selected imported drawing made a sketch, by the palette's own command, so its
+    /// reason is said where it can't be done now.</summary>
+    public Action? MakeEditable { get; set; }
+
     private Control FileEditor(Node node, Parameter p)
     {
         var file = Importing.FileOf(node);
@@ -85,6 +89,16 @@ public sealed partial class Inspector
             embed.Name = "EmbedFile";
             embed.Margin = new Avalonia.Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
             buttons.Children.Add(embed);
+        }
+
+        // An imported drawing is made a sketch of its own geometry here too (the palette's and the node menu's Make editable).
+        if (node.Operation == BuiltIn.ImportDrawingId && MakeEditable is { } editable)
+        {
+            var make = Ui.Button(Editable.Command, editable);
+            make.Name = "MakeEditable";
+            make.Explained(Editable.Description);
+            make.Margin = new Avalonia.Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
+            buttons.Children.Add(make);
         }
 
         if (ChooseFile is { } choose)

@@ -1145,23 +1145,38 @@ public sealed class AppStore
         // function's body previewed with its reference case): what pays a sketch's snapshot that floats.
         var snapshots = new Dictionary<NodeId, Node>();
         var gate = new object();
+        // One partial publish waiting at a time: it takes the results as they are when it runs, so results that come faster
+        // than the UI thread shows them are shown together, never each one copied and shown in turn (a sketch of two
+        // thousand curves reports each of its nodes, and the views were drawn again thousands of times as it was worked
+        // out: the review of Make editable, 23 November 2026). The last, finished, is always published.
+        var waitingToPublish = 0;
         void Publish(bool finished)
         {
-            Dictionary<NodeId, Value> copy;
-            Dictionary<SelectorPlace, Value> selected;
-            Dictionary<NodeId, Node> drawn;
-            lock (gate)
+            if (!finished && Interlocked.Exchange(ref waitingToPublish, 1) == 1)
             {
-                copy = new Dictionary<NodeId, Value>(results);
-                selected = new Dictionary<SelectorPlace, Value>(selections);
-                drawn = new Dictionary<NodeId, Node>(snapshots);
+                return;
             }
 
             _post(() =>
             {
+                if (!finished)
+                {
+                    Interlocked.Exchange(ref waitingToPublish, 0);
+                }
+
                 if (run.IsCancellationRequested)
                 {
                     return;
+                }
+
+                Dictionary<NodeId, Value> copy;
+                Dictionary<SelectorPlace, Value> selected;
+                Dictionary<NodeId, Node> drawn;
+                lock (gate)
+                {
+                    copy = new Dictionary<NodeId, Value>(results);
+                    selected = new Dictionary<SelectorPlace, Value>(selections);
+                    drawn = new Dictionary<NodeId, Node>(snapshots);
                 }
 
                 // Finished, it pays what floats and it selects well (and then is worked out again, filled).

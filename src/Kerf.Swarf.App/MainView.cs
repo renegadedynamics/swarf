@@ -72,6 +72,7 @@ public sealed partial class MainView : UserControl
             HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow, AskHandle = (node, parameter) => Model.AskHandle(node, parameter),
             ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
             ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
+            MakeEditable = () => PaletteItems().First(i => i.Title == Editable.Command).Invoke(Say),
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
             GroupSelected = () => Ui.Observe(GroupAsync()),
         };

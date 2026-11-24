@@ -991,24 +991,175 @@ public static partial class SketchNodes
     /// </summary>
     public static Node WithPositions(Node sketch, SketchSolution solution, IReadOnlyDictionary<string, NodeId> ids)
     {
-        static Literal P(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
         var byNode = ids.ToDictionary(kv => kv.Value, kv => kv.Key);
+        var entities = solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        SketchEntity? Of(NodeId node) => byNode.TryGetValue(node, out var id) ? entities.GetValueOrDefault(id) : null;
+        var geometry = NodesOf(sketch).Where(n => IsGeometry(n) && !ModelEdges.Is(n)).ToList();
+        // Points the solve put at one place (ends joined) are written as one: where any of them moved, all are written to the
+        // same thousandth, so what was joined stays exactly joined and the drawing solves as the drag's preview showed (the
+        // review: a corner's two ends, rounded each on its own, came apart and the faces changed when let go).
+        var joined = Joined([.. geometry.SelectMany(n => Of(n.Id) is { } e ? PointsOf(n, e) : [])]);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
-            !IsGeometry(n) || !byNode.TryGetValue(n.Id, out var id) ? n
+            !IsGeometry(n) || !byNode.ContainsKey(n.Id) ? n
             // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
-            : ModelEdges.Is(n) ? Stored(n, solution.Entities.FirstOrDefault(e => e.Id == id))
-            : solution.Entities.FirstOrDefault(e => e.Id == id) switch
-            {
-                SketchPoint e => n.WithArgument("at", P(e.Position)),
-                SketchLine e => n.WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
-                SketchCircle e => n.WithArgument("center", P(e.Center)).WithArgument("radius", new Literal(new NumberValue(Math.Round(e.Radius, 3), Dimension.Length))),
-                SketchArc e => n.WithArgument("center", P(e.Center)).WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
-                SketchEllipse e => n.WithArgument("center", P(e.Center)).WithArgument("major", P(e.Major))
-                                    .WithArgument("minor", new Literal(new NumberValue(Math.Round(e.MinorRadius, 3), Dimension.Length))),
-                SketchSpline e => n.WithArgument("points", Points(e.ControlPoints.Select(p => (Value)P(p).Value))),
-                _ => n,
-            })]));
+            : ModelEdges.Is(n) ? Stored(n, Of(n.Id))
+            : Positioned(n, Of(n.Id), joined))]));
     }
+
+    // Each point of an entity, where the solve put it, and as its node holds it.
+    private static IEnumerable<(Point2D At, VectorValue? Stored)> PointsOf(Node n, SketchEntity e)
+    {
+        VectorValue? At(string name) => n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } ? v : null;
+        switch (e)
+        {
+            case SketchPoint p:
+                yield return (p.Position, At("at"));
+                break;
+            case SketchLine l:
+                yield return (l.Start, At("start"));
+                yield return (l.End, At("end"));
+                break;
+            case SketchCircle c:
+                yield return (c.Center, At("center"));
+                break;
+            case SketchArc a:
+                yield return (a.Center, At("center"));
+                yield return (a.Start, At("start"));
+                yield return (a.End, At("end"));
+                break;
+            case SketchEllipse o:
+                yield return (o.Center, At("center"));
+                yield return (o.Major, At("major"));
+                break;
+            case SketchSpline sp:
+                var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } ? list.Items : null;
+                for (var i = 0; i < sp.ControlPoints.Length; i++)
+                {
+                    yield return (sp.ControlPoints[i], was is not null && i < was.Count ? was[i] as VectorValue : null);
+                }
+
+                break;
+        }
+    }
+
+    // Where each solved point is written when it moved: the points within a billionth of a millimetre of one another one
+    // place, written to the thousandth from the first, where any of them moved; null where none did.
+    private static Func<Point2D, Literal?> Joined(IReadOnlyList<(Point2D At, VectorValue? Stored)> points)
+    {
+        const double cell = 1e-6;
+        static (long, long) Key(Point2D p) => ((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Y / cell));
+        var groups = new List<(Point2D First, bool Moved)>();
+        var grid = new Dictionary<(long, long), List<int>>();
+        int GroupOf(Point2D p, bool add)
+        {
+            var (kx, ky) = Key(p);
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    foreach (var g in grid.GetValueOrDefault((kx + dx, ky + dy)) ?? [])
+                    {
+                        if (Math.Abs(groups[g].First.X - p.X) <= 1e-9 && Math.Abs(groups[g].First.Y - p.Y) <= 1e-9)
+                        {
+                            return g;
+                        }
+                    }
+                }
+            }
+
+            if (!add)
+            {
+                return -1;
+            }
+
+            groups.Add((p, false));
+            (grid.TryGetValue((kx, ky), out var list) ? list : grid[(kx, ky)] = []).Add(groups.Count - 1);
+            return groups.Count - 1;
+        }
+
+        foreach (var (at, stored) in points)
+        {
+            var g = GroupOf(at, add: true);
+            if (stored is not { } v || !Near(v, at))
+            {
+                groups[g] = groups[g] with { Moved = true };
+            }
+        }
+
+        return p => GroupOf(p, add: false) is var g and >= 0 && groups[g].Moved ? Rounded(groups[g].First) : null;
+    }
+
+    // An entity's node with where a solve put it: each value the solve moved written to the thousandth of a millimetre (a
+    // point joined to others as they are, Joined), and each it left where it is drawn (within a billionth) kept exactly as
+    // written, so a drag rounds only what it changed: an imported drawing's curves, a hole's radius, a spline's other control
+    // points stay as the file had them (Make editable, 23 November 2026, and its review).
+    private static Node Positioned(Node n, SketchEntity? solved, Func<Point2D, Literal?> joined)
+    {
+        Literal P(string name, Point2D p) => joined(p) ?? (n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } kept && Near(v, p) ? kept : Rounded(p));
+        Literal L(string name, double x) => n.Arguments.GetValueOrDefault(name) is Literal { Value: NumberValue v } kept && Math.Abs(v.Number - x) <= 1e-9
+            ? kept : new Literal(new NumberValue(Math.Round(x, 3), Dimension.Length));
+        Literal Points(SketchSpline e)
+        {
+            var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } && list.Items.Count == e.ControlPoints.Length ? list.Items : null;
+            return SketchNodes.Points(e.ControlPoints.Select((p, i) => joined(p)?.Value ?? (was?[i] is VectorValue v && Near(v, p) ? v : (Value)Rounded(p).Value)));
+        }
+
+        // An arc's ends are written as any point is (to the thousandth where moved, as one with the ends joined to them),
+        // and its centre, where anything of it moved, worked out from those ends and the radius the solve gave it, on the
+        // side the solve put it, unrounded: so both ends lie on its circle exactly and it meets what it is joined to. Its
+        // ends are what other curves share, so they are what must stay put; the centre is its own. A centre rounded on its
+        // own left the ends off the circle (radii 5.5085 and 5.5087), the arc missed the joined line and the faces changed
+        // when let go (the review's fourth round).
+        Node Arc(SketchArc e)
+        {
+            var (start, end, centre) = (P("start", e.Start), P("end", e.End), P("center", e.Center));
+            var stored = n.Arguments;
+            if (ReferenceEquals(start, stored.GetValueOrDefault("start")) && ReferenceEquals(end, stored.GetValueOrDefault("end")) &&
+                ReferenceEquals(centre, stored.GetValueOrDefault("center")))
+            {
+                return n;
+            }
+
+            var (a, b) = ((VectorValue)start.Value, (VectorValue)end.Value);
+            var radius = Math.Sqrt(((e.Start.X - e.Center.X) * (e.Start.X - e.Center.X)) + ((e.Start.Y - e.Center.Y) * (e.Start.Y - e.Center.Y)));
+            var (mx, my) = ((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+            var chord = Math.Sqrt((dx * dx) + (dy * dy));
+            if (chord > 1e-12)
+            {
+                // Along the chord's normal, as far as the radius puts the centre, on the solved centre's side.
+                var (nx, ny) = (-dy / chord, dx / chord);
+                var away = Math.Sqrt(Math.Max(0, (radius * radius) - (chord * chord / 4)));
+                var side = (((e.Center.X - mx) * nx) + ((e.Center.Y - my) * ny)) < 0 ? -1.0 : 1.0;
+                centre = new Literal(new VectorValue(mx + (side * away * nx) + 0.0, my + (side * away * ny) + 0.0, 0));
+            }
+
+            return n.WithArgument("center", centre).WithArgument("start", start).WithArgument("end", end);
+        }
+
+        return solved switch
+        {
+            SketchPoint e => n.WithArgument("at", P("at", e.Position)),
+            SketchLine e => n.WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
+            SketchCircle e => n.WithArgument("center", P("center", e.Center)).WithArgument("radius", L("radius", e.Radius)),
+            SketchArc e => Arc(e),
+            SketchEllipse e => n.WithArgument("center", P("center", e.Center)).WithArgument("major", P("major", e.Major)).WithArgument("minor", L("minor", e.MinorRadius)),
+            SketchSpline e => n.WithArgument("points", Points(e)),
+            _ => n,
+        };
+    }
+
+    private static bool Near(VectorValue v, Point2D p) => Math.Abs(v.X - p.X) <= 1e-9 && Math.Abs(v.Y - p.Y) <= 1e-9;
+
+    private static Literal Rounded(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
+
+    /// <summary>A sketch's Faces from (<see cref="SketchFaces"/>, draft 32): its argument's key, Every region where it has
+    /// none.</summary>
+    public const string FacesFrom = "faces", EveryRegion = "regions", ClosedPaths = "paths";
+
+    /// <summary>Whether a sketch's faces are its closed curves' by the even-odd rule (Faces from: Every closed path).</summary>
+    public static bool EveryClosedPath(Node sketch) =>
+        sketch.Arguments.GetValueOrDefault(FacesFrom) is Literal { Value: ChoiceValue { Choice: ClosedPaths } };
 
     /// <summary>A spline's control points as its node holds them: a list of points.</summary>
     public static Literal Points(IEnumerable<Value> points) => new(new ListValue(points.ToSchematiqList()));
@@ -1276,7 +1427,7 @@ public static partial class SketchNodes
             return new Solved(Carrying(ConstrainedSketches.Empty), parts);
         }
 
-        var outcome = ConstrainedSketches.Solve(input, dimensions);
+        var outcome = ConstrainedSketches.Solve(input, dimensions, EveryClosedPath(sketch));
         if (outcome.Solution is not { } solution)
         {
             // Not built: the node it names is the one at fault, its message without the sketch's words around it; the

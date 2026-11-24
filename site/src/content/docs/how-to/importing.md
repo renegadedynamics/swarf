@@ -76,7 +76,8 @@ is drawn:
   how many. Shapes hidden, or whose fill isn't drawn (an opacity of 0), paint nothing.
 - **Outlines** (a DXF, or an SVG drawn as lines with no fill, as laser files are): an outline inside another is a hole,
   one inside that a face again, as a cutter reads them. Outlines that cross each other are cut where they cross, each
-  piece a face, and Swarf says so.
+  piece a face, and Swarf says so. Where separate lines meet three or more at a point (two squares drawn as seven lines,
+  the middle once; parts nested on common lines), every area they enclose is a face, and Swarf says where they meet.
 - **A shape drawn twice** (common in exported DXF and laser files) comes in once, and Swarf says how many copies it
   dropped. No two faces of an imported drawing ever overlap; if one did, Swarf would say so, with how much.
 - **Faces from**, under More options, chooses otherwise: **What is filled** takes only the filled shapes, and **Every
@@ -90,8 +91,49 @@ their units (96 pixels to the inch where it gives none), a DXF's `$INSUNITS` (ch
 it says wrongly). Text, images, hatches and dimensions are left out and said; turn text into paths in the program that
 made the file to import it. A path whose ends almost meet is left open and the gap is said.
 
-The sketch follows its file. To change a shape, change the file and take the new one, or draw over it in a sketch of
-your own.
+The sketch follows its file. To change a shape, change the file and take the new one, make the drawing editable
+(below), or draw over it in a sketch of your own.
+
+## Make a drawing editable
+
+To move a hole, widen a slot or round a corner of an imported drawing in Swarf itself, select its node and choose **Make
+editable**: in the palette, on the node's menu (right-click), or under its file in the inspector. The drawing becomes an
+ordinary sketch, in the same place, with the same name, and whatever used it now uses the sketch: the model doesn't
+change. One undo puts the drawing back. Then draw in it as in any sketch: drag a hole's centre and the plate's hole moves
+with it. Only ends that meet in the file are held together, so dragging a corner of an outline moves the sides that
+meet there and bends the outline with them; what isn't joined to what you drag stays exactly where it was.
+
+- **Holes stay holes.** The sketch's **Faces from** (under More options) is **Every closed path**, so a curve inside
+  another is a hole, as in the drawing: a plate with holes, a letter with its counter. Where the drawing's faces meet
+  side by side instead (two squares sharing a side, outlines that cross), it is **Every region**, and a side the file
+  draws twice, once for each face, is drawn once. Shapes the drawing unites come in as the outline of the face it makes
+  of them.
+- **Every curve stays exactly the file's.** A line is a line, an arc an arc, a circle a circle, a whole ellipse an
+  ellipse, a Bézier curve or a spline a spline of the same points and degree. Swarf checks this before it changes
+  anything: the sketch is solved and compared with the drawing, curve by curve and face by face.
+- **Only what the file makes certain is held.** Ends that meet in the file are joined (Coincident), and a line exactly
+  level or upright in the file is held Horizontal or Vertical. Nothing else is: no tangents, sizes or positions are
+  guessed, so the rest is free to drag, and nothing moves when the sketch is first solved.
+- **It no longer follows its file.** The message says so, and so does the undo history. A file kept in the document
+  goes with the node, unless another node keeps the same file; a file kept beside the document is left where it is.
+- An outline with no fill beside filled shapes stays a construction line, which a sketch leaves out of its result: an
+  SVG or DXF export of the sketch doesn't draw it.
+
+Some drawings can't be made editable yet, and Swarf says which and why rather than give another model:
+
+- **Faces that both nest and meet side by side** (two plates with holes touching along a side): neither Faces from
+  holds them exactly, and the message says why for each.
+- **Filled shapes overlapping round a middle the fill leaves empty** (two filled circles crossing, by the even-odd
+  rule; a star's points): the faces meet only at points round a hole no outline of its own bounds, which a sketch can't
+  hold.
+- **An open line across a face** (or open lines joined into a loop). In a sketch every curve that isn't construction
+  divides the areas it crosses, where the drawing keeps its open lines apart from its faces.
+- **A curve a sketch can't hold exactly**: an elliptical arc (a sketch holds whole ellipses), a rational spline, a
+  spline of degree four or more, a Bézier with one handle pulled back onto its end (one with both is straight, and
+  comes in as a line), or a straight Bézier whose handles reach past its ends, so that it runs back over itself. The message names each, where it starts and ends. Swarf never approximates one.
+- **More than 2,000 curves**: a sketch solves and draws every curve at each change, which would be slow.
+
+For these, keep the drawing fixed to its file and draw what you want to change in a sketch of your own over it.
 
 ## Where the file is kept
 

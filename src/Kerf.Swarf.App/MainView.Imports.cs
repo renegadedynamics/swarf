@@ -40,6 +40,25 @@ public sealed partial class MainView
         }
     }
 
+    /// <summary>
+    /// Make editable (C28): the selected imported drawing made a sketch. The work (reading its file, making the sketch,
+    /// solving it and comparing it with the drawing) is done off the UI thread; the store is given only the answer, which it
+    /// refuses where the node has changed meanwhile (<see cref="Editable.Apply"/>), so it never waits on the work.
+    /// </summary>
+    private async Task MakeEditableAsync()
+    {
+        if (Editable.Unavailable(Store.State) is { } why)
+        {
+            ShowMessage(why, error: false);
+            return;
+        }
+
+        var node = Store.State.SelectedNode!;
+        ShowMessage($"Making {Telling.Name(Store.State.Graph, node.Id)} editable…", error: false);
+        var answer = await Task.Run(() => Editable.Work(node));
+        Store.Dispatch(s => Editable.Apply(s, node, answer));
+    }
+
     /// <summary>Asks for a picture and brings it in as a reference image to draw over (Reference image…): what Import… does
     /// with a picture, the chooser showing pictures first. A file of another kind chosen there is refused, saying so.</summary>
     public async Task ImportPictureAsync()
@@ -141,10 +160,33 @@ public sealed partial class MainView
 
         Importing.Choose(Preferences, Files.CurrentPath, real);
         var chosen = new HashSet<string>([real], StringComparer.Ordinal);
-        var graph = Store.State.Graph;
-        var loaded = await Task.Run(() => ImportFiles.Load(graph, DocumentFolder, chosen: f => chosen.Contains(f) || Importing.IsChosen(Preferences, Files.CurrentPath, f)));
-        // Not an edit: the document is as it was, its file now read.
-        Store.Dispatch(s => ReferenceEquals(s.Graph, graph) ? s with { Graph = loaded, Saved = s.Dirty ? s.Saved : loaded } : s);
+        // Read on a worker from the graph as it is, and given to the store only if the graph is still that one: an edit made
+        // meanwhile is never undone by an older graph. Where one was made, the graph as it now is is read again (the choice
+        // is remembered, so that is the same read); only if it keeps changing is it said, so the read is never dropped
+        // without a word (the review's fourth round).
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var graph = Store.State.Graph;
+            var loaded = await Task.Run(() => ImportFiles.Load(graph, DocumentFolder, chosen: f => chosen.Contains(f) || Importing.IsChosen(Preferences, Files.CurrentPath, f)));
+            var applied = false;
+            // Not an edit: the document is as it was, its file now read.
+            Store.Dispatch(s =>
+            {
+                if (!ReferenceEquals(s.Graph, graph))
+                {
+                    return s;
+                }
+
+                applied = true;
+                return s with { Graph = loaded, Saved = s.Dirty ? s.Saved : loaded };
+            });
+            if (applied)
+            {
+                return;
+            }
+        }
+
+        ShowMessage($"{Path.GetFileName(real)} wasn't read: the document kept changing while it was being read. Choose Read it again. (swarf.import-file-not-read)");
     }
 
     /// <summary>A file dropped on the window: a graph (.swarf) is opened, asking first where there are unsaved changes; a

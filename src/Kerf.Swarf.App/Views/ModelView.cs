@@ -97,12 +97,31 @@ public sealed partial class ModelView : UserControl
         var hover = Session.Colours.Hover;
         Session.Notes = [.. _sketchNotes, .. SketchCommands.DropWords(_store.State, _grab, to, tolerance, !AltHeld)
                                                          .Select(w => new Note(World(w.At), w.Words, hover))];
+        // A large sketch (a drawing made editable) shows its curves as they move, and works its faces out when let go:
+        // working them out at each step would keep the drag from following the pointer (said, so the faces' standing
+        // still isn't taken for the answer).
+        if (_grab.Drawing.Profile.Count > LargeSketch)
+        {
+            _dragNote = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"This sketch has {_grab.Drawing.Profile.Count:N0} curves: its faces are worked out when you let go.");
+            ShowStatus();
+            return;
+        }
+
         _facesWanted = _grab;
         if (!_facesBusy)
         {
             Shown = DragFaces();
         }
     }
+
+    /// <summary>The most curves a sketch has for its faces to be worked out at each step of a drag; past it, the curves
+    /// alone follow the pointer, and the faces come when it is let go. Measured (<c>EditableDragCostTests</c>, Release, this
+    /// Mac, 23 November 2026): a step's solve 3 ms at 90 curves, 16 ms at 1,800, so the curves follow at 60 frames a second
+    /// and more; a step's faces 80 ms at 90 curves and 101 at 180 by Every closed path, 33 and 44 by Every region, 464 and
+    /// 180 at 1,800. At 150 the faces keep to about 10 a second.</summary>
+    public const int LargeSketch = 150;
+
+    private string? _dragNote;
 
     // The faces keeping up with a drag: worked out off the UI thread from the newest step's solution (steps that come
     // while one is being worked out are skipped, not queued), with the same call the node uses, so they're what letting go
@@ -128,9 +147,21 @@ public sealed partial class ModelView : UserControl
                 }
 
                 var frame = _frame;
+                // Its Faces from, as the node keeps its faces (C20): every region, or by its closed paths, even-odd.
+                var everyClosedPath = grab.Node is { } dragged && _store.State.Graph.Find(dragged)?.Node is { } sketchNode && Core.Sketching.SketchNodes.EveryClosedPath(sketchNode);
                 var (item, problem) = await Task.Run(() =>
                 {
-                    var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
+                    Kerf.Result<Kerf.Modeling.Sketch> faces;
+                    try
+                    {
+                        faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution, everyClosedPath);
+                    }
+                    catch (Core.Refused refused)
+                    {
+                        // Every closed path can't be said here (its paths branch): said, as the node will say it.
+                        return ((SceneItem?)null, (string?)refused.Said);
+                    }
+
                     // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
                     return faces.TryGetValue(out var sketch)
                         ? (SceneItem.FromMesh(grab.Node.Value, (Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch).Triangulate()), (string?)null)
@@ -546,6 +577,7 @@ public sealed partial class ModelView : UserControl
             var grab = _grab;
             _grab = null;
             _dragProblem = null; // the node's own result says what's wrong from here
+            _dragNote = null;
 
             if (moved && grab is not null)
             {
@@ -2112,6 +2144,11 @@ public sealed partial class ModelView : UserControl
         if (_dragProblem is { } dragging)
         {
             parts.Add(dragging);
+        }
+
+        if (_dragNote is { } note)
+        {
+            parts.Add(note);
         }
 
         // A handle being dragged: its figure, and whether what is shown is settled, or refused (C17's rule for results
