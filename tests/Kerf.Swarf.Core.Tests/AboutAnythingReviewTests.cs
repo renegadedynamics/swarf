@@ -253,7 +253,7 @@ public sealed class AboutAnythingReviewTests
     // ----- 3. Copies along a path that cross copies other than their neighbours
 
     [Fact]
-    public async Task Copies_across_a_hairpin_warn_and_a_rows_or_a_rings_overlap_stays_as_settled()
+    public async Task Copies_across_a_hairpin_warn_and_so_do_a_rows_or_a_rings_that_overlap()
     {
         // Out 30, round a half circle of radius 0.75, back 30: 2 mm cubes 5.2 apart cross the copies across the bend,
         // which aren't their neighbours: twelve of them, 57.2 of the path's 60 + 0.75π. Said, joined or cut.
@@ -269,14 +269,15 @@ public sealed class AboutAnythingReviewTests
         Assert.Contains(cut.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
 
         // A row of 10 mm boxes 5 apart, each crossing the next; eight 2 mm boxes turned about Z 2 mm from it: a row's and a
-        // ring's overlapping copies say nothing, as C22's settled notes have them (the owner's to change), and are joined.
+        // ring's overlapping copies are joined, and said, as a path's are (the owner's ruling, 24 November 2026, which
+        // replaced the settled line that they say nothing; PatternOverlapTests has the rest).
         var box = Box(10, 10, 10);
         var line = await Last(box, Node("op.pattern-line", ("shape", Ref(box)), ("count", Plain(3)), ("spacing", Mm(5))));
-        Assert.DoesNotContain(line.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
+        Assert.Contains(line.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
         Assert.Equal(2000, PartOf(line).Volume, 6);
         var small = Node("op.move", ("shape", Box(2, 2, 2) is var s ? Ref(s) : Up), ("by", Vector(2, 0, 0)));
         var ring = await Last(s, small, Node("op.pattern-circle", ("shape", Ref(small)), ("count", Plain(8))));
-        Assert.DoesNotContain(ring.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
+        Assert.Contains(ring.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
 
         // Along a path, touching is not crossing: three 2 mm cubes 2 apart along a line make a bar, and say nothing.
         var straight = Sketch("line a (0, 0) (40, 0)\nfix a");

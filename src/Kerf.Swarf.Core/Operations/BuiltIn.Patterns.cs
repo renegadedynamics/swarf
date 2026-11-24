@@ -97,6 +97,7 @@ public static partial class BuiltIn
                 Tucked = true,
                 Documentation = "What the Spacing measures: between one copy and the next, or from the first to the last, as a sketch's pattern's does.",
             },
+            MeantToOverlap(),
             .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
@@ -111,20 +112,22 @@ public static partial class BuiltIn
             var count = (int)i.Number("count");
             var d = i.Axis("direction").Direction;
             var spacing = i.Number("spacing");
-            var step = i.Choice("spacing-is") == "whole" ? count > 1 ? spacing / (count - 1) : 0 : spacing;
+            var whole = i.Choice("spacing-is") == "whole";
+            var step = whole ? count > 1 ? spacing / (count - 1) : 0 : spacing;
             var shape = i.Part("shape");
             var places = Enumerable.Range(1, count - 1).Select(n => new Location(new Vector3D(n * step * d.X, n * step * d.Y, n * step * d.Z))).ToList();
             return Patterned(i, shape, places, [.. places.Select(p => (Shape)(p * shape).Shape)],
                 "Give a Spacing that moves each copy clear of the last: 0 mm leaves every copy where the solid is.",
                 "Check Count, Direction and Spacing against the target: the copies run from the solid itself, the Spacing apart, and each must meet " +
-                "the target to do anything to it. Give a smaller Count or Spacing, or make the target bigger.");
+                "the target to do anything to it. Give a smaller Count or Spacing, or make the target bigger.",
+                Checks.Spread.Line(i.Axis("direction"), step), clear => RowApart(clear, spacing, count, whole));
         },
         Export = e =>
         {
             var whole = (e.Literal("spacing-is") as ChoiceValue)?.Choice == "whole";
             var step = whole ? $"{e["spacing"]} / ({Count(e)} - 1)" : e["spacing"];
             return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape)(new Location(DirectionOf({e["direction"]}) * " +
-                                          $"(n * ({step}))) * {e["shape"]}).Shape))");
+                                          $"(n * ({step}))) * {e["shape"]}).Shape){Spread(e, $"Checks.Spread.Line({e["direction"]}, {step})")})");
         },
     };
 
@@ -182,6 +185,7 @@ public static partial class BuiltIn
                 Documentation = "Run the copies the other way along the path: round a closed one clockwise, seen from above; along an open one from " +
                                 "its other end.",
             },
+            MeantToOverlap(),
             .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
@@ -218,7 +222,8 @@ public static partial class BuiltIn
             var made = Patterned(i, shape, places, copies,
                 "Give a path that goes somewhere: the copies are moved by how far along it they are, so a path of no length leaves them where the solid is.",
                 "Check the Path, Count and Spacing against the target: the copies run from the solid itself, moved as far as the path goes, and each " +
-                "must meet the target to do anything to it.", overlaps: true);
+                "must meet the target to do anything to it.", null,
+                _ => "Give a bigger Spacing or a smaller Count, or move the solid further from the path, so the copies stand apart.");
             // A start that is a near tie may jump round the path as the solid moves: said, never left to surprise.
             return made is PartValue && run.Doubt is { } doubt
                 ? made with
@@ -236,14 +241,14 @@ public static partial class BuiltIn
             var spread = (e.Literal("spacing-is") as ChoiceValue)?.Choice ?? "whole";
             var count = spread == "fit" ? "0" : Count(e);
             var spacing = spread == "whole" ? "0.0" : e["spacing"];
-            return Combined(e, "pattern", $"AlongAPath.Copies({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}, {e["reverse"]})");
+            return Combined(e, "pattern", $"AlongAPath.Copies({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}, {e["reverse"]}, {e[MeantToOverlapName]})");
         },
     };
 
-    // What a row or a ring does with copies that run into each other, said in the node's own words: the owner's question
-    // whether it should warn, as a path's copies do (C22's notes), is open, and until he rules it is never a surprise.
-    private const string Overlaps = "Copies that overlap are joined into one solid where they meet, without a warning (a star of six from one box " +
-                                       "is one solid); Pattern along a path warns of copies that cross.";
+    // What a pattern does with copies that run into each other, said in the node's own words (the owner's ruling, 24
+    // November 2026: a row or a ring warns, as a path's copies do).
+    private const string Overlaps = "Copies that overlap each other are joined where they meet, and said, with how far and the least spacing that " +
+                                    "stands them apart; Meant to overlap, under More options, says nothing of it (a star of six from one box).";
 
     // And copies joined to the solid that touch neither it nor each other, which are said.
     private const string Standing = "Joined to the solid, copies that touch neither it nor a copy joined to it are separate solids, and said; as a New " +
@@ -252,23 +257,88 @@ public static partial class BuiltIn
     /// <summary>The warning of a path whose start is a near tie, so may jump round it as the solid moves.</summary>
     public const string PathStartUnclear = "swarf.path-start-unclear";
 
-    /// <summary>The warning of copies along a path that cross each other.</summary>
-    public const string CopiesOverlap = "swarf.copies-overlap";
+    /// <summary>The warning of a pattern's copies that overlap each other (<see cref="Checks.Overlap"/>).</summary>
+    public const string CopiesOverlap = Checks.CopiesOverlap;
 
-    // Copies that cross each other, in any pattern (the review: a hairpin path's copies crossing copies across the bend,
-    // and rows whose copies run into each other, were joined in silence): the joined copies' volume, which the pattern
-    // has worked out already, says whether any do; only then are the solids of every copy swept by their boxes along X,
-    // so only those whose boxes meet are Booleaned, never every pair. Each pair is named as the maker counts the copies.
-    // Two solids of the one copy that overlap (a list given as the shape) are the shape's own, not the pattern's, and
-    // say nothing here; where the volume says copies overlap and no pair can be found, that is still said.
-    private static Notice? Overlapping(Part shape, IReadOnlyList<Shape> copies, Part joined) =>
-        AlongAPath.Overlap(shape, copies, joined) is { } said
-            ? new Notice(CopiesOverlap, said)
-            {
-                Try = "Give a bigger spacing or a smaller count, or move the solid further from the path, so the copies stand apart; or leave it, " +
-                      "if copies running into each other is what you want.",
-            }
-            : null;
+    /// <summary>The switch that says a pattern's copies are meant to overlap, so nothing is said of it.</summary>
+    public const string MeantToOverlapName = "overlap";
+
+    // Copies that overlap each other are joined where they meet, which is said unless they are meant to (the owner's
+    // ruling, 24 November 2026): one switch, saved in the file, on every pattern, off by default, so the simple case
+    // holds no question and a new pattern whose copies run into each other says so. The warning's own button switches
+    // it on (the inspector's), as its Try says.
+    private static Parameter MeantToOverlap() => new(MeantToOverlapName, "Meant to overlap", ValueKind.Boolean)
+    {
+        Default = new BooleanValue(false),
+        Tucked = true,
+        Documentation = "Whether the copies are meant to overlap each other: on, they are joined where they meet and nothing is said of it. " +
+                        "Off, copies that overlap are said, naming them and how far they overlap, with the least spacing that stands them apart.",
+    };
+
+    // The export's spread for a row's or a ring's overlap check, or none where the copies are meant to overlap: a switch
+    // given as it is needs no test where the code runs.
+    private static string Spread(ExportInputs e, string spread) => e.Literal(MeantToOverlapName) switch
+    {
+        BooleanValue { Boolean: true } => "",
+        BooleanValue => $", {spread}",
+        _ => $", {e[MeantToOverlapName]} ? null : {spread}",
+    };
+
+    // How to stand a row's copies apart, given the least step that does (Checks.Spread.Clear): the Spacing to give, as the
+    // node measures it, the copies' own way (a negative Spacing runs back); first to last, a Count that fits too.
+    private static string RowApart(double? clear, double spacing, int count, bool whole)
+    {
+        if (clear is not { } c)
+        {
+            return "Give a bigger Spacing so the copies stand apart.";
+        }
+
+        var sign = spacing < 0 ? -1 : 1;
+        if (!whole)
+        {
+            return $"The least Spacing that stands them apart is {Checks.Figure(sign * c)} mm.";
+        }
+
+        var fits = (int)Math.Floor(Math.Abs(spacing) / c + 1e-9) + 1;
+        return $"The least Spacing, first to last, that stands them apart is {Checks.Figure(sign * c * (count - 1))} mm" +
+               (fits >= 2 ? $"; or give a Count of {fits} or fewer." : ".");
+    }
+
+    // How to stand a ring's copies apart, given the least turn between them that does: a Count that fits round the whole
+    // circle, or an Angle (or Count) that fits a part of it; or the solid further from the axis, which always helps.
+    private static string RingApart(double? clear, double angle, int count)
+    {
+        const string further = "move the solid further from the axis";
+        if (clear is not { } c)
+        {
+            return $"No turn about the axis stands them apart as the solid lies: {further}, or give a smaller Count.";
+        }
+
+        if (Math.Abs(angle) >= 360)
+        {
+            var fits = (int)Math.Floor(360 / c + 1e-9);
+            return $"The least turn between copies that stands them apart is {Checks.Figure(c)}°: " +
+                   (fits >= 2 ? $"give a Count of {fits} or fewer, or {further}." : $"{further}.");
+        }
+
+        var sign = angle < 0 ? -1 : 1;
+        var least = c * (count - 1);
+        var fit = (int)Math.Floor(Math.Abs(angle) / c + 1e-9) + 1;
+        var ways = new List<string>();
+        if (least <= 360)
+        {
+            ways.Add($"give an Angle of {Checks.Figure(sign * least)}° or more");
+        }
+
+        if (fit >= 2)
+        {
+            ways.Add($"{(ways.Count == 0 ? "give " : "")}a Count of {fit} or fewer");
+        }
+
+        ways.Add(further);
+        return $"The least turn between copies that stands them apart is {Checks.Figure(c)}°: " +
+               (ways.Count == 3 ? $"{ways[0]}, {ways[1]}, or {ways[2]}." : ways.Count == 2 ? $"{ways[0]}, or {ways[1]}." : $"{ways[0]}.");
+    }
 
     private static Operation PatternCircle() => new()
     {
@@ -291,6 +361,7 @@ public static partial class BuiltIn
                 Documentation = "How far round the copies go: all the way (360°), or from the first copy to the last; positive is anticlockwise, " +
                                 "seen from the axis's tip, negative the other way.",
             },
+            MeantToOverlap(),
             .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
@@ -308,7 +379,8 @@ public static partial class BuiltIn
             }
 
             var count = (int)i.Number("count");
-            var step = AngleStep(i.Number("angle"), count);
+            var angle = i.Number("angle");
+            var step = AngleStep(angle, count);
             var shape = i.Part("shape");
             var axis = i.Axis("axis");
             // The copies as they always were; their places, the same turns, only to tell where each is (Missed).
@@ -318,13 +390,16 @@ public static partial class BuiltIn
                 "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +
                 "Move the solid off the axis first, or choose another Axis.",
                 "Check Count, Angle and Axis against the target: the copies turn from the solid itself about the Axis, and each must meet the " +
-                "target to do anything to it. Move the solid nearer the Axis, give a smaller Angle, or make the target bigger.");
+                "target to do anything to it. Move the solid nearer the Axis, give a smaller Angle, or make the target bigger.",
+                Checks.Spread.Ring(axis, step, count, Math.Abs(angle) >= 360), clear => RingApart(clear, angle, count));
         },
         Export = e =>
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
+            var round = e.Literal("angle") is NumberValue { Number: 360 or -360 };
             var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape))");
+            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)" +
+                                          $"{Spread(e, $"Checks.Spread.Ring({e["axis"]}, {step}, {Count(e)}, {(round ? "true" : "false")})")})");
         },
     };
 
@@ -356,7 +431,11 @@ public static partial class BuiltIn
     // here proves nothing, so says nothing, as Mirror's check.
     // Each copy's place (the solid itself is the first, where it is) is given beside the copy, so where a copy lies can be
     // told by moving points and boxes, not shapes (Missed).
-    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit, bool overlaps = false)
+    // Copies that overlap each other are said unless Meant to overlap is on, in every Result (as a New solid too, the copies
+    // are joined to each other where they meet, so one solid where separate ones may have been meant), with how far where
+    // the spread is known (a row's, a ring's) and what stands them apart (apart, given the least step that does).
+    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit,
+                                   Checks.Spread? spread, Func<double?, string> apart)
     {
         var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
         var result = Combined(i, "pattern", joined);
@@ -380,10 +459,15 @@ public static partial class BuiltIn
             return result with { Warnings = [.. result.Warnings.Where(w => w.Code != JoinNothing), warning] };
         }
 
-        // Copies along a path that run into each other are joined where they meet, and said. A row or a ring whose copies
-        // overlap says nothing, as C22's settled notes have it (a new Pattern round a circle after a new Box is a star of
-        // six that says nothing): whether they should is the owner's to decide.
-        List<Notice> said = overlaps && joined.TryGetValue(out var whole) && Overlapping(shape, list, whole) is { } overlap ? [overlap] : [];
+        // Copies that run into each other are joined where they meet, and said (the owner's ruling, 24 November 2026), unless
+        // they are meant to.
+        var meant = i[MeantToOverlapName] is BooleanValue { Boolean: true };
+        List<Notice> said = !meant && joined.TryGetValue(out var whole) && Checks.Overlap(shape, list, whole, spread) is { } overlap
+            ? [new Notice(CopiesOverlap, overlap.Said)
+            {
+                Try = $"{apart(overlap.Clear)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
+            }]
+            : [];
         said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
         return said.Count > 0 ? result with { Warnings = [.. result.Warnings, .. said] } : result;
     }
