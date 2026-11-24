@@ -2270,6 +2270,12 @@ public sealed class Evaluator
             {
                 return ErrorValue.From(e.Diagnostics);
             }
+            catch (Refused e)
+            {
+                // Swarf's own refusal, from a check the exported code makes too (a point Kerf couldn't place inside or
+                // outside, Checks.Decided): the node's error in its own words, as the exported code throws it.
+                return new ErrorValue(e.Code, e.Said) { Try = e.Try.Length > 0 ? e.Try : null, Detail = e.Detail };
+            }
             catch (Exception e)
             {
                 return new ErrorValue("swarf.operation-failed", $"{what} failed in a way Swarf doesn't expect.")

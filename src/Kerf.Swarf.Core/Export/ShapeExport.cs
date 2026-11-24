@@ -118,6 +118,10 @@ public static class ShapeExport
     /// </summary>
     public const string Mark = "Written by Swarf";
 
+    /// <summary>A binary STL's header as Swarf writes it, its mark in it; never beginning "solid", which would make some
+    /// readers take the file for text.</summary>
+    public const string StlHeader = "Binary STL in millimetres. " + Mark;
+
     /// <summary>The mark as an SVG comment, after its XML declaration.</summary>
     public const string SvgMark = "<!-- " + Mark + " -->";
 
@@ -345,20 +349,43 @@ public static class ShapeExport
             return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
         }
 
-        var meshes = new List<BodyMesh>(target.Bodies.Count);
-        for (var i = 0; i < target.Bodies.Count; i++)
+        // Turned for print, the solids are turned and set down first, as a STEP's are: Kerf meshes each as drawn and places
+        // it last, so its triangles are the as-drawn ones turned.
+        IReadOnlyList<ExportBody> bodies = target.Turned ? [.. Turned(target).Select((solid, i) => target.Bodies[i] with { Solid = solid })] : target.Bodies;
+        List<BodyMesh> Meshed(IReadOnlyList<ExportBody> those, List<Notice> said)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var body = target.Bodies[i];
-            progress?.Report(new ExportProgress(i + 1, target.Bodies.Count, body.Name));
-            var called = body.Name ?? (target.Bodies.Count == 1 ? Lower(what).TrimEnd(',') : $"body {i + 1}");
-            meshes.Add(BodyMeshes.Mesh(body, called, settings, notes, cancellationToken: cancellationToken));
+            var made = new List<BodyMesh>(those.Count);
+            for (var i = 0; i < those.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var body = those[i];
+                progress?.Report(new ExportProgress(i + 1, those.Count, body.Name));
+                var called = body.Name ?? (those.Count == 1 ? Lower(what).TrimEnd(',') : $"body {i + 1}");
+                made.Add(BodyMeshes.Mesh(body, called, settings, said, cancellationToken: cancellationToken));
+            }
+
+            return made;
         }
 
+        var meshNotes = new List<Notice>();
+        var meshes = Meshed(bodies, meshNotes);
         if (target.Turned)
         {
-            meshes = Turned(meshes, target.Turn);
+            // Set down by the mesh's lowest point, which is what a slicer rests on the bed: Kerf's tight box can lie a
+            // little under it (0.005 mm, measured), so the solids are moved by what is left and meshed again, the same
+            // triangles moved (Kerf meshes as drawn, and keeps a shape's triangulation).
+            // Within a nanometre of the bed is on it: the turn's arithmetic leaves the lowest point some 1e-15 mm off, which
+            // no printer or slicer sees, and meshing again for that would mesh nearly every turned part twice.
+            var lowest = meshes.Min(m => m.Source!.GetPoints().Min(p => p.Z));
+            if (Math.Abs(lowest) > 1e-9)
+            {
+                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)) })];
+                meshNotes.Clear();
+                meshes = Meshed(bodies, meshNotes);
+            }
         }
+
+        notes.AddRange(meshNotes);
 
         var triangles = meshes.Sum(m => (long)m.TriangleCount);
         if (triangles > BodyMeshes.MaxTriangles)
@@ -371,11 +398,12 @@ public static class ShapeExport
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
+        var data = Written(format, meshes, settings, cancellationToken);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
 
-    // A STEP's solids turned the way up they print and set down on Z = 0, by Kerf's tight bounds.
+    // The solids turned the way up they print and set down on Z = 0, by Kerf's tight bounds: a STEP's, and a mesh file's
+    // before they are meshed.
     private static List<Shape> Turned(ExportTarget target)
     {
         var solids = target.Bodies.Select(b => b.Solid).ToList();
@@ -389,41 +417,28 @@ public static class ShapeExport
         return Math.Abs(lowest) > 0 ? [.. solids.Select(s => s.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)))] : solids;
     }
 
-    // Meshes made as drawn, their points turned about the origin and set down with the lowest at Z = 0: the as-drawn
-    // meshes rigidly moved, so their triangles, closedness and tolerance are the as-drawn file's. Each point is moved in
-    // double precision from its single-precision place, so points that were one stay one.
-    private static List<BodyMesh> Turned(List<BodyMesh> meshes, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn)
+    // The meshes checked, written by Kerf's writers as they are (Kerf 0.10.0, its decision 4703): an STL of every body's
+    // triangles in one list, under Swarf's header; a 3MF of an object and a build item for each body, named where it has a
+    // name, standing where its points are, its Application Swarf's mark. Each point is written in single precision, as each
+    // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here: the meshes are made already.
+    private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, CancellationToken cancellationToken)
     {
-        var (ux, uy, uz, angle) = turn is var (a, d) ? (a.X, a.Y, a.Z, d * Math.PI / 180) : (0.0, 0.0, 1.0, 0.0);
-        var (c, s) = (Math.Cos(angle), Math.Sin(angle));
-        double[] m =
-        [
-            c + ux * ux * (1 - c), ux * uy * (1 - c) - uz * s, ux * uz * (1 - c) + uy * s,
-            uy * ux * (1 - c) + uz * s, c + uy * uy * (1 - c), uy * uz * (1 - c) - ux * s,
-            uz * ux * (1 - c) - uy * s, uz * uy * (1 - c) + ux * s, c + uz * uz * (1 - c),
-        ];
-        var turned = new List<double[]>(meshes.Count);
-        var lowest = double.MaxValue;
-        foreach (var mesh in meshes)
+        var parts = meshes.Select(m => Kerf.Exchange.ModelNode.Part(m.Source ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write."), m.Name)).ToList();
+        var (tolerance, angle) = (settings.Millimetres, settings.Degrees * Math.PI / 180);
+        using var stream = new MemoryStream();
+        var result = format == ShapeFormat.Stl
+            ? Kerf.Exchange.Stl.Write(Kerf.Exchange.ModelNode.Assembly(parts), stream,
+                                      new Kerf.Exchange.StlWriteOptions { Producer = StlHeader, Tolerance = tolerance, Angle = angle }, cancellationToken)
+            : Kerf.Exchange.ThreeMf.Write(parts, stream, new Kerf.Exchange.ThreeMfWriteOptions { Producer = Mark, Tolerance = tolerance, Angle = angle }, cancellationToken);
+        if (result.IsFailure)
         {
-            var p = mesh.Positions;
-            var q = new double[p.Length];
-            for (var i = 0; i + 2 < p.Length; i += 3)
+            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused")
             {
-                double x = p[i], y = p[i + 1], z = p[i + 2];
-                q[i] = m[0] * x + m[1] * y + m[2] * z;
-                q[i + 1] = m[3] * x + m[4] * y + m[5] * z;
-                q[i + 2] = m[6] * x + m[7] * y + m[8] * z;
-                lowest = Math.Min(lowest, q[i + 2]);
-            }
-
-            turned.Add(q);
+                Detail = string.Join(" ", result.Diagnostics.Where(d => d.IsError).Select(d => d.Message)),
+            };
         }
 
-        return [.. meshes.Select((mesh, k) => mesh with
-        {
-            Positions = [.. turned[k].Select((v, i) => (float)(i % 3 == 2 ? v - lowest : v) + 0.0f)],
-        })];
+        return stream.ToArray();
     }
 
     // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.

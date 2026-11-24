@@ -122,7 +122,7 @@ public static class Holes
         for (var n = 0; n < points.Count; n++)
         {
             var point = points[n];
-            var on = faces.Where(f => f.IsInside(point, OnFace)).ToList();
+            var on = faces.Where(f => Checks.Decided(q => f.IsInside(q, OnFace), point)).ToList();
             if (on.Count == 0)
             {
                 return (null, new ErrorValue(HolePoint, $"Point {n + 1}, at {Describe(point)}, isn't on the target's surface, so it can't take a hole.")
@@ -184,7 +184,7 @@ public static class Holes
                 var faces = shape.Faces();
                 return points.Select((point, n) =>
                 {
-                    var on = faces.Where(f => f.IsInside(point, 1e-5)).ToList();
+                    var on = faces.Where(f => Checks.Decided(q => f.IsInside(q, 1e-5), point)).ToList();
                     if (on.Count == 0)
                     {
                         throw new Refused("swarf.hole-point", $"Point {n + 1}, at {point}, isn't on the solid's surface, so it can't take a hole.");

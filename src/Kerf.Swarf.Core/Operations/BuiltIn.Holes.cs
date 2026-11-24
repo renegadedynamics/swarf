@@ -465,7 +465,7 @@ public static partial class BuiltIn
                 for (var k = 0; k < 16 && !found; k++)
                 {
                     var a = 2 * Math.PI * k / 16;
-                    found = !target.IsInside(frame.Origin + frame.XDir * ((radius + wall) * Math.Cos(a)) + frame.YDir * ((radius + wall) * Math.Sin(a)) - frame.ZDir * z);
+                    found = !Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDir * ((radius + wall) * Math.Cos(a)) + frame.YDir * ((radius + wall) * Math.Sin(a)) - frame.ZDir * z);
                 }
             }
 
@@ -684,7 +684,7 @@ public static partial class BuiltIn
                 continue;
             }
 
-            var starts = faces.Where(f => f.IsInside(points[n], Holes.OnFace)).ToList();
+            var starts = faces.Where(f => Checks.Decided(q => f.IsInside(q, Holes.OnFace), points[n])).ToList();
             var region = starts.All(f => f.GeomType == GeomType.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length);
             if (region.Volume > 1e-9)
             {
@@ -785,7 +785,7 @@ public static partial class BuiltIn
         {
             var frame = new Plane(locations[n]);
             bool Material(double angle, double r, double depth) =>
-                target.IsInside(frame.Origin + frame.XDir * (r * Math.Cos(angle)) + frame.YDir * (r * Math.Sin(angle)) - frame.ZDir * depth);
+                Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDir * (r * Math.Cos(angle)) + frame.YDir * (r * Math.Sin(angle)) - frame.ZDir * depth);
             // Under the seat on the axis: the part is there at the seat's depth, so where it isn't at the head's radius,
             // it ends sideways. A hair inside the head's radius, so a head flush with a side is on the part.
             var onAxis = Material(0, 0, seat + hair);

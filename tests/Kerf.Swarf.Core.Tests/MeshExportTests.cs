@@ -248,16 +248,6 @@ public sealed class MeshExportTests
         Assert.Equal("swarf.mesh-inverted", refused.Code);
     }
 
-    [Theory]
-    [InlineData(-5.999039E-32f, "0")]
-    [InlineData(4e-7f, "0")]
-    [InlineData(1.5e-5f, "0.000015")]
-    [InlineData(12.5f, "12.5")]
-    [InlineData(-3.25f, "-3.25")]
-    [InlineData(123456790f, "123456790")]
-    public void A_coordinate_is_never_written_with_an_exponent_and_a_rounding_error_is_0(float value, string written) =>
-        Assert.Equal(written, MeshFiles.Number(value));
-
     [Fact]
     public async Task No_kept_examples_3MF_holds_an_exponent()
     {

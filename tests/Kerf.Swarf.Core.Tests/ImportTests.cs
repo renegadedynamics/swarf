@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
@@ -76,10 +77,135 @@ public sealed class ImportTests
     public async Task A_STEP_that_declares_no_unit_is_read_as_millimetres_and_warns()
     {
         var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(1, 2, 3)));
-        // Every LENGTH_UNIT record taken out (the file is then not quite valid STEP, as a careless writer's isn't).
-        var stripped = string.Join("", text.Split(';').Select(r => r.Contains("LENGTH_UNIT", StringComparison.Ordinal) ? "" : r + ";"));
-        Assert.Equal((null, false), StepImport.UnitOf(Encoding.ASCII.GetBytes(stripped), Token));
-        Assert.Equal(("millimetres", false), StepImport.UnitOf(Encoding.ASCII.GetBytes(text), Token));
+        var plain = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(text)));
+        Assert.DoesNotContain(plain.Warnings, w => w.Code is "swarf.import-step-no-unit" or "swarf.import-step-units");
+        Assert.Contains("box.step, in millimetres", plain.Summary, StringComparison.Ordinal);
+
+        // Every context's length unit taken out of its list (the file then says no unit, as a careless writer's doesn't).
+        var stripped = Regex.Replace(text, @"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)", m =>
+            "GLOBAL_UNIT_ASSIGNED_CONTEXT((" + string.Join(",", m.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Where(r => !LengthUnits(text).Contains(r))) + ")");
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(stripped)));
+        var said = Assert.Single(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
+        Assert.StartsWith("box.step doesn't say what unit", said.Message, StringComparison.Ordinal);
+        Assert.Equal(6, value.Part.Volume, 6);
+        Assert.Contains("its unit not said", value.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_STEP_whose_unit_is_converted_but_unnamed_is_said_as_converted_never_as_millimetres_to_scale()
+    {
+        // CONVERSION_BASED_UNIT('', the inch's factor): Kerf converts by the factor, but warns of no unit (it drops an
+        // empty name). "Scale it by 25.4" would make the part 25.4 times too large: it is said as converted, as it is.
+        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 20, 30), Unit.Inch));
+        var unnamed = Regex.Replace(text, @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
+        Assert.NotEqual(text, unnamed);
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(unnamed)));
+        Assert.Equal(6000, value.Part.Volume, 3);
+        Assert.Contains("in a unit converted from another, converted to mm", value.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
+        Assert.DoesNotContain(value.Warnings, w => (w.Try ?? "").Contains("25.4", StringComparison.Ordinal) || w.Message.Contains("read as millimetres", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_unnamed_unit_never_hides_a_part_with_no_unit_at_all()
+    {
+        // Two parts in inches, 'INCH' renamed '' everywhere: every context's length unit is the unnamed one, so the
+        // unnamed notice alone. Then, in turn, each context's length unit taken out as well: that context's part is read
+        // as millimetres (25.4 times too small, beside the rest), so the no-unit warning is given, naming it, with the
+        // unnamed notice beside it (the review's pair-in-strip-1-unnamed.step).
+        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
+        var text = Regex.Replace(Encoding.ASCII.GetString(Step(assembly, Unit.Inch)), @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
+        var all = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text)));
+        Assert.Single(all.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
+        Assert.DoesNotContain(all.Warnings, w => w.Code == "swarf.import-step-no-unit");
+
+        // The length units, an inch's record beginning CONVERSION_BASED_UNIT, not LENGTH_UNIT.
+        HashSet<string> lengths = [.. Regex.Matches(text, @"#(\d+)\s*=\s*\([^;]*LENGTH_UNIT\s*\(").Select(m => "#" + m.Groups[1].Value)];
+        Assert.NotEmpty(lengths);
+        var lists = Regex.Matches(text, @"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)").ToList();
+        Assert.True(lists.Count >= 3, $"{lists.Count} contexts");
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var list in lists)
+        {
+            var kept = string.Join(",", list.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Where(r => !lengths.Contains(r)));
+            Assert.NotEqual(list.Groups[1].Value.Split(',').Length, kept.Split(',').Length);
+            var group = list.Groups[1];
+            var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text.Remove(group.Index, group.Length).Insert(group.Index, kept))));
+            var missing = Assert.Single(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
+            Assert.Contains("read as millimetres", missing.Message, StringComparison.Ordinal);
+            Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
+            named.UnionWith(new[] { "left", "right", "both" }.Where(n => missing.Detail?.Contains($"'{n}'", StringComparison.Ordinal) == true));
+        }
+
+        Assert.Equal(["both", "left", "right"], named.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_STEP_assembly_within_an_assembly_places_its_parts_by_every_assembly_above_them()
+    {
+        // A box in an inner assembly moved (10, 0, 5), itself in one moved (1, 2, 3); and a box at the top, unmoved. The
+        // inner box comes in at (11, 2, 8), as the exported program reads it (Kerf.Modeling's ImportStep, its solids
+        // placed): Swarf read it at the origin before 0.10.0-offline.3, its assemblies' placements left out.
+        Placement At(double x, double y, double z) => new Location(new Vector3D(x, y, z)).ToPlacement();
+        var inner = Kerf.Exchange.ModelNode.Assembly([Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "deep")], "inner", At(10, 0, 5));
+        var outer = Kerf.Exchange.ModelNode.Assembly([inner, Kerf.Exchange.ModelNode.Part(Solid.MakeBox(2, 2, 2), "top")], "outer", At(1, 2, 3));
+        using var stream = new MemoryStream();
+        Assert.True(Kerf.Exchange.Step.Write(outer, stream, cancellationToken: Token).IsSuccess);
+        var bytes = stream.ToArray();
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "nested.step", bytes));
+        var solids = value.Part.Solids();
+        Assert.Equal(2, solids.Count);
+        var deep = ((Shape)solids[value.BodyNames.ToList().IndexOf("deep")]).Bounds();
+        Assert.True(Near(new Point3D(11, 2, 8), deep.Min), $"{deep.Min}");
+        var top = ((Shape)solids[value.BodyNames.ToList().IndexOf("top")]).Bounds();
+        Assert.True(Near(new Point3D(1, 2, 3), top.Min), $"{top.Min}");
+
+        // The exported program's reading, the same solids where they are.
+        var exported = ((Shape)Importers.ImportStep(new MemoryStream(bytes), cancellationToken: Token).Value).Solids().Select(s => ((Shape)s).Bounds().Min).ToList();
+        Assert.Equal(2, exported.Count);
+        Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Min)));
+    }
+
+    private static bool Near(Point3D a, Point3D b) => Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Y - b.Y) < 1e-6 && Math.Abs(a.Z - b.Z) < 1e-6;
+
+    // A STEP text's length units, by their entity numbers ("#12").
+    private static HashSet<string> LengthUnits(string text) =>
+        [.. Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(").Select(m => "#" + m.Groups[1].Value)];
+
+    [Fact]
+    public async Task An_assembly_whose_parts_are_in_different_units_or_one_in_none_says_so_naming_the_parts()
+    {
+        // Kerf's reader checks every part's context (Kerf 0.10.0, its decision 4704), as Swarf's own reading of the units
+        // did: each part's unit made metres in its turn gives two units, said; and each part's unit taken out is said too,
+        // which Swarf's own reading missed where another part declared one.
+        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
+        var text = Encoding.ASCII.GetString(Step(assembly));
+        var millimetres = Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)").ToList();
+        Assert.True(millimetres.Count >= 2, $"{millimetres.Count} length units");
+        foreach (var unit in millimetres)
+        {
+            var metres = text.Remove(unit.Index, unit.Length).Insert(unit.Index, unit.Value.Replace(".MILLI.", "$", StringComparison.Ordinal));
+            var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(metres)));
+            var mixed = Assert.Single(value.Warnings, w => w.Code == "swarf.import-step-units");
+            Assert.Contains("(metres and millimetres)", mixed.Message, StringComparison.Ordinal);
+            Assert.Contains("in metres and millimetres, converted to mm", value.Summary, StringComparison.Ordinal);
+        }
+
+        var lists = Regex.Matches(text, @"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)").ToList();
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var list in lists)
+        {
+            var kept = string.Join(",", list.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Where(r => !LengthUnits(text).Contains(r)));
+            var group = list.Groups[1];
+            var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text.Remove(group.Index, group.Length).Insert(group.Index, kept))));
+            var missing = Assert.Single(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
+            Assert.StartsWith("Some parts of pair.step don't say what unit", missing.Message, StringComparison.Ordinal);
+            // The parts are Kerf's to name, in its words, kept as the detail.
+            named.UnionWith(new[] { "left", "right", "both" }.Where(n => missing.Detail?.Contains($"'{n}'", StringComparison.Ordinal) == true));
+        }
+
+        Assert.Equal(["both", "left", "right"], named.Order(StringComparer.Ordinal));
     }
 
     [Fact]

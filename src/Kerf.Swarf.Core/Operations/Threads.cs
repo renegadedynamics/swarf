@@ -246,13 +246,13 @@ public static class Threads
         var inside = 0.0;
         for (var z = step; z <= most; z += step)
         {
-            if (!target.IsInside(At(frame, 0, 0, -z)))
+            if (!Checks.Decided(q => target.IsInside(q), At(frame, 0, 0, -z)))
             {
                 var outside = z;
                 while (outside - inside > 0.005)
                 {
                     var mid = (inside + outside) / 2;
-                    if (target.IsInside(At(frame, 0, 0, -mid)))
+                    if (Checks.Decided(q => target.IsInside(q), At(frame, 0, 0, -mid)))
                     {
                         inside = mid;
                     }
@@ -286,14 +286,14 @@ public static class Threads
         var last = 0.0;
         for (var z = step; z <= most + step; z += step)
         {
-            var now = target.IsInside(At(frame, 0, 0, -z));
+            var now = Checks.Decided(q => target.IsInside(q), At(frame, 0, 0, -z));
             if (now != was)
             {
                 var (a, b) = (last, z);
                 while (b - a > 0.005)
                 {
                     var mid = (a + b) / 2;
-                    if (target.IsInside(At(frame, 0, 0, -mid)) == was)
+                    if (Checks.Decided(q => target.IsInside(q), At(frame, 0, 0, -mid)) == was)
                     {
                         a = mid;
                     }
@@ -496,12 +496,12 @@ public static class Threads
                 var side = inside ? r + pitch / 4 : r - pitch / 4;
                 // A chamfer takes the inside of its cone in a hole, and the outside of its line on a bolt.
                 var chamfered = !double.IsNaN(chamfer) && (inside ? r <= chamfer + slope * z + pitch / 8 : r >= chamfer + slope * z - pitch / 8);
-                if (z < bottom + 1.5 * pitch || inside && z > -pitch / 4 || chamfered || r > within || !before.IsInside(At(frame, side, angle, z)))
+                if (z < bottom + 1.5 * pitch || inside && z > -pitch / 4 || chamfered || r > within || !Checks.Decided(q => before.IsInside(q), At(frame, side, angle, z)))
                 {
                     continue;
                 }
 
-                if (surface.DistanceTo(At(frame, r, angle, z)) > SurfaceTolerance && !wrong.Contains(what))
+                if (Checks.Distance(() => surface.DistanceTo(At(frame, r, angle, z))) > SurfaceTolerance && !wrong.Contains(what))
                 {
                     wrong.Add(what);
                 }
@@ -1022,7 +1022,7 @@ public static class Threads
         for (var k = 0; k < 4; k++)
         {
             var angle = k * System.Math.PI / 2;
-            if (!target.IsInside(OnAxis(frame, radius - hair, angle, middle)) || target.IsInside(OnAxis(frame, radius + hair, angle, middle)))
+            if (!Checks.Decided(q => target.IsInside(q), OnAxis(frame, radius - hair, angle, middle)) || Checks.Decided(q => target.IsInside(q), OnAxis(frame, radius + hair, angle, middle)))
             {
                 throw new Refused("swarf.thread-face", "A thread goes on the outside of a solid cylinder, and this face isn't one: it is a hole's side, or doesn't go right round.",
                     "For a thread inside a hole, give the Hole the Kind Threaded. To thread a bolt, pick its shank's round face.");
@@ -1052,7 +1052,7 @@ public static class Threads
         }
 
         // Which end is free: just past it, just inside the face's radius, there is no solid (a shoulder or a head has some).
-        bool Free(double z) => !target.IsInside(OnAxis(frame, radius - hair, 0, z));
+        bool Free(double z) => !Checks.Decided(q => target.IsInside(q), OnAxis(frame, radius - hair, 0, z));
         var highFree = Free(high + hair);
         var lowFree = Free(low - hair);
         var fromHigh = highFree || !lowFree;
@@ -1132,7 +1132,7 @@ public static class Threads
         Measure(target, cut, place, rMajor, rMinor, pitch, bottom, -span / 2, leftHanded, inside: false, 0,
             chamfer && startFree ? rMinor : double.NaN, chamfer && startFree ? -1 : 0, radius + 1e-9, phase);
         // A tube threaded outside: the wall under the root.
-        if (rMinor - LeastWall > 0 && Enumerable.Range(0, 16).Any(k => !target.IsInside(At(new Plane(place), rMinor - LeastWall, 2 * System.Math.PI * k / 16, -span / 2))))
+        if (rMinor - LeastWall > 0 && Enumerable.Range(0, 16).Any(k => !Checks.Decided(q => target.IsInside(q), At(new Plane(place), rMinor - LeastWall, 2 * System.Math.PI * k / 16, -span / 2))))
         {
             said.Add(new Finding("swarf.thread-wall",
                 $"The solid leaves less than {F(LeastWall)} mm inside the thread's root, {F(2 * rMinor)} mm across: a tube's wall that thin may split when a nut is tightened.",
