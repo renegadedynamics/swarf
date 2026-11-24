@@ -47,14 +47,15 @@ public static class StepImport
         var warnings = new List<Notice>();
         foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning))
         {
-            warnings.Add(d.Code.Value switch
+            // Kerf's codes by its constants (Kerf.Exchange.Step's), never by their spelling.
+            warnings.Add(d.Code switch
             {
-                "exchange.entity-skipped" => new Notice("swarf.import-step-skipped", $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it.")
+                var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped", $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it.")
                 {
                     Try = "Compare the solids with the file in the program that made it; saving it again as AP214 or AP242 may help.",
                     Detail = ErrorValue.Words(d.Message),
                 },
-                "exchange.invalid-face" => new Notice("swarf.import-step-invalid-face", $"Some faces of {file.Name} are invalid as read: a cut, a fillet or a hole on them may fail.")
+                var c when c == Kerf.Exchange.Step.InvalidFace => new Notice("swarf.import-step-invalid-face", $"Some faces of {file.Name} are invalid as read: a cut, a fillet or a hole on them may fail.")
                 {
                     Detail = ErrorValue.Words(d.Message),
                 },

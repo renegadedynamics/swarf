@@ -189,9 +189,9 @@ public static partial class SketchCommands
         }
 
         var named = Naming(after, issue.Ids);
-        var why = issue.Code.Value == Redundancy
+        var why = issue.Code == SketchCodes.Redundant
             ? $"with it, {(named.Length > 0 ? named : "something")} would hold what's already held, {left}. Take away one of the two holds first, then try again."
-            : issue.Code.Value == AmbiguousCode
+            : issue.Code == SketchCodes.Ambiguous
                 ? $"with it, {(named.Length > 0 ? named : "two curves")} would only just touch, so how much the sketch is held couldn't be counted for certain, {left}. " +
                   "Join them where they touch first (a Coincident), then try again."
                 : $"it would leave the sketch with a warning{(named.Length > 0 ? $" ({named})" : "")}, {left}.";

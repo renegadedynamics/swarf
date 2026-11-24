@@ -1178,7 +1178,7 @@ public sealed record Extent(double[] Centre, double[] Size)
     public static Extent Of(Kerf.Geometry.BoundingBox? box) =>
         box is not { IsEmpty: false } b
             ? new Extent([0, 0, 0], [0, 0, 0])
-            : new Extent([(b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2], [b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z]);
+            : new Extent([b.Centre.X, b.Centre.Y, b.Centre.Z], [b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z]);
 
     /// <summary>The box round several.</summary>
     public static Extent Round(IEnumerable<Kerf.Geometry.BoundingBox> boxes) =>

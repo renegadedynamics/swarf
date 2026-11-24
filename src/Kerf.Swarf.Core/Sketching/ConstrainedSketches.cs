@@ -127,7 +127,7 @@ public static class ConstrainedSketches
 
             // Kerf's warning that curves enclose nothing, where Swarf's own (the helper-line form) names every curve it names, is
             // said once, by Swarf, which says what to do: matched by its code and the curves it names, never by its words.
-            warnings.AddRange(Notice.Of(regions.Diagnostics.Where(d => !(helpers.Count > 0 && d.Code.Value == EncloseNothing &&
+            warnings.AddRange(Notice.Of(regions.Diagnostics.Where(d => !(helpers.Count > 0 && d.Code == ModelingDiagnostics.CurvesEncloseNothing &&
                                                                           Named(d, curves) is { Count: > 0 } named && named.All(helpers.Contains)))));
             if (SketchInput.PointsWith(input.Points, followed.Derived).Count == 0 && edges.Count == 0)
             {
@@ -180,9 +180,6 @@ public static class ConstrainedSketches
 
         return (Crossings.Cutting(crossings, made.Faces().Count), new HashSet<string>());
     }
-
-    // Kerf's code for curves that bound no face, left out of the faces (MakeRegions): its shapes are those curves.
-    private const string EncloseNothing = "modeling.curves-enclose-nothing";
 
     // The sketch's ids for the curves a diagnostic of Kerf's names, by their shapes among those given it; null where one isn't.
     private static IReadOnlyList<string>? Named(Diagnostic diagnostic, IReadOnlyList<SketchEdge> edges)

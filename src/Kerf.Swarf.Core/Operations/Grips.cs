@@ -139,7 +139,7 @@ public static class GripsOf
 
     private static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
 
-    private static Point3D Middle(BoundingBox box) => new((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+    private static Point3D Middle(BoundingBox box) => box.Centre;
 
     private static double Diagonal(BoundingBox box) => Length(Minus(box.Max, box.Min));
 

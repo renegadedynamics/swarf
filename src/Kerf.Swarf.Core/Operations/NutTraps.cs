@@ -537,7 +537,7 @@ public static class NutTraps
             if (_air is null && !_failed)
             {
                 var size = box.Max - box.Min;
-                var whole = new Location(new Vector3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2)) *
+                var whole = new Location(box.Centre - Point3D.Origin) *
                             new Part(new Box(size.X, size.Y, size.Z).Shape);
                 var made = whole.Subtract(new[] { target.Shape });
                 _air = made.TryGetValue(out var air) ? [.. air.Solids().Select(x => new Part((Shape)x))] : null;
