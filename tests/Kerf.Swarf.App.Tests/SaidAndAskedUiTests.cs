@@ -47,7 +47,7 @@ public sealed class SaidAndAskedUiTests
 
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -169,7 +169,7 @@ public sealed class SaidAndAskedUiTests
     [AvaloniaFact]
     public async Task An_edit_that_would_leave_a_graph_that_cant_be_saved_is_refused_and_said()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()) { Strict = false }, new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

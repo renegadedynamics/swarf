@@ -478,7 +478,7 @@ public sealed class InputsByIdTests
     [AvaloniaFact]
     public async Task The_inspector_names_the_input_with_an_arrow_at_the_node_before_and_has_no_node_above_to_choose()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var registry = view.Store.Registry;
@@ -509,7 +509,7 @@ public sealed class InputsByIdTests
     [AvaloniaFact]
     public async Task In_a_branch_the_inspector_offers_what_the_if_works_on_and_a_new_if_shows_its_From()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var registry = view.Store.Registry;
@@ -532,7 +532,7 @@ public sealed class InputsByIdTests
     [AvaloniaFact]
     public async Task The_list_draws_the_rail_from_the_references_and_drops_it_when_a_node_comes_between()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var registry = view.Store.Registry;

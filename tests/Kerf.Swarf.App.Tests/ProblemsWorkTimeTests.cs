@@ -25,7 +25,7 @@ public sealed class ProblemsWorkTimeTests
         var tools = new AssistantTools(w);
         await tools.Add("op.fillet", new Dictionary<string, string> { ["edges"] = "edges()", ["radius"] = "50 mm" }, name: "round",
                         cancellationToken: TestContext.Current.CancellationToken);
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1280, Height = 800, Content = view };
         window.Show();
         await view.OpenExampleAsync(w.State.Graph, "Bracket");

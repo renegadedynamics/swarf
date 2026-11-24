@@ -24,7 +24,7 @@ public sealed class DeleteKeyUiTests
 {
     private static async Task<(Window Window, MainView View)> Open(bool mac)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { BackspaceDeletesNode = mac };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { BackspaceDeletesNode = mac };
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -166,7 +166,7 @@ public sealed class DeleteKeyUiTests
     [InlineData(false)]
     public async Task In_sketch_mode_Backspace_deletes_the_sketchs_selection_not_the_node(bool mac)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { BackspaceDeletesNode = mac };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { BackspaceDeletesNode = mac };
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         await view.OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example");

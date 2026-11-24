@@ -412,7 +412,7 @@ public sealed class MoveUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Alt_up_carries_and_Shift_splices_asking_first_unless_told_not_to()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -537,7 +537,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Pushing_a_node_up_moves_the_others_down_and_the_move_is_made_on_release()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var registry = view.Store.Registry;
@@ -565,7 +565,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Pushed_up_on_the_right_into_a_group_it_takes_what_it_uses_in_with_it()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var group = Node.Create(Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes"));
@@ -598,7 +598,7 @@ public sealed class DragUiTests
         Node Number(string name) => Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.Length)))).WithName(name);
         async Task<Graph> Push(bool open)
         {
-            var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+            var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
             var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
             window.Show();
             var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes", Number("a"), Number("b")));
@@ -621,7 +621,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task While_dragging_what_it_uses_and_what_uses_it_are_highlighted()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var size = Number("size");
@@ -653,7 +653,7 @@ public sealed class DragUiTests
     {
         async Task<(Graph Graph, bool Open)> Push(bool backOut)
         {
-            var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+            var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
             var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
             window.Show();
             var group = Node.Create(Flow.Group, 1).WithName("g").WithBlocks(Block.Of("nodes", Number("a")));
@@ -705,7 +705,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task A_graph_changed_while_dragging_isnt_overwritten_by_the_drop()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         view.Store.Dispatch(s => s with { Graph = Graph.Of(Number("a"), Number("b")) });
@@ -727,7 +727,7 @@ public sealed class DragUiTests
     public async Task Runs_show_a_rail_an_anchor_where_they_hang_from_the_start_and_fold_when_long_while_dragging()
     {
         Node Fillet(Node of) => Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(of.Id), ".GroupBy(Axis.Z).Last()")), ("radius", new Literal(new NumberValue(1, Dimension.Length))));
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
 
@@ -769,7 +769,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task The_graph_scrolls_to_keep_two_free_rows_in_view_beyond_what_is_held()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 600, Content = view };
         window.Show();
         view.Store.Dispatch(s => s with { Graph = Graph.Of([.. Enumerable.Range(1, 40).Select(k => Number($"n{k}"))]) });
@@ -806,7 +806,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Shift_pressed_while_dragging_splices_at_once_showing_what_would_change_and_asking_on_release()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -870,7 +870,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Pushing_back_the_way_it_came_puts_what_it_collected_back_where_it_was()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var other = Number("other");
@@ -896,7 +896,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Letting_go_on_the_strip_at_the_left_edge_cancels()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         view.Store.Dispatch(s => s with { Graph = Graph.Of(Number("a"), Number("b"), Number("c")) });
@@ -926,7 +926,7 @@ public sealed class DragUiTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Esc_stops_a_push_and_nothing_moves()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         foreach (var name in new[] { "a", "b" })

@@ -229,15 +229,22 @@ is in the test project's `runtimeconfig.json`: with `DOTNET_TC_QuickJitForLoops=
 program of its own that uses Swarf's packages should set the same until .NET's fault is fixed.
 
 *Found running the tests on one machine* (24 November 2026; *proposed*): three things kept test processes running after
-their runs. Under xUnit v3 the tests run in a child of vstest's host, and when the host is killed (the run's hang
-limit, which is of silence: no test starting or ending) the child, left to launchd, ran on through every test it had;
-each test project now has `OrphanGuard`, which ends the child within a second of its host going. The hang limit fired
-because a test of two minutes or more ran last and alone; xUnit shuffles its classes, so it came and went. Slow sweeps
-are split into cases (a kept file, or a threaded file's run or placement, a case), and a class whose cases are slow
-carries `[RunsLong(seconds, why)]`, which `LongFirst`, each test project's collection orderer, starts before the rest,
-the longest first; a slow test class without it can end a run alone again. And the App tests left their windows open,
-so nothing a window showed was ever collected (18 MB a test, past 8 GB in all): `CloseWhatTheTestLeftOpen` closes,
-after each test, the windows it opened. A test opens what it needs and needn't close it; the hook does.
+their runs. Under xUnit v3 the tests run in a child of vstest's host, and when the host is killed (the run's hang limit,
+which is of silence: no test starting or ending) the child, left to launchd, ran on through every test it had; each test
+project now has `OrphanGuard`, which ends the child within a second of its host going (on macOS and Linux; on Windows an
+orphan keeps its parent's id, so there the guard does nothing). The hang limit fired because a test of two minutes or
+more ran last and alone; xUnit shuffles its classes, so it came and went. Slow sweeps are split into cases (a kept file,
+or a threaded file's run or placement, a case), and a class whose cases are slow carries `[RunsLong(seconds, why)]`,
+which `LongFirst`, each test project's collection orderer, starts before the rest, the longest first; a slow test class
+without it can end a run alone again. And the App tests left their windows open, so nothing a window showed was ever
+collected (18 MB a test, past 8 GB in all): `CloseWhatTheTestLeftOpen` closes, after each test, the windows it opened. A
+test needn't close a window that closes when asked; one whose closing asks first (the desktop's window with unsaved
+changes) the test must answer or close itself, and the hook fails a test that leaves one, as it does one that opens a
+window while no test is running. Work that ends on the thread pool posts to a dispatcher taken on the UI thread, or the
+control's own, never `Dispatcher.UIThread` looked up there (in the app as in the tests; `OnUi.Post()` for a test's
+store): the headless tests make a new application and dispatcher for each test, and a pool thread that looks the UI
+thread's dispatcher up between two tests makes the next test's its own, so that test fails before it starts ("The
+calling thread cannot access this object", a Test Case Cleanup Failure).
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 the last published; for the offline period, below, the `0.10.0-offline.N` that `Directory.Packages.props`

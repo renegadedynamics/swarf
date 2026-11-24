@@ -61,10 +61,13 @@ public static partial class Ui
     public static void Observe(Task task)
     {
         ArgumentNullException.ThrowIfNull(task);
-        _ = task.ContinueWith(static done =>
+        // The UI thread's dispatcher, taken here, where the work is begun: the fault arrives on the thread pool, where
+        // Dispatcher.UIThread may by then be another's (in the headless tests, the next test's).
+        var ui = Dispatcher.UIThread;
+        _ = task.ContinueWith(done =>
         {
             var e = done.Exception!.InnerExceptions.Count == 1 ? done.Exception.InnerExceptions[0] : done.Exception;
-            Dispatcher.UIThread.Post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e));
+            ui.Post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e));
         }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 

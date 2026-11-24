@@ -146,7 +146,7 @@ public sealed class HandlesOverTheModelUiTests
     [MemberData(nameof(Cases))]
     public async Task Over_the_model_a_handle_shown_unasked_takes_only_the_pixels_it_is_drawn_on_and_those_it_takes(string name)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var kept = new MemoryPreferences();
         kept.Set("welcome-seen", "yes");
         view.UsePreferences(kept);

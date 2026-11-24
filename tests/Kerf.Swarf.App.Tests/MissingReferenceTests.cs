@@ -207,7 +207,7 @@ public sealed class MissingReferenceTests
     [AvaloniaFact]
     public async Task The_list_and_the_inspector_show_every_node_that_uses_a_missing_node()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var graph = Dangling();

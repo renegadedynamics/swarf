@@ -25,7 +25,7 @@ public sealed class PrintPanelUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1280, Height = 860, Content = view };
         window.Show();
@@ -186,7 +186,7 @@ public sealed class PrintPanelUiTests
     public async Task A_turned_export_offers_export_again_as_drawn_where_the_maker_is_and_says_the_checks_havent_run()
     {
         var files = new FakeFiles();
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), files);
+        var view = new MainView(new AppStore(OnUi.Post()), files);
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1280, Height = 860, Content = view };
         window.Show();

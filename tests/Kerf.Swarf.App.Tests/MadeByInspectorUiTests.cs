@@ -43,7 +43,7 @@ public sealed class MadeByInspectorUiTests
     // The steps "Add a step…" offers for the selector of the node, by their words.
     private static async Task<List<string>> Offered(Graph graph, NodeId node)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 1200, Content = view };
         window.Show();
         view.Store.Dispatch(_ => Commands.Opened(graph, "made.swarf"));

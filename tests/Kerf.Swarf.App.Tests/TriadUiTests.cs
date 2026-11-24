@@ -39,7 +39,7 @@ public sealed class TriadUiTests
 
     private static (Window Window, MainView View) Open(TimeProvider? time = null)
     {
-        var view = time is null ? new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) : new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles(), time);
+        var view = time is null ? new MainView(new AppStore(OnUi.Post()), new FakeFiles()) : new MainView(new AppStore(OnUi.Post()), new FakeFiles(), time);
         var kept = new MemoryPreferences();
         kept.Set("welcome-seen", "yes");
         view.UsePreferences(kept);
