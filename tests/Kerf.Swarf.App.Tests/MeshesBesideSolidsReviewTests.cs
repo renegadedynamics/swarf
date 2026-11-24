@@ -153,6 +153,10 @@ public sealed class MeshesBesideSolidsReviewTests
         Assert.Equal(-8, Zs(file.Data, 0, 4).Min(), 4);
         var below = Assert.Single(file.Warnings, w => w.Code == "swarf.export-mesh-below-bed");
         Assert.StartsWith("Tet, an imported mesh, reaches 8 mm below the bed", below.Message, StringComparison.Ordinal);
+        Assert.Contains("a slicer lifts the whole onto the bed", below.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Move the mesh up in the model", below.Try, StringComparison.Ordinal);
+        var threeMf = Exports.Write(s, ShapeFormat.ThreeMf, cancellationToken: Token);
+        Assert.Contains("Most slicers drop that object onto the bed on its own", Assert.Single(threeMf.Warnings, w => w.Code == "swarf.export-mesh-below-bed").Message, StringComparison.Ordinal);
         Assert.Null(PrintChecks.Run(s, Printer.Default, cancellationToken: Token).Orientation.Doubt);
     }
 
@@ -177,6 +181,46 @@ public sealed class MeshesBesideSolidsReviewTests
         Assert.Equal(["tet"], ShapeExport.Write(named, await new Core.Evaluation.Evaluator().Evaluate(named, Token), ShapeFormat.ThreeMf, Token).BodyNames);
         var plain = Graph.Of(Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("tet.stl", Stl(0))))));
         Assert.Equal([null], ShapeExport.Write(plain, await new Core.Evaluation.Evaluator().Evaluate(plain, Token), ShapeFormat.ThreeMf, Token).BodyNames);
+    }
+
+    [Fact]
+    public async Task An_imported_mesh_is_written_by_Kerf_as_its_own_triangles_in_their_order_to_single_precision()
+    {
+        // Corners no tolerance would keep, so meshing anew or a slip through another precision shows.
+        var source = Stl(0);
+        for (var t = 0; t < 4; t++)
+        {
+            for (var k = 0; k < 9; k++)
+            {
+                var at = 84 + 50 * t + 12 + 4 * k;
+                var v = BinaryPrimitives.ReadSingleLittleEndian(source.AsSpan(at));
+                BinaryPrimitives.WriteSingleLittleEndian(source.AsSpan(at), v + (k % 3) switch { 0 => 0.1f, 1 => 1.2345678f, _ => 0.3333333f });
+            }
+        }
+
+        var s = await Worked(Graph.Of(List("parts", Mesh("tet", source), Box())));
+        var stl = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
+        Assert.Equal(16, stl.Triangles);
+        for (var t = 0; t < 4; t++)
+        {
+            // Every corner of every triangle, in the file's order, the very number the source held.
+            Assert.Equal(source.AsSpan(84 + 50 * t + 12, 36).ToArray(), stl.Data.AsSpan(84 + 50 * t + 12, 36).ToArray());
+        }
+
+        var threeMf = Exports.Write(s, ShapeFormat.ThreeMf, cancellationToken: Token);
+        var back = Assert.IsType<MeshValue>(MeshImport.ReadThreeMf(ImportFiles.Embedded("back.3mf", threeMf.Data), threeMf.Data, "mm", Token));
+        var tet = back.Bodies.Single(b => b.Name == "tet").Mesh;
+        Assert.Equal(4, tet.Corners.Length / 3);
+        for (var t = 0; t < 4; t++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var n = tet.Node(tet.Corners[3 * t + k]);
+                var at = 84 + 50 * t + 12 + 12 * k;
+                Assert.Equal((BinaryPrimitives.ReadSingleLittleEndian(source.AsSpan(at)), BinaryPrimitives.ReadSingleLittleEndian(source.AsSpan(at + 4)), BinaryPrimitives.ReadSingleLittleEndian(source.AsSpan(at + 8))),
+                             ((float)n.X, (float)n.Y, (float)n.Z));
+            }
+        }
     }
 
     [Fact]

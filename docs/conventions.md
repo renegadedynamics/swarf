@@ -3703,7 +3703,10 @@ node after the selected one, named after the file, one undo step. Every head imp
     a solid's faces; their **Size** is each shape's own box together (Kerf's box of the assembly passes over a mesh's
     face of triangles), and their **Volume** the solids' exactly and the meshes' by their triangles, each said, or not
     given where a mesh isn't closed. An **STL or 3MF** writes it with its own triangles as imported, to single precision
-    (as Swarf writes every point), never meshed to the export's tolerance, in the list's order; a 3MF as an object of its
+    (as both files hold points), never meshed to the export's tolerance, in the list's order, through Kerf's writers:
+    Kerf's face of the triangles, meshed by Kerf, keeps them as they are, corner for corner and in order (tested against
+    the source file; a triangle of no area, which Kerf's reader passes over, is the one difference, and is said as
+    unsound); a 3MF as an object of its
     own, named as the view's list names it (a 3MF's bodies each its own, "name, body", as Check fit names them too). A
     mesh that isn't sound is said with the file (`swarf.export-mesh-unsound`): open, flipped, inside out, degenerate or
     crossing itself; separate pieces alone are no fault (an STL of several parts). A mesh past the triangles Swarf writes
@@ -3712,7 +3715,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     each mesh left out by name (`swarf.export-mesh-left-out`), and refuses meshes alone. **Turned for printing**, the
     solids rest on the face chosen for the bed, as the print checks checked them, and a mesh is moved with them, so it
     stays where it is beside them; one that then reaches below the bed is said by name (`swarf.export-mesh-below-bed`),
-    as moving the solids off their face to suit it would print them other than checked. Meshes alone aren't turned (no
+    with what the slicer will do (an STL's whole is lifted, so the solids stand in the air above their face; most
+    slicers drop or cut a 3MF's object on its own), as moving the solids off their face to suit it would print them
+    other than checked. Meshes alone aren't turned (no
     face of a solid to put down), said (`swarf.export-not-turned`). **Put on the bed** works on a list's face (its
     solids together are the printed part). The **print checks** check the solids and say each mesh not checked, by name,
     the bed's fit included; meshes alone are refused as one is (`swarf.print-mesh`). **Check fit** measures it against
