@@ -18,6 +18,7 @@ namespace Kerf.Swarf.App.Tests;
 /// <see cref="GroupCheck"/> to everything a maker sees, and Ungroup back to the file. The cases that found faults (B1, B2,
 /// N1, N4, N5, N6, N7) assert what is now so.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(40, "Every run of each kept file grouped, exported and print checked, threads worked out again for each: 10 minutes in all (24 November 2026).")]
 public sealed class GroupTheseReviewTests(ITestOutputHelper output)
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
@@ -351,14 +352,30 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
 
     // ----- 2. Place against and threads, a reference image
 
-    public static TheoryData<string> KeptFiles()
+    private const string EveryRun = "every run";
+
+    /// <summary>
+    /// The cases: each kept file picked, every run of it in one; but a threaded file's each run a case of its own, as each
+    /// run works the thread out again several times over, and all of an M8 bolt's runs in one case took six and a half
+    /// minutes (24 November 2026), past the run's two-minute hang limit. A run is named by its nodes' ids.
+    /// </summary>
+    public static TheoryData<string, string> KeptFiles()
     {
         var root = ExportSweep.Root();
         var pick = Environment.GetEnvironmentVariable("ZZ_FILES") is { Length: > 0 } f ? f.Split(',') : ["holes/", "place", "imports/", "operations/import.image", "operations/op.thread", "suppressed/", "selectors/made-by", "print/"];
-        var data = new TheoryData<string>();
+        var data = new TheoryData<string, string>();
         foreach (var x in ExportSweep.KeptFiles(root).Where(x => pick.Any(p => x.Contains(p, StringComparison.Ordinal))))
         {
-            data.Add(x);
+            if (!ExportSweep.Threaded(root, x))
+            {
+                data.Add(x, EveryRun);
+                continue;
+            }
+
+            foreach (var run in Runs(GraphFile.Read(File.ReadAllText(System.IO.Path.Combine(root, x)))))
+            {
+                data.Add(x, string.Join(" ", run.Select(id => id.Value)));
+            }
         }
 
         return data;
@@ -366,13 +383,13 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(KeptFiles))]
-    public async Task Kept_files_every_run_exports_and_print_checks(string file)
+    public async Task Kept_files_every_run_exports_and_print_checks(string file, string which)
     {
         var root = ExportSweep.Root();
         var problems = new List<string>();
         int runs = 0, grouped = 0;
         var graph = GraphFile.Read(await File.ReadAllTextAsync(System.IO.Path.Combine(root, file), Token));
-        foreach (var run in Runs(graph))
+        foreach (var run in Runs(graph).Where(r => which == EveryRun || string.Join(" ", r.Select(id => id.Value)) == which))
         {
             runs++;
             var top = graph.Nodes.Any(n => n.Id == run[0]);
@@ -390,7 +407,8 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{file}: {runs} runs, {grouped} grouped, {problems.Count} problems");
+        output.WriteLine($"{file}, {which}: {runs} runs, {grouped} grouped, {problems.Count} problems");
+        Assert.True(runs > 0, $"No run of {file} is {which}.");
         foreach (var p in problems)
         {
             output.WriteLine("KEPT " + p.Replace("\n", " ", StringComparison.Ordinal));
