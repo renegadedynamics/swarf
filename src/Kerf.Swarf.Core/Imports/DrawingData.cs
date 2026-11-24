@@ -322,11 +322,18 @@ public static partial class DrawingSketch
         /// <summary>Inside an odd number of the <see cref="RegionsOf.Levels"/>: outlines nesting even-odd, where outlines
         /// that cross one another are one level, cut where they cross, and a hole may touch its outline.</summary>
         Levels,
+
+        /// <summary>Every one: the areas open curves enclose where they branch, more than two meeting at a point, so they
+        /// close no path of their own (a sketch's Every region of them).</summary>
+        Every,
     }
 
     /// <summary>The faces Kerf's regions of some loops' curves give, by their places in its list.</summary>
     public sealed record RegionsOf(IReadOnlyList<int> Loops, Keep Keep = Keep.Painted) : Recipe
     {
+        /// <summary>For <see cref="Keep.Every"/>, a point where its open curves branch: what is said of it.</summary>
+        public P2 At { get; init; }
+
         /// <summary>For <see cref="Keep.Levels"/>, the loops in levels: a region is inside a level where it is inside any of
         /// its loops. The first is the outermost.</summary>
         public IReadOnlyList<IReadOnlyList<int>> Levels { get; init; } = [];
@@ -776,6 +783,50 @@ public static partial class DrawingSketch
         }
 
         faces.AddRange(united);
+
+        // ----- Open curves that branch: more than two ending at one point, so chaining them closes no path of its own (two
+        // squares of a DXF drawn as seven lines, a common-line nest of parts), and the import's rule found no face in them.
+        // Where they enclose areas, the areas are taken as faces, every one, as a sketch's Every region of them gives;
+        // the curves on no closed round (a tail) stay open. Said, with the place. Clusters whose boxes meet are one recipe,
+        // so where they cross Kerf's regions cut them, never two faces stacked; and a face of the drawing's own whose box
+        // meets one is a suspect, measured once made and said if they overlap (the review's fourth round: deciding by
+        // boxes alone left squares out without a word where they touched a part, lay inside an L-shaped part's box, or
+        // two clusters' boxes met).
+        var branched = new List<IReadOnlyList<Piece>>();
+        var branchedAt = new List<P2>();
+        var branchedSuspects = new List<(int A, int B)>();
+        var (clusters, tooLarge) = Branched(open, work);
+        foreach (var (members, at, box) in clusters)
+        {
+            var first = loops.Count + branched.Count;
+            branched.AddRange(members.Select(i => open[i]));
+            for (var k = 0; k < faces.Count; k++)
+            {
+                var (outers, holes) = Parts(faces[k]);
+                if (outers.Concat(holes).Any(i => i < loops.Count && loops[i].Box.Meets(box)))
+                {
+                    branchedSuspects.Add((k, faces.Count));
+                }
+            }
+
+            faces.Add(new RegionsOf([.. Enumerable.Range(first, members.Count)], Keep.Every) { At = at });
+            branchedAt.Add(at);
+        }
+
+        if (tooLarge.Count > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-open-branch-too-large",
+                $"Open curves of {name} meet more than two at a point, at {string.Join(", ", tooLarge.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})"))}, but are too many for Swarf to find the areas they enclose in good time ({MaxRegionPieces:N0} curves at most), so they stay open curves with no face.")
+            {
+                Try = "Join the lines into closed outlines in the program that made the file (Join, or Polyline Edit), and import it again.",
+            });
+        }
+
+        var taken = branched.ToHashSet();
+        open = [.. open.Where(p => !taken.Contains(p))];
+        // What became of them is said when they are made (Built): taken as faces, or left curves where they lie on or round
+        // another face.
+
         if (duplicates + lineDuplicates > 0)
         {
             var said = new List<string>();
@@ -841,7 +892,7 @@ public static partial class DrawingSketch
             warnings.Add(new Notice("swarf.import-drawing-left-out", $"{name}: left out, as Swarf imports only its curves: {kinds}."));
         }
 
-        if (live.Count == 0 && open.Count == 0 && construction.Count == 0)
+        if (live.Count == 0 && open.Count == 0 && construction.Count == 0 && branched.Count == 0)
         {
             return Fails(new ErrorValue("swarf.import-drawing-empty",
                 $"{name} holds no curves Swarf can import{(drawing.LeftOut.Count > 0 ? $" (only {string.Join(", ", drawing.LeftOut.Keys)})" : "")}.")
@@ -850,12 +901,181 @@ public static partial class DrawingSketch
             });
         }
 
-        return new Planned([.. loops.Select(l => l.Pieces)], faces, open, construction, warnings, null)
+        // A face faces up, as a sketch's faces do (C20, C28), whichever way the file winds its paths: Kerf's face of a loop
+        // faces the way the loop turns, so a path drawn clockwise made a face facing down, and an Extrude of it went below
+        // the plane (found by Make editable, 23 November 2026, whose sketch of the same curves faces up). A face's outer loop
+        // is run counter-clockwise and its holes clockwise; Kerf's regions face up already.
+        var oriented = loops.Select(l => l.Pieces).Concat(branched).ToList();
+        foreach (var f in faces.SelectMany(FacesOfLoops))
         {
-            Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline, l.Times, l.Copies))],
-            Suspects = Suspected(faces, relations, work),
+            if (loops[f.Outer].SignedArea < 0)
+            {
+                oriented[f.Outer] = Reversed(loops[f.Outer].Pieces);
+            }
+
+            foreach (var h in f.Holes.Where(h => loops[h].SignedArea > 0))
+            {
+                oriented[h] = Reversed(loops[h].Pieces);
+            }
+        }
+
+        return new Planned(oriented, faces, open, construction, warnings, null)
+        {
+            Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline, l.Times, l.Copies)),
+                     .. branched.Select(b => (false, false, (IReadOnlyList<P2>)b.SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)).ToList(), 1, 1))],
+            Suspects = [.. Suspected(faces.Take(faces.Count - clusters.Count).ToList(), relations, work), .. branchedSuspects],
         };
     }
+
+    /// <summary>
+    /// Of a drawing's open paths, those that branch and enclose areas, by cluster, each with a point where it branches and
+    /// its box: the paths meeting end to end (within <see cref="Closes"/>, as <see cref="Chained"/> joins them) are a
+    /// cluster where more than two ends meet at a point of it; of a cluster, the paths on some closed round (no bridge of its
+    /// graph) enclose areas, and a tail doesn't. Clusters whose boxes meet are taken as one, as their curves may cross. One
+    /// of more pieces than <see cref="MaxRegionPieces"/> is left open, its place given to be said.
+    /// </summary>
+    private static (List<(List<int> Members, P2 At, Box Box)> Clusters, List<P2> TooLarge) Branched(List<IReadOnlyList<Piece>> open, Work work)
+    {
+        (long, long) Key(P2 p) => ((long)Math.Round(p.X / Closes), (long)Math.Round(p.Y / Closes));
+        var points = new Dictionary<(long, long), int>();
+        var at = new List<P2>();
+        int PointOf(P2 p)
+        {
+            work.Add();
+            if (!points.TryGetValue(Key(p), out var k))
+            {
+                points[Key(p)] = k = at.Count;
+                at.Add(p);
+            }
+
+            return k;
+        }
+
+        var ends = open.Select(p => (A: PointOf(p[0].Start), B: PointOf(p[^1].End))).ToList();
+        var meeting = new int[at.Count];
+        var touching = new List<int>[at.Count];
+        for (var i = 0; i < ends.Count; i++)
+        {
+            meeting[ends[i].A]++;
+            meeting[ends[i].B]++;
+            (touching[ends[i].A] ??= []).Add(i);
+            (touching[ends[i].B] ??= []).Add(i);
+        }
+
+        // The bridges of the graph of points and paths (Tarjan's, by path, so two paths between the same points are a round).
+        var order = new int[at.Count];
+        var low = new int[at.Count];
+        var bridge = new bool[ends.Count];
+        var counter = 0;
+        for (var root = 0; root < at.Count; root++)
+        {
+            if (order[root] != 0)
+            {
+                continue;
+            }
+
+            var stack = new Stack<(int Point, int Via, int Next)>();
+            order[root] = low[root] = ++counter;
+            stack.Push((root, -1, 0));
+            while (stack.Count > 0)
+            {
+                var (v, via, next) = stack.Pop();
+                var list = touching[v] ?? [];
+                if (next < list.Count)
+                {
+                    stack.Push((v, via, next + 1));
+                    var e = list[next];
+                    work.Add();
+                    if (e == via)
+                    {
+                        continue;
+                    }
+
+                    var w = ends[e].A == v ? ends[e].B : ends[e].A;
+                    if (order[w] == 0)
+                    {
+                        order[w] = low[w] = ++counter;
+                        stack.Push((w, e, 0));
+                    }
+                    else
+                    {
+                        low[v] = Math.Min(low[v], order[w]);
+                    }
+
+                    continue;
+                }
+
+                if (via >= 0)
+                {
+                    var u = ends[via].A == v ? ends[via].B : ends[via].A;
+                    low[u] = Math.Min(low[u], low[v]);
+                    if (low[v] > order[u])
+                    {
+                        bridge[via] = true;
+                    }
+                }
+            }
+        }
+
+        // Clusters: paths joined at their points.
+        var cluster = new UnionFind(at.Count);
+        foreach (var (a, b) in ends)
+        {
+            cluster.Join(a, b);
+        }
+
+        var found = new List<(List<int> Members, P2 At, Box Box)>();
+        foreach (var group in Enumerable.Range(0, ends.Count).GroupBy(i => cluster.Find(ends[i].A)))
+        {
+            var branch = group.SelectMany(i => new[] { ends[i].A, ends[i].B }).Distinct().Where(p => meeting[p] > 2).OrderBy(p => at[p].Y).ThenBy(p => at[p].X).ToList();
+            var members = group.Where(i => !bridge[i]).ToList();
+            if (branch.Count == 0 || members.Count == 0)
+            {
+                continue;
+            }
+
+            found.Add((members, at[branch[0]], Box.Of(members.SelectMany(i => open[i]).SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)))));
+        }
+
+        // Clusters whose boxes meet, one: joined until none more meets.
+        var together = new UnionFind(found.Count);
+        for (var a = 0; a < found.Count; a++)
+        {
+            for (var b = a + 1; b < found.Count; b++)
+            {
+                work.Add();
+                if (found[a].Box.Meets(found[b].Box))
+                {
+                    together.Join(a, b);
+                }
+            }
+        }
+
+        var clusters = new List<(List<int> Members, P2 At, Box Box)>();
+        var tooLarge = new List<P2>();
+        foreach (var g in Enumerable.Range(0, found.Count).GroupBy(together.Find))
+        {
+            var members = g.SelectMany(k => found[k].Members).ToList();
+            var at0 = g.Select(k => found[k].At).OrderBy(p => p.Y).ThenBy(p => p.X).First();
+            if (members.Sum(i => open[i].Count) > MaxRegionPieces)
+            {
+                tooLarge.Add(at0);
+                continue;
+            }
+
+            clusters.Add((members, at0, Box.Of(g.SelectMany(k => new[] { new P2(found[k].Box.MinX, found[k].Box.MinY), new P2(found[k].Box.MaxX, found[k].Box.MaxY) }))));
+        }
+
+        return (clusters, tooLarge);
+    }
+
+    // The faces made of a loop and its holes in a recipe, those it unites with others too.
+    private static IEnumerable<FaceOf> FacesOfLoops(Recipe recipe) => recipe switch
+    {
+        FaceOf f => [f],
+        United u => u.Parts.SelectMany(FacesOfLoops),
+        _ => [],
+    };
 
     // The group a loop's crossings count towards for Kerf's regions: its filled shape's, or an outline's own.
     private static (bool Filled, int Key) Group(List<Loop> loops, int i) => loops[i].Filled ? (true, loops[i].Shape) : (false, i);
@@ -1193,12 +1413,18 @@ public static partial class DrawingSketch
     }
 
     /// <summary>A sketch of a drawing, with its warnings; or why it can't be made.</summary>
-    public static Value Build(DrawingData drawing, string name, CancellationToken cancellationToken = default, FacesFrom facesFrom = FacesFrom.Automatic, ImportCounts? counts = null)
+    public static Value Build(DrawingData drawing, string name, CancellationToken cancellationToken = default, FacesFrom facesFrom = FacesFrom.Automatic, ImportCounts? counts = null) =>
+        Built(drawing, name, cancellationToken, facesFrom, counts).Value;
+
+    /// <summary>A drawing's sketch (<see cref="Build"/>), with the plan it was made from and the faces each of the plan's
+    /// recipes made, in the plan's order (none for one Kerf couldn't make): what Make editable takes a face's outline from.</summary>
+    internal static (Value Value, Planned Plan, IReadOnlyList<IReadOnlyList<Shape>> Made) Built(DrawingData drawing, string name, CancellationToken cancellationToken = default,
+        FacesFrom facesFrom = FacesFrom.Automatic, ImportCounts? counts = null)
     {
         var plan = Plan(drawing, name, cancellationToken, facesFrom, counts);
         if (plan.Problem is { } problem)
         {
-            return problem;
+            return (problem, plan, []);
         }
 
         var kerf = counts ?? new ImportCounts();
@@ -1231,6 +1457,46 @@ public static partial class DrawingSketch
         }
 
         var warnings = plan.Warnings.ToList();
+
+        // Open curves that branch (RegionsOf, Keep.Every) are faces only where they lie clear of every other face of the
+        // drawing: a cluster whose faces overlap another face (a frame and title block round a part, text strokes on it)
+        // stays curves, said with the place, never faces stacked on the part (the review's fourth and fifth rounds: a
+        // frame round a part became 28,400 mm² with the part a hole in it, and text's closed strokes faces on the plate).
+        // One that only touches a face's edge, or lies inside its box, overlaps nothing, and is its faces.
+        var (onFaces, asFaces) = (new List<P2>(), new List<P2>());
+        foreach (var k in AsCurves(plan, made, cancellationToken, kerf))
+        {
+            onFaces.Add(((RegionsOf)plan.Faces[k]).At);
+            made[k] = [];
+        }
+
+        for (var k = 0; k < plan.Faces.Count; k++)
+        {
+            if (plan.Faces[k] is RegionsOf { Keep: Keep.Every } r && made[k].Count > 0)
+            {
+                asFaces.Add(r.At);
+            }
+        }
+
+        static string Places(List<P2> at) => string.Join(", ", at.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})")) +
+                                             (at.Count > 3 ? Invariant($" and {at.Count - 3:N0} more places") : "");
+        if (asFaces.Count > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-open-branch",
+                $"Open curves of {name} meet more than two at a point, at {Places(asFaces)}, so they close no path of their own: every area they enclose is taken as a face, as a sketch's Every region of them.")
+            {
+                Try = "Check the faces are the parts you mean: a cutter reading the file cuts along every line once.",
+            });
+        }
+
+        if (onFaces.Count > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-open-branch-on-face",
+                $"Open curves of {name} meet more than two at a point, at {Places(onFaces)}, and the areas they enclose lie on or round another face of it (a frame, a title block, text drawn as lines), so they stay curves, not faces.")
+            {
+                Try = "If they are parts, draw them clear of the other shapes, or join them into closed outlines in the program that made the file, and import it again.",
+            });
+        }
 
         // The invariant behind every drawing: no face overlaps another. The faces whose paths say they might are measured,
         // a cluster at a time, and an overlap said with how much, never given quietly as faces stacked.
@@ -1268,7 +1534,7 @@ public static partial class DrawingSketch
         var shapes = made.SelectMany(m => m).ToList();
         // Open curves, and the construction lines (outlines with no fill where the file fills others): edges of the sketch,
         // never faces.
-        shapes.AddRange(plan.Open.Concat(plan.Construction).SelectMany(p => p.Select(EdgeOf)).Select(e => (Shape)e));
+        shapes.AddRange(plan.Open.Concat(plan.Construction).Concat(CurvesLeft(plan, made)).SelectMany(p => p.Select(EdgeOf)).Select(e => (Shape)e));
         if (failed > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-path-failed",
@@ -1278,8 +1544,45 @@ public static partial class DrawingSketch
             });
         }
 
-        return new SketchValue(new Sketch(shapes)) { Warnings = warnings };
+        return (new SketchValue(new Sketch(shapes)) { Warnings = warnings }, plan, made);
     }
+
+    // Of a plan's open curves that branch, the clusters whose faces overlap another face of the drawing (more than a
+    // millionth of the smaller's area), by their places in the plan: those stay curves.
+    private static List<int> AsCurves(Planned plan, List<IReadOnlyList<Shape>> made, CancellationToken cancellationToken, ImportCounts kerf)
+    {
+        var curves = new List<int>();
+        for (var k = 0; k < plan.Faces.Count; k++)
+        {
+            if (plan.Faces[k] is not RegionsOf { Keep: Keep.Every } || made[k].Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var (a, b) in plan.Suspects.Where(p => p.A == k || p.B == k))
+            {
+                var other = a == k ? b : a;
+                if (made[other].Count == 0 || plan.Faces[other] is RegionsOf { Keep: Keep.Every })
+                {
+                    continue;
+                }
+
+                var smaller = Math.Min(made[k].Sum(f => f.Area), made[other].Sum(f => f.Area));
+                if (Overlap([.. made[k], .. made[other]], cancellationToken, kerf) > 1e-6 * Math.Max(smaller, 1e-9))
+                {
+                    curves.Add(k);
+                    break;
+                }
+            }
+        }
+
+        return curves;
+    }
+
+    // The curves of the open curves that branch and made no face (left curves, or Kerf found none): never lost.
+    private static IEnumerable<IReadOnlyList<Piece>> CurvesLeft(Planned plan, IReadOnlyList<IReadOnlyList<Shape>> made) =>
+        Enumerable.Range(0, plan.Faces.Count).Where(k => plan.Faces[k] is RegionsOf { Keep: Keep.Every } && made[k].Count == 0)
+                  .SelectMany(k => ((RegionsOf)plan.Faces[k]).Loops.Select(i => plan.Loops[i]));
 
     // The faces a recipe makes, by Kerf.
     private static IEnumerable<Shape> Made(Recipe recipe, Planned plan, Func<int, Wire> wire, ImportCounts kerf, CancellationToken cancellationToken)
@@ -1323,8 +1626,8 @@ public static partial class DrawingSketch
         {
             cancellationToken.ThrowIfCancellationRequested();
             var inside = Inside(faces[k]);
-            var keep = r.Keep == Keep.Levels
-                ? r.Levels.Count(level => level.Any(i => Winding(plan.Rules[i].Outline, inside) != 0)) % 2 == 1
+            var keep = r.Keep == Keep.Every || r.Keep == Keep.Levels
+                ? r.Keep == Keep.Every || r.Levels.Count(level => level.Any(i => Winding(plan.Rules[i].Outline, inside) != 0)) % 2 == 1
                 : evenOdd
                     ? r.Loops.Sum(i => Crossed(plan.Rules[i].Outline, inside) * plan.Rules[i].Copies) % 2 == 1
                     : r.Loops.Sum(i => Winding(plan.Rules[i].Outline, inside) * plan.Rules[i].Turns) != 0;
@@ -1378,19 +1681,25 @@ public static partial class DrawingSketch
     /// <summary>The C# of a drawing's sketch, from the same plan, so the exported program builds what the node gives.</summary>
     public static string CSharp(DrawingData drawing, FacesFrom facesFrom = FacesFrom.Automatic)
     {
-        var plan = Plan(drawing, "the drawing", default, facesFrom);
+        // Built, not only planned: which open curves that branch became faces is known once Kerf has made them (AsCurves).
+        var (_, plan, made) = Built(drawing, "the drawing", default, facesFrom);
         if (plan.Problem is { } problem)
         {
             throw new Export.ExportException(problem.Code, problem.Message);
         }
 
         var code = new System.Text.StringBuilder("new Sketch(new Shape[] {");
-        foreach (var recipe in plan.Faces)
+        for (var k = 0; k < plan.Faces.Count; k++)
         {
-            code.Append("\n            ").Append(RecipeCode(recipe, plan)).Append(',');
+            if (plan.Faces[k] is RegionsOf { Keep: Keep.Every } && made[k].Count == 0)
+            {
+                continue; // its curves are written below, as curves
+            }
+
+            code.Append("\n            ").Append(RecipeCode(plan.Faces[k], plan)).Append(',');
         }
 
-        foreach (var piece in plan.Open.Concat(plan.Construction).SelectMany(p => p))
+        foreach (var piece in plan.Open.Concat(plan.Construction).Concat(CurvesLeft(plan, made)).SelectMany(p => p))
         {
             code.Append("\n            ").Append(EdgeCode(piece)).Append(',');
         }

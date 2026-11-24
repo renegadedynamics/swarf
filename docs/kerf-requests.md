@@ -85,7 +85,57 @@ binary STL of 10,800 triangles), **40** (a STEP written "in inches" holds inches
 part's mesh is closed, its corners shared). The tests that pinned Kerf's old behaviour now pin the new; Swarf's own weld,
 STL reader and STEP unit reading stay until a lane of their own takes Kerf's in their place.*
 
+## Taking Kerf 0.10.0-offline.3
+
+*24 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 947933aa8, which adds K2 (the
+classifier proves its crossings on B-spline faces, and an undecided point is `Containment.Unknown`) and the offline
+feed's own fixes to offline.2. Five requests are answered, unreleased: **16**, **39**, **40**, **43** and **47**. What
+changed in Swarf:*
+
+- *Kerf's work is no longer done twice: `MeshFiles` (Swarf's STL and 3MF writers) and `SolidMesh`'s weld are deleted,
+  Kerf's mesh on its shared points is read and Kerf's writers write it; `MeshImport`'s reading of a binary STL's numbers
+  and its retry through text are deleted (its reading of a text file's numbers stays, request 50); `StepImport`'s own
+  reading of the units is deleted (but for a unit with no name, request 51).*
+- *An undecided point is never outside: `Checks.Decided` refuses in Swarf's words (`swarf.point-undecided`) wherever
+  Swarf asks `IsInside`; `Explain` says Kerf's `measurement.classification-unknown` and `modeling.classification-unknown`;
+  Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
+  intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
+
 ## Open
+
+### 50. A text STL with a vertex line Kerf can't read is read in part, and called a success (a bug)
+
+- **What:** `Stl.Read` of text STL fails (`exchange.malformed`, naming the line) where a `vertex` line holds a word that
+  isn't a number (`abc`, `1,5`), as it fails for `1e999`.
+- **Why:** Kerf 0.10.0's text reader (`RWStl/Reader.cs`, `ReadVertex` and `ReadAscii`) stops at such a line, keeps the
+  triangles before it and reports success: two cubes in two `solid … endsolid` blocks with `abc` in the second block's
+  first vertex read as the first cube alone, with nothing said; `abc` in a cube's fifth triangle as 4 of its 12, which
+  Swarf could only call "not closed"; `vertex 10 1,5 0` as a wrong corner. Swarf reads every number of a text file
+  itself before Kerf is given it (`MeshImport.TextNumber`), and drops that when Kerf refuses the line.
+- **Example:** a cube's text STL with `vertex 10 20 0` written `vertex 10 1,5 0`: `Stl.Read(...).IsSuccess` is true.
+- *Raised 24 November 2026 (the review of Kerf 0.10.0-offline.3's adoption).*
+
+### 51. A STEP length unit converted from another with an empty name is said to be no unit
+
+- **What:** a length unit `CONVERSION_BASED_UNIT('', #factor)` (an inch's factor, its name empty) in `FileUnits` (as
+  `""`, or as the unit it converts to), and no `exchange.unit-missing` for the parts it serves.
+- **Why:** Kerf converts the lengths by the factor, rightly, but `StepReader.FindUnits` drops the empty name, so
+  `FileUnits` is empty and the warning says the lengths are read as millimetres; a caller that advised scaling by 25.4,
+  as Swarf did, would make the part 25.4 times too large. Swarf reads the file's unit contexts where Kerf warns, until
+  this is answered: Kerf's one warning can't tell a part with an unnamed unit from one with none, which the file must.
+- **Example:** a 10 × 20 × 30 mm box written in inches, its `CONVERSION_BASED_UNIT('INCH'` made `CONVERSION_BASED_UNIT(''`:
+  read at its true size, with `exchange.unit-missing` and no `FileUnits`.
+- *Raised 24 November 2026 (the review of Kerf 0.10.0-offline.3's adoption).*
+
+### 49. The units a STEP file declares, from `Importers.ImportStep`
+
+- **What:** the length units Kerf's STEP reader found (`ModelNode.FileUnits`, decision 4704) on what
+  `Importers.ImportStep` returns: on its root `ModelShape`, or beside it.
+- **Why:** Swarf says the unit a STEP file was in ("in inches, converted to mm"), so a part 25.4 times wrong is plain.
+  Kerf.Modeling's import drops `FileUnits`, so Swarf reads with the kernel's `Step.Read` and walks its `ModelNode` itself,
+  placing each part as `Importers.ImportStep` does: the same Kerf, but code that should be Kerf's.
+- **Example:** `Importers.ImportStep(stream).Value` of a box written in inches names `"INCH"` among its units.
+- *Raised 24 November 2026 (Kerf 0.10.0-offline.3's adoption).*
 
 ### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
 
@@ -211,6 +261,10 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
   place of `MakeHole` and `Subtract` (F12's description lists the whole switch).
 
 ### 16. An export deflection in millimetres
+
+*Answered, unreleased: 0.10.0-offline.3* (24 November 2026, K1a): the writers' `Tolerance` is a distance in the model's
+units. Swarf meshes each body itself, at the document's tolerance in millimetres, to check the mesh before it is written,
+and gives Kerf's writers the meshes; it passes the same tolerance and angle to the writers, which mesh nothing then.
 
 - **What:** `StlExportOptions` and `ThreeMfExportOptions` take a linear deflection relative to the size of what is
   meshed; Swarf needs one that is a distance.
@@ -522,7 +576,10 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 
 ### 39. A binary STL of 10,800 triangles reads as none (a bug)
 
-*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+*Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's workaround is gone:
+`MeshImport` gives Kerf the file once, and says Kerf's `exchange.not-finite` and `exchange.out-of-range` in its own words
+(`swarf.import-stl-not-finite`, naming the triangle); its retry through text is deleted, and
+`swarf.import-stl-kerf-refused` with it. Its reading of a text file's numbers stays until request 50 is answered.
 
 - **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
   binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
@@ -538,7 +595,10 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 
 ### 40. A STEP written "in inches" holds the shape's millimetres labelled as inches
 
-*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+*Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's own reading of a
+STEP file's units (`StepImport.UnitOf`) is gone: Kerf's reader names the units it met (`ModelNode.FileUnits`) and warns
+of a part with none (`exchange.unit-missing`) or of several (`exchange.units-mixed`), which Swarf says in its words.
+Swarf reads through Kerf's `Step.Read` to have the units (request 49).
 
 - **What:** `Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = Unit.Inch })` writes the
   shape's coordinates unchanged (a 10 mm box's 10) with an inch unit declared, so the file is of a 10-inch box. Either
@@ -578,6 +638,12 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
   none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
 
 ### 43. A point a hundredth of a millimetre into a cut thread's groove is said to be in the solid (a bug)
+
+*Answered, unreleased: 0.10.0-offline.3* (24 November 2026, K2): Kerf proves a line's crossings with B-spline faces, and
+where it can't decide a point says so (`Containment.Unknown`; `IsInside` throws `modeling.classification-unknown`; an
+operation fails with `measurement.classification-unknown`). Swarf never reads an undecided point as outside: its own
+`IsInside` calls go through `Checks.Decided` (`swarf.point-undecided`, in the graph and the exported code alike), Kerf's
+failures are said by `Explain`, and Check fit and the print checks say such a pair or pocket as not checked.
 
 - **What:** `IsInside` (`ClassifyPoint`) right to its tolerance on a solid whose faces are ruled B-spline surfaces after
   a cut. Today a point 0.016 mm inside a threaded hole's groove, where `DistanceTo` the solid says it is 0.01 mm from
@@ -623,7 +689,9 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 
 ### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
 
-*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+*Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's weld is gone:
+`SolidMesh` reads Kerf's shared points (`ShapeMesh.Points`, `NodePoints`) and Kerf's writers write the meshes
+(`MeshFiles` is deleted). What follows is the history.
 
 - **What:** a `ShapeMesh`'s points along an edge should be the same numbers in both faces' nodes, as they are the same
   points. Kerf 0.9.0 works each face's nodes out through that face's own placement (its `EnginePlacement`: the solid's
@@ -705,8 +773,8 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 - **Why:** Swarf now reads 3MF itself (23 November 2026, conventions.md C28's "3MF"; request 37's 3MF reader is still
   wanted), and to show its triangles it must give Kerf's STL reader an STL of them, built in memory: that rounds every
   node to a single-precision number for the view (Swarf keeps its own exact copy for measuring and Mesh to solid), merges
-  nodes the file kept apart, costs a second copy of the mesh, and meets request 39 (a sound binary STL Kerf reads nothing
-  from) on the way, which Swarf works round by giving it the same triangles again as text.
+  nodes the file kept apart, and costs a second copy of the mesh (request 39, a sound binary STL Kerf read nothing from,
+  met on the way, is answered: 0.10.0-offline.3). An exported program holding an imported 3MF carries the same STL.
 - **Example:** `Face.FromTriangles([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3])`: a
   tetrahedron's four triangles, `Triangulate().TriangleCount` 4, its nodes the four given, in that order.
 - *Raised 23 November 2026 (phase 3, Import: 3MF).*

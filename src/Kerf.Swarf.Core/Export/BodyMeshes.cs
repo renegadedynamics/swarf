@@ -35,16 +35,23 @@ public sealed record BodyMesh(string? Name, float[] Positions, int[] Triangles, 
 {
     /// <summary>How many triangles.</summary>
     public int TriangleCount => Triangles.Length / 3;
+
+    /// <summary>Kerf's mesh the points and triangles are read from, which Kerf's writers write (null for a mesh made by
+    /// hand, as a test makes one).</summary>
+    public Kerf.Meshing.ShapeMesh? Source { get; init; }
+
+    /// <summary>Whether it is an imported mesh's triangles, written as imported, not a solid meshed to the tolerance.</summary>
+    public bool Imported { get; init; }
 }
 
 /// <summary>
 /// Meshes bodies for STL and 3MF to a document's export settings (D18 of docs/format-4.md): the tolerance is a distance in
 /// millimetres, the most a facet may stand off the true surface anywhere on the model, whatever the model's size, and the
 /// angle the most two facets may turn from one to the next along a curve, which keeps a small hole round where the
-/// tolerance alone would let it be a few flats. Kerf 0.9.0's exporters take the tolerance only as a share of each edge's
-/// size, so Swarf meshes with Kerf's mesher itself, at the distance, and writes the files from the meshes (MeshFiles). Each
-/// body is meshed as drawn and moved by its placement (<see cref="SolidMesh"/>), so a part turned and moved is its
-/// as-drawn mesh moved.
+/// tolerance alone would let it be a few flats. Each body is meshed by Kerf (<see cref="SolidMesh"/>), as drawn and placed
+/// last, its faces sharing their edges' points, and checked here; Kerf's writers then write the meshes as they are
+/// (<see cref="ShapeExport"/>), so what is checked is what is written. The 0.001 mm floor, the triangle bound and the
+/// checks' words are Swarf's.
 /// </summary>
 public static class BodyMeshes
 {
@@ -79,7 +86,7 @@ public static class BodyMeshes
             Parallel = true,
             MaxTriangles = MaxTriangles,
         };
-        // As drawn, and moved by its placement (SolidMesh): a part turned and moved is its as-drawn mesh, moved.
+        // Kerf meshes it as drawn and places it last (SolidMesh): a part turned and moved is its as-drawn mesh, moved.
         var meshed = SolidMesh.Of(body.Solid, options, progress: progress, cancellationToken: cancellationToken);
         if (!meshed.TryGetValue(out var mesh))
         {
@@ -97,22 +104,64 @@ public static class BodyMeshes
                 };
         }
 
-        // Kerf's own warnings of the mesh (a face it couldn't mesh, a face further off than the tolerance), each said.
+        // Kerf's own warnings of the mesh (a face further off than the tolerance, edges whose points it couldn't share
+        // between their faces, a face it couldn't mesh), each said.
         foreach (var d in meshed.Diagnostics.Where(d => !d.IsError))
         {
-            notices.Add(new Notice(d.Code == Mesher.DeflectionExceeded ? "swarf.mesh-off-tolerance" : "swarf.mesh-faces-left-out",
-                                   d.Code == Mesher.DeflectionExceeded
-                                       ? $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {Tolerance(settings)}."
-                                       : $"Kerf couldn't mesh some of {called}'s faces, so the mesh has holes where they are.")
+            var (code, said) = d.Code == Mesher.DeflectionExceeded
+                ? ("swarf.mesh-off-tolerance", $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {Tolerance(settings)}.")
+                : d.Code == Mesher.PointsUnshared
+                    ? ("swarf.mesh-points-unshared", $"Kerf couldn't share the points of some of {called}'s edges between the faces either side, so its mesh may be open there.")
+                    : ("swarf.mesh-faces-left-out", $"Kerf couldn't mesh some of {called}'s faces, so the mesh has holes where they are.");
+            notices.Add(new Notice(code, said)
             {
                 Detail = d.Message,
                 Try = "Look at the file in the slicer before printing; a slightly different tolerance may mesh it.",
             });
         }
 
-        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles));
+        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles)) { Source = mesh.Source };
         Check(welded, body.Solid, called, settings, notices);
         return welded;
+    }
+
+    /// <summary>
+    /// An imported mesh's triangles as Kerf's mesh, for Kerf's writers: Kerf's face of them (MeshImport.FaceOf, placed as
+    /// the export places it), meshed by Kerf, which keeps a face's own triangles where it has no surface to mesh, so its
+    /// triangles are the imported ones, in their order, to single precision. Throws <see cref="ShapeExportException"/>
+    /// where Kerf can't, or where what Kerf gives isn't the imported triangles: never written as if it were.
+    /// </summary>
+    public static BodyMesh Imported(ExportMesh mesh, Shape face, string called, ExportSettings settings, CancellationToken cancellationToken = default)
+    {
+        var options = new Kerf.Meshing.MeshOptions
+        {
+            LinearDeflection = Math.Max(settings.Millimetres, ExportSettings.Finest),
+            AngularDeflection = settings.Degrees * Math.PI / 180,
+            Relative = false,
+            MaxTriangles = MaxTriangles,
+        };
+        var meshed = SolidMesh.Of(face, options, cancellationToken: cancellationToken);
+        if (!meshed.TryGetValue(out var made))
+        {
+            throw new ShapeExportException($"Kerf couldn't take {called}'s triangles to write them.", "swarf.export-not-meshed")
+            {
+                Detail = string.Join(" ", meshed.Diagnostics.Where(d => d.IsError).Select(d => d.Message)),
+            };
+        }
+
+        // As many triangles as were imported, less those of no area (Kerf's STL reader passes over a triangle with two
+        // corners at one point): anything else isn't the imported mesh.
+        var imported = mesh.Mesh.Corners.Length / 3;
+        if (made.TriangleCount > imported || made.TriangleCount < imported - mesh.Health.Degenerate)
+        {
+            throw new ShapeExportException($"Kerf gave {made.TriangleCount:N0} triangles for {called}, which has {imported:N0}, so it isn't written as if it were the mesh imported.",
+                                           "swarf.export-not-meshed");
+        }
+
+        return new BodyMesh(mesh.Name, made.Positions, made.Triangles, OpenEdges(made.Triangles), Volume(made.Positions, made.Triangles))
+        {
+            Source = made.Source, Imported = true,
+        };
     }
 
     /// <summary>A tolerance as a maker reads it: <c>0.01 mm</c>.</summary>

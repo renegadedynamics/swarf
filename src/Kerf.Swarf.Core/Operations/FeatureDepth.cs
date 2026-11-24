@@ -102,7 +102,7 @@ public static class FeatureDepth
         {
             // In the way: the prism touches the face, or holds it (a face inside the prism touches none of its sides).
             if (!Extrude(faces, sign * reach).TryGetValue(out var prism) ||
-                (prism.Shape.DistanceTo(face) > Tolerance && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => prism.IsInside(p))))
+                (Checks.Distance(() => prism.Shape.DistanceTo(face)) > Tolerance && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
             {
                 continue;
             }
@@ -896,10 +896,10 @@ public static class FeatureDepth
         {
             for (var n = m + 1; n < solids.Count; n++)
             {
-                if (Near(solids[m].Bounds(), solids[n].Bounds()) && solids[m].DistanceTo(solids[n]) <= Tolerance)
+                if (Near(solids[m].Bounds(), solids[n].Bounds()) && Checks.Distance(() => solids[m].DistanceTo(solids[n])) <= Tolerance)
                 {
-                    var first = faces.FirstOrDefault(f => solids[m].DistanceTo(f) <= Tolerance);
-                    var second = faces.FirstOrDefault(f => solids[n].DistanceTo(f) <= Tolerance);
+                    var first = faces.FirstOrDefault(f => Checks.Distance(() => solids[m].DistanceTo(f)) <= Tolerance);
+                    var second = faces.FirstOrDefault(f => Checks.Distance(() => solids[n].DistanceTo(f)) <= Tolerance);
                     return BuiltWrongly($"{Pair(first, second, faces)} run into each other");
                 }
             }

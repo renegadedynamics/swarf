@@ -206,6 +206,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // A sketch's faces by Every closed path (C20, draft 32): Swarf's own even-odd rule, as the node keeps them.
+        if (Calls("SketchFaces."))
+        {
+            Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
+        }
+
         // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
         if (Calls("SketchDerived."))
         {
@@ -357,7 +363,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "SketchFaces",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1338,14 +1344,14 @@ public static class CSharpExport
 
                 if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
                 {
-                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held))).AppendLine(";");
+                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
                     return;
                 }
 
                 // Its points need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
                 s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge, held)).AppendLine(";");
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved))).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
                 return;
             }
 

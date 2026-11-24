@@ -54,6 +54,17 @@ want. Construction lines may cross anything, and curves that only touch say noth
 [Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.
 
+**Faces from**, under the sketch's More options, chooses which of those areas are its faces. **Every region**, the
+default: each one, so a circle drawn inside a rectangle is a disc, and the rectangle round it a second face with a hole.
+**Every closed path**: a closed curve inside another is a hole, and one inside that a face again, as a laser cutter reads
+an outline. Choose it to draw a plate with its holes in one sketch and extrude it whole. Open lines and construction are
+never faces. Under Every region an open line across a face divides it in two; under Every closed path a face bounded
+by an open line, even one whose ends are held on the outline, is refused, saying which line. Each curve's end must meet exactly one other: where
+three or more meet (a line joined across the middle of a rectangle, two squares sharing a side), which side is inside
+means nothing, so the sketch says where and which curves, and Every region is the choice for it. Every face must be
+bounded by closed paths: an outline left open, even by a thousandth of a millimetre, is said with its gap, never quietly
+left out.
+
 ## A sketch's plane and origin
 
 Every sketch is drawn on a **Plane**: XY unless you choose another, XZ or YZ, a plane moved along its normal

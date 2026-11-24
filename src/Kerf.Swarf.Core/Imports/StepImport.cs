@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
@@ -8,9 +6,10 @@ namespace Kerf.Swarf.Core.Imports;
 
 /// <summary>
 /// A STEP file's solids (the roadmap's "STEP as solids"), read by Kerf from the bytes alone, so no other file is ever
-/// opened (Kerf refuses one that refers to others, <c>exchange.external-references</c>). Kerf converts the file's unit to
-/// millimetres; Swarf reads the file's own declaration of it too, so it can say which it was, and warns where there is
-/// none. Every solid is a body (C17), named from the file where it names it. What isn't a solid is left out and said by
+/// opened (Kerf refuses one that refers to others, <c>exchange.external-references</c>). Kerf converts every part's
+/// lengths from the unit its own context declares to millimetres, names the units it met (<c>FileUnits</c>), and warns of
+/// a part that declares none or of a file in several (Kerf 0.10.0, its decision 4704), which Swarf says in its own words.
+/// Every solid is a body (C17), named from the file where it names it. What isn't a solid is left out and said by
 /// kind and count, an assembly's structure is flattened into its placed solids and said, and a solid Kerf finds invalid is
 /// said: never a quietly partial import.
 /// </summary>
@@ -19,9 +18,11 @@ public static class StepImport
     /// <summary>The solids of a STEP file, with what was left out said, or the file's error.</summary>
     public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
     {
-        var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes);
+        // Read by Kerf's STEP reader itself, whose model names the units the file declares (Kerf.Modeling's ImportStep
+        // gives the same solids, but not the units: request 49).
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        var read = Importers.ImportStep(stream, limits, cancellationToken, name: file.Name);
+        var read = Kerf.Exchange.Step.Read(stream, new Kerf.Exchange.StepReadOptions { Limits = new Kerf.Exchange.ReadLimits { MaxBytes = ImportFiles.MaxBytes } },
+                                           cancellationToken: cancellationToken);
         if (!read.TryGetValue(out var model))
         {
             var error = read.Error;
@@ -45,11 +46,42 @@ public static class StepImport
         }
 
         var warnings = new List<Notice>();
+        // A length unit converted from another but given no name (CONVERSION_BASED_UNIT('', …)): Kerf converts by its
+        // factor but leaves it out of FileUnits and warns of no unit, and "read as millimetres, Scale it by 25.4" would
+        // make such a part 25.4 times too large (request 51). Where Kerf warns, the file's unit contexts are read: Kerf's
+        // warning is said as an unnamed unit only where every context's length unit is the unnamed one; where some context
+        // has none at all, its parts are read as millimetres, and that is said, naming them, with the unnamed unit beside.
+        var (missing, unnamed) = read.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.UnitMissing) ? Contexts(bytes.Span) : (false, false);
+        var unnamedAlone = unnamed && !missing;
+        var unit = Said(unnamed ? [.. model.FileUnits, ""] : model.FileUnits);
         foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning))
         {
-            // Kerf's codes by its constants (Kerf.Exchange.Step's), never by their spelling.
+            // Kerf's codes by its constants (Kerf.Exchange.Step's), never by their spelling. The parts Kerf names in its
+            // words are the detail.
             warnings.Add(d.Code switch
             {
+                var c when c == Kerf.Exchange.Step.UnitMissing && unnamedAlone => new Notice("swarf.import-step-unit-unnamed",
+                    $"{file.Name} converts its lengths from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
+                {
+                    Try = "Check its size against the part (the inspector shows it); if it is wrong, export the file again naming its unit.",
+                    Detail = ErrorValue.Words(d.Message),
+                },
+                var c when c == Kerf.Exchange.Step.UnitMissing => unit is null
+                    ? new Notice("swarf.import-step-no-unit", $"{file.Name} doesn't say what unit its lengths are in, so they are read as millimetres.")
+                    {
+                        Try = "Check its size against the part (the inspector shows it). If it is wrong, Scale it (by 25.4 for inches), or export it again saying its unit.",
+                        Detail = ErrorValue.Words(d.Message),
+                    }
+                    : new Notice("swarf.import-step-no-unit", $"Some parts of {file.Name} don't say what unit their lengths are in, so they are read as millimetres; the rest are in {unit}.")
+                    {
+                        Try = "Check those parts' sizes against the rest (Kerf names them, below). If one is wrong, export the file again saying every part's unit.",
+                        Detail = ErrorValue.Words(d.Message),
+                    },
+                var c when c == Kerf.Exchange.Step.UnitsMixed => new Notice("swarf.import-step-units",
+                    $"{file.Name} uses more than one length unit ({unit ?? "several"}); Kerf converts each part from its own.")
+                {
+                    Detail = ErrorValue.Words(d.Message),
+                },
                 var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped", $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it.")
                 {
                     Try = "Compare the solids with the file in the program that made it; saving it again as AP214 or AP242 may help.",
@@ -63,11 +95,20 @@ public static class StepImport
             });
         }
 
+        if (unnamed && missing)
+        {
+            warnings.Add(new Notice("swarf.import-step-unit-unnamed",
+                $"Some of {file.Name}'s lengths are converted from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
+            {
+                Try = "Check its parts' sizes against each other (the inspector shows them); if one is wrong, export the file again naming every part's unit.",
+            });
+        }
+
         // The solids, in the file's order, each with the name the file gives it (its product's, or its own).
         var solids = new List<Solid>();
         var names = new List<string?>();
         var left = new Left();
-        Walk(model, null, solids, names, left, depth: 0);
+        Walk(model, new Placement(), null, solids, names, left, depth: 0);
         if (solids.Count == 0)
         {
             return new ErrorValue("swarf.import-step-no-solid", $"{file.Name} holds no solid{left.Said(" (only ", ")")}: Swarf imports a STEP file's solids.")
@@ -106,19 +147,6 @@ public static class StepImport
             warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)."));
         }
 
-        var unit = UnitOf(bytes.Span, cancellationToken);
-        if (unit.Said is null)
-        {
-            warnings.Add(new Notice("swarf.import-step-no-unit", $"{file.Name} doesn't say what unit its lengths are in, so they are read as millimetres.")
-            {
-                Try = "Check its size against the part (the inspector shows it). If it is wrong, Scale it (by 25.4 for inches), or export it again saying its unit.",
-            });
-        }
-        else if (unit.Several)
-        {
-            warnings.Add(new Notice("swarf.import-step-units", $"{file.Name} uses more than one length unit ({unit.Said}); Kerf converts each part from its own."));
-        }
-
         // Each name the file gives as Swarf's names hold it (ImportNames, the one rule for names from a file), a change said.
         var renamed = new List<(string From, string To)>();
         for (var i = 0; i < names.Count; i++)
@@ -143,7 +171,7 @@ public static class StepImport
         {
             Warnings = warnings,
             BodyNames = names.Any(n => n is not null) ? names : [],
-            Imported = unit.Said is null ? $"{file.Name}, its unit not said (read as mm)" : $"{file.Name}, in {unit.Said}{(unit.Said == "millimetres" ? "" : ", converted to mm")}",
+            Imported = unit is null ? $"{file.Name}, its unit not said (read as mm)" : $"{file.Name}, in {unit}{(unit == "millimetres" ? "" : ", converted to mm")}",
         };
     }
 
@@ -183,38 +211,56 @@ public static class StepImport
         }
     }
 
-    // Every solid in the tree, placed, with the nearest name; what isn't a solid counted. Kerf has placed each child already.
-    private static void Walk(ModelShape node, string? named, List<Solid> solids, List<string?> names, Left left, int depth)
+    // Every solid in the tree, placed by its assemblies, with the nearest name; what isn't a solid counted. A part's shape
+    // carries its own placement; an assembly's places its children, so the placements are composed on the way down, as
+    // Kerf's own import composes them.
+    private static void Walk(Kerf.Exchange.ModelNode node, Placement placement, string? named, List<Solid> solids, List<string?> names, Left left, int depth)
     {
-        var name = string.IsNullOrWhiteSpace(node.Label) ? named : node.Label.Trim();
-        if (node is Assembly { Children.Count: > 0 } assembly)
+        var name = string.IsNullOrWhiteSpace(node.Name) ? named : node.Name.Trim();
+        var shape = node.Shape;
+        if (shape is null && node.Children.Length > 0)
         {
-            if (depth > 0 || assembly.Children.Count > 1)
+            // An assembly placed with a scale, which a shape's placement can't hold: one shape, its parts with the scale made
+            // part of their geometry, as Kerf.Modeling's import makes it.
+            if (Math.Abs(Math.Abs(node.Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
             {
-                left.Assemblies++;
+                shape = node.ToShape();
             }
-
-            if (depth > 64)
+            else
             {
-                return; // Kerf bounds the file's nesting; this only guards against a tree deeper than any assembly
-            }
+                if (depth > 0 || node.Children.Length > 1)
+                {
+                    left.Assemblies++;
+                }
 
-            foreach (var child in assembly.Children)
-            {
-                Walk(child, name, solids, names, left, depth + 1);
-            }
+                if (depth > 64)
+                {
+                    return; // Kerf bounds the file's nesting; this only guards against a tree deeper than any assembly
+                }
 
-            return;
+                var inner = placement * node.Placement;
+                foreach (var child in node.Children)
+                {
+                    Walk(child, inner, name, solids, names, left, depth + 1);
+                }
+
+                return;
+            }
         }
 
-        var shape = (Shape)node;
-        var these = shape.Solids();
+        if (shape is not { } own)
+        {
+            return; // an empty model, or a mesh, which STEP doesn't give
+        }
+
+        var placed = placement.IsIdentity ? own : own.Moved(placement);
+        var these = placed.Solids();
         var inSolids = new HashSet<Shape>(these.SelectMany(s => ((Shape)s).Faces().Select(f => (Shape)f)), ShapeComparer.Same);
-        var edgesInFaces = new HashSet<Shape>(shape.Faces().SelectMany(f => ((Shape)f).Edges().Select(e => (Shape)e)), ShapeComparer.Same);
-        left.Faces += shape.Faces().Count(f => !inSolids.Contains(f));
-        left.Edges += shape.Edges().Count(e => !edgesInFaces.Contains(e));
-        var onEdges = new HashSet<Shape>(shape.Edges().SelectMany(e => ((Shape)e).Vertices().Select(v => (Shape)v)), ShapeComparer.Same);
-        left.Points += shape.Vertices().Count(v => !onEdges.Contains(v));
+        var edgesInFaces = new HashSet<Shape>(placed.Faces().SelectMany(f => ((Shape)f).Edges().Select(e => (Shape)e)), ShapeComparer.Same);
+        left.Faces += placed.Faces().Count(f => !inSolids.Contains(f));
+        left.Edges += placed.Edges().Count(e => !edgesInFaces.Contains(e));
+        var onEdges = new HashSet<Shape>(placed.Edges().SelectMany(e => ((Shape)e).Vertices().Select(v => (Shape)v)), ShapeComparer.Same);
+        left.Points += placed.Vertices().Count(v => !onEdges.Contains(v));
         foreach (var solid in these)
         {
             solids.Add(solid);
@@ -222,163 +268,101 @@ public static class StepImport
         }
     }
 
-    /// <summary>
-    /// The length unit a STEP file's geometry is in, as a maker reads it ("inches"), and whether it has more than one; null
-    /// where none is assigned. Read as Kerf reads it, from the structure, in one pass: the records of the data section
-    /// (comments and quoted strings passed over, so a comment that mentions INCH says nothing), each representation context's
-    /// GLOBAL_UNIT_ASSIGNED_CONTEXT, the length unit among the units it names, and that unit: an SI unit with its prefix, or
-    /// one converted from another (INCH, FOOT). Cancellable; no more work than the file's length.
-    /// </summary>
-    public static (string? Said, bool Several) UnitOf(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default, ImportCounts? counts = null)
+    // A STEP file's unit contexts (each GLOBAL_UNIT_ASSIGNED_CONTEXT's list of units) read from its text, as Kerf can't say
+    // of an unnamed unit yet (request 51): whether some context names no length unit at all, and whether some context's
+    // length unit is one converted from another with an empty name (CONVERSION_BASED_UNIT('', …)). One pass over the
+    // records, quoted strings and comments passed over whole, so a ';' or a unit's name in a string says nothing; only a
+    // short record that mentions a unit is kept.
+    private static (bool Missing, bool Unnamed) Contexts(ReadOnlySpan<byte> bytes)
     {
-        var records = new Dictionary<int, string>();
+        var records = new Dictionary<string, string>(StringComparer.Ordinal);
         var contexts = new List<string>();
-        var text = new StringBuilder();
-        int? id = null;
-        var inRecord = false;
+        var text = new System.Text.StringBuilder();
         for (var i = 0; i < bytes.Length; i++)
         {
-            if (counts is not null)
-            {
-                counts.Scanned++;
-            }
-
-            if ((i & 0xFFFFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
             var c = (char)bytes[i];
             if (c == '/' && i + 1 < bytes.Length && bytes[i + 1] == '*')
             {
-                // A comment, to its end.
                 var end = bytes[(i + 2)..].IndexOf("*/"u8);
-                i = end < 0 ? bytes.Length : i + 2 + end + 1;
-                continue;
-            }
-
-            if (!inRecord)
-            {
-                if (c == '#')
-                {
-                    // #12 = … ;
-                    var n = 0;
-                    var j = i + 1;
-                    while (j < bytes.Length && bytes[j] is >= (byte)'0' and <= (byte)'9' && n < 100_000_000)
-                    {
-                        n = (n * 10) + (bytes[j] - '0');
-                        j++;
-                    }
-
-                    while (j < bytes.Length && bytes[j] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
-                    {
-                        j++;
-                    }
-
-                    if (j < bytes.Length && bytes[j] == '=' && j > i + 1)
-                    {
-                        (id, inRecord) = (n, true);
-                        text.Clear();
-                        i = j;
-                    }
-                }
-
+                i = end < 0 ? bytes.Length : i + 3 + end;
                 continue;
             }
 
             if (c == '\'')
             {
-                // A string, to its closing quote ('' is a quote within it): passed over whole.
+                // A string, to its closing quote ('' is a quote within it): kept as its two quotes and, if short, its words.
                 var j = i + 1;
                 while (j < bytes.Length && !(bytes[j] == '\'' && (j + 1 >= bytes.Length || bytes[j + 1] != '\'')))
                 {
                     j += bytes[j] == '\'' ? 2 : 1;
                 }
 
-                var quoted = Encoding.Latin1.GetString(bytes[(i + 1)..Math.Min(j, bytes.Length)]);
-                // Only a unit's name is kept, and only so long.
-                text.Append('\'').Append(quoted.Length <= 32 ? quoted : "").Append('\'');
+                var quoted = System.Text.Encoding.Latin1.GetString(bytes[(i + 1)..Math.Min(j, bytes.Length)]);
+                text.Append('\'').Append(quoted.Length <= 32 ? quoted : "…").Append('\'');
                 i = j;
                 continue;
             }
 
             if (c == ';')
             {
-                var record = text.ToString().ToUpperInvariant();
-                if (record.Contains("UNIT", StringComparison.Ordinal))
+                var record = text.ToString();
+                var equals = record.IndexOf('=', StringComparison.Ordinal);
+                if (record.StartsWith('#') && equals > 0)
                 {
-                    records[id!.Value] = record;
+                    var body = record[(equals + 1)..].ToUpperInvariant();
+                    if (body.Contains("GLOBAL_UNIT_ASSIGNED_CONTEXT", StringComparison.Ordinal))
+                    {
+                        contexts.Add(body);
+                    }
+                    else if (body.Contains("LENGTH_UNIT", StringComparison.Ordinal))
+                    {
+                        records[record[..equals]] = body;
+                    }
                 }
 
-                if (record.Contains("GLOBAL_UNIT_ASSIGNED_CONTEXT", StringComparison.Ordinal))
-                {
-                    contexts.Add(record);
-                }
-
-                inRecord = false;
+                text.Clear();
                 continue;
             }
 
-            // A record is kept only while short: a unit's or a context's is a few hundred characters.
-            if (text.Length < 4096 && !char.IsWhiteSpace(c))
+            if (!char.IsWhiteSpace(c) && text.Length < 4096)
             {
                 text.Append(c);
             }
         }
 
-        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var (missing, unnamed) = (false, false);
         foreach (var context in contexts)
         {
             var at = context.IndexOf("GLOBAL_UNIT_ASSIGNED_CONTEXT((", StringComparison.Ordinal);
-            if (at < 0)
-            {
-                continue;
-            }
-
-            var list = context[(at + 30)..];
+            var list = at < 0 ? "" : context[(at + 30)..];
             list = list[..Math.Max(0, list.IndexOf(')', StringComparison.Ordinal))];
-            foreach (var reference in list.Split(','))
-            {
-                if (reference.StartsWith('#') && int.TryParse(reference[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var unit) &&
-                    records.TryGetValue(unit, out var record) && record.Contains("LENGTH_UNIT", StringComparison.Ordinal) && Named(record) is { } said)
-                {
-                    found.Add(said);
-                }
-            }
+            var length = list.Split(',').Select(r => records.GetValueOrDefault(r)).FirstOrDefault(r => r is not null);
+            missing |= length is null;
+            unnamed |= length?.Contains("CONVERSION_BASED_UNIT(''", StringComparison.Ordinal) == true;
         }
 
-        return found.Count == 0 ? (null, false) : (string.Join(" and ", found), found.Count > 1);
+        return (missing, unnamed);
     }
 
-    // A length unit's record as a maker reads it: the name of one converted from another, or an SI unit by its prefix.
-    private static string? Named(string record)
+    /// <summary>
+    /// The length units Kerf found a STEP file declares (<c>FileUnits</c>, by the names the file gives them), as a maker
+    /// reads them ("inches", "inches and millimetres"); null where it declares none.
+    /// </summary>
+    public static string? Said(IReadOnlyList<string> units)
     {
-        var converted = record.IndexOf("CONVERSION_BASED_UNIT('", StringComparison.Ordinal);
-        if (converted >= 0)
-        {
-            var name = record[(converted + 23)..];
-            name = name[..Math.Max(0, name.IndexOf('\'', StringComparison.Ordinal))];
-            return name.Trim() switch
-            {
-                "INCH" or "IN" => "inches",
-                "FOOT" or "FT" => "feet",
-                "MIL" or "THOU" => "thousandths of an inch",
-                var other => other.Length == 0 ? "a unit converted from another" : other.ToLowerInvariant(),
-            };
-        }
-
-        var si = record.IndexOf("SI_UNIT(", StringComparison.Ordinal);
-        if (si < 0 || !record.Contains(".METRE.", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var prefix = record[(si + 8)..];
-        return prefix.StartsWith(".MILLI.", StringComparison.Ordinal) ? "millimetres"
-            : prefix.StartsWith(".CENTI.", StringComparison.Ordinal) ? "centimetres"
-            : prefix.StartsWith(".MICRO.", StringComparison.Ordinal) ? "micrometres"
-            : prefix.StartsWith(".KILO.", StringComparison.Ordinal) ? "kilometres"
-            : prefix.StartsWith(".DECI.", StringComparison.Ordinal) ? "decimetres"
-            : "metres";
+        var said = new SortedSet<string>(units.Select(Named), StringComparer.Ordinal);
+        return said.Count == 0 ? null : string.Join(" and ", said);
     }
+
+    // A unit's name as a maker reads it: an SI unit ("millimetre", as Kerf names one by its prefix) in the plural, and one
+    // converted from another by the file's own name for it.
+    private static string Named(string unit) => unit.Trim().ToUpperInvariant() switch
+    {
+        "INCH" or "IN" => "inches",
+        "FOOT" or "FT" => "feet",
+        "MIL" or "THOU" => "thousandths of an inch",
+        "" => "a unit converted from another",
+        var si when si.EndsWith("METRE", StringComparison.Ordinal) || si.EndsWith("METER", StringComparison.Ordinal) => si.ToLowerInvariant().Replace("meter", "metre", StringComparison.Ordinal) + "s",
+        _ => unit.Trim().ToLowerInvariant(),
+    };
 }

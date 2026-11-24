@@ -56,7 +56,7 @@ public sealed partial class MainView
     /// <summary>The node's menu, by the palette's keys: what can be done to the selected node (or nodes), in groups.</summary>
     internal static readonly string[][] NodeMenu =
     [
-        ["Name the node", "Draw the selected sketch in the view", "Move in the view"],
+        ["Name the node", "Draw the selected sketch in the view", Editable.Command, "Move in the view"],
         ["Duplicate the node", "Suppress the node", "Unsuppress the node"],
         [GroupTheseTitle, UngroupTitle],
         ["Copy the node", "Cut the node", "Paste"],
@@ -117,9 +117,11 @@ public sealed partial class MainView
         var palette = PaletteItems();
         var sketch = SketchCommands.SketchFor(s) is not null;
         var suppressed = s.SelectedInOrder.Count > 0 && s.SelectedInOrder.All(id => s.Graph.Find(id)?.Node.Suppressed == true);
-        // Ungroup only on a group, as the other entries are about what's selected.
+        // Make editable only for an imported drawing (its reason said there where it can't be done now); Ungroup only on a
+        // group, as the other entries are about what's selected.
+        var drawing = !s.Selection.Several && s.SelectedNode?.Operation == Core.Operations.BuiltIn.ImportDrawingId;
         var group = !s.Selection.Several && s.SelectedNode is { Operation: Core.Operations.Flow.Group };
-        var groups = NodeMenu.Select(g => g.Where(k => (k != "Draw the selected sketch in the view" || sketch) &&
+        var groups = NodeMenu.Select(g => g.Where(k => (k != "Draw the selected sketch in the view" || sketch) && (k != Editable.Command || drawing) &&
                                                        (k != "Suppress the node" || !suppressed) && (k != "Unsuppress the node" || suppressed) &&
                                                        (k != UngroupTitle || group))).ToList();
         var entries = Groups(palette, groups);

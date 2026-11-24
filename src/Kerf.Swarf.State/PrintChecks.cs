@@ -225,7 +225,7 @@ public static class PrintChecks
             ? (IReadOnlyList<ThreadMark>)[.. held.Select(m => m with { Node = Cutter(s, m) })] : []).ToList();
         var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken,
                                         [.. marks.Select(m => (IReadOnlyList<ThreadPlace>)[.. m.Select(t => t.Place)])]);
-        var traps = items.Select(i => Traps(s, (Part)i.Shape)).ToList();
+        var traps = items.Select(i => Traps(s, (Part)i.Shape, missed)).ToList();
         return Report(report with { Unchecked = missed }, found, names, printer, traps, marks);
     }
 
@@ -327,9 +327,12 @@ public static class PrintChecks
     /// <summary>
     /// The nut traps on a part checked, by the places their Holes recorded (<see cref="PartValue.NutTraps"/>), kept only where
     /// the pocket is still there as made: its middle and the way to each corner, nine tenths out, are out of the part. A trap
-    /// moved or changed by a later step isn't found, and the checks then say what they would of any ceiling.
+    /// moved or changed by a later step isn't found, and the checks then say what they would of any ceiling. Where Kerf
+    /// can't tell whether a point of the pocket is in the part (Kerf 0.10.0: a point grazing a curved face), the trap isn't
+    /// taken as there, so its ceiling is checked as any ceiling, and that is said in <paramref name="missed"/>: never a
+    /// pocket assumed.
     /// </summary>
-    private static List<Trap> Traps(AppState s, Part part)
+    private static List<Trap> Traps(AppState s, Part part, List<string> missed)
     {
         var found = new List<Trap>();
         foreach (var node in s.Graph.EveryNode())
@@ -349,9 +352,18 @@ public static class PrintChecks
                 Kerf.Geometry.Point3D At(double r, double a) => new(o.X + z.X * h + r * (c.X * Math.Cos(a) + w.Item1 * Math.Sin(a)),
                                                                     o.Y + z.Y * h + r * (c.Y * Math.Cos(a) + w.Item2 * Math.Sin(a)),
                                                                     o.Z + z.Z * h + r * (c.Z * Math.Cos(a) + w.Item3 * Math.Sin(a)));
-                if (!part.IsInside(At(0, 0)) && Enumerable.Range(0, 6).All(k => !part.IsInside(At(0.9 * trap.Corner, k * Math.PI / 3))))
+                bool Inside(Kerf.Geometry.Point3D p) => Kerf.Swarf.Core.Operations.Checks.Decided(q => part.IsInside(q), p);
+                try
                 {
-                    found.Add(trap);
+                    if (!Inside(At(0, 0)) && Enumerable.Range(0, 6).All(k => !Inside(At(0.9 * trap.Corner, k * Math.PI / 3))))
+                    {
+                        found.Add(trap);
+                    }
+                }
+                catch (Kerf.Swarf.Core.Refused refused) when (refused.Code == Kerf.Swarf.Core.Operations.Checks.Undecided)
+                {
+                    missed.Add($"Whether the pocket of the nut trap {trap.Name} is still there couldn't be told (Kerf couldn't place a point of it inside or outside the part), " +
+                               "so its ceiling is checked as any ceiling, not as the trap's.");
                 }
             }
         }

@@ -460,15 +460,15 @@ public static partial class BuiltIn
                 : [];
         }
 
-        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Piece(n, s).DistanceTo(target.Shape) > Holes.OnFace;
+        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Checks.Distance(() => Piece(n, s).DistanceTo(target.Shape)) > Holes.OnFace;
         var found = new List<Notice>();
         if (choice is "cut" or "intersect")
         {
             var centres = solids.Select(s => s.Center()).ToList();
-            var held = solids.Select((s, k) => s.IsInside(centres[k])).ToList();
+            var held = solids.Select((s, k) => Checks.Decided(q => s.IsInside(q), centres[k])).ToList();
             bool Meets((int n, int s) p)
             {
-                if (held[p.s] && target.IsInside(Moved(p.n, centres[p.s])))
+                if (held[p.s] && Checks.Decided(q => target.IsInside(q), Moved(p.n, centres[p.s])))
                 {
                     return true;
                 }
@@ -558,13 +558,13 @@ public static partial class BuiltIn
             var box = boxOf(p.n, p.s);
             var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(boxes[r], Holes.OnFace)).ToList();
             return holding.Count == 1 ? holding[0]
-                : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => made[r].DistanceTo(piece(p.n, p.s))).First();
+                : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => Checks.Distance(() => made[r].DistanceTo(piece(p.n, p.s)))).First();
         }
 
         var homes = all.ToDictionary(p => p, Home);
         var with = all.Where(p => p.n == 0).Select(p => homes[p]).ToHashSet();
         // Each apart, and whether it meets what holds the solid at all (along an edge or at a point).
-        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => made[r].DistanceTo(piece(p.n, p.s)) <= Holes.OnFace)))];
+        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => Checks.Distance(() => made[r].DistanceTo(piece(p.n, p.s))) <= Holes.OnFace)))];
     }
 
     /// <summary>The warning of some of a pattern's count, cut from its target, that stop inside it having come up through its
@@ -579,9 +579,9 @@ public static partial class BuiltIn
     internal static bool FromBelow(Part target, BoundingBox tool, Point3D middle)
     {
         const double hair = 1e-3;
-        return !target.IsInside(new Point3D(middle.X, middle.Y, tool.Min.Z - hair)) &&
-               target.IsInside(new Point3D(middle.X, middle.Y, tool.Max.Z - hair)) &&
-               target.IsInside(new Point3D(middle.X, middle.Y, tool.Max.Z + hair));
+        return !Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Min.Z - hair)) &&
+               Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Max.Z - hair)) &&
+               Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Max.Z + hair));
     }
 
     // What to do about a pattern's blind holes from below, either way they were meant; each way is silent.

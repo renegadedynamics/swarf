@@ -276,7 +276,7 @@ public static partial class BuiltIn
             return b;
         }
 
-        var stl = Export.MeshFiles.Stl([new Export.BodyMesh(file.Name, [.. mesh.Mesh.Positions.Select(x => (float)x)], [.. mesh.Mesh.Corners], 0, 0)]);
+        var stl = MeshImport.Stl(mesh.Mesh);
         return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter).Value,\n        " +
                $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }})";
     }
@@ -343,6 +343,29 @@ public static partial class BuiltIn
         Evaluate = i => MeshImport.ToSolid((MeshValue)i["mesh"], Kerf.Cancellation.Current),
         Export = e => $"MeshSolid({e["mesh"]})",
     };
+
+    /// <summary>
+    /// An Import drawing node's drawing, read from its file as the node reads it, with the Faces from it was made with
+    /// (for Make editable, <see cref="EditableDrawing"/>); or why it can't be: not an Import drawing, its file not read, or
+    /// not readable as its kind.
+    /// </summary>
+    internal static (DrawingData? Drawing, DrawingSketch.FacesFrom FacesFrom, ErrorValue? Problem) DrawingOf(Graphs.Node node, CancellationToken cancellationToken)
+    {
+        var facesFrom = FacesFromKey((node.Arguments.GetValueOrDefault("faces") as Graphs.Literal)?.Value is ChoiceValue c ? c.Choice : FacesAutomatic);
+        if (node.Operation != ImportDrawingId || node.Arguments.GetValueOrDefault("file") is not Graphs.Literal { Value: FileValue file })
+        {
+            return (null, facesFrom, new ErrorValue("swarf.editable-not-a-drawing", "Only an imported drawing (an SVG or a DXF) is made editable."));
+        }
+
+        if (file.Content is not { } bytes)
+        {
+            return (null, facesFrom, new ErrorValue("swarf.import-file-not-read", $"{file.Name} hasn't been read ({file.Read?.Problem ?? "nothing has read it"}), so its curves aren't known."));
+        }
+
+        var unit = (node.Arguments.GetValueOrDefault("unit") as Graphs.Literal)?.Value is ChoiceValue u ? u.Choice : "file";
+        var (drawing, problem) = Drawn(file, bytes, unit, cancellationToken);
+        return (drawing, facesFrom, problem);
+    }
 
     /// <summary>A drawing of an SVG or DXF file, by its name's extension; or why it can't be read.</summary>
     private static (DrawingData? DrawingData, ErrorValue? Problem) Drawn(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken)

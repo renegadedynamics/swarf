@@ -549,7 +549,7 @@ public static class NutTraps
                 return (Unsure, 0);
             }
 
-            var here = _air.FirstOrDefault(a => a.IsInside(past));
+            var here = _air.FirstOrDefault(a => Checks.Decided(q => a.IsInside(q), past));
             if (here is null)
             {
                 return (Open, 0);
@@ -736,7 +736,7 @@ public static class NutTraps
                     var seen = false;
                     foreach (var z in heights)
                     {
-                        var inside = target.IsInside(At(frame, edge + reach, a, z));
+                        var inside = Checks.Decided(q => target.IsInside(q), At(frame, edge + reach, a, z));
                         if (!inside && curved && seen)
                         {
                             break; // the face curving away above the mouth
@@ -818,8 +818,8 @@ public static class NutTraps
                     foreach (var sign in new[] { -1.0, 1.0 })
                     {
                         var p = At(frame, 0, 0, middle) + direction * d + square * (sign * across / 2);
-                        isBroken |= !target.IsInside(p + square * (sign * 0.02));
-                        isThin |= !target.IsInside(p + square * (sign * LeastWall));
+                        isBroken |= !Checks.Decided(q => target.IsInside(q), p + square * (sign * 0.02));
+                        isThin |= !Checks.Decided(q => target.IsInside(q), p + square * (sign * LeastWall));
                     }
                 }
             }
@@ -942,12 +942,12 @@ public static class NutTraps
             var a = angle + k * System.Math.PI / 6;
             var r = k % 2 == 0 ? corner : across / 2;
             // From the side, the pocket's half towards the slot is open into it.
-            if ((side && System.Math.Cos(a - angle) > 1e-9) || !before.IsInside(At(frame, r + 0.05, a, middle)))
+            if ((side && System.Math.Cos(a - angle) > 1e-9) || !Checks.Decided(q => before.IsInside(q), At(frame, r + 0.05, a, middle)))
             {
                 continue;
             }
 
-            if (surface.DistanceTo(At(frame, r, a, middle)) > SurfaceTolerance)
+            if (Checks.Distance(() => surface.DistanceTo(At(frame, r, a, middle))) > SurfaceTolerance)
             {
                 Wrong("its flats");
             }
@@ -959,7 +959,7 @@ public static class NutTraps
         foreach (var (end, outwards) in entry == FromFace ? new[] { (ends.Bottom, -1.0) } : entry == FromFar ? new[] { (ends.Top, 1.0) }
                      : new[] { (ends.Bottom, -1.0), (ends.Top, 1.0) })
         {
-            if (before.IsInside(At(frame, between, away, end + outwards * 0.05)) && surface.DistanceTo(At(frame, between, away, end)) > SurfaceTolerance)
+            if (Checks.Decided(q => before.IsInside(q), At(frame, between, away, end + outwards * 0.05)) && Checks.Distance(() => surface.DistanceTo(At(frame, between, away, end))) > SurfaceTolerance)
             {
                 Wrong("its depth");
             }
@@ -968,7 +968,7 @@ public static class NutTraps
         // A sacrificial layer is there, across the hole, at the pocket's bridged end.
         var bridging = layers * layer;
         var (layerFrom, step) = entry == FromFace ? (ends.Bottom, -1.0) : (ends.Top, 1.0);
-        if (layers == 1 && before.IsInside(At(frame, 0, 0, layerFrom + step * layer / 2)) && !after.IsInside(At(frame, 0, 0, layerFrom + step * layer / 2)))
+        if (layers == 1 && Checks.Decided(q => before.IsInside(q), At(frame, 0, 0, layerFrom + step * layer / 2)) && !Checks.Decided(q => after.IsInside(q), At(frame, 0, 0, layerFrom + step * layer / 2)))
         {
             Wrong("its sacrificial layer");
         }
@@ -979,12 +979,12 @@ public static class NutTraps
         foreach (var past in new[] { below, above })
         {
             // Only where the hole goes, inside the part before.
-            if (past > 0 || past < reach + 1e-6 || !before.IsInside(At(frame, 0, 0, past)))
+            if (past > 0 || past < reach + 1e-6 || !Checks.Decided(q => before.IsInside(q), At(frame, 0, 0, past)))
             {
                 continue;
             }
 
-            if (after.IsInside(At(frame, 0, 0, past)))
+            if (Checks.Decided(q => after.IsInside(q), At(frame, 0, 0, past)))
             {
                 Wrong("the hole past it");
             }

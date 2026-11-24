@@ -489,7 +489,7 @@ public static class FitChecks
         if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
         {
             return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-unchecked",
-                               $"{Cap(nameA)} and {nameB} couldn't be checked: Kerf couldn't measure the distance between them, so whether they overlap isn't known.");
+                               $"{Cap(nameA)} and {nameB} couldn't be checked: Kerf couldn't measure the distance between them{Undecided(measured.Diagnostics)}, so whether they overlap isn't known.");
         }
 
         var d = distance.Value;
@@ -527,14 +527,14 @@ public static class FitChecks
         var common = BooleanOperations.Common([sa], [sb], null, null, cancellationToken);
         if (!common.TryGetValue(out var shared))
         {
-            // A tapped part and its bolt: Kerf 0.9.0 takes a point a hundredth into a thread's groove for inside, and so can
-            // refuse a true intersection of the two (docs/kerf-requests.md, 43). Said as such, by the thread: never clear,
-            // never an overlap.
+            // A tapped part and its bolt whose intersection Kerf refused: said by the thread, never clear, never an overlap.
+            // (Kerf 0.10.0 places a point in a thread's groove rightly, request 43, so a sound pair intersects; one it can't
+            // place fails, and is said as such.)
             if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } meeting)
             {
                 return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-thread-unchecked",
                                    $"{Cap(nameA)} and {nameB} meet, and their {meeting.Size} threads go together, but couldn't be checked further: Kerf couldn't intersect " +
-                                   "the threads, which it can't yet do reliably for a thread in its tapped hole, so whether they overlap or only touch isn't known. " +
+                                   $"the threads{Undecided(common.Diagnostics)}, so whether they overlap or only touch isn't known. " +
                                    "Check that the threads are in step (a part moved along the thread's axis by other than whole pitches isn't).")
                 {
                     Distance = 0, Nearest = (pa, pb),
@@ -542,7 +542,7 @@ public static class FitChecks
             }
 
             return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-unchecked",
-                               $"{Cap(nameA)} and {nameB} meet, but couldn't be checked further: Kerf couldn't intersect them, so whether they overlap or only touch isn't known.")
+                               $"{Cap(nameA)} and {nameB} meet, but couldn't be checked further: Kerf couldn't intersect them{Undecided(common.Diagnostics)}, so whether they overlap or only touch isn't known.")
             {
                 Distance = 0, Nearest = (pa, pb),
             };
@@ -568,10 +568,12 @@ public static class FitChecks
         }
 
         // Touching: where faces lie on one another, their area; else they meet along an edge or at a point.
-        var (area, contact, lines, whole) = Contact(sa, sb, mostBooleans, ref booleans, cancellationToken);
+        var (area, contact, lines, whole, refused) = Contact(sa, sb, mostBooleans, ref booleans, cancellationToken);
         return new FitPair(a, b, FitKind.Touching, "swarf.fit-touching",
                            (area > 1e-9 ? $"{Cap(nameA)} and {nameB} touch, face to face over {(whole ? "" : "at least ")}{AreaSaid(area)}, with nothing shared"
                             : whole ? $"{Cap(nameA)} and {nameB} touch, along an edge or at a point (no face lies on another), with nothing shared"
+                            // Faces Kerf couldn't intersect: whether they lie on each other isn't known, and isn't guessed.
+                            : refused ? $"{Cap(nameA)} and {nameB} touch, with nothing shared (whether face to face isn't known: Kerf couldn't intersect some of their faces lying in one plane)"
                             // The bound reached before the faces were looked at: where they touch isn't known, and isn't guessed.
                             : $"{Cap(nameA)} and {nameB} touch, with nothing shared (whether face to face wasn't looked at: the check's bound was reached)") +
                            $": printed together, they would fuse there. To print them together as separate parts, leave at least {Mm(gap)} mm between them.")
@@ -789,14 +791,16 @@ public static class FitChecks
     }
 
     // The faces of two solids lying on one another (flat, facing each other, in one plane), the area they share, the box
-    // round it and its edges; at most 32 pairs of faces, each an intersection counted against the bound.
-    private static (double Area, Bounds? Box, IReadOnlyList<Vector3> Lines, bool Whole) Contact(Shape a, Shape b, int mostBooleans, ref int booleans, CancellationToken cancellationToken)
+    // round it and its edges; at most 32 pairs of faces, each an intersection counted against the bound. Not whole where the
+    // bound was reached, or where Kerf refused a pair's intersection (Refused): an area left out is never said as none.
+    private static (double Area, Bounds? Box, IReadOnlyList<Vector3> Lines, bool Whole, bool Refused) Contact(Shape a, Shape b, int mostBooleans, ref int booleans, CancellationToken cancellationToken)
     {
         var (fa, fb) = (a.Faces().Where(f => f.IsPlanar is not null).ToList(), b.Faces().Where(f => f.IsPlanar is not null).ToList());
         var area = 0.0;
         Bounds? box = null;
         var lines = new List<Vector3>();
         var tried = 0;
+        var refused = false;
         foreach (var f in fa)
         {
             var (nf, cf) = (f.NormalAt(), f.Center());
@@ -823,11 +827,13 @@ public static class FitChecks
 
                 if (tried++ >= 32 || booleans >= mostBooleans)
                 {
-                    return (area, box, lines, false);
+                    return (area, box, lines, false, refused);
                 }
 
                 booleans++;
-                if (BooleanOperations.Common([(Shape)f], [(Shape)g], null, null, cancellationToken).TryGetValue(out var on) && !on.Shape.IsEmpty)
+                var shared = BooleanOperations.Common([(Shape)f], [(Shape)g], null, null, cancellationToken);
+                refused |= shared.IsFailure;
+                if (shared.TryGetValue(out var on) && !on.Shape.IsEmpty)
                 {
                     var faceArea = on.Shape.Faces().Sum(x => x.Area);
                     if (faceArea > 1e-9)
@@ -842,8 +848,14 @@ public static class FitChecks
             }
         }
 
-        return (area, box, lines, true);
+        return (area, box, lines, !refused, refused);
     }
+
+    // Why Kerf couldn't measure or intersect, where it is that a point couldn't be placed (Kerf 0.10.0, decision 9502): it
+    // tells the maker the pair isn't broken, only too fine to judge where faces graze. Nothing for any other failure.
+    private static string Undecided(IEnumerable<Kerf.Diagnostic> diagnostics) =>
+        diagnostics.Any(d => d.IsError && d.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown)
+            ? " (it couldn't tell whether some points lie inside them: they are too near a curved face)" : "";
 
     // One pair where a body is a mesh: on triangles (a solid meshed for it), within the mesh's tolerance; overlap said
     // without a volume, since a mesh is no solid.
