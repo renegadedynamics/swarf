@@ -258,7 +258,8 @@ build.
   4. strike this paragraph through to "Undone" with the date, and mark request 15 done with the published version.
 
   Until then CI's "Rebuilt with a changed Kerf" can't pass (it checks Kerf out at the tag `v<the version Swarf uses>`,
-  which an offline build hasn't got), and About links to a Kerf tag that doesn't exist: both right themselves with step 2.
+  which an offline build hasn't got), and About says its Kerf isn't one of Kerf's releases, so links to no Kerf source:
+  both right themselves with step 2.
 
 ## Projects
 
