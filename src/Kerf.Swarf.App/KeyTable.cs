@@ -130,7 +130,7 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
 
 /// <summary>
 /// The keys of the palette's commands (C15, proposed): one table, the built-in defaults (each command's own shortcut, as
-/// the palette declares it, and the few proposed here) with the maker's changes laid over them, kept in the preferences
+/// the palette declares it, and the few added here) with the maker's changes laid over them, kept in the preferences
 /// on this machine and never in a document. Whose key it is stays <see cref="Ui.Keeps(object?, KeyEventArgs)"/>'s to say:
 /// a box being typed in keeps its letters whatever is bound, and a node's key acts only where the focus is about the node.
 /// </summary>
@@ -141,20 +141,26 @@ public sealed class KeyTable
     /// any other line that can't be read.</summary>
     public const string Preference = "keys";
 
+    /// <summary>The palette's entry for sketch mode's Pattern in a line tool, which has Shift+I.</summary>
+    public const string PatternInALine = "Sketch: Pattern in a line";
+
     /// <summary>
-    /// Default keys proposed for the operations a maker adds most, which had none (*proposed*, 22 November 2026, for the
-    /// owner): Shift with the operation's first letter, as no platform, browser or screen reader takes Shift with a letter
-    /// (it is a capital letter, which a box being typed in keeps), sketch mode's tools take only S, L, R, C and A with
-    /// Shift and none of these operations is offered there, and the view's bare letters stay as they were. Move is V, the
-    /// move tool's key in drawing programs, as M pins a measurement and Shift+M clears them.
+    /// Default keys Swarf adds for commands the palette declares none for (settled by the owner, 24 November 2026). The
+    /// operations a maker adds most have Shift with the operation's first letter, as no platform, browser or screen reader
+    /// takes Shift with a letter (it is a capital letter, which a box being typed in keeps), sketch mode's tools take only
+    /// L, R, C and A with Shift and none of these operations is offered there, and the view's bare letters stay as they
+    /// were. Move is V, the move tool's key in drawing programs, as M pins a measurement and Shift+M clears them. Sketch
+    /// mode's Pattern in a line is Shift+I, a second way to copy beside Mirror's I (every letter of its name is taken): a
+    /// command key, not a tool's letter, so the maker can change it as any other.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> Proposed { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, string> Added { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [Core.Operations.Flow.Sketch] = "Shift+S",
         ["op.extrude"] = "Shift+E",
         ["op.fillet"] = "Shift+F",
         ["op.hole"] = "Shift+H",
         ["op.move"] = "Shift+V",
+        [PatternInALine] = "Shift+I",
     };
 
     /// <summary>
@@ -249,8 +255,8 @@ public sealed class KeyTable
         preferences.Set(Preference, text.ToString());
     }
 
-    /// <summary>The command's default key: as the palette declares it, or the one proposed here.</summary>
-    public static string? Default(PaletteItem item) => item.Shortcut ?? Proposed.GetValueOrDefault(item.Key);
+    /// <summary>The command's default key: as the palette declares it, or the one added here.</summary>
+    public static string? Default(PaletteItem item) => item.Shortcut ?? Added.GetValueOrDefault(item.Key);
 
     /// <summary>The key a command has now: the maker's, else its default; null for none.</summary>
     public string? Shown(PaletteItem item) => _mine.TryGetValue(item.Key, out var mine) ? mine?.Text : Default(item);
@@ -262,10 +268,10 @@ public sealed class KeyTable
             : i with { Shortcut = Shown(i), Default = Default(i) })];
 
     /// <summary>The command given <paramref name="chord"/> now that the window's key handler doesn't know of itself: one the
-    /// maker gave a key, or one proposed here. Null where the chord is its default command's, handled as it always was.</summary>
+    /// maker gave a key, or one added here. Null where the chord is its default command's, handled as it always was.</summary>
     public static PaletteItem? Bound(IReadOnlyList<PaletteItem> applied, KeyChord chord) =>
         applied.FirstOrDefault(i => !Follows.ContainsKey(i.Key) && i.Shortcut != i.Default && KeyChord.All(i.Shortcut).Contains(chord)) ??
-        applied.FirstOrDefault(i => !Follows.ContainsKey(i.Key) && i.Shortcut == i.Default && i.Shortcut is not null && Proposed.TryGetValue(i.Key, out var p) && p == i.Shortcut &&
+        applied.FirstOrDefault(i => !Follows.ContainsKey(i.Key) && i.Shortcut == i.Default && i.Shortcut is not null && Added.TryGetValue(i.Key, out var p) && p == i.Shortcut &&
                                     KeyChord.All(i.Shortcut).Contains(chord));
 
     /// <summary>Whether <paramref name="chord"/> is a default the maker has moved away (and no command has now): it does
@@ -274,10 +280,10 @@ public sealed class KeyTable
         applied.Any(i => i.Default != i.Shortcut && KeyChord.All(i.Default).Contains(chord)) &&
         !applied.Any(i => KeyChord.All(i.Shortcut).Contains(chord));
 
-    /// <summary>Whether any change the maker made, or a proposed key, could be what <paramref name="chord"/> means: cheap,
+    /// <summary>Whether any change the maker made, or a key added here, could be what <paramref name="chord"/> means: cheap,
     /// so the palette's list is made only for a key that may need it.</summary>
     public bool Concerns(KeyChord chord) =>
-        _mine.Count > 0 || Proposed.Values.Any(p => KeyChord.Parse(p) == chord);
+        _mine.Count > 0 || Added.Values.Any(p => KeyChord.Parse(p) == chord);
 
     /// <summary>The command that has <paramref name="chord"/> now, other than <paramref name="except"/>.</summary>
     public static PaletteItem? Holder(IReadOnlyList<PaletteItem> applied, KeyChord chord, string? except = null) =>

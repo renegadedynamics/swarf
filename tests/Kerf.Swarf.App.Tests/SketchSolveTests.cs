@@ -20,6 +20,7 @@ namespace Kerf.Swarf.App.Tests;
 /// nodes must still give them. The text form must describe the same sketch: nodes to text to nodes gives the same nodes,
 /// and Kerf's ids from the text are the solve's.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(25, "Every sketch of the examples and kept files solved several ways: 37 s in all on a quiet machine, 65 s on a loaded one, up to 25 s a case (24 November 2026).")]
 public sealed partial class SketchSolveTests
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;

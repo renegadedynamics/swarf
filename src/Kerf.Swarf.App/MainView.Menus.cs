@@ -81,6 +81,9 @@ public sealed partial class MainView
         ["Print checks: will it print?", CheckFitTitle],
     ];
 
+    /// <summary>Sketch mode's menu with something selected: the tools that copy it.</summary>
+    internal static readonly string[] CopyingMenu = ["Sketch: Mirror", KeyTable.PatternInALine, "Sketch: Pattern round a circle", "Sketch: Offset"];
+
     /// <summary>What follows the pick's actions in its menu.</summary>
     internal static readonly string[] PicksMenu = ["Pin the measurement", "Section box round the picks", "Isolate the picked faces"];
 
@@ -194,7 +197,8 @@ public sealed partial class MainView
     }
 
     // In sketch mode: what fits what's selected, as the toolbar beside it offers it (the palette's constraint commands, and
-    // the toolbar's own construction), then changing a dimension's value and deleting, the palette's.
+    // the toolbar's own construction), then the tools that copy what's selected (Mirror, the patterns, Offset), then
+    // changing a dimension's value and deleting, the palette's.
     private List<MenuEntry> SketchMenuEntries(IReadOnlyList<PaletteItem> palette)
     {
         var s = Store.State;
@@ -214,6 +218,13 @@ public sealed partial class MainView
 
         if (entries.Count > 0)
         {
+            entries.Add(MenuEntry.Separator);
+        }
+
+        // The tools that work on what's selected, by the palette's own entries, so Pattern in a line shows its key.
+        if (s.Sketching is { Selected.Count: > 0 })
+        {
+            entries.AddRange(CopyingMenu.Select(k => Named(palette, k)));
             entries.Add(MenuEntry.Separator);
         }
 

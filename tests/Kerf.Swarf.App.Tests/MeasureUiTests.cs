@@ -24,6 +24,7 @@ namespace Kerf.Swarf.App.Tests;
 /// measured again when the model changes, and saying so plainly when what it measured has gone. Measuring changes no
 /// node, selector or pick, and nothing of it is saved.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(22, "Measurements made and pinned through the view: 1 min 15 s to 2 min 30 s in all, up to 22 s a case (24 November 2026).")]
 public sealed class MeasureUiTests
 {
     private static (Window Window, MainView View) Open()

@@ -23,6 +23,7 @@ namespace Kerf.Swarf.App.Tests;
 /// focused button, so they are the graph's only where the focus is about the node. Through the app's controls, on
 /// Avalonia's headless platform, with a Mac's keys asked for (so Backspace is one of the node's).
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(2, "Many short UI cases, each a window driven key by key: a minute in all on a loaded machine (24 November 2026).")]
 public sealed class FocusKeysUiTests
 {
     /// <summary>Every key that acts on the selected node, with a Mac's Backspace among them.</summary>
