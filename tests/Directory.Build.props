@@ -6,5 +6,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)OrphanGuard.cs" Link="OrphanGuard.cs" />
     <!-- Starts the slow test classes first, so the run never ends on one of them alone (LongFirst.cs). -->
     <Compile Include="$(MSBuildThisFileDirectory)LongFirst.cs" Link="LongFirst.cs" />
+    <!-- Warns of a slow test class not marked RunsLong (SlowClasses.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)SlowClasses.cs" Link="SlowClasses.cs" />
   </ItemGroup>
 </Project>

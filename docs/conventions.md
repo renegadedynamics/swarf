@@ -248,6 +248,14 @@ store): the headless tests make a new application and dispatcher for each test, 
 thread's dispatcher up between two tests makes the next test's its own, so that test fails before it starts ("The
 calling thread cannot access this object", a Test Case Cleanup Failure).
 
+How the warning works (24 November 2026): `SlowClasses`, in every test project, adds each case's time to its class's and
+puts a warning, `SWARF-SLOW`, on the case that takes a class not marked `[RunsLong]` past a minute; xUnit prints a case's
+warnings in the run's output, passed or not. It warns rather than fails, as a slow class is a risk to the run, not a wrong
+result, and a load-sensitive failure would be flaky. A class's own cases are timed, not the run's wall time, so classes
+beside it don't count, and a filtered run only measures less. The first full runs warned of five App classes, each just
+over the minute (FocusKeysUiTests, LegibleFailureUiTests, MeasureUiTests, WhoseKeysUiTests, and SketchSolveTests, 37 s
+on a quiet machine and 65 s on a loaded one), now marked.
+
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 the last published; for the offline period, below, the `0.10.0-offline.N` that `Directory.Packages.props`
 names), with

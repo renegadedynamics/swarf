@@ -20,6 +20,7 @@ namespace Kerf.Swarf.App.Tests;
 /// given; one list of problems, root first; going to a cause; check in the app; and the message as the inspector and a
 /// node's row show it. Through the app's controls, on Avalonia's headless platform (no window opens).
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(25, "Screenshots in both themes and a failure drawn in each place: 1 min 20 s in all, up to 25 s a case (24 November 2026).")]
 public sealed class LegibleFailureUiTests
 {
     private static (Window Window, MainView View) Open()
