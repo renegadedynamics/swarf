@@ -159,6 +159,53 @@ public sealed class ImportUiTests
     }
 
     [AvaloniaFact]
+    public async Task Read_it_with_an_edit_made_while_it_reads_reads_the_file_and_keeps_the_edit()
+    {
+        // The review's fourth round: the read was dropped without a word where the graph changed while the file was read.
+        var root = Directory.CreateTempSubdirectory("swarf-outside-edit-").FullName;
+        try
+        {
+            var docs = Directory.CreateDirectory(Path.Combine(root, "docs")).FullName;
+            var library = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+            var stl = Path.Combine(library, "tet.stl");
+            await File.WriteAllBytesAsync(stl, Tetrahedron(), TestContext.Current.CancellationToken);
+            var file = ImportFiles.ByPath(stl, docs);
+            var graph = Core.Graphs.Graph.Of(Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Core.Graphs.Literal(file with { Read = null }))));
+            var document = Path.Combine(docs, "part.swarf");
+            var text = Core.Files.GraphFile.Write(graph);
+            await File.WriteAllTextAsync(document, text, TestContext.Current.CancellationToken);
+
+            var (window, view) = Open();
+            view.UsePreferences(new MemoryPreferences());
+            _files.ToOpen = ("part.swarf", Encoding.UTF8.GetBytes(text));
+            _files.CurrentPath = document;
+            await view.OpenAsync();
+            await Settle(view);
+            var id = view.Store.State.Graph.Nodes[0].Id;
+
+            // Read it, and at once, before the read is back, an edit: a sketch added.
+            Find<Button>(view, "ReadOutsideFile").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var sketch = Core.Sketching.SketchNodes.Create("circle c (0, 0) 5");
+            view.Store.Dispatch(s => Commands.Edit(s, s.Graph.Append(sketch), sketch.Id));
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (view.Store.State.ResultOf(id) is ErrorValue { Code: "swarf.import-file-outside" } && DateTime.UtcNow < deadline)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+
+            await Settle(view);
+            Assert.IsType<MeshValue>(view.Store.State.ResultOf(id));
+            Assert.NotNull(view.Store.State.Graph.Find(sketch.Id));
+            window.Close();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task A_file_kept_by_path_is_read_from_beside_the_document_and_a_changed_one_can_be_taken_anew()
     {
         var folder = Directory.CreateTempSubdirectory("swarf-import-ui-").FullName;
