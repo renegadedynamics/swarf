@@ -47,8 +47,10 @@ public sealed class LargeSketchTests(ITestOutputHelper output)
         store.Dispatch(_ => Commands.Opened(Graph.Of(sketch, extrude), "big.swarf"));
         await store.Settle();
         Assert.IsType<PartValue>(store.State.ResultOf(extrude.Id));
-        // Its 1,200 nodes' results came as a few publications, where each was one.
-        Assert.True(published < 40, $"{published} publications");
+        // Its 1,200 nodes' results came as far fewer publications than nodes, where each was one. How few depends on how
+        // often the UI thread runs while the solve works, so a loaded machine gives more (a full run failed the first
+        // bound, 40): a quarter of the nodes still tells one each from coalesced.
+        Assert.True(published < 300, $"{published} publications");
 
         // Its summary, written once for the graph, however often its row is drawn.
         var node = store.State.Graph.Find(sketch.Id)!.Node;
