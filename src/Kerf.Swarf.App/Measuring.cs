@@ -741,6 +741,34 @@ public static class Measuring
     // ----- Nothing picked: the whole shape
 
     /// <summary>
+    /// The volume of shapes shown together with an imported mesh among them: the solids' exactly and the meshes' by their
+    /// triangles, each said, as they are measured differently; not given where a mesh isn't closed (it has no inside), said.
+    /// </summary>
+    private static Reading Together(IReadOnlyList<ModelShape> parts, Settings settings)
+    {
+        double solids = 0, meshes = 0;
+        foreach (var part in parts)
+        {
+            if (MeshValue.Of(part) is { } mesh)
+            {
+                if (mesh.Health.Volume is not { } volume)
+                {
+                    return new Reading("Volume", "not given", "an imported mesh among them isn't closed, so it has no inside to measure");
+                }
+
+                meshes += volume;
+            }
+            else if (part is Part solid)
+            {
+                solids += solid.Volume;
+            }
+        }
+
+        return new Reading("Volume", Volume(settings, solids + meshes),
+                           $"{Volume(settings, solids)} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles");
+    }
+
+    /// <summary>
     /// A shape's overall size, with nothing picked: the box that holds it, length × width × height (along X, Y and Z, as
     /// a Box's sizes are named), and its volume and area, of the shape as modelled.
     /// </summary>
@@ -748,7 +776,11 @@ public static class Measuring
     {
         try
         {
-            var box = shape.Shape.Bounds();
+            // Shapes shown together with an imported mesh among them (an assembly, Shown.Combined): Kerf's box of the whole
+            // passes over a mesh's face of triangles, so the box is each shape's own together, a mesh's by its triangles.
+            var parts = shape is Assembly { Children.Count: > 0 } together && together.Children.Any(MeshValue.IsMesh) ? together.Children : null;
+            var box = parts is null ? shape.Shape.Bounds()
+                : parts.Aggregate(BoundingBox.Empty, (b, c) => b.Union(MeshValue.Of(c) is { } m ? new BoundingBox(m.Box.Min, m.Box.Max) : c.Shape.Bounds()));
             if (box.IsEmpty)
             {
                 return Measurement.Cannot($"Size of {of}", $"{Capital(of)} is empty: there's nothing to measure.");
@@ -762,6 +794,10 @@ public static class Measuring
             if (shape is Part part)
             {
                 readings.Add(new Reading("Volume", Volume(settings, part.Volume)));
+            }
+            else if (parts is not null)
+            {
+                readings.Add(Together(parts, settings));
             }
 
             var area = shape.Shape.Area;
