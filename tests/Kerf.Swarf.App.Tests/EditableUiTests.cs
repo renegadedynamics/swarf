@@ -276,14 +276,21 @@ public sealed class EditableUiTests
         await Drag(view, sketch, extrude, new Kerf.Geometry.Point2D(40, 20), new Kerf.Geometry.Point2D(43.2104951, 22.3455049));
         var lines = Core.Sketching.SketchNodes.NodesOf(view.Store.State.Graph.Find(sketch)!.Node).Where(n => n.Operation == "geometry.line")
                         .Select(n => (Start: (VectorValue)((Literal)n.Arguments["start"]).Value, End: (VectorValue)((Literal)n.Arguments["end"]).Value)).ToList();
-        var ends = lines.SelectMany(l => new[] { l.Start, l.End }).Where(v => v.X > 41).ToList();
-        Assert.Equal(2, ends.Count);
-        Assert.Equal(ends[0], ends[1]);
-        var (x, y) = (ends[0].X, ends[0].Y);
-        Assert.True(x == Math.Round(x, 3) && y == Math.Round(y, 3), $"({x}, {y})");
+        // The outline's sides held level and upright move the corners next to the one dragged too: at every corner, the two
+        // ends there are one point, exactly, and each moved one is written to the thousandth.
+        Assert.Equal(4, lines.Count);
+        foreach (var corner in lines.SelectMany(l => new[] { l.Start, l.End }).GroupBy(v => (Math.Round(v.X, 2), Math.Round(v.Y, 2))))
+        {
+            Assert.Equal(2, corner.Count());
+            Assert.Equal(corner.First(), corner.Last());
+            var (cx, cy) = (corner.First().X, corner.First().Y);
+            Assert.True(cx == Math.Round(cx, 3) && cy == Math.Round(cy, 3), $"({cx}, {cy})");
+        }
+
+        Assert.Contains(lines.SelectMany(l => new[] { l.Start, l.End }), v => Math.Abs(v.X - 43.2105) < 1e-3 && Math.Abs(v.Y - 22.3455) < 1e-3);
         var face = Assert.Single(((SketchValue)view.Store.State.ResultOf(sketch)!).Sketch.Faces());
-        // The quadrilateral (0, 0), (40, 0), (x, y), (0, 20), less the hole.
-        var area = (0.5 * ((40 * y) - (20 * 0) + (x * 20))) - (9 * Math.PI);
+        // The outline by its lines' starts (shoelace), less the hole.
+        var area = (0.5 * Math.Abs(lines.Select((l, i) => (l.Start.X * lines[(i + 1) % 4].Start.Y) - (lines[(i + 1) % 4].Start.X * l.Start.Y)).Sum())) - (9 * Math.PI);
         Assert.Equal(area, face.Area, 6);
         Assert.Equal(area * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrude)).Part.Volume, 4);
         window.Close();
