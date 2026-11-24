@@ -524,6 +524,12 @@ how to use it all.
   target, and an Intersect that keeps all of it, warn. A selector in a loop remembered at a pass the loop no longer
   runs says it can't be checked. A changed selection says another like it is about as near only where one is, and
   names it.
+- **A pattern's copies that overlap each other warn,** in a line and round a circle as along a path, whatever the
+  Result: "The pattern's copies overlap each other: numbers 1 and 2, 2 and 3, 3 and 4 by 5 mm along the Direction",
+  with the least Spacing that stands them apart (10 mm, for 10 mm cubes), or the least turn between them and how many
+  fit round. Copies that only touch say nothing. Where they're meant to overlap (a star of six from one box), the new
+  switch **Meant to overlap**, under More options and saved in the file, says nothing of it; the warning's **They're
+  meant to overlap** button switches it on. Files from an earlier development build aren't opened (draft 33).
 
 ### Editing a sketch in the view
 

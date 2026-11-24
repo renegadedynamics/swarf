@@ -65,6 +65,13 @@ angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
   how many there are, the first included.
 - **"A count of 1 makes no copies":** the pattern is the solid alone. That's right if a number you drive it with
   means it; otherwise set Count to 2 or more.
+- **"The pattern's copies overlap each other: numbers 1 and 2, 2 and 3, 3 and 4 by 5 mm along the Direction":** the
+  copies are closer than the solid is long, so they run into each other and are joined into one solid where they meet
+  (cut, they make one slot). What to try says the least Spacing that stands them apart, 10 mm for 10 mm cubes; round a
+  circle, the least turn between copies and how many fit round, or move the solid further from the axis. Copies that
+  only touch say nothing. If overlapping is what you want (a star from one box, a row of rings that link), click
+  **They're meant to overlap** under the warning: it switches on **Meant to overlap**, under More options, and nothing
+  more is said of it.
 - **"Every copy lands on the solid itself":** a round solid turned about its own axis, or a Spacing of 0, puts
   every copy where the solid is. Move the solid off the axis first (step 2), or choose another Axis or Spacing.
 
