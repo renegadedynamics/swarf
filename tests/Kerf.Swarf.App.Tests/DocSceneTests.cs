@@ -25,7 +25,7 @@ public sealed partial class DocSceneTests
 
     private static async Task<MainView> Run(string scene)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var run = DocScenes.Run(view, scene);

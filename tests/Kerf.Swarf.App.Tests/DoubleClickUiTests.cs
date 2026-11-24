@@ -38,7 +38,7 @@ public sealed class DoubleClickUiTests
 
     private static (Window Window, MainView View) Open(TimeProvider? time = null)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles(), time);
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles(), time);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);

@@ -85,7 +85,7 @@ public sealed class BannerKeysUiTests
     private static async Task<(Window Window, MainView View, FakeFiles Files)> AskedOn(bool clean)
     {
         var files = new FakeFiles();
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), files) { BackspaceDeletesNode = true };
+        var view = new MainView(new AppStore(OnUi.Post()), files) { BackspaceDeletesNode = true };
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

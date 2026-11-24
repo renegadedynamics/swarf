@@ -20,7 +20,7 @@ public sealed class SketchToolsUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -149,7 +149,7 @@ public sealed class SketchToolsUiTests
     [InlineData("sketch-extend", SketchTool.Extend, 14, 0)]
     public async Task The_guides_pictures_of_the_tools_show_them_at_work(string scene, SketchTool tool, double x, double y)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var run = DocScenes.Run(view, scene);
@@ -182,7 +182,7 @@ public sealed class SketchToolsUiTests
     [AvaloniaFact]
     public void The_palette_finds_each_tool_by_the_words_other_programs_use()
     {
-        var items = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()).PaletteCommands();
+        var items = new MainView(new AppStore(OnUi.Post()), new FakeFiles()).PaletteCommands();
         foreach (var (query, title) in new[]
                  {
                      ("trim", "Sketch: Trim"), ("power trim", "Sketch: Trim"), ("3 point arc", "Sketch: Three-point arc"),

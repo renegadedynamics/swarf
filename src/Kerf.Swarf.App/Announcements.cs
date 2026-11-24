@@ -21,6 +21,10 @@ internal sealed class Announcements
     private readonly AppStore _store;
     private readonly ModelView _model;
 
+    // The UI thread's dispatcher, taken as the view is made: measures change on the thread pool, and Dispatcher.UIThread
+    // looked up there may be another test's (MainView.PostingHere).
+    private readonly Dispatcher _ui = Dispatcher.UIThread;
+
     // The picks' words, waiting for what they measure; and whether an edit's result is waited for.
     private string? _picked;
     private bool _edited;
@@ -51,7 +55,7 @@ internal sealed class Announcements
     }
 
     // After every handler of the change has run, so the view's measures are of the state as it is now.
-    private void Later() => Dispatcher.UIThread.Post(Try, DispatcherPriority.Background);
+    private void Later() => _ui.Post(Try, DispatcherPriority.Background);
 
     private void Try()
     {

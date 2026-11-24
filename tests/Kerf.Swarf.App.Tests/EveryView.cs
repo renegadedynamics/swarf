@@ -21,7 +21,7 @@ internal static class EveryView
     /// with the window, the main view and where it is, in words.</summary>
     public static async Task Walk(Action<Window, MainView, string> look)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

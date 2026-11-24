@@ -19,7 +19,7 @@ public sealed class SnapshotNoticeUiTests
 {
     private static async Task<(Window Window, MainView View)> Open(Graph graph)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -68,7 +68,7 @@ public sealed class SnapshotNoticeUiTests
     public async Task The_guides_model_edge_pictures_show_no_notice()
     {
         // DocScenes builds its sketch with no places, and fills it before opening, as the examples and kept files are.
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

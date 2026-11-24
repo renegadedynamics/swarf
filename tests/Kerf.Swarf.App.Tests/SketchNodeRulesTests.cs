@@ -61,7 +61,7 @@ public sealed class SketchNodeRulesTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public void The_palette_offers_in_a_sketchs_block_only_what_fits_it_and_outside_none_of_it()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var (s, sketch) = Make();
         IReadOnlyList<string> Offered(NodeId? selected)
         {

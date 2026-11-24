@@ -27,7 +27,7 @@ public sealed class HandlesUiTests
 
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var kept = new MemoryPreferences();
         kept.Set("welcome-seen", "yes");
         view.UsePreferences(kept);
@@ -284,7 +284,7 @@ public sealed class HandlesUiTests
     public async Task At_any_angle_down_the_face_under_the_arrow_is_the_faces_and_the_arrow_is_taken_only_where_it_is_legible(int down)
     {
         var time = new StillTime();
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles(), time);
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles(), time);
         var kept = new MemoryPreferences();
         kept.Set("welcome-seen", "yes");
         view.UsePreferences(kept);

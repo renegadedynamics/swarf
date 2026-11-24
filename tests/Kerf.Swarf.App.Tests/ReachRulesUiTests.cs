@@ -30,7 +30,7 @@ public sealed class ReachRulesUiTests
 
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var preferences = new MemoryPreferences();
         preferences.Set("welcome-seen", "yes");
         view.UsePreferences(preferences);

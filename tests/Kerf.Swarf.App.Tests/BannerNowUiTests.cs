@@ -29,7 +29,7 @@ public sealed class BannerNowUiTests
     // A plate, its top rounded by a suppressed fillet, the fillet selected: exported as STL, it warns that a step is off.
     private static async Task<(Window Window, MainView View)> Suppressed()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
