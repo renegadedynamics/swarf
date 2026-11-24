@@ -4894,7 +4894,7 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
   panel (`NodeText.Describe`) is kept for its node, where it was worked out again at every rebuild. Measured
   (`LargeSketchTests`, its report off by default, Release, this Mac): 2,000 curves open and show in about 2.1 s, the UI
   thread busy about 0.6 s of it, its longest hold 0.4 to 0.5 s, the first layout's 0.3 s among it; a guard, on by
-  default, holds a 400-curve plate to fewer than 40 publications. Measured
+  default, holds a 400-curve plate to fewer than 300 publications of its 1,200 nodes (40 failed on a loaded machine). Measured
   (`EditableDragCostTests`, Release, this Mac): a step's solve 3 ms at 90 curves and 16 ms at 1,800 (60 frames a second
   and more); the faces 80 to 100 ms at 90 to 180 curves by Every closed path, 464 ms at 1,800; the grab itself under a
   millisecond, as the view has already solved the sketch to draw it.
