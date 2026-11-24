@@ -81,6 +81,10 @@ public sealed record ExportProgress(int Body, int Of, string? Name);
 /// <param name="Bodies">The bodies to write, in order; for a sketch, none.</param>
 public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IReadOnlyList<ExportBody> Bodies)
 {
+    /// <summary>The imported meshes to write after the bodies, each its own object (a list's mesh beside its solids); a
+    /// STEP leaves them out, said. Empty for most.</summary>
+    public IReadOnlyList<ExportMesh> Meshes { get; init; } = [];
+
     /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
     public IReadOnlyList<Notice> Notes { get; init; } = [];
 
@@ -299,6 +303,11 @@ public static class ShapeExport
 
         var shape = target.Shape;
         var what = target.What;
+        if (target.Meshes.Count > 0)
+        {
+            return WithMeshes(target, format, settings, progress, cancellationToken);
+        }
+
         if (format != ShapeFormat.Step && shape is not Part)
         {
             throw new ShapeExportException(
@@ -373,6 +382,91 @@ public static class ShapeExport
         cancellationToken.ThrowIfCancellationRequested();
         var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
+    }
+
+    /// <summary>
+    /// Writes a target with imported meshes among it (a list's STL beside its solids): an STL or a 3MF writes the solids
+    /// meshed as ever and each mesh after them with its own triangles, a 3MF as an object of its own, named; a STEP, which
+    /// holds exact solids only, writes the solids and says each mesh it left out by name, and refuses where there are
+    /// only meshes. What isn't sound about a mesh is said with the file, as its import said it.
+    /// </summary>
+    private static ShapeFile WithMeshes(ExportTarget target, ShapeFormat format, ExportSettings settings, IProgress<ExportProgress>? progress,
+                                        CancellationToken cancellationToken)
+    {
+        var what = target.What;
+        var names = string.Join(", ", target.Meshes.Select(m => m.Name));
+        var many = target.Meshes.Count > 1;
+        if (format == ShapeFormat.Step)
+        {
+            if (target.Shape is not (Part or Sketch))
+            {
+                throw new ShapeExportException($"{what} is {(many ? "imported meshes" : "an imported mesh")} only ({names}); {TypeName(format)} holds exact solids, not triangles.",
+                                               "swarf.export-not-a-solid")
+                {
+                    Try = "Export it as STL or 3MF, or make a solid of a sound mesh (Mesh to solid) and export that as STEP.",
+                };
+            }
+
+            var left = new Notice("swarf.export-mesh-left-out",
+                                  $"{(many ? $"{target.Meshes.Count} imported meshes" : "An imported mesh")} ({names}) {(many ? "were" : "was")} left out: {TypeName(format)} holds exact solids, not triangles.")
+            {
+                Try = "Export as STL or 3MF to have the mesh with the solids, or make a solid of it (Mesh to solid) first.",
+            };
+            var solids = target with { Meshes = [], Partial = true, Notes = [.. target.Notes, left] };
+            return Write(solids, format, settings, progress, cancellationToken);
+        }
+
+        var notes = new List<Notice>(target.Notes);
+        var meshes = new List<BodyMesh>(target.Bodies.Count + target.Meshes.Count);
+        var total = target.Bodies.Count + target.Meshes.Count;
+        for (var i = 0; i < target.Bodies.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var body = target.Bodies[i];
+            progress?.Report(new ExportProgress(i + 1, total, body.Name));
+            meshes.Add(BodyMeshes.Mesh(body, body.Name ?? $"body {i + 1}", settings, notes, cancellationToken: cancellationToken));
+        }
+
+        foreach (var mesh in target.Meshes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(new ExportProgress(meshes.Count + 1, total, mesh.Name));
+            var positions = mesh.Mesh.Positions.Select(v => (float)v).ToArray();
+            var corners = mesh.Mesh.Corners.ToArray();
+            meshes.Add(new BodyMesh(mesh.Name, positions, corners, BodyMeshes.OpenEdges(corners), BodyMeshes.Volume(positions, corners)));
+            // Written as imported, never to the export's tolerance: its triangles are all it has. Not sound, said, so a
+            // file with a hole in it never goes to the slicer as if it were whole.
+            if (!mesh.Health.Sound)
+            {
+                notes.Add(new Notice("swarf.export-mesh-unsound", $"{mesh.Name}, an imported mesh, is written as it was imported, and it isn't sound: {mesh.Health.Said}.")
+                {
+                    Try = "Mend it in the program it came from, or look at it in the slicer before printing.",
+                });
+            }
+        }
+
+        if (target.Turned)
+        {
+            meshes = Turned(meshes, target.Turn);
+        }
+
+        var triangles = meshes.Sum(m => (long)m.TriangleCount);
+        if (triangles > BodyMeshes.MaxTriangles)
+        {
+            throw new ShapeExportException($"{what} would take {triangles:N0} triangles at a tolerance of {BodyMeshes.Tolerance(settings)}, more than {BodyMeshes.MaxTriangles:N0}.",
+                                           "swarf.export-too-fine")
+            {
+                Try = "Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print.",
+            };
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
+        return new ShapeFile(data, target.Node, notes)
+        {
+            Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name), .. target.Meshes.Select(m => (string?)m.Name)],
+            Turned = target.Turned,
+        };
     }
 
     // A STEP's solids turned the way up they print and set down on Z = 0, by Kerf's tight bounds.

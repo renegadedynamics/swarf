@@ -12,6 +12,13 @@ namespace Kerf.Swarf.Core.Export;
 public sealed record ExportBody(string? Name, Shape Solid);
 
 /// <summary>
+/// One imported mesh (an STL's or a 3MF's body, D19) to be written beside the solids: its own triangles as they are, never
+/// meshed again or read as a solid, with the name a slicer lists it by and its health, so what isn't sound about it is
+/// said with the file. STEP can't hold one, so it is left out of a STEP, said.
+/// </summary>
+public sealed record ExportMesh(string Name, Imports.Triangles Mesh, Imports.MeshHealth Health);
+
+/// <summary>
 /// A body's mesh, welded so that triangles meeting at an edge share its two points, and checked: a body's mesh must be
 /// closed (every edge between exactly two triangles, running opposite ways in each) and face outwards (enclose a positive
 /// volume), or a slicer may print something other than the model.

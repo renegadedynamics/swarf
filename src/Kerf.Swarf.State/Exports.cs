@@ -97,12 +97,28 @@ public static class Exports
 
 
             // Each body named for the node that made it, never for a step switched off (a group's or a list's too).
-            return (id, $"What {Tree.Label(s.Graph, id)} shows", whole.Shape,
+            return (id, $"What {Tree.Label(s.Graph, id)} shows", Exported(whole),
                     whole.IsWhole ? [.. whole.Items.Select(i => i.Node is { } n ? i with { Node = Maker(s, n) } : i)] : [new ShownItem(whole.Node.Value, Maker(s, whole.Node), whole.Shape)]);
         }
 
         var (what, shape) = ShapeExport.Of(s.Graph, s.Results, format, id);
         return (id, what, shape, [new ShownItem(id.Value, Maker(s, id), shape)]);
+    }
+
+    // The whole shape an export takes of shapes shown together: as the view shows it, but with a mesh among them (an
+    // assembly, Shown.Combined), the rest without it, as the solids are what is turned, checked and written as solids,
+    // and the meshes are written with their own triangles (Target). Only meshes: the view's assembly, which is no solid.
+    private static ModelShape Exported(Shown whole)
+    {
+        if (!whole.IsWhole || !whole.Items.Any(i => MeshValue.IsMesh(i.Shape)))
+        {
+            return whole.Shape;
+        }
+
+        var rest = whole.Items.Where(i => !MeshValue.IsMesh(i.Shape)).Select(i => i.Shape).ToList();
+        return rest.Count == 0 ? whole.Shape
+            : rest.All(r => r is Sketch) ? new Sketch(rest.Select(r => r.Shape))
+            : new Part(rest.Select(r => r.Shape));
     }
 
     /// <summary>
@@ -116,7 +132,10 @@ public static class Exports
     public static ExportTarget Target(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, bool asDrawn = false)
     {
         var (id, what, shape, items) = Items(s, format, node);
-        if (shape is not Part)
+        // An imported mesh among a list's shapes (D19) is written beside the solids with its own triangles, never left
+        // out without a word: STEP, which can't hold one, says so (ShapeExport).
+        var meshItems = items.Where(i => MeshValue.Of(i.Shape) is not null).ToList();
+        if (shape is not Part && meshItems.Count == 0)
         {
             return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
         }
@@ -151,6 +170,36 @@ public static class Exports
             }
         }
 
+        // Each mesh named as the view's list of bodies names it; a 3MF's bodies each its own object, with its file's name.
+        var meshes = new List<ExportMesh>();
+        foreach (var item in meshItems)
+        {
+            var mesh = MeshValue.Of(item.Shape)!;
+            var label = item.Node is { } m && s.Graph.Find(m) is not null ? Telling.Name(s.Graph, m) : item.Id;
+            if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
+            {
+                left.Add(label);
+                continue;
+            }
+
+            if (mesh.Bodies.Count > 1)
+            {
+                meshes.AddRange(mesh.Bodies.Select(b => new ExportMesh(ShapeExport.BodyName(label, 0, 1, b.Name), b.Mesh, b.Health)));
+            }
+            else
+            {
+                meshes.Add(new ExportMesh(label, mesh.Mesh, mesh.Health));
+            }
+        }
+
+        if (shape is not Part && meshes.Count == 0)
+        {
+            throw new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
+            {
+                Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
+            };
+        }
+
         var notes = new List<Notice>(Suppressed(s));
         if (left.Count > 0)
         {
@@ -175,7 +224,7 @@ public static class Exports
         // then set down with its lowest point on Z = 0. Where the face can't be trusted, never turned by guesswork: as
         // drawn, said.
         var print = s.Graph.Settings.Print;
-        if (print.Face is not null && print.TurnExports && !asDrawn)
+        if (print.Face is not null && print.TurnExports && !asDrawn && shape is Part)
         {
             var wayUp = PrintFace.Of(s, id, shape);
             if (wayUp.Doubt is { } doubt)
@@ -184,7 +233,7 @@ public static class Exports
                 {
                     Try = "Pick the face to print on and choose Put on the bed again, or, if the face found now is right, Remember the face on the bed in Print checks.",
                 });
-                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };
+                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes };
             }
 
             // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
@@ -196,10 +245,10 @@ public static class Exports
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes };
         }
 
-        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };
+        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes };
     }
 
     /// <summary>
