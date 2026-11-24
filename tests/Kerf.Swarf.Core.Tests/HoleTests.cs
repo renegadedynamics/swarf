@@ -672,7 +672,7 @@ public sealed class HoleTests
         Assert.Equal(expected.Volume, part.Volume, 9);
     }
 
-    // ----- Kerf 0.9.0's holes cut both ways (made loud until the next Kerf)
+    // ----- Kerf's hole shape cuts both ways (made loud until Swarf cuts with CutHole)
 
     [Fact]
     public async Task A_through_hole_into_the_inside_of_one_arm_that_cuts_the_other_too_says_so()
@@ -691,7 +691,7 @@ public sealed class HoleTests
         Assert.Equal(u - 2 * Cylinder(3.4, 5), part.Volume, 6);
         var warning = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
         Assert.StartsWith("Hole 1 also cuts away 45.3", warning.Message);
-        Assert.Contains("The next Kerf cuts one way", warning.Message);
+        Assert.Contains("A later Swarf will cut one way", warning.Message);
     }
 
     [Fact]
