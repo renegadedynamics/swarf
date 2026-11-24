@@ -149,7 +149,18 @@ public static class PrintChecks
                                           "Mesh to solid makes a sound mesh of up to 20,000 triangles one; or check it in the slicer.", "swarf.print-mesh");
         }
 
-        var (id, what, whole, items) = Exports.Items(s, ShapeFormat.ThreeMf, node);
+        var (id, what, whole, all) = Exports.Items(s, ShapeFormat.ThreeMf, node);
+        // An imported mesh beside the solids (a list's STL) is exported with them, but checked as a mesh is alone: not
+        // at all, said by name, with the bed's fit, which is measured on what is checked. Only meshes: refused, as one is.
+        var meshItems = all.Where(i => MeshValue.IsMesh(i.Shape)).ToList();
+        var items = all.Where(i => !MeshValue.IsMesh(i.Shape)).ToList();
+        string Named(ShownItem i) => i.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : i.Id;
+        if (meshItems.Count > 0 && items.Count == 0)
+        {
+            throw new PrintCheckException($"{what} is imported meshes only ({string.Join(", ", meshItems.Select(Named))}), and Swarf checks overhangs and walls on solids: they are measured " +
+                                          "from the true surface. Mesh to solid makes a sound mesh of up to 20,000 triangles one; or check it in the slicer.", "swarf.print-mesh");
+        }
+
         // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
         var orientation = PrintFace.Of(s, id, whole);
         var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies };
@@ -197,6 +208,15 @@ public static class PrintChecks
         if (left > 0)
         {
             missed.Add($"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported.");
+        }
+
+        // A hidden mesh isn't exported either, so isn't said: only those the export writes.
+        var meshes = meshItems.Where(i => !hidden.Any(h => h.IsSame(BodyMap.Of(i.Shape).Solids[0]))).Select(Named).ToList();
+        if (meshes.Count > 0)
+        {
+            missed.Add($"{(meshes.Count == 1 ? $"{meshes[0]}, an imported mesh, isn't" : $"{meshes.Count} imported meshes ({string.Join(", ", meshes)}) aren't")} checked, " +
+                       $"though {(meshes.Count == 1 ? "it is" : "they are")} exported with the rest: overhangs, walls and the fit on the bed are measured on solids, from the true surface. " +
+                       "Mesh to solid makes a solid of a sound mesh, which is checked; or check it in the slicer.");
         }
 
         // The threads each item holds (its node's result's records, judged against the solid as it is), whose flanks are

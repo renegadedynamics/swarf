@@ -644,11 +644,12 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         var items = new List<ShownItem>();
         switch (value)
         {
-            case PartValue or SketchValue or CurveValue:
+            // A mesh among them too, drawn as its triangles as it is shown alone (D19): never left out without a word.
+            case PartValue or SketchValue or CurveValue or MeshValue:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(value)!));
                 break;
             // Off (D2, "Suppress"): what it hands on, under its own name; with nothing to hand on, nothing.
-            case OffValue { Passed: PartValue or SketchValue or CurveValue } off:
+            case OffValue { Passed: PartValue or SketchValue or CurveValue or MeshValue } off:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(off.Passed)!));
                 break;
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
@@ -677,7 +678,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     {
         switch (value)
         {
-            case PartValue or SketchValue or CurveValue:
+            case PartValue or SketchValue or CurveValue or MeshValue:
                 items.Add(new ShownItem(id, null, ShapeOf(value)!));
                 break;
             case ListValue l:
@@ -694,12 +695,19 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     }
 
     /// <summary>Several shapes as one, for exporting and pictures: a part of the solids, a sketch of the sketches, or,
-    /// mixed, a part of them all.</summary>
+    /// mixed, a part of them all. With a mesh among them, an assembly of them all: drawn and measured as a whole, but
+    /// neither a solid nor a sketch, so nothing reads a mesh's triangles as a solid's faces (D19); an export takes the
+    /// solids and the meshes each as they are (Exports.Items).</summary>
     private static ModelShape Combined(IReadOnlyList<ShownItem> items)
     {
         if (items.All(i => i.Shape is Sketch))
         {
             return new Sketch(items.Select(i => i.Shape.Shape));
+        }
+
+        if (items.Any(i => MeshValue.IsMesh(i.Shape)))
+        {
+            return new Assembly(items.Select(i => i.Shape));
         }
 
         return new Part(items.Select(i => i.Shape.Shape));

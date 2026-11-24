@@ -3697,6 +3697,33 @@ node after the selected one, named after the file, one undo step. Every head imp
   workaround for Kerf is Swarf's only until Kerf is fixed). Kerf 0.9.0 can't cut or join with a mesh, so
   nothing that wants a solid takes one; **Mesh to solid** makes a solid of a sound mesh (closed, one piece, facing out,
   not crossing itself) of at most 20,000 triangles, and refuses any other saying which fault.
+  - **A mesh in a list beside solids** (*proposed*, 24 November 2026; it was dropped from the view and every export
+    without a word) is one of the list's shapes: drawn as its triangles, a body in the view's list with its own eye, and
+    counted in the bed's fit. The shapes together are then an assembly, never a part, so nothing reads the triangles as
+    a solid's faces; their **Size** is each shape's own box together (Kerf's box of the assembly passes over a mesh's
+    face of triangles), and their **Volume** the solids' exactly and the meshes' by their triangles, each said, or not
+    given where a mesh isn't closed. An **STL or 3MF** writes it with its own triangles as imported, to single precision
+    (as both files hold points), never meshed to the export's tolerance, in the list's order, through Kerf's writers:
+    Kerf's face of the triangles, meshed by Kerf, keeps them as they are, corner for corner and in order (tested against
+    the source file; a triangle of no area, which Kerf's reader passes over, is the one difference, and is said as
+    unsound); a 3MF as an object of its
+    own, named as the view's list names it (a 3MF's bodies each its own, "name, body", as Check fit names them too). A
+    mesh that isn't sound is said with the file (`swarf.export-mesh-unsound`): open, flipped, inside out, degenerate or
+    crossing itself; separate pieces alone are no fault (an STL of several parts). A mesh past the triangles Swarf writes
+    is said as too large itself (`swarf.export-mesh-too-large`), never as a tolerance to coarsen. A sketch beside them is
+    left out of an STL or 3MF, said (`swarf.export-sketch-left-out`). A **STEP** writes the solids and sketches and says
+    each mesh left out by name (`swarf.export-mesh-left-out`), and refuses meshes alone. **Turned for printing**, the
+    solids rest on the face chosen for the bed, as the print checks checked them, and a mesh is moved with them, so it
+    stays where it is beside them; one that then reaches below the bed is said by name (`swarf.export-mesh-below-bed`),
+    with what the slicer will do (an STL's whole is lifted, so the solids stand in the air above their face; most
+    slicers drop or cut a 3MF's object on its own), as moving the solids off their face to suit it would print them
+    other than checked. Meshes alone aren't turned (no
+    face of a solid to put down), said (`swarf.export-not-turned`). **Put on the bed** works on a list's face (its
+    solids together are the printed part). The **print checks** check the solids and say each mesh not checked, by name,
+    the bed's fit included; meshes alone are refused as one is (`swarf.print-mesh`). **Check fit** measures it against
+    the solids on its triangles, as it measures a mesh alone. **A mesh alone** is written the same way by an STL or a
+    3MF, unnamed where its node is, as a lone solid, and refused by a STEP, saying a mesh isn't a solid; shown, it counts
+    in the bed's fit.
 - **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each
   curve the kind it is, exactly. *Changed by the review* (an SVG `<polygon>` lost its last corner; overlapping filled
   shapes failed; the fill rule wasn't read): two meanings, as the file has them.
@@ -4061,7 +4088,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   shown as modelled.
 - **What is checked is what is exported** (`Exports.Items`): the selected part, else the model's result; a body hidden in
   the view left out, said. An imported mesh (C28) is said and not checked (`swarf.print-mesh`), with Mesh to solid as
-  the way: Swarf checks what it measures from a true surface.
+  the way: Swarf checks what it measures from a true surface. One beside solids in a list is said not checked by name,
+  the bed's fit included, and the solids are checked.
 - **Overhangs.** A point faces down past the limit where its outward normal n has n·d > sin(limit); its angle from
   vertical is asin(n·d). A face is said only where it passes the limit by more than 0.5° (`PrintLimits.AngleTolerance`),
   so a chamfer, cone or countersink at exactly the limit isn't; a curved face is cut where its slope, linear between
@@ -4290,9 +4318,8 @@ truly, with a test from the reviewer's case.
   left both out.
 - **Each line of what isn't checked has its own code:** hidden bodies and sketches `swarf.fit-left-out`, the bound
   `swarf.fit-limit` (one line, the count and the first eight pairs, where two hundred cubes in a row once gave 149
-  warnings), a mesh beside solids in a list `swarf.fit-mesh-left-out`. *Found, not fixed here:* a list's mesh among its
-  solids isn't shown or exported with them (`Shown.ItemsOf` has no mesh case, and an export takes only solids), so it
-  can't be checked; Check fit says so and never says "nothing overlaps" then.
+  warnings). *Changed* (24 November 2026): a list's mesh among its solids is shown and exported with them (C28), so
+  Check fit measures it against them on its triangles; `swarf.fit-mesh-left-out`, which said it couldn't, is gone.
 - **Cancel** inside Kerf's distance between two threads takes about 5 s to be honoured (Kerf's own interval); said, not
   changed.
 

@@ -12,6 +12,15 @@ namespace Kerf.Swarf.Core.Export;
 public sealed record ExportBody(string? Name, Shape Solid);
 
 /// <summary>
+/// One imported mesh (an STL's or a 3MF's body, D19) to be written beside the solids: its own triangles as they are, never
+/// meshed again or read as a solid, with the name a slicer lists it by and its health, so what isn't sound about it is
+/// said with the file. STEP can't hold one, so it is left out of a STEP, said. <paramref name="Name"/> is null for a lone
+/// mesh with no name of its own, which a slicer names after the file, as a lone solid; <paramref name="Before"/> how many
+/// of the target's bodies come before it, so a file lists its objects in the list's order.
+/// </summary>
+public sealed record ExportMesh(string? Name, Imports.Triangles Mesh, Imports.MeshHealth Health, int Before = 0);
+
+/// <summary>
 /// A body's mesh, welded so that triangles meeting at an edge share its two points, and checked: a body's mesh must be
 /// closed (every edge between exactly two triangles, running opposite ways in each) and face outwards (enclose a positive
 /// volume), or a slicer may print something other than the model.
@@ -30,6 +39,9 @@ public sealed record BodyMesh(string? Name, float[] Positions, int[] Triangles, 
     /// <summary>Kerf's mesh the points and triangles are read from, which Kerf's writers write (null for a mesh made by
     /// hand, as a test makes one).</summary>
     public Kerf.Meshing.ShapeMesh? Source { get; init; }
+
+    /// <summary>Whether it is an imported mesh's triangles, written as imported, not a solid meshed to the tolerance.</summary>
+    public bool Imported { get; init; }
 }
 
 /// <summary>
@@ -111,6 +123,45 @@ public static class BodyMeshes
         var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles)) { Source = mesh.Source };
         Check(welded, body.Solid, called, settings, notices);
         return welded;
+    }
+
+    /// <summary>
+    /// An imported mesh's triangles as Kerf's mesh, for Kerf's writers: Kerf's face of them (MeshImport.FaceOf, placed as
+    /// the export places it), meshed by Kerf, which keeps a face's own triangles where it has no surface to mesh, so its
+    /// triangles are the imported ones, in their order, to single precision. Throws <see cref="ShapeExportException"/>
+    /// where Kerf can't, or where what Kerf gives isn't the imported triangles: never written as if it were.
+    /// </summary>
+    public static BodyMesh Imported(ExportMesh mesh, Shape face, string called, ExportSettings settings, CancellationToken cancellationToken = default)
+    {
+        var options = new Kerf.Meshing.MeshOptions
+        {
+            LinearDeflection = Math.Max(settings.Millimetres, ExportSettings.Finest),
+            AngularDeflection = settings.Degrees * Math.PI / 180,
+            Relative = false,
+            MaxTriangles = MaxTriangles,
+        };
+        var meshed = SolidMesh.Of(face, options, cancellationToken: cancellationToken);
+        if (!meshed.TryGetValue(out var made))
+        {
+            throw new ShapeExportException($"Kerf couldn't take {called}'s triangles to write them.", "swarf.export-not-meshed")
+            {
+                Detail = string.Join(" ", meshed.Diagnostics.Where(d => d.IsError).Select(d => d.Message)),
+            };
+        }
+
+        // As many triangles as were imported, less those of no area (Kerf's STL reader passes over a triangle with two
+        // corners at one point): anything else isn't the imported mesh.
+        var imported = mesh.Mesh.Corners.Length / 3;
+        if (made.TriangleCount > imported || made.TriangleCount < imported - mesh.Health.Degenerate)
+        {
+            throw new ShapeExportException($"Kerf gave {made.TriangleCount:N0} triangles for {called}, which has {imported:N0}, so it isn't written as if it were the mesh imported.",
+                                           "swarf.export-not-meshed");
+        }
+
+        return new BodyMesh(mesh.Name, made.Positions, made.Triangles, OpenEdges(made.Triangles), Volume(made.Positions, made.Triangles))
+        {
+            Source = made.Source, Imported = true,
+        };
     }
 
     /// <summary>A tolerance as a maker reads it: <c>0.01 mm</c>.</summary>

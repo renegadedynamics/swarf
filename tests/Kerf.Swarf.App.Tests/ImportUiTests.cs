@@ -250,7 +250,7 @@ public sealed class ImportUiTests
     }
 
     [AvaloniaFact]
-    public async Task An_imported_sketch_exported_as_SVG_and_DXF_reads_back_the_same_and_a_mesh_export_is_refused_in_the_exports_words()
+    public async Task An_imported_sketch_exported_as_SVG_and_DXF_reads_back_the_same_and_a_mesh_STEP_export_is_refused_in_the_exports_words()
     {
         var file = new Core.Graphs.Literal(ImportFiles.Embedded("plate.svg", Encoding.UTF8.GetBytes(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40mm\" height=\"20mm\" viewBox=\"0 0 40 20\"><path d=\"M0 0 H40 V20 H0 Z M5 5 V15 H15 V5 Z\"/></svg>")));
@@ -271,7 +271,7 @@ public sealed class ImportUiTests
         var meshGraph = Core.Graphs.Graph.Of(mesh);
         var meshResults = await new Core.Evaluation.Evaluator().Evaluate(meshGraph, TestContext.Current.CancellationToken);
         var meshState = Commands.WithResults(AppState.Empty with { Graph = meshGraph }, meshGraph, meshResults, evaluating: false);
-        var refused = Assert.Throws<Core.Export.ShapeExportException>(() => Exports.Write(meshState, Core.Export.ShapeFormat.Stl, cancellationToken: TestContext.Current.CancellationToken));
+        var refused = Assert.Throws<Core.Export.ShapeExportException>(() => Exports.Write(meshState, Core.Export.ShapeFormat.Step, cancellationToken: TestContext.Current.CancellationToken));
         Assert.StartsWith("swarf.export-", refused.Code, StringComparison.Ordinal);
         Assert.Contains("mesh", refused.Message, StringComparison.OrdinalIgnoreCase);
     }

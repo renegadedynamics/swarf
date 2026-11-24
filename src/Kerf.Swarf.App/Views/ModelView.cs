@@ -2018,7 +2018,8 @@ public sealed partial class ModelView : UserControl
 
             _item = item;
             _itemShape = shown.Shape;
-            Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
+            // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
+            Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
             _contextProblem = contextProblem;
             Session.Ghosts = Ghosts(shown, tool);
@@ -2096,7 +2097,8 @@ public sealed partial class ModelView : UserControl
         }
 
         _item = null;
-        Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
+        // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
+        Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);
         _contextProblem = contextProblem;
         Session.Ghosts = Ghosts(shown, null);
