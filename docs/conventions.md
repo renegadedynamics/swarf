@@ -604,7 +604,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   every node of a run moved with its run, by its head, its middle and its tail, to every place and by every key, and
   keeps that no input changes and the run lands whole. The particulars, *proposed* for the directing session to settle,
   are *settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner), and the
-  Ctrl+Shift keys for one node as it is, left then for the owner, are *settled* by his ruling of 24 November 2026 (C15):
+  Ctrl+Shift keys for one node as it is, left then for the owner, are *settled* by the owner's ruling of 24 November 2026 (C15):
   - **The run** is what the rail draws (`Moves.Run`): the adjacent nodes through the node, each working on the one
     before, within its block. A Number between two steps ends it, and so does a second node working on the same one
     (that node is pushed along as what uses it, if the run goes down past it). An Edges node of the step before and a

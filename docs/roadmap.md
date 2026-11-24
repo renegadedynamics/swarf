@@ -569,7 +569,7 @@ Shift+C Ellipse and Shift+L Spline in a sketch; Shift+I Pattern in a line in a s
 maker can change); Ctrl+G and Ctrl+Shift+G group and ungroup; Ctrl+E suppresses; Ctrl+Shift+Up and Down move one node
 without its run (Alt+Up and Down move the run); click, Shift+click and Ctrl+click (Cmd+click on a Mac) select one node,
 a range, or add one, with Shift+Up, Shift+Down and Ctrl+A beside them; on a Mac Ctrl+click opens the menu, as the Menu
-key and Shift+F10 do everywhere. Still for him:
+key and Shift+F10 do everywhere. Still for the owner:
 
 - Every command's key changeable, kept on the machine, a clash asked about; five navigation presets (the wheel reversed,
   zooming to the middle, a scroll that pans among them).
