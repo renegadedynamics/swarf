@@ -230,7 +230,7 @@ a patterned part forty times in one process, every answer the first pass's to th
 is in the test project's `runtimeconfig.json`: with `DOTNET_TC_QuickJitForLoops=1` it fails from the second pass. A
 program of its own that uses Swarf's packages should set the same until .NET's fault is fixed.
 
-*Found running the tests on one machine* (24 November 2026; *proposed*): three things kept test processes running after
+*Found running the tests on one machine* (24 November 2026; *settled* by the owner the same day, with one addition: a test class whose cases take more than a minute without `[RunsLong]` is warned of, so a slow class can't end a run alone unnoticed): three things kept test processes running after
 their runs. Under xUnit v3 the tests run in a child of vstest's host, and when the host is killed (the run's hang limit,
 which is of silence: no test starting or ending) the child, left to launchd, ran on through every test it had; each test
 project now has `OrphanGuard`, which ends the child within a second of its host going (on macOS and Linux; on Windows an
