@@ -1922,7 +1922,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             var text = Encoding.ASCII.GetString(head, 0, count);
             return format switch
             {
-                ShapeFormat.Stl => text.StartsWith(MeshFiles.StlHeader, StringComparison.Ordinal),
+                ShapeFormat.Stl => text.StartsWith(ShapeExport.StlHeader, StringComparison.Ordinal),
                 ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
                 ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
                 ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),

@@ -20,7 +20,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// the same parts joined where they were drawn and then turned and moved), with the same triangle count and the volume
 /// within the document's tolerance; and the exported program's result must write the app's STL byte for byte wherever the
 /// unmoved part's program does. And every kept solid's mesh, and its turned and moved ones, are what the exact weld gave
-/// wherever that was closed: the bound changes nothing else. <c>SWARF_EXPORT_ALL=1</c> runs every kept file; the
+/// wherever that was closed: Kerf's shared points change nothing else. <c>SWARF_EXPORT_ALL=1</c> runs every kept file; the
 /// ordinary run a fixed sample, every tenth, and the kept files that are a Join of moved parts (the case request 47 was
 /// found on) or threaded (a thread's tools are moved before they are cut or joined).
 /// </summary>
@@ -364,7 +364,7 @@ public sealed class MovedExportProgramTests(ITestOutputHelper output)
     }
 }
 
-/// <summary>The weld's half of <see cref="MovedExportSweepTests"/>, a class of its own for the same reason as
+/// <summary>The shared points' half of <see cref="MovedExportSweepTests"/>, a class of its own for the same reason as
 /// <see cref="MovedExportProgramTests"/>.</summary>
 [Kerf.Swarf.Tests.RunsLong(46, "A threaded solid joined to itself: up to 40 s a case on a loaded machine (24 November 2026).")]
 public sealed class MovedExportWeldTests(ITestOutputHelper output)
@@ -374,14 +374,13 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
     public async Task Every_kept_solids_mesh_is_what_the_exact_weld_gave_wherever_that_was_closed(string which)
     {
         // Each body of each kept solid, as it is, turned and moved, and turned, moved and joined to itself moved 1 mm: where
-        // its points welded only where single precision agrees (as Swarf did before the bound) make a closed mesh, the mesh
-        // is the same points and triangles exactly, so its STL and 3MF are byte for byte what they were; except a solid placed
-        // in the file itself, which is its as-drawn mesh moved (closed, as many points and triangles, listed). And the nodes
-        // the bound joins that single precision kept apart are never further apart than a thousandth of the bound.
+        // its nodes welded only where single precision agrees (as Swarf did before Kerf shared them) make a closed mesh, the
+        // mesh on Kerf's shared points (Kerf 0.10.0, its decision 4701) is the same points and triangles exactly; except a
+        // solid placed in the file itself, which is its as-drawn mesh moved (closed, as many points and triangles, listed).
         var root = ExportSweep.Root();
         var evaluator = new Evaluator();
         var failures = new List<string>();
-        var (bodies, compared, mended, worst) = (0, 0, 0, (Share: 0.0, Where: ""));
+        var (bodies, compared, renumbered) = (0, 0, 0);
         var placed = new List<string>();
         foreach (var file in MovedExportSweepTests.Files(root, which))
         {
@@ -416,12 +415,6 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
                     }
 
                     var where = $"{file}, {body.Name ?? "its body"}, {how}";
-                    if (mesh.Joined > 0)
-                    {
-                        mended++;
-                        var share = mesh.Joined / mesh.Bound;
-                        worst = share > worst.Share ? (share, where) : worst;
-                    }
 
                     if (how == "turned and moved")
                     {
@@ -432,26 +425,33 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
                     var (positions, triangles) = ExactWeld(kerfs);
                     if (solid.Location.ToPlacement().IsIdentity && triangles.Length != mesh.Triangles.Length)
                     {
-                        // Unplaced, the bound only makes one what arithmetic split: it never makes a triangle's corners one
+                        // Unplaced, Kerf shares only what is one point: it never makes a triangle's corners one
                         // that single precision kept apart, so it drops none.
-                        failures.Add($"{where}: the bound dropped {(triangles.Length - mesh.Triangles.Length) / 3} triangles single precision kept");
+                        failures.Add($"{where}: the shared points dropped {(triangles.Length - mesh.Triangles.Length) / 3} triangles single precision kept");
                     }
 
                     if (BodyMeshes.OpenEdges(triangles) > 0)
                     {
-                        continue; // open before: the bound may mend it
+                        continue; // open before: the shared points may close it
                     }
 
                     compared++;
-                    var same = triangles.AsSpan().SequenceEqual(mesh.Triangles) && positions.AsSpan().SequenceEqual(mesh.Positions);
-                    if (same)
+                    // The same triangles at the same corners, as an STL holds them; Kerf numbers its points in its own order
+                    // (vertices, then edges, then faces' insides), so a 3MF lists the same vertices in another order.
+                    if (triangles.AsSpan().SequenceEqual(mesh.Triangles) && positions.AsSpan().SequenceEqual(mesh.Positions))
                     {
+                        continue;
+                    }
+
+                    if (Corners(positions, triangles).SequenceEqual(Corners(mesh.Positions, mesh.Triangles)))
+                    {
+                        renumbered++;
                         continue;
                     }
 
                     if (solid.Location.ToPlacement().IsIdentity)
                     {
-                        // Unplaced: exactly what it was, or the bound changed something it shouldn't have.
+                        // Unplaced: exactly what it was, or the shared points changed something they shouldn't have.
                         failures.Add($"{where}: unplaced, and not what the exact weld gave ({positions.Length / 3} points and {triangles.Length / 3} triangles, now {mesh.Positions.Length / 3} and {mesh.TriangleCount})");
                     }
                     else if (positions.Length != mesh.Positions.Length || triangles.Length != mesh.Triangles.Length || BodyMeshes.OpenEdges(mesh.Triangles) > 0)
@@ -470,13 +470,16 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{which}: {bodies} bodies, {compared} meshes compared with the exact weld, {mended} joined by the bound; " +
-                         $"the farthest apart {worst.Share:G3} of the bound ({worst.Where}); placed in the file, as drawn and moved where Kerf meshed them otherwise: " +
+        output.WriteLine($"{which}: {bodies} bodies, {compared} meshes compared with the exact weld, {renumbered} the same triangles at the same corners, their points numbered otherwise; " +
+                         "placed in the file, as drawn and moved where Kerf meshed them otherwise: " +
                          $"{placed.Count} ({string.Join("; ", placed)})");
         Assert.True(compared > 0, "No mesh was compared.");
-        Assert.True(worst.Share <= 1e-3, $"Nodes {worst.Share:G3} of the bound apart were joined ({worst.Where}): the bound is too near what arithmetic splits.");
         Assert.True(failures.Count == 0, $"{failures.Count} of {compared}:\n{string.Join("\n", failures.Take(30))}");
     }
+
+    // Each triangle's corners in turn, x, y and z each: what an STL of the mesh holds.
+    private static IEnumerable<float> Corners(float[] positions, int[] triangles) =>
+        triangles.SelectMany(t => new[] { positions[3 * t], positions[3 * t + 1], positions[3 * t + 2] });
 
     // The solid joined to itself 1 mm along Z; none where Kerf can't join them.
     private static Shape? Joined(Shape solid)
@@ -491,7 +494,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
         }
     }
 
-    // Kerf's mesh welded only where single precision agrees, as Swarf welded before the bound: the points and triangles.
+    // Kerf's mesh welded only where single precision agrees, as Swarf welded before Kerf shared them: the points and triangles.
     private static (float[] Positions, int[] Triangles) ExactWeld(Kerf.Meshing.ShapeMesh mesh)
     {
         var source = mesh.Positions.Span;

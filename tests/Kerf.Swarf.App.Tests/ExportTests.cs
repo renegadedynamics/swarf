@@ -59,7 +59,7 @@ public sealed class ExportTests
     {
         using var zip = new ZipArchive(new MemoryStream(data));
         var model = XDocument.Load(zip.GetEntry("3D/3dmodel.model")!.Open());
-        XNamespace m = MeshFiles.CoreNamespace;
+        XNamespace m = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"; // the 3MF core model's namespace
         var objects = model.Root!.Element(m + "resources")!.Elements(m + "object").ToList();
         Assert.Equal(objects.Count, model.Root.Element(m + "build")!.Elements(m + "item").Count());
         return [.. objects.Select(o => (string?)o.Attribute("name"))];
