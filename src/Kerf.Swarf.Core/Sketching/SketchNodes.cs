@@ -1104,12 +1104,45 @@ public static partial class SketchNodes
             return SketchNodes.Points(e.ControlPoints.Select((p, i) => joined(p)?.Value ?? (was?[i] is VectorValue v && Near(v, p) ? v : (Value)Rounded(p).Value)));
         }
 
+        // An arc's ends are written as any point is (to the thousandth where moved, as one with the ends joined to them),
+        // and its centre, where anything of it moved, worked out from those ends and the radius the solve gave it, on the
+        // side the solve put it, unrounded: so both ends lie on its circle exactly and it meets what it is joined to. Its
+        // ends are what other curves share, so they are what must stay put; the centre is its own. A centre rounded on its
+        // own left the ends off the circle (radii 5.5085 and 5.5087), the arc missed the joined line and the faces changed
+        // when let go (the review's fourth round).
+        Node Arc(SketchArc e)
+        {
+            var (start, end, centre) = (P("start", e.Start), P("end", e.End), P("center", e.Center));
+            var stored = n.Arguments;
+            if (ReferenceEquals(start, stored.GetValueOrDefault("start")) && ReferenceEquals(end, stored.GetValueOrDefault("end")) &&
+                ReferenceEquals(centre, stored.GetValueOrDefault("center")))
+            {
+                return n;
+            }
+
+            var (a, b) = ((VectorValue)start.Value, (VectorValue)end.Value);
+            var radius = Math.Sqrt(((e.Start.X - e.Center.X) * (e.Start.X - e.Center.X)) + ((e.Start.Y - e.Center.Y) * (e.Start.Y - e.Center.Y)));
+            var (mx, my) = ((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+            var chord = Math.Sqrt((dx * dx) + (dy * dy));
+            if (chord > 1e-12)
+            {
+                // Along the chord's normal, as far as the radius puts the centre, on the solved centre's side.
+                var (nx, ny) = (-dy / chord, dx / chord);
+                var away = Math.Sqrt(Math.Max(0, (radius * radius) - (chord * chord / 4)));
+                var side = (((e.Center.X - mx) * nx) + ((e.Center.Y - my) * ny)) < 0 ? -1.0 : 1.0;
+                centre = new Literal(new VectorValue(mx + (side * away * nx) + 0.0, my + (side * away * ny) + 0.0, 0));
+            }
+
+            return n.WithArgument("center", centre).WithArgument("start", start).WithArgument("end", end);
+        }
+
         return solved switch
         {
             SketchPoint e => n.WithArgument("at", P("at", e.Position)),
             SketchLine e => n.WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
             SketchCircle e => n.WithArgument("center", P("center", e.Center)).WithArgument("radius", L("radius", e.Radius)),
-            SketchArc e => n.WithArgument("center", P("center", e.Center)).WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
+            SketchArc e => Arc(e),
             SketchEllipse e => n.WithArgument("center", P("center", e.Center)).WithArgument("major", P("major", e.Major)).WithArgument("minor", L("minor", e.MinorRadius)),
             SketchSpline e => n.WithArgument("points", Points(e)),
             _ => n,

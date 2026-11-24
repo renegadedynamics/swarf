@@ -296,6 +296,82 @@ public sealed class EditableUiTests
         window.Close();
     }
 
+    // A point dragged as Drag does, and the faces the view shows of the last step (its preview) compared with the result's
+    // once let go: as many faces, the same area, and the extrusion of them 5 mm deep.
+    private static async Task DragAsPreviewed(MainView view, NodeId sketch, NodeId extrude, Kerf.Geometry.Point2D from, Kerf.Geometry.Point2D to)
+    {
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await Until(view, () => view.Store.State.Sketching is not null, "sketch mode");
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(view.Store.State, from, tolerance: 0.5));
+        for (var i = 1; i <= 4; i++)
+        {
+            grab = SketchCommands.DragTo(grab, new Kerf.Geometry.Point2D(from.X + ((to.X - from.X) * i / 4), from.Y + ((to.Y - from.Y) * i / 4)));
+        }
+
+        var everyClosedPath = Core.Sketching.SketchNodes.EveryClosedPath(view.Store.State.Graph.Find(sketch)!.Node);
+        var preview = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution, everyClosedPath).Value;
+        view.Store.Dispatch(s => SketchCommands.Drop(s, grab));
+        view.Store.Dispatch(SketchCommands.Exit);
+        await Until(view, () => view.Store.State.Sketching is null && view.Store.State.ResultOf(extrude) is not null, "the drop");
+        var result = Assert.IsType<SketchValue>(view.Store.State.ResultOf(sketch));
+        Assert.DoesNotContain(result.Warnings, w => w.Code == "swarf.sketch-curves-cross");
+        Assert.Equal(preview.Faces().Count, result.Sketch.Faces().Count);
+        // Letting go writes what moved to the thousandth, so the area may differ by what that rounding moves (up to
+        // 0.0005 mm along some tens of millimetres of outline), never more.
+        Assert.Equal(preview.Area, result.Sketch.Area, tolerance: 0.1);
+        Assert.Equal(preview.Area * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrude)).Part.Volume, tolerance: 0.5);
+        // Every arc as written has both its ends on its circle: the defect itself (radii 5.5085 and 5.5087).
+        foreach (var arc in Core.Sketching.SketchNodes.NodesOf(view.Store.State.Graph.Find(sketch)!.Node).Where(n => n.Operation == "geometry.arc"))
+        {
+            static double Apart(VectorValue a, VectorValue b) => Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)));
+            var (c, s0, e0) = ((VectorValue)((Literal)arc.Arguments["center"]).Value, (VectorValue)((Literal)arc.Arguments["start"]).Value, (VectorValue)((Literal)arc.Arguments["end"]).Value);
+            Assert.True(Math.Abs(Apart(c, s0) - Apart(c, e0)) <= 1e-9, $"an arc's radii {Apart(c, s0)} and {Apart(c, e0)}");
+        }
+    }
+
+    // An 80 × 40 plate with corners rounded 5 mm, as one closed LWPOLYLINE with bulges (a quarter circle each).
+    private static string RoundedPlate()
+    {
+        const double q = 0.41421356237309503; // tan(22.5°)
+        (double X, double Y, double B)[] points = [(5, 0, 0), (75, 0, q), (80, 5, 0), (80, 35, q), (75, 40, 0), (5, 40, q), (0, 35, 0), (0, 5, q)];
+        return DxfOf("0\r\nLWPOLYLINE\r\n90\r\n8\r\n70\r\n1\r\n" + string.Concat(points.Select(p =>
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"10\r\n{p.X}\r\n20\r\n{p.Y}\r\n42\r\n{p.B:R}\r\n"))));
+    }
+
+    [AvaloniaFact]
+    public async Task Dragging_a_line_end_joined_to_a_corner_arc_gives_the_preview_when_let_go()
+    {
+        // The review's fourth round: the arc's centre was rounded on its own, its ends left its circle, and the result was
+        // two faces with curves crossing where the preview was one.
+        var (window, view, sketch, extrude) = await MadeEditable("rounded.dxf", RoundedPlate());
+        await DragAsPreviewed(view, sketch, extrude, new Kerf.Geometry.Point2D(75, 0), new Kerf.Geometry.Point2D(78.3456789, 0));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Dragging_a_corner_arcs_own_end_gives_the_preview_when_let_go()
+    {
+        var (window, view, sketch, extrude) = await MadeEditable("rounded.dxf", RoundedPlate());
+        await DragAsPreviewed(view, sketch, extrude, new Kerf.Geometry.Point2D(80, 5), new Kerf.Geometry.Point2D(81.2345678, 7.3456789));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Dragging_an_arc_held_tangent_to_its_lines_gives_the_preview_when_let_go()
+    {
+        // Drawn by hand: a slot of two lines and two arcs, each arc tangent to both lines, its ends joined to theirs.
+        var (window, view) = Open();
+        var node = Core.Sketching.SketchNodes.Create(string.Join('\n',
+            "line a (10, 0) (40, 0)", "arc r (40, 10) (40, 0) (40, 20)", "line b (40, 20) (10, 20)", "arc l (10, 10) (10, 20) (10, 0)",
+            "coincident a.end r.start", "coincident r.end b.start", "coincident b.end l.start", "coincident l.end a.start",
+            "tangent a r", "tangent r b", "tangent b l", "tangent l a"));
+        var extrude = Node.Create("op.extrude", 1, ("profile", new NodeReference(node.Id)), ("distance", new Literal(new NumberValue(5, Dimension.Length))));
+        view.Store.Dispatch(_ => Commands.Opened(Core.Graphs.Graph.Of(node, extrude), "slot.swarf"));
+        await Until(view, () => view.Store.State.ResultOf(extrude.Id) is PartValue, "the slot");
+        await DragAsPreviewed(view, node.Id, extrude.Id, new Kerf.Geometry.Point2D(40, 20), new Kerf.Geometry.Point2D(43.2107, 23.4561));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Import_a_DXF_plate_make_it_editable_drag_a_hole_and_the_plate_has_its_hole_there_and_nothing_else_moved()
     {
