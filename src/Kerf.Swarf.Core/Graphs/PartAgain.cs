@@ -48,9 +48,6 @@ public static class PartAgain
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Runs> Found = new();
 
-    /// <summary>The run a node is part of, the tip's own or one it is an earlier item of; null where it is in none.</summary>
-    public static Run? Holding(Graph graph, Registry registry, NodeId id) => Of(graph, registry).Values.FirstOrDefault(r => r.Items.Contains(id));
-
     /// <summary>The earlier item of its List whose part a node works on, by the rule above, leaving aside whether it is
     /// kept as a copy (what keeping it as one answers); null where it is none.</summary>
     public static NodeId? Takes(Graph graph, Registry registry, NodeId id) =>
