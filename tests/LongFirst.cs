@@ -35,12 +35,33 @@ internal sealed class LongFirst : ITestCollectionOrderer
     public IReadOnlyCollection<TTestCollection> OrderTestCollections<TTestCollection>(IReadOnlyCollection<TTestCollection> testCollections)
         where TTestCollection : ITestCollection
     {
+        Check();
         var shuffled = DefaultTestCollectionOrderer.Instance.OrderTestCollections(testCollections);
         return [.. shuffled.Where(c => Longest(c) > 0).OrderByDescending(Longest), .. shuffled.Where(c => Longest(c) == 0)];
     }
 
+    // A marked class is found only by its own collection, so one that can't have one is a mark that does nothing, and the
+    // class it was meant to start first could end a run alone again: said, failing the run, rather than ignored. (A class
+    // whose tests a filter leaves out has no collection in that run, rightly, so that alone isn't checked.)
+    private static void Check()
+    {
+        var unmatched = typeof(LongFirst).Assembly.GetTypes()
+            .Where(t => t.IsDefined(typeof(RunsLongAttribute), inherit: false))
+            .Where(t => t.IsDefined(typeof(CollectionAttribute), inherit: true) ||
+                        !t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).Any(m => m.IsDefined(typeof(FactAttribute), inherit: true)))
+            .Select(t => t.FullName)
+            .ToList();
+        if (unmatched.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"{string.Join(", ", unmatched)} {(unmatched.Count == 1 ? "is" : "are")} marked RunsLong but can't have a collection of {(unmatched.Count == 1 ? "its" : "their")} own " +
+                "(no tests, or in a named collection), so LongFirst can't start it first.");
+        }
+    }
+
     // A class's own collection is named after it (xUnit's default, one collection a class: "Test collection for
-    // Namespace.Class (id: …)"): its longest case's seconds, or 0 where it isn't marked.
+    // Namespace.Class (id: …)"): its longest case's seconds, or 0 where it isn't marked. A name of that form whose class
+    // isn't found means xUnit names collections otherwise now, and no mark would match: said, failing the run.
     private static int Longest<TTestCollection>(TTestCollection collection)
         where TTestCollection : ITestCollection
     {
@@ -52,6 +73,9 @@ internal sealed class LongFirst : ITestCollectionOrderer
 
         name = name[Prefix.Length..];
         var id = name.IndexOf(" (id: ", StringComparison.Ordinal);
-        return typeof(LongFirst).Assembly.GetType(id < 0 ? name : name[..id])?.GetCustomAttribute<RunsLongAttribute>(inherit: false)?.Longest ?? 0;
+        var type = typeof(LongFirst).Assembly.GetType(id < 0 ? name : name[..id])
+                   ?? throw new InvalidOperationException($"LongFirst finds no class for the test collection \"{collection.TestCollectionDisplayName}\": " +
+                                                          "xUnit's names for collections have changed, so no class marked RunsLong would be started first.");
+        return type.GetCustomAttribute<RunsLongAttribute>(inherit: false)?.Longest ?? 0;
     }
 }
