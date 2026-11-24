@@ -159,6 +159,11 @@ internal static partial class ExportSweep
     /// <see cref="InvalidProgramException"/> saying why.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs) => Build(programs, null);
 
+    // What the programs are compiled against, every assembly the test process can load: read once, as reading them for
+    // each build churned about 500 MB of memory a build.
+    private static readonly Lazy<MetadataReference[]> References = new(() =>
+        [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p))]);
+
     /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warned.Said</c>, C9); each
     /// Build given the arguments named (<paramref name="arguments"/>, by program), the rest its defaults.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null,
@@ -167,8 +172,7 @@ internal static partial class ExportSweep
         var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(
             code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
             new CSharpParseOptions(LanguageVersion.Latest)))).ToList();
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, references,
+        var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         // Code that doesn't compile is that program's answer, a fault of its own: taken out, and the rest compiled again.
         var broken = new Dictionary<int, string>();
@@ -203,7 +207,10 @@ internal static partial class ExportSweep
         }
 
         stream.Position = 0;
-        var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
+        // Loaded where it can be unloaded once nothing it made is held, so a run's many builds don't each stay loaded to
+        // its end. What the programs use (Kerf, Swarf) still comes from the test's own load context.
+        var context = new AssemblyLoadContext($"Sweep{Guid.NewGuid():N}", isCollectible: true);
+        var assembly = context.LoadFromStream(stream);
         var built = new List<object?>();
         for (var i = 0; i < programs.Count; i++)
         {
@@ -247,6 +254,7 @@ internal static partial class ExportSweep
             words?.Add([.. (said?.Cast<object>() ?? []).Select(w => $"{w.GetType().GetProperty("Code")!.GetValue(w)}: {w.GetType().GetProperty("Said")!.GetValue(w)}")]);
         }
 
+        context.Unload();
         return built;
     }
 
