@@ -2064,7 +2064,8 @@ public sealed partial class ModelView : UserControl
         }
 
         _item = null;
-        Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
+        // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
+        Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);
         _contextProblem = contextProblem;
         Session.Ghosts = Ghosts(shown, null);
