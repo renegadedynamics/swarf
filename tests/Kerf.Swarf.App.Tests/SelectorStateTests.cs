@@ -113,6 +113,22 @@ public sealed class SelectorStateTests
                      "a solid late can see, or use what again gives.", closed.Refusal);
     }
 
+    [Fact]
+    public void A_pick_on_a_solid_no_longer_in_the_model_is_refused_in_words_never_a_fault()
+    {
+        // Picks kept while an edit took their solid away (EveryView's walk deleted the picked solid while the picks panel was
+        // finding its rules, and Reach threw on the node gone): refused, saying so, for the node and for the solid alike.
+        var stock = Box("stock");
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(stock))), ("radius", Mm(1))).WithName("eased");
+        var s = AppState.Empty with { Graph = Graph.Of(stock, fillet) };
+        var gone = new NodeId("gone");
+        Assert.Equal(Commands.Gone, Commands.Reach(s.Graph, Registry, fillet.Id, gone).Why);
+        Assert.Equal(Commands.Gone, Commands.Reach(s.Graph, Registry, gone, stock.Id).Why);
+        var refused = Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), TopEdges, gone);
+        Assert.Same(s.Graph, refused.Graph);
+        Assert.Equal("What was picked is no longer in the model: pick again.", refused.Refusal);
+    }
+
     // ----- A deleted shape, and a removed input: the selector keeps its rule, and its shape is a missing input
 
     [Fact]
