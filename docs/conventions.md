@@ -3632,14 +3632,25 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **A mesh in a list beside solids** (*proposed*, 24 November 2026; it was dropped from the view and every export
     without a word) is one of the list's shapes: drawn as its triangles, a body in the view's list with its own eye, and
     counted in the bed's fit. The shapes together are then an assembly, never a part, so nothing reads the triangles as
-    a solid's faces. An **STL or 3MF** writes it after the solids with its own triangles as imported, never meshed to the
-    export's tolerance; a 3MF as an object of its own, named as the view's list names it (a 3MF's bodies each its own,
-    "name, body"); a mesh that isn't sound is said with the file (`swarf.export-mesh-unsound`). A **STEP**, which holds
-    exact solids only, writes the solids and says each mesh left out by name (`swarf.export-mesh-left-out`), and refuses
-    a list of meshes alone. The **print checks** check the solids and say each mesh not checked, by name, the bed's fit
-    included; meshes alone are refused as one is (`swarf.print-mesh`). **Check fit** measures it against the solids on
-    its triangles, as it measures a mesh alone. **A mesh alone** is written the same way by an STL or a 3MF, as imported,
-    and refused by a STEP, saying a mesh isn't a solid; shown, it counts in the bed's fit.
+    a solid's faces; their **Size** is each shape's own box together (Kerf's box of the assembly passes over a mesh's
+    face of triangles), and their **Volume** the solids' exactly and the meshes' by their triangles, each said, or not
+    given where a mesh isn't closed. An **STL or 3MF** writes it with its own triangles as imported, to single precision
+    (as Swarf writes every point), never meshed to the export's tolerance, in the list's order; a 3MF as an object of its
+    own, named as the view's list names it (a 3MF's bodies each its own, "name, body", as Check fit names them too). A
+    mesh that isn't sound is said with the file (`swarf.export-mesh-unsound`): open, flipped, inside out, degenerate or
+    crossing itself; separate pieces alone are no fault (an STL of several parts). A mesh past the triangles Swarf writes
+    is said as too large itself (`swarf.export-mesh-too-large`), never as a tolerance to coarsen. A sketch beside them is
+    left out of an STL or 3MF, said (`swarf.export-sketch-left-out`). A **STEP** writes the solids and sketches and says
+    each mesh left out by name (`swarf.export-mesh-left-out`), and refuses meshes alone. **Turned for printing**, the
+    solids rest on the face chosen for the bed, as the print checks checked them, and a mesh is moved with them, so it
+    stays where it is beside them; one that then reaches below the bed is said by name (`swarf.export-mesh-below-bed`),
+    as moving the solids off their face to suit it would print them other than checked. Meshes alone aren't turned (no
+    face of a solid to put down), said (`swarf.export-not-turned`). **Put on the bed** works on a list's face (its
+    solids together are the printed part). The **print checks** check the solids and say each mesh not checked, by name,
+    the bed's fit included; meshes alone are refused as one is (`swarf.print-mesh`). **Check fit** measures it against
+    the solids on its triangles, as it measures a mesh alone. **A mesh alone** is written the same way by an STL or a
+    3MF, unnamed where its node is, as a lone solid, and refused by a STEP, saying a mesh isn't a solid; shown, it counts
+    in the bed's fit.
 - **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each
   curve the kind it is, exactly. *Changed by the review* (an SVG `<polygon>` lost its last corner; overlapping filled
   shapes failed; the fill rule wasn't read): two meanings, as the file has them.

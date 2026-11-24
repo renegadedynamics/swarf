@@ -82,7 +82,7 @@ public sealed class MeshesBesideSolidsTests
     {
         var file = Exports.Write(await Worked(Pair()), ShapeFormat.ThreeMf, cancellationToken: Token);
         Assert.Equal(2, file.Bodies);
-        Assert.Equal(["block", "tet"], file.BodyNames);
+        Assert.Equal(["tet", "block"], file.BodyNames);
         using var zip = new ZipArchive(new MemoryStream(file.Data));
         using var reader = new StreamReader(zip.GetEntry("3D/3dmodel.model")!.Open());
         var model = await reader.ReadToEndAsync(Token);
