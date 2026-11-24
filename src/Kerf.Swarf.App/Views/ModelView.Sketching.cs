@@ -437,8 +437,9 @@ public sealed partial class ModelView
     ];
 
     /// <summary>The tools that copy what's selected as a node of their own (C20, 22 November 2026): on the bar after the
-    /// others and in the palette, with no key of their own (every letter of their names is taken; Shift+I for Pattern in a
-    /// line is proposed to the owner), each with what it does.</summary>
+    /// others and in the palette, with no letter of their own (every letter of their names is taken), each with what it
+    /// does. Pattern in a line has Shift+I, a command key the maker can change (<see cref="KeyTable.Added"/>), so it isn't
+    /// here: the palette, the menus and the keys page show it.</summary>
     public static readonly IReadOnlyList<(SketchTool Tool, string Label, string Tip)> CopyingTools =
     [
         (SketchTool.PatternLine, "Pattern in a line", "Copy what's selected in a line, the count kept as a value: click where the first copy goes"),

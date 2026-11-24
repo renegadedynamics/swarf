@@ -603,8 +603,8 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   the rail no longer move as one (`Moves.Run` is for the rail only)" for the app's moves. `EditSweepTests` sweeps
   every node of a run moved with its run, by its head, its middle and its tail, to every place and by every key, and
   keeps that no input changes and the run lands whole. The particulars, *proposed* for the directing session to settle,
-  are *settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner), but for the
-  Ctrl+Shift keys for one node as it is, which stay *proposed* for the owner (C15):
+  are *settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner), and the
+  Ctrl+Shift keys for one node as it is, left then for the owner, are *settled* by his ruling of 24 November 2026 (C15):
   - **The run** is what the rail draws (`Moves.Run`): the adjacent nodes through the node, each working on the one
     before, within its block. A Number between two steps ends it, and so does a second node working on the same one
     (that node is pushed along as what uses it, if the run goes down past it). An Edges node of the step before and a
@@ -2224,9 +2224,10 @@ written inline in an argument.
   `MoveOutcome` lists the run and what was carried (`Carried`) and says so in its `Note`, shown as news; one that
   stopped short of where it was dropped is marked `Stopped`, and its note is shown as a warning. A drag fixes the run
   it holds when it starts, so the rows lifted are the rows that move. *Proposed* (the particulars, as C7's), and
-  *settled* as C7's are (21 November 2026, by the session directing "Closing the gap", and reported to the owner), but
-  for the Ctrl+Shift keys, below.
-  - **Ctrl+Shift moves the one node as it is** (*proposed*, for the owner to rule on; the review of #186): Ctrl+Shift
+  *settled* as C7's are (21 November 2026, by the session directing "Closing the gap", and reported to the owner), and
+  the Ctrl+Shift keys, below, by the owner (24 November 2026).
+  - **Ctrl+Shift moves the one node as it is** (*settled*, the owner's ruling of 24 November 2026; *proposed* with the
+    review of #186): Ctrl+Shift
     (Cmd+Shift on a Mac) with Up, Down, Right or Left, or held while dragging, moves the selected node alone, nothing
     re-linked (`MoveMode.Carry`), so the run it leaves may be split. Every arrow chord with a third modifier is some
     system's: Ctrl+Alt+arrows switch workspaces on GNOME and turn the screen with some Windows graphics drivers,
@@ -2235,8 +2236,8 @@ written inline in an argument.
     the same pair, so drag and keys share one idea (Shift is the node alone; Ctrl beside it, as it is), where Alt
     (Option) while dragging would mean "copy" in most drawing programs and a Ctrl-drag means copy in file managers.
     Shift alone while dragging still splices.
-- **Ctrl+E suppresses the selected node, or switches it back on** (*proposed*, 22 November 2026, with suppress, for
-  the owner to rule on; C7): Cmd+E on a Mac. A node key, as Ctrl+D is (`Ui.IsNodeKey`): a box being typed in keeps it,
+- **Ctrl+E suppresses the selected node, or switches it back on** (*settled*, the owner's ruling of 24 November 2026;
+  *proposed* 22 November 2026, with suppress; C7): Cmd+E on a Mac. A node key, as Ctrl+D is (`Ui.IsNodeKey`): a box being typed in keeps it,
   and it acts where the focus is about the node. E for "enable"; free in the app on every platform, and in the
   browsers a page may take it (as Ctrl+K already is). Ctrl+/ (a code editor's "comment out") was considered and left:
   on many keyboards / needs Shift, so the chord isn't one key. Not in sketch mode, where the node is the sketch.
@@ -2257,7 +2258,7 @@ written inline in an argument.
     results aren't highlighted (left: it isn't cheap to do clearly). The inspector edits it, and says above its values
     how many are selected and which, with buttons for what acts on them all; the values they all share are shown once
     and written to all (*changed*, 23 November 2026, below; it was not built).
-  - **The clicks and keys** (*proposed*, for the owner, as keys are): Ctrl+click (Cmd+click) adds a node or takes it out
+  - **The clicks and keys** (*settled*, the owner's ruling of 24 November 2026): Ctrl+click (Cmd+click) adds a node or takes it out
     (the only one selected stays); Shift+click selects from the anchor to the row; Shift+Up and Shift+Down extend by
     one among the siblings; Ctrl+A (Cmd+A) selects the level (a node key, `Ui.IsNodeKey`, so a box being typed in keeps
     it for its text, and a checkbox or a slider for nothing); Esc, once the picks are let go, keeps only the primary.
@@ -2390,7 +2391,7 @@ written inline in an argument.
     there, which would be worked out from where each is (said under the box); a choice driven by a Choice node or read
     from a table (a Hole's Size); vectors, planes, selections, files and text; a sketch's own geometry, written only
     through its drawing. Every other value is the primary's, as the inspector's header says.
-  - **The keys** (*proposed*, for the owner): **Ctrl+G** (Cmd+G) groups, as in every drawing program and most CAD;
+  - **The keys** (*settled*, the owner's ruling of 24 November 2026): **Ctrl+G** (Cmd+G) groups, as in every drawing program and most CAD;
     **Ctrl+Shift+G** (Cmd+Shift+G) ungroups. Node keys (`Ui.IsNodeKey`), so a box being typed in keeps them. Free in the
     app on every platform; in the browsers Ctrl+G and Ctrl+Shift+G are find next and previous, which a page may take
     (as Ctrl+K already is). Reached too by the palette ("Group these", "Ungroup"), the row's menu (Ungroup only on a
@@ -2460,7 +2461,8 @@ written inline in an argument.
   show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
   typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
   polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
-  *Proposed* (22 November 2026, ellipses and splines, for the owner): **Shift+C for Ellipse and Shift+L for Spline**, by
+  *Settled* (the owner's ruling of 24 November 2026; *proposed* 22 November 2026, with ellipses and splines): **Shift+C
+  for Ellipse and Shift+L for Spline**, by
   that rule's second clause (every letter of each name is taken: E Fillet, L Line, I Mirror, P Point, S Select, N Model
   edge): an ellipse is a second way to draw a round shape, a spline a second way to draw a chain clicked point by point.
   **Enter** finishes a spline being drawn (before what Enter does with one dimension selected; a double-click, or a click
@@ -2607,7 +2609,7 @@ written inline in an argument.
     panel, the toolbar beside the picks and the view's menu all read it, so an action added there (a later lane's Mirror
     about it and Plane between them, from the patterns lane, are declared there) appears in all three without any of them naming it. The window's key switch still runs
     the built-in keys as it always did (no key a maker presses today does anything else); the table below decides only
-    what the maker changed and the keys proposed here.
+    what the maker changed and the keys Swarf adds here (below).
   - **The menu** (a real `ContextMenu`: named for what it is about, "Menu for fillet1", "Menu for the 3 nodes selected",
     "Menu for what's picked"; each item named in the palette's words, its key at the right in the palette's words and as
     its accelerator key, never in its name; disabled with why as its help; opened and closed by the platform's own menu,
@@ -2620,7 +2622,7 @@ written inline in an argument.
     | A face or an edge in the view (picked alone first unless it is picked already) | The pick's actions: Fillet, Chamfer, Sweep along; Extrude, Thicken, **Sketch here** and **Hole here** for one flat face, Shell, Draft; Selector node; Use for …; Select similar; Clear. Then Pin the measurement, Section box round the picks, Isolate the picked faces |
     | A vertex, or picks no rule takes | Hole here, disabled, saying to click the face; Pin the measurement; Clear |
     | Empty space, or anything while choosing or with several shapes shown | Fit, Previous and Next view; Orthographic or perspective, Hidden edges, The rest of the model, Show all; the sections |
-    | Sketch mode: an entity, a point, a constraint, a dimension (selected first, as a click with Select would) | What fits it, as the toolbar beside it offers (the palette's Constrain and Dimension commands, and Construction); Change the dimension's value; Delete what's selected in the sketch |
+    | Sketch mode: an entity, a point, a constraint, a dimension (selected first, as a click with Select would) | What fits it, as the toolbar beside it offers (the palette's Constrain and Dimension commands, and Construction); with something selected, the tools that copy it, Mirror, Pattern in a line (Shift+I), Pattern round a circle and Offset (24 November 2026); Change the dimension's value; Delete what's selected in the sketch |
     | A problem's row (chosen first) | Its node's menu |
     | A body's eye | Hide or Show the body (the eye's own command); Show all faces and shapes |
 
@@ -2628,7 +2630,7 @@ written inline in an argument.
     right-click (Avalonia.Native gives it as a left press with Control held, so Swarf reads it: in the view as
     `Modifiers.Menu`, in the app's controls by `MenuClicks`). So on a Mac **Cmd+click** adds a node to the selection or takes
     it out (as before) and **Ctrl+click opens the menu** (it was the same as Cmd+click); elsewhere Ctrl+click is unchanged.
-    **The Menu key and Shift+F10** open the menu of what has the focus (the graph's selected node, the view's picks or the
+    *Settled*, as every key here, by the owner's ruling of 24 November 2026. **The Menu key and Shift+F10** open the menu of what has the focus (the graph's selected node, the view's picks or the
     view's own, a problem's row, a body's eye); a box being typed in keeps Shift+F10 for itself (`Ui.Keeps`). An open menu
     is a kind of its own in the table of whose keys are whose (its arrows, Enter, Space, Esc and letters are its own).
     **No holds at the store:** the menu is view state; any change to the graph, the selection, the picks, sketch mode's
@@ -2655,7 +2657,7 @@ written inline in an argument.
     clear"), so the snap could only make a node that fails. Holes at several points stay as before: points drawn in a
     sketch on the face, and a Hole after it; a vertex picked says so.
   - **The keys' layers, and what can't be bound** (`KeyTable`, the one table: the built-in defaults, each command's own
-    shortcut as the palette declares it and the few proposed below, with the maker's changes laid over them, kept in the
+    shortcut as the palette declares it and the few Swarf adds below, with the maker's changes laid over them, kept in the
     preferences as `keys`). (1) **Fixed keys**, never given to a command or taken from one: Esc, Tab, Enter, Space, the
     arrows with any keys held, Home, End, Page Up and Down, Delete and Backspace, F1, F2, the Menu key and Shift+F10, F10,
     F11, F12, Alt+F4, a text box's editing chords (Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A), the window's (Ctrl+K,
@@ -2673,11 +2675,17 @@ written inline in an argument.
     Forget. The palette, the menus, the tooltips and the keys page show the maker's keys; the guide's keys page shows
     Swarf's own and says how to change them. The keys page is **Keys and navigation…** in the palette, in the sidebar as
     the welcome is: search a command, Change and press the new key (Esc leaves it), Put back one or every key.
-  - **Default keys proposed** (*proposed*, for the owner): **Shift+S** Sketch, **Shift+E** Extrude, **Shift+F** Fillet,
-    **Shift+H** Hole, **Shift+V** Move: Shift and the operation's first letter (Move's is V, the move tool's key in drawing
-    programs, as M pins a measurement and Shift+M clears them). No platform, browser or screen reader takes Shift with a
-    letter (it is a capital, which a box being typed in keeps); sketch mode takes Shift only with L, R, C and A, and none
-    of these operations is offered there; the view's bare letters are unchanged.
+  - **Default keys Swarf adds** (*settled*, the owner's ruling of 24 November 2026; *proposed* 22 November 2026;
+    `KeyTable.Added`): **Shift+S** Sketch, **Shift+E** Extrude, **Shift+F** Fillet, **Shift+H** Hole, **Shift+V** Move:
+    Shift and the operation's first letter (Move's is V, the move tool's key in drawing programs, as M pins a measurement
+    and Shift+M clears them). No platform, browser or screen reader takes Shift with a letter (it is a capital, which a
+    box being typed in keeps); sketch mode's tools take Shift only with L, R, C and A, and none of these operations is
+    offered there; the view's bare letters are unchanged. **Shift+I** is sketch mode's **Pattern in a line** (the
+    palette's "Sketch: Pattern in a line", C20), a second way to copy beside Mirror's I: a command key like the five, so
+    it is in the palette and the keys page and can be changed, not one of the tools' fixed letters; sketch mode's letters
+    don't take it, so it reaches the command there, and outside sketch mode it opens the selected sketch (or the nearest
+    above) and chooses the tool, as the palette's entry does. Nothing else has Shift+I: not the view (I alone isolates
+    the picked faces), not sketch mode, not a fixed key, not a browser (Ctrl+Shift+I, the developer tools, keeps Ctrl).
   - **Navigation presets** (`Navigation`, C17), the maker's choice on the keys page, kept as `view.navigation`; today's is
     the default and unchanged. A left drag orbits and Shift+left drag boxes in every preset, so nothing is taken away:
 
@@ -5103,8 +5111,9 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   depend on; the text form keeps it as `missing:hole`, which can't be read back as geometry); a size that is worked out
   from the sketch's own solve (`swarf.sketch-value`). Each is the node's error and the sketch's.
 - **The tools**: Pattern in a line, Pattern round a circle and Offset on sketch mode's bar after the editing tools and in
-  the palette (other programs' words in `PaletteSynonyms`), with no key of their own (every letter of their names is taken;
-  Shift+I, a second way to copy beside Mirror's I, is proposed to the owner for Pattern in a line). Chosen with something
+  the palette (other programs' words in `PaletteSynonyms`), with no letter of their own (every letter of their names is taken);
+  Pattern in a line has **Shift+I**, a second way to copy beside Mirror's I, as a command key the maker can change (C15,
+  the owner's ruling of 24 November 2026). Chosen with something
   selected, as Mirror is; one click places it (where the first copy goes, made level or upright within 4°; the point to
   turn about; the side, and as far out as the offset is to go), the count and the distance typed first (the size box's
   Count and Distance) or set in the bar's second row with Round corners; a preview first; Esc leaves nothing; one undo step;

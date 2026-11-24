@@ -9,6 +9,7 @@ using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -17,7 +18,8 @@ namespace Kerf.Swarf.App.Tests;
 /// The maker's keys and way of moving the view, through the app (C15, proposed): a command given a new key on the keys
 /// page acts by it and no longer by its old one, and shows it in the palette and the menus; a clash is the maker's to
 /// resolve; a key with a settled meaning is refused; a box being typed in keeps its letters whatever is bound; the
-/// proposed keys add their operations; the preferences that can't be read are said; and a navigation preset chosen is
+/// keys Swarf adds (settled by the owner, 24 November 2026) add their operations, and Shift+I chooses sketch mode's
+/// Pattern in a line; the preferences that can't be read are said; and a navigation preset chosen is
 /// used and kept.
 /// </summary>
 public sealed class KeysUiTests
@@ -119,7 +121,7 @@ public sealed class KeysUiTests
         view.ShowKeys();
         await Settle(view);
         var page = view.KeysPage!;
-        page.Give("Fit the model in the view", KeyChord.Parse("Shift+E")!); // Extrude's, proposed
+        page.Give("Fit the model in the view", KeyChord.Parse("Shift+E")!); // Extrude's, added
         await Settle(view);
         Assert.Equal("F", Command(view, "Fit the model in the view").Shortcut); // not yet
         var said = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysSaid");
@@ -175,7 +177,7 @@ public sealed class KeysUiTests
     }
 
     [AvaloniaFact]
-    public async Task The_proposed_keys_add_their_operations_where_the_keys_go_to_the_window()
+    public async Task The_keys_swarf_adds_add_their_operations_where_the_keys_go_to_the_window()
     {
         var (window, view) = Open();
         var plate = await Plate(view);
@@ -188,6 +190,61 @@ public sealed class KeysUiTests
         Press(window, Key.H, RawInputModifiers.Shift);
         await Settle(view);
         Assert.Equal("op.hole", view.Store.State.SelectedNode!.Operation);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Shift_I_chooses_pattern_in_a_line_in_sketch_mode_is_shown_with_it_and_can_be_changed()
+    {
+        var preferences = new MemoryPreferences();
+        var (window, view) = Open(preferences);
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, sketch.Id));
+        view.Graph.Focus();
+        await Settle(view);
+
+        // Shown in the palette, the one command with it (sketch mode's letters, the window's own keys and every other
+        // command's leave it be), and in sketch mode's menu with something selected.
+        var chord = KeyChord.Parse("Shift+I")!;
+        Assert.Equal("Shift+I", Command(view, KeyTable.PatternInALine).Shortcut);
+        Assert.Equal(KeyTable.PatternInALine, KeyTable.Holder(view.PaletteCommands(), chord)?.Key);
+        Assert.Null(KeyTable.InSketchMode(chord));
+
+        // Outside sketch mode, with the sketch selected, it opens the sketch to draw in, as the palette's entry does; with
+        // nothing selected in it, the tool says what to select.
+        Press(window, Key.I, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Equal(sketch.Id, view.Store.State.Sketching?.Node);
+        Assert.True(view.Store.State.Sketching!.Said?.Problem);
+
+        // In sketch mode, with a line selected: the tool.
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
+        await Settle(view);
+        Assert.Equal(Ui.Keys("Shift+I"), view.ViewMenuEntries(ViewMenuKind.Sketch).Single(e => e.Title == KeyTable.PatternInALine).Keys);
+        view.Graph.Focus();
+        Press(window, Key.I, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Equal(SketchTool.PatternLine, view.Store.State.Sketching!.Tool);
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select));
+        await Settle(view);
+
+        // Changed on the keys page: Shift+J chooses it, kept on this machine, and Shift+I does nothing.
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give(KeyTable.PatternInALine, KeyChord.Parse("Shift+J")!);
+        await Settle(view);
+        Assert.Equal("Shift+J", Command(view, KeyTable.PatternInALine).Shortcut);
+        Assert.Equal($"{KeyTable.PatternInALine}\tShift+J\n", preferences.Get(KeyTable.Preference));
+        view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
+        view.Graph.Focus();
+        await Settle(view);
+        Press(window, Key.I, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.NotEqual(SketchTool.PatternLine, view.Store.State.Sketching!.Tool);
+        Press(window, Key.J, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Equal(SketchTool.PatternLine, view.Store.State.Sketching!.Tool);
         window.Close();
     }
 

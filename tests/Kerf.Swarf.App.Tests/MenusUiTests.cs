@@ -314,6 +314,9 @@ public sealed class MenusUiTests
         Assert.Equal("Menu for what's selected in the sketch", AutomationProperties.GetName(menu));
         Assert.Contains(Items(menu), i => AutomationProperties.GetName(i)!.StartsWith("Dimension: ", StringComparison.Ordinal));
         Assert.True(Item(menu, "Delete what's selected in the sketch").IsEnabled);
+        // The tools that copy what's selected, Pattern in a line with its key (Shift+I).
+        Assert.True(Item(menu, KeyTable.PatternInALine).IsEnabled);
+        Assert.True(Item(menu, "Sketch: Mirror").IsEnabled);
         SameAsThePalette(view, view.ViewMenuEntries(ViewMenuKind.Sketch), actions: new HashSet<string> { "Construction", "Not construction" });
         menu.Close();
         window.Close();

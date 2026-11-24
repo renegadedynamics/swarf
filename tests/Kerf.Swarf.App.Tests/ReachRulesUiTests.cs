@@ -229,7 +229,7 @@ public sealed class ReachRulesUiTests
     }
 
     [AvaloniaFact]
-    public async Task In_sketch_mode_the_proposed_keys_add_nothing_beside_the_sketch_and_say_why()
+    public async Task In_sketch_mode_the_operations_keys_add_nothing_beside_the_sketch_and_say_why()
     {
         var (window, view) = Open();
         var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("outline");

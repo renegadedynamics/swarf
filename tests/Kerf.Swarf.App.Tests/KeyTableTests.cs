@@ -94,17 +94,20 @@ public sealed class KeyTableTests
     }
 
     [Fact]
-    public void The_proposed_keys_are_none_of_the_fixed_or_sketch_modes_or_the_palettes_own()
+    public void The_keys_swarf_adds_are_none_of_the_fixed_or_sketch_modes_or_the_palettes_own()
     {
-        foreach (var (command, key) in KeyTable.Proposed)
+        foreach (var (command, key) in KeyTable.Added)
         {
             var chord = KeyChord.Parse(key)!;
             Assert.Null(KeyTable.Fixed(chord));
             Assert.Null(KeyTable.InSketchMode(chord));
-            Assert.True(chord is { Shift: true, Ctrl: false, Alt: false }, $"{command}'s proposed key {key} isn't Shift and a letter.");
+            Assert.True(chord is { Shift: true, Ctrl: false, Alt: false }, $"{command}'s key {key} isn't Shift and a letter.");
         }
 
-        Assert.Equal(KeyTable.Proposed.Count, KeyTable.Proposed.Values.Distinct().Count());
+        Assert.Equal(KeyTable.Added.Count, KeyTable.Added.Values.Distinct().Count());
+        // Shift+I, a second way to copy beside Mirror's I, is sketch mode's Pattern in a line, which its tools' letters leave be.
+        Assert.Equal("Shift+I", KeyTable.Added[KeyTable.PatternInALine]);
+        Assert.Contains("Mirror tool", KeyTable.InSketchMode(KeyChord.Parse("I")!), StringComparison.Ordinal);
     }
 
     private static PaletteItem Item(string title, string? keys, Action? run = null) => new(title, "Test", "x", run ?? (() => { }), keys);
@@ -116,14 +119,14 @@ public sealed class KeyTableTests
     ];
 
     [Fact]
-    public void The_defaults_are_the_palettes_own_and_the_proposed_ones()
+    public void The_defaults_are_the_palettes_own_and_the_ones_swarf_adds()
     {
         var applied = KeyTable.Defaults.Apply(Items);
         Assert.Equal("F", applied[0].Shortcut);
         Assert.Equal("F", applied[0].Default);
         Assert.Null(applied[3].Shortcut);
-        Assert.Equal("Shift+E", applied[4].Shortcut); // proposed
-        // The window's own handler acts on its defaults as ever: only a proposed key is the table's to act on.
+        Assert.Equal("Shift+E", applied[4].Shortcut); // added
+        // The window's own handler acts on its defaults as ever: only a key added here is the table's to act on.
         Assert.Null(KeyTable.Bound(applied, KeyChord.Parse("F")!));
         Assert.Equal("Extrude", KeyTable.Bound(applied, KeyChord.Parse("Shift+E")!)?.Title);
         Assert.False(KeyTable.Freed(applied, KeyChord.Parse("F")!));

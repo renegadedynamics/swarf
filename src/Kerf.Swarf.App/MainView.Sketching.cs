@@ -20,7 +20,8 @@ public sealed partial class MainView
                 Description: $"{ToolDescription(tool)} In sketch mode, press {keys}.");
         }
 
-        // Pattern and offset (C20): from the bar and here, with no key of their own.
+        // Pattern and offset (C20): from the bar and here, with no letter of their own; Pattern in a line's Shift+I is a
+        // command key (KeyTable.Added), so the palette shows it beside the entry and the maker can change it.
         foreach (var (tool, label, _) in ModelView.CopyingTools)
         {
             yield return new PaletteItem($"Sketch: {label}", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.Tool(s, tool)),

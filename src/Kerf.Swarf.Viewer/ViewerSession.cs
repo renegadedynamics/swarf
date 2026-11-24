@@ -141,7 +141,7 @@ public sealed partial class ViewerSession
     /// <summary>A click (not a drag) on the model or empty space, with the keys held. Never raised for the view cube.</summary>
     public event Action<PickResult, Modifiers>? Picked;
 
-    /// <summary>The menu asked for at a pixel (C15, proposed): a right-click, or Ctrl+click on a Mac, let go within the
+    /// <summary>The menu asked for at a pixel (C15; the clicks settled by the owner, 24 November 2026): a right-click, or Ctrl+click on a Mac, let go within the
     /// click's slop of where it went down, with everything of every kind under it, nearest first. Never raised for a drag,
     /// for the view cube, or while the list of what's under the pointer is open (a press closes it).</summary>
     public event Action<PickResult, double, double>? MenuRequested;
@@ -1694,7 +1694,7 @@ public sealed partial class ViewerSession
         _button = null;
         _dragging = false;
         _cubeDown = null;
-        // The menu (C15, proposed): a right-click, or a left one with the platform's menu key held (Ctrl on a Mac), let go
+        // The menu (C15; the clicks settled by the owner, 24 November 2026): a right-click, or a left one with the platform's menu key held (Ctrl on a Mac), let go
         // where it went down, within the click's slop, however long it was held. Never on the press, so a drag with the
         // same button never opens it; never on the view cube.
         if (click && cube is null && (button == PointerButton.Right || button == PointerButton.Left && (modifiers | _pressKeys).HasFlag(Modifiers.Menu)))
