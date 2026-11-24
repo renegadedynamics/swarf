@@ -11,7 +11,7 @@ namespace Kerf.Swarf.Tests;
 /// them. This guard, compiled into every test project, notices within a second or two that the host has gone and ends the
 /// child, saying so on its error stream, so the run's failure is what is reported and nothing is left behind.
 /// </summary>
-internal static partial class OrphanGuard
+internal static class OrphanGuard
 {
 #pragma warning disable CA2255 // Started once, before any test runs, for the whole test assembly: what module initialisers are for.
     [ModuleInitializer]
@@ -68,6 +68,8 @@ internal static partial class OrphanGuard
         return int.Parse(stat[(stat.LastIndexOf(')') + 2)..].Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    [LibraryImport("libc", EntryPoint = "getppid")]
-    private static partial int LibcParentId();
+    // A plain DllImport, as getppid takes nothing and gives an int, so no marshalling is generated and the test projects
+    // needn't allow unsafe code.
+    [DllImport("libc", EntryPoint = "getppid")]
+    private static extern int LibcParentId();
 }

@@ -1,10 +1,6 @@
 <Project>
   <!-- The repository's settings, then what every test project shares. -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
-  <PropertyGroup>
-    <!-- The guard asks the system for its parent's id, and the interop that is generated for that is unsafe code. -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
   <ItemGroup>
     <!-- Ends a test process whose test host has gone, so none is left running on its own (OrphanGuard.cs). -->
     <Compile Include="$(MSBuildThisFileDirectory)OrphanGuard.cs" Link="OrphanGuard.cs" />
