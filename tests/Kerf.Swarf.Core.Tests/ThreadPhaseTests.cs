@@ -15,6 +15,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// the whole hole ends a pitch and a half above the floor, and every thread of one pitch on one axis line is one helix
 /// (<see cref="Threads.Phase"/>), so coaxial tapped parts take one bolt.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(155, "Two Commons of a threaded bolt with tapped plates: 2 min 20 s to 3 min 40 s on a loaded machine (24 November 2026).")]
 public sealed class ThreadPhaseTests
 {
     private static Graph Tabled(Graph graph) => graph with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };

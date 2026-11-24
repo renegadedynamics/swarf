@@ -14,6 +14,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// a Scale by a negative factor, says it turns their hand however the thread was made: a Kind from a Choice node, a thread
 /// cut in a function or a loop, a pattern of threaded parts; and a plain solid mirrored onto a threaded target says nothing.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(48, "Threaded parts filleted, chamfered and shelled: 5 min 30 s in all, up to 45 s a case (24 November 2026).")]
 public sealed class ThreadMarkTests
 {
     private static Graph Tabled(Graph graph) => graph with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
