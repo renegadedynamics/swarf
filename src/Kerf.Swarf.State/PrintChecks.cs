@@ -123,7 +123,7 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
 public static class PrintChecks
 {
     /// <summary>What the checks never cover, said in the panel and the tools.</summary>
-    public const string NotCovered = "Not checked: warping, how well the first layer sticks, stringing, the fit between mating parts, " +
+    public const string NotCovered = "Not checked: warping, how well the first layer sticks, stringing, the fit between parts (Check fit says that), " +
                                      "and anything the slicer decides (supports, infill, the walls it lays). An edge is said as sharp where its faces meet at under 60°, " +
                                      "a point where one face closes in (a cone's) at under 87°, or several faces at under 60°: a blunter point (a pyramid's 80° apex, say) isn't said, though it prints blunt too.";
 

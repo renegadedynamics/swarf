@@ -289,7 +289,14 @@ public sealed record ThreadPlace((double X, double Y, double Z) Origin, (double 
 /// </summary>
 public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, double Y, double Z) Axis, (double X, double Y, double Z) Corner,
                               double Across, double Hole, double Top, double Bottom, string Entry, string Bridging, double LayersFrom, double LayersTo,
-                              double Layer, string Nut);
+                              double Layer, string Nut)
+{
+    /// <summary>The nut's own width across its flats, without the allowance (Check fit knows the trap's nut by it).</summary>
+    public double Flats { get; init; }
+
+    /// <summary>The nut's own thickness (a thin nut's where the trap is for one).</summary>
+    public double Thickness { get; init; }
+}
 
 public sealed record PartValue(Part Part) : Value
 {

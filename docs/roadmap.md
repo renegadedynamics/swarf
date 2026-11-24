@@ -405,6 +405,7 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Print checks (C29, proposed; file draft 27): will it print, in one place: the bed's fit, overhangs past 45° from vertical split truly on curved faces, bridges held at both sides, and walls thinner than two nozzle lines measured by rays, drawn on the part with the bed under it; which way up the part prints kept in the document as the face set by Put on the bed, found again each time and said when in doubt, and every STL, 3MF and STEP export turned onto it, resting on the bed, and saying it; the printer's figures kept on the machine; the app, `swarf print-check` and the assistants' `print_check` alike, and an export noting a fresh result's findings without ever waiting on the checks | `check/overhangs-and-thin-walls` |
 | Phase 3 | Threads and insert pockets (file draft 29): a threaded Hole and a Thread on a cylinder, real ISO 68-1 geometry with an allowance so a print fits, checked by Pappus and measured; a Hole that is a pocket for a heat-set insert; thread and insert tables in the document; a Mirror of a threaded part warns (C22's notes, proposed) | `feature/threads-and-insert-pockets` |
 | Phase 3 | Nut traps (file draft 31): a Hole of Kind Nut trap, a hexagonal pocket for a hex nut from the document's nut table (ISO 4032, ISO 4035, ISO 273 medium) with the allowance and the bolt's hole through it, from the face, the far side or a side by a slot; sacrificial or stepped bridging for printing it upright; the print checks saying a ceiling with a hole through it, a ceiling held on two sides that meet and a flat skin truly (C22's and C29's notes, proposed) | `feature/nut-traps` |
+| Phase 3 | Check fit (C30, proposed; no file change): whether the bodies of a design overlap (the volume shared, from Kerf's exact intersection), touch (the area in contact) or come closer than the least gap wanted between parts printed together (0.2 mm, a preference beside the printer's figures), gaps from Kerf's exact distance; a thread in its tapped hole and a nut in its trap said as their own fit from their allowance; pairs judged first by their boxes, at most 100 intersections and 500 distances a run, every pair not checked said; meshes on their triangles, said; a panel beside the print checks, `swarf fit-check` and the assistants' `fit_check` alike, never on export | `check/interference-and-clearance` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 31
 (nut traps' `nuts` table; 30 was the reference image's, 29 threads', 27 the print checks' `settings.print`).
@@ -849,6 +850,17 @@ Beside it, in the lanes it leaves free:
   machine (`State.Printer`). `swarf print-check` and the assistants' `print_check` say the same; an export never runs
   the checks: it notes a fresh result's findings once, or says quietly that they haven't run. *Not yet:* named printer profiles (after 1.0); the checks on an imported mesh (said, with
   Mesh to solid); a modelled thread's flanks outside a small bore are said as overhangs; a guide picture.
+- **Check fit** (interference and clearance between bodies; item 6 of the list before 1.0 in the gap analysis after
+  phase 3, pulled forward). *In (23 November 2026, conventions.md C30, proposed):* **Check fit: do the parts overlap or
+  touch?** (the palette, the view's own menu) runs off the UI thread with Cancel and lists, under the view beside the
+  print checks, every pair of the bodies an export would write (or the pairs among those picked on): overlapping, with
+  the volume shared and its box from Kerf's exact intersection; touching, with the area in contact; closer than the
+  least gap (0.2 mm, kept on the machine); a thread in its tapped hole or a nut in its trap as their own fit, from their
+  allowance (an M5 bolt in an M5 hole, 0.1 mm on the flanks); each drawn over the model and framed when chosen, heard as
+  its summary, out of date after an edit. Pairs are judged first by their boxes grown by the least gap; at most 100
+  exact intersections and 500 distances a run, the rest said by name; a pair Kerf fails on is said, never clear; a mesh
+  is checked on its triangles and said so. `swarf fit-check` and the assistants' `fit_check` say the same, and read
+  only. *Not yet:* whether parts can be put together (a path in), joints and motion (assemblies, 0.3.0), a guide picture.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
   operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
   conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
@@ -906,6 +918,7 @@ part. Each is closed where the table says.
 | Export tolerance unseen and fixed; a clearance table fixed in code | Phase 1: tables are data |
 | No autosave, recovery or recent files on the desktop | Phase 1: the safety nets |
 | No printability checks | Phase 3: the print checks, the bed's fit, overhangs and thin walls (C29, 22 November 2026) |
+| No interference or clearance check between parts | Phase 3: Check fit (C30, 23 November 2026) |
 | The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
 | Tutorials are the only way in | Phase 4: the guided first project |
 | An unsigned installer; the Linux and Intel Mac packages untried on real machines; 0.1.0 still a candidate | Phase 4, and the owner's certificates |

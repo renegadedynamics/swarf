@@ -24,10 +24,25 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
     /// <summary>Whether the maker has given any of these figures; if not, they are Swarf's, and the checks say so.</summary>
     public bool Chosen { get; init; }
 
+    /// <summary>The least gap the maker wants between separate parts printed together, in millimetres (Check fit warns
+    /// of pairs closer than it): 0.2 mm to start, the figure a thread's allowance starts at, since a printer that needs that
+    /// much on a thread's diameter fuses parts printed closer than about that.</summary>
+    public double Gap { get; init; } = DefaultGap;
+
+    /// <summary>Whether the maker has given the least gap; if not, it is Swarf's, and Check fit says so.</summary>
+    public bool GapChosen { get; init; }
+
+    /// <summary>The least gap to start with, in millimetres.</summary>
+    public const double DefaultGap = 0.2;
+
+    /// <summary>Why a least gap can't be used, or null: from 0 to 5 mm.</summary>
+    public static string? GapProblem(double v) =>
+        v is >= 0 and <= 5 ? null : $"the least gap must be from 0 mm to 5 mm; it is {NumberValue.Format(v)} mm";
+
     // The preferences' keys: the bed's, as the view has always kept them, and the checks'.
     private const string PrinterKey = "bed.printer", SizeKey = "bed.size", PlacedKey = "bed.origin";
     private const string NozzleKey = "print.nozzle", WallKey = "print.wall", OverhangKey = "print.overhang", BridgeKey = "print.bridge",
-                         FirstLayerKey = "print.first-layer", LayerKey = "print.layer";
+                         FirstLayerKey = "print.first-layer", LayerKey = "print.layer", GapKey = "fit.gap";
 
     /// <summary>
     /// The printer as the preferences have it, anything they don't have as at first. A printer that's no longer in the
@@ -98,6 +113,21 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
         var bridge = Figure("bridge", BridgeKey, "mm");
         var firstLayer = Figure("first layer", FirstLayerKey, "mm");
         var layerHeight = Figure("layer height", LayerKey, "mm");
+        double? gap = null;
+        if (preferences.Get(GapKey) is { Length: > 0 } gapText)
+        {
+            var t = gapText.Trim();
+            t = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? t[..^2].TrimEnd() : t;
+            if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && GapProblem(v) is null)
+            {
+                gap = v;
+            }
+            else
+            {
+                problems.Add($"Your saved least gap \"{gapText}\" doesn't read as one; checking with Swarf's, {NumberValue.Format(DefaultGap)} mm.");
+            }
+        }
+
         limits = limits with
         {
             Nozzle = nozzle ?? limits.Nozzle, Wall = wall, Overhang = overhang ?? limits.Overhang, Bridge = bridge ?? limits.Bridge,
@@ -107,6 +137,8 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
         {
             Problem = problems.Count == 0 ? null : string.Join(" ", problems),
             Chosen = key is not null || nozzle is not null || wall is not null || overhang is not null || bridge is not null || firstLayer is not null || layerHeight is not null,
+            Gap = gap ?? DefaultGap,
+            GapChosen = gap is not null,
         };
     }
 
@@ -140,6 +172,9 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
         preferences.Set(FirstLayerKey, F(Limits.FirstLayer));
         preferences.Set(LayerKey, F(Limits.Layer));
     }
+
+    /// <summary>Keeps the least gap alone.</summary>
+    public void SaveGap(IPreferences preferences) => preferences.Set(GapKey, Gap.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>"250 x 210 x 220", as a size is kept.</summary>
     public static string FormatSize(float width, float depth, float height) =>

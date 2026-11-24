@@ -94,6 +94,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
 | (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*proposed*, 23 November 2026) | C7, C15 |
+| (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*proposed*, 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -3936,6 +3937,108 @@ its shape, as everywhere a shape goes: a face picked on a step before the graph'
 drawn by hand too), was in doubt (`swarf.export-not-turned`, `swarf.print-way-up-in-doubt`), and every export written
 the other way up. The face's node is the node its Of reaches, a group by its shape's node, and a group on the way hands
 its shape on unchanged. Kept files with a face on the bed (`print/`) are in the sweeps.
+
+**C30. What Check fit says.** *Proposed* (23 November 2026, item 6 of the list before 1.0 in the gap analysis after phase 3,
+for the owner): Place against made designs of several parts (a box and its lid, a bracket and its mount) the ordinary
+case, and nothing said whether two of them overlap, touch or nearly touch. OrcaSlicer's Design tab turns a clash into a
+number; the benchmarks of 2026 say agents improve most when they can measure. The simple case is one command that asks
+nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are there for those who want them.
+
+- **What it checks is what an export writes** (`Exports.Items`): the selected part, else the model's result; its
+  **bodies**, a list's or a group's items and each part's solids, named as the view's list of bodies names them; a body
+  hidden in the view left out, said. Every pair (N bodies make N(N−1)/2), or, with faces picked on some bodies (or
+  `bodies=` named), the pairs among them; picked on one, it against every other. One body is said as nothing to check
+  between. A sketch has no volume, and is said as left out.
+- **Exact, from Kerf's solids** (`FitChecks`, State): first each pair's boxes, grown by the least gap: farther apart, the
+  pair is **clear**, counted, with no Kerf call. Otherwise Kerf's exact distance between the solids (`MeasureOperations.
+  Distance`, in parallel); more than a millionth of a millimetre, they don't meet (Kerf says nought where one is inside
+  the other), and the **gap** is said with its two nearest points. Nought, Kerf's exact intersection (`BooleanOperations.
+  Common`): a volume over a millionth of a cubic millimetre (or a billionth of the smaller) is an **overlap**, said with
+  its volume and box (and "wholly inside" where it is all of one); none, they **touch**, and the flat faces lying on one
+  another (facing each other, in one plane) are intersected for the **area in contact**. Never a mesh's figure for a
+  solid. Measured: two 10 mm cubes 5 mm into each other share 500 mm³ exactly; a lid placed on a box touches over
+  480 mm²; ten cubes 5 mm apart are 45 pairs, clear, with no Kerf call.
+- **A thread's or a trap's own fit is said as such** (`swarf.fit-thread`, `swarf.fit-trap`, notes): an inside thread of
+  one and an outside thread of the other, of one pitch and hand on one axis line (one helix, C22's `Threads.Phase`), with
+  the nearest points in the thread; or a body whose middle is in a nut trap's pocket (the Hole's own result, as the
+  print checks find a trap). They are judged by the allowance they were made with, not the least gap, which is for parts
+  printed side by side: a bolt in a tapped hole would otherwise always be warned. Measured: an M5 bolt through an M5
+  hole, each 0.2 mm in allowance, is 0.0999 mm off on its flanks (0.2 × sin 30° = 0.1), "the fit their allowances leave
+  (0.4 mm on the diameter between them)", with no intersection asked for; an M3 nut 0.1 mm off every face of its trap's
+  pocket, 0.1 mm.
+- **Wrong is loud.** Kerf failing to measure or to intersect a pair is said for that pair, `swarf.fit-unchecked`, never
+  taken as clear; a run cancelled says "not finished"; and the summary never says "nothing overlaps" where a pair wasn't
+  checked ("no overlap among the rest").
+- **Bounded:** at most 100 exact intersections and 500 distances a run (`FitChecks.MostBooleans`, `MostDistances`);
+  past either, the pairs left are said by name as not checked (`swarf.fit-limit`), with the way round it (pick the
+  parts that matter). Off the UI thread, with progress and Cancel, the store never held; Kerf's distance and intersection
+  take the run's cancellation. Measured on the owner's Mac (a report, not a check): the bolt in its hole about 8 s (the
+  distance between two threads' ruled faces, 105 solutions; 17 s on one thread), a lid on a box 9 ms; of the kept
+  files, the most bodies, a pattern along a helix's 17 (136 pairs, every one clear by its boxes, no Kerf call), 9 ms,
+  and a sketch's circle pattern extruded, 7 bodies with 6 pairs touching (6 distances, 6 intersections), 84 ms.
+  **Kerf request 43:** Kerf 0.9.0 takes a point a hundredth into a cut thread's groove for inside, so it can refuse a
+  true intersection of a tapped part and its bolt. A bolt in step with its hole never asks for one (the distance says
+  they don't meet); where a threaded pair meets and Kerf refuses the intersection, the pair is not checked
+  (`swarf.fit-thread-unchecked`, naming the thread), never clear and never an overlap.
+- **Meshes on their triangles, said** (`OnMeshes`): a pair where a body is an imported mesh is measured between
+  triangles (a solid meshed for it at the print checks' 0.01 mm), exactly for the triangles, through a grid of the
+  triangles within the least gap, bounded at 20,000,000 triangle pairs (past it, not checked, said); crossing triangles
+  are an overlap with no volume (a mesh is no solid), one wholly inside a closed other by rays from a point of it. Each
+  such pair says it was measured on meshes.
+- **The least gap is the maker's, a preference** (`Printer.Gap`, `fit.gap`, 0 to 5 mm, 0.2 to start: the figure a
+  thread's allowance starts at, since a printer needing that on a diameter fuses parts printed closer than about that),
+  read the same by the app, the command line and the tools on a file; `gap=` on the command line and the tools is for one
+  check. A pair closer than it is warned with the figure (`swarf.fit-too-close`); one at it or over, said quietly
+  (`swarf.fit-gap`); touching is said as touching (`swarf.fit-touching`), a warning, with what it means for a print:
+  "printed together, they would fuse there".
+- **Where:** a panel under the view beside the print checks (`FitPanel`), each pair a button that frames it, drawn over
+  the model as the measurements are (an overlap's edges, the faces in contact, a gap's line between its nearest points,
+  each labelled); an edit marks it out of date and takes it off the model. Heard once, as the summary ("Check fit: 1 pair
+  touches; nothing overlaps.", C26). The palette's **Check fit: do the parts overlap or touch?** (found by
+  "interference", "clearance", "collision", "clash") and the view's own menu beside the print checks; the command
+  line's `swarf fit-check FILE [bodies=…] [gap=…]` and the assistants' `fit_check`, which say the same words
+  (`FitChecks.Text`) and read only. **No key:** Shift with a letter is an operation's (C15's keys), and the free Ctrl+Shift
+  letters are the browsers' (Ctrl+Shift+I, C, J, K open their tools), so it would collide in the web app; the print
+  checks have none either. **It never runs on export.**
+- **Not covered, said:** whether parts can be put together (a path in for each), how they move, and what a printer does
+  to sizes, which the least gap allows for.
+
+*Changed* (the first review, 24 November 2026, *proposed*): each of these said right where it was wrong, and is now said
+truly, with a test from the reviewer's case.
+
+- **The boxes are kept in double precision.** As floats, two cubes 0.196 mm apart 100 m from the origin were "clear by
+  their boxes". The boxes never clear a pair that measuring wouldn't.
+- **A thread's fit is a thread of the same size** (by its row's name, never a size typed in, and by its form: the hole
+  no smaller on both diameters, by the same), so an M6 in an M8 × 1 hole is measured as any pair, though they are one
+  pitch on one helix. **Only the thread is exempt:** the faces wholly within the thread (no farther from the axis than
+  the larger major radius, along the span and a pitch) are left out, and the rest of the two is measured by Kerf's
+  distance and warned against the least gap as any pair (`swarf.fit-rest-unchecked` where Kerf can't measure it). A
+  bolt's head 0.15 mm above its plate is warned, "outside their threads (though their M5 threads go together …)".
+  What isn't measured is said: the distance from the thread's own faces to the other part's other faces, which can hide
+  a place nearer than the least gap only within the larger of a pitch and the least gap of the thread (any place
+  farther is at least that far from every thread face). The flanks' figure is the threads' own: the pair's nearest where
+  both its points are on the thread's faces, else Kerf's distance between those faces alone (*changed*, the second
+  review: a Ø4.2 shank 0.067 mm off the hole's crests was said with "0.067 mm apart on their flanks"; it is warned, and
+  the flanks said 0.1 mm apart).
+- **A nut in its trap is the trap's nut** (its thickness within 2%, its corners within 85% to 102% of the nut's, a
+  chamfered nut's included, on the trap's axis, from the nut's figures the trap now records, `NutPlace.Flats` and
+  `Thickness`) **with both nearest points in the pocket**. A clamp round a plate whose box's middle was in the pocket
+  read as "a nut in its trap"; it is now warned at 0.05 mm.
+- **An open mesh has no inside:** whether another body is in it is said as not checked (`swarf.fit-mesh-open`), never
+  as apart, and the summary then never says "nothing overlaps".
+- **A gap of exactly the least gap is quiet:** warned only under it by more than a billionth of a millimetre
+  (`FitChecks.AtTheGap`; Kerf reads a gap made 0.2 mm as 0.19999999999999993). One truly under it is said with the
+  places that show it ("0.1999 mm"). **No non-zero figure reads nought:** under a hundredth, three significant figures
+  (1.6e-5 mm³ is "0.000016 mm³"; the number format of four places made it "0").
+- **Hidden bodies are known within their item**, as the view's list knows them: hiding one of two copies in one place
+  left both out.
+- **Each line of what isn't checked has its own code:** hidden bodies and sketches `swarf.fit-left-out`, the bound
+  `swarf.fit-limit` (one line, the count and the first eight pairs, where two hundred cubes in a row once gave 149
+  warnings), a mesh beside solids in a list `swarf.fit-mesh-left-out`. *Found, not fixed here:* a list's mesh among its
+  solids isn't shown or exported with them (`Shown.ItemsOf` has no mesh case, and an export takes only solids), so it
+  can't be checked; Check fit says so and never says "nothing overlaps" then.
+- **Cancel** inside Kerf's distance between two threads takes about 5 s to be honoured (Kerf's own interval); said, not
+  changed.
 
 ## The viewer
 

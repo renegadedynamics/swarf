@@ -586,7 +586,10 @@ public static partial class BuiltIn
                 var frame = new Plane(w.Frame);
                 var (x, y) = (frame.XDir.ToVector(), frame.YDir.ToVector());
                 return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDir.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
-                                    across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name);
+                                    across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name)
+                {
+                    Flats = row.Number("flats"), Thickness = row.Number(thin ? "thin" : "thickness"),
+                };
             })],
         };
         var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
