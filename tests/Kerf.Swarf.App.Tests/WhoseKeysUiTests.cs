@@ -20,6 +20,7 @@ namespace Kerf.Swarf.App.Tests;
 /// Delete, cut, copy, paste, duplicate) are the node's only where the focus is about the node, nowhere, or on a plain
 /// push button; every other key travels on to the window's shortcuts. Through the app's controls, headless.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(2, "Every box and control typed into, each a short UI case: a minute in all on a loaded machine (24 November 2026).")]
 public sealed class WhoseKeysUiTests
 {
     // A key that types, as a real keyboard gives it: the key pressed, then its text.
