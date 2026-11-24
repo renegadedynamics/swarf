@@ -12,6 +12,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// <c>SWARF_THREAD_SWEEP=1</c>, every row at three lengths, three allowances and both hands, timed (the limits in
 /// docs/kerf-requests.md and the pull request were found so).
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(21, "Every row of the thread table cut: 3 min 20 s in all on a loaded machine (24 November 2026).")]
 public sealed class ThreadTableTests(ITestOutputHelper output)
 {
     // ISO 261's coarse pitches for M2 to M12, and the unified threads' pitches as 1/TPI inch.
@@ -70,26 +71,26 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         return (part, said);
     }
 
-    [Fact]
-    public void Every_row_of_Swarfs_thread_table_cuts_a_sound_thread()
-    {
-        var failed = new List<string>();
-        foreach (var row in TableLibrary.Swarf.Rows(TableKind.Threads))
-        {
-            try
-            {
-                var (part, said) = Cut(row.Number("major"), row.Number("pitch"), Operations.BuiltIn.FirstAllowance, 2 * row.Number("major"), through: true, left: false);
-                Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid);
-                // A fine pitch is shallow: 0.2 mm is more than half of M3x0.35's thread, and that alone is said.
-                Assert.All(said, s => Assert.Equal("swarf.thread-shallow", s.Code));
-            }
-            catch (Refused refused)
-            {
-                failed.Add($"{row.Key}: {refused.Said} {refused.Detail}");
-            }
-        }
+    /// <summary>The keys of Swarf's thread table's rows: a case each, as every row in one test took two minutes, past the
+    /// run's two-minute hang limit when it was the last test running (24 November 2026).</summary>
+    public static TheoryData<string> ThreadRows() => [.. TableLibrary.Swarf.Rows(TableKind.Threads).Select(r => r.Key)];
 
-        Assert.Empty(failed);
+    [Theory]
+    [MemberData(nameof(ThreadRows))]
+    public void Every_row_of_Swarfs_thread_table_cuts_a_sound_thread(string key)
+    {
+        var row = TableLibrary.Swarf.Rows(TableKind.Threads).Single(r => r.Key == key);
+        try
+        {
+            var (part, said) = Cut(row.Number("major"), row.Number("pitch"), Operations.BuiltIn.FirstAllowance, 2 * row.Number("major"), through: true, left: false);
+            Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid);
+            // A fine pitch is shallow: 0.2 mm is more than half of M3x0.35's thread, and that alone is said.
+            Assert.All(said, s => Assert.Equal("swarf.thread-shallow", s.Code));
+        }
+        catch (Refused refused)
+        {
+            Assert.Fail($"{row.Key}: {refused.Said} {refused.Detail}");
+        }
     }
 
     [Fact]
