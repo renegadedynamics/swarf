@@ -311,9 +311,52 @@ public sealed class ThreadedHoleTests
         var shallow = Assert.IsType<PartValue>(await Last(Pocketed(10, TwoPoints, ("insert", Choice("M3")), ("extent", Choice("to-depth")), ("depth", Mm(4)))));
         Assert.Contains(shallow.Warnings, w => w.Code == BuiltIn.InsertShallow);
         Assert.DoesNotContain(shallow.Warnings, w => w.Code == BuiltIn.InsertWall);
-        // 3 mm from the side: the pocket's 2 mm radius and the 2 mm wall need 4.
+        // 3 mm from the side: the pocket's 2 mm radius and CNC Kitchen's 1.6 mm wall need 3.6.
         var near = Assert.IsType<PartValue>(await Last(Pocketed(10, "point a (17, 0)\nfix a", ("insert", Choice("M3")), ("extent", Choice("to-depth")), ("depth", Mm(6.7)))));
         Assert.Contains(near.Warnings, w => w.Code == BuiltIn.InsertWall);
+    }
+
+    /// <summary>One pocket at x, its centre that far from the plate's side at x = 20.</summary>
+    private static string OnePointAt(double x) => $"point a ({x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}, 0)\nfix a";
+
+    [Theory]
+    [MemberData(nameof(ThreadTableTests.CncKitchensInserts), MemberType = typeof(ThreadTableTests))]
+    public async Task A_pocket_at_each_size_is_cnc_kitchens_hole_to_its_depth_and_says_nothing(string key, double length, double diameter, double wall)
+    {
+        // Two pockets of the row's diameter, blind to the insert's length and 1 mm, in a plate thick enough and wide enough
+        // round them for the row's wall: the volume of two cylinders goes, and nothing is warned.
+        var result = Assert.IsType<PartValue>(await Last(Pocketed(20, TwoPoints, ("insert", Choice(key)), ("extent", Choice("to-depth")), ("depth", Mm(length + 1)))));
+        Assert.Empty(result.Warnings);
+        Assert.Equal(40 * 20 * 20 - 2 * Math.PI * diameter * diameter / 4 * (length + 1), result.Part.Volume, 4);
+        Assert.True(10 - diameter / 2 > wall, "The plate is too narrow for the row's wall.");
+    }
+
+    [Theory]
+    [MemberData(nameof(ThreadTableTests.CncKitchensInserts), MemberType = typeof(ThreadTableTests))]
+    public async Task The_wall_warning_is_at_cnc_kitchens_least_wall(string key, double length, double diameter, double wall)
+    {
+        // The pocket moved towards the side until the part round it is a tenth of a millimetre either side of the row's
+        // least wall: a tenth more says nothing, a tenth less warns, so the warning is at CNC Kitchen's W and not Swarf's own.
+        var reach = diameter / 2 + wall;
+        (string, Argument)[] pocket = [("insert", Choice(key)), ("extent", Choice("to-depth")), ("depth", Mm(length + 1))];
+        var clear = Assert.IsType<PartValue>(await Last(Pocketed(20, OnePointAt(20 - reach - 0.1), pocket)));
+        Assert.DoesNotContain(clear.Warnings, w => w.Code == BuiltIn.InsertWall);
+        var thin = Assert.IsType<PartValue>(await Last(Pocketed(20, OnePointAt(20 - reach + 0.1), pocket)));
+        Assert.Contains(thin.Warnings, w => w.Code == BuiltIn.InsertWall);
+    }
+
+    [Fact]
+    public async Task A_document_saved_with_the_old_m3_row_keeps_its_wall()
+    {
+        // Before 24 November 2026 Swarf's M3 row asked for a 2 mm wall (half the hole, its own rule of thumb); CNC Kitchen's
+        // asks for 1.6. A document reads only its own rows, so one saved with the old row still warns at 2 mm, and the
+        // new figure reaches it only by an edit to the row: a pocket 3.8 mm from the side is thin by the old row alone.
+        (string, Argument)[] pocket = [("insert", Choice("M3")), ("extent", Choice("to-depth")), ("depth", Mm(6.7))];
+        var now = Assert.IsType<PartValue>(await Last(Pocketed(20, OnePointAt(16.2), pocket)));
+        Assert.DoesNotContain(now.Warnings, w => w.Code == BuiltIn.InsertWall);
+        var oldRow = TableLibrary.Swarf.Row(TableKind.Inserts, "M3")!.With("wall", Mm(2.0));
+        var saved = Assert.IsType<PartValue>(await Last(Pocketed(20, OnePointAt(16.2), pocket).WithRow(TableKind.Inserts, oldRow)));
+        Assert.Contains(saved.Warnings, w => w.Code == BuiltIn.InsertWall);
     }
 
     [Fact]
