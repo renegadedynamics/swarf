@@ -528,10 +528,11 @@ and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait t
   on a rod narrower than the head, the advice names moving the hole first (C22).
 - Patterns and Booleans: a row's or a ring's copies that overlap are joined into one lump without a warning (the owner's
   question, below), which the nodes' own words now say; a pattern's check that its copies land on the solid costs about a
-  fifth more where they truly do, on a heavy part. A cut's blind hole from below (`swarf.cut-blind`, 23 November 2026) is
-  judged along Z only, on the line through each tool's middle, so a tool cut in from a side, or one whose middle isn't in
-  it (a ring), is never said; a pocket in a part's underside meant as one is said too, and a Hole to a depth makes one
-  without the warning.
+  fifth more where they truly do, on a heavy part. A pattern's blind holes from below (`swarf.cut-blind`, 23 November 2026)
+  are judged along Z only, on the line through each copy's middle, so copies cut in from a side, or ones whose middle
+  isn't in them (rings), are never said; pockets in an underside a pattern cuts on purpose are said too (the pattern as a
+  New solid with a Cut after it, or a Hole to a depth, makes them without it). A Cut node never says it, as what it cuts
+  from below is cut there on purpose (an open-bottomed enclosure, a magnet's recess, a slot).
 - Selectors: a made-by selection works only on the node its selector is of (another is `swarf.made-by-elsewhere`), and
   what Kerf counts as "made" can surprise (D5's table: a boss flush with a plate's corner "makes" the plate's side
   faces there, and a join's answer depends on the order of its operands; request 27); a made-by selection that follows

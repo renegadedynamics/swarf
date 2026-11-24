@@ -111,7 +111,8 @@ public static class CSharpExport
         return text.Insert(open, "        Warned.Begin();" + Environment.NewLine);
     }
 
-    /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact.</summary>
+    /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
+    /// \n, as every helper's text here does, which <c>Add</c> in <see cref="Helpers"/> turns into the file's own line ending.</summary>
     private static string Remembering(Expectation e)
     {
         static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
@@ -2039,7 +2040,8 @@ public static class CSharpExport
                         if (expect.Pass is null && context.Inputs is null && context.Loops.Count == 0)
                         {
                             Remembered.Add((where, expect));
-                            selected = $"Selections.Expectation.Checked({selected}, {(known ? Wrapped(of.Expression) : shape)}, Remembered.Selection{Remembered.Count}, \"{what}\")";
+                            // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
+                            selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
                         }
                         else
                         {

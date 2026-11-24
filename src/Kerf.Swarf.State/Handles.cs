@@ -148,6 +148,21 @@ public static class Handles
             }
         }
 
+        // One Number written in two parts of a vector ((step, step, 0 mm)) moves both when either is dragged: the first part's
+        // arrow writes it, and each later one says so rather than seem to move one part alone (the review).
+        for (var i = 0; i < handles.Count; i++)
+        {
+            if (handles[i] is { Unavailable: null } h && h.Writes != h.Node &&
+                handles.Take(i).FirstOrDefault(e => e.Unavailable is null && e.Writes == h.Writes && e.Parameter == h.Parameter && !e.Twofold) is { } first)
+            {
+                handles[i] = h with
+                {
+                    Unavailable = $"{Called(s.Graph, node.Id)}'s {h.Name} is {Called(s.Graph, h.Writes)}, as its {first.Name} is: drag the {first.Name} arrow, which " +
+                                  $"changes {Called(s.Graph, h.Writes)}, and both move.",
+                };
+            }
+        }
+
         if (!moving || result is not (PartValue or MeshValue))
         {
             return [.. handles.Where(h => !h.Twofold)];

@@ -202,10 +202,12 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   doesn't add it.) In Claude, ask for the M5 row to be added: the `table` tool, given the size alone, adds it.
 - **"M3's counterbore, … isn't wider than its clearance hole …":** a figure in the document's row looks like a slip.
   Select a hole of that size and check the row's figures under the Size.
-- **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. Select the sketch, choose
-  **A face** for its **Plane** in the inspector, then click the face in the view and choose **Use for Sketch's Plane**. (If the sketch comes before the plate, do this
-  first: select it and use **Move the node down** (Alt+Down) until it is after the plate, as a node can only use what is
-  above it.) Or check the plane's distance if it is on XY.
+- **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. As the Hole's message
+  says: select the target, click that face in the view and choose **Selector node**; then select the sketch and choose
+  the new Faces node in its **Plane** list. (A selected sketch shows only itself, so the face is picked with the plate
+  selected.) If the sketch comes before the plate, do this first: select it and use **Move the node down** (Alt+Down)
+  until it is after the plate, as a node can only use what is above it. Or start again with **Sketch here** on the face,
+  or check the plane's distance if it is on XY.
 - **"… is on an edge between faces":** the point is exactly on the face's edge, so which way to drill isn't clear.
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a

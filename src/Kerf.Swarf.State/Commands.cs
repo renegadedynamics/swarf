@@ -1985,9 +1985,29 @@ public static partial class Commands
             return (named, path, null);
         }
 
-        var (user, picked) = (Handles.Called(graph, node), Handles.Called(graph, source));
-        return (graph, null, $"{user} can't use what is picked on {picked}: {picked} is inside an if, a switch, a loop or a function that {user} isn't in, " +
-                             $"or comes after {user}. Pick it on a solid {user} comes after, or move {user} below {picked}'s block.");
+        // Why, of the two there are: inside a block no path reaches into (an if, a switch, a loop, a function's body), or after
+        // the node, or inside a group or a list that is.
+        var (user, picked) = (Called(graph, registry, node), Called(graph, registry, source));
+        var closed = graph.Find(source)!.Owners.Select(o => o.Owner).LastOrDefault(o => o.Operation is not (Flow.Group or Flow.List));
+        return (graph, null, closed is not null
+            ? $"{user} can't use what is picked on {picked}: it is inside {Called(graph, registry, closed.Id)}, whose blocks nothing outside can reach into. " +
+              $"Pick it on a solid {user} can see, or use what {Called(graph, registry, closed.Id)} gives."
+            : $"{user} can't use what is picked on {picked}: it comes after {user}, and a node uses only what comes before it. Move {user} below it " +
+              "(Alt+Down), or pick on a solid that comes before it.");
+    }
+
+    // A node as a refusal names it: its name, else what it is and, inside a block, whose: "the Box in parts", never its
+    // place among a block's nodes ("node 3, nodes 1"), which reads as nothing a maker sees.
+    private static string Called(Graph graph, Registry registry, NodeId id)
+    {
+        var place = graph.Find(id)!;
+        if (place.Node.Name is { } name)
+        {
+            return name;
+        }
+
+        var what = OperationOf(graph, registry, place.Node.Operation)?.DisplayName ?? "node";
+        return place.Owners is [.., (var owner, _)] ? $"the {what} in {Called(graph, registry, owner.Id)}" : $"{what} ({Tree.Label(graph, id)})";
     }
 
     /// <summary>

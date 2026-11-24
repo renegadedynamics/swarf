@@ -380,6 +380,13 @@ public sealed class PatternTests
             ("result", Choice("join")), ("target", Ref(placed))));
         Assert.Equal(BuiltIn.JoinApart, Assert.Single(ring.Warnings).Code);
 
+        // Copies meeting only along an edge (a diagonal step of one box) aren't joined, and the words say how they meet.
+        var diagonal = await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(4, 4, 0), Spacing(4, 4, 0), ("count", Plain(2)),
+            ("result", Choice("join")), ("target", Ref(boss))));
+        Assert.Equal(2, PartOf(diagonal).Solids().Count);
+        Assert.Equal("1 of the pattern's 2 meets the solid itself or a copy joined to it only along an edge or at a point, which doesn't join them (counting the solid itself as number 1): " +
+                     "the last, number 2, so the result is 2 separate solids.", Assert.Single(diagonal.Warnings).Message);
+
         // As a new solid, separate solids are what was asked for, and nothing is said; touching copies are one solid.
         Assert.Empty((await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
             ("result", Choice("new"))))).Warnings);
@@ -442,18 +449,46 @@ public sealed class PatternTests
         Assert.Contains("Extent Through", said.Try, StringComparison.Ordinal);
         Assert.Contains("To a depth", said.Try, StringComparison.Ordinal);
 
-        // A Cut of one pin, and of a list of them, says the same of its tool.
-        var one = await Last(thick, pin, Node("op.cut", ("target", Ref(thick)), ("tool", Up)));
-        var cut = Assert.Single(one.Warnings);
-        Assert.Equal(BuiltIn.CutBlind, cut.Code);
-        Assert.Equal("The tool stops inside the target, cutting a blind hole up from its underside, not through it.", cut.Message);
+        // Pockets meant from below, as its advice says: the pattern a New solid, cut by a Cut after it, says nothing.
+        var copies = Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)), ("result", Choice("new")));
+        Assert.DoesNotContain((await Last(thick, pin, corner, copies, Node("op.cut", ("target", Ref(thick)), ("tool", Up)))).Warnings, w => w.Code == BuiltIn.CutBlind);
+        Assert.Contains("choose New solid for the pattern's Result", said.Try, StringComparison.Ordinal);
 
-        // A pocket cut down from the top, and a pin buried wholly inside, are no hole from below, and say nothing of it.
+        // A Cut node's tool is cut where the maker put it, from below too, and says nothing of it (the review: an
+        // open-bottomed enclosure, a magnet's recess in an underside and a slot across one are ordinary work).
+        var one = await Last(thick, pin, Node("op.cut", ("target", Ref(thick)), ("tool", Up)));
+        Assert.DoesNotContain(one.Warnings, w => w.Code == BuiltIn.CutBlind);
+
+        // A pocket cut down from the top, and a pin buried wholly inside, are no hole from below either.
         var high = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 4)));
         Assert.DoesNotContain((await Last(thick, pin, high, Node("op.cut", ("target", Ref(thick)), ("tool", Up)))).Warnings, w => w.Code == BuiltIn.CutBlind);
         var small = Node("part.cylinder", ("diameter", Mm(3)), ("height", Mm(2)));
         var buried = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 3)));
         Assert.DoesNotContain((await Last(thick, small, buried, Node("op.cut", ("target", Ref(thick)), ("tool", Up)))).Warnings, w => w.Code == BuiltIn.CutBlind);
+    }
+
+    [Fact]
+    public async Task A_cut_meant_from_below_says_nothing()
+    {
+        // The review's three: an open-bottomed enclosure (50 × 50 × 30 less 46 × 46 × 28, both on the bed), a 10 mm magnet's
+        // recess 3 mm deep in an 8 mm plate's underside, and a 4 × 30 × 2 slot right across a plate's underside.
+        Node Standing(double l, double w, double h) => Node("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)));
+        var shell = Standing(50, 50, 30);
+        var hollow = Standing(46, 46, 28);
+        var enclosure = await Last(shell, hollow, Node("op.cut", ("target", Ref(shell)), ("tool", Up)));
+        Assert.Equal(50 * 50 * 30 - 46 * 46 * 28, PartOf(enclosure).Volume, 4);
+        Assert.DoesNotContain(enclosure.Warnings, w => w.Code == BuiltIn.CutBlind);
+
+        var plate = Standing(40, 30, 8);
+        var magnet = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(3)));
+        var recess = await Last(plate, magnet, Node("op.cut", ("target", Ref(plate)), ("tool", Up)));
+        Assert.Equal(40 * 30 * 8 - Math.PI * 25 * 3, PartOf(recess).Volume, 4);
+        Assert.DoesNotContain(recess.Warnings, w => w.Code == BuiltIn.CutBlind);
+
+        var slot = Standing(4, 30, 2);
+        var slotted = await Last(plate, slot, Node("op.cut", ("target", Ref(plate)), ("tool", Up)));
+        Assert.Equal(40 * 30 * 8 - 4 * 30 * 2, PartOf(slotted).Volume, 4);
+        Assert.DoesNotContain(slotted.Warnings, w => w.Code == BuiltIn.CutBlind);
     }
 
     [Fact]

@@ -2857,6 +2857,10 @@ list) says so, where it did nothing. **A handle for each figure of a vector:** a
 expression in one part (`(1 mm, step, 0 mm)`) is worked out part by part for its handles: a figure has its arrow; a part
 that is a plain Number writes that Number, as a whole value's does; a part worked out from others has none and says what
 drives it, as the view says of any. A square writes two parts into the node, so a Number in either leaves it unavailable.
+One Number in two parts (`(step, step, 0 mm)`) has one arrow, the first part's, and the other says that dragging it moves
+both. *After the review:* the refusal names a node by its name, else by what it is and whose ("the Box in again"), never
+by its place in a block, and gives the one reason that holds: inside a block nothing outside reaches into, or after the
+node.
 
 **C16. Look and feel.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Lucide icons
 confirmed. Avalonia's Fluent theme, restyled through a small set of design tokens (colours, spacing, radii, type). Light
@@ -5366,7 +5370,7 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
   | Copies along a path that cross their neighbours (22 November 2026) | `swarf.copies-overlap` | warning |
   | Copies joined to the solid they copy that touch neither it nor a copy joined to it (23 November 2026) | `swarf.join-apart` | warning |
-  | A cut's tool, or some of a pattern's count, that comes up through the target's underside and stops inside it (23 November 2026) | `swarf.cut-blind` | warning |
+  | Some of a pattern's count, cut from the target, that come up through its underside and stop inside it (23 November 2026) | `swarf.cut-blind` | warning |
   | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
 
   *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
@@ -5377,12 +5381,17 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   is 3 separate solids"), found only where the result has more solids than the solid copied (each piece found in the
   result's solid whose box holds its box, by its distance where several do), with what to do for either meaning: closer
   copies or another Target for one solid, New solid for separate ones, which says nothing, as separate solids are then
-  what was asked. **A blind hole from below** is `swarf.cut-blind`, of a pattern's cut and of a Cut node (a tool, its
-  solids, a list's items), never of a Hole or a feature that cuts, whose depth is meant: on the line up through a tool's
-  middle, just under it is outside the target, and its top and just over it are inside (a pocket cut from the top, a tool
-  buried inside and a hole through say nothing). The advice names both meanings: a taller tool, or a Hole through, which
-  goes through however thick the target grows; for a pocket in the underside, a Hole to a depth, which makes one without
-  the warning. Judged along Z only, the way a part stands on the bed. **Overlapping copies of a row or a ring** stay one
+  what was asked. Copies that meet the solid only along an edge or at a point are said so ("meet … only along an edge or at a
+  point, which doesn't join them"), as "doesn't touch" would be untrue of them. **A blind hole from below** is
+  `swarf.cut-blind`, of a pattern's cut only: on the line up through a copy's middle, just under it is outside the target,
+  and its top and just over it are inside (a pocket cut from the top, a copy buried inside and a hole through say
+  nothing). *Changed* (the review, 23 November 2026): it was raised on a Cut node's tool too, where it fired on ordinary
+  work cut from below on purpose (an open-bottomed enclosure, a magnet's recess 3 mm deep, a slot across an underside),
+  with no way to quiet it; a Cut node's tool is cut where the maker put it, so says nothing. A pattern's copies are the
+  case it was made for (pins that went through a plate since made thicker), and a maker who means pockets has two quiet
+  ways, both in the advice: the pattern as a New solid and a Cut after it, or a Hole to a depth. Through, the advice is a
+  taller solid copied, or a Hole through, which goes through however thick the target grows. Never of a Hole or a
+  feature that cuts, whose depth is meant. Judged along Z only, the way a part stands on the bed. **Overlapping copies of a row or a ring** stay one
   lump, unwarned, until the owner rules; Pattern in a line's and round a circle's own words now say so ("Copies that
   overlap are joined into one solid where they meet, without a warning …; Pattern along a path warns of copies that
   cross"), and that copies apart are said.

@@ -443,9 +443,15 @@ public static partial class BuiltIn
             // Joined to the solid it copies (a new pattern's default): copies that stand apart from it leave several solids
             // where one was meant, which said nothing (the roadmap's known faults, 21 November 2026). Asked only where the
             // result has more solids than the solid copied had, so a row whose copies meet pays nothing for it.
-            return result.Part.Solids().Count > each && StandApart(result.Part, all, Piece, BoxOf) is { Count: > 0 } apart
-                ? [new Notice(JoinApart, $"{Of(apart, count, each)} {(apart.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it" +
-                                         $"{Counting(apart, count, each)}: {Which(apart, count, each)}, so the result is {result.Part.Solids().Count} separate solids.")
+            // Copies that meet the solid only along an edge or at a point aren't joined to it either (a Boolean joins solids
+            // that share a face or more): said so, as "doesn't touch" would be untrue of them.
+            return result.Part.Solids().Count > each && StandApart(result.Part, all, Piece, BoxOf) is { Count: > 0 } standing
+                ? [new Notice(JoinApart, $"{Of([.. standing.Select(f => f.Piece)], count, each)} " +
+                                         (standing.All(f => f.Touches) ? $"{(standing.Count == 1 ? "meets" : "meet")} the solid itself or a copy joined to it only along an edge or at a point, which doesn't join them"
+                                          : standing.Any(f => f.Touches) ? $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it, or meet it only along an edge or at a point"
+                                          : $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it") +
+                                         $"{Counting([.. standing.Select(f => f.Piece)], count, each)}: {Which([.. standing.Select(f => f.Piece)], count, each)}, so the result is " +
+                                         $"{result.Part.Solids().Count} separate solids.")
                 {
                     Try = "If they should be one solid, bring the copies closer (a smaller Spacing, or Angle, or the solid nearer the axis) so each meets the " +
                           "next; to join them to another solid (bosses on a plate), choose it as the Target. If separate solids are meant, choose New solid " +
@@ -543,7 +549,7 @@ public static partial class BuiltIn
 
     // Which solids of which copies ended up in a solid of the result that holds none of the solid copied: each piece is
     // found in the result's solid whose box holds its box, and, where several boxes do, the one it touches.
-    private static List<(int n, int s)> StandApart(Part result, List<(int n, int s)> all, Func<int, int, Shape> piece, Func<int, int, BoundingBox> boxOf)
+    private static List<((int n, int s) Piece, bool Touches)> StandApart(Part result, List<(int n, int s)> all, Func<int, int, Shape> piece, Func<int, int, BoundingBox> boxOf)
     {
         var made = result.Solids().ToList();
         var boxes = made.Select(m => m.Bounds()).ToList();
@@ -557,11 +563,14 @@ public static partial class BuiltIn
 
         var homes = all.ToDictionary(p => p, Home);
         var with = all.Where(p => p.n == 0).Select(p => homes[p]).ToHashSet();
-        return [.. all.Where(p => !with.Contains(homes[p]))];
+        // Each apart, and whether it meets what holds the solid at all (along an edge or at a point).
+        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => made[r].DistanceTo(piece(p.n, p.s)) <= Holes.OnFace)))];
     }
 
-    /// <summary>The warning of a cut whose tool, or some of a pattern's count, stops inside the target having come up
-    /// through its underside: a blind hole from below, where a hole through was likely meant.</summary>
+    /// <summary>The warning of some of a pattern's count, cut from its target, that stop inside it having come up through its
+    /// underside: blind holes from below, where holes through were likely meant (pins that went through a plate since made
+    /// thicker). A Cut node's tool is cut where the maker put it, and says nothing of it (the review: an open-bottomed
+    /// enclosure, a magnet's recess and a slot across an underside are cut so on purpose).</summary>
     public const string CutBlind = "swarf.cut-blind";
 
     // Whether a tool cuts a blind hole up from the target's underside: on the line up through the tool's middle, just under
@@ -575,11 +584,12 @@ public static partial class BuiltIn
                target.IsInside(new Point3D(middle.X, middle.Y, tool.Max.Z + hair));
     }
 
-    // What to do about a blind hole from below, either way it was meant.
+    // What to do about a pattern's blind holes from below, either way they were meant; each way is silent.
     internal static string BlindTry(string tool) =>
-        $"If it should go through, make {tool} taller than the target, or make the holes with a Hole on the target's top face, Extent Through, " +
-        "which goes through however thick the target grows. For a pocket in the underside, a Hole on that face, Extent To a depth, makes one " +
-        "without this warning.";
+        $"If they should go through, make {tool} taller than the target, or make the holes with a Hole on the target's top face, Extent " +
+        "Through, which goes through however thick the target grows. If pockets in the underside are meant, choose New solid for the " +
+        "pattern's Result and cut it from the target with a Cut after it, or make them with a Hole on the underside, Extent To a depth: " +
+        "either says nothing of it.";
 
     // "1 of the pattern's 5"; where the solid copied is several, "20 of the 100 solids the pattern's 10 make (10 in each)".
     private static string Of(IReadOnlyCollection<(int n, int s)> idle, int count, int each) =>

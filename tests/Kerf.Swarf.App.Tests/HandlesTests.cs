@@ -249,6 +249,13 @@ public sealed class HandlesTests
         Assert.Equal(3, squares.Count);
         Assert.Single(squares, h => h.Unavailable is null);
 
+        // One Number in two parts, (step, step, 0 mm): the first part's arrow writes it; the second says both move by it.
+        var twice = await Worked(s.Graph.Replace(s.Graph[moved.Id].WithArgument("by", Literals.Vector(new NodeReference(step.Id), new NodeReference(step.Id), Mm(0)))), moved.Id);
+        var shared = Handles.For(twice, Registry);
+        Assert.Null(shared[0].Unavailable);
+        Assert.Equal(step.Id, shared[0].Writes);
+        Assert.Equal("moved's By along Y is step, as its By along X is: drag the By along X arrow, which changes step, and both move.", shared[1].Unavailable);
+
         // A part worked out from others (step × 2) has no arrow, and says why; the figures beside it keep theirs.
         var doubled = Expressions.Parse(s.Graph, moved.Id, "step * 2", Dimension.Length).Argument!;
         var worked = await Worked(s.Graph.Replace(s.Graph[moved.Id].WithArgument("by", Literals.Vector(Mm(1), doubled, Mm(0)))), moved.Id);

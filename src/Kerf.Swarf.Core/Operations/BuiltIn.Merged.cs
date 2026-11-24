@@ -316,60 +316,10 @@ public static partial class BuiltIn
         // A list's items are each said above; the checks of the whole still say what the whole did (a cut that left
         // pieces, or nothing at all), but not again that the tool missed.
         var result = Checked(id, start, most, new PartValue(part) { Unrecorded = OneAtATime(display, tools.Count) }, "tool", "target", hint);
-        if (id == "op.cut" && result is PartValue && BlindFromBelow(start, [.. tools.Select(t => ((PartValue)t).Part)], listed) is { } blind)
-        {
-            warnings.Add(blind);
-        }
-
         return warnings.Count == 0 || result is ErrorValue ? result : result with
         {
             Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or CutMissed or JoinNothing or IntersectNothing or JoinApart))],
         };
-    }
-
-    // A cut's tools that come up through the target's underside and stop inside it, cutting blind holes from below (pins
-    // that went through a plate since made thicker): said, as a pattern's copies are, of each solid of each tool that meets
-    // the target. Null where none does.
-    private static Notice? BlindFromBelow(Part target, IReadOnlyList<Part> tools, bool listed)
-    {
-        var box = target.Shape.Bounds();
-        var found = new List<(int Item, int Solid)>();
-        var solids = 0;
-        for (var n = 0; n < tools.Count; n++)
-        {
-            var each = tools[n].Solids();
-            for (var s = 0; s < each.Count; s++)
-            {
-                solids++;
-                var bounds = each[s].Bounds();
-                var middle = each[s].Center();
-                if (!bounds.Disjoint(box, Holes.OnFace) && each[s].IsInside(middle) && FromBelow(target, bounds, middle))
-                {
-                    found.Add((n, s));
-                }
-            }
-        }
-
-        if (found.Count == 0)
-        {
-            return null;
-        }
-
-        var one = found.Count == 1;
-        var items = found.Select(f => f.Item).Distinct().ToList();
-        var said = listed
-            ? items.Count == tools.Count && found.Count == solids
-                ? "Every item of the tool stops inside the target, cutting a blind hole up from its underside, not through it."
-                : $"Item{(items.Count == 1 ? "" : "s")} {Listed(items)} of the tool (numbered from 0) {(items.Count == 1 ? "stops" : "stop")} inside the target, " +
-                  $"cutting {(one ? "a blind hole" : "blind holes")} up from its underside, not through it."
-            : solids == 1 ? "The tool stops inside the target, cutting a blind hole up from its underside, not through it."
-            : found.Count == solids ? $"Every one of the tool's {solids} solids stops inside the target, cutting a blind hole up from its underside, not through it."
-            : $"{found.Count} of the tool's {solids} solids {(one ? "stops" : "stop")} inside the target, cutting {(one ? "a blind hole" : "blind holes")} up from " +
-              "its underside, not through it.";
-        return new Notice(CutBlind, said) { Try = BlindTry("the tool") };
-
-        static string Listed(List<int> items) =>
-            items.Count == 1 ? $"{items[0]}" : $"{string.Join(", ", items.Take(items.Count - 1))} and {items[^1]}";
     }
 
     // A list of tools is taken one at a time, each a Kerf operation of its own, so the record the result carries is of the

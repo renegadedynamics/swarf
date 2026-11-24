@@ -99,7 +99,18 @@ public sealed class SelectorStateTests
         // A node above the group can't use what is in it: refused, saying why, and nothing changed.
         var refused = Commands.UseSelection(store.State, Registry, early.Id, "edges", Selects.Edges, top, TopEdges, plate.Id);
         Assert.Same(store.State.Graph, refused.Graph);
-        Assert.Contains("first can't use what is picked on plate", refused.Refusal, StringComparison.Ordinal);
+        Assert.Equal("first can't use what is picked on plate: it comes after first, and a node uses only what comes before it. Move first below " +
+                     "it (Alt+Down), or pick on a solid that comes before it.", refused.Refusal);
+
+        // An unnamed solid inside a loop's body: named by what it is and whose, and why is the loop's block.
+        var inner = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+        var loop = Node.Create(Flow.Repeat, 1, ("from", Ref(stock)), ("count", new Literal(new NumberValue(2, Dimension.None)))).WithName("again")
+            .WithBlocks(Block.Of("body", inner));
+        var later = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(loop))), ("radius", Mm(1))).WithName("late");
+        var looped = AppState.Empty with { Graph = Graph.Of(stock, loop, later) };
+        var closed = Commands.UseSelection(looped, Registry, later.Id, "edges", Selects.Edges, top, TopEdges, inner.Id);
+        Assert.Equal("late can't use what is picked on the Box in again: it is inside again, whose blocks nothing outside can reach into. Pick it on " +
+                     "a solid late can see, or use what again gives.", closed.Refusal);
     }
 
     // ----- A deleted shape, and a removed input: the selector keeps its rule, and its shape is a missing input
