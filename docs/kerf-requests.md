@@ -1,7 +1,7 @@
 # Requests for Kerf
 
 *Kerf may be changed for Swarf's needs only by a reviewed pull request in Kerf's own repository, and Swarf builds only
-on a published Kerf (C5, owner, 19 November 2026); either way, when Swarf needs something Kerf lacks, or finds Kerf
+on a published Kerf (C5, owner, 19 November 2026; for the offline period, an unreleased one from a local folder, C5); either way, when Swarf needs something Kerf lacks, or finds Kerf
 doing something wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
@@ -61,6 +61,21 @@ the audit of 19 November (roadmap, "Closing the gap", phase 0):*
 - *An offset that makes no shape fails as `modeling.offset-failed` (it was `engine.null-object`), and a loop that
   touches itself as `modeling.loop-touches-itself`.*
 
+## Taking Kerf 0.10.0-offline.1
+
+*23 November 2026, for the offline period only (C5): `Kerf.Modeling` and `Kerf.Sketching` 0.10.0-offline.1, Kerf's
+`main` at pull request 97 (bcc946c85), packed into a local folder by Kerf's `kernel/tools/offline-pack.sh`. Swarf's code
+compiled unchanged (nothing of Swarf's set `OffsetMode` or `SelfIntersection`, and every hole it makes gives a depth).
+What changed in Swarf:*
+
+- *Request 14 is taken (above): warnings by code, Kerf's numbers said, draft and loft failures as Kerf's codes
+  (`swarf.draft` and `swarf.loft`'s refusals of Kerf's throws are gone), a selector's failing step from Kerf.*
+- *Offsets that left a face out now fail (`offset.face-left-out`), and shells whose walls meet fail first with
+  `offset.faces-meet`; a result Kerf couldn't check warns (`offset.unverified`). `Explain` says each in Swarf's words.*
+- *The hole's warning `swarf.hole-cuts-behind` no longer says the Kerf beneath cuts both ways: Kerf 0.10.0's `CutHole`
+  cuts one way, and it is Swarf's own cutting, with Kerf's hole shape, that reaches behind, until a lane of its own
+  switches to `CutHole`.*
+
 ## Open
 
 ### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
@@ -117,7 +132,10 @@ revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with 
 ### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
 
 *Answered on Kerf's `main`* (Kerf pull request 93, 20 November 2026): codes, shapes and limits as data, and the
-throws above made failed results. Not yet in a release (request 15), so Swarf still reads what 0.9.0 gives.
+throws above made failed results. *Taken, unreleased* (23 November 2026, Kerf 0.10.0-offline.1, request 15): Swarf reads
+a capture scope's warnings with their codes (1), says a fillet's most that fits and a shell's thickest walls from
+`Diagnostic.Values` (2, 4), draws the edges a failed fillet names (3), lets a draft's and a loft's failures through as
+Kerf's codes (5, 6), and takes a failing selector step's number from Kerf (7), probing only where Kerf doesn't say.
 
 - **What:** Swarf now keeps every error and warning as data (format-4.md, D17): a code, Swarf's own message and what to
   try, the shapes involved, and Kerf's words as the detail. It reads Kerf's codes and shapes, never its sentences. Where
@@ -221,6 +239,11 @@ branches merged on this machine (`fix/operations-after-the-soak`, `fix/sketch-lo
 here is older than it: check them before sending. Each is short; the branch or convention named has the detail.*
 
 ### 15. A release of what Kerf's `main` has beyond 0.9.0
+
+*Done, unreleased: 0.10.0-offline* (23 November 2026). While GitHub is unavailable, Kerf's `integration/offline`
+(`main` at #97) is packed as 0.10.0-offline.1 into a folder on the owner's Mac, and Swarf builds on it (C5, for the
+offline period only; what to undo is listed there). The published release is still wanted: Swarf moves to it when
+GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of its own).
 
 - **What:** a Kerf release carrying Kerf #93 to #97 (codes, shapes and limits as data; offsets that leave a face out
   fail; the offset options that did nothing gone; holes that take the part).

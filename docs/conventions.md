@@ -148,6 +148,10 @@ about 2.
 start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
 reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
 
+*For the offline period* (*proposed*, 23 November 2026): Kerf's unreleased packages come from a local folder (C5), and
+`nuget.config` maps only Kerf's own six names to it, never the whole `Kerf.*` prefix, which Swarf's `Kerf.Swarf.*`
+packages share. What must be undone when GitHub is back is listed under C5.
+
 **C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
 (12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
 doesn't hold back for it (owner, 14 November 2026). *Settled too* (owner, 15 November 2026, in roadmap step 3; it was
@@ -224,8 +228,8 @@ is in the test project's `runtimeconfig.json`: with `DOTNET_TC_QuickJitForLoops=
 program of its own that uses Swarf's packages should set the same until .NET's fault is fixed.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.9.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
-something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
+`Kerf.Modeling` package (0.9.0 the last published; 0.10.0-offline.1 for the offline period, below), with
+`Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
 maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser
@@ -236,6 +240,25 @@ build.
   and with every check green, which the session directing the work may merge. Kerf's tags and releases stay the
   owner's. Swarf still builds only on a published version of Kerf, never on unreleased Kerf, and never depends on
   Bento (C1). *Settled.*
+- *Changed for the offline period only* (*proposed*, 23 November 2026, the directing session, while the owner's GitHub
+  account is suspended; `chore/kerf-0.10-offline`): **Swarf builds on Kerf 0.10.0-offline.N, unreleased Kerf packed into
+  a folder on the owner's Mac.** Kerf's `main` holds pull requests #93 to #97 beyond 0.9.0 (request 15), which can't be
+  released while GitHub is unavailable. Kerf's `integration/offline` stands in for its `main`; after each Kerf merge the
+  directing session packs it with Kerf's `kernel/tools/offline-pack.sh <N>` (the version given on the command line, never
+  committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
+  with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
+  `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`. **No build that needs this folder is shipped,
+  tagged or released.** **When GitHub is back, undo it in one change,** once Kerf 0.10.0 (or whatever version carries
+  #93 to #97 and the later offline merges) is on nuget.org:
+  1. delete `nuget.config`;
+  2. set `Kerf.Modeling` and `Kerf.Sketching` to that published version in `Directory.Packages.props`;
+  3. build and run every test, and the kept files' check, against it: the published packages must give what the
+     offline ones gave (anything else is a Kerf change to read, not to write over);
+  4. strike this paragraph through to "Undone" with the date, and mark request 15 done with the published version.
+
+  Until then CI's "Rebuilt with a changed Kerf" can't pass (it checks Kerf out at the tag `v<the version Swarf uses>`,
+  which an offline build hasn't got), and About links to a Kerf tag that doesn't exist: both right themselves with step 2.
 
 ## Projects
 
@@ -869,8 +892,11 @@ checked over every kept file, and exported code refuses and warns where the app 
   try)`, thrown with the code, words and advice the node gives, and `Refused.Throw<T>` where a value is wanted.
   Everything of Swarf's written into a program throws it: feature depth, a sketch's following, patterns and offsets, a
   model edge (judged by one piece of code the app runs too, `SketchFollow.Seen`), Swarf's selector steps, a hole's
-  points, a face as a plane or an axis, a case, a loop's limit, a driven choice, and what Kerf refuses with no code of
-  its own (a sphere drafted, sections that can't be lofted: `Checks.Draft(plate, sides, Plane.XY, 2.0)`).
+  points, a face as a plane or an axis, a case, a loop's limit, a driven choice, and a draft of no angle
+  (`Checks.Draft(plate, sides, Plane.XY, 2.0)`). *Changed* (*proposed*, 23 November 2026, `chore/kerf-0.10-offline`):
+  a sphere drafted and sections that can't be lofted were refused here too, as Kerf threw with no code; from Kerf 0.10.0
+  they are Kerf's failures (`modeling.draft-failed`, `construction.loft-sections-differ`), in the graph and the code
+  alike, and a loft is written as Kerf's `Loft(…).Value`.
   A node given a value of a kind it doesn't take is thrown where the node is, in `Parameter.Check`'s words, so the code
   always compiles. Kerf's own failure stays Kerf's (`Result.Value`'s exception, Kerf's code first in its words), which is
   the graph's code too.
@@ -985,7 +1011,13 @@ warning is a `Notice` with the same, not a string. One table in Core, `Explain`,
 that failed; a code it doesn't know reads "Kerf couldn't build this fillet". Swarf's own errors keep the two-argument
 form. Kerf's warnings on a result, those raised in a capture scope (around each operation, and a sketch's solve), and
 those before a failure (kept on the error) are the node's warnings rather than dropped; one Kerf repeats is one notice
-with a count, and a probe Swarf makes and throws away (`KerfWarnings.Probe`) adds none. A place says whether Kerf
+with a count, and a probe Swarf makes and throws away (`KerfWarnings.Probe`) adds none. *Changed* (*proposed*, 23
+November 2026, `chore/kerf-0.10-offline`, Kerf 0.10.0 answering request 14): a warning from a capture scope keeps Kerf's
+code and shapes (`WarningScope.Diagnostics`), so `Explain` says it as it says a result's, where each was
+`swarf.kerf-warning` with Kerf's words; and a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
+that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
+from Kerf's words. A limit is said "just under" it, with the hundredth below a thousandth under it to try (Kerf says that
+builds); a bound only as what can't fit. A place says whether Kerf
 **named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
 shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
 places by kind, number, source and description), not Kerf's shape objects.
