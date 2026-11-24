@@ -14,9 +14,11 @@ public sealed record ExportBody(string? Name, Shape Solid);
 /// <summary>
 /// One imported mesh (an STL's or a 3MF's body, D19) to be written beside the solids: its own triangles as they are, never
 /// meshed again or read as a solid, with the name a slicer lists it by and its health, so what isn't sound about it is
-/// said with the file. STEP can't hold one, so it is left out of a STEP, said.
+/// said with the file. STEP can't hold one, so it is left out of a STEP, said. <paramref name="Name"/> is null for a lone
+/// mesh with no name of its own, which a slicer names after the file, as a lone solid; <paramref name="Before"/> how many
+/// of the target's bodies come before it, so a file lists its objects in the list's order.
 /// </summary>
-public sealed record ExportMesh(string Name, Imports.Triangles Mesh, Imports.MeshHealth Health);
+public sealed record ExportMesh(string? Name, Imports.Triangles Mesh, Imports.MeshHealth Health, int Before = 0);
 
 /// <summary>
 /// A body's mesh, welded so that triangles meeting at an edge share its two points, and checked: a body's mesh must be

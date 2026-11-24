@@ -145,13 +145,41 @@ public static class Exports
         // The bodies hidden in the view, by the solids themselves: the view's own list, for the same results.
         var hidden = withHidden ? [] : Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => b.Solid).ToList();
         var bodies = new List<ExportBody>();
+        var meshes = new List<ExportMesh>();
         var left = new List<string>();
         var unnamed = new List<string>();
-        foreach (var item in items.Where(i => i.Shape is Part))
+        var flat = new List<string>();
+        // In the list's order, so a 3MF lists its objects as the view lists its shapes; a mesh among them remembers how
+        // many bodies come before it.
+        foreach (var item in items)
         {
             // A name of nothing but spaces is no name: the body is called by its place, as an unnamed one is.
             var own = item.Node is { } n && s.Graph.Find(n)?.Node.Name is { } given && !string.IsNullOrWhiteSpace(given) ? given : null;
             var label = own ?? (item.Node is { } m && s.Graph.Find(m) is not null ? Tree.Label(s.Graph, m) : item.Id);
+            if (MeshValue.Of(item.Shape) is { } mesh)
+            {
+                if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
+                {
+                    left.Add(label);
+                    continue;
+                }
+
+                // A lone mesh with no name of its own is left unnamed, as a lone solid is: a slicer names it after the file.
+                meshes.AddRange(ShapeExport.MeshesOf(mesh, own is null && items.Count == 1 ? null : label, bodies.Count));
+                if (own is null)
+                {
+                    unnamed.Add(label);
+                }
+
+                continue;
+            }
+
+            if (item.Shape is not Part)
+            {
+                flat.Add(label);
+                continue;
+            }
+
             var map = BodyMap.Of(item.Shape);
             var named = item.Node is { } of ? ShapeExport.FileNames(s.ResultOf(of), item.Shape) : [];
             for (var i = 0; i < map.Count; i++)
@@ -172,21 +200,6 @@ public static class Exports
             }
         }
 
-        // Each mesh named as the view's list of bodies names it; a 3MF's bodies each its own object, with its file's name.
-        var meshes = new List<ExportMesh>();
-        foreach (var item in meshItems)
-        {
-            var mesh = MeshValue.Of(item.Shape)!;
-            var label = item.Node is { } m && s.Graph.Find(m) is not null ? Telling.Name(s.Graph, m) : item.Id;
-            if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
-            {
-                left.Add(label);
-                continue;
-            }
-
-            meshes.AddRange(ShapeExport.MeshesOf(mesh, label));
-        }
-
         if (shape is not Part && meshes.Count == 0)
         {
             throw new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
@@ -205,7 +218,18 @@ public static class Exports
             });
         }
 
-        if (unnamed.Count > 0 && bodies.Count > 1 && format == ShapeFormat.ThreeMf)
+        // A sketch or curves beside what is printed: an STL or a 3MF holds what has a volume, so they are left out, said
+        // (a STEP holds them, and writes them).
+        if (flat.Count > 0 && ShapeExport.IsMesh(format))
+        {
+            notes.Add(new Notice("swarf.export-sketch-left-out",
+                                 $"{(flat.Count == 1 ? "A sketch or curve" : $"{flat.Count} sketches or curves")} ({string.Join(", ", flat)}) {(flat.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume to print.")
+            {
+                Try = "Export as STEP to have them with the rest, or as SVG or DXF for a cutter.",
+            });
+        }
+
+        if (unnamed.Count > 0 && bodies.Count + meshes.Count > 1 && format == ShapeFormat.ThreeMf)
         {
             notes.Add(new Notice("swarf.export-body-unnamed",
                                  $"{Count(unnamed.Count, "body")} {(unnamed.Count == 1 ? "has" : "have")} no name of {(unnamed.Count == 1 ? "its" : "their")} own, so a slicer lists {(unnamed.Count == 1 ? "it" : "them")} by place: {string.Join(", ", unnamed)}.")
@@ -219,7 +243,18 @@ public static class Exports
         // then set down with its lowest point on Z = 0. Where the face can't be trusted, never turned by guesswork: as
         // drawn, said.
         var print = s.Graph.Settings.Print;
-        if (print.Face is not null && print.TurnExports && !asDrawn && shape is Part)
+        var turnWanted = print.Face is not null && print.TurnExports && !asDrawn;
+        if (turnWanted && shape is not Part)
+        {
+            // Meshes alone have no face of a solid to put on the bed: as drawn, said, never a turn of another part's.
+            notes.Add(new Notice("swarf.export-not-turned",
+                                 "Not turned for printing: there is no solid in it, only imported meshes, and the face chosen for the bed is a solid's, so there is no face of it to put down. It was written as drawn, its Z up.")
+            {
+                Try = "Export as drawn, or make a solid of the mesh (Mesh to solid) and put one of its faces on the bed.",
+            });
+        }
+
+        if (turnWanted && shape is Part)
         {
             var wayUp = PrintFace.Of(s, id, shape);
             if (wayUp.Doubt is { } doubt)
@@ -232,7 +267,8 @@ public static class Exports
             }
 
             // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
-            // as-drawn mesh exactly; a STEP's solid is turned.
+            // as-drawn mesh exactly; a STEP's solid is turned. An imported mesh beside the solids is moved with them, and
+            // they rest on the face chosen (ShapeExport.WithMeshes says a mesh that would then reach below the bed).
             var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
             var turning = PrintGeometry.TurningExactly((n.X, n.Y, n.Z));
             notes.Add(new Notice("swarf.export-turned-for-print",

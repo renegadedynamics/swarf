@@ -118,7 +118,11 @@ public static class PrintFace
         else
         {
             var at = path[0];
-            if (Shown.ShapeOf(OffValue.Shown(s.ResultOf(at))) is not { } there)
+            // A list (or a group showing several) picked on: its printed part, the solids it shows together, as the face
+            // was found on when it was put on the bed (PutOnBed); a list's value is no one shape.
+            var there = Shown.ShapeOf(OffValue.Shown(s.ResultOf(at))) ??
+                        (s.ResultOf(at) is ListValue or GroupValue or OffValue { Passed: ListValue or GroupValue } ? Printed(s, at)?.Shape : null);
+            if (there is null)
             {
                 return PrintWayUp.AsDrawn with { Doubt = $"The face chosen for the bed was picked on {Telling.Name(s.Graph, at)}, which is off or failed now, so it can't be found." };
             }

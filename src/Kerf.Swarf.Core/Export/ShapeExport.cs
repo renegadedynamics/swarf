@@ -215,7 +215,7 @@ public static class ShapeExport
         var (what, shape) = Of(graph, results, format, nodeId);
         // An imported mesh is written as imported, its own triangles, as the app writes it (Exports.Target).
         var meshes = OffValue.Shown(results.GetValueOrDefault(nodeId)) is MeshValue mesh
-            ? MeshesOf(mesh, graph.Find(nodeId)!.Node.Name ?? Lower(what).TrimEnd(','))
+            ? MeshesOf(mesh, graph.Find(nodeId)!.Node.Name)
             : [];
         // What is suppressed is said with the file (D2, "Suppress"), first among its notes.
         return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name, FileNames(OffValue.Shown(results.GetValueOrDefault(nodeId)), shape)) : [])
@@ -226,13 +226,14 @@ public static class ShapeExport
     }
 
     /// <summary>
-    /// An imported mesh as the meshes a file writes, named <paramref name="label"/>: the mesh itself, or for a 3MF's of
-    /// several bodies each body its own, named as its file names it ("label, body"), with its own health.
+    /// An imported mesh as the meshes a file writes, named <paramref name="label"/> (null: no name of its own, as a lone
+    /// solid unnamed is written): the mesh itself, or for a 3MF's of several bodies each body its own, named as its file names
+    /// it ("label, body", as the view and Check fit name it), with its own health; <paramref name="before"/> bodies before it.
     /// </summary>
-    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string label) =>
+    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string? label, int before = 0) =>
         mesh.Bodies.Count > 1
-            ? [.. mesh.Bodies.Select(b => new ExportMesh(BodyName(label, 0, 1, b.Name), b.Mesh, b.Health))]
-            : [new ExportMesh(label, mesh.Mesh, mesh.Health)];
+            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before))]
+            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before)];
 
     /// <summary>
     /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
@@ -405,16 +406,17 @@ public static class ShapeExport
     }
 
     /// <summary>
-    /// Writes a target with imported meshes among it (a list's STL beside its solids): an STL or a 3MF writes the solids
-    /// meshed as ever and each mesh after them with its own triangles, a 3MF as an object of its own, named; a STEP, which
-    /// holds exact solids only, writes the solids and says each mesh it left out by name, and refuses where there are
-    /// only meshes. What isn't sound about a mesh is said with the file, as its import said it.
+    /// Writes a target with imported meshes among it (a list's STL beside its solids, or a mesh alone): an STL or a 3MF
+    /// writes the solids meshed as ever and each mesh with its own triangles as imported (to single precision, as both
+    /// formats keep points), in the list's order, a 3MF each as an object of its own, named; a STEP, which holds exact
+    /// solids and sketches, writes those and says each mesh it left out by name, and refuses where there are only meshes.
+    /// What isn't sound about a mesh is said with the file, as its import said it.
     /// </summary>
     private static ShapeFile WithMeshes(ExportTarget target, ShapeFormat format, ExportSettings settings, IProgress<ExportProgress>? progress,
                                         CancellationToken cancellationToken)
     {
         var what = target.What;
-        var names = string.Join(", ", target.Meshes.Select(m => m.Name));
+        var names = string.Join(", ", target.Meshes.Select(Called));
         var many = target.Meshes.Count > 1;
         if (format == ShapeFormat.Step)
         {
@@ -427,53 +429,92 @@ public static class ShapeExport
                 };
             }
 
+            // The rest as the target has it: its whole shape, solids and sketches together, unless bodies were left out or
+            // turned (then the bodies alone, as without a mesh).
             var left = new Notice("swarf.export-mesh-left-out",
-                                  $"{(many ? $"{target.Meshes.Count} imported meshes" : "An imported mesh")} ({names}) {(many ? "were" : "was")} left out: {TypeName(format)} holds exact solids, not triangles.")
+                                  $"{(many ? $"{target.Meshes.Count} imported meshes" : "An imported mesh")} ({names}) {(many ? "were" : "was")} left out: {TypeName(format)} holds exact solids and sketches, not triangles.")
             {
                 Try = "Export as STL or 3MF to have the mesh with the solids, or make a solid of it (Mesh to solid) first.",
             };
-            var solids = target with { Meshes = [], Partial = true, Notes = [.. target.Notes, left] };
-            return Write(solids, format, settings, progress, cancellationToken);
+            return Write(target with { Meshes = [], Notes = [.. target.Notes, left] }, format, settings, progress, cancellationToken);
+        }
+
+        // Too many triangles in the meshes themselves: no tolerance can help, so said as the meshes' own size.
+        var imported = target.Meshes.Sum(m => (long)m.Mesh.Corners.Length / 3);
+        if (imported > BodyMeshes.MaxTriangles)
+        {
+            throw new ShapeExportException($"The imported {(many ? "meshes" : "mesh")} ({names}) {(many ? "hold" : "holds")} {imported:N0} triangles, more than Swarf writes ({BodyMeshes.MaxTriangles:N0}).",
+                                           "swarf.export-mesh-too-large")
+            {
+                Try = "Make the mesh smaller (fewer triangles) in the program it came from, and import it again.",
+            };
         }
 
         var notes = new List<Notice>(target.Notes);
         var meshes = new List<BodyMesh>(target.Bodies.Count + target.Meshes.Count);
+        var solid = new List<bool>(meshes.Capacity);
         var total = target.Bodies.Count + target.Meshes.Count;
-        for (var i = 0; i < target.Bodies.Count; i++)
+        var queue = new Queue<ExportMesh>(target.Meshes.OrderBy(m => m.Before));
+        void Imported(int upTo)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var body = target.Bodies[i];
-            progress?.Report(new ExportProgress(i + 1, total, body.Name));
-            meshes.Add(BodyMeshes.Mesh(body, body.Name ?? $"body {i + 1}", settings, notes, cancellationToken: cancellationToken));
-        }
-
-        foreach (var mesh in target.Meshes)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new ExportProgress(meshes.Count + 1, total, mesh.Name));
-            var positions = mesh.Mesh.Positions.Select(v => (float)v).ToArray();
-            var corners = mesh.Mesh.Corners.ToArray();
-            meshes.Add(new BodyMesh(mesh.Name, positions, corners, BodyMeshes.OpenEdges(corners), BodyMeshes.Volume(positions, corners)));
-            // Written as imported, never to the export's tolerance: its triangles are all it has. Not sound, said, so a
-            // file with a hole in it never goes to the slicer as if it were whole.
-            if (!mesh.Health.Sound)
+            while (queue.TryPeek(out var mesh) && mesh.Before <= upTo)
             {
-                notes.Add(new Notice("swarf.export-mesh-unsound", $"{mesh.Name}, an imported mesh, is written as it was imported, and it isn't sound: {mesh.Health.Said}.")
+                queue.Dequeue();
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new ExportProgress(meshes.Count + 1, total, mesh.Name));
+                var positions = mesh.Mesh.Positions.Select(v => (float)v).ToArray();
+                var corners = mesh.Mesh.Corners.ToArray();
+                meshes.Add(new BodyMesh(mesh.Name, positions, corners, BodyMeshes.OpenEdges(corners), BodyMeshes.Volume(positions, corners)));
+                solid.Add(false);
+                // Written as imported, never to the export's tolerance: its triangles are all it has. Not sound, said, so a
+                // file with a hole in it never goes to the slicer as if it were whole. Separate pieces are no fault (an STL
+                // of several parts is pieces), unless they cross, which the crossings say.
+                var h = mesh.Health;
+                if (!(h.Closed && h.FlippedEdges == 0 && !h.InsideOut && h.Degenerate == 0 && h.Crossings == 0))
                 {
-                    Try = "Mend it in the program it came from, or look at it in the slicer before printing.",
-                });
+                    notes.Add(new Notice("swarf.export-mesh-unsound", $"{Capital(Called(mesh))}, an imported mesh, is written as it was imported, and it isn't sound: {h.Said}.")
+                    {
+                        Try = "Mend it in the program it came from, or look at it in the slicer before printing.",
+                    });
+                }
             }
         }
 
+        for (var i = 0; i < target.Bodies.Count; i++)
+        {
+            Imported(i);
+            cancellationToken.ThrowIfCancellationRequested();
+            var body = target.Bodies[i];
+            progress?.Report(new ExportProgress(meshes.Count + 1, total, body.Name));
+            meshes.Add(BodyMeshes.Mesh(body, body.Name ?? $"body {i + 1}", settings, notes, cancellationToken: cancellationToken));
+            solid.Add(true);
+        }
+
+        Imported(int.MaxValue);
         if (target.Turned)
         {
-            meshes = Turned(meshes, target.Turn);
+            // The solids rest on the face chosen for the bed, as the print checks checked them; a mesh beside them is moved
+            // with them, so it stays where it is beside them, and one that then reaches below the bed is said, by name.
+            meshes = Turned(meshes, target.Turn, solid);
+            for (var k = 0; k < meshes.Count; k++)
+            {
+                var below = solid[k] ? 0 : -Lowest(meshes[k].Positions);
+                if (below > PrintBelow)
+                {
+                    notes.Add(new Notice("swarf.export-mesh-below-bed",
+                                         $"{Capital(meshes[k].Name ?? "the imported mesh")}, an imported mesh, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                         "the solids rest on the face chosen for the bed, and the mesh is moved with them, so it stays where it is beside them.")
+                    {
+                        Try = "Move the mesh up in the model, or export it as drawn, or in a list of its own.",
+                    });
+                }
+            }
         }
 
         var triangles = meshes.Sum(m => (long)m.TriangleCount);
         if (triangles > BodyMeshes.MaxTriangles)
         {
-            throw new ShapeExportException($"{what} would take {triangles:N0} triangles at a tolerance of {BodyMeshes.Tolerance(settings)}, more than {BodyMeshes.MaxTriangles:N0}.",
+            throw new ShapeExportException($"{what} would take {triangles:N0} triangles at a tolerance of {BodyMeshes.Tolerance(settings)} ({imported:N0} of them the imported {(many ? "meshes'" : "mesh's")}), more than {BodyMeshes.MaxTriangles:N0}.",
                                            "swarf.export-too-fine")
             {
                 Try = "Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print.",
@@ -484,9 +525,27 @@ public static class ShapeExport
         var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
         return new ShapeFile(data, target.Node, notes)
         {
-            Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name), .. target.Meshes.Select(m => (string?)m.Name)],
-            Turned = target.Turned,
+            Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. meshes.Select(m => m.Name)], Turned = target.Turned,
         };
+    }
+
+    // How far below the bed a mesh's point may be and still be on it: a float's step at a model's size, not a reach.
+    private const double PrintBelow = 1e-3;
+
+    // A mesh as a message names it.
+    private static string Called(ExportMesh mesh) => mesh.Name ?? "the imported mesh";
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    private static double Lowest(float[] positions)
+    {
+        var lowest = double.MaxValue;
+        for (var i = 2; i < positions.Length; i += 3)
+        {
+            lowest = Math.Min(lowest, positions[i]);
+        }
+
+        return lowest == double.MaxValue ? 0 : lowest;
     }
 
     // A STEP's solids turned the way up they print and set down on Z = 0, by Kerf's tight bounds.
@@ -506,7 +565,8 @@ public static class ShapeExport
     // Meshes made as drawn, their points turned about the origin and set down with the lowest at Z = 0: the as-drawn
     // meshes rigidly moved, so their triangles, closedness and tolerance are the as-drawn file's. Each point is moved in
     // double precision from its single-precision place, so points that were one stay one.
-    private static List<BodyMesh> Turned(List<BodyMesh> meshes, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn)
+    // Where some meshes are said to rest (the solids, beside imported meshes), they alone set where the bed is.
+    private static List<BodyMesh> Turned(List<BodyMesh> meshes, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn, IReadOnlyList<bool>? rests = null)
     {
         var (ux, uy, uz, angle) = turn is var (a, d) ? (a.X, a.Y, a.Z, d * Math.PI / 180) : (0.0, 0.0, 1.0, 0.0);
         var (c, s) = (Math.Cos(angle), Math.Sin(angle));
@@ -518,6 +578,7 @@ public static class ShapeExport
         ];
         var turned = new List<double[]>(meshes.Count);
         var lowest = double.MaxValue;
+        var some = rests is not null && rests.Contains(true);
         foreach (var mesh in meshes)
         {
             var p = mesh.Positions;
@@ -528,7 +589,10 @@ public static class ShapeExport
                 q[i] = m[0] * x + m[1] * y + m[2] * z;
                 q[i + 1] = m[3] * x + m[4] * y + m[5] * z;
                 q[i + 2] = m[6] * x + m[7] * y + m[8] * z;
-                lowest = Math.Min(lowest, q[i + 2]);
+                if (!some || rests![turned.Count])
+                {
+                    lowest = Math.Min(lowest, q[i + 2]);
+                }
             }
 
             turned.Add(q);
