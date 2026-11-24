@@ -258,17 +258,17 @@ public sealed class ImportPaintTests
     [Fact]
     public async Task Every_STL_number_that_isnt_finite_is_refused_in_words()
     {
-        // Kerf refuses a corner that isn't finite (Kerf 0.10.0, its decision 4705), naming the first such triangle, and
-        // Swarf says it in its words; a normal isn't read (Kerf works the normals out from the corners), so one that isn't
-        // finite refuses nothing.
+        // A text STL's numbers are read by Swarf before Kerf is given them, until Kerf refuses a vertex line it can't read:
+        // each is refused naming its line, a normal's too.
         var box = Encoding.ASCII.GetString(ImportTests.BoxStl());
-        var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl",
-            Encoding.ASCII.GetBytes(box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal))));
-        Assert.Equal("swarf.import-stl-not-finite", refused.Code);
-        Assert.Matches(@"bad\.stl has a corner in triangle \d+ that isn't a finite number", refused.Message);
-        Assert.NotNull(refused.Detail);
-        Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "normal.stl",
-            Encoding.ASCII.GetBytes(box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal))));
+        foreach (var bad in new[] { box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal), box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal) })
+        {
+            var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl", Encoding.ASCII.GetBytes(bad)));
+            Assert.Equal("swarf.import-stl-not-finite", refused.Code);
+            Assert.Contains("line", refused.Message, StringComparison.Ordinal);
+        }
+
+        // A binary STL's corners are Kerf's to check (Kerf 0.10.0, its decision 4705), naming the first such triangle.
 
         var binary = ImportCostTests.Grid(30);
         BitConverter.GetBytes(float.NaN).CopyTo(binary, 84 + 12);
@@ -276,12 +276,48 @@ public sealed class ImportPaintTests
         Assert.Equal("swarf.import-stl-not-finite", nan.Code);
         Assert.Contains("in triangle 1 ", nan.Message, StringComparison.Ordinal);
 
-        // One past a thousand kilometres: Kerf's exchange.out-of-range, said with the same code.
+        // One further than Kerf reads, a billion of the file's own unit: Kerf's exchange.out-of-range, said with the same
+        // code, the limit in that unit and in kilometres.
         var far = ImportCostTests.Grid(30);
         BitConverter.GetBytes(2e9f).CopyTo(far, 84 + 12);
-        var past = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "far.stl", far));
-        Assert.Equal("swarf.import-stl-not-finite", past.Code);
-        Assert.Contains("more than a thousand kilometres", past.Message, StringComparison.Ordinal);
+        foreach (var (unit, said) in new[] { ("mm", "more than 1,000,000,000 millimetres (1,000 km)"), ("in", "more than 1,000,000,000 inches (25,400 km)") })
+        {
+            var past = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "far.stl", far, ("unit", Choice(unit))));
+            Assert.Equal("swarf.import-stl-not-finite", past.Code);
+            Assert.Contains(said, past.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_text_STL_with_a_word_that_isnt_a_number_is_refused_naming_its_line_never_read_in_part()
+    {
+        // Kerf 0.10.0's text reader stops at a vertex line it can't read and keeps what came before, saying nothing: two
+        // cubes with "abc" in the second's first vertex came in as the first alone; "abc" in a cube's fifth triangle as 4
+        // of its 12; "1,5" as a wrong corner. Swarf reads every number first and refuses the file, naming the line.
+        var box = Encoding.ASCII.GetString(ImportTests.BoxStl(newline: "\n"));
+        var body = box[(box.IndexOf('\n') + 1)..box.LastIndexOf("endsolid", StringComparison.Ordinal)];
+        var twoBlocks = box + "solid second\n" + ReplaceAt(body, "vertex ", 0, "vertex abc ") + "endsolid second\n";
+        var oneBlock = ReplaceAt(box, "vertex ", 12, "vertex abc ");
+        var comma = box.Replace("vertex 10 20 0", "vertex 10 1,5 0", StringComparison.Ordinal);
+        foreach (var (name, text) in new[] { ("two-blocks.stl", twoBlocks), ("one-block.stl", oneBlock), ("comma.stl", comma) })
+        {
+            var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, name, Encoding.ASCII.GetBytes(text)));
+            Assert.Equal("swarf.import-stl-not-finite", refused.Code);
+            var line = text[..text.IndexOf(name == "comma.stl" ? "1,5" : "abc", StringComparison.Ordinal)].Count(c => c == '\n') + 1;
+            Assert.Contains($"on line {line.ToString("N0", CultureInfo.InvariantCulture)}", refused.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // The text with the given occurrence (from 0) of a word replaced.
+    private static string ReplaceAt(string text, string word, int occurrence, string with)
+    {
+        var at = -1;
+        for (var k = 0; k <= occurrence; k++)
+        {
+            at = text.IndexOf(word, at + 1, StringComparison.Ordinal);
+        }
+
+        return text[..at] + with + text[(at + word.Length)..];
     }
 
     [Fact]

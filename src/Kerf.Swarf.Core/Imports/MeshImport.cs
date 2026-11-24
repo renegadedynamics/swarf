@@ -93,12 +93,24 @@ public static class MeshImport
             });
         }
 
+        // A text STL's every number read before Kerf is given it, until Kerf fails on a vertex line it can't read: Kerf
+        // 0.10.0's text reader stops at such a line (a word, "1,5"), keeps the triangles before it and says nothing, so a
+        // file came in part or with a wrong corner. Refused here, naming the line. This goes when Kerf refuses the line
+        // itself; a binary STL's numbers are Kerf's to check (exchange.not-finite).
+        if (isText && TextNumber(bytes.Span) is { } bad)
+        {
+            return new ErrorValue("swarf.import-stl-not-finite", $"{file.Name} has {bad}, which isn't a finite number, so it can't be imported.")
+            {
+                Try = "Export it again from the program that made it.",
+            };
+        }
+
         var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
         if (!read.TryGetValue(out var face))
         {
-            return Refused(file.Name, read.Diagnostics);
+            return Refused(file.Name, u.Name.ToLowerInvariant(), u.Millimetres, read.Diagnostics);
         }
 
         var mesh = Of(face);
@@ -169,10 +181,29 @@ public static class MeshImport
         return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, Warnings = [.. notes, .. warnings] };
     }
 
+    // Where a text STL's vertex or normal line holds a word that isn't a finite number ("abc", "1,5", "1e999"): "a number
+    // on line 32"; null for none. Read invariantly, so a comma is never a decimal point.
+    private static string? TextNumber(ReadOnlySpan<byte> bytes)
+    {
+        var lines = System.Text.Encoding.ASCII.GetString(bytes).ReplaceLineEndings("\n").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var words = lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var from = words is ["vertex", ..] ? 1 : words is ["facet", "normal", ..] ? 2 : -1;
+            if (from >= 0 && words.Skip(from).Any(w => !double.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x)))
+            {
+                return Invariant($"a number on line {i + 1:N0}");
+            }
+        }
+
+        return null;
+    }
+
     // Kerf's refusal of an STL in Swarf's words, by Kerf's codes (Kerf 0.10.0, its decision 4705): a corner that isn't a
-    // finite number, or one past a thousand kilometres, names the first such triangle; anything else Kerf can't read is
-    // said as unreadable. Kerf's words are the detail.
-    private static ErrorValue Refused(string name, IReadOnlyList<Diagnostic> diagnostics)
+    // finite number, or one further from the origin than Kerf reads (Stl.MaxCoordinate in the file's unit, said in that
+    // unit and in kilometres), names the first such triangle; anything else Kerf can't read is said as unreadable. Kerf's
+    // words are the detail.
+    private static ErrorValue Refused(string name, string unit, double millimetres, IReadOnlyList<Diagnostic> diagnostics)
     {
         var error = diagnostics.FirstOrDefault(d => d.IsError);
         var triangle = error?.Values.Where(v => v.Name == "triangle").Select(v => (double?)v.Value).FirstOrDefault();
@@ -186,7 +217,7 @@ public static class MeshImport
                 Detail = ErrorValue.Words(error!.Message),
             },
             var c when c == Kerf.Exchange.Stl.OutOfRange => new ErrorValue("swarf.import-stl-not-finite",
-                $"{name} has a corner{where} more than a thousand kilometres from the origin, so it can't be imported.")
+                Invariant($"{name} has a corner{where} more than {Kerf.Exchange.Stl.MaxCoordinate:N0} {unit} ({Kerf.Exchange.Stl.MaxCoordinate * millimetres / 1e6:N0} km) from the origin, so it can't be imported."))
             {
                 Try = "Check its unit, and export it again from the program that made it.",
                 Detail = ErrorValue.Words(error!.Message),
