@@ -149,14 +149,58 @@ public sealed class EditableReviewTests
         }
     }
 
-    [Fact]
-    public async Task Open_lines_that_branch_on_a_plates_face_are_faces_said_to_overlap_it()
+    private static string Lines(params ((double, double) A, (double, double) B)[] lines) => string.Concat(lines.Select(l => Line(l.A, l.B)));
+
+    // A drawing and a 5 mm extrusion of it, worked out.
+    private static async Task<(SketchValue Drawing, double Volume)> Extruded(Graphs.Node import)
     {
-        // Their areas lie on the plate's face: taken, as everywhere, and the overlap measured and said, never quiet.
-        var import = Import("inside.dxf", Dxf(Lw((-10, -10, 0), (50, -10, 0), (50, 30, 0), (-10, 30, 0)) + Seven));
-        var drawing = Assert.IsType<SketchValue>(await Evaluated(import));
-        Assert.Contains(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
-        Assert.Contains(drawing.Warnings, w => w.Code == "swarf.import-drawing-faces-overlap");
+        var extrude = Graphs.Node.Create("op.extrude", 1, ("profile", S.Ref(import)), ("distance", S.Mm(5)));
+        var results = await new Evaluator { Caches = false }.Evaluate(Graph.Of(import, extrude), Token);
+        return (Assert.IsType<SketchValue>(results[import.Id]), Assert.IsType<PartValue>(results[extrude.Id]).Part.Volume);
+    }
+
+    [Fact]
+    public async Task Open_lines_that_branch_on_a_plates_face_stay_curves_said_with_the_place()
+    {
+        // Their areas would lie on the plate's face, faces stacked: they stay curves, and that is said.
+        var (drawing, volume) = await Extruded(Import("inside.dxf", Dxf(Lw((-10, -10, 0), (50, -10, 0), (50, 30, 0), (-10, 30, 0)) + Seven)));
+        Assert.Single(drawing.Sketch.Faces());
+        Assert.Equal(2400 * 5, volume, 6);
+        Assert.Contains("(20, 0)", Assert.Single(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch-on-face").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(drawing.Warnings, w => w.Code is "swarf.import-drawing-open-branch" or "swarf.import-drawing-faces-overlap");
+    }
+
+    [Fact]
+    public async Task A_split_frame_and_title_block_round_a_part_stay_curves_and_the_part_is_the_one_face()
+    {
+        // The review's fifth round: the frame's inside (28,400 mm²) and the title block's four cells became faces round
+        // the part, 33,200 mm² in all, its extrusion 166,000 mm³ where it was 12,000.
+        var frame = Lines(((-20, -20), (120, -20)), ((120, -20), (160, -20)), ((160, -20), (200, -20)), ((200, -20), (200, -5)), ((200, -5), (200, 10)), ((200, 10), (200, 120)),
+                          ((200, 120), (-20, 120)), ((-20, 120), (-20, -20)), ((120, -20), (120, -5)), ((120, -5), (120, 10)), ((120, 10), (160, 10)), ((160, 10), (200, 10)),
+                          ((160, -20), (160, -5)), ((160, -5), (160, 10)), ((120, -5), (160, -5)), ((160, -5), (200, -5)));
+        var (drawing, volume) = await Extruded(Import("frame.dxf", Dxf(frame + Lw((0, 0, 0), (60, 0, 0), (60, 40, 0), (0, 40, 0)))));
+        Assert.Single(drawing.Sketch.Faces());
+        Assert.Equal(2400, drawing.Sketch.Area, 6);
+        Assert.Equal(12000, volume, 6);
+        Assert.Single(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch-on-face");
+        Assert.DoesNotContain(drawing.Warnings, w => w.Code == "swarf.import-drawing-faces-overlap");
+    }
+
+    [Fact]
+    public async Task Text_drawn_as_lines_on_a_part_stays_curves_and_the_part_is_the_one_face()
+    {
+        // The review's fifth round: the A's closed stroke, a triangle of 8 mm², became a face stacked on the plate.
+        static string A(double x, double y) => Lines(((x, y), (x + 2, y + 4)), ((x + 2, y + 4), (x + 4, y + 8)), ((x + 4, y + 8), (x + 6, y + 4)), ((x + 6, y + 4), (x + 8, y)), ((x + 2, y + 4), (x + 6, y + 4)));
+        static string P(double x, double y) => Lines(((x, y), (x, y + 4)), ((x, y + 4), (x, y + 8)), ((x, y + 8), (x + 5, y + 8)), ((x + 5, y + 8), (x + 5, y + 4)), ((x + 5, y + 4), (x, y + 4)));
+        static string Four(double x, double y) => Lines(((x + 5, y), (x + 5, y + 3)), ((x + 5, y + 3), (x + 5, y + 8)), ((x + 5, y + 8), (x, y + 3)), ((x, y + 3), (x + 5, y + 3)), ((x + 5, y + 3), (x + 7, y + 3)));
+        var (drawing, volume) = await Extruded(Import("text.dxf", Dxf(Lw((0, 0, 0), (60, 0, 0), (60, 40, 0), (0, 40, 0)) + A(10, 10) + P(22, 10) + Four(32, 10))));
+        // As before round four: the P's bowl (20 mm²) and the 4's triangle (12.5 mm²) chain into closed paths of their
+        // own, so they are holes, as any closed outline inside a part is; the A's triangle, whose lines branch, stays curves.
+        Assert.Single(drawing.Sketch.Faces());
+        Assert.Equal(2367.5, drawing.Sketch.Area, 6);
+        Assert.Equal(2367.5 * 5, volume, 6);
+        Assert.Contains(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch-on-face");
+        Assert.DoesNotContain(drawing.Warnings, w => w.Code is "swarf.import-drawing-open-branch" or "swarf.import-drawing-faces-overlap");
     }
 
     // ----- The second review: Béziers, a crescent's words, ends listed once, a straight curve running back on itself

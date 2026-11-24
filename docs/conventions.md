@@ -3671,9 +3671,13 @@ node after the selected one, named after the file, one undo step. Every head imp
     close no path of their own: every area they enclose is taken as a face"). *Changed by the review's fourth round*,
     which found clusters left open curves without a word where they touched a part, lay inside an L-shaped part's box or
     two clusters' boxes met, decided by boxes alone: clusters whose boxes meet are taken together, so where they cross
-    Kerf's regions cut them, never two faces stacked; a face of the drawing whose box meets a cluster's is measured
-    against its faces once made, like any suspected pair, and an overlap said with its area
-    (`swarf.import-drawing-faces-overlap`); a cluster of more than 2,000 curves stays open curves and is said
+    Kerf's regions cut them, never two faces stacked. *Changed again by the fifth round*, which found a frame and title
+    block round a part made faces of 28,400 mm² round it and text drawn as lines made faces on it, said only as an
+    overlap: **a cluster whose faces overlap another face of the drawing** (measured by Kerf once made, more than a
+    millionth of the smaller's area), lying on it or round it, **stays curves**, said with the place
+    (`swarf.import-drawing-open-branch-on-face`); only a cluster clear of every face is its faces. One that only touches
+    a face's edge, or lies inside its box, overlaps nothing and is its faces. The C# export builds the drawing to know
+    which (`DrawingSketch.CSharp`). A cluster of more than 2,000 curves stays open curves and is said
     (`swarf.import-drawing-open-branch-too-large`). Never a face left out quietly. Six LINEs round one
     rectangle, a side in two pieces, chain into one loop, as before, and say nothing. Make editable converts such a
     drawing by Every region (below).

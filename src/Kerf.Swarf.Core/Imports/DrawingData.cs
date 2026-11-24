@@ -331,6 +331,9 @@ public static partial class DrawingSketch
     /// <summary>The faces Kerf's regions of some loops' curves give, by their places in its list.</summary>
     public sealed record RegionsOf(IReadOnlyList<int> Loops, Keep Keep = Keep.Painted) : Recipe
     {
+        /// <summary>For <see cref="Keep.Every"/>, a point where its open curves branch: what is said of it.</summary>
+        public P2 At { get; init; }
+
         /// <summary>For <see cref="Keep.Levels"/>, the loops in levels: a region is inside a level where it is inside any of
         /// its loops. The first is the outermost.</summary>
         public IReadOnlyList<IReadOnlyList<int>> Levels { get; init; } = [];
@@ -806,7 +809,7 @@ public static partial class DrawingSketch
                 }
             }
 
-            faces.Add(new RegionsOf([.. Enumerable.Range(first, members.Count)], Keep.Every));
+            faces.Add(new RegionsOf([.. Enumerable.Range(first, members.Count)], Keep.Every) { At = at });
             branchedAt.Add(at);
         }
 
@@ -821,15 +824,8 @@ public static partial class DrawingSketch
 
         var taken = branched.ToHashSet();
         open = [.. open.Where(p => !taken.Contains(p))];
-        if (branchedAt.Count > 0)
-        {
-            var places = string.Join(", ", branchedAt.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})"));
-            warnings.Add(new Notice("swarf.import-drawing-open-branch",
-                $"Open curves of {name} meet more than two at a point, at {places}{(branchedAt.Count > 3 ? Invariant($" and {branchedAt.Count - 3:N0} more places") : "")}, so they close no path of their own: every area they enclose is taken as a face, as a sketch's Every region of them.")
-            {
-                Try = "Check the faces are the parts you mean: a cutter reading the file cuts along every line once.",
-            });
-        }
+        // What became of them is said when they are made (Built): taken as faces, or left curves where they lie on or round
+        // another face.
 
         if (duplicates + lineDuplicates > 0)
         {
@@ -1462,6 +1458,46 @@ public static partial class DrawingSketch
 
         var warnings = plan.Warnings.ToList();
 
+        // Open curves that branch (RegionsOf, Keep.Every) are faces only where they lie clear of every other face of the
+        // drawing: a cluster whose faces overlap another face (a frame and title block round a part, text strokes on it)
+        // stays curves, said with the place, never faces stacked on the part (the review's fourth and fifth rounds: a
+        // frame round a part became 28,400 mm² with the part a hole in it, and text's closed strokes faces on the plate).
+        // One that only touches a face's edge, or lies inside its box, overlaps nothing, and is its faces.
+        var (onFaces, asFaces) = (new List<P2>(), new List<P2>());
+        foreach (var k in AsCurves(plan, made, cancellationToken, kerf))
+        {
+            onFaces.Add(((RegionsOf)plan.Faces[k]).At);
+            made[k] = [];
+        }
+
+        for (var k = 0; k < plan.Faces.Count; k++)
+        {
+            if (plan.Faces[k] is RegionsOf { Keep: Keep.Every } r && made[k].Count > 0)
+            {
+                asFaces.Add(r.At);
+            }
+        }
+
+        static string Places(List<P2> at) => string.Join(", ", at.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})")) +
+                                             (at.Count > 3 ? Invariant($" and {at.Count - 3:N0} more places") : "");
+        if (asFaces.Count > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-open-branch",
+                $"Open curves of {name} meet more than two at a point, at {Places(asFaces)}, so they close no path of their own: every area they enclose is taken as a face, as a sketch's Every region of them.")
+            {
+                Try = "Check the faces are the parts you mean: a cutter reading the file cuts along every line once.",
+            });
+        }
+
+        if (onFaces.Count > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-open-branch-on-face",
+                $"Open curves of {name} meet more than two at a point, at {Places(onFaces)}, and the areas they enclose lie on or round another face of it (a frame, a title block, text drawn as lines), so they stay curves, not faces.")
+            {
+                Try = "If they are parts, draw them clear of the other shapes, or join them into closed outlines in the program that made the file, and import it again.",
+            });
+        }
+
         // The invariant behind every drawing: no face overlaps another. The faces whose paths say they might are measured,
         // a cluster at a time, and an overlap said with how much, never given quietly as faces stacked.
         var clusters = new UnionFind(plan.Faces.Count);
@@ -1498,7 +1534,7 @@ public static partial class DrawingSketch
         var shapes = made.SelectMany(m => m).ToList();
         // Open curves, and the construction lines (outlines with no fill where the file fills others): edges of the sketch,
         // never faces.
-        shapes.AddRange(plan.Open.Concat(plan.Construction).SelectMany(p => p.Select(EdgeOf)).Select(e => (Shape)e));
+        shapes.AddRange(plan.Open.Concat(plan.Construction).Concat(CurvesLeft(plan, made)).SelectMany(p => p.Select(EdgeOf)).Select(e => (Shape)e));
         if (failed > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-path-failed",
@@ -1510,6 +1546,43 @@ public static partial class DrawingSketch
 
         return (new SketchValue(new Sketch(shapes)) { Warnings = warnings }, plan, made);
     }
+
+    // Of a plan's open curves that branch, the clusters whose faces overlap another face of the drawing (more than a
+    // millionth of the smaller's area), by their places in the plan: those stay curves.
+    private static List<int> AsCurves(Planned plan, List<IReadOnlyList<Shape>> made, CancellationToken cancellationToken, ImportCounts kerf)
+    {
+        var curves = new List<int>();
+        for (var k = 0; k < plan.Faces.Count; k++)
+        {
+            if (plan.Faces[k] is not RegionsOf { Keep: Keep.Every } || made[k].Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var (a, b) in plan.Suspects.Where(p => p.A == k || p.B == k))
+            {
+                var other = a == k ? b : a;
+                if (made[other].Count == 0 || plan.Faces[other] is RegionsOf { Keep: Keep.Every })
+                {
+                    continue;
+                }
+
+                var smaller = Math.Min(made[k].Sum(f => f.Area), made[other].Sum(f => f.Area));
+                if (Overlap([.. made[k], .. made[other]], cancellationToken, kerf) > 1e-6 * Math.Max(smaller, 1e-9))
+                {
+                    curves.Add(k);
+                    break;
+                }
+            }
+        }
+
+        return curves;
+    }
+
+    // The curves of the open curves that branch and made no face (left curves, or Kerf found none): never lost.
+    private static IEnumerable<IReadOnlyList<Piece>> CurvesLeft(Planned plan, IReadOnlyList<IReadOnlyList<Shape>> made) =>
+        Enumerable.Range(0, plan.Faces.Count).Where(k => plan.Faces[k] is RegionsOf { Keep: Keep.Every } && made[k].Count == 0)
+                  .SelectMany(k => ((RegionsOf)plan.Faces[k]).Loops.Select(i => plan.Loops[i]));
 
     // The faces a recipe makes, by Kerf.
     private static IEnumerable<Shape> Made(Recipe recipe, Planned plan, Func<int, Wire> wire, ImportCounts kerf, CancellationToken cancellationToken)
@@ -1608,19 +1681,25 @@ public static partial class DrawingSketch
     /// <summary>The C# of a drawing's sketch, from the same plan, so the exported program builds what the node gives.</summary>
     public static string CSharp(DrawingData drawing, FacesFrom facesFrom = FacesFrom.Automatic)
     {
-        var plan = Plan(drawing, "the drawing", default, facesFrom);
+        // Built, not only planned: which open curves that branch became faces is known once Kerf has made them (AsCurves).
+        var (_, plan, made) = Built(drawing, "the drawing", default, facesFrom);
         if (plan.Problem is { } problem)
         {
             throw new Export.ExportException(problem.Code, problem.Message);
         }
 
         var code = new System.Text.StringBuilder("new Sketch(new Shape[] {");
-        foreach (var recipe in plan.Faces)
+        for (var k = 0; k < plan.Faces.Count; k++)
         {
-            code.Append("\n            ").Append(RecipeCode(recipe, plan)).Append(',');
+            if (plan.Faces[k] is RegionsOf { Keep: Keep.Every } && made[k].Count == 0)
+            {
+                continue; // its curves are written below, as curves
+            }
+
+            code.Append("\n            ").Append(RecipeCode(plan.Faces[k], plan)).Append(',');
         }
 
-        foreach (var piece in plan.Open.Concat(plan.Construction).SelectMany(p => p))
+        foreach (var piece in plan.Open.Concat(plan.Construction).Concat(CurvesLeft(plan, made)).SelectMany(p => p))
         {
             code.Append("\n            ").Append(EdgeCode(piece)).Append(',');
         }
