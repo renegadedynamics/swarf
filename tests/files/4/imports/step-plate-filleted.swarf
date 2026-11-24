@@ -25,8 +25,8 @@
         "file": {
           "file": {
             "name": "plate.step",
-            "hash": "sha256:afcdfa4b644d45543aa37d116cb5d83099b551b7651c013a402f83e70f990620",
-            "size": 19042,
+            "hash": "sha256:2e150257319b8978bf483323a0d758cf87516a4d88317bb045535eff70cfb43f",
+            "size": 19043,
             "text": [
               "ISO-10303-21;\n",
               "/* Written by Swarf */\n",
@@ -34,7 +34,7 @@
               "FILE_DESCRIPTION(('Kerf Model',\n",
               "    'Kerf is derived from Open CASCADE Technology 8.0'),'2;1');\n",
               "FILE_NAME('Kerf Shape Model','2000-01-01T00:00:00',('Author'),('Kerf'),\n",
-              "  'Kerf STEP processor 0.9.0','Kerf.Modeling','Unknown');\n",
+              "  'Kerf STEP processor 0.10.0','Kerf.Modeling','Unknown');\n",
               "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\n",
               "ENDSEC;\n",
               "DATA;\n",
