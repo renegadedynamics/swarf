@@ -83,7 +83,7 @@ public sealed class ErrorsAsDataTests
         var bound = Shell(Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "They meet at 99.").WithValue(DiagnosticValue.Bound, 15));
         Assert.Equal("offset.faces-meet", bound.Code);
         Assert.Equal("The shell couldn't be made with walls 16 mm thick: faces 0 and 1 meet, so walls of 15 mm or more can't fit.", bound.Message);
-        // Kerf fails within a hundredth of where the faces meet, so what to try steps clear of it.
+        // Walls a little under where the faces meet fail too, so what to try steps clear of it.
         Assert.StartsWith("Make the walls 14.9 mm thick or less, clear of where those faces meet", bound.Try, StringComparison.Ordinal);
 
         // A limit is what fits: a thousandth under it builds, so what to try is the hundredth below that.
@@ -207,7 +207,7 @@ public sealed class ErrorsAsDataTests
         var advised = Shell(14.9);
         Assert.IsType<PartValue>((await Run(box, advised))[advised.Id]);
         var close = Shell(14.99);
-        var near = Explained((await Run(box, close))[close.Id], "offset.faces-meet", "would come within a hundredth of a millimetre of each other");
+        var near = Explained((await Run(box, close))[close.Id], "offset.faces-meet", "would come too close to make, 0.02 mm apart");
         Assert.DoesNotContain("or more can't fit", near.Message, StringComparison.Ordinal);
     }
 

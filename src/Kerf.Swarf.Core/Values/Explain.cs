@@ -142,10 +142,11 @@ public static class Explain
                 ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so the thickest walls that fit are just under {Limit(most)}.",
                    $"Make the walls {Fits(most)} thick or less.")
                 : c.Value("offset.faces-meet", DiagnosticValue.Bound) is { } bound
-                    // Kerf's bound is where the two faces meet, and it fails within a hundredth of it too, so what to try
-                    // steps clear of that margin; a thickness under the bound is said as coming too close, not as past it.
+                    // Kerf's bound is where the two faces meet, and walls a little under it fail too (on the box of the
+                    // kept file, 14.98 of 15), so what to try steps clear of it; a thickness under the bound is said as
+                    // coming too close, with the gap it leaves, not as past it.
                     ? (c.Number("thickness") is { } t && Math.Abs(t) < bound
-                          ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} would come within a hundredth of a millimetre of each other (they meet at walls of {Shown(bound)} mm)."
+                          ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} would come too close to make, {Shown(2 * (bound - Math.Abs(t)))} mm apart (they meet at walls of {Shown(bound)} mm)."
                           : $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls of {Shown(bound)} mm or more can't fit.",
                        $"Make the walls {Clear(bound)} mm thick or less, clear of where those faces meet; if it still fails, another pair of faces comes closer first.")
                     : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet.",
@@ -550,7 +551,7 @@ public static class Explain
     // A bound said as a number: rounded down, as a limit is.
     private static string Shown(double x) => NumberValue.Format(Down(x, 3, 4));
 
-    // A thickness clear of where two faces meet (Kerf's bound): Kerf fails within a hundredth of it, so half a percent
+    // A thickness clear of where two faces meet (Kerf's bound): walls a little under it fail too, so half a percent
     // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), rounded down to a place or two significant
     // figures, so it is never zero.
     private static string Clear(double bound) =>

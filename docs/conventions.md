@@ -1037,8 +1037,9 @@ code and shapes (`WarningScope.Diagnostics`), so `Explain` says it as it says a 
 that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
 from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
 builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces
-meet, which Kerf refuses within a hundredth of, so what to try is clear of it (half a percent or 0.05 mm under); a
-thickness under the bound is said as coming too close, not as past it. A thickening's limit is the face Kerf names, so a
+meet, and walls a little under it fail too (on the kept box, 14.98 of 15 fails and 14.97 builds), so what to try is clear
+of it (half a percent or 0.05 mm under); a thickness under the bound is said as the faces coming too close to make, with
+the gap it leaves (twice the bound less the thickness), not as past it. A thickening's limit is the face Kerf names, so a
 number to try is given only where the node thickens that face alone. Each piece of advice is tested by following it. A place says whether Kerf
 **named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
 shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
