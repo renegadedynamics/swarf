@@ -123,6 +123,16 @@ public sealed class ImportUiTests
             Assert.False(view.Store.State.Dirty);
 
             Find<Button>(view, "ReadOutsideFile").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // "Read it" reads the file on a worker (Task.Run) and only then gives the store the graph, so the store is idle
+            // meanwhile and Settle alone could return before it: on a loaded machine the read took longer than Settle's
+            // first 10 ms and the result was still the refusal (a full App run, 24 November 2026). Wait for the graph.
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (view.Store.State.ResultOf(id) is ErrorValue { Code: "swarf.import-file-outside" } && DateTime.UtcNow < deadline)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+
             await Settle(view);
             Assert.IsType<MeshValue>(view.Store.State.ResultOf(id));
             Assert.False(view.Store.State.Dirty); // reading it is no edit
