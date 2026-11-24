@@ -228,7 +228,7 @@ is in the test project's `runtimeconfig.json`: with `DOTNET_TC_QuickJitForLoops=
 program of its own that uses Swarf's packages should set the same until .NET's fault is fixed.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.9.0 the last published; 0.10.0-offline.1 for the offline period, below), with
+`Kerf.Modeling` package (0.9.0 the last published; 0.10.0-offline.2 for the offline period, below), with
 `Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a

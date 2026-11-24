@@ -76,6 +76,15 @@ What changed in Swarf:*
   cuts one way, and it is Swarf's own cutting, with Kerf's hole shape, that reaches behind, until a lane of its own
   switches to `CutHole`.*
 
+## Taking Kerf 0.10.0-offline.2
+
+*24 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 7b9cb8b6d, which adds K1a (closed
+meshes and the mesh writers) to offline.1. Swarf compiled unchanged (it sets neither writers' tolerances nor glTF's
+producer), and its kept files give what they gave. Three requests are answered, unreleased: **39** (Kerf reads the
+binary STL of 10,800 triangles), **40** (a STEP written "in inches" holds inches) and **47** (a turned and moved
+part's mesh is closed, its corners shared). The tests that pinned Kerf's old behaviour now pin the new; Swarf's own weld,
+STL reader and STEP unit reading stay until a lane of their own takes Kerf's in their place.*
+
 ## Open
 
 ### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
@@ -564,6 +573,8 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 
 ### 39. A binary STL of 10,800 triangles reads as none (a bug)
 
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+
 - **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
   binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
   header of zeros or of text not beginning "solid"), and the same for 196,608 and 199,692, where 11,532, 202,800 and
@@ -577,6 +588,8 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 - *Raised 22 November 2026 (phase 3, Import).*
 
 ### 40. A STEP written "in inches" holds the shape's millimetres labelled as inches
+
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
 
 - **What:** `Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = Unit.Inch })` writes the
   shape's coordinates unchanged (a 10 mm box's 10) with an inch unit declared, so the file is of a 10-inch box. Either
@@ -660,6 +673,8 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 - *Raised 22 November 2026 (phase 3, threads).*
 
 ### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
+
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
 
 - **What:** a `ShapeMesh`'s points along an edge should be the same numbers in both faces' nodes, as they are the same
   points. Kerf 0.9.0 works each face's nodes out through that face's own placement (its `EnginePlacement`: the solid's
