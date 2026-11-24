@@ -1,0 +1,204 @@
+using System.IO.Compression;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// An imported mesh in a list beside solids (D19; wrong must be loud): shown with them, written beside them as its own
+/// object in an STL or a 3MF, said left out of a STEP by name, said not checked by the print checks, and measured against
+/// them by Check fit on its triangles. It was once dropped from the view and every export without a word.
+/// </summary>
+public sealed class MeshesBesideSolidsTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private readonly FakeFiles _files = new();
+
+    // A closed tetrahedron 10 mm along each axis from the origin, as an ASCII STL, its lines ended as Windows ends them.
+    private static byte[] Tetrahedron()
+    {
+        var stl = new StringBuilder("solid t\r\n");
+        double[][] v = [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]];
+        foreach (var t in new[] { new[] { 0, 2, 1 }, new[] { 0, 1, 3 }, new[] { 0, 3, 2 }, new[] { 1, 2, 3 } })
+        {
+            stl.Append("facet normal 0 0 0\r\nouter loop\r\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\r\n");
+            }
+
+            stl.Append("endloop\r\nendfacet\r\n");
+        }
+
+        return Encoding.ASCII.GetBytes(stl.Append("endsolid t\r\n").ToString());
+    }
+
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    // A list of the tetrahedron, imported as "tet", and a 4 mm box, "block", which overlaps it near the origin.
+    private static Graph Pair()
+    {
+        var tet = Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("tet.stl", Tetrahedron())))).WithName("tet");
+        var box = Node.Create("part.box", Registry.Default.Find("part.box")!.Version, ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4))).WithName("block");
+        return Graph.Of(Node.Create(Flow.List, Registry.Default.Find(Flow.List)!.Version).WithName("parts").WithBlocks(Block.Of("items", tet, box)));
+    }
+
+    private static async Task<AppState> Worked(Graph graph)
+    {
+        var results = await new Core.Evaluation.Evaluator().Evaluate(graph, Token);
+        return Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
+    }
+
+    [Fact]
+    public async Task The_view_shows_the_mesh_beside_the_box_never_as_a_solid()
+    {
+        var s = await Worked(Pair());
+        var shown = Assert.IsType<Shown>(Shown.For(s));
+        Assert.Equal(2, shown.Items.Count);
+        Assert.Single(shown.Items, i => MeshValue.IsMesh(i.Shape));
+        Assert.Single(shown.Items, i => i.Shape is Kerf.Modeling.Part);
+        Assert.Contains("2 shapes together", shown.Note, StringComparison.Ordinal);
+        // Shown together as an assembly, never a part: nothing reads the mesh's triangles as a solid's faces.
+        Assert.IsNotType<Kerf.Modeling.Part>(shown.Shape);
+        // And a body each in the view's list, so either can be hidden.
+        Assert.Equal(["tet", "block"], Bodies.Of(s, shown).Bodies.Select(b => b.Name));
+    }
+
+    [Fact]
+    public async Task A_3MF_writes_the_mesh_as_its_own_object_named_beside_the_box()
+    {
+        var file = Exports.Write(await Worked(Pair()), ShapeFormat.ThreeMf, cancellationToken: Token);
+        Assert.Equal(2, file.Bodies);
+        Assert.Equal(["block", "tet"], file.BodyNames);
+        using var zip = new ZipArchive(new MemoryStream(file.Data));
+        using var reader = new StreamReader(zip.GetEntry("3D/3dmodel.model")!.Open());
+        var model = await reader.ReadToEndAsync(Token);
+        Assert.Equal(2, model.Split("<object ").Length - 1);
+        Assert.Contains("name=\"tet\"", model, StringComparison.Ordinal);
+        Assert.Contains("name=\"block\"", model, StringComparison.Ordinal);
+        // Its own four triangles, as imported, beside the box's twelve.
+        Assert.Equal(16, file.Triangles);
+        Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-mesh-unsound");
+
+        // Read back, the 3MF holds the two bodies.
+        var back = Assert.IsType<MeshValue>(MeshImport.ReadThreeMf(ImportFiles.Embedded("back.3mf", file.Data), file.Data, "mm", Token));
+        Assert.Equal(2, back.Bodies.Count);
+    }
+
+    [Fact]
+    public async Task An_STL_writes_the_mesh_with_the_box()
+    {
+        var file = Exports.Write(await Worked(Pair()), ShapeFormat.Stl, cancellationToken: Token);
+        Assert.Equal(2, file.Bodies);
+        Assert.Equal(16, file.Triangles);
+        Assert.Equal(84 + 16 * 50, file.Data.Length);
+    }
+
+    [Fact]
+    public async Task A_STEP_writes_the_box_and_says_the_mesh_was_left_out_by_name()
+    {
+        var file = Exports.Write(await Worked(Pair()), ShapeFormat.Step, cancellationToken: Token);
+        Assert.Equal(1, file.Bodies);
+        var left = Assert.Single(file.Warnings, w => w.Code == "swarf.export-mesh-left-out");
+        Assert.Contains("(tet)", left.Message, StringComparison.Ordinal);
+        Assert.Contains("left out", left.Message, StringComparison.Ordinal);
+
+        // A list of meshes alone has nothing a STEP can hold: refused, saying so.
+        var tet = Pair().Nodes[0].Block("items")!.Nodes[0];
+        var only = Graph.Of(Node.Create(Flow.List, Registry.Default.Find(Flow.List)!.Version).WithName("meshes").WithBlocks(Block.Of("items", tet)));
+        var meshesOnly = Commands.Select(await Worked(only), only.Nodes[0].Id);
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(meshesOnly, ShapeFormat.Step, cancellationToken: Token));
+        Assert.Equal("swarf.export-not-a-solid", refused.Code);
+        Assert.Contains("imported mesh", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_mesh_hidden_in_the_view_is_left_out_of_the_3MF_and_said()
+    {
+        var s = await Worked(Pair());
+        var body = Bodies.Of(s, Shown.For(s)).Bodies.Single(b => b.Name == "tet");
+        var file = Exports.Write(Bodies.Show(s, body, shown: false), ShapeFormat.ThreeMf, cancellationToken: Token);
+        Assert.Equal(1, file.Bodies);
+        Assert.Contains("(tet)", Assert.Single(file.Warnings, w => w.Code == "swarf.export-hidden-left-out").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_print_checks_check_the_box_and_say_the_mesh_is_not_checked_by_name()
+    {
+        var report = PrintChecks.Run(await Worked(Pair()), Printer.Default, cancellationToken: Token);
+        var said = Assert.Single(report.Unchecked, u => u.Contains("imported mesh", StringComparison.Ordinal));
+        Assert.StartsWith("tet, an imported mesh, isn't checked", said, StringComparison.Ordinal);
+        Assert.Contains("the fit on the bed", said, StringComparison.Ordinal);
+        Assert.All(report.Items, i => Assert.IsAssignableFrom<Kerf.Modeling.Part>(i.Shape));
+    }
+
+    [Fact]
+    public async Task Check_fit_measures_the_mesh_against_the_box_on_its_triangles()
+    {
+        var report = FitChecks.Run(await Worked(Pair()), 0.2, cancellationToken: Token);
+        Assert.Equal(2, report.Bodies.Count);
+        Assert.Single(report.Bodies, b => b.Mesh && b.Name == "tet");
+        Assert.DoesNotContain(report.Unchecked, l => l.Code == "swarf.fit-mesh-left-out");
+        var pair = Assert.Single(report.Pairs);
+        Assert.Equal(FitKind.Overlap, pair.Kind);
+        Assert.Contains("1 pair overlaps", report.Counted, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task The_app_draws_both_the_mesh_and_the_box_and_exports_both()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        try
+        {
+            var graph = Pair();
+            _files.ToOpen = ("pair.swarf", Encoding.UTF8.GetBytes(Core.Files.GraphFile.Write(graph)));
+            await view.OpenAsync();
+            await Settle(view);
+            view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[0].Id));
+            await Settle(view);
+
+            var items = view.Model.Session.Scene.Items;
+            Assert.Equal(view.Store.State.Graph.Nodes[0].Block("items")!.Nodes.Select(n => n.Id.Value), items.Select(i => i.Id));
+            Assert.All(items, i => Assert.True(i.FaceCount > 0));
+            Assert.Contains("2 shapes together", view.Model.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "ViewStatus").Text, StringComparison.Ordinal);
+
+            await view.ExportShapeAsync(ShapeFormat.ThreeMf);
+            Assert.NotNull(_files.Exported);
+            Assert.Contains(": 2 bodies, ", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, Token);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+}
