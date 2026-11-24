@@ -299,7 +299,7 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var touching = Assert.Single((await Check(Meshes(10))).Pairs);
         Assert.Equal(FitKind.Touching, touching.Kind);
         Assert.True(touching.OnMeshes);
-        Assert.Contains("Pair: left and pair: right touch, with nothing shared (on their meshes: pair: left is an imported mesh, so this is measured on triangles, not exact surfaces)", touching.Message);
+        Assert.Contains("Pair, left and pair, right touch, with nothing shared (on their meshes: pair, left is an imported mesh, so this is measured on triangles, not exact surfaces)", touching.Message);
 
         var near = Assert.Single((await Check(Meshes(10.1))).Pairs);
         Assert.Equal(FitKind.TooClose, near.Kind);
@@ -319,7 +319,7 @@ public sealed class FitCheckTests(ITestOutputHelper output)
 
         var inside = Assert.Single((await Check(Meshes(0, 4))).Pairs);
         Assert.Equal(FitKind.Overlap, inside.Kind);
-        Assert.Contains("Pair: right is wholly inside pair: left", inside.Message);
+        Assert.Contains("Pair, right is wholly inside pair, left", inside.Message);
 
         // A mesh's bodies are asked for by the mesh's own name, as the view lists it.
         Assert.Equal(1, (await Check(Meshes(10), only: ["pair"])).Looked);

@@ -253,7 +253,7 @@ public static class FitChecks
                 }
 
                 // A 3MF's bodies each its own, named as its file names them; an STL is one.
-                var parts = mesh.Bodies.Count > 1 ? mesh.Bodies.Select(b => (Name: $"{label}: {b.Name}", b.Mesh, Closed: b.Health.OpenEdges == 0)).ToList()
+                var parts = mesh.Bodies.Count > 1 ? mesh.Bodies.Select(b => (Name: ShapeExport.BodyName(label, 0, 1, b.Name), b.Mesh, Closed: b.Health.OpenEdges == 0)).ToList()
                     : [(Name: label, mesh.Mesh, Closed: mesh.Health.OpenEdges == 0)];
                 foreach (var (name, triangles, closed) in parts)
                 {
@@ -455,7 +455,7 @@ public static class FitChecks
             }
 
             // A mesh's bodies by the mesh's own name, as the view lists it (one body, its 3MF's bodies within).
-            var within = bodies.Select((b, i) => (b, i)).Where(x => x.b.Mesh && x.b.Name.StartsWith(t + ": ", StringComparison.OrdinalIgnoreCase)).Select(x => x.i).ToList();
+            var within = bodies.Select((b, i) => (b, i)).Where(x => x.b.Mesh && x.b.Name.StartsWith(t + ", ", StringComparison.OrdinalIgnoreCase)).Select(x => x.i).ToList();
             if (at < 0 && within.Count > 0)
             {
                 asked.UnionWith(within);

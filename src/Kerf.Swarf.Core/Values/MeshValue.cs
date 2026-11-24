@@ -39,6 +39,14 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
 
     private Assembly? _shown;
 
+    // A copy (`with`, its warnings changed, say) makes its own shape to show, so the shape maps back to the copy, never to
+    // the value it was copied from (MeshValue.Of).
+    private MeshValue(MeshValue original) : base(original)
+    {
+        (Mesh, Shape, Health) = (original.Mesh, original.Shape, original.Health);
+        (Bodies, Imported) = (original.Bodies, original.Imported);
+    }
+
     // The shapes the view is given for meshes, each with its mesh, so what measures a picked face can tell one for a
     // mesh's and say so, rather than read Kerf's area of a face with no surface; and so what exports or checks a list's
     // shapes can find a mesh's triangles from its shape alone, where no node stands behind it (a loop's list).
