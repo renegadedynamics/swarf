@@ -139,7 +139,7 @@ public sealed class AboutTests
 
     private static MainView Shown(out Window window)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), null);
+        var view = new MainView(new AppStore(OnUi.Post()), null);
         window = new Window { Width = 1280, Height = 800, Content = view };
         window.Show();
         return view;

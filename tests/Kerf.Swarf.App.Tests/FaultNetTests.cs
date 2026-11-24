@@ -168,7 +168,7 @@ public sealed class FaultNetTests : IDisposable
 
     private (Window Window, MainView View, FileFaultLog Log) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()) { Strict = false }, new FakeFiles());
         var log = new FileFaultLog(_folder);
         view.UseFaultLog(log);
         var window = new Window { Width = 1440, Height = 900, Content = view };
@@ -268,7 +268,7 @@ public sealed class FaultNetTests : IDisposable
         var (window, view, log) = Open();
         await Settle(view);
         var before = view.Store.State;
-        var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
+        var workspace = new StoreWorkspace(view.Store, action => view.Dispatcher.Invoke(action)); // called from the host's thread: the view's own dispatcher (OnUi)
 
         var call = Task.Run(() => workspace.Apply(Throw), TestContext.Current.CancellationToken);
         var deadline = DateTime.UtcNow.AddSeconds(60);

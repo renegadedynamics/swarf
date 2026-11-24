@@ -109,7 +109,7 @@ public sealed class WebRecoveryTests
 
     private static MainView Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         new Window { Width = 1440, Height = 900, Content = view }.Show();
         return view;
     }

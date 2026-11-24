@@ -44,7 +44,7 @@ public sealed class GraphRowsOracleUiTests
 
     private static (Window Window, MainView View) Open(string file)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()) { Strict = false }, new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

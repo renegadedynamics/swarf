@@ -23,7 +23,7 @@ public sealed class FitPanelUiTests
 {
     private static (Window Window, MainView View, MemoryPreferences Preferences) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var preferences = new MemoryPreferences();
         view.UsePreferences(preferences);
         var window = new Window { Width = 1280, Height = 860, Content = view };

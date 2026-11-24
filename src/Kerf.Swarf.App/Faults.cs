@@ -251,7 +251,7 @@ public sealed class FaultNet(MainView view)
     {
         e.SetObserved();
         var exception = e.Exception;
-        Dispatcher.UIThread.Post(() => view.LogUnobserved(exception));
+        view.Dispatcher.Post(() => view.LogUnobserved(exception)); // on the finaliser's thread: the view's own dispatcher
     }
 
     /// <summary>The process is ending with an exception: what can be kept is, the fault is written, and the next run is

@@ -16,7 +16,7 @@ public sealed class PaletteSearchTests
 {
     /// <summary>Everything the palette offers outside a sketch, as the main view lists it.</summary>
     private static IReadOnlyList<PaletteItem> Catalogue() =>
-        new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()).PaletteCommands();
+        new MainView(new AppStore(OnUi.Post()), new FakeFiles()).PaletteCommands();
 
     /// <summary>Every operation, those offered only in a sketch too, and every command.</summary>
     private static List<PaletteItem> Everything() =>

@@ -23,7 +23,7 @@ public sealed class ProgramUiTests
 
     private (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);

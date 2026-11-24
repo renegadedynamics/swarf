@@ -28,7 +28,7 @@ public sealed class MeasureUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -362,7 +362,7 @@ public sealed class MeasureUiTests
             await gate.Task.WaitAsync(token).ConfigureAwait(false);
             return await Task.Run(work, token).ConfigureAwait(false);
         };
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: new Core.Evaluation.Evaluator(scheduler: held)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post(), evaluator: new Core.Evaluation.Evaluator(scheduler: held)), new FakeFiles());
         new Window { Width = 1440, Height = 900, Content = view }.Show();
         await DocScenes.Measure(view, "measure-pinned");
         await Settle(view);

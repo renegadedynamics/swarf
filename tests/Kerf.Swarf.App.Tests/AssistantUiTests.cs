@@ -39,13 +39,13 @@ public sealed class AssistantUiTests
     [AvaloniaFact]
     public async Task An_assistant_edits_the_open_graph_and_the_maker_can_disconnect_it()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1200, Height = 800, Content = view };
         window.Show();
         var pipe = $"swarf-test-{Guid.NewGuid():N}";
-        var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
+        var workspace = new StoreWorkspace(view.Store, action => view.Dispatcher.Invoke(action)); // called from the host's thread: the view's own dispatcher (OnUi)
         await using var host = new AssistHost(() => workspace, pipe);
-        host.ConnectedChanged += n => Dispatcher.UIThread.Post(() => view.ShowAssistants(n, host.DisconnectAll));
+        host.ConnectedChanged += n => view.Dispatcher.Post(() => view.ShowAssistants(n, host.DisconnectAll)); // raised on the host's thread (OnUi)
         host.Start();
 
         var stream = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);

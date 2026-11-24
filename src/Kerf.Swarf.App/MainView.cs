@@ -34,8 +34,18 @@ public sealed partial class MainView : UserControl
     private readonly Grid _layout, _panels;
     private readonly Button _undo, _redo;
 
-    public MainView() : this(new AppStore(a => Dispatcher.UIThread.Post(a)), null)
+    public MainView() : this(PostingHere(), null)
     {
+    }
+
+    // A store whose results, worked out on the thread pool, are posted to the UI thread the view is made on: that thread's
+    // dispatcher, taken now. Looked up as Dispatcher.UIThread from the pool when each result arrives, it is whichever
+    // dispatcher is current then, and in the headless tests, between two tests, a pool thread that looks first makes the
+    // next test's dispatcher its own, so the next test can't start (24 November 2026).
+    private static AppStore PostingHere()
+    {
+        var ui = Dispatcher.UIThread;
+        return new AppStore(a => ui.Post(a));
     }
 
     // The view's clock is the system's but in tests, where a double-click's timing is the test's to move (ModelView).

@@ -39,7 +39,7 @@ public sealed class FocusKeysUiTests
     /// <summary>A window holding the app, and beside it a strip of the window's own, outside every panel of the app.</summary>
     internal static async Task<(Window Window, MainView View, StackPanel Beside)> Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { BackspaceDeletesNode = true };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { BackspaceDeletesNode = true };
         view.UsePreferences(new MemoryPreferences());
         var beside = new StackPanel { Name = "Beside" };
         DockPanel.SetDock(beside, Dock.Top);
@@ -203,7 +203,7 @@ public sealed class FocusKeysUiTests
     [AvaloniaFact]
     public async Task The_function_headers_choices_keep_the_nodes_keys()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { BackspaceDeletesNode = true };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { BackspaceDeletesNode = true };
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

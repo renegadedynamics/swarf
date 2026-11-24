@@ -19,7 +19,7 @@ public sealed class PaletteUiTests
 {
     private static (Window Window, MainView View) Open(IPreferences? preferences = null)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         if (preferences is not null)
         {
             view.UsePreferences(preferences);

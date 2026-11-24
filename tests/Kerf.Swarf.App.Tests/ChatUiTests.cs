@@ -27,7 +27,7 @@ public sealed class ChatUiTests : IDisposable
 
     private (Window Window, MainView View) Open(IKeyStore keys)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles())
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles())
         {
             KeyStore = keys,
             EnvironmentKey = () => null, // not this machine's own key
@@ -71,7 +71,7 @@ public sealed class ChatUiTests : IDisposable
         // goes back to the maker's node, and that change is made to meet a fault.
         _api.Reply(StandInApi.Message("tool_use", """{"type":"tool_use","id":"toolu_1","name":"add","input":{"operation":"Box","after":"1"}}"""));
         _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Done."}"""));
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles())
+        var view = new MainView(new AppStore(OnUi.Post()) { Strict = false }, new FakeFiles())
         {
             KeyStore = keys,
             EnvironmentKey = () => null,
@@ -333,7 +333,7 @@ public sealed class ChatUiTests : IDisposable
 
         var keys = new MemoryKeyStore();
         keys.Save(key);
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { KeyStore = keys, EnvironmentKey = () => null };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { KeyStore = keys, EnvironmentKey = () => null };
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         Click(Find<Button>(view, "ChatToggle"));
