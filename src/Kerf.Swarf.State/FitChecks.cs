@@ -551,7 +551,7 @@ public static class FitChecks
             // in the thread. Only the thread is judged by its allowance; the rest of the pair is measured against the least gap.
             if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } thread && thread.Holds(onA) && thread.Holds(onB))
             {
-                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, d, (pa, pb), gap, ref distances, cancellationToken);
+                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, d, (pa, pb), onA, onB, gap, ref distances, cancellationToken);
             }
 
             // A nut in its trap: the other body is the trap's nut by its size and form, and both nearest points are in the pocket.
@@ -642,23 +642,50 @@ public static class FitChecks
 
     // A thread in its tapped hole: the thread is the allowance's fit; the rest of the two (a bolt's head over the plate, say)
     // is measured on its own, the faces wholly within the thread left out, and warned against the least gap as any pair.
-    private static FitPair ThreadFit(int a, int b, string nameA, string nameB, Shape sa, Shape sb, ThreadPair thread, double d, (Vector3, Vector3) near, double gap,
-                                     ref int distances, CancellationToken cancellationToken)
+    private static FitPair ThreadFit(int a, int b, string nameA, string nameB, Shape sa, Shape sb, ThreadPair thread, double d, (Vector3, Vector3) near,
+                                     Kerf.Geometry.Point3D onA, Kerf.Geometry.Point3D onB, double gap, ref int distances, CancellationToken cancellationToken)
     {
-        var fit = $"their {thread.Size} threads go together, {Mm(d)} mm apart on their flanks at the nearest: the fit their allowances leave " +
-                  $"({Mm(thread.Allowances)} mm on the diameter between them)";
-        // A face is the thread's where every point of it found lies within the thread: no farther from the axis than the
-        // larger major radius, along it within the threads' span and a pitch. Any place of the rest farther than the margin
-        // from that is at least the margin from every thread face, so nothing nearer than the least gap is missed outside it.
+        // A face is the thread's where every point of it found lies within the thread's region: no farther from the axis than
+        // the larger major radius, along it within the threads' span and a pitch beyond. Those faces are judged as the
+        // threads' fit; every other face of the one is measured against every other face of the other. What isn't measured
+        // is the distance from a thread's face to the other part's other faces: a place of those farther than the margin
+        // from the thread's region is at least the margin from every thread face, so it can hide nothing under the least gap.
         var margin = Math.Max(thread.Pitch, gap) + 1e-3;
+        var withinA = sa.Faces().Where(thread.Within).Select(f => (Shape)f).ToList();
+        var withinB = sb.Faces().Where(thread.Within).Select(f => (Shape)f).ToList();
         var restA = sa.Faces().Where(f => !thread.Within(f)).Select(f => (Shape)f).ToList();
         var restB = sb.Faces().Where(f => !thread.Within(f)).Select(f => (Shape)f).ToList();
-        var said = $"Within {Mm(margin)} mm of the thread is taken as the thread's.";
+
+        // The flanks' own figure: the pair's nearest where both its points are on the threads' faces; else measured between
+        // those faces alone (a shank nearer the hole's crests than the flanks are to each other).
+        double? flanks = null;
+        if (withinA.Count > 0 && withinB.Count > 0)
+        {
+            var (ta, tb) = ((Shape)Kerf.Topology.Compound.Create(withinA), (Shape)Kerf.Topology.Compound.Create(withinB));
+            if (ta.DistanceTo(onA) <= 1e-6 && tb.DistanceTo(onB) <= 1e-6)
+            {
+                flanks = d;
+            }
+            else
+            {
+                distances++;
+                if (ta.Distance(tb, new DistanceOptions { Parallel = true }, cancellationToken).TryGetValue(out var between) && between.Solutions.Length > 0)
+                {
+                    flanks = between.Value;
+                }
+            }
+        }
+
+        var fit = flanks is { } f
+            ? $"their {thread.Size} threads go together, {Mm(f)} mm apart on their flanks at the nearest: the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)"
+            : $"their {thread.Size} threads go together, the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them), though Kerf couldn't measure their flanks apart";
+        var said = $"Not measured: from the faces lying wholly within the thread (within {Mm(thread.Major)} mm of its axis, along it and a pitch beyond) to the other part's " +
+                   $"other faces, which can hide a place nearer than the least gap only within {Mm(margin)} mm of the thread.";
         if (restA.Count == 0 || restB.Count == 0)
         {
             return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread", $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
             {
-                Distance = d, Nearest = near,
+                Distance = flanks ?? d, Nearest = near,
             };
         }
 
@@ -682,7 +709,7 @@ public static class FitChecks
         return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread",
                            $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(other.Value)} mm apart at the nearest. {said}")
         {
-            Distance = d, Nearest = near,
+            Distance = flanks ?? d, Nearest = near,
         };
     }
 

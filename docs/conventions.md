@@ -4003,8 +4003,12 @@ truly, with a test from the reviewer's case.
   the larger major radius, along the span and a pitch) are left out, and the rest of the two is measured by Kerf's
   distance and warned against the least gap as any pair (`swarf.fit-rest-unchecked` where Kerf can't measure it). A
   bolt's head 0.15 mm above its plate is warned, "outside their threads (though their M5 threads go together …)".
-  Within the larger of a pitch and the least gap of the thread is taken as the thread's, and said: any place of the
-  rest farther than that from the thread is at least that far from every thread face.
+  What isn't measured is said: the distance from the thread's own faces to the other part's other faces, which can hide
+  a place nearer than the least gap only within the larger of a pitch and the least gap of the thread (any place
+  farther is at least that far from every thread face). The flanks' figure is the threads' own: the pair's nearest where
+  both its points are on the thread's faces, else Kerf's distance between those faces alone (*changed*, the second
+  review: a Ø4.2 shank 0.067 mm off the hole's crests was said with "0.067 mm apart on their flanks"; it is warned, and
+  the flanks said 0.1 mm apart).
 - **A nut in its trap is the trap's nut** (its thickness within 2%, its corners within 85% to 102% of the nut's, a
   chamfered nut's included, on the trap's axis, from the nut's figures the trap now records, `NutPlace.Flats` and
   `Thickness`) **with both nearest points in the pocket**. A clamp round a plate whose box's middle was in the pocket

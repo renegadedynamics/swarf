@@ -112,6 +112,28 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_reduced_shank_above_a_short_thread_is_warned_and_the_flanks_figure_is_the_flanks()
+    {
+        // An M5 thread engaging at the bottom of the hole, then a plain Ø4.2 shank up through it: the shank is 0.067 mm off
+        // the hole's crests, which isn't the thread's fit, and warned; the flanks are still 0.1 mm apart, and said so (the
+        // second review: the pair's 0.067 was quoted as the flanks').
+        var plate = Box(20, 20, 10, "plate");
+        var hole = Op("op.hole", "tapped", ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)), ("kind", Choice("threaded")), ("thread", Choice("M5")));
+        var rod = Cyl(5, 9, "rod");
+        var down = Moved(rod, 0, 0, -5, "down");
+        var face = new Selector(Selects.Faces, new NodeReference(down.Id), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null);
+        var threaded = Op("op.thread", "threaded", ("face", face), ("thread", Choice("M5")), ("chamfer", new Literal(new BooleanValue(false))));
+        var shank = Cyl(4.2, 11, "shank");
+        var up = Moved(shank, 0, 0, 4, "shank_up");
+        var bolt = Join(threaded, up, "bolt");
+        var graph = Graph.Of(plate, rod, down, threaded, shank, up, List(hole, bolt)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+        var pair = Assert.Single((await Check(graph)).Pairs);
+        Assert.Equal(FitKind.TooClose, pair.Kind);
+        Assert.InRange(pair.Distance!.Value, 0.06, 0.07);
+        Assert.Contains("outside their threads (though their M5 threads go together, 0.1 mm apart on their flanks", pair.Message);
+    }
+
+    [Fact]
     public async Task A_clamp_round_a_plate_with_a_nut_trap_is_measured_as_any_pair()
     {
         // A plate 40 × 20 × 8 with an M3 trap from its top; a C-shaped clamp round it, 0.05 mm off its top and bottom, whose
