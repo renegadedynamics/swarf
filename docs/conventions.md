@@ -261,7 +261,9 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`. **No build that needs this folder is shipped,
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.3`** (24 November 2026,
+  `chore/kerf-0.10-offline-3`), Kerf's `integration/offline` at 947933aa8, which carries K1a (closed meshes and the mesh
+  writers) and K2 (the classifier's proved crossings, `Containment.Unknown`). **No build that needs this folder is shipped,
   tagged or released.** **When GitHub is back, undo it in one change,** once Kerf 0.10.0 (or whatever version carries
   #93 to #97 and the later offline merges) is on nuget.org:
   1. delete `nuget.config`;
@@ -1062,6 +1064,19 @@ number to try is given only where the node thickens that face alone. Each piece 
 **named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
 shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
 places by kind, number, source and description), not Kerf's shape objects.
+
+*Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
+**a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
+(`Containment.Unknown`, its decision 9502): `IsInside` of a solid or a face throws `modeling.classification-unknown`, and
+an operation that classifies points (a Boolean and its check, a distance, an offset, a hole) fails with
+`measurement.classification-unknown`. `Explain` says either, for any operation, first among its codes: "Kerf couldn't make
+the … and be sure it is right: it couldn't tell whether a point lies inside a solid, as it is too near a curved face (or
+the solid isn't valid)", with what to try (move the parts 0.01 mm; check each solid is valid). Wherever Swarf asks
+`IsInside` itself (holes, threads, nut traps, patterns, an Extrude up to a face) it asks through `Checks.Decided`, which
+refuses in Swarf's words, `swarf.point-undecided`, naming the point, Kerf's words the detail: the node's error in the graph
+(the evaluator takes a `Refused` that reaches it as the node's error) and the same refusal in the exported program, which
+carries `Checks`. The hole command's offered spots leave out one Kerf can't place on the face; a nut trap whose pocket the
+print checks can't place is checked as any ceiling and said as not checked as the trap's (`swarf.print-unchecked`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -3357,9 +3372,12 @@ the choices are there for those who want them.
   (`swarf.export-not-turned`), where the face chosen for the bed is in doubt; and an STL or 3MF of a part the print
   checks have a result for says its findings once (`swarf.export-print-findings`), or, quietly, that they haven't run.
 - **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
-  stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Kerf
-  0.9.0's exporters take a deflection only relative to each edge's size, so Swarf meshes each body with Kerf's mesher at
-  the distance (`BodyMeshes`) and writes STL and 3MF itself (`MeshFiles`). **New documents start at 0.01 mm and 15°**
+  stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Swarf
+  meshes each body with Kerf's mesher at the distance (`BodyMeshes`), checks the mesh, and gives it to Kerf's writers,
+  which write it as it is. *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3, requests 16 and 47): Swarf
+  wrote STL and 3MF itself (`MeshFiles`), as Kerf 0.9.0's exporters took a deflection only relative to each edge's size
+  and made a 3MF one object; Kerf's writers now take a distance and write a 3MF of an object a body, so `MeshFiles` is
+  gone. The STL's header and the 3MF's `Application` are Swarf's mark as before. **New documents start at 0.01 mm and 15°**
   (documents made before keep what they hold): a hundredth of a millimetre is finer than any printer shows or slicer
   keeps (a resin printer's pixel is 0.02 to 0.05 mm, an FDM line 0.4 mm wide; PrusaSlicer and Cura simplify to about
   0.0125 and 0.025 mm), at about 1.3 to 1.4 times the triangles of 0.02 mm; the angle keeps a small hole round. The coarser
@@ -3380,7 +3398,16 @@ the choices are there for those who want them.
   (`swarf.mesh-off-tolerance`); a tolerance that would pass ten million triangles is refused (`swarf.export-too-fine`),
   and one finer than a single-precision number can hold at the model's distance from the origin is said
   (`swarf.export-tolerance-unkept`).
-- **A solid's mesh is its as-drawn mesh, moved.** *Proposed* (23 November 2026, Kerf request 47, changed twice the
+- **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
+  request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
+  last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the
+  shape's topology (its decision 4701); `SolidMesh` reads those points and the triangles on them (`ShapeMesh.Points`,
+  `NodePoints`), and an edge whose points Kerf couldn't share is Kerf's warning, said (`swarf.mesh-points-unshared`). A
+  turned export turns and sets down the solids before they are meshed, as a STEP's are (it turned the meshes), and where
+  the mesh's lowest point isn't then on Z = 0 (Kerf's tight box can lie 0.005 mm under it) moves them by what is left and
+  meshes again, the same triangles moved, so the mesh rests on the bed as before. The kept files' meshes are what they were (the guard sweep holds them to the
+  single-precision weld wherever that was closed). What follows is the history.
+  *Proposed* (23 November 2026, Kerf request 47, changed twice the
   same day in review): every mesh Swarf welds of a solid (an STL's or a 3MF's body, the print checks') is made one way,
   in one place (`SolidMesh`): Kerf's mesh of the solid without its own placement; each node moved once by the
   placement, in double precision (the normals turned with them, the triangles wound the other way where it reflects);
@@ -3487,7 +3514,10 @@ the choices are there for those who want them.
   refusal there has a code: a node that isn't there (`swarf.export-no-such-node`), no `--out` (`swarf.export-no-out`), a
   format that isn't one (`swarf.export-unknown-format`), a face that isn't a number from 0 (`swarf.export-no-such-face`),
   an empty sketch as STEP (`swarf.export-nothing`). A name of nothing but spaces is no name. No coordinate in a 3MF is
-  written with an exponent, and one within a millionth of a millimetre of nothing is written 0; the SVG writes none,
+  written with an exponent (Kerf's writer, from 0.10.0-offline.3: its numbers the shortest that read back the same).
+  *Changed* (24 November 2026): one within a millionth of a millimetre of nothing was written 0 by Swarf's own writer; Kerf
+  writes the number it is, in full, which reads back as itself, and no kept file depends on it;
+  the SVG writes none,
   and the DXF's entities none (its header holds AutoCAD's own placeholder extents, `1E+20`, as AutoCAD writes them).
 - **Said, never quiet:** every refusal and every note has a code and words a maker can act on, in the banner, on the
   command line (`WARNING … (code)`) and in the tool's reply alike; no exception's own text reaches the maker (a fault in
@@ -3605,7 +3635,14 @@ node after the selected one, named after the file, one undo step. Every head imp
   elements, 500,000 DXF entities, 200,000 curves a drawing; a NaN, an infinity or a point a kilometre away is refused.
 - **STEP** gives a solid, each of the file's solids a body (C17), named "node, name" from the file where it names them;
   Kerf converts its unit, and Swarf reads the unit the file's representation context assigns (what Kerf applies) to say
-  which it was (`… in inches, converted to mm`), warning where there is none (`swarf.import-step-no-unit`). What isn't a
+  which it was (`… in inches, converted to mm`), warning where there is none (`swarf.import-step-no-unit`). *Changed*
+  (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3): Kerf names the units (`ModelNode.FileUnits`) and warns of a part
+  that declares none and of several (`exchange.unit-missing`, `exchange.units-mixed`, its decision 4704), every
+  representation checked, as Swarf's own reading did; Swarf's reading is gone and Kerf's warnings are said in Swarf's
+  words, the parts Kerf names in its own as the detail. **New:** where only some parts declare none,
+  `swarf.import-step-no-unit` says "Some parts of … don't say what unit their lengths are in", which Swarf's reading
+  missed. Swarf reads through Kerf's `Step.Read`, placing each part by its assemblies as `Importers.ImportStep` does,
+  because the latter drops the units (request 49). What isn't a
   solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
   said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
 - **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
@@ -3617,9 +3654,13 @@ node after the selected one, named after the file, one undo step. Every head imp
   and touching faces, a corner on a face or faces in one plane are not crossings; checked up to 200,000 triangles, said
   beyond), separate pieces (a shell inside a shell is two). STL says no unit: millimetres, said with the size
   (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. Text with a byte-order mark or a
-  space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
-  normal, is read before Kerf is given it, and one that isn't finite (`1e999`, NaN) is refused naming its line or
-  triangle (`swarf.import-stl-not-finite`). Kerf 0.9.0 can't cut or join with a mesh, so
+  space before `solid` is text; one that ends before `endsolid` is said. A corner that isn't finite (`1e999`, NaN) is
+  refused naming its triangle (`swarf.import-stl-not-finite`). *Changed* (*proposed*, 24 November 2026, Kerf
+  0.10.0-offline.3, request 39): Kerf reads a binary STL by its length and refuses such a corner itself
+  (`exchange.not-finite`), and one past a thousand kilometres (`exchange.out-of-range`, said with the same code); Swarf's
+  own reading of every number before Kerf, which named a text file's line, and its retry of a binary file as text are
+  gone, and with them `swarf.import-stl-kerf-refused`. A normal that isn't finite is no longer refused: Kerf works the
+  normals out from the corners. Kerf 0.9.0 can't cut or join with a mesh, so
   nothing that wants a solid takes one; **Mesh to solid** makes a solid of a sound mesh (closed, one piece, facing out,
   not crossing itself) of at most 20,000 triangles, and refuses any other saying which fault.
 - **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each
@@ -4045,7 +4086,11 @@ nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are t
   pocket, 0.1 mm.
 - **Wrong is loud.** Kerf failing to measure or to intersect a pair is said for that pair, `swarf.fit-unchecked`, never
   taken as clear; a run cancelled says "not finished"; and the summary never says "nothing overlaps" where a pair wasn't
-  checked ("no overlap among the rest").
+  checked ("no overlap among the rest"). *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3): where Kerf
+  couldn't decide whether a point lies inside (`measurement.classification-unknown`, its decision 9502), the pair is
+  said as not checked with that reason ("it couldn't tell whether some points lie inside them: they are too near a
+  curved face"); and two faces in one plane whose intersection Kerf refused leave a touching pair's contact unknown
+  ("whether face to face isn't known"), never said as along an edge.
 - **Bounded:** at most 100 exact intersections and 500 distances a run (`FitChecks.MostBooleans`, `MostDistances`);
   past either, the pairs left are said by name as not checked (`swarf.fit-limit`), with the way round it (pick the
   parts that matter). Off the UI thread, with progress and Cancel, the store never held; Kerf's distance and intersection
@@ -4053,10 +4098,11 @@ nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are t
   distance between two threads' ruled faces, 105 solutions; 17 s on one thread), a lid on a box 9 ms; of the kept
   files, the most bodies, a pattern along a helix's 17 (136 pairs, every one clear by its boxes, no Kerf call), 9 ms,
   and a sketch's circle pattern extruded, 7 bodies with 6 pairs touching (6 distances, 6 intersections), 84 ms.
-  **Kerf request 43:** Kerf 0.9.0 takes a point a hundredth into a cut thread's groove for inside, so it can refuse a
-  true intersection of a tapped part and its bolt. A bolt in step with its hole never asks for one (the distance says
-  they don't meet); where a threaded pair meets and Kerf refuses the intersection, the pair is not checked
-  (`swarf.fit-thread-unchecked`, naming the thread), never clear and never an overlap.
+  **Kerf request 43:** Kerf 0.9.0 took a point a hundredth into a cut thread's groove for inside, so it could refuse a
+  true intersection of a tapped part and its bolt; answered, unreleased, in 0.10.0-offline.3. A bolt in step with its hole
+  never asks for one (the distance says they don't meet); where a threaded pair meets and Kerf refuses the intersection,
+  the pair is not checked (`swarf.fit-thread-unchecked`, naming the thread, and the reason where it is an undecided
+  point), never clear and never an overlap.
 - **Meshes on their triangles, said** (`OnMeshes`): a pair where a body is an imported mesh is measured between
   triangles (a solid meshed for it at the print checks' 0.01 mm), exactly for the triangles, through a grid of the
   triangles within the least gap, bounded at 20,000,000 triangle pairs (past it, not checked, said); crossing triangles
