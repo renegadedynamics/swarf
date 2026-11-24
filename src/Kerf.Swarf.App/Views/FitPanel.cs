@@ -252,7 +252,7 @@ public sealed class FitPanel : UserControl
 
         foreach (var line in report.Unchecked)
         {
-            _body.Children.Add(Wrapped(line, Tokens.Warning));
+            _body.Children.Add(Wrapped(line.Said, Tokens.Warning));
         }
 
         if (!report.Finished)

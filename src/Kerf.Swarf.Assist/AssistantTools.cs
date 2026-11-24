@@ -535,7 +535,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             var report = FitChecks.Run(workspace.State, least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
             var text = FitChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
-            return printer.Problem is { } problem ? $"WARNING {problem} (swarf.print-preferences)\n{text}" : text;
+            return printer.Problem is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
         }
         catch (ShapeExportException e)
         {

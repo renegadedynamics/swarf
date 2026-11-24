@@ -154,11 +154,12 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         }
 
         var report = await Check(Graph.Of([.. outside, List([.. items])]), mostBooleans: 1);
-        Assert.Equal(2, report.Pairs.Count(p => p.Code == "swarf.fit-limit"));
+        Assert.DoesNotContain(report.Pairs, p => p.Code == "swarf.fit-limit"); // said once, by count, not pair by pair
+        Assert.Equal(2, report.Stopped);
         var touching = Assert.Single(report.Pairs, p => p.Kind == FitKind.Touching);
         // The bound reached before its faces were looked at: where it touches isn't guessed.
         Assert.Contains("whether face to face wasn't looked at", touching.Message);
-        Assert.Contains(report.Unchecked, u => u.Contains("2 pairs weren't checked (at1 and at2; at2 and at3)", StringComparison.Ordinal));
+        Assert.Contains(report.Unchecked, u => u.Code == "swarf.fit-limit" && u.Said.Contains("2 pairs weren't checked (at1 and at2; at2 and at3)", StringComparison.Ordinal));
         Assert.DoesNotContain("nothing overlaps", report.Counted);
         Assert.Equal("1 pair touches; 2 pairs not checked; no overlap among the rest", report.Counted);
     }
@@ -226,9 +227,9 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.Equal(FitKind.Fit, pair.Kind);
         Assert.Equal("swarf.fit-thread", pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.098, 0.1005);
-        Assert.Contains("The M5 threads of tapped and bolt go together, 0.1 mm apart on their flanks at the nearest: the fit their allowances leave (0.4 mm on the diameter between them).", pair.Message);
+        Assert.Contains("Tapped and bolt: their M5 threads go together, 0.1 mm apart on their flanks at the nearest: the fit their allowances leave (0.4 mm on the diameter between them).", pair.Message);
         Assert.Equal("1 thread in its hole; nothing overlaps", report.Counted);
-        Assert.Equal((0, 1), report.Work); // no intersection: the distance said they don't meet
+        Assert.Equal(0, report.Work.Booleans); // no intersection: the distance said they don't meet
     }
 
     [Fact]

@@ -38,7 +38,9 @@ For a lid put on a box the answer is "1 pair touches; nothing overlaps": the lid
 - **Closer than the least gap:** a gap smaller than the gap you want between separate parts, with its figure.
 - **A thread's fit, a trap's fit:** a bolt in a tapped hole of its size, or a nut in its trap, is said as its own fit,
   from the allowance it was made with, not judged against the least gap. An M5 bolt in an M5 hole, each with Swarf's 0.2
-  mm allowance, is 0.1 mm off on its flanks: "the fit their allowances leave".
+  mm allowance, is 0.1 mm off on its flanks: "the fit their allowances leave". Only the thread is its own fit: the rest
+  of the bolt (its head over the plate, say) is measured against the least gap like any part. A bolt of another size
+  (an M6 in an M8 × 1 hole) is measured as any pair, and a nut must be the trap's own nut, sitting in its pocket.
 - **Clear:** pairs whose boxes are farther apart than the least gap are counted as clear without being measured.
 
 ## The least gap
@@ -65,6 +67,8 @@ it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
 - **"… weren't checked: the check stops after 100 exact intersections …":** a large model has more pairs that meet
   than the check will measure in one go. Pick faces on the parts that matter and check again.
 - **An imported mesh (STL or 3MF)** is checked on its triangles, and said so: an overlap with a mesh has no volume,
-  as a mesh is no solid. **Mesh to solid** makes it one, for exact figures.
+  as a mesh is no solid. **Mesh to solid** makes it one, for exact figures. A mesh with holes in it has no inside, so
+  whether another part lies within it is said as not checked. A mesh in a List beside solids isn't checked yet (nor shown
+  among them), and that is said: check the mesh's own node, or make it a solid in the List.
 
 Check fit never runs on its own, and an export never waits on it.

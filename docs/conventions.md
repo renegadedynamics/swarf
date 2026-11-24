@@ -3992,6 +3992,39 @@ nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are t
 - **Not covered, said:** whether parts can be put together (a path in for each), how they move, and what a printer does
   to sizes, which the least gap allows for.
 
+*Changed* (the first review, 24 November 2026, *proposed*): each of these said right where it was wrong, and is now said
+truly, with a test from the reviewer's case.
+
+- **The boxes are kept in double precision.** As floats, two cubes 0.196 mm apart 100 m from the origin were "clear by
+  their boxes". The boxes never clear a pair that measuring wouldn't.
+- **A thread's fit is a thread of the same size** (by its row's name, never a size typed in, and by its form: the hole
+  no smaller on both diameters, by the same), so an M6 in an M8 × 1 hole is measured as any pair, though they are one
+  pitch on one helix. **Only the thread is exempt:** the faces wholly within the thread (no farther from the axis than
+  the larger major radius, along the span and a pitch) are left out, and the rest of the two is measured by Kerf's
+  distance and warned against the least gap as any pair (`swarf.fit-rest-unchecked` where Kerf can't measure it). A
+  bolt's head 0.15 mm above its plate is warned, "outside their threads (though their M5 threads go together …)".
+  Within the larger of a pitch and the least gap of the thread is taken as the thread's, and said: any place of the
+  rest farther than that from the thread is at least that far from every thread face.
+- **A nut in its trap is the trap's nut** (its thickness within 2%, its corners within 85% to 102% of the nut's, a
+  chamfered nut's included, on the trap's axis, from the nut's figures the trap now records, `NutPlace.Flats` and
+  `Thickness`) **with both nearest points in the pocket**. A clamp round a plate whose box's middle was in the pocket
+  read as "a nut in its trap"; it is now warned at 0.05 mm.
+- **An open mesh has no inside:** whether another body is in it is said as not checked (`swarf.fit-mesh-open`), never
+  as apart, and the summary then never says "nothing overlaps".
+- **A gap of exactly the least gap is quiet:** warned only under it by more than a billionth of a millimetre
+  (`FitChecks.AtTheGap`; Kerf reads a gap made 0.2 mm as 0.19999999999999993). One truly under it is said with the
+  places that show it ("0.1999 mm"). **No non-zero figure reads nought:** under a hundredth, three significant figures
+  (1.6e-5 mm³ is "0.000016 mm³"; the number format of four places made it "0").
+- **Hidden bodies are known within their item**, as the view's list knows them: hiding one of two copies in one place
+  left both out.
+- **Each line of what isn't checked has its own code:** hidden bodies and sketches `swarf.fit-left-out`, the bound
+  `swarf.fit-limit` (one line, the count and the first eight pairs, where two hundred cubes in a row once gave 149
+  warnings), a mesh beside solids in a list `swarf.fit-mesh-left-out`. *Found, not fixed here:* a list's mesh among its
+  solids isn't shown or exported with them (`Shown.ItemsOf` has no mesh case, and an export takes only solids), so it
+  can't be checked; Check fit says so and never says "nothing overlaps" then.
+- **Cancel** inside Kerf's distance between two threads takes about 5 s to be honoured (Kerf's own interval); said, not
+  changed.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.

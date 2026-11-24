@@ -100,8 +100,17 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     /// <summary>How many pairs were looked at: every pair, or those among the bodies asked for.</summary>
     public int Looked { get; init; }
 
-    /// <summary>What wasn't checked and why, said beside the pairs: bodies hidden or left out, pairs past the bound.</summary>
-    public IReadOnlyList<string> Unchecked { get; init; } = [];
+    /// <summary>What wasn't checked and why, said beside the pairs, each with its code: bodies hidden or left out
+    /// (<c>swarf.fit-left-out</c>), a mesh the model's list doesn't show (<c>swarf.fit-mesh-left-out</c>), pairs past the
+    /// bound (<c>swarf.fit-limit</c>).</summary>
+    public IReadOnlyList<FitLine> Unchecked { get; init; } = [];
+
+    /// <summary>The pairs not checked because the check reached its bound: said once, by count and the first few.</summary>
+    public int Stopped { get; init; }
+
+    /// <summary>Bodies of the model that couldn't be checked at all, against the maker's wish (a mesh a list doesn't show
+    /// yet): while there are any, "nothing overlaps" is never said.</summary>
+    public int Missing { get; init; }
 
     /// <summary>The exact intersections and distances Kerf was asked for.</summary>
     public (int Booleans, int Distances) Work { get; init; }
@@ -122,7 +131,7 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
             var overlaps = Pairs.Count(p => p.Kind == FitKind.Overlap);
             var touching = Pairs.Count(p => p.Kind == FitKind.Touching);
             var close = Pairs.Count(p => p.Kind == FitKind.TooClose);
-            var notChecked = Pairs.Count(p => p.Kind == FitKind.Unchecked);
+            var notChecked = Pairs.Count(p => p.Kind == FitKind.Unchecked) + Stopped;
             var parts = new List<string>();
             if (overlaps > 0)
             {
@@ -158,16 +167,24 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
                 parts.Add(!Finished ? "not finished" : notChecked == 1 ? "1 pair not checked" : $"{notChecked} pairs not checked");
             }
 
-            // Never "nothing overlaps" where a pair wasn't checked: of the rest, only.
+            if (Missing > 0)
+            {
+                parts.Add(Missing == 1 ? "1 body not checked" : $"{Missing} bodies not checked");
+            }
+
+            // Never "nothing overlaps" where a pair or a body wasn't checked: of the rest, only.
             if (overlaps == 0)
             {
-                parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest" : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
+                parts.Add(notChecked > 0 || Missing > 0 || !Finished ? "no overlap among the rest" : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
             }
 
             return string.Join("; ", parts);
         }
     }
 }
+
+/// <summary>A line of what Check fit didn't check, with its code.</summary>
+public sealed record FitLine(string Code, string Said);
 
 /// <summary>Why Check fit couldn't run, in Swarf's own words, with a code.</summary>
 public sealed class FitCheckException(string message, string code) : Exception(message)
@@ -223,9 +240,11 @@ public static class FitChecks
                                 int mostBooleans = MostBooleans, int mostDistances = MostDistances)
     {
         var (id, what, items) = ItemsOf(s, node);
-        var hidden = withHidden ? [] : Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => b.Solid).ToList();
-        var bodies = new List<(FitBody Body, Shape? Solid, Func<FitMesh>? Mesh, IReadOnlyList<ThreadMark> Threads, IReadOnlyList<(NutPlace Place, string Name)> Traps)>();
-        var missed = new List<string>();
+        // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
+        // identical copies in one place are two bodies, and hiding one leaves the other.
+        var hidden = withHidden ? new HashSet<(string, int)>() : Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => (b.Item, b.Index)).ToHashSet();
+        var bodies = new List<Checked>();
+        var missed = new List<FitLine>();
         var left = 0;
         var sketches = 0;
         foreach (var item in items)
@@ -236,7 +255,7 @@ public static class FitChecks
             var map = BodyMap.Of(item.Shape);
             if (MeshValue.IsMesh(item.Shape) && value is MeshValue mesh)
             {
-                if (hidden.Any(h => h.IsSame(map.Solids[0])))
+                if (hidden.Contains((item.Id, 0)))
                 {
                     left++;
                     continue;
@@ -248,7 +267,7 @@ public static class FitChecks
                 foreach (var (name, triangles, closed) in parts)
                 {
                     var fit = FitMesh.Of(triangles.Positions, triangles.Corners, closed);
-                    bodies.Add((new FitBody(name, item.Id, item.Node, true) { Box = new Bounds(F(fit.Min), F(fit.Max)) }, null, () => fit, [], []));
+                    bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, true) { Box = new Bounds(F(fit.Min), F(fit.Max)) }, (fit.Min, fit.Max), null, () => fit, [], []));
                 }
 
                 continue;
@@ -265,25 +284,29 @@ public static class FitChecks
             var traps = value is PartValue q ? q.NutTraps.Select(t => (t, label)).ToList() : [];
             for (var i = 0; i < map.Count; i++)
             {
-                if (hidden.Any(h => h.IsSame(map.Solids[i])))
+                if (hidden.Contains((item.Id, i)))
                 {
                     left++;
                     continue;
                 }
 
                 var solid = map.Solids[i];
+                // Kept in double precision: far from the origin a float's box loses the hundredths the least gap is about.
                 var box = solid.Bounds(optimal: false);
-                var bounds = new Bounds(F(box.Min), F(box.Max));
+                var (min, max) = (new D3(box.Min.X, box.Min.Y, box.Min.Z), new D3(box.Max.X, box.Max.Y, box.Max.Z));
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
                 // A thread or a trap is this body's where its middle is in the body's box (a part of several solids).
                 bool Holds(Kerf.Geometry.Point3D at) => at.X >= box.Min.X && at.X <= box.Max.X && at.Y >= box.Min.Y && at.Y <= box.Max.Y && at.Z >= box.Min.Z && at.Z <= box.Max.Z;
                 var own = threads.Where(t => Holds(Along(t.Place, (t.Place.From + t.Place.To) / 2))).ToList();
                 var trapped = traps.Where(t => Holds(TrapMiddle(t.t))).Select(t => (t.t, t.label)).ToList();
-                bodies.Add((new FitBody(name, item.Id, item.Node, false) { Box = bounds }, solid, null, own, trapped));
+                bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, false) { Box = new Bounds(F(box.Min), F(box.Max)) }, (min, max), solid, null, own, trapped));
             }
         }
 
-        if (bodies.Count == 0)
+        // A mesh beside solids in a list isn't one of the shapes the view shows or an export writes yet (Shown.ItemsOf): it
+        // can't be checked either, and that is said, never left out quietly.
+        var meshes = MeshesLeftOut(s, id, items);
+        if (bodies.Count == 0 && meshes == 0)
         {
             throw left > 0
                 ? new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
@@ -292,17 +315,24 @@ public static class FitChecks
 
         if (left > 0)
         {
-            missed.Add($"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported.");
+            missed.Add(new FitLine("swarf.fit-left-out", $"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported."));
         }
 
         if (sketches > 0)
         {
-            missed.Add($"{(sketches == 1 ? "1 sketch" : $"{sketches} sketches")} {(sketches == 1 ? "isn't" : "aren't")} checked: a sketch has no volume to overlap.");
+            missed.Add(new FitLine("swarf.fit-left-out", $"{(sketches == 1 ? "1 sketch" : $"{sketches} sketches")} {(sketches == 1 ? "isn't" : "aren't")} checked: a sketch has no volume to overlap."));
+        }
+
+        if (meshes > 0)
+        {
+            missed.Add(new FitLine("swarf.fit-mesh-left-out",
+                                   $"{(meshes == 1 ? "1 imported mesh" : $"{meshes} imported meshes")} in {Lower(what)} {(meshes == 1 ? "isn't" : "aren't")} checked: a mesh beside solids in a list isn't shown " +
+                                   "or exported with them yet, so it can't be checked against them. Check the mesh's own node, or make it a solid (Mesh to solid) in the list."));
         }
 
         var report = new FitReport(id, what, gap, [.. bodies.Select(b => b.Body)], [])
         {
-            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen,
+            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen, Missing = meshes,
         };
 
         // Which pairs: all, or those among the bodies asked for (one: it with every other).
@@ -319,8 +349,9 @@ public static class FitChecks
             }
         }
 
-        // The boxes first, grown by the least gap: a pair whose boxes don't meet so is farther apart than it, with no Kerf call.
-        var near = pairs.Where(p => BoxGap(bodies[p.A].Body.Box, bodies[p.B].Body.Box) <= gap + Meeting).ToList();
+        // The boxes first, grown by the least gap: a pair whose boxes don't meet so is farther apart than it, with no Kerf
+        // call. In double precision, so the boxes never clear a pair that measuring wouldn't.
+        var near = pairs.Where(p => BoxGap(bodies[p.A].Box, bodies[p.B].Box) <= gap + Meeting).ToList();
         var found = new List<FitPair>();
         var (booleans, distances) = (0, 0);
         var stopped = new List<(int A, int B)>();
@@ -349,7 +380,7 @@ public static class FitChecks
                 FitPair pair;
                 try
                 {
-                    pair = Exact(a, b, Name(a), Name(b), sa, sb, first.Threads, second.Threads, first.Traps, second.Traps, gap, mostBooleans, ref booleans, cancellationToken);
+                    pair = Exact(a, b, Name(a), Name(b), sa, sb, first.Threads, second.Threads, first.Traps, second.Traps, gap, mostBooleans, ref booleans, ref distances, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -380,26 +411,57 @@ public static class FitChecks
             }
         }
 
+        // Past the bound, one line: how many, and the first few by name (two hundred cubes in a row once gave 149 warnings).
         if (stopped.Count > 0)
         {
             var named = string.Join("; ", stopped.Take(8).Select(p => $"{Name(p.A)} and {Name(p.B)}")) + (stopped.Count > 8 ? $"; and {stopped.Count - 8} more" : "");
-            foreach (var (a, b) in stopped)
-            {
-                found.Add(new FitPair(a, b, FitKind.Unchecked, "swarf.fit-limit",
-                                      $"{Cap(Name(a))} and {Name(b)} weren't checked: the check stops after {mostBooleans} exact intersections or {mostDistances} distances, so it can't run for ever on a large model."));
-            }
-
-            missed.Add($"{(stopped.Count == 1 ? "1 pair wasn't" : $"{stopped.Count} pairs weren't")} checked ({named}): the check stops after {mostBooleans} exact intersections or " +
-                       $"{mostDistances} distances. Pick faces on the bodies to check (or name them to the command), so only their pairs are checked.");
+            missed.Add(new FitLine("swarf.fit-limit",
+                                   $"{(stopped.Count == 1 ? "1 pair wasn't" : $"{stopped.Count} pairs weren't")} checked ({named}): the check stops after {mostBooleans} exact intersections or " +
+                                   $"{mostDistances} distances, so it can't run for ever on a large model. Pick faces on the bodies to check (or name them to the command), so only their pairs are checked."));
         }
 
         progress?.Report(1);
         return report with
         {
             Pairs = [.. found.OrderBy(p => Rank(p.Kind)).ThenBy(p => p.A).ThenBy(p => p.B)],
-            Clear = pairs.Count - near.Count, Looked = pairs.Count, Unchecked = missed, Finished = finished, Work = (booleans, distances),
+            Clear = pairs.Count - near.Count, Looked = pairs.Count, Unchecked = missed, Finished = finished, Work = (booleans, distances), Stopped = stopped.Count,
         };
     }
+
+    // A body to check: what is said of it, its box in double precision, and the solid (or the mesh) with its threads and traps.
+    private sealed record Checked(FitBody Body, (D3 Min, D3 Max) Box, Shape? Solid, Func<FitMesh>? Mesh, IReadOnlyList<ThreadMark> Threads,
+                                  IReadOnlyList<(NutPlace Place, string Name)> Traps);
+
+    // The imported meshes among a list's items (and its groups' and lists' within) that the items shown leave out.
+    private static int MeshesLeftOut(AppState s, NodeId id, IReadOnlyList<ShownItem> items)
+    {
+        if (s.Graph.Find(id)?.Node is not { Operation: Kerf.Swarf.Core.Operations.Flow.List } list)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        void Walk(Node owner)
+        {
+            foreach (var inner in owner.Blocks.SelectMany(b => b.Nodes))
+            {
+                if (OffValue.Shown(s.ResultOf(inner.Id)) is MeshValue && items.All(i => i.Node != inner.Id))
+                {
+                    count++;
+                }
+                else if (inner.Operation is Kerf.Swarf.Core.Operations.Flow.List)
+                {
+                    Walk(inner);
+                }
+            }
+        }
+
+        Walk(list);
+        return count;
+    }
+
+    private static string Lower(string what) => what.StartsWith("The ", StringComparison.Ordinal) || what.StartsWith("What ", StringComparison.Ordinal)
+        ? char.ToLowerInvariant(what[0]) + what[1..].TrimEnd(',') : what.TrimEnd(',');
 
     // The order pairs are listed in: what to look at first.
     private static int Rank(FitKind kind) => kind switch
@@ -461,10 +523,17 @@ public static class FitChecks
         return asked;
     }
 
+    /// <summary>
+    /// How far under the least gap a gap must be to be warned, in millimetres: a gap made exactly the least gap reads
+    /// 0.19999999999999993 from Kerf (its arithmetic in doubles), which is the gap asked for, not closer. A billionth of a
+    /// millimetre is far below anything a printer makes, and far above that rounding.
+    /// </summary>
+    public const double AtTheGap = 1e-9;
+
     // One pair of solids, exactly: Kerf's distance first; where it is nought, Kerf's intersection says overlap or touch.
     private static FitPair Exact(int a, int b, string nameA, string nameB, Shape sa, Shape sb, IReadOnlyList<ThreadMark> threadsA, IReadOnlyList<ThreadMark> threadsB,
                                  IReadOnlyList<(NutPlace Place, string Name)> trapsA, IReadOnlyList<(NutPlace Place, string Name)> trapsB, double gap, int mostBooleans, ref int booleans,
-                                 CancellationToken cancellationToken)
+                                 ref int distances, CancellationToken cancellationToken)
     {
         var measured = sa.Distance(sb, new DistanceOptions { Parallel = true }, cancellationToken);
         if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
@@ -474,39 +543,29 @@ public static class FitChecks
         }
 
         var d = distance.Value;
-        var (pa, pb) = (V(distance.Solutions[0].OnA), V(distance.Solutions[0].OnB));
+        var (onA, onB) = (distance.Solutions[0].OnA, distance.Solutions[0].OnB);
+        var (pa, pb) = (V(onA), V(onB));
         if (d > Meeting)
         {
-            var near = (pa, pb);
-            // A thread's own fit: an inside thread of one and an outside thread of the other, one helix, the nearest points
-            // in the thread. Said as the allowance's, not against the least gap, which is for parts printed side by side.
-            if ((Threaded(threadsA, threadsB, distance.Solutions[0].OnA) ?? Threaded(threadsB, threadsA, distance.Solutions[0].OnB)) is { } thread)
+            // A thread's own fit: an inside thread of one and an outside thread of the other of one size, both nearest points
+            // in the thread. Only the thread is judged by its allowance; the rest of the pair is measured against the least gap.
+            if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } thread && thread.Holds(onA) && thread.Holds(onB))
             {
-                return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread",
-                                   $"The {thread.Size} threads of {nameA} and {nameB} go together, {Mm(d)} mm apart on their flanks at the nearest: the fit their allowances leave " +
-                                   $"({Mm(thread.Allowances)} mm on the diameter between them).")
-                {
-                    Distance = d, Nearest = near,
-                };
+                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, d, (pa, pb), gap, ref distances, cancellationToken);
             }
 
-            if ((Trapped(trapsA, sb) ?? Trapped(trapsB, sa)) is { } trap)
+            // A nut in its trap: the other body is the trap's nut by its size and form, and both nearest points are in the pocket.
+            if (TrapOf(trapsA, sb, onA, onB) is { } holder)
             {
-                var (nut, holder) = Trapped(trapsA, sb) is not null ? (nameB, trap) : (nameA, trap);
-                return new FitPair(a, b, FitKind.Fit, "swarf.fit-trap",
-                                   $"{Cap(nut)} sits in the nut trap of {holder}, {Mm(d)} mm from its pocket at the nearest: the fit the trap's Allowance leaves.")
-                {
-                    Distance = d, Nearest = near,
-                };
+                return TrapFit(a, b, nameB, holder, d, (pa, pb));
             }
 
-            return d < gap
-                ? new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
-                              $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest: closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
-                {
-                    Distance = d, Nearest = near,
-                }
-                : new FitPair(a, b, FitKind.Apart, "swarf.fit-gap", $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest.") { Distance = d, Nearest = near };
+            if (TrapOf(trapsB, sa, onA, onB) is { } other)
+            {
+                return TrapFit(a, b, nameA, other, d, (pa, pb));
+            }
+
+            return Gap(a, b, nameA, nameB, d, (pa, pb), gap, "");
         }
 
         if (booleans >= mostBooleans)
@@ -521,10 +580,10 @@ public static class FitChecks
             // A tapped part and its bolt: Kerf 0.9.0 takes a point a hundredth into a thread's groove for inside, and so can
             // refuse a true intersection of the two (docs/kerf-requests.md, 43). Said as such, by the thread: never clear,
             // never an overlap.
-            if (Mating(threadsA, threadsB) is { } size)
+            if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } meeting)
             {
                 return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-thread-unchecked",
-                                   $"{Cap(nameA)} and {nameB} meet, and their {size} threads go together, but couldn't be checked further: Kerf couldn't intersect " +
+                                   $"{Cap(nameA)} and {nameB} meet, and their {meeting.Size} threads go together, but couldn't be checked further: Kerf couldn't intersect " +
                                    "the threads, which it can't yet do reliably for a thread in its tapped hole, so whether they overlap or only touch isn't known. " +
                                    "Check that the threads are in step (a part moved along the thread's axis by other than whole pitches isn't).")
                 {
@@ -569,6 +628,187 @@ public static class FitChecks
         {
             Distance = 0, Nearest = (pa, pb), Contact = area > 1e-9 ? area : null, Box = contact ?? new Bounds(pa, pa), Lines = lines,
         };
+    }
+
+    // A gap measured: warned with its figure where closer than the least gap (by more than AtTheGap), else said quietly.
+    private static FitPair Gap(int a, int b, string nameA, string nameB, double d, (Vector3, Vector3) near, double gap, string where) =>
+        d < gap - AtTheGap
+            ? new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
+                          $"{Cap(nameA)} and {nameB} are {Closer(d, gap)} mm apart at the nearest{where}: closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
+            {
+                Distance = d, Nearest = near,
+            }
+            : new FitPair(a, b, FitKind.Apart, "swarf.fit-gap", $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}.") { Distance = d, Nearest = near };
+
+    // A thread in its tapped hole: the thread is the allowance's fit; the rest of the two (a bolt's head over the plate, say)
+    // is measured on its own, the faces wholly within the thread left out, and warned against the least gap as any pair.
+    private static FitPair ThreadFit(int a, int b, string nameA, string nameB, Shape sa, Shape sb, ThreadPair thread, double d, (Vector3, Vector3) near, double gap,
+                                     ref int distances, CancellationToken cancellationToken)
+    {
+        var fit = $"their {thread.Size} threads go together, {Mm(d)} mm apart on their flanks at the nearest: the fit their allowances leave " +
+                  $"({Mm(thread.Allowances)} mm on the diameter between them)";
+        // A face is the thread's where every point of it found lies within the thread: no farther from the axis than the
+        // larger major radius, along it within the threads' span and a pitch. Any place of the rest farther than the margin
+        // from that is at least the margin from every thread face, so nothing nearer than the least gap is missed outside it.
+        var margin = Math.Max(thread.Pitch, gap) + 1e-3;
+        var restA = sa.Faces().Where(f => !thread.Within(f)).Select(f => (Shape)f).ToList();
+        var restB = sb.Faces().Where(f => !thread.Within(f)).Select(f => (Shape)f).ToList();
+        var said = $"Within {Mm(margin)} mm of the thread is taken as the thread's.";
+        if (restA.Count == 0 || restB.Count == 0)
+        {
+            return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread", $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
+            {
+                Distance = d, Nearest = near,
+            };
+        }
+
+        distances++;
+        var rest = Kerf.Topology.Compound.Create(restA).Distance(Kerf.Topology.Compound.Create(restB), new DistanceOptions { Parallel = true }, cancellationToken);
+        if (!rest.TryGetValue(out var other) || other.Solutions.Length == 0)
+        {
+            return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-rest-unchecked",
+                               $"{Cap(nameA)} and {nameB}: {fit}; but the rest of them couldn't be checked: Kerf couldn't measure the distance between their faces outside the thread.")
+            {
+                Distance = d, Nearest = near,
+            };
+        }
+
+        var restNear = (V(other.Solutions[0].OnA), V(other.Solutions[0].OnB));
+        if (other.Value < gap - AtTheGap)
+        {
+            return Gap(a, b, nameA, nameB, other.Value, restNear, gap, $" outside their threads (though {fit})");
+        }
+
+        return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread",
+                           $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(other.Value)} mm apart at the nearest. {said}")
+        {
+            Distance = d, Nearest = near,
+        };
+    }
+
+    private static FitPair TrapFit(int a, int b, string nut, string holder, double d, (Vector3, Vector3) near) =>
+        new(a, b, FitKind.Fit, "swarf.fit-trap", $"{Cap(nut)} sits in the nut trap of {holder}, {Mm(d)} mm from its pocket at the nearest: the fit the trap's Allowance leaves.")
+        {
+            Distance = d, Nearest = near,
+        };
+
+    /// <summary>A tapped hole's thread and a bolt's that go together: one size, one helix; the hole's axis and the span both
+    /// fill along it.</summary>
+    private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch)
+    {
+        private (double R, double H) Of(Kerf.Geometry.Point3D at)
+        {
+            var v = (at.X - Hole.Origin.X, at.Y - Hole.Origin.Y, at.Z - Hole.Origin.Z);
+            var h = Dot(v, Hole.Axis);
+            return (Math.Sqrt(Math.Max(0, Dot(v, v) - h * h)), h);
+        }
+
+        // Whether a nearest point is on the thread: between the minor and major radii, along the span.
+        public bool Holds(Kerf.Geometry.Point3D at) => Of(at) is var (r, h) && r <= Major + 1e-3 && r >= Minor - 1e-3 && h >= Lo - Pitch && h <= Hi + Pitch;
+
+        // Whether a point is within a margin of the thread's region.
+        public bool Near(Kerf.Geometry.Point3D at, double margin) => Of(at) is var (r, h) && r <= Major + 1e-3 + margin && h >= Lo - Pitch - margin && h <= Hi + Pitch + margin;
+
+        // Whether a face lies wholly in the thread's region: its points on a grid, and along its edges.
+        public bool Within(Kerf.Topology.Face face)
+        {
+            for (var i = 0; i <= 6; i++)
+            {
+                for (var j = 0; j <= 6; j++)
+                {
+                    if (!Near(face.PositionAt(i / 6.0, j / 6.0), 0))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return ((Shape)face).Edges().All(e => Enumerable.Range(0, 13).All(k => Near(e.PositionAt(k / 12.0), 0)));
+        }
+    }
+
+    // A tapped hole's thread of one body and a bolt's of the other that go together: one hand, one pitch, one axis line, one
+    // size (by name, never a size typed in, and by their forms: the hole's no smaller on both diameters, by the same), spans
+    // that meet. A bolt of another size of the same pitch is no thread's fit, and is measured as any pair.
+    private static ThreadPair? Fitting(IReadOnlyList<ThreadMark> mine, IReadOnlyList<ThreadMark> theirs)
+    {
+        foreach (var m in mine.Where(t => t.Place.Inside))
+        {
+            foreach (var o in theirs.Where(t => !t.Place.Inside))
+            {
+                var (p, q) = (m.Place, o.Place);
+                var d = (q.Origin.X - p.Origin.X, q.Origin.Y - p.Origin.Y, q.Origin.Z - p.Origin.Z);
+                var along = Dot(d, p.Axis);
+                var off = (d.Item1 - along * p.Axis.X, d.Item2 - along * p.Axis.Y, d.Item3 - along * p.Axis.Z);
+                var way = Dot(p.Axis, q.Axis);
+                var (major, minor) = (p.Major - q.Major, p.Minor - q.Minor);
+                if (m.LeftHanded != o.LeftHanded || Math.Abs(p.Pitch - q.Pitch) > 1e-6 || Math.Abs(way) < 1 - 1e-9 || Math.Sqrt(Dot(off, off)) > 1e-4 ||
+                    m.Size != o.Size || m.Size == "custom" || major < -1e-9 || Math.Abs(major - minor) > 1e-6)
+                {
+                    continue;
+                }
+
+                var (from, to) = (along + way * q.From, along + way * q.To);
+                var (lo, hi) = (Math.Min(p.From, p.To), Math.Max(p.From, p.To));
+                var (boltLo, boltHi) = (Math.Min(from, to), Math.Max(from, to));
+                if (boltHi < lo || boltLo > hi)
+                {
+                    continue;
+                }
+
+                return new ThreadPair(m.Size, 2 * major, p, Math.Min(lo, boltLo), Math.Max(hi, boltHi), p.Major, Math.Min(p.Minor, q.Minor), p.Pitch);
+            }
+        }
+
+        return null;
+    }
+
+    // The nut trap of one body another sits in as its nut: the other is the trap's nut by its form (as thick as the nut,
+    // its corners as far out as the nut's, a little less where they are chamfered, on the trap's axis), and both nearest
+    // points lie in the pocket. Anything else (a clamp round the plate) is measured as any pair.
+    private static string? TrapOf(IReadOnlyList<(NutPlace Place, string Name)> traps, Shape nut, Kerf.Geometry.Point3D onA, Kerf.Geometry.Point3D onB)
+    {
+        foreach (var (place, name) in traps)
+        {
+            if (place.Flats <= 0)
+            {
+                continue;
+            }
+
+            (double R, double H) Of(Kerf.Geometry.Point3D at)
+            {
+                var v = (at.X - place.Origin.X, at.Y - place.Origin.Y, at.Z - place.Origin.Z);
+                var h = Dot(v, place.Axis);
+                return (Math.Sqrt(Math.Max(0, Dot(v, v) - h * h)), h);
+            }
+
+            var (low, high) = (Math.Min(place.Bottom, place.Top), Math.Max(place.Bottom, place.Top));
+            var corner = place.Across / Math.Sqrt(3);
+            bool InPocket(Kerf.Geometry.Point3D at) => Of(at) is var (r, h) && r <= corner + 1e-3 && h >= low - 1e-3 && h <= high + 1e-3;
+            if (!InPocket(onA) || !InPocket(onB))
+            {
+                continue;
+            }
+
+            var points = nut.Vertices().Select(v => ((Shape)v).Center()).ToList();
+            if (points.Count == 0)
+            {
+                continue;
+            }
+
+            var heights = points.Select(p => Of(p).H).ToList();
+            var outmost = points.Max(p => Of(p).R);
+            var middle = new Kerf.Geometry.Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+            var nutCorner = place.Flats / Math.Sqrt(3);
+            var thick = heights.Max() - heights.Min();
+            if (Math.Abs(thick - place.Thickness) <= Math.Max(0.02, 0.02 * place.Thickness) && outmost >= 0.85 * nutCorner && outmost <= 1.02 * nutCorner &&
+                Of(middle).R <= 0.05 * place.Flats)
+            {
+                return name;
+            }
+        }
+
+        return null;
     }
 
     // The faces of two solids lying on one another (flat, facing each other, in one plane), the area they share, the box
@@ -628,93 +868,6 @@ public static class FitChecks
         return (area, box, lines, true);
     }
 
-    // A thread of one and a thread of the other that go together: one inside, one outside, of one pitch and hand on one axis
-    // line, their spans meeting, and the nearest point (on the first's body) within the first's thread: its size, and the
-    // allowances between them on the diameter.
-    private static (string Size, double Allowances)? Threaded(IReadOnlyList<ThreadMark> mine, IReadOnlyList<ThreadMark> theirs, Kerf.Geometry.Point3D at)
-    {
-        foreach (var m in mine)
-        {
-            foreach (var o in theirs)
-            {
-                var (p, q) = (m.Place, o.Place);
-                var dot = Dot(p.Axis, q.Axis);
-                if (p.Inside == q.Inside || m.LeftHanded != o.LeftHanded || Math.Abs(p.Pitch - q.Pitch) > 1e-6 || Math.Abs(dot) < 1 - 1e-9)
-                {
-                    continue;
-                }
-
-                // One line: the other's origin on this one's axis.
-                var d = (q.Origin.X - p.Origin.X, q.Origin.Y - p.Origin.Y, q.Origin.Z - p.Origin.Z);
-                var along = Dot(d, p.Axis);
-                var off = (d.Item1 - along * p.Axis.X, d.Item2 - along * p.Axis.Y, d.Item3 - along * p.Axis.Z);
-                if (Math.Sqrt(Dot(off, off)) > 1e-4)
-                {
-                    continue;
-                }
-
-                // The point within this thread: no farther from the axis than its major radius, along it within its span.
-                var v = (at.X - p.Origin.X, at.Y - p.Origin.Y, at.Z - p.Origin.Z);
-                var h = Dot(v, p.Axis);
-                var r = Math.Sqrt(Math.Max(0, Dot(v, v) - h * h));
-                var (inside, outside) = p.Inside ? (p, q) : (q, p);
-                if (r <= Math.Max(p.Major, q.Major) + 1e-3 && r >= Math.Min(p.Minor, q.Minor) - 1e-3 && h >= Math.Min(p.From, p.To) - p.Pitch && h <= Math.Max(p.From, p.To) + p.Pitch)
-                {
-                    return (m.Size, 2 * (inside.Major - outside.Major));
-                }
-            }
-        }
-
-        return null;
-    }
-
-    // The size of a thread of one that goes with a thread of the other (one inside, one outside, of one pitch and hand on one
-    // axis line), wherever the two meet; null where none does.
-    private static string? Mating(IReadOnlyList<ThreadMark> mine, IReadOnlyList<ThreadMark> theirs)
-    {
-        foreach (var m in mine)
-        {
-            foreach (var o in theirs)
-            {
-                var (p, q) = (m.Place, o.Place);
-                var d = (q.Origin.X - p.Origin.X, q.Origin.Y - p.Origin.Y, q.Origin.Z - p.Origin.Z);
-                var along = Dot(d, p.Axis);
-                var off = (d.Item1 - along * p.Axis.X, d.Item2 - along * p.Axis.Y, d.Item3 - along * p.Axis.Z);
-                if (p.Inside != q.Inside && m.LeftHanded == o.LeftHanded && Math.Abs(p.Pitch - q.Pitch) <= 1e-6 && Math.Abs(Dot(p.Axis, q.Axis)) >= 1 - 1e-9 &&
-                    Math.Sqrt(Dot(off, off)) <= 1e-4)
-                {
-                    return m.Size;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    // The nut trap of a part another body sits in: the other's middle within the trap's pocket.
-    private static string? Trapped(IReadOnlyList<(NutPlace Place, string Name)> traps, Shape other)
-    {
-        if (traps.Count == 0)
-        {
-            return null;
-        }
-
-        var box = other.Bounds(optimal: false);
-        var c = new Kerf.Geometry.Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
-        foreach (var (place, name) in traps)
-        {
-            var v = (c.X - place.Origin.X, c.Y - place.Origin.Y, c.Z - place.Origin.Z);
-            var h = Dot(v, place.Axis);
-            var r = Math.Sqrt(Math.Max(0, Dot(v, v) - h * h));
-            if (r <= place.Across / Math.Sqrt(3) && h >= Math.Min(place.Bottom, place.Top) - 1e-6 && h <= Math.Max(place.Bottom, place.Top) + 1e-6)
-            {
-                return name;
-            }
-        }
-
-        return null;
-    }
-
     // One pair where a body is a mesh: on triangles (a solid meshed for it), within the mesh's tolerance; overlap said
     // without a volume, since a mesh is no solid.
     private static FitPair OnMeshes(int a, int b, string nameA, string nameB, FitMesh ma, FitMesh mb, string mesh, double gap, CancellationToken cancellationToken)
@@ -741,16 +894,32 @@ public static class FitChecks
             };
         }
 
+        // An open mesh has no inside: whether the other is in it can't be told, and that is said, never taken as "not inside".
+        FitPair Open(FitMesh which) => new(a, b, FitKind.Unchecked, "swarf.fit-mesh-open",
+                                           $"{Cap(nameA)} and {nameB} couldn't be checked: {(ReferenceEquals(which, ma) ? nameA : nameB)} isn't closed (its mesh has holes), " +
+                                           "so whether the other lies inside it can't be told. Mend the mesh (or make it a solid), and check again.")
+        {
+            OnMeshes = true,
+        };
+
         // Nothing crosses: one may still be wholly inside the other, told by whether a point of it is inside.
         foreach (var (inner, outer, innerName, outerName) in new[] { (ma, mb, nameA, nameB), (mb, ma, nameB, nameA) })
         {
-            if (inner.Count > 0 && Within(inner.Min, inner.Max, outer.Min, outer.Max) && FitGeometry.Inside(outer, inner.Node(inner.T[0])) == true)
+            if (inner.Count == 0 || !Within(inner.Min, inner.Max, outer.Min, outer.Max))
             {
-                return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
-                                   $"{Cap(innerName)} is wholly inside {outerName}{on}: all of it, about {Volume(inner.Volume)} by its mesh, is shared.")
-                {
-                    Distance = 0, Box = new Bounds(F(inner.Min), F(inner.Max)), OnMeshes = true,
-                };
+                continue;
+            }
+
+            switch (FitGeometry.Inside(outer, inner.Node(inner.T[0])))
+            {
+                case null:
+                    return Open(outer);
+                case true:
+                    return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
+                                       $"{Cap(innerName)} is wholly inside {outerName}{on}: all of it, about {Volume(inner.Volume)} by its mesh, is shared.")
+                    {
+                        Distance = 0, Box = new Bounds(F(inner.Min), F(inner.Max)), OnMeshes = true,
+                    };
             }
         }
 
@@ -764,9 +933,19 @@ public static class FitChecks
         {
             // Meeting with no surfaces crossing strictly (faces lying in one plane, edges along faces) may still be an
             // overlap: two cubes side by side, half into each other, share their top and side planes. A point just inside
-            // one, by a face of it the other comes near, lying inside the other says so.
+            // one, by a face of it the other comes near, lying inside the other says so; an open mesh can't say.
             foreach (var (inner, outer, innerName, outerName) in new[] { (ma, mb, nameA, nameB), (mb, ma, nameB, nameA) })
             {
+                if (!inner.Closed)
+                {
+                    return Open(inner);
+                }
+
+                if (!outer.Closed)
+                {
+                    return Open(outer);
+                }
+
                 if (FitGeometry.Shares(inner, outer, cancellationToken) is { } inside)
                 {
                     return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
@@ -785,13 +964,7 @@ public static class FitChecks
             };
         }
 
-        return found.Distance < gap
-            ? new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
-                          $"{Cap(nameA)} and {nameB} are {Mm(found.Distance)} mm apart at the nearest{on}: closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
-            {
-                Distance = found.Distance, Nearest = near, OnMeshes = true,
-            }
-            : new FitPair(a, b, FitKind.Apart, "swarf.fit-gap", $"{Cap(nameA)} and {nameB} are {Mm(found.Distance)} mm apart at the nearest{on}.") { Distance = found.Distance, Nearest = near, OnMeshes = true };
+        return Gap(a, b, nameA, nameB, found.Distance, near, gap, on) with { OnMeshes = true };
     }
 
     // A solid meshed to be checked against a mesh, at the print checks' fine tolerance.
@@ -840,11 +1013,12 @@ public static class FitChecks
 
     private static double Dot((double X, double Y, double Z) a, (double X, double Y, double Z) b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
-    // The distance between two boxes: no point of one nearer the other than it.
-    private static double BoxGap(Bounds a, Bounds b)
+    // The distance between two boxes in double precision: no point of one nearer the other than it.
+    private static double BoxGap((D3 Min, D3 Max) a, (D3 Min, D3 Max) b)
     {
-        var gap = Vector3.Max(Vector3.Max(a.Min - b.Max, b.Min - a.Max), Vector3.Zero);
-        return gap.Length();
+        static double Apart(double aMin, double aMax, double bMin, double bMax) => Math.Max(0, Math.Max(aMin - bMax, bMin - aMax));
+        var (x, y, z) = (Apart(a.Min.X, a.Max.X, b.Min.X, b.Max.X), Apart(a.Min.Y, a.Max.Y, b.Min.Y, b.Max.Y), Apart(a.Min.Z, a.Max.Z, b.Min.Z, b.Max.Z));
+        return Math.Sqrt(x * x + y * y + z * z);
     }
 
     private static Vector3 V(Kerf.Geometry.Point3D p) => new((float)p.X, (float)p.Y, (float)p.Z);
@@ -855,19 +1029,38 @@ public static class FitChecks
 
     private static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
-    /// <summary>A distance as Check fit says it: to three places under a millimetre (0.1, 0.05), two under ten, one above;
-    /// a gap of a few thousandths keeps its figures, never rounded to nought.</summary>
+    /// <summary>A distance as Check fit says it: to one place from ten, two from one, three from a hundredth, and below that
+    /// to three significant figures, so a gap of a few thousandths keeps its figures and a non-zero one never reads nought.</summary>
     public static string Mm(double value)
     {
         var v = Math.Abs(value);
-        return NumberValue.Format(Math.Round(value, v >= 10 ? 1 : v >= 1 ? 2 : v >= 0.01 ? 3 : 6));
+        return Figure(v >= 10 ? Math.Round(value, 1) : v >= 1 ? Math.Round(value, 2) : v >= 0.01 ? Math.Round(value, 3) : Significant(value));
     }
 
-    /// <summary>A volume: "282.7 mm³", "0.004 mm³".</summary>
-    public static string Volume(double value) => $"{NumberValue.Format(Math.Round(value, value >= 10 ? 1 : value >= 0.01 ? 3 : 6))} mm³";
+    /// <summary>A gap closer than the least gap, with as many places as show it is closer: 0.1999, never 0.2.</summary>
+    public static string Closer(double value, double gap)
+    {
+        var said = Mm(value);
+        for (var places = 3; places <= 12 && double.Parse(said, CultureInfo.InvariantCulture) >= gap; places++)
+        {
+            said = Figure(Math.Round(value, places));
+        }
+
+        return said;
+    }
+
+    /// <summary>A volume: "282.7 mm³", "0.000016 mm³"; never nought for one that isn't.</summary>
+    public static string Volume(double value) => $"{Figure(Math.Abs(value) >= 10 ? Math.Round(value, 1) : Math.Abs(value) >= 0.01 ? Math.Round(value, 3) : Significant(value))} mm³";
 
     /// <summary>An area: "480 mm²".</summary>
-    public static string AreaSaid(double value) => $"{NumberValue.Format(Math.Round(value, value >= 10 ? 1 : 3))} mm²";
+    public static string AreaSaid(double value) => $"{Figure(Math.Abs(value) >= 10 ? Math.Round(value, 1) : Math.Abs(value) >= 0.01 ? Math.Round(value, 3) : Significant(value))} mm²";
+
+    // A figure to three significant places.
+    private static double Significant(double value) =>
+        value == 0 ? 0 : Math.Round(value, Math.Clamp(2 - (int)Math.Floor(Math.Log10(Math.Abs(value))), 0, 15));
+
+    // A number written as rounded, without a fixed count of places (NumberValue.Format keeps four, which made 1.6e-5 nought).
+    private static string Figure(double value) => value.ToString("0.###############", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The report as the command line and the assistants say it: what was checked and against what least gap, each pair
@@ -895,7 +1088,7 @@ public static class FitChecks
 
         foreach (var line in report.Unchecked)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {line} (swarf.fit-unchecked)");
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {line.Said} ({line.Code})");
         }
 
         text.AppendLine(Measured + (report.Bodies.Any(b => b.Mesh) ? " A mesh is measured on its triangles, as said." : ""));
