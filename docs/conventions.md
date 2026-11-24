@@ -241,7 +241,7 @@ collected (18 MB a test, past 8 GB in all): `CloseWhatTheTestLeftOpen` closes, a
 test needn't close a window that closes when asked; one whose closing asks first (the desktop's window with unsaved
 changes) the test must answer or close itself, and the hook fails a test that leaves one, as it does one that opens a
 window while no test is running. Work that ends on the thread pool posts to a dispatcher taken on the UI thread, or the
-control's own, never `Dispatcher.UIThread` looked up there (in the app as in the tests; `OnUi.Post()` for a test's
+control's own, never `Dispatcher.UIThread` looked up there (in the shared app code and in the tests; the desktop head and the fault net, which run only once `Dispatcher.UIThread` is bound at start-up, may still look it up; `OnUi.Post()` for a test's
 store): the headless tests make a new application and dispatcher for each test, and a pool thread that looks the UI
 thread's dispatcher up between two tests makes the next test's its own, so that test fails before it starts ("The
 calling thread cannot access this object", a Test Case Cleanup Failure).
