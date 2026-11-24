@@ -8,5 +8,7 @@
   <ItemGroup>
     <!-- Ends a test process whose test host has gone, so none is left running on its own (OrphanGuard.cs). -->
     <Compile Include="$(MSBuildThisFileDirectory)OrphanGuard.cs" Link="OrphanGuard.cs" />
+    <!-- Starts the slow test classes first, so the run never ends on one of them alone (LongFirst.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)LongFirst.cs" Link="LongFirst.cs" />
   </ItemGroup>
 </Project>

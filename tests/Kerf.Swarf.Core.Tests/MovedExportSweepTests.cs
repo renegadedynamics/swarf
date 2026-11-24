@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
+using static Kerf.Swarf.Core.Tests.MovedExportSweepTests;
 using static Kerf.Swarf.Core.Tests.S;
 using Shape = Kerf.Topology.Shape;
 
@@ -23,13 +24,14 @@ namespace Kerf.Swarf.Core.Tests;
 /// ordinary run a fixed sample, every tenth, and the kept files that are a Join of moved parts (the case request 47 was
 /// found on) or threaded (a thread's tools are moved before they are cut or joined).
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(132, "Each threaded file's placements mesh its thread again: up to 1 min 20 s a case on a loaded machine (24 November 2026).")]
 public sealed class MovedExportSweepTests(ITestOutputHelper output)
 {
-    private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
+    internal static readonly CancellationToken Token = TestContext.Current.CancellationToken;
 
     // The placements appended after the graph's result, each a name, its nodes, and the nodes of the baseline it is held
     // to (none: the unmoved part).
-    private static IEnumerable<(string Label, Node[] Nodes, Node[]? Baseline)> Placements(Node last)
+    internal static IEnumerable<(string Label, Node[] Nodes, Node[]? Baseline)> Placements(Node last)
     {
         var turned = Node("op.rotate", ("shape", Ref(last)), ("axis", AxisOf("X")), ("angle", Deg(90)));
         var up = Node("op.move", ("shape", Ref(turned)), ("by", Vector(0, 0, 10)));
@@ -52,22 +54,74 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                       [drawnCopy, drawnJoin, t3, Node("op.move", ("shape", Ref(t3)), ("by", Vector(0, 0, 10)))]);
     }
 
-    private sealed record Case(string Label, Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, string? Code);
+    internal sealed record Case(string Label, Graph Graph, ShapeFile Stl, string? Code);
 
-    [Fact]
-    public async Task Every_solid_turned_and_moved_exports_closed_wherever_it_was_unmoved()
+    // The run's cases (24 November 2026). All in one test took six minutes: past the run's two-minute hang limit once it
+    // was the last test still running, so the run was aborted with the test unfinished, and its process went on working
+    // with nothing to report to. A threaded file is most of that, as each of its programs cuts its thread again (3 to 4 s
+    // apiece compiled and run) and each placement meshes it twice: an M8 bolt took two minutes on its own. So every kept
+    // file without a thread is one case (under half a minute), and each threaded one is a case of its own, for the sweeps
+    // one for each placement. The slowest, an M8 bolt joined to itself, then takes 1 min 20 s alone, and more on a loaded
+    // machine, so these classes are started first (RunsLong). A threaded file under problems/ is a refusal, no solid: it
+    // stays with the rest.
+    internal const string Unthreaded = "every kept file in the sample without a thread";
+
+    internal const string EveryPlacement = "every placement";
+
+    private static bool Threaded(string root, string file) => ExportSweep.Threaded(root, file);
+
+    /// <summary>The sweep's cases: the kept files without a thread, every placement; then each threaded file with each.</summary>
+    public static TheoryData<string, string> Placed()
     {
         var root = ExportSweep.Root();
+        var data = new TheoryData<string, string> { { Unthreaded, EveryPlacement } };
+        foreach (var file in ExportSweep.KeptFiles(root).Where(f => Threaded(root, f)))
+        {
+            foreach (var (label, _, _) in Placements(Node("part.box")))
+            {
+                data.Add(file, label);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>The weld's cases: the kept files without a thread, then each threaded file.</summary>
+    public static TheoryData<string> Meshed()
+    {
+        var root = ExportSweep.Root();
+        var data = new TheoryData<string> { Unthreaded };
+        foreach (var file in ExportSweep.KeptFiles(root).Where(f => Threaded(root, f)))
+        {
+            data.Add(file);
+        }
+
+        return data;
+    }
+
+    // The kept files a case is of: for the unthreaded, the ordinary run's sample, every tenth file and those that join
+    // moved parts (every one with SWARF_EXPORT_ALL=1), picked by their place in the folder's order; or the one file named.
+    internal static List<string> Files(string root, string which)
+    {
+        if (which != Unthreaded)
+        {
+            return [which];
+        }
+
         var all = Environment.GetEnvironmentVariable(SuppressExportSweepTests.AllSwitch) == "1";
-        var files = ExportSweep.KeptFiles(root);
+        return [.. ExportSweep.KeptFiles(root).Where((f, i) => !Threaded(root, f) && (all || i % 10 == 0 || JoinsMovedParts(root, f)))];
+    }
+
+    [Theory]
+    [MemberData(nameof(Placed))]
+    public async Task Every_solid_turned_and_moved_exports_closed_wherever_it_was_unmoved(string which, string placement)
+    {
+        var root = ExportSweep.Root();
         var evaluator = new Evaluator();
         var failures = new List<string>();
         var (solids, variants, openUnmoved, refusedBoth) = (0, 0, new List<string>(), 0);
-        // Per file: the unmoved case first, then each placement's.
-        var cases = new List<List<Case>>();
-        for (var f = 0; f < files.Count; f++)
+        foreach (var file in Files(root, which))
         {
-            var file = files[f];
             var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
             if (graph.Nodes.Count == 0)
             {
@@ -75,7 +129,7 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
             }
 
             var results = await evaluator.Evaluate(graph, Token);
-            if (ExportSweep.Expected(graph, results) is not PartValue part || !(all || f % 10 == 0 || JoinsMovedParts(graph)))
+            if (ExportSweep.Expected(graph, results) is not PartValue part)
             {
                 continue;
             }
@@ -87,11 +141,10 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
             }
 
             solids++;
-            var group = new List<Case> { new(file, graph, results, Program(graph, results)) };
             // The graph's result, found as the export finds it: its last node but those stepped over (off with nothing to
             // hand on, D2's "Suppress"; a reference image).
             var last = graph.Nodes.Last(n => !ShapeExport.SteppedOver(n, results[n.Id]));
-            foreach (var (label, nodes, baselineNodes) in Placements(last))
+            foreach (var (label, nodes, baselineNodes) in Placements(last).Where(p => placement == EveryPlacement || p.Label == placement))
             {
                 var name = $"{file}, {label}";
                 var baseline = unmoved.Value;
@@ -159,14 +212,131 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                 {
                     failures.Add($"{name}: its STL encloses {after} mm³, where its baseline's encloses {before} mm³ (at most {allowed} apart)");
                 }
+            }
+        }
 
-                group.Add(new(name, variant, moved, Program(variant, moved)));
+        output.WriteLine($"{which}, {placement}: {solids} solids, {variants} placed ({refusedBoth} Joins refused as drawn); " +
+                         $"baseline open: {string.Join(", ", openUnmoved.Distinct())}");
+        Assert.True(variants > 0, "No solid was placed.");
+        Assert.True(failures.Count == 0, $"{failures.Count} of {variants}:\n{string.Join("\n", failures.Take(30))}");
+    }
+
+    // Whether a graph joins (or cuts) parts that were moved first, the shape request 47 was met on, or threads a part (a
+    // thread or a threaded hole, which moves its tools before it cuts or joins them): so the ordinary run always has some.
+    private static bool JoinsMovedParts(string root, string file) =>
+        JoinsMovedParts(GraphFile.Read(File.ReadAllText(Path.Combine(root, file))));
+
+    private static bool JoinsMovedParts(Graph graph) =>
+        graph.Nodes.Any(n => n.Operation is "op.join" or "op.cut") && graph.Nodes.Any(n => n.Operation is "op.move" or "op.rotate" or "op.place-against") ||
+        graph.Nodes.Any(n => n.Operation == "op.thread" || n.Arguments.ContainsKey("thread"));
+
+    // The graph's result written as STL and as 3MF; null where it isn't written (refused).
+    internal static (ShapeFile Stl, ShapeFile ThreeMf)? Files(Graph graph, IReadOnlyDictionary<NodeId, Value> results, out string? refused)
+    {
+        refused = null;
+        try
+        {
+            return (ShapeExport.Write(graph, results, ShapeFormat.Stl, Token), ShapeExport.Write(graph, results, ShapeFormat.ThreeMf, Token));
+        }
+        catch (ShapeExportException e)
+        {
+            refused = $"{e.Code}: {e.Said}";
+            return null;
+        }
+    }
+
+    // The graph's result written as STL; null where it isn't written (refused).
+    internal static ShapeFile? Stl(Graph graph, IReadOnlyDictionary<NodeId, Value> results)
+    {
+        try
+        {
+            return ShapeExport.Write(graph, results, ShapeFormat.Stl, Token);
+        }
+        catch (ShapeExportException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Open(ShapeFile file) => file.Warnings.Any(w => w.Code == "swarf.mesh-open");
+
+    internal static string? Program(Graph graph, IReadOnlyDictionary<NodeId, Value> results)
+    {
+        try
+        {
+            return CSharpExport.Export(graph, out _, results: results);
+        }
+        catch (ExportException)
+        {
+            return null;
+        }
+    }
+
+    // Whether the program's part writes the STL the app writes of the graph's result, byte for byte.
+    internal static bool Same(Case c, Part built)
+    {
+        try
+        {
+            var program = ShapeExport.Write(built, c.Stl.Node, "The program's result", ShapeFormat.Stl, c.Graph.Settings.Export, Token);
+            return program.Data.AsSpan().SequenceEqual(c.Stl.Data);
+        }
+        catch (ShapeExportException)
+        {
+            return false;
+        }
+    }
+}
+
+/// <summary>
+/// The sweep's exported programs (<see cref="MovedExportSweepTests"/>): a class of its own, so its cases run beside the
+/// meshes' rather than after them (all of the sweep in one class took ten minutes on a loaded machine, 24 November 2026).
+/// </summary>
+[Kerf.Swarf.Tests.RunsLong(137, "Each threaded file's programs cut its thread again: up to 1 min 30 s a case on a loaded machine (24 November 2026).")]
+public sealed class MovedExportProgramTests(ITestOutputHelper output)
+{
+    // Each placement's exported program, held to the app's STL of it wherever the unmoved part's program writes the app's
+    // STL. A test of its own, apart from the meshes (MovedExportSweepTests): a threaded file's Join was three to four Booleans of two threads
+    // in one case (two minutes for an M8 bolt), and each half needs only two.
+    [Theory]
+    [MemberData(nameof(Placed), MemberType = typeof(MovedExportSweepTests))]
+    public async Task Every_solid_turned_and_moved_exports_code_that_writes_the_apps_STL_wherever_it_did_unmoved(string which, string placement)
+    {
+        var root = ExportSweep.Root();
+        var evaluator = new Evaluator();
+        // Per file: the unmoved case first, then each placement's that the app writes.
+        var cases = new List<List<Case>>();
+        foreach (var file in MovedExportSweepTests.Files(root, which))
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
+            if (graph.Nodes.Count == 0)
+            {
+                continue;
+            }
+
+            var results = await evaluator.Evaluate(graph, Token);
+            if (ExportSweep.Expected(graph, results) is not PartValue || Stl(graph, results) is not { } unmoved)
+            {
+                continue;
+            }
+
+            var group = new List<Case> { new(file, graph, unmoved, Program(graph, results)) };
+            var last = graph.Nodes.Last(n => !ShapeExport.SteppedOver(n, results[n.Id]));
+            foreach (var (label, nodes, _) in Placements(last).Where(p => placement == EveryPlacement || p.Label == placement))
+            {
+                var variant = graph with { Nodes = Schematiq.Collections.SchematiqList.Create<Node>([.. graph.Nodes, .. nodes]) };
+                var moved = await evaluator.Evaluate(variant, Token);
+                // Not written, or not of the placement: the test above says so.
+                if (Stl(variant, moved) is { } placed && placed.Node == nodes[^1].Id)
+                {
+                    group.Add(new($"{file}, {label}", variant, placed, Program(variant, moved)));
+                }
             }
 
             cases.Add(group);
         }
 
         // The programs, all compiled at once: each one's result written as the app writes the graph's.
+        var failures = new List<string>();
         var programs = cases.SelectMany(g => g).Where(c => c.Code is not null).ToList();
         var built = ExportSweep.Build([.. programs.Select(c => c.Code!)]);
         var byLabel = programs.Select((c, i) => (c.Label, Built: built[i])).ToDictionary(p => p.Label, p => p.Built, StringComparer.Ordinal);
@@ -188,15 +358,20 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{files.Count} kept files, {solids} solids, {variants} placed ({refusedBoth} Joins refused as drawn), {compared} programs compared; " +
-                         $"baseline open: {string.Join(", ", openUnmoved.Distinct())}");
-        Assert.True(variants > 0, "No solid was placed.");
+        output.WriteLine($"{which}, {placement}: {cases.Count} solids, {compared} programs compared");
         Assert.True(compared > 0, "No program was compared.");
-        Assert.True(failures.Count == 0, $"{failures.Count} of {variants}:\n{string.Join("\n", failures.Take(30))}");
+        Assert.True(failures.Count == 0, $"{failures.Count} of {compared}:\n{string.Join("\n", failures.Take(30))}");
     }
+}
 
-    [Fact]
-    public async Task Every_kept_solids_mesh_is_what_the_exact_weld_gave_wherever_that_was_closed()
+/// <summary>The weld's half of <see cref="MovedExportSweepTests"/>, a class of its own for the same reason as
+/// <see cref="MovedExportProgramTests"/>.</summary>
+[Kerf.Swarf.Tests.RunsLong(46, "A threaded solid joined to itself: up to 40 s a case on a loaded machine (24 November 2026).")]
+public sealed class MovedExportWeldTests(ITestOutputHelper output)
+{
+    [Theory]
+    [MemberData(nameof(Meshed), MemberType = typeof(MovedExportSweepTests))]
+    public async Task Every_kept_solids_mesh_is_what_the_exact_weld_gave_wherever_that_was_closed(string which)
     {
         // Each body of each kept solid, as it is, turned and moved, and turned, moved and joined to itself moved 1 mm: where
         // its points welded only where single precision agrees (as Swarf did before the bound) make a closed mesh, the mesh
@@ -204,16 +379,14 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
         // in the file itself, which is its as-drawn mesh moved (closed, as many points and triangles, listed). And the nodes
         // the bound joins that single precision kept apart are never further apart than a thousandth of the bound.
         var root = ExportSweep.Root();
-        var all = Environment.GetEnvironmentVariable(SuppressExportSweepTests.AllSwitch) == "1";
-        var files = ExportSweep.KeptFiles(root);
         var evaluator = new Evaluator();
         var failures = new List<string>();
         var (bodies, compared, mended, worst) = (0, 0, 0, (Share: 0.0, Where: ""));
         var placed = new List<string>();
-        for (var f = 0; f < files.Count; f++)
+        foreach (var file in MovedExportSweepTests.Files(root, which))
         {
-            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, files[f]), Token));
-            if (graph.Nodes.Count == 0 || !(all || f % 10 == 0 || JoinsMovedParts(graph)))
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
+            if (graph.Nodes.Count == 0)
             {
                 continue;
             }
@@ -242,7 +415,7 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                         continue;
                     }
 
-                    var where = $"{files[f]}, {body.Name ?? "its body"}, {how}";
+                    var where = $"{file}, {body.Name ?? "its body"}, {how}";
                     if (mesh.Joined > 0)
                     {
                         mended++;
@@ -297,7 +470,7 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{bodies} bodies, {compared} meshes compared with the exact weld, {mended} joined by the bound; " +
+        output.WriteLine($"{which}: {bodies} bodies, {compared} meshes compared with the exact weld, {mended} joined by the bound; " +
                          $"the farthest apart {worst.Share:G3} of the bound ({worst.Where}); placed in the file, as drawn and moved where Kerf meshed them otherwise: " +
                          $"{placed.Count} ({string.Join("; ", placed)})");
         Assert.True(compared > 0, "No mesh was compared.");
@@ -353,55 +526,5 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
         }
 
         return ([.. positions], [.. triangles]);
-    }
-
-    // Whether a graph joins (or cuts) parts that were moved first, the shape request 47 was met on, or threads a part (a
-    // thread or a threaded hole, which moves its tools before it cuts or joins them): so the ordinary run always has some.
-    private static bool JoinsMovedParts(Graph graph) =>
-        graph.Nodes.Any(n => n.Operation is "op.join" or "op.cut") && graph.Nodes.Any(n => n.Operation is "op.move" or "op.rotate" or "op.place-against") ||
-        graph.Nodes.Any(n => n.Operation == "op.thread" || n.Arguments.ContainsKey("thread"));
-
-    // The graph's result written as STL and as 3MF; null where it isn't written (refused).
-    private static (ShapeFile Stl, ShapeFile ThreeMf)? Files(Graph graph, IReadOnlyDictionary<NodeId, Value> results, out string? refused)
-    {
-        refused = null;
-        try
-        {
-            return (ShapeExport.Write(graph, results, ShapeFormat.Stl, Token), ShapeExport.Write(graph, results, ShapeFormat.ThreeMf, Token));
-        }
-        catch (ShapeExportException e)
-        {
-            refused = $"{e.Code}: {e.Said}";
-            return null;
-        }
-    }
-
-    private static bool Open(ShapeFile file) => file.Warnings.Any(w => w.Code == "swarf.mesh-open");
-
-    private static string? Program(Graph graph, IReadOnlyDictionary<NodeId, Value> results)
-    {
-        try
-        {
-            return CSharpExport.Export(graph, out _, results: results);
-        }
-        catch (ExportException)
-        {
-            return null;
-        }
-    }
-
-    // Whether the program's part writes the STL the app writes of the graph's result, byte for byte.
-    private static bool Same(Case c, Part built)
-    {
-        var app = ShapeExport.Write(c.Graph, c.Results, ShapeFormat.Stl, Token);
-        try
-        {
-            var program = ShapeExport.Write(built, app.Node, "The program's result", ShapeFormat.Stl, c.Graph.Settings.Export, Token);
-            return program.Data.AsSpan().SequenceEqual(app.Data);
-        }
-        catch (ShapeExportException)
-        {
-            return false;
-        }
     }
 }
