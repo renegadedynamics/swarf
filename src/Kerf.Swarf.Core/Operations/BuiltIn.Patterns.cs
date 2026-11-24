@@ -75,7 +75,7 @@ public static partial class BuiltIn
         Id = "op.pattern-line", DisplayName = "Pattern in a line", Category = "Patterns", Icon = "layout-grid", NameStem = "pattern",
         Documentation = "Copies of a solid in a line, the solid itself the first, the Spacing apart along a Direction: X, Y or Z, a straight edge, a " +
                         "flat face's normal, a round face's axis or a sketch's line. Joined to it by default (a row of bosses), or cut from a target " +
-                        "(a row of holes in a plate). A pattern of a pattern makes a grid.",
+                        "(a row of holes in a plate). A pattern of a pattern makes a grid. " + Overlaps + " " + Standing,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
@@ -240,6 +240,15 @@ public static partial class BuiltIn
         },
     };
 
+    // What a row or a ring does with copies that run into each other, said in the node's own words: the owner's question
+    // whether it should warn, as a path's copies do (C22's notes), is open, and until he rules it is never a surprise.
+    private const string Overlaps = "Copies that overlap are joined into one solid where they meet, without a warning (a star of six from one box " +
+                                       "is one solid); Pattern along a path warns of copies that cross.";
+
+    // And copies joined to the solid that touch neither it nor each other, which are said.
+    private const string Standing = "Joined to the solid, copies that touch neither it nor a copy joined to it are separate solids, and said; as a New " +
+                                    "solid they are separate solids, as asked.";
+
     /// <summary>The warning of a path whose start is a near tie, so may jump round it as the solid moves.</summary>
     public const string PathStartUnclear = "swarf.path-start-unclear";
 
@@ -266,7 +275,7 @@ public static partial class BuiltIn
         Id = "op.pattern-circle", DisplayName = "Pattern round a circle", Category = "Patterns", Icon = "orbit", NameStem = "pattern",
         Documentation = "Copies of a solid turned about an axis, the solid itself the first, spread over the angle (360° all the way round): " +
                         "joined to it by default, or cut from a target (a bolt circle). The axis is X, Y or Z through the origin, an axis node, a " +
-                        "straight edge, or a round face's axis (a ring of holes round a boss). " + Turning,
+                        "straight edge, or a round face's axis (a ring of holes round a boss). " + Turning + " " + Overlaps + " " + Standing,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
@@ -402,12 +411,14 @@ public static partial class BuiltIn
     private static List<Notice> Missed(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> copies, PartValue result, string fit)
     {
         var choice = i.Choice("result");
-        if (choice == NewSolid || i.Part("target") is var target && (ReferenceEquals(target, shape) || target.Shape.IsSame(shape.Shape)))
+        if (choice == NewSolid)
         {
             return [];
         }
 
-        if (result.Warnings.Any(w => w.Code is CutNothing or JoinNothing or IntersectNothing or JoinApart))
+        var target = i.Part("target");
+        var own = ReferenceEquals(target, shape) || target.Shape.IsSame(shape.Shape);
+        if (own && choice != "join" || result.Warnings.Any(w => w.Code is CutNothing or JoinNothing or IntersectNothing or JoinApart))
         {
             return [];
         }
@@ -426,8 +437,30 @@ public static partial class BuiltIn
             return BoundingBox.Of([.. from x in new[] { a.X, b.X } from y in new[] { a.Y, b.Y } from z in new[] { a.Z, b.Z } select Moved(n, new Point3D(x, y, z))]);
         }
 
-        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Piece(n, s).DistanceTo(target.Shape) > Holes.OnFace;
         var all = (from n in Enumerable.Range(0, count) from s in Enumerable.Range(0, each) select (n, s)).ToList();
+        if (own)
+        {
+            // Joined to the solid it copies (a new pattern's default): copies that stand apart from it leave several solids
+            // where one was meant, which said nothing (the roadmap's known faults, 21 November 2026). Asked only where the
+            // result has more solids than the solid copied had, so a row whose copies meet pays nothing for it.
+            // Copies that meet the solid only along an edge or at a point aren't joined to it either (a Boolean joins solids
+            // that share a face or more): said so, as "doesn't touch" would be untrue of them.
+            return result.Part.Solids().Count > each && StandApart(result.Part, all, Piece, BoxOf) is { Count: > 0 } standing
+                ? [new Notice(JoinApart, $"{Of([.. standing.Select(f => f.Piece)], count, each)} " +
+                                         (standing.All(f => f.Touches) ? $"{(standing.Count == 1 ? "meets" : "meet")} the solid itself or a copy joined to it only along an edge or at a point, which doesn't join them"
+                                          : standing.Any(f => f.Touches) ? $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it, or meet it only along an edge or at a point"
+                                          : $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it") +
+                                         $"{Counting([.. standing.Select(f => f.Piece)], count, each)}: {Which([.. standing.Select(f => f.Piece)], count, each)}, so the result is " +
+                                         $"{result.Part.Solids().Count} separate solids.")
+                {
+                    Try = "If they should be one solid, bring the copies closer (a smaller Spacing, or Angle, or the solid nearer the axis) so each meets the " +
+                          "next; to join them to another solid (bosses on a plate), choose it as the Target. If separate solids are meant, choose New solid " +
+                          "for Result, which says nothing of it.",
+                }]
+                : [];
+        }
+
+        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Piece(n, s).DistanceTo(target.Shape) > Holes.OnFace;
         var found = new List<Notice>();
         if (choice is "cut" or "intersect")
         {
@@ -458,6 +491,24 @@ public static partial class BuiltIn
                     ? $"{Of(idle, count, each)} {(one ? "cuts" : "cut")} nothing{Counting(idle, count, each)}: {Which(idle, count, each)}, clear of the target."
                     : $"{Of(idle, count, each)} {(one ? "shares" : "share")} nothing with the target, so {(one ? "adds" : "add")} nothing to what is kept" +
                       $"{Counting(idle, count, each)}: {Which(idle, count, each)}.") { Try = fit });
+            }
+
+            // Pins that went through a plate, which is then made thicker, stop inside it and cut blind holes up from below
+            // (the roadmap's known faults, 21 November 2026): said, with the way to each meaning. Only of copies that meet the
+            // target, each judged on the line up through its own middle, so it costs three points' classification a copy.
+            var blind = choice == "cut"
+                ? all.Where(p => held[p.s] && !idle.Contains(p) && FromBelow(target, BoxOf(p.n, p.s), Moved(p.n, centres[p.s]))).ToList()
+                : [];
+            if (blind.Count > 0)
+            {
+                found.Add(new Notice(CutBlind, blind.Count == all.Count
+                    ? $"Every one of {(each == 1 ? $"the pattern's {count}" : $"the {count * each} solids the pattern's {count} make")} stops inside the target, " +
+                      "cutting a blind hole up from its underside, not through it."
+                    : $"{Of(blind, count, each)} {(blind.Count == 1 ? "stops" : "stop")} inside the target{Counting(blind, count, each)}: {Which(blind, count, each)}, " +
+                      $"cutting {(blind.Count == 1 ? "a blind hole" : "blind holes")} up from its underside, not through it.")
+                {
+                    Try = BlindTry("the solid copied"),
+                });
             }
 
             return found;
@@ -495,6 +546,50 @@ public static partial class BuiltIn
 
         return found;
     }
+
+    // Which solids of which copies ended up in a solid of the result that holds none of the solid copied: each piece is
+    // found in the result's solid whose box holds its box, and, where several boxes do, the one it touches.
+    private static List<((int n, int s) Piece, bool Touches)> StandApart(Part result, List<(int n, int s)> all, Func<int, int, Shape> piece, Func<int, int, BoundingBox> boxOf)
+    {
+        var made = result.Solids().ToList();
+        var boxes = made.Select(m => m.Bounds()).ToList();
+        int Home((int n, int s) p)
+        {
+            var box = boxOf(p.n, p.s);
+            var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(boxes[r], Holes.OnFace)).ToList();
+            return holding.Count == 1 ? holding[0]
+                : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => made[r].DistanceTo(piece(p.n, p.s))).First();
+        }
+
+        var homes = all.ToDictionary(p => p, Home);
+        var with = all.Where(p => p.n == 0).Select(p => homes[p]).ToHashSet();
+        // Each apart, and whether it meets what holds the solid at all (along an edge or at a point).
+        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => made[r].DistanceTo(piece(p.n, p.s)) <= Holes.OnFace)))];
+    }
+
+    /// <summary>The warning of some of a pattern's count, cut from its target, that stop inside it having come up through its
+    /// underside: blind holes from below, where holes through were likely meant (pins that went through a plate since made
+    /// thicker). A Cut node's tool is cut where the maker put it, and says nothing of it (the review: an open-bottomed
+    /// enclosure, a magnet's recess and a slot across an underside are cut so on purpose).</summary>
+    public const string CutBlind = "swarf.cut-blind";
+
+    // Whether a tool cuts a blind hole up from the target's underside: on the line up through the tool's middle, just under
+    // the tool is outside the target, its top lies in the target, and just over its top is still in it. A pocket cut down
+    // from the top, a tool buried wholly inside and a hole through all say nothing.
+    internal static bool FromBelow(Part target, BoundingBox tool, Point3D middle)
+    {
+        const double hair = 1e-3;
+        return !target.IsInside(new Point3D(middle.X, middle.Y, tool.Min.Z - hair)) &&
+               target.IsInside(new Point3D(middle.X, middle.Y, tool.Max.Z - hair)) &&
+               target.IsInside(new Point3D(middle.X, middle.Y, tool.Max.Z + hair));
+    }
+
+    // What to do about a pattern's blind holes from below, either way they were meant; each way is silent.
+    internal static string BlindTry(string tool) =>
+        $"If they should go through, make {tool} taller than the target, or make the holes with a Hole on the target's top face, Extent " +
+        "Through, which goes through however thick the target grows. If pockets in the underside are meant, choose New solid for the " +
+        "pattern's Result and cut it from the target with a Cut after it, or make them with a Hole on the underside, Extent To a depth: " +
+        "either says nothing of it.";
 
     // "1 of the pattern's 5"; where the solid copied is several, "20 of the 100 solids the pattern's 10 make (10 in each)".
     private static string Of(IReadOnlyCollection<(int n, int s)> idle, int count, int each) =>

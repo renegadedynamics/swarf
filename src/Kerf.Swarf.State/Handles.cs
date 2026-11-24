@@ -148,6 +148,21 @@ public static class Handles
             }
         }
 
+        // One Number written in two parts of a vector ((step, step, 0 mm)) moves both when either is dragged: the first part's
+        // arrow writes it, and each later one says so rather than seem to move one part alone (the review).
+        for (var i = 0; i < handles.Count; i++)
+        {
+            if (handles[i] is { Unavailable: null } h && h.Writes != h.Node &&
+                handles.Take(i).FirstOrDefault(e => e.Unavailable is null && e.Writes == h.Writes && e.Parameter == h.Parameter && !e.Twofold) is { } first)
+            {
+                handles[i] = h with
+                {
+                    Unavailable = $"{Called(s.Graph, node.Id)}'s {h.Name} is {Called(s.Graph, h.Writes)}, as its {first.Name} is: drag the {first.Name} arrow, which " +
+                                  $"changes {Called(s.Graph, h.Writes)}, and both move.",
+                };
+            }
+        }
+
         if (!moving || result is not (PartValue or MeshValue))
         {
             return [.. handles.Where(h => !h.Twofold)];
@@ -304,12 +319,18 @@ public static class Handles
         {
             case Literal { Value: NumberValue } literal:
                 return handle with { Unit = literal.Written.Unit ?? natural };
-            case NodeReference r when grip.Part is null && (Tree.Meant(s.Graph, node.Id, r.Node) ?? r.Node) is var target &&
+            // A plain Number the parameter, or one part of a vector, takes (a Move by (1 mm, step, 0 mm)): that number is what
+            // changes. A square writes two parts into the node itself, so a Number in either has no square.
+            case NodeReference r when grip.Kind != GripKind.Plane && (Tree.Meant(s.Graph, node.Id, r.Node) ?? r.Node) is var target &&
                                       s.Graph.Find(target)?.Node is { Operation: "value.number" } number &&
                                       number.Arguments.GetValueOrDefault("value") is Literal { Value: NumberValue } plain:
                 return handle with { Writes = target, WritesParameter = "value", Unit = plain.Written.Unit ?? natural };
             default:
-                var source = argument is null ? "its default" : Expressions.Write(s.Graph, node.Id, argument);
+                // The part that isn't a figure, where a part is dragged: "step × 2", not the whole vector.
+                var driving = grip.Part is not null && WrittenAt(grip.Part) is { } part && part is not Literal { Value: NumberValue } ? part
+                    : grip.Kind == GripKind.Plane && WrittenAt(grip.Second) is { } other and not Literal { Value: NumberValue } ? other
+                    : argument;
+                var source = driving is null ? "its default" : Expressions.Write(s.Graph, node.Id, driving);
                 return handle with
                 {
                     Unavailable = $"{Called(s.Graph, node.Id)}'s {name} is worked out ({source}), so it has no handle: change it in the inspector, or what it is worked out from.",
@@ -333,10 +354,23 @@ public static class Handles
                 new AxisValue(Planes.OwnAxis(plane, frame.Part)),
             _ when p?.Kind == ValueKind.Axis && Guides.AxisOf(s, node.Id, argument) is { } axis => new AxisValue(axis),
             _ when p?.Kind == ValueKind.Plane && Guides.PlaneOf(s, node.Id, argument) is { } plane => new PlaneValue(plane),
+            // A vector with a reference or an expression in a part (a Move by (1 mm, step, 0 mm)): each part worked out as
+            // the evaluator gives it, so its figures have handles, and the rest say why they haven't.
+            Call { Operation: Literals.VectorOperation } v when Literals.Value(v, registry) is null =>
+                Part(s, node, v, "x") is { } x && Part(s, node, v, "y") is { } y && Part(s, node, v, "z") is { } z ? new VectorValue(x, y, z) : null,
             Call c => Literals.Value(c, registry) ?? Expressions.Value(s, c),
             _ => Expressions.Value(s, argument),
         };
     }
+
+    // One part of a vector written with references, as a number: a figure, a Number's value, an expression worked out.
+    private static double? Part(AppState s, Node node, Call vector, string part) =>
+        vector.Arguments.GetValueOrDefault(part) switch
+        {
+            null => 0,
+            NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node.Id, r.Node) ?? r.Node) is NumberValue n ? n.Number : null,
+            var a => Expressions.Value(s, a) is NumberValue n ? n.Number : null,
+        };
 
     /// <summary>
     /// The snap step at a handle, in its unit: the smallest of 1 or 5 times a power of ten (0.1, 0.5, 1, 5, 10 …) of the

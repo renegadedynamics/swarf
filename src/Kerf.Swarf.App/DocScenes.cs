@@ -211,13 +211,10 @@ public static class DocScenes
             "part.cylinder | diameter=5 mm; height=10 mm; align=Centre",
             "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
-        // As the page's steps: the box; a Faces node for its top (picked, Selector node); the points' sketch; Place on the
-        // Faces node; and a Hole, whose Shape Swarf fills in from the face.
+        // The page's steps: a sketch on the plate's top face (Sketch here), its four points, and a Hole after it.
         ["plate-screw-holes"] = v => Script(v,
             "part.box | length=60 mm; width=30 mm; height=8 mm | plate",
-            "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
-            "sketch.drawn | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
-            "sketch.place | plane=@2",
+            "sketch.drawn | plane=faces(@plate: .GroupBy(Axis.Z).Last()); drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
             "op.hole | kind=Counterbored; size=M5"),
         ["filleted-box"] = v => Script(v,
             "part.box | length=30 mm; width=20 mm; height=10 mm",

@@ -111,6 +111,44 @@ public static class CSharpExport
         return text.Insert(open, "        Warned.Begin();" + Environment.NewLine);
     }
 
+    /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
+    /// \n, as every helper's text here does, which <c>Add</c> in <see cref="Helpers"/> turns into the file's own line ending.</summary>
+    private static string Remembering(Expectation e)
+    {
+        static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
+        static string X(Extent x) => $"new({A(x.Centre)}, {A(x.Size)})";
+        var parts = new List<string>();
+        if (e.Shape is { } shape)
+        {
+            parts.Add($"Shape = {X(shape)}");
+        }
+
+        if (e.Mean is { } mean)
+        {
+            parts.Add($"Mean = {A(mean)}");
+        }
+
+        if (e.Elements is { } elements)
+        {
+            parts.Add("Elements =\n            [\n" + string.Concat(elements.Select(el =>
+                $"                new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]),\n")) + "            ]");
+        }
+
+        if (e.Box is { } box)
+        {
+            parts.Add($"Box = {X(box)}");
+        }
+
+        if (e.FrameX is { } frameX && e.FrameNormal is { } frameNormal)
+        {
+            parts.Add($"FrameX = {A(frameX)}");
+            parts.Add($"FrameNormal = {A(frameNormal)}");
+        }
+
+        return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n        {{\n" + string.Concat(parts.Select(x => $"            {x},\n")) + "        }";
+    }
+
     /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
     public const string HelpersHeading = "// ----- Swarf's checks: what the app checks, so this program refuses where the app would.";
 
@@ -251,6 +289,21 @@ public static class CSharpExport
         if (Selection.SwarfSteps.Used(Uses()))
         {
             Group("Steps", "Swarf's own selector steps, as the graph's selectors take them (D5).", ExportedSource.Only(Selection.SwarfSteps.ExportedCode, Uses()));
+        }
+
+        // What each selector remembered (D6), and Swarf's own comparison of a selection with it, as the app runs it.
+        if (writer.Remembered.Count > 0)
+        {
+            var remembered = new StringBuilder("\n    /// <summary>What each selection selected when it was made (D6), as Swarf remembers it.</summary>\n    private static class Remembered\n    {\n");
+            for (var i = 0; i < writer.Remembered.Count; i++)
+            {
+                var (where, expect) = writer.Remembered[i];
+                remembered.Append($"        // {Said(where)}\n        public static readonly Selections.Expectation Selection{i + 1} = {Remembering(expect)};\n");
+            }
+
+            Add(remembered.Append("    }\n").ToString());
+            Nested("Kerf.Swarf.Core.Selection.Expectation.cs", "Selections",
+                "Swarf's comparison of a selection with what its selector selected when made (C9, D6), as Swarf runs it.");
         }
 
         // The face's frame and the axes' helpers (D10).
@@ -482,9 +535,20 @@ public static class CSharpExport
                 s.AppendLine("// words (the checks are at the end of the file); it checks no other warning.");
             }
 
-            if (selects)
+            if (Remembered.Count > 0)
             {
-                s.AppendLine("// It doesn't check that a selection still selects what it did when it was made, as Swarf does.");
+                s.AppendLine("// It checks that each selection still selects what it did when it was made, element by element, as Swarf does, keeping");
+                s.AppendLine("// Swarf's warning (swarf.selection-changed) where one doesn't.");
+            }
+
+            if (SelectionsUnchecked)
+            {
+                s.AppendLine("// It doesn't check a selection made in a function's body or a loop's against what it selected when made, as Swarf");
+                s.AppendLine("// checks it only for the function's reference case or the loop's remembered pass.");
+            }
+            else if (selects && Remembered.Count == 0)
+            {
+                s.AppendLine("// None of its selections remembers what it selected when it was made, so none is checked against it.");
             }
 
             var said = results is null ? [] : _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
@@ -506,6 +570,14 @@ public static class CSharpExport
 
         /// <summary>Whether a Hole node is written, so the code needs its helpers (Holes.ExportedCode).</summary>
         public bool UsesHoles { get; private set; }
+
+        /// <summary>What each selector the code checks remembered (D6), in the order written, with where it is: written
+        /// after the model as <c>Remembered.Selection1</c> and on (C9).</summary>
+        public List<(string Where, Expectation Expect)> Remembered { get; } = [];
+
+        /// <summary>Whether a selector remembers what it selected where the code can't check it (a function's body, a
+        /// loop's), which its header says.</summary>
+        public bool SelectionsUnchecked { get; private set; }
 
         /// <summary>Whether a sketch is written, so the code needs Kerf.Sketching.</summary>
         public bool UsesSketching { get; private set; }
@@ -1958,8 +2030,26 @@ public static class CSharpExport
 
                         return name == "take" ? $"GroupPlace({written})" : written;
                     }
-                    return (steps.CSharp(shape, selector.Selects, Taken),
-                        new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });
+                    var selected = steps.CSharp(shape, selector.Selects, Taken);
+                    // What it selected when made, compared with what it selects as the program runs, element by element, by
+                    // the app's own code (Expectation, D6), keeping the node's warning where it differs. Not in a function's
+                    // body, whose remembered selection is its reference case's, nor in a loop's, whose is one pass's: the
+                    // code can't tell which call or pass that is, and says so in its header.
+                    if (selector.Expect is { } expect)
+                    {
+                        if (expect.Pass is null && context.Inputs is null && context.Loops.Count == 0)
+                        {
+                            Remembered.Add((where, expect));
+                            // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
+                            selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
+                        }
+                        else
+                        {
+                            SelectionsUnchecked = true;
+                        }
+                    }
+
+                    return (selected, new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });
                 }
 
                 case Missing m:

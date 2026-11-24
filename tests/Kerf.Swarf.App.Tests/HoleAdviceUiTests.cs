@@ -93,6 +93,10 @@ public sealed class HoleAdviceUiTests
         Assert.Equal(Holes.HolePoint, error.Code);
         Assert.Equal("Put the sketch on the face to drill: select the target, click that face in the view and choose Selector node; then " +
                      "select the sketch and choose the new Faces node in its Plane list. Or move the point onto the face.", error.Try);
+        // The holes how-to gives the same way, which this test follows (the review: a way through the sketch's own Plane
+        // can't be followed, as a selected sketch shows only itself).
+        new GuidePage("how-to/make-holes-for-screws").States("select the target, click that face in the view and choose Selector node; then select the " +
+                                                            "sketch and choose the new Faces node in its Plane list");
 
         // "select the target"
         view.Store.Dispatch(s => Commands.Select(s, plate));

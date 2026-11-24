@@ -129,6 +129,12 @@ become the method's parameters, in the graph's order. Lengths are written in mil
 any other unit (`50.8 /* 2 in */`). The C# gives the same result as the graph, which the tests check. The
 [reference](/swarf/reference/operations/) shows each operation's C#.
 
+Where the graph would refuse, the code throws Swarf's own error, with its code and words; what Swarf would warn of, the
+code keeps in `Model.Warned.Said` as it runs. That includes a selection that no longer selects what it did when it was
+made: each selector's remembered edges or faces are written after the model, and Swarf's own comparison checks them
+whatever values the code is run with. A selection inside a function or a loop isn't checked, and the file's first lines
+say so.
+
 ## From the command line, or an assistant
 
 `swarf export FILE 3mf --out PATH` (or `stl`, `step`, `svg`, `dxf`, `csharp`) does the same without opening Swarf;

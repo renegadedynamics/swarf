@@ -1,28 +1,34 @@
 ---
 title: Make holes for screws
-description: Put plain, counterbored or countersunk holes for metric or imperial screws at a sketch's points, through a plate or to a depth, sized from the document's own screw table; and nut traps that hold a hex nut captive.
+description: Put plain, counterbored or countersunk holes for metric or imperial screws on a face, one with Hole here or several at a sketch's points, through a plate or to a depth, sized from the document's own screw table; threaded holes, pockets for heat-set inserts and nut traps that hold a hex nut captive.
 sidebar:
   order: 9
 ---
 
 You'll drill four holes for M5 socket head cap screws into a 60 × 30 × 8 mm plate, counterbored so the heads sit below
-the top. The holes go at the points of a sketch placed on the plate's top face.
+the top. The holes go at the points of a sketch drawn on the plate's top face.
+
+## One hole: Hole here
+
+For a single hole, click the face where it goes and choose **Hole here** beside it (or in the face's menu, or
+**Shift+H**). Swarf adds a Sketch on the face holding one point and a Hole drilling the solid there, in one step, and
+opens the Hole's Size. The button says where the hole goes before you click it: **at the face's centre** or **at the
+round edge's centre** where you clicked near one (within a few pixels on screen), and the hole is then held there, so it
+follows the face or the edge when the model changes; anywhere else, **where you clicked**, fixed there on the face. Then
+choose its Kind and Size as below.
 
 ## Steps
 
 1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 60 × 30 × 8 mm, and name it `plate`.
-2. With the box's node selected, click its top face in the view. In the panel that appears, choose **Selector node**.
-   Swarf adds a Faces node after the box that selects that face.
-3. Add a **Sketch** for the hole positions. A new one starts empty and opens in the view to draw in: put four points
-   down with the **Point** tool (P), at
-   (-20, -7), (20, -7), (-20, 7) and (20, 7). Hold each one with a dimension or **Fix** until the inspector says
-   "Fully constrained". On the face, the sketch's origin is the model's origin dropped onto it, the middle of the face
-   for a box centred there, so these points are 40 mm apart along the plate and 14 mm across it.
-4. Add **Place**. Its Sketch is the points sketch above. Set its Plane to the Faces node from step 2 (choose it in the
-   Plane input's list).
-5. Add a **Hole**. Its **At** is the node before it, and because the points sit on the plate's face, Swarf fills in its
-   **Target** with `plate`.
-6. Set Kind to **Counterbored** and Size to **M5**. Extent stays **Through**.
+2. Click the plate's top face in the view, and choose **Sketch here** beside it (**Shift+S**). Swarf adds a Sketch node
+   on that face, and sketch mode opens on it, looking straight at the face.
+3. Put four points down with the **Point** tool (P), at (-20, -7), (20, -7), (-20, 7) and (20, 7). Hold each one with a
+   dimension or **Fix** until the inspector says "Fully constrained". On the face, the sketch's origin is the model's
+   origin dropped onto it, the middle of the face for a box centred there, so these points are 40 mm apart along the
+   plate and 14 mm across it. Click **Finish**.
+4. Add a **Hole** (**Shift+H**). Its **At** is the sketch, the node before it, and because the points sit on the
+   plate's face, Swarf fills in its **Target** with `plate`.
+5. Set Kind to **Counterbored** and Size to **M5**. Extent stays **Through**.
 
 ![A 60 × 30 × 8 mm plate with four counterbored holes for M5 screws, the Hole node selected.](../../../assets/generated/screens/plate-screw-holes.png)
 
@@ -48,6 +54,13 @@ screw's head (8.5 mm across, 5 mm high).
 - **Extent:** how far the hole goes, as an Extrude's Extent does. **Through** goes right through the solid, as an
   Extrude's Through does. **To a depth** stops at the Depth, measured from the surface, the counterbore or countersink
   included.
+
+## A threaded hole, or a pocket for an insert
+
+The same Hole cuts a thread a screw turns into, or a pocket for a brass heat-set insert: set Kind to **Threaded** and
+Thread to **M5**, or Kind to **Heat-set insert** and Insert to **M3**. The thread is real geometry, cut a little larger
+than the standard (its **Allowance**, 0.2 mm to start) so a printed hole takes a metal screw; the pocket is sized from
+the document's insert table. [A screw that fits](/swarf/how-to/a-screw-that-fits/) has both in full, and a printed bolt.
 
 ## Your own figures
 
@@ -189,11 +202,12 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   doesn't add it.) In Claude, ask for the M5 row to be added: the `table` tool, given the size alone, adds it.
 - **"M3's counterbore, … isn't wider than its clearance hole …":** a figure in the document's row looks like a slip.
   Select a hole of that size and check the row's figures under the Size.
-- **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. Select the plate,
-  click the face in the view and choose **Selector node**; then select the sketch and choose the new Faces node in its
-  Plane list (with a **Place**, choose it in the Place's Plane list). (If the sketch comes before the plate, do this first: select it and use **Move the
-  node down** (Alt+Down) until it is after the plate, as a node can only use what is above it.) Or check the plane's
-  distance if it is on XY.
+- **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. As the Hole's message
+  says: select the target, click that face in the view and choose **Selector node**; then select the sketch and choose
+  the new Faces node in its **Plane** list. (A selected sketch shows only itself, so the face is picked with the plate
+  selected.) If the sketch comes before the plate, do this first: select it and use **Move the node down** (Alt+Down)
+  until it is after the plate, as a node can only use what is above it. Or start again with **Sketch here** on the face,
+  or check the plane's distance if it is on XY.
 - **"… is on an edge between faces":** the point is exactly on the face's edge, so which way to drill isn't clear.
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a

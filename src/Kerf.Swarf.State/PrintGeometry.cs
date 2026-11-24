@@ -141,6 +141,24 @@ public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
     /// <summary>Whether the spacing had to be coarser than half the wall limit, so a thin feature narrower than it may be
     /// missed.</summary>
     public bool Coarse { get; init; }
+
+    /// <summary>What was found on each thread's flanks (<see cref="PrintThread"/>), said as the thread's, never as a generic
+    /// overhang or wall; a thread whose flanks gave nothing isn't here.</summary>
+    public IReadOnlyList<PrintThread> Threads { get; init; } = [];
+}
+
+/// <summary>
+/// What the checks found on one thread's flanks (the faces, not flat, lying wholly in its band: between its minor and major
+/// radii, along its span): how far past the overhang limit they face down, and the thinnest a ray from one flank to another
+/// of the same thread reads (its teeth). <paramref name="Thread"/> is its number among the item's threads given.
+/// </summary>
+public sealed record PrintThread(int Item, int Thread, IReadOnlyList<int> Faces)
+{
+    /// <summary>The flanks facing down past the limit, as one region (null where none does): the steepest is its figure.</summary>
+    public PrintRegion? Overhang { get; init; }
+
+    /// <summary>The thinnest its teeth read, in millimetres, where under the wall limit; else null.</summary>
+    public double? Teeth { get; init; }
 }
 
 /// <summary>
@@ -198,14 +216,22 @@ public static class PrintGeometry
     /// the bed, in the shapes' coordinates. Throws <see cref="PrintCheckException"/> where a shape can't be meshed, and
     /// stops at <paramref name="cancellationToken"/> between Kerf's meshes and each triangle's rays.
     /// </summary>
+    /// <param name="threads">Each item's threads (<see cref="Core.Values.PartValue.Threads"/>'s places), whose flanks are
+    /// judged as the thread's (<see cref="PrintFound.Threads"/>), not as generic overhangs and walls; none where null.</param>
     public static PrintFound Check(IReadOnlyList<PrintItem> items, Vector3 down, PrintLimits limits, bool walls = true,
-                                   IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+                                   IProgress<double>? progress = null, CancellationToken cancellationToken = default,
+                                   IReadOnlyList<IReadOnlyList<Core.Values.ThreadPlace>>? threads = null)
     {
         var d = Vector3.Normalize(down);
         var meshes = new List<(CheckMesh Mesh, BodyMap Map, HashSet<int> Kept)>();
-        foreach (var item in items)
+        var flanks = new List<Dictionary<int, int>>();
+        var bands = new List<IReadOnlyList<Band>>();
+        for (var i = 0; i < items.Count; i++)
         {
-            meshes.Add((CheckMesh.Of(item.Shape, cancellationToken), BodyMap.Of(item.Shape), item.Bodies.ToHashSet()));
+            var mesh = CheckMesh.Of(items[i].Shape, cancellationToken);
+            meshes.Add((mesh, BodyMap.Of(items[i].Shape), items[i].Bodies.ToHashSet()));
+            bands.Add([.. (threads is not null && i < threads.Count ? threads[i] : []).Select(Band.Of)]);
+            flanks.Add(Flanks(mesh, items[i].Shape, bands[i]));
             cancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -239,6 +265,7 @@ public static class PrintGeometry
         }
 
         var regions = new List<PrintRegion>();
+        var threadsFound = new List<PrintThread>();
         var onBed = new List<(int, int)>();
         var smallHoles = 0;
         var firstLayer = 0;
@@ -252,6 +279,7 @@ public static class PrintGeometry
             var (mesh, map, kept) = meshes[item];
             var faces = items[item].Shape.Faces();
             var overhanging = new List<(int Face, double Area, double Worst, Vector3 Centre, Bounds Box, bool Whole)>();
+            var flanked = new List<(int Thread, int Face, double Area, double Worst, Vector3 Centre, Bounds Box)>();
             foreach (var (face, range) in mesh.Faces)
             {
                 if (!kept.Contains(map.Of(ElementKind.Face, face)) || range.Count == 0)
@@ -260,6 +288,19 @@ public static class PrintGeometry
                 }
 
                 var f = faces[face];
+                if (flanks[item].TryGetValue(face, out var thread))
+                {
+                    // A thread's flank: its slope is the thread's (60 degrees from vertical upright, nearly flat lying on its
+                    // side), said once for the thread in its own words (PrintChecks), never as a generic overhang.
+                    var (onFlank, steepest, at, spans) = mesh.Past(range, d, exactly);
+                    if (onFlank > 0 && steepest >= limit && bed - mesh.Highest(range, d) >= limits.FirstLayer / 2)
+                    {
+                        flanked.Add((thread, face, onFlank, Math.Asin(Math.Min(1, steepest)) * 180 / Math.PI, at, spans));
+                    }
+
+                    continue;
+                }
+
                 if (f.IsPlanar is not null)
                 {
                     var n = mesh.CornerNormal(range.First, 0);
@@ -345,14 +386,96 @@ public static class PrintGeometry
                                             parts.Max(p => p.Worst), centre, box) { Item = item, WholeFaces = parts.All(p => p.Whole) });
             }
 
+            // Each thread's flanks: one region of the thread, whichever of them touch.
+            foreach (var thread in Enumerable.Range(0, bands[item].Count))
+            {
+                var parts = flanked.Where(p => p.Thread == thread).ToList();
+                var all = flanks[item].Where(e => e.Value == thread).Select(e => e.Key).Order().ToList();
+                var area = parts.Sum(p => p.Area);
+                var overhang = parts.Count == 0 ? null
+                    : new PrintRegion(PrintRegionKind.Overhang, map.Of(ElementKind.Face, parts[0].Face), [.. parts.Select(p => p.Face).Order()], area, parts.Max(p => p.Worst),
+                                      parts.Aggregate(Vector3.Zero, (c, p) => c + p.Centre * (float)p.Area) / (float)Math.Max(area, 1e-12),
+                                      parts.Aggregate(Bounds.Empty, (b, p) => b.Union(p.Box))) { Item = item };
+                threadsFound.Add(new PrintThread(item, thread, all) { Overhang = overhang });
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
         }
 
         // The middle of the part's footprint on the bed, back in the model's coordinates (right, back and up are square).
         var footprint = (min + max) / 2;
         var bedCentre = right * footprint.X + back * footprint.Y - d * min.Z;
-        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, FirstLayer = firstLayer, Size = max - min, BedCentre = bedCentre };
-        return walls ? Walls(meshes, [.. items.Select(i => i.Shape)], limits, found, bed, d, progress, cancellationToken) : found;
+        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, FirstLayer = firstLayer, Size = max - min, BedCentre = bedCentre, Threads = threadsFound };
+        return walls ? Walls(meshes, [.. items.Select(i => i.Shape)], limits, found, bed, d, progress, cancellationToken, bands) : found;
+    }
+
+    /// <summary>How far, in millimetres, a thread's flank may lie outside its band and still be its: a hair past the mesh's
+    /// tolerance, for the plain bore's hair under the minor radius (C22's notes).</summary>
+    private const float ThreadBand = 0.05f;
+
+    // Where a thread is: the shell between its minor and major radii (a hair either way), along its whole form and two
+    // pitches past either end, for its run-out, its mouth, a bolt's chamfered start and the turns that end there.
+    private readonly record struct Band(Vector3 Origin, Vector3 Axis, float Low, float High, float From, float To, float Pitch)
+    {
+        public static Band Of(Core.Values.ThreadPlace p) => new(
+            new Vector3((float)p.Origin.X, (float)p.Origin.Y, (float)p.Origin.Z),
+            Vector3.Normalize(new Vector3((float)p.Axis.X, (float)p.Axis.Y, (float)p.Axis.Z)),
+            (float)p.Minor - ThreadBand, (float)p.Major + ThreadBand,
+            (float)(Math.Min(p.From, p.To) - 2 * p.Pitch), (float)(Math.Max(p.From, p.To) + 2 * p.Pitch), (float)p.Pitch);
+
+        public bool Holds(Vector3 point) => Within(point, 0);
+
+        // Where a ray from a tooth may leave and still have read the tooth: in the band, or up to half a pitch past either
+        // radius, through what cuts a turn off at the thread's end (a hole's mouth a hair wider than its thread or its lead-in
+        // chamfer, a bolt's chamfered start). A wall between a thread and the part's side that thin is said by the thread's
+        // own node (swarf.thread-wall, under 1 mm), not here.
+        public bool Ends(Vector3 point) => Within(point, Pitch / 2);
+
+        private bool Within(Vector3 point, float past)
+        {
+            var q = point - Origin;
+            var along = Vector3.Dot(q, Axis);
+            var off = (q - Axis * along).Length();
+            return off >= Low - past && off <= High + past && along >= From && along <= To;
+        }
+    }
+
+    // The faces of a shape that are a thread's flanks, by face number, each with the number of its thread: not flat, and
+    // every point of its mesh in the thread's band. A flat face there (a mouth's floor) stays any face's, judged as a
+    // ceiling or a bridge.
+    private static Dictionary<int, int> Flanks(CheckMesh mesh, ModelShape shape, IReadOnlyList<Band> bands)
+    {
+        var found = new Dictionary<int, int>();
+        if (bands.Count == 0)
+        {
+            return found;
+        }
+
+        var faces = shape.Faces();
+        foreach (var (face, range) in mesh.Faces)
+        {
+            if (range.Count == 0 || faces[face].IsPlanar is not null)
+            {
+                continue;
+            }
+
+            for (var k = 0; k < bands.Count; k++)
+            {
+                var inside = true;
+                for (var v = 3 * range.First; v < 3 * (range.First + range.Count) && inside; v++)
+                {
+                    inside = bands[k].Holds(mesh.Point(mesh.Triangles[v]));
+                }
+
+                if (inside)
+                {
+                    found[face] = k;
+                    break;
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>The bed's own X and Y for a way down (<see cref="PrintTurn.BedAxes"/>).</summary>
@@ -366,8 +489,14 @@ public static class PrintGeometry
 
     // Thin walls: rays inwards from points on every triangle of each closed body, grouped into regions.
     private static PrintFound Walls(List<(CheckMesh Mesh, BodyMap Map, HashSet<int> Kept)> meshes, List<ModelShape> shapes, PrintLimits limits,
-                                    PrintFound found, float bed, Vector3 d, IProgress<double>? progress, CancellationToken cancellationToken)
+                                    PrintFound found, float bed, Vector3 d, IProgress<double>? progress, CancellationToken cancellationToken,
+                                    List<IReadOnlyList<Band>> bands)
     {
+        // A thread's teeth: a ray from a point in a thread's band that leaves within it reads a tooth (a turn's, or one cut
+        // off at the thread's end by a mouth or a chamfer), said as the thread's (PrintChecks), never as a thin wall; the
+        // thinnest, by item and thread. What lies in the band between a thread's radii is its teeth; a wall between a thread
+        // and the part's side leaves the band, so stays a wall.
+        var teeth = new Dictionary<(int Item, int Thread), float>();
         var wall = limits.WallLimit;
         var (area, triangleCount) = (0.0, 0);
         foreach (var (mesh, map, kept) in meshes)
@@ -496,7 +625,13 @@ public static class PrintGeometry
                             continue;
                         }
 
-                        if (thickness < wall - PrintLimits.WallTolerance && !atEdge)
+                        var leaves = at + direction * distance;
+                        if (thickness < wall - PrintLimits.WallTolerance && Enumerable.Range(0, bands[item].Count).FirstOrDefault(k => bands[item][k].Holds(at) &&
+                                bands[item][k].Ends(leaves), -1) is var thread and >= 0)
+                        {
+                            teeth[(item, thread)] = teeth.TryGetValue((item, thread), out var was) ? MathF.Min(was, thickness) : thickness;
+                        }
+                        else if (thickness < wall - PrintLimits.WallTolerance && !atEdge)
                         {
                             thin.Add((at, at + direction * distance, thickness, item, from, share, body));
                         }
@@ -560,7 +695,8 @@ public static class PrintGeometry
         }
 
         progress?.Report(1);
-        return found with { Regions = regions, NotClosed = notClosed, Samples = (measured, unread), Spacing = spacing, Coarse = coarse };
+        var threads = found.Threads.Select(t => teeth.TryGetValue((t.Item, t.Thread), out var tooth) ? t with { Teeth = tooth } : t).ToList();
+        return found with { Regions = regions, NotClosed = notClosed, Samples = (measured, unread), Spacing = spacing, Coarse = coarse, Threads = threads };
     }
 
     // A ray's nearest hit; where it passes exactly through an edge or a corner between two triangles, single precision can

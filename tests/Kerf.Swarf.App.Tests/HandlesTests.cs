@@ -226,6 +226,48 @@ public sealed class HandlesTests
     }
 
     [Fact]
+    public async Task A_moves_by_with_a_reference_in_one_part_has_handles_for_its_figures_and_says_why_of_the_rest()
+    {
+        // By (1 mm, step, 0 mm): it had no handles at all, and the view didn't say why (found with the triad, 23 November
+        // 2026). Each figure written in has its arrow; a part that is a plain Number is written there, as a whole value's is.
+        var box = Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("cube");
+        var step = Node.Create("value.number", 1, ("value", Mm(7))).WithName("step");
+        var moved = Node.Create("op.move", 1, ("shape", new NodeReference(box.Id)), ("by", Literals.Vector(Mm(1), new NodeReference(step.Id), Mm(0)))).WithName("moved");
+        var s = await Worked(Graph.Of(box, step, moved), moved.Id);
+        var arrows = Handles.For(s, Registry);
+        Assert.Equal(["x", "y", "z"], arrows.Select(h => h.Grip.Part));
+        Assert.Equal([1.0, 7.0, 0.0], arrows.Select(h => h.Value));
+        Assert.All(arrows, h => Assert.Null(h.Unavailable));
+        Assert.Equal(moved.Id, arrows[0].Writes);
+        Assert.Equal(step.Id, arrows[1].Writes);
+        Assert.Equal("value", arrows[1].WritesParameter);
+        var dragged = Handles.Commit(s, Registry, arrows[1], Handles.Written(arrows[1], 9m));
+        Assert.Equal(Mm(9), dragged.Graph[step.Id].Arguments["value"]);
+
+        // The triad's squares write two parts: the two that are figures have one, the two with the Number say why not.
+        var squares = Handles.For(s, Registry, moving: true).Where(h => h.Twofold).ToList();
+        Assert.Equal(3, squares.Count);
+        Assert.Single(squares, h => h.Unavailable is null);
+
+        // One Number in two parts, (step, step, 0 mm): the first part's arrow writes it; the second says both move by it.
+        var twice = await Worked(s.Graph.Replace(s.Graph[moved.Id].WithArgument("by", Literals.Vector(new NodeReference(step.Id), new NodeReference(step.Id), Mm(0)))), moved.Id);
+        var shared = Handles.For(twice, Registry);
+        Assert.Null(shared[0].Unavailable);
+        Assert.Equal(step.Id, shared[0].Writes);
+        Assert.Equal("moved's By along Y is step, as its By along X is: drag the By along X arrow, which changes step, and both move.", shared[1].Unavailable);
+
+        // A part worked out from others (step × 2) has no arrow, and says why; the figures beside it keep theirs.
+        var doubled = Expressions.Parse(s.Graph, moved.Id, "step * 2", Dimension.Length).Argument!;
+        var worked = await Worked(s.Graph.Replace(s.Graph[moved.Id].WithArgument("by", Literals.Vector(Mm(1), doubled, Mm(0)))), moved.Id);
+        var mixed = Handles.For(worked, Registry);
+        Assert.Equal(3, mixed.Count);
+        Assert.Null(mixed[0].Unavailable);
+        Assert.Contains("worked out", mixed[1].Unavailable, StringComparison.Ordinal);
+        Assert.Equal(14, mixed[1].Value);
+        Assert.Null(mixed[2].Unavailable);
+    }
+
+    [Fact]
     public async Task No_handle_in_sketch_mode_or_while_the_result_is_not_worked_out()
     {
         var sketch = Rectangle();
