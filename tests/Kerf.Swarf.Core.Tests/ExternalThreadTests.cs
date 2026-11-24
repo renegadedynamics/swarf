@@ -16,6 +16,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// section, its allowance taken the other way from a hole's (the bolt smaller), started from its free end with a chamfer,
 /// every limit an error or a warning with its code, and exported as code that gives the graph's result.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(99, "A right-hand bolt less a left-hand one: 1 min 40 s to 3 min on a loaded machine (24 November 2026).")]
 public sealed class ExternalThreadTests
 {
     private static Graph Tabled(Graph graph) => graph with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };

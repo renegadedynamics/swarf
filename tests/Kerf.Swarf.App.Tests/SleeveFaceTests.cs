@@ -14,6 +14,7 @@ namespace Kerf.Swarf.App.Tests;
 /// sleeve's end rings stayed faces of their own, so "the top face" was two, and a sketch or a Shell on it failed). Over a
 /// sample of the table and both hands: the same faces and edges, the top one face, and the next steps a maker takes work.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(72, "Shells and faces of sleeved and cut threads: 10 minutes in all, up to 1 min 10 s a case on a loaded machine (24 November 2026).")]
 public sealed class SleeveFaceTests
 {
     private static readonly Registry Registry = Registry.Default;
@@ -102,28 +103,46 @@ public sealed class SleeveFaceTests
 
     // Apart from the faces, so neither test runs past the hang limit. Not an M3 through: Kerf 0.9.0 takes about 50 s to
     // offset its fine thread each way (1 min 48 s the pair, near the two-minute limit); the M5s cover lead-in on and off.
+    // A through thread's shell is a case each way, as it is a solid either way (so the same): the pair of an M5 left-hand
+    // with no lead-in took 1 min 50 s on a loaded machine (24 November 2026). A blind one's two ways are compared in one
+    // case, as Kerf refuses both (quickly), and the same refusal is what is held.
+    public static TheoryData<string, bool, bool, bool, string> Shells()
+    {
+        var data = new TheoryData<string, bool, bool, bool, string>();
+        foreach (var (size, left, leadIn, blind) in new[]
+                 {
+                     ("M5", true, true, false), ("M8x1", false, true, false), ("1/4-20", true, true, false), ("M3", true, true, true),
+                     ("M5", true, false, false), ("M5", false, false, true),
+                 })
+        {
+            foreach (var way in blind ? new[] { "both" } : new[] { "sleeved", "cut" })
+            {
+                data.Add(size, left, leadIn, blind, way);
+            }
+        }
+
+        return data;
+    }
+
     [Theory]
-    [InlineData("M5", true, true, false)]
-    [InlineData("M8x1", false, true, false)]
-    [InlineData("1/4-20", true, true, false)]
-    [InlineData("M3", true, true, true)]
-    [InlineData("M5", true, false, false)]
-    [InlineData("M5", false, false, true)]
-    public async Task A_shell_with_a_sleeved_holes_top_open_is_the_cut_ones(string size, bool left, bool leadIn, bool blind)
+    [MemberData(nameof(Shells))]
+    public async Task A_shell_with_a_sleeved_holes_top_open_is_the_cut_ones(string size, bool left, bool leadIn, bool blind, string way)
     {
         var (graph, _, hole) = Tapped(size, left, leadIn, blind);
         var shell = Node.Create("op.shell", 1, ("openings", Top(hole.Id, Selects.Faces)), ("thickness", Mm(1)));
 
         // A Shell with the top open: the same either way. Kerf 0.9.0's offset can't take a blind thread's faces in (an M5 with no
         // lead-in, an M3 left-hand with one, by either way: modeling.offset-failed), and where it can't, it can't for both; a
-        // through thread it takes.
+        // through thread it takes, either way.
+        if (!blind)
+        {
+            Assert.IsType<PartValue>((await Run(graph.InsertAfter(hole.Id, shell), cut: way == "cut"))[shell.Id]);
+            return;
+        }
+
         var shelled = await Run(graph.InsertAfter(hole.Id, shell), cut: false);
         var shelledCut = await Run(graph.InsertAfter(hole.Id, shell), cut: true);
         Assert.Equal((shelledCut[shell.Id] as ErrorValue)?.Code, (shelled[shell.Id] as ErrorValue)?.Code);
-        if (!blind)
-        {
-            Assert.IsType<PartValue>(shelled[shell.Id]);
-        }
     }
 
     [Fact]

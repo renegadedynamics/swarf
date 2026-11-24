@@ -16,6 +16,7 @@ namespace Kerf.Swarf.App.Tests;
 /// Mirror warns, naming the thread, or the operation is one of a short list whose result holds no part of the plate, each
 /// with its reason.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(183, "A Shell of a tapped plate: 3 minutes on a loaded machine (24 November 2026).")]
 public sealed class ThreadCarryTests
 {
     private static readonly Registry Registry = Registry.Default;

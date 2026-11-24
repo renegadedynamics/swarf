@@ -44,6 +44,16 @@ internal static partial class ExportSweep
             .Select(p => Path.GetRelativePath(root, p).Replace(Path.DirectorySeparatorChar, '/'))
             .Order(StringComparer.Ordinal)];
 
+    /// <summary>
+    /// Whether a kept file cuts a thread (a Thread, or a threaded hole): the slow kind, as Kerf's Booleans and offsets of a
+    /// thread's helical faces take seconds to a minute each, so a sweep makes each such file a case of its own (or more),
+    /// keeping every case well under the run's two-minute hang limit. A file under problems/ is a refusal, no solid: it
+    /// stays with the rest.
+    /// </summary>
+    public static bool Threaded(string root, string file) =>
+        !file.StartsWith("problems/", StringComparison.Ordinal) && File.ReadAllText(Path.Combine(root, file)) is var text &&
+        (text.Contains("\"op.thread\"", StringComparison.Ordinal) || text.Contains("\"threaded\"", StringComparison.Ordinal));
+
     /// <summary>The graph's result as the export's Build gives it: its last node not off with nothing (nor a reference image,
     /// never part of the model), as what it hands on; a node not run is its cause's failure, which is what the code throws.</summary>
     public static Value? Expected(Graph graph, IReadOnlyDictionary<NodeId, Value> results) => Failing(graph, results, out _);
