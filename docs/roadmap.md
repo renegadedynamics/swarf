@@ -598,7 +598,7 @@ key and Shift+F10 do everywhere. Still for the owner:
 - The logo (C16).
 - What Kerf should do with a tangent join: refuse it, or give mitres and say so (Kerf's decision 1960).
 
-*Rules proposed as built, for him to confirm:*
+*Rules proposed as built, for the owner to confirm:*
 
 - C15: Group these and Ungroup never change the model (a reference to the group's shape node becomes the group, any
   other a path into it by name, a node named on demand where a path needs it; what would change the model refused,
