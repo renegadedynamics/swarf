@@ -121,8 +121,8 @@ changed in Swarf:*
   `""`, or as the unit it converts to), and no `exchange.unit-missing` for the parts it serves.
 - **Why:** Kerf converts the lengths by the factor, rightly, but `StepReader.FindUnits` drops the empty name, so
   `FileUnits` is empty and the warning says the lengths are read as millimetres; a caller that advised scaling by 25.4,
-  as Swarf did, would make the part 25.4 times too large. Swarf looks in the file for such a unit where Kerf warns, until
-  this is answered.
+  as Swarf did, would make the part 25.4 times too large. Swarf reads the file's unit contexts where Kerf warns, until
+  this is answered: Kerf's one warning can't tell a part with an unnamed unit from one with none, which the file must.
 - **Example:** a 10 × 20 × 30 mm box written in inches, its `CONVERSION_BASED_UNIT('INCH'` made `CONVERSION_BASED_UNIT(''`:
   read at its true size, with `exchange.unit-missing` and no `FileUnits`.
 - *Raised 24 November 2026 (the review of Kerf 0.10.0-offline.3's adoption).*

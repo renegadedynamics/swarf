@@ -1083,7 +1083,9 @@ the solid isn't valid)", with what to try (move the parts 0.01 mm; check each so
 refuses in Swarf's words, `swarf.point-undecided`, naming the point, Kerf's words the detail: the node's error in the graph
 (the evaluator takes a `Refused` that reaches it as the node's error) and the same refusal in the exported program, which
 carries `Checks`. A solid's distance to another shape, which Kerf works out by classifying points too (an Extrude up to a
-face, a pattern's copies against their solid), goes through `Checks.Distance`, refused the same way. Tests reach real
+face, a pattern's copies against their solid and where they land, a thread's and a nut trap's surface checks), goes
+through `Checks.Distance`, refused the same way; a nearest step's distance is the selector's refusal ("can't choose the
+nearest"), in the app and the exported steps alike. Tests reach real
 undecided points by Kerf's own per-thread switch of its classifier's budget (a tapped plate's thread); a face's
 `IsInside` is two-dimensional and isn't reached by it. The hole command's offered spots leave out one Kerf can't place on the face; a nut trap whose pocket the
 print checks can't place is checked as any ceiling and said as not checked as the trap's (`swarf.print-unchecked`).
@@ -3658,9 +3660,12 @@ node after the selected one, named after the file, one undo step. Every head imp
   placement put it, leaving out the placements of the assemblies it sat in, while the exported program (its solids of
   the whole tree) placed them; the two now agree, and a nested STEP file's parts move to where its assemblies put them.
   **A unit converted from another but given no name** (`CONVERSION_BASED_UNIT('', …)` with a factor) is converted by
-  Kerf, which leaves it out of the units it names and warns of none; until Kerf keeps it, Swarf looks for such a unit
-  where Kerf warns, says "in a unit converted from another, converted to mm", and warns `swarf.import-step-unit-unnamed`,
-  never "read as millimetres" nor to scale it by 25.4, which would make the part 25.4 times too large. What isn't a
+  Kerf, which leaves it out of the units it names and warns of none; until Kerf keeps it, Swarf reads the file's unit
+  contexts where Kerf warns, says "in a unit converted from another, converted to mm", and, where every context's length
+  unit is the unnamed one, warns `swarf.import-step-unit-unnamed` alone, never "read as millimetres" nor to scale it by
+  25.4, which would make the part 25.4 times too large. Where some context has no length unit at all, its parts are read
+  as millimetres, so `swarf.import-step-no-unit` is given as well, naming them (the review's third round: a part with no
+  unit beside unnamed inches came in 25.4 times too small, said only as converted). What isn't a
   solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
   said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
 - **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
