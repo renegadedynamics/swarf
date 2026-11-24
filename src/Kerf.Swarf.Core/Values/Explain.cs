@@ -121,6 +121,13 @@ public static class Explain
             ($"The {c.Noun}'s {(c.Operation is "op.fillet" or "op.chamfer" ? "edges" : "faces")} aren't this solid's own: they were selected from another copy of it.",
              "Select them again, from the solid this node works on.")),
 
+        // A point Kerf couldn't place inside or outside (Kerf 0.10.0, its decision 9502): a Boolean, a distance, an offset
+        // or a hole that classifies points fails rather than guess, so the result isn't shown as right. First, whatever else
+        // the operation's errors say, as it is why the rest failed.
+        new([], ["measurement.classification-unknown", "modeling.classification-unknown"], c =>
+            ($"Kerf couldn't make the {c.Noun} and be sure it is right: it couldn't tell whether a point lies inside a solid, as it is too near a curved face (or the solid isn't valid).",
+             "Move the parts a little (0.01 mm will do), so no face only just grazes a curved one; or check each solid is valid.")),
+
         // A fillet or chamfer too large for its edges: Kerf names them.
         new(["op.fillet", "op.chamfer"], ["fillet.too-large"], c =>
             c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most

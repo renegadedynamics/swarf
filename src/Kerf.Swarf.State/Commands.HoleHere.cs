@@ -96,11 +96,19 @@ public static partial class Commands
             return -1;
         }
 
-        // On the face, and clear of its edges by more than a hair: where a Hole can drill.
+        // On the face, and clear of its edges by more than a hair: where a Hole can drill. A spot Kerf can't place on the
+        // face or off it (Kerf 0.10.0, near a curved face's edge) isn't offered: only a spot known to be on it is.
         bool Drillable(Vector3 at)
         {
             var point = new Kerf.Geometry.Point3D(at.X, at.Y, at.Z);
-            return f.IsInside(point, 1e-6) && f.Edges().All(e => e.DistanceTo(point) > 1e-4);
+            try
+            {
+                return f.IsInside(point, 1e-6) && f.Edges().All(e => e.DistanceTo(point) > 1e-4);
+            }
+            catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+            {
+                return false;
+            }
         }
 
         var candidates = new List<(HoleSpot Spot, int Order)>();

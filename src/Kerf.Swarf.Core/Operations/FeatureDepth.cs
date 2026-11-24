@@ -102,7 +102,7 @@ public static class FeatureDepth
         {
             // In the way: the prism touches the face, or holds it (a face inside the prism touches none of its sides).
             if (!Extrude(faces, sign * reach).TryGetValue(out var prism) ||
-                (prism.Shape.DistanceTo(face) > Tolerance && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => prism.IsInside(p))))
+                (prism.Shape.DistanceTo(face) > Tolerance && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
             {
                 continue;
             }

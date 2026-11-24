@@ -115,5 +115,31 @@ public static class Checks
 
         return Kerf.Modeling.Operations.Draft(solid, faces, plane, angle).Value;
     }
+
+    /// <summary>The code of a point Kerf couldn't place inside or outside a shape.</summary>
+    public const string Undecided = "swarf.point-undecided";
+
+    /// <summary>
+    /// Kerf's answer to whether a point is in a solid or on a face (<paramref name="ask"/> of <paramref name="point"/>, its
+    /// <c>IsInside</c>). Kerf 0.10.0 may not be able to decide, where the point lies so near a curved face that no line
+    /// from it can be proved to cross where it does; it then throws, and the step is refused in Swarf's words, the node's
+    /// error in the graph and the same in the exported code, never read as outside (wrong must be loud).
+    /// </summary>
+    public static bool Decided(System.Func<Kerf.Geometry.Point3D, bool> ask, Kerf.Geometry.Point3D point)
+    {
+        try
+        {
+            return ask(point);
+        }
+        catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+        {
+            throw new Refused(Undecided,
+                $"Kerf couldn't tell whether the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) is inside the shape: it lies too near a curved face to be sure, so it isn't taken as outside.",
+                "Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid.")
+            {
+                Detail = e.Error.Message,
+            };
+        }
+    }
     // </exported>
 }
