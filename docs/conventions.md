@@ -227,6 +227,17 @@ a patterned part forty times in one process, every answer the first pass's to th
 is in the test project's `runtimeconfig.json`: with `DOTNET_TC_QuickJitForLoops=1` it fails from the second pass. A
 program of its own that uses Swarf's packages should set the same until .NET's fault is fixed.
 
+*Found running the tests on one machine* (24 November 2026; *proposed*): three things kept test processes running after
+their runs. Under xUnit v3 the tests run in a child of vstest's host, and when the host is killed (the run's hang
+limit, which is of silence: no test starting or ending) the child, left to launchd, ran on through every test it had;
+each test project now has `OrphanGuard`, which ends the child within a second of its host going. The hang limit fired
+because a test of two minutes or more ran last and alone; xUnit shuffles its classes, so it came and went. Slow sweeps
+are split into cases (a kept file, or a threaded file's run or placement, a case), and a class whose cases are slow
+carries `[RunsLong(seconds, why)]`, which `LongFirst`, each test project's collection orderer, starts before the rest,
+the longest first; a slow test class without it can end a run alone again. And the App tests left their windows open,
+so nothing a window showed was ever collected (18 MB a test, past 8 GB in all): `CloseWhatTheTestLeftOpen` closes,
+after each test, the windows it opened. A test opens what it needs and needn't close it; the hook does.
+
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 the last published; 0.10.0-offline.2 for the offline period, below), with
 `Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),

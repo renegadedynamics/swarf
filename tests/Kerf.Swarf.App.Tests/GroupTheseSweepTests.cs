@@ -20,6 +20,7 @@ namespace Kerf.Swarf.App.Tests;
 /// group is the graph's result gives the group's shape, in the graph and the exported C# alike, as it gave the node. Every
 /// refusal is counted by its reason. The ordinary run takes every eighth kept file; <c>SWARF_EXPORT_ALL=1</c> takes them all.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(104, "Every run of a sample of the kept files grouped and its program built: an M8 bolt's 1 min 45 s on a loaded machine (24 November 2026).")]
 public sealed class GroupTheseSweepTests(ITestOutputHelper output)
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
@@ -27,13 +28,38 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
 
     private sealed record Case(string Run, string Code, Value? Expected, IReadOnlySet<string> Warned);
 
-    [Fact]
-    public async Task Group_these_changes_nothing_and_ungroup_puts_every_kept_file_back_byte_for_byte()
+    // The cases: the sample's files without a thread together, then each threaded one on its own. All in one test took two
+    // and a half minutes (24 November 2026), past the run's two-minute hang limit when it was the last test running; a
+    // threaded file is most of that, its thread worked out again for each run grouped and for each program.
+    private const string Unthreaded = "every kept file in the sample without a thread";
+
+    /// <summary>The cases: <see cref="Unthreaded"/>, then each threaded kept file in the sample.</summary>
+    public static TheoryData<string> Groups()
     {
         var root = ExportSweep.Root();
+        var data = new TheoryData<string> { Unthreaded };
+        foreach (var file in Sample(root).Where(f => ExportSweep.Threaded(root, f)))
+        {
+            data.Add(file);
+        }
+
+        return data;
+    }
+
+    // The ordinary run's sample, every eighth kept file; every one with SWARF_EXPORT_ALL=1.
+    private static List<string> Sample(string root)
+    {
         var all = Environment.GetEnvironmentVariable("SWARF_EXPORT_ALL") == "1";
         var files = ExportSweep.KeptFiles(root);
-        files = all ? files : [.. files.Where((_, i) => i % 8 == 0)];
+        return all ? files : [.. files.Where((_, i) => i % 8 == 0)];
+    }
+
+    [Theory]
+    [MemberData(nameof(Groups))]
+    public async Task Group_these_changes_nothing_and_ungroup_puts_every_kept_file_back_byte_for_byte(string which)
+    {
+        var root = ExportSweep.Root();
+        List<string> files = which == Unthreaded ? [.. Sample(root).Where(f => !ExportSweep.Threaded(root, f))] : [which];
 
         var failures = new List<string>();
         var refusals = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -166,7 +192,7 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
             }
         }
 
-        output.WriteLine($"{files.Count} kept files: {grouped} runs grouped ({last} with the graph's last node, the group then its result; {named} with a node named on the way), " +
+        output.WriteLine($"{which}, {files.Count} kept files: {grouped} runs grouped ({last} with the graph's last node, the group then its result; {named} with a node named on the way), " +
                          $"each ungrouped back; {compared} of them compared by building their exported C# ({agreeing.Count} files whose own export agrees). Refused:");
         foreach (var (reason, count) in refusals)
         {

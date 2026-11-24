@@ -60,6 +60,7 @@ namespace Kerf.Swarf.App.Tests;
 /// machine, where it took about four minutes before.
 /// </para>
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(59, "Every edit of every kept file: 3 minutes in all, up to a minute a case (24 November 2026).")]
 public sealed class EditSweepTests
 {
     private static readonly Registry Registry = Registry.Default;

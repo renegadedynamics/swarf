@@ -44,9 +44,7 @@ public sealed class ExportAppendedTests(ITestOutputHelper output)
     // each kind of step appended (four programs or two), every case well under the run's two-minute hang limit (23 November
     // 2026: the four in one case with the rest took six minutes; one case a file, 1 min 5 s to 3 min 30 s on a loaded machine).
     // A kept file of a refusal (under problems/) gives no solid, so nothing is appended to it: it stays with the rest.
-    private static bool Threaded(string root, string file) =>
-        !file.StartsWith("problems/", StringComparison.Ordinal) && File.ReadAllText(Path.Combine(root, file)) is var text &&
-        (text.Contains("\"op.thread\"", StringComparison.Ordinal) || text.Contains("\"threaded\"", StringComparison.Ordinal));
+    private static bool Threaded(string root, string file) => ExportSweep.Threaded(root, file);
 
     private static List<string> Files(string root)
     {
