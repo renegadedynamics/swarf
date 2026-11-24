@@ -112,14 +112,51 @@ public sealed class EditableReviewTests
         Assert.DoesNotContain(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
     }
 
-    [Fact]
-    public async Task Open_lines_that_branch_inside_a_plate_stay_open_curves_never_faces_on_its_face()
+    // Seven lines of two squares moved by (dx, dy).
+    private static string SevenAt(double dx, double dy) =>
+        Line((dx, dy), (dx + 20, dy)) + Line((dx + 20, dy), (dx + 40, dy)) + Line((dx + 40, dy), (dx + 40, dy + 20)) + Line((dx + 40, dy + 20), (dx + 20, dy + 20)) +
+        Line((dx + 20, dy + 20), (dx, dy + 20)) + Line((dx, dy + 20), (dx, dy)) + Line((dx + 20, dy), (dx + 20, dy + 20));
+
+    public static TheoryData<string, string, int, double, string> NotQuiet() => new()
     {
-        // Their areas would lie on the plate's face, two faces at once: left as open curves, as the import gave them.
+        // The review's fourth round: each of these was left open curves without a word, by boxes alone.
+        // Squares touching a polyline part along its side: the part and the two squares.
+        { "touching a part", Lw((-30, 0, 0), (0, 0, 0), (0, 20, 0), (-30, 20, 0)) + Seven, 3, 1400, "(20, 0)" },
+        // Squares inside an L-shaped part's box, touching nothing: the L and the two squares.
+        { "inside an L's box", Lw((0, 0, 0), (100, 0, 0), (100, 20, 0), (20, 20, 0), (20, 100, 0), (0, 100, 0)) + SevenAt(40, 40), 3, 4400, "(60, 40)" },
+        // Two clusters whose boxes overlap, crossing each other: Kerf's regions of them together, cut where they cross.
+        { "two clusters crossing", SevenAt(0, 0) + SevenAt(10, 10), 0, 0, "(20, 0)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(NotQuiet))]
+    public async Task Open_lines_that_branch_beside_or_across_other_curves_are_their_faces_said_with_the_place(string what, string entities, int count, double area, string place)
+    {
+        var drawing = Assert.IsType<SketchValue>(await Evaluated(Import("d.dxf", Dxf(entities))));
+        var said = Assert.Single(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
+        Assert.Contains(place, said.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(drawing.Warnings, w => w.Code == "swarf.import-drawing-faces-overlap");
+        if (count > 0)
+        {
+            Assert.True(count == drawing.Sketch.Faces().Count, $"{what}: {drawing.Sketch.Faces().Count} faces");
+            Assert.Equal(area, drawing.Sketch.Area, 6);
+        }
+        else
+        {
+            // Two 40 x 20 rectangles of squares overlapping by 30 x 10: their union, 1,300 mm², in pieces, none stacked.
+            Assert.True(drawing.Sketch.Faces().Count > 2, $"{what}: {drawing.Sketch.Faces().Count} faces");
+            Assert.Equal(1300, drawing.Sketch.Area, 6);
+        }
+    }
+
+    [Fact]
+    public async Task Open_lines_that_branch_on_a_plates_face_are_faces_said_to_overlap_it()
+    {
+        // Their areas lie on the plate's face: taken, as everywhere, and the overlap measured and said, never quiet.
         var import = Import("inside.dxf", Dxf(Lw((-10, -10, 0), (50, -10, 0), (50, 30, 0), (-10, 30, 0)) + Seven));
         var drawing = Assert.IsType<SketchValue>(await Evaluated(import));
-        Assert.Single(drawing.Sketch.Faces());
-        Assert.DoesNotContain(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
+        Assert.Contains(drawing.Warnings, w => w.Code == "swarf.import-drawing-open-branch");
+        Assert.Contains(drawing.Warnings, w => w.Code == "swarf.import-drawing-faces-overlap");
     }
 
     // ----- The second review: Béziers, a crescent's words, ends listed once, a straight curve running back on itself

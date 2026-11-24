@@ -783,16 +783,40 @@ public static partial class DrawingSketch
 
         // ----- Open curves that branch: more than two ending at one point, so chaining them closes no path of its own (two
         // squares of a DXF drawn as seven lines, a common-line nest of parts), and the import's rule found no face in them.
-        // Where they enclose areas, and lie clear of every other face, the areas are taken as faces, every one, as a
-        // sketch's Every region of them gives; the curves on no closed round (a tail) stay open. Said, with the place.
+        // Where they enclose areas, the areas are taken as faces, every one, as a sketch's Every region of them gives;
+        // the curves on no closed round (a tail) stay open. Said, with the place. Clusters whose boxes meet are one recipe,
+        // so where they cross Kerf's regions cut them, never two faces stacked; and a face of the drawing's own whose box
+        // meets one is a suspect, measured once made and said if they overlap (the review's fourth round: deciding by
+        // boxes alone left squares out without a word where they touched a part, lay inside an L-shaped part's box, or
+        // two clusters' boxes met).
         var branched = new List<IReadOnlyList<Piece>>();
         var branchedAt = new List<P2>();
-        foreach (var (members, at) in Branched(open, [.. live.Select(i => loops[i].Box)], work))
+        var branchedSuspects = new List<(int A, int B)>();
+        var (clusters, tooLarge) = Branched(open, work);
+        foreach (var (members, at, box) in clusters)
         {
             var first = loops.Count + branched.Count;
             branched.AddRange(members.Select(i => open[i]));
+            for (var k = 0; k < faces.Count; k++)
+            {
+                var (outers, holes) = Parts(faces[k]);
+                if (outers.Concat(holes).Any(i => i < loops.Count && loops[i].Box.Meets(box)))
+                {
+                    branchedSuspects.Add((k, faces.Count));
+                }
+            }
+
             faces.Add(new RegionsOf([.. Enumerable.Range(first, members.Count)], Keep.Every));
             branchedAt.Add(at);
+        }
+
+        if (tooLarge.Count > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-open-branch-too-large",
+                $"Open curves of {name} meet more than two at a point, at {string.Join(", ", tooLarge.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})"))}, but are too many for Swarf to find the areas they enclose in good time ({MaxRegionPieces:N0} curves at most), so they stay open curves with no face.")
+            {
+                Try = "Join the lines into closed outlines in the program that made the file (Join, or Polyline Edit), and import it again.",
+            });
         }
 
         var taken = branched.ToHashSet();
@@ -903,18 +927,18 @@ public static partial class DrawingSketch
         {
             Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline, l.Times, l.Copies)),
                      .. branched.Select(b => (false, false, (IReadOnlyList<P2>)b.SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)).ToList(), 1, 1))],
-            Suspects = Suspected(faces, relations, work),
+            Suspects = [.. Suspected(faces.Take(faces.Count - clusters.Count).ToList(), relations, work), .. branchedSuspects],
         };
     }
 
     /// <summary>
-    /// Of a drawing's open paths, those that branch and enclose areas, by cluster, each with a point where it branches: the
-    /// paths meeting end to end (within <see cref="Closes"/>, as <see cref="Chained"/> joins them) are a cluster where more
-    /// than two ends meet at a point of it; of a cluster, the paths on some closed round (no bridge of its graph) enclose
-    /// areas, and a tail doesn't. A cluster whose box meets another's, or a face's loop's, is left open (its areas would
-    /// overlap that face's), as is one of more pieces than <see cref="MaxRegionPieces"/>.
+    /// Of a drawing's open paths, those that branch and enclose areas, by cluster, each with a point where it branches and
+    /// its box: the paths meeting end to end (within <see cref="Closes"/>, as <see cref="Chained"/> joins them) are a
+    /// cluster where more than two ends meet at a point of it; of a cluster, the paths on some closed round (no bridge of its
+    /// graph) enclose areas, and a tail doesn't. Clusters whose boxes meet are taken as one, as their curves may cross. One
+    /// of more pieces than <see cref="MaxRegionPieces"/> is left open, its place given to be said.
     /// </summary>
-    private static List<(List<int> Members, P2 At)> Branched(List<IReadOnlyList<Piece>> open, IReadOnlyList<Box> faces, Work work)
+    private static (List<(List<int> Members, P2 At, Box Box)> Clusters, List<P2> TooLarge) Branched(List<IReadOnlyList<Piece>> open, Work work)
     {
         (long, long) Key(P2 p) => ((long)Math.Round(p.X / Closes), (long)Math.Round(p.Y / Closes));
         var points = new Dictionary<(long, long), int>();
@@ -1009,15 +1033,44 @@ public static partial class DrawingSketch
         {
             var branch = group.SelectMany(i => new[] { ends[i].A, ends[i].B }).Distinct().Where(p => meeting[p] > 2).OrderBy(p => at[p].Y).ThenBy(p => at[p].X).ToList();
             var members = group.Where(i => !bridge[i]).ToList();
-            if (branch.Count == 0 || members.Count == 0 || members.Sum(i => open[i].Count) > MaxRegionPieces)
+            if (branch.Count == 0 || members.Count == 0)
             {
                 continue;
             }
 
-            found.Add((members, at[branch[0]], Box.Of(group.SelectMany(i => open[i]).SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)))));
+            found.Add((members, at[branch[0]], Box.Of(members.SelectMany(i => open[i]).SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)))));
         }
 
-        return [.. found.Where((c, k) => !faces.Any(f => f.Meets(c.Box)) && !found.Where((_, j) => j != k).Any(d => d.Box.Meets(c.Box))).Select(c => (c.Members, c.At))];
+        // Clusters whose boxes meet, one: joined until none more meets.
+        var together = new UnionFind(found.Count);
+        for (var a = 0; a < found.Count; a++)
+        {
+            for (var b = a + 1; b < found.Count; b++)
+            {
+                work.Add();
+                if (found[a].Box.Meets(found[b].Box))
+                {
+                    together.Join(a, b);
+                }
+            }
+        }
+
+        var clusters = new List<(List<int> Members, P2 At, Box Box)>();
+        var tooLarge = new List<P2>();
+        foreach (var g in Enumerable.Range(0, found.Count).GroupBy(together.Find))
+        {
+            var members = g.SelectMany(k => found[k].Members).ToList();
+            var at0 = g.Select(k => found[k].At).OrderBy(p => p.Y).ThenBy(p => p.X).First();
+            if (members.Sum(i => open[i].Count) > MaxRegionPieces)
+            {
+                tooLarge.Add(at0);
+                continue;
+            }
+
+            clusters.Add((members, at0, Box.Of(g.SelectMany(k => new[] { new P2(found[k].Box.MinX, found[k].Box.MinY), new P2(found[k].Box.MaxX, found[k].Box.MaxY) }))));
+        }
+
+        return (clusters, tooLarge);
     }
 
     // The faces made of a loop and its holes in a recipe, those it unites with others too.
