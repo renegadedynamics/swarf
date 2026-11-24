@@ -276,6 +276,14 @@ public sealed class ImportPaintTests
         Assert.Equal("swarf.import-stl-not-finite", nan.Code);
         Assert.Contains("in triangle 1 ", nan.Message, StringComparison.Ordinal);
 
+        // One more than a kilometre away, which Kerf reads: Swarf's own bound, said with what to try.
+        var kilometre = ImportCostTests.Grid(30);
+        BitConverter.GetBytes(2e6f).CopyTo(kilometre, 84 + 12);
+        var beyond = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "kilometre.stl", kilometre));
+        Assert.Equal("swarf.import-stl-not-finite", beyond.Code);
+        Assert.Contains("more than a kilometre away", beyond.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(beyond.Try));
+
         // One further than Kerf reads, a billion of the file's own unit: Kerf's exchange.out-of-range, said with the same
         // code, the limit in that unit and in kilometres.
         var far = ImportCostTests.Grid(30);

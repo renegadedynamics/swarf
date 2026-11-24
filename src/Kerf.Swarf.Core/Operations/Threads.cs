@@ -501,7 +501,7 @@ public static class Threads
                     continue;
                 }
 
-                if (surface.DistanceTo(At(frame, r, angle, z)) > SurfaceTolerance && !wrong.Contains(what))
+                if (Checks.Distance(() => surface.DistanceTo(At(frame, r, angle, z))) > SurfaceTolerance && !wrong.Contains(what))
                 {
                     wrong.Add(what);
                 }

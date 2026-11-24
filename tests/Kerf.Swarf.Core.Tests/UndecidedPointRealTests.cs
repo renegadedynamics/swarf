@@ -66,6 +66,23 @@ public sealed class UndecidedPointRealTests
     }
 
     [Fact]
+    public void A_distance_from_a_point_to_the_threaded_solid_is_refused_in_Swarfs_words_never_near_or_far()
+    {
+        // A pattern's landing check (Checks.Lands) and a nearest step each measure a point's distance to a solid, which
+        // Kerf works out by asking whether the point is inside it.
+        var tapped = Tapped();
+        var over = Solid.MakeBox(1, 1, 1).Moved(new Location(new Vector3D(-0.5, 2, -4)));
+        var lands = Starved(() => Assert.Throws<Refused>(() => Checks.Lands(tapped, [over])));
+        Assert.Equal(Checks.Undecided, lands.Code);
+
+        var near = new Selection.NearStep(new Literal(new VectorValue(0, 2.59, -3.84)), Selection.SelectorStep.Plain(1));
+        var step = Starved(() => Assert.Throws<Selection.SelectorException>(() => Selection.SwarfSteps.Nearest(new ShapeList<Kerf.Topology.Shape>([tapped.Shape]), near, "solids")));
+        Assert.Contains("can't choose the nearest", step.Message, StringComparison.Ordinal);
+        Assert.NotNull(step.Detail);
+        Assert.NotNull(step.Try);
+    }
+
+    [Fact]
     public void A_second_thread_beside_the_first_is_refused_in_Swarfs_words()
     {
         var tapped = Tapped();
@@ -103,21 +120,44 @@ public sealed class UndecidedPointRealTests
         return error;
     }
 
+    // Each Hole's code, as measured: the threaded and counterbored holes are refused by Swarf's own question
+    // (Checks.Decided, at the thread's or the shoulder's check); the nut trap's cut is Kerf's Boolean failing first, said
+    // by Explain.
     [Theory]
-    [InlineData("threaded")]
-    [InlineData("nut")]
-    [InlineData("counterbored")]
-    public void A_Hole_beside_a_thread_where_Kerf_can_t_decide_a_point_is_the_node_s_error_in_Swarf_s_words(string kind)
+    [InlineData("threaded", 7, "swarf.point-undecided")]
+    [InlineData("threaded", 5.5, "swarf.point-undecided")]
+    [InlineData("counterbored", 6, "swarf.point-undecided")]
+    [InlineData("nut", 8, "measurement.classification-unknown")]
+    public void A_Hole_beside_a_thread_where_Kerf_can_t_decide_a_point_is_the_node_s_error_in_Swarf_s_words(string kind, double x, string code)
     {
         (string, Argument)[] hole = kind switch
         {
-            "threaded" => [("at", Vector(7, 0, 2.5)), ("kind", Choice("threaded")), ("thread", Choice("M5"))],
-            "nut" => [("at", Vector(8, 0, 2.5)), ("kind", Choice("nut"))],
-            _ => [("at", Vector(6, 0, 2.5)), ("kind", Choice("counterbored")), ("size", Choice("M3"))],
+            "threaded" => [("at", Vector(x, 0, 2.5)), ("kind", Choice("threaded")), ("thread", Choice("M5"))],
+            "nut" => [("at", Vector(x, 0, 2.5)), ("kind", Choice("nut"))],
+            _ => [("at", Vector(x, 0, 2.5)), ("kind", Choice("counterbored")), ("size", Choice("M3"))],
         };
-        var worked = Worked(Graphs(hole));
-        var error = Undecided(worked);
+        var error = Undecided(Worked(Graphs(hole)));
+        Assert.Equal(code, error.Code);
         Assert.NotNull(error.Try);
+    }
+
+    [Fact]
+    public void The_exported_hole_code_refuses_as_the_node_does()
+    {
+        // The program's own Threads, as exported for a threaded Hole: a second thread beside the first, starved, refused
+        // with the same code and words as the app's Threads.
+        var (_, second, _) = Graphs(("at", Vector(7, 0, 2.5)), ("kind", Choice("threaded")), ("thread", Choice("M5")));
+        var program = ExportTests.Compile(CSharpExport.Export(second)).GetType("Model")!;
+        var threads = program.GetNestedType("Threads", BindingFlags.NonPublic | BindingFlags.Public)!;
+        var tapped = threads.GetMethods(BindingFlags.Public | BindingFlags.Static).Single(m => m.Name == "Tapped" && m.GetParameters().Length == 11);
+        var plate = Tapped();
+        object?[] arguments = [plate, (IReadOnlyList<Location>)[new Location(new Vector3D(6, 0, 0))], "M5", 5.0, 0.8, 0.2, true, 0.0, null, false, true];
+        var thrown = Starved(() => Assert.Throws<TargetInvocationException>(() => tapped.Invoke(null, arguments))).InnerException!;
+        Assert.Equal("Refused", thrown.GetType().Name);
+        var app = Starved(() => Assert.Throws<Refused>(() =>
+            Threads.Tapped(plate, [new Location(new Vector3D(6, 0, 0))], "M5", 5, 0.8, 0.2, true, 0, null, false, true)));
+        Assert.Equal(app.Code, thrown.GetType().GetProperty("Code")!.GetValue(thrown));
+        Assert.Equal(app.Said, thrown.GetType().GetProperty("Said")!.GetValue(thrown));
     }
 
     [Fact]

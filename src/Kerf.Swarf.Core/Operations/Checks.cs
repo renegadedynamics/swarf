@@ -73,7 +73,7 @@ public static class Checks
             foreach (var vertex in copy.Vertices())
             {
                 var at = vertex.Center();
-                if (!corners.Contains(Key(at)) && shape.Shape.DistanceTo(at) > 1e-5)
+                if (!corners.Contains(Key(at)) && Distance(() => shape.Shape.DistanceTo(at)) > 1e-5)
                 {
                     return false;
                 }

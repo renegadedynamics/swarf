@@ -23,6 +23,25 @@ public static class SwarfSteps
     /// <summary>How close two ends are to be one: Kerf's own tolerance.</summary>
     public const double Meet = 1e-6;
 
+    // A shape's distance to a point. Kerf 0.10.0 asks whether the point is in a solid, and where it can't decide (a point
+    // grazing a curved face) it fails rather than guess: the step can't choose, said in the selector's words, never taken
+    // as near or as far.
+    private static double Measured(Shape shape, Point3D point, string step)
+    {
+        try
+        {
+            return shape.DistanceTo(point);
+        }
+        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown || e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+        {
+            throw new SelectorException($"The step .{step} can't choose the nearest: Kerf couldn't tell whether the point is inside a solid, as it lies too near a curved face.")
+            {
+                Try = "Move the step's point a little (0.01 mm will do), off the curved face.",
+                Detail = e.Error.Message,
+            };
+        }
+    }
+
     /// <summary>
     /// The edges so far that are round the faces an <see cref="OfStep"/> was given, taken together as the region they
     /// make (D5): all of their edges, each once; the edges on the region's outside boundary; or those round the openings
@@ -279,7 +298,7 @@ public static class SwarfSteps
         }
 
         var point = new Point3D(p.X, p.Y, p.Z);
-        var measured = current.Select(s => (Shape: s, Distance: s.DistanceTo(point))).OrderBy(x => x.Distance).ToList();
+        var measured = current.Select(s => (Shape: s, Distance: Measured(s, point, step.Text))).OrderBy(x => x.Distance).ToList();
         if (count < measured.Count && measured[count].Distance - measured[count - 1].Distance <= Meet)
         {
             throw new SelectorException($"The step .{step.Text} can't choose: {(count == 1 ? $"two {what}" : $"the {Nth(count)} and the {Nth(count + 1)} of the {what}")} " +
@@ -655,12 +674,26 @@ public static class SwarfSteps
                 return new Vector3D(sign * v.X / length, sign * v.Y / length, sign * v.Z / length);
             }
 
+            /// <summary>A shape's distance to a point; where Kerf can't decide whether the point is in a solid (Kerf 0.10.0),
+            /// the step's refusal in the selector's words, as the node's.</summary>
+            private static double Measured(Kerf.Topology.Shape shape, Point3D point)
+            {
+                try
+                {
+                    return shape.DistanceTo(point);
+                }
+                catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown || e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+                {
+                    throw new Refused("swarf.bad-selector", $"The nearest can't be chosen: Kerf couldn't tell whether the point is inside a solid, as it lies too near a curved face.");
+                }
+            }
+
             /// <summary>The nearest of the shapes so far to a point, as many as count; a tie at the last kept throws.</summary>
             private static ShapeList<T> Near<T>(ShapeList<T> shapes, Vector3D at, double count) where T : IShape
             {
                 var point = new Point3D(at.X, at.Y, at.Z);
                 var n = (int)count;
-                var measured = shapes.Select(s => (Shape: s, Distance: s.AsShape().DistanceTo(point))).OrderBy(x => x.Distance).ToList();
+                var measured = shapes.Select(s => (Shape: s, Distance: Measured(s.AsShape(), point))).OrderBy(x => x.Distance).ToList();
                 if (n < measured.Count && measured[n].Distance - measured[n - 1].Distance <= 1e-6)
                 {
                     throw new Refused("swarf.bad-selector", $"Two are as near the point as each other, {measured[n].Distance} mm from it.");

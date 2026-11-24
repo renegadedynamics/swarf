@@ -117,7 +117,10 @@ public static class MeshImport
         if (mesh.Positions.Any(x => !double.IsFinite(x) || Math.Abs(x) >= 1e6))
         {
             return new ErrorValue("swarf.import-stl-not-finite",
-                $"{file.Name} has corners that aren't numbers (NaN or infinity), or are more than a kilometre away, so it can't be shown or measured.");
+                $"{file.Name} has corners that aren't numbers (NaN or infinity), or are more than a kilometre away, so it can't be shown or measured.")
+            {
+                Try = "Check the Unit chosen (a file in millimetres read as metres is a thousand times too large), or export it again from the program that made it, nearer the origin.",
+            };
         }
 
         var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
