@@ -158,7 +158,7 @@ tools: Select (S), Line (L), Spline (Shift+L), Rectangle (R), Centre rectangle (
 (Shift+C), Arc (A), Three-point arc (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle
 (U), then the tools that change
 what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, then
-Pattern in a line, Pattern round a circle and Offset, with
+Pattern in a line (Shift+I), Pattern round a circle and Offset, with
 Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
 **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
@@ -380,7 +380,8 @@ corners and the sketch Booleans take ellipses and splines as they take circles a
 ### Pattern in a line, Pattern round a circle and Offset
 
 Select what to copy (a hole, a slot's four curves, a whole profile), choose **Pattern in a line**, **Pattern round a
-circle** or **Offset** on the bar or in the palette, then click once; the preview shows what the click will make before
+circle** or **Offset** on the bar, in the palette or in the menu a right-click on what's selected opens (**Shift+I**
+chooses Pattern in a line, a key you can change on the keys page), then click once; the preview shows what the click will make before
 you make it, and **Esc** leaves nothing behind.
 
 - **Pattern in a line:** click where the first copy goes. How far that is from what you selected is the spacing, and the

@@ -105,7 +105,7 @@ public sealed partial class MainView
 
     /// <summary>
     /// The maker's keys, asked after the focused control and sketch mode have had theirs, before the window's own
-    /// handler: a key the maker gave a command, or one proposed (Shift+E for Extrude), runs that command as the palette
+    /// handler: a key the maker gave a command, or one Swarf adds (Shift+E for Extrude), runs that command as the palette
     /// runs it (or says why it can't); a default the maker moved to another key does nothing. Every other key goes on as
     /// it always did.
     /// </summary>
