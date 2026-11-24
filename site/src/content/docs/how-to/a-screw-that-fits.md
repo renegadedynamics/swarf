@@ -64,15 +64,36 @@ why. For a thread inside a hole, use a Hole of Kind Threaded instead.
 
 ## A pocket for a heat-set insert
 
-Set a Hole's Kind to **Heat-set insert** and Insert to **M3**. The pocket is the diameter the insert makers give (4.0 mm
-for a standard M3 × 5.7 insert), straight, with no chamfer. For a blind pocket choose **To a depth** and give at least
-the table's depth, the insert's length and a millimetre for the plastic it pushes down (6.7 mm for M3). Swarf warns where
-the pocket is shallower than that, or where the wall round it is thinner than the table's least (2 mm for M3), as the
-wall may split as you press the insert in. **Check your own insert's datasheet:** the table's figures were gathered
-from makers' published guidance (Ruthex, CNC Kitchen, Xometry's table) by search, not from the manufacturers' own
-datasheets; M2.5 varies most between makers (3.5 to 3.9 mm); and the wall figure is Swarf's own cautious rule of thumb.
-The figures, and where they come from, are under the Insert, and you can change them for your own inserts as you can a
-screw's.
+Set a Hole's Kind to **Heat-set insert** and Insert to **M3**. Swarf's insert table is **CNC Kitchen's standard
+inserts** (M2 × 3, M2.5 × 4, M3 × 5.7, M4 × 8.1, M5 × 9.5 and M6 × 12.7), with the figures from CNC Kitchen's own
+datasheet, *Heat-Set Insert Dimensions & Design Guidelines*. The pocket is the datasheet's hole (4.0 mm for M3), straight,
+with no chamfer. For a blind pocket choose **To a depth** and give at least the table's depth, the insert's length and a
+millimetre for the plastic it pushes down (6.7 mm for M3); a through pocket needs only the insert's length. Swarf warns
+where the pocket is shallower than that, or where the wall round it is thinner than the datasheet's least (1.6 mm for
+M3), as the wall may split as you press the insert in.
+
+The figures, and where they come from, are under the Insert, and you change them as you can a screw's:
+
+- **A short insert** (CNC Kitchen's M3 × 3, M4 × 4 or M5 × 5.8) takes the same hole and wall: set the row's depth to its
+  length and a millimetre (4.0 mm for M3 × 3).
+- **Another brand's inserts** want their own datasheet's figures: change the row's hole, depth and wall to them, and
+  **Keep as my own row** to have them in later documents too.
+- **A printer that prints holes small:** the datasheet's hole is the nominal size; CNC Kitchen finds printed holes come
+  out 0.1 to 0.25 mm small and opens small ones by 0.2 to 0.3 mm in CAD. If an insert won't sit in its hole to start,
+  open the row's hole a little.
+
+| Insert    | Hole   | Depth (blind) | Least wall |
+|-----------|--------|---------------|------------|
+| M2 × 3    | 3.2 mm | 4.0 mm        | 1.3 mm     |
+| M2.5 × 4  | 4.0 mm | 5.0 mm        | 1.6 mm     |
+| M3 × 5.7  | 4.0 mm | 6.7 mm        | 1.6 mm     |
+| M4 × 8.1  | 5.7 mm | 9.1 mm        | 2.1 mm     |
+| M5 × 9.5  | 6.5 mm | 10.5 mm       | 2.6 mm     |
+| M6 × 12.7 | 8.1 mm | 13.7 mm       | 3.3 mm     |
+
+A document keeps the rows it was saved with, so one made before Swarf took CNC Kitchen's figures (24 November 2026)
+makes the same pockets and warns at the same wall as before; its rows' sources say where its figures came from. To use
+CNC Kitchen's figures in it, change the row's figures to those in the table above.
 
 ## A mirror turns a thread's hand
 
