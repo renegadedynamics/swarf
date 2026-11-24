@@ -91,6 +91,50 @@ public sealed class ImportTests
         Assert.Contains("its unit not said", value.Summary, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_STEP_whose_unit_is_converted_but_unnamed_is_said_as_converted_never_as_millimetres_to_scale()
+    {
+        // CONVERSION_BASED_UNIT('', the inch's factor): Kerf converts by the factor, but warns of no unit (it drops an
+        // empty name). "Scale it by 25.4" would make the part 25.4 times too large: it is said as converted, as it is.
+        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 20, 30), Unit.Inch));
+        var unnamed = Regex.Replace(text, @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
+        Assert.NotEqual(text, unnamed);
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(unnamed)));
+        Assert.Equal(6000, value.Part.Volume, 3);
+        Assert.Contains("in a unit converted from another, converted to mm", value.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
+        Assert.DoesNotContain(value.Warnings, w => (w.Try ?? "").Contains("25.4", StringComparison.Ordinal) || w.Message.Contains("read as millimetres", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_STEP_assembly_within_an_assembly_places_its_parts_by_every_assembly_above_them()
+    {
+        // A box in an inner assembly moved (10, 0, 5), itself in one moved (1, 2, 3); and a box at the top, unmoved. The
+        // inner box comes in at (11, 2, 8), as the exported program reads it (Kerf.Modeling's ImportStep, its solids
+        // placed): Swarf read it at the origin before 0.10.0-offline.3, its assemblies' placements left out.
+        Placement At(double x, double y, double z) => new Location(new Vector3D(x, y, z)).ToPlacement();
+        var inner = Kerf.Exchange.ModelNode.Assembly([Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "deep")], "inner", At(10, 0, 5));
+        var outer = Kerf.Exchange.ModelNode.Assembly([inner, Kerf.Exchange.ModelNode.Part(Solid.MakeBox(2, 2, 2), "top")], "outer", At(1, 2, 3));
+        using var stream = new MemoryStream();
+        Assert.True(Kerf.Exchange.Step.Write(outer, stream, cancellationToken: Token).IsSuccess);
+        var bytes = stream.ToArray();
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "nested.step", bytes));
+        var solids = value.Part.Solids();
+        Assert.Equal(2, solids.Count);
+        var deep = ((Shape)solids[value.BodyNames.ToList().IndexOf("deep")]).Bounds();
+        Assert.True(Near(new Point3D(11, 2, 8), deep.Min), $"{deep.Min}");
+        var top = ((Shape)solids[value.BodyNames.ToList().IndexOf("top")]).Bounds();
+        Assert.True(Near(new Point3D(1, 2, 3), top.Min), $"{top.Min}");
+
+        // The exported program's reading, the same solids where they are.
+        var exported = ((Shape)Importers.ImportStep(new MemoryStream(bytes), cancellationToken: Token).Value).Solids().Select(s => ((Shape)s).Bounds().Min).ToList();
+        Assert.Equal(2, exported.Count);
+        Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Min)));
+    }
+
+    private static bool Near(Point3D a, Point3D b) => Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Y - b.Y) < 1e-6 && Math.Abs(a.Z - b.Z) < 1e-6;
+
     // A STEP text's length units, by their entity numbers ("#12").
     private static HashSet<string> LengthUnits(string text) =>
         [.. Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(").Select(m => "#" + m.Groups[1].Value)];

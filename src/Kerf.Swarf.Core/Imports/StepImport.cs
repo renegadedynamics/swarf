@@ -46,13 +46,23 @@ public static class StepImport
         }
 
         var warnings = new List<Notice>();
-        var unit = Said(model.FileUnits);
+        // A length unit converted from another but given no name (CONVERSION_BASED_UNIT('', …)): Kerf converts by its
+        // factor but leaves it out of FileUnits and warns of no unit, and "read as millimetres, Scale it by 25.4" would
+        // make such a part 25.4 times too large. Looked for only where Kerf warns, until Kerf keeps an unnamed unit.
+        var unnamed = read.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.UnitMissing) && UnnamedUnit(bytes.Span);
+        var unit = Said(unnamed ? [.. model.FileUnits, ""] : model.FileUnits);
         foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning))
         {
             // Kerf's codes by its constants (Kerf.Exchange.Step's), never by their spelling. The parts Kerf names in its
             // words are the detail.
             warnings.Add(d.Code switch
             {
+                var c when c == Kerf.Exchange.Step.UnitMissing && unnamed => new Notice("swarf.import-step-unit-unnamed",
+                    $"{file.Name} converts its lengths from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
+                {
+                    Try = "Check its size against the part (the inspector shows it); if it is wrong, export the file again naming its unit.",
+                    Detail = ErrorValue.Words(d.Message),
+                },
                 var c when c == Kerf.Exchange.Step.UnitMissing => unit is null
                     ? new Notice("swarf.import-step-no-unit", $"{file.Name} doesn't say what unit its lengths are in, so they are read as millimetres.")
                     {
@@ -244,6 +254,24 @@ public static class StepImport
             solids.Add(solid);
             names.Add(name is null ? null : these.Count == 1 ? name : $"{name} {solids.Count}");
         }
+    }
+
+    // Whether a STEP file's data holds a length unit converted from another with an empty name, in one record:
+    // CONVERSION_BASED_UNIT('', …) beside LENGTH_UNIT. Text only, the file's own spelling, as Kerf can't say it yet.
+    private static bool UnnamedUnit(ReadOnlySpan<byte> bytes)
+    {
+        var text = System.Text.Encoding.Latin1.GetString(bytes);
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"CONVERSION_BASED_UNIT\s*\(\s*''"))
+        {
+            var from = text.LastIndexOf(';', m.Index) + 1;
+            var to = text.IndexOf(';', m.Index);
+            if (text.AsSpan(from, (to < 0 ? text.Length : to) - from).Contains("LENGTH_UNIT", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
