@@ -86,6 +86,25 @@ one solid at a time, so a click on an item in the view selects its node.
 
 ![A list selected: a plate and a peg, its two items, shown together where they are.](../../../assets/generated/screens/list-shown-together.png)
 
+### The same part twice
+
+**Every node in a list is an item.** So a node that works on an earlier item, such as a **Move** of the lid added
+below the lid, is an item too, and the list has the lid twice: as drawn, and moved. With a box and a lid, that is
+three bodies. Swarf warns about it on the later node, in the problems list and in the inspector: "lid appears twice in
+parts: as item 2, and as item 3, moved, a Move of it." Under the warning are two answers, each one step you can undo:
+
+- **Edit it in place:** the Move takes the lid's place in the list, and its name, so the list holds the lid once, moved.
+  The lid as you drew it moves to just before the list, named `lid_drawn`. Nothing else changes: a node that used the
+  lid as drawn, or that reached an item by its position, still gets what it got before.
+- **Keep both, it's a copy:** you meant a second lid. The Move is kept as a copy, saved in the file, and not warned of
+  again. The inspector says so, with **Not a copy** to undo it.
+
+A node counts as the same part again when the shape it carries on (a Move's or a Fillet's solid, a Cut's target) is an
+earlier item. One that only uses an earlier item, such as a Cut that uses it as its tool, a sketch on its face, or a
+part placed against it, makes another part, and isn't warned of. A **Mirror**, a **Pattern** and a node made with
+**Duplicate** are copies from the start, and never warned of. Several steps one after another (the lid turned, then
+moved) are one warning, on the last, and Edit it in place takes them all out of the list together.
+
 ## Functions
 
 A **function** is a block of nodes with named inputs, which you can then use as an operation of its own. Make one with

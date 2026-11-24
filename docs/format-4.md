@@ -226,6 +226,14 @@ copy: it's a branch until the maker uses it.
 
 **Paste** follows duplicate. A reference the pasted nodes can't see from where they land is removed and said.
 
+**Kept as a copy** (the owner's ruling of 24 November 2026, `graph/part-used-twice-in-a-list`, file draft 33; C8's "The
+same part twice in a List"). A List's item that works on an earlier item's part (its base is that item: a Move of the
+lid in the List with the lid) is warned of, `swarf.part-again`; kept as a copy, the maker's answer that the List is meant
+to hold both, it carries `"copy": true`, left out when false, by the one rule for every flag above. It changes nothing
+the node computes, nor its C#. A copy made with Duplicate in a List, of an item that works on another not copied with
+it, carries it from the start. The flag is read on any node and means nothing outside a List: it stays with a node a
+move takes out of one, so moving it back keeps the maker's answer, and refusing it there would refuse the move.
+
 **Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 21; the roadmap's phase 3).
 A maker switches one step of the model off without deleting it, sees the model without it, and switches it back on
 with everything as it was. The node keeps every value it has; in the file it carries `"suppressed": true`, left out
@@ -2796,7 +2804,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; an item kept as a copy (`"copy": true`, D2's "Kept as a copy") draft 33. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

@@ -516,6 +516,57 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     copy that becomes one is said (`Chains.Decides`, `OwnerChange`). The graph's own last node isn't an owner's: it
     is deleted at once, as D2 has it. Adding to or deleting from a list writes the references to its other items
     again, so each still reaches the item it reached (`References.Rewrite`).
+  - **The same part twice in a List** (*settled*: the owner's ruling, 24 November 2026; `graph/part-used-twice-in-a-list`,
+    draft 33). **Every node of a List stays an item.** But a later item that works on an earlier item's part puts that
+    part in the model twice (moving one part of a two-part model left three bodies, with nothing said), so it is
+    **warned of** (`swarf.part-again`, `PartAgain`), on the later item, naming the part and the items: "lid appears twice
+    in parts: as item 2, and as item 3, moved, a Move of it." Items are numbered from 1 there, as the graph's labels number
+    them. It is a fact of the graph, worked out once for each graph and put on the item's result by the evaluator, so the
+    problems list, the inspector, `check` (the command line's and the assistants') and every kept file say it alike.
+    - **The same part again** is an item whose **base** (D1, `HandingOn.BaseOf`: the input whose shape its result carries
+      on, as a delete and a suppress read it) is a plain reference to an earlier item of the same List: a Move, a Rotate,
+      a Scale, a Place against of it; a Fillet, a Chamfer, a Shell or a Draft of it (their selection's `of`); a Cut, a Join
+      or an Intersect with it as the target; a feature (an Extrude, a Hole) joined to or cut from it; a call or an if, a
+      switch or a loop given it as its From.
+    - **Not the same part again**, so never warned of: an item that uses an earlier one only as a **tool** or a
+      reference (a Cut's or a Join's tool, the face a Place against goes against, a sketch on its face, a plane or an axis
+      of it, a measurement or an expression of it): what it makes is another part. An item whose purpose is to **copy**
+      (`Operation.Copies`: Mirror and the three Patterns), a copy from the start. An item **kept as a copy**
+      (`Node.Copy`). A **suppressed** item. A **path** into an earlier item (a group's named node, `bracket.body`), which
+      needn't be the part the List shows. Working on a reference image, which is never part of the model.
+    - **A run** of items each working on the one before (the bracket, turned, then moved) is one part shown that many
+      times: said once, on the last of the run (its **tip**), naming each item ("bracket appears 3 times in parts: as
+      item 1, as item 2, turned, a Rotate of it, and as item 3, moved, a Move of turned."). Two items working on one
+      earlier item are two runs, each warned of.
+    - **Edit it in place** (`Commands.EditInPlace`; `edit_in_place`, `swarf edit-in-place`): the tip takes the part's
+      slot in the List and its name, so the List holds the part once, as changed, and a place (`parts[1]`) or a name
+      reaches it; the part as first given, and any steps of the run between, move out to just before the outermost List
+      or Group, the part named `bracket_drawn` (free where it goes), as Place against's "in an item's place" names it, so
+      deleting the step afterwards puts the part back in its slot as that does. **Everything else keeps its meaning:**
+      every reference is written again to reach the node it reached (`References.Rewrite`), so a Cut by the bracket as
+      drawn still cuts by it, `parts[0]` that was the bracket as drawn becomes `bracket_drawn`, and a place after the run
+      counts one fewer; only the List, and what uses it whole, changes. *Unlike* a step added in an item's place, which is
+      new and so takes the item's place for what follows it (D2): here nothing is added, and no node comes to use
+      something else. One edit, one undo step, said. **Refused**, in true words and changing nothing, where something
+      would lose sight of what it uses (the part uses another item of the List, so can't leave it): "moved can't be
+      edited in place: plate uses hole, which it couldn't see from where it would go. Keep both instead, or draw plate
+      outside parts."
+    - **Keep both, it's a copy** (`Commands.KeepAsCopy`; `keep_as_copy`, `swarf keep-as-copy`): the tip is kept as a
+      copy, `"copy": true` on its node in the file (draft 33; written only where true, so every other file reads as
+      before), and the warning goes. It changes nothing the node computes, nor the exported C# (no change to C9). The
+      inspector says so on the node ("Kept as a copy: …") with **Not a copy** to undo it; `show` marks it `[kept as a
+      copy]`. Only an item that is the part again can be kept so (refused otherwise, saying so); the mark stays with the
+      node wherever it is moved, meaning nothing outside a List. Keeping the tip of a run of three as a copy leaves the
+      run before it, which is warned of in turn: each is the maker's to answer.
+    - **Duplicate** in a List keeps the copy it makes as a copy where it works on an earlier item that wasn't copied with
+      it (a copy of `moved` beside it), so a duplicate is never warned of; copies working on each other (a bracket and
+      its Move duplicated together) are that copy again, and are said as any item is. Paste does not mark what it pastes:
+      a pasted Move of an item is warned of, and the maker answers it.
+    - Both answers are the inspector's buttons under the warning (named for assistive technology by their words), and
+      the assistants' tools; not palette commands, since they answer one warning on one node.
+    - This settles the owner's question left open by "in an item's place" (below, 22 November 2026): a step added to an
+      item by the triad or Place against still takes its place, as built; any other step added to an item is an item of
+      its own, warned of where it is the part again.
   - **Suppress** (*proposed*, 22 November 2026, `format-4/suppress-a-node`; `Commands.Suppress`, the inspector's
     Suppressed, Ctrl+E): a step of the model switched off without being deleted, every value kept, and switched back
     on as it was. It is left out by the delete's own rule (`HandingOn`, which `Deleting.Plan` asks too): its base is
@@ -2888,7 +2939,9 @@ written inline in an argument.
     each able to be put back; a reference by id before it or outside the List keeps the part as drawn (the step's own
     Face, a copy after the List); a place or a name in the List means the item, now the step. One edit, one undo
     step, said once. A part in the graph's own chain is placed after it as before. Whether any step added to an item
-    should do this is the owner's to decide. *After the second review (23 November 2026):* only where it is sound: an
+    should do this is the owner's to decide. (*Decided*, 24 November 2026: every node of a List stays an item, and one
+    that is an earlier item's part again is warned of, with Edit it in place and Keep both; C8's "The same part twice in
+    a List".) *After the second review (23 November 2026):* only where it is sound: an
     item that uses another item of its List (a Rotate of the lid in the List with the lid) can't leave it, so the step
     goes after it as any step does and the edit says, as a warning, that the List holds both, why and what to do (a
     stated limit, in the roadmap's known faults). A placement placed again is **edited** (its Against, How and, where
