@@ -258,17 +258,30 @@ public sealed class ImportPaintTests
     [Fact]
     public async Task Every_STL_number_that_isnt_finite_is_refused_in_words()
     {
+        // Kerf refuses a corner that isn't finite (Kerf 0.10.0, its decision 4705), naming the first such triangle, and
+        // Swarf says it in its words; a normal isn't read (Kerf works the normals out from the corners), so one that isn't
+        // finite refuses nothing.
         var box = Encoding.ASCII.GetString(ImportTests.BoxStl());
-        foreach (var bad in new[] { box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal), box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal) })
-        {
-            var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl", Encoding.ASCII.GetBytes(bad)));
-            Assert.Equal("swarf.import-stl-not-finite", refused.Code);
-            Assert.Contains("line", refused.Message, StringComparison.Ordinal);
-        }
+        var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl",
+            Encoding.ASCII.GetBytes(box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal))));
+        Assert.Equal("swarf.import-stl-not-finite", refused.Code);
+        Assert.Matches(@"bad\.stl has a corner in triangle \d+ that isn't a finite number", refused.Message);
+        Assert.NotNull(refused.Detail);
+        Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "normal.stl",
+            Encoding.ASCII.GetBytes(box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal))));
 
         var binary = ImportCostTests.Grid(30);
         BitConverter.GetBytes(float.NaN).CopyTo(binary, 84 + 12);
-        Assert.Equal("swarf.import-stl-not-finite", Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "nan.stl", binary)).Code);
+        var nan = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "nan.stl", binary));
+        Assert.Equal("swarf.import-stl-not-finite", nan.Code);
+        Assert.Contains("in triangle 1 ", nan.Message, StringComparison.Ordinal);
+
+        // One past a thousand kilometres: Kerf's exchange.out-of-range, said with the same code.
+        var far = ImportCostTests.Grid(30);
+        BitConverter.GetBytes(2e9f).CopyTo(far, 84 + 12);
+        var past = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "far.stl", far));
+        Assert.Equal("swarf.import-stl-not-finite", past.Code);
+        Assert.Contains("more than a thousand kilometres", past.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -276,7 +276,7 @@ public static partial class BuiltIn
             return b;
         }
 
-        var stl = Export.MeshFiles.Stl([new Export.BodyMesh(file.Name, [.. mesh.Mesh.Positions.Select(x => (float)x)], [.. mesh.Mesh.Corners], 0, 0)]);
+        var stl = MeshImport.Stl(mesh.Mesh);
         return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter).Value,\n        " +
                $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }})";
     }

@@ -93,49 +93,12 @@ public static class MeshImport
             });
         }
 
-        // Every number, in either form, read before Kerf is given it: one that isn't a finite number is refused here, in
-        // Swarf's words, naming where it is, never left for Kerf to fail on.
-        if (BadNumber(bytes.Span, isText) is { } bad)
-        {
-            return new ErrorValue("swarf.import-stl-not-finite", $"{file.Name} has {bad}, which isn't a finite number, so it can't be imported.")
-            {
-                Try = "Export it again from the program that made it.",
-            };
-        }
-
         var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
-        // Kerf 0.9.0 reads no triangles from some sound binary STLs (of 10,800, 196,608 or 199,692 triangles, where 11,532
-        // and 202,800 read: docs/kerf-requests.md 39). Such a file is given to it again as the same triangles in text,
-        // each number written so it reads back to the very float, so what is imported is exactly the file's.
-        if (!read.IsSuccess && Binary(bytes.Span) is > 0 and var claimedCount && 84 + (50 * claimedCount) == bytes.Length)
-        {
-            using var text = new MemoryStream(AsText(bytes.Span, (int)claimedCount, cancellationToken), writable: false);
-            var again = Importers.ImportStl(text, u.Unit, limits, cancellationToken);
-            if (again.IsSuccess)
-            {
-                read = again;
-            }
-        }
-
         if (!read.TryGetValue(out var face))
         {
-            // A binary STL whose length is just what its count says is sound as far as can be told: that Kerf read no
-            // triangles from it is Kerf's failing (seen with 10,800 triangles, docs/kerf-requests.md 39), said as such.
-            if (Binary(bytes.Span) is > 0 and var count && 84 + (50 * count) == bytes.Length)
-            {
-                return new ErrorValue("swarf.import-stl-kerf-refused",
-                    Invariant($"{file.Name} looks like a sound binary STL of {count:N0} triangles, but Kerf read none from it."))
-                {
-                    Try = "Save it again from the program that made it (as ASCII STL, or binary again); this is a fault in Kerf, reported.",
-                };
-            }
-
-            return new ErrorValue("swarf.import-stl-unreadable", $"{file.Name} isn't an STL file Swarf can read, or holds no triangles.")
-            {
-                Try = "Check it is an STL file (binary, or text beginning \"solid\"), saved again from the program that made it.",
-            };
+            return Refused(file.Name, read.Diagnostics);
         }
 
         var mesh = Of(face);
@@ -206,15 +169,57 @@ public static class MeshImport
         return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, Warnings = [.. notes, .. warnings] };
     }
 
+    // Kerf's refusal of an STL in Swarf's words, by Kerf's codes (Kerf 0.10.0, its decision 4705): a corner that isn't a
+    // finite number, or one past a thousand kilometres, names the first such triangle; anything else Kerf can't read is
+    // said as unreadable. Kerf's words are the detail.
+    private static ErrorValue Refused(string name, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        var error = diagnostics.FirstOrDefault(d => d.IsError);
+        var triangle = error?.Values.Where(v => v.Name == "triangle").Select(v => (double?)v.Value).FirstOrDefault();
+        var where = triangle is { } t ? Invariant($" in triangle {t:N0}") : "";
+        return error?.Code switch
+        {
+            var c when c == Kerf.Exchange.Stl.NotFinite => new ErrorValue("swarf.import-stl-not-finite",
+                $"{name} has a corner{where} that isn't a finite number (NaN, infinity, or too large to be a number), so it can't be imported.")
+            {
+                Try = "Export it again from the program that made it.",
+                Detail = ErrorValue.Words(error!.Message),
+            },
+            var c when c == Kerf.Exchange.Stl.OutOfRange => new ErrorValue("swarf.import-stl-not-finite",
+                $"{name} has a corner{where} more than a thousand kilometres from the origin, so it can't be imported.")
+            {
+                Try = "Check its unit, and export it again from the program that made it.",
+                Detail = ErrorValue.Words(error!.Message),
+            },
+            _ => new ErrorValue("swarf.import-stl-unreadable", $"{name} isn't an STL file Swarf can read, or holds no triangles.")
+            {
+                Try = "Check it is an STL file (binary, or text beginning \"solid\"), saved again from the program that made it.",
+                Detail = ErrorValue.Words(error?.Message),
+            },
+        };
+    }
+
     /// <summary>
-    /// Kerf's face of a mesh's triangles, to show: given to Kerf's STL reader as a binary STL of them (Kerf makes a face of
-    /// triangles no other way), and again as text where 0.9.0 reads nothing from the binary (request 39). Null where Kerf
-    /// makes nothing of either.
+    /// Kerf's face of a mesh's triangles, to show: given to Kerf's STL reader as a binary STL of them (<see cref="Stl"/>),
+    /// as Kerf makes a face of triangles no other way until it takes them as they are (request 48). Null where Kerf makes
+    /// nothing of them.
     /// </summary>
     public static Face? FaceOf(Triangles mesh, CancellationToken cancellationToken)
     {
+        var limits = new ImportLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles);
+        using var stream = new MemoryStream(Stl(mesh), writable: false);
+        return Importers.ImportStl(stream, Unit.Millimeter, limits, cancellationToken).TryGetValue(out var face) ? face : null;
+    }
+
+    /// <summary>
+    /// A mesh's triangles as a binary STL for Kerf's reader, each corner in single precision as STL holds it, the header
+    /// and the normals nought (Kerf works the normals out from the corners): what Kerf reads a face of triangles from, here
+    /// and in an exported program (request 48 would let both give Kerf the triangles themselves).
+    /// </summary>
+    public static byte[] Stl(Triangles mesh)
+    {
         var stl = new byte[84 + (50L * mesh.TriangleCount)];
-        BitConverter.TryWriteBytes(stl.AsSpan(80), (uint)mesh.TriangleCount);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(stl.AsSpan(80), (uint)mesh.TriangleCount);
         for (var t = 0; t < mesh.TriangleCount; t++)
         {
             var at = 84 + (50 * t) + 12;
@@ -227,96 +232,7 @@ public static class MeshImport
             }
         }
 
-        var limits = new ImportLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles);
-        using (var stream = new MemoryStream(stl, writable: false))
-        {
-            if (Importers.ImportStl(stream, Unit.Millimeter, limits, cancellationToken).TryGetValue(out var face))
-            {
-                return face;
-            }
-        }
-
-        using var text = new MemoryStream(AsText(stl, mesh.TriangleCount, cancellationToken), writable: false);
-        return Importers.ImportStl(text, Unit.Millimeter, limits, cancellationToken).TryGetValue(out var again) ? again : null;
-    }
-
-    // Where an STL's numbers hold one that isn't finite (or, in text, isn't a number): its line, or its triangle; null for none.
-    private static string? BadNumber(ReadOnlySpan<byte> bytes, bool text)
-    {
-        if (!text)
-        {
-            if (bytes.Length < 84)
-            {
-                return null;
-            }
-
-            var count = (int)Math.Min(BitConverter.ToUInt32(bytes.Slice(80, 4)), (bytes.Length - 84) / 50);
-            for (var t = 0; t < count; t++)
-            {
-                for (var k = 0; k < 12; k++)
-                {
-                    var x = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.Slice(84 + (50 * t) + (4 * k), 4));
-                    if (!float.IsFinite(x))
-                    {
-                        return Invariant($"a {(k < 3 ? "normal" : "corner")} in triangle {t + 1:N0}");
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        var lines = System.Text.Encoding.ASCII.GetString(bytes).ReplaceLineEndings("\n").Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var words = lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            var from = words is ["vertex", ..] ? 1 : words is ["facet", "normal", ..] ? 2 : -1;
-            if (from < 0)
-            {
-                continue;
-            }
-
-            foreach (var word in words.Skip(from))
-            {
-                if (!double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x))
-                {
-                    return Invariant($"a number on line {i + 1:N0}");
-                }
-            }
-        }
-
-        return null;
-    }
-
-    // A binary STL's triangles as text STL, every number written to read back as the same float.
-    private static byte[] AsText(ReadOnlySpan<byte> bytes, int count, CancellationToken cancellationToken)
-    {
-        var text = new System.Text.StringBuilder("solid binary\n", count * 160);
-        for (var t = 0; t < count; t++)
-        {
-            if ((t & 0xFFFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            var at = 84 + (50 * t) + 12;
-            text.Append("facet normal 0 0 0\nouter loop\n");
-            for (var c = 0; c < 3; c++)
-            {
-                text.Append("vertex");
-                for (var k = 0; k < 3; k++)
-                {
-                    var x = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.Slice(at + (12 * c) + (4 * k), 4));
-                    text.Append(' ').Append(x.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
-                }
-
-                text.Append('\n');
-            }
-
-            text.Append("endloop\nendfacet\n");
-        }
-
-        return System.Text.Encoding.ASCII.GetBytes(text.Append("endsolid binary\n").ToString());
+        return stl;
     }
 
     /// <summary>The count a binary STL's header gives, where the data is binary by its length (84 bytes and 50 a triangle);

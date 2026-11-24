@@ -241,20 +241,6 @@ public sealed class ImportShapeTests
     }
 
     [Fact]
-    public void A_STEP_units_come_from_its_structure_in_one_pass_and_a_comment_says_nothing()
-    {
-        var mm = "ISO-10303-21;\nDATA;\n/* CONVERSION_BASED_UNIT('INCH') LENGTH_UNIT */\n#1=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));\n" +
-                 "#2=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#1))REPRESENTATION_CONTEXT('',''));\nENDSEC;\n";
-        Assert.Equal(("millimetres", false), StepImport.UnitOf(Encoding.ASCII.GetBytes(mm), Token));
-        // A file repeating LENGTH_UNIT twenty thousand times, with no semicolon: one pass, and nothing found.
-        var hostile = "ISO-10303-21;\nDATA;\n#1=" + string.Concat(Enumerable.Repeat("LENGTH_UNIT ", 20_000));
-        var counts = new ImportCounts();
-        var bytes = Encoding.ASCII.GetBytes(hostile);
-        Assert.Equal((null, false), StepImport.UnitOf(bytes, Token, counts));
-        Assert.InRange(counts.Scanned, 1, bytes.Length);
-    }
-
-    [Fact]
     public async Task One_outline_of_many_lines_comes_in_in_good_time_and_one_too_large_for_Kerf_is_refused_in_words()
     {
         // 4,000 lines round one outline, chained from separate DXF LINEs: a polygon, built in linear time.
