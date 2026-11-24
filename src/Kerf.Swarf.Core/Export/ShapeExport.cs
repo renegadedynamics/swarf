@@ -374,8 +374,10 @@ public static class ShapeExport
             // Set down by the mesh's lowest point, which is what a slicer rests on the bed: Kerf's tight box can lie a
             // little under it (0.005 mm, measured), so the solids are moved by what is left and meshed again, the same
             // triangles moved (Kerf meshes as drawn, and keeps a shape's triangulation).
+            // Within a nanometre of the bed is on it: the turn's arithmetic leaves the lowest point some 1e-15 mm off, which
+            // no printer or slicer sees, and meshing again for that would mesh nearly every turned part twice.
             var lowest = meshes.Min(m => m.Source!.GetPoints().Min(p => p.Z));
-            if (lowest != 0)
+            if (Math.Abs(lowest) > 1e-9)
             {
                 bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)) })];
                 meshNotes.Clear();

@@ -141,5 +141,28 @@ public static class Checks
             };
         }
     }
+
+    /// <summary>
+    /// Kerf's distance from a solid to another shape (<paramref name="measure"/>, its <c>DistanceTo</c>): Kerf 0.10.0 asks
+    /// whether one lies inside the other, and where it can't decide a point it fails rather than guess
+    /// (<c>measurement.classification-unknown</c>); the step is then refused in Swarf's words, as <see cref="Decided"/>
+    /// refuses, never taken as near or as apart.
+    /// </summary>
+    public static double Distance(System.Func<double> measure)
+    {
+        try
+        {
+            return measure();
+        }
+        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown || e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+        {
+            throw new Refused(Undecided,
+                "Kerf couldn't measure how far apart two shapes are and be sure it is right: it couldn't tell whether a point lies inside one, as it is too near a curved face.",
+                "Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid.")
+            {
+                Detail = e.Error.Message,
+            };
+        }
+    }
     // </exported>
 }
