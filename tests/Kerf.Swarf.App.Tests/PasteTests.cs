@@ -94,7 +94,7 @@ public sealed class PasteTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Ctrl_C_and_Ctrl_V_copy_and_paste_the_selected_node_and_Ctrl_X_cuts_it()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();

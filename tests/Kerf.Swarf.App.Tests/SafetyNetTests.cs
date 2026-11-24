@@ -49,7 +49,7 @@ public sealed class SafetyNetTests : IDisposable
     private static (Window Window, MainView View, FakeFiles Files) Open(FakeFiles? files = null)
     {
         files ??= new FakeFiles();
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), files);
+        var view = new MainView(new AppStore(OnUi.Post()), files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view, files);

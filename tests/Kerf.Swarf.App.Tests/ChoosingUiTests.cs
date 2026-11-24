@@ -36,8 +36,8 @@ public sealed class ChoosingUiTests
     {
         // Strict, as every test's store is, unless a test is of what the app does when the store won't take a change.
         var store = search is null
-            ? new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: evaluator) { Strict = strict }
-            : new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: evaluator) { Strict = strict, Search = (part, of, picks) => search(part, of, picks) };
+            ? new AppStore(OnUi.Post(), evaluator: evaluator) { Strict = strict }
+            : new AppStore(OnUi.Post(), evaluator: evaluator) { Strict = strict, Search = (part, of, picks) => search(part, of, picks) };
         var view = new MainView(store, new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

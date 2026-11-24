@@ -33,7 +33,7 @@ public sealed class SketchRoughEdgesTests
 
     private static async Task<MainView> Sketching(string drawing)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var node = Core.Sketching.SketchNodes.Create(drawing);

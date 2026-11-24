@@ -458,7 +458,7 @@ public sealed class RunMoveUiTests
 
     private static (MainView View, Avalonia.Controls.Window Window) Open(params Node[] nodes)
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();

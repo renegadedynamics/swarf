@@ -159,6 +159,11 @@ internal static partial class ExportSweep
     /// <see cref="InvalidProgramException"/> saying why.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs) => Build(programs, null);
 
+    // What the programs are compiled against, every assembly the test process can load: read once, as reading them for
+    // each build churned about 500 MB of memory a build.
+    private static readonly Lazy<MetadataReference[]> References = new(() =>
+        [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p))]);
+
     /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warned.Said</c>, C9); each
     /// Build given the arguments named (<paramref name="arguments"/>, by program), the rest its defaults.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null,
@@ -167,8 +172,7 @@ internal static partial class ExportSweep
         var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(
             code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
             new CSharpParseOptions(LanguageVersion.Latest)))).ToList();
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, references,
+        var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         // Code that doesn't compile is that program's answer, a fault of its own: taken out, and the rest compiled again.
         var broken = new Dictionary<int, string>();
@@ -203,6 +207,10 @@ internal static partial class ExportSweep
         }
 
         stream.Position = 0;
+        // Into the default load context, where it stays to the run's end. Not a collectible one, unloaded once nothing it
+        // made is held: tried (24 November 2026), the App suite's process then crashed once in the collector's marking
+        // (SIGSEGV in mark_through_cards_for_segments) while GroupTheseReviewTests was building programs, which no run
+        // before had, and that wasn't settled.
         var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
         var built = new List<object?>();
         for (var i = 0; i < programs.Count; i++)

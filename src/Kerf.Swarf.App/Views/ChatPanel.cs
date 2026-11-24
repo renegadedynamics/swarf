@@ -283,7 +283,9 @@ public sealed class ChatPanel : UserControl
         {
             Model = ChatModel.All[Math.Max(0, _model.SelectedIndex)], Web = _web.IsChecked == true,
         };
-        _conversation.Happened += e => Dispatcher.UIThread.Post(() => Show(e));
+        // Raised on the conversation's thread: posted to the panel's own dispatcher (never Dispatcher.UIThread looked up off
+        // the UI thread; see MainView.PostingHere).
+        _conversation.Happened += e => Dispatcher.Post(() => Show(e));
         _cost.Text = $"Using {from}. Each message is paid for by use; the cost so far shows here.";
     }
 
@@ -387,7 +389,7 @@ public sealed class ChatPanel : UserControl
             }
             finally
             {
-                Dispatcher.UIThread.Post(() =>
+                Dispatcher.Post(() =>
                 {
                     try
                     {
@@ -566,8 +568,8 @@ public sealed class ChatPanel : UserControl
         try
         {
             await Task.Run(() => Kerf.Swarf.Chat.Showcase.Play(steps, workspace,
-                text => Dispatcher.UIThread.Post(() => ShowMine(text)),
-                e => Dispatcher.UIThread.Post(() => Show(e)), pause, running.Token));
+                text => Dispatcher.Post(() => ShowMine(text)),
+                e => Dispatcher.Post(() => Show(e)), pause, running.Token));
         }
         catch (OperationCanceledException)
         {
@@ -590,7 +592,7 @@ public sealed class ChatPanel : UserControl
 
     // The open graph, changed on the UI thread (the assistant works on another), with the app's preferences, where the
     // maker's own rows are kept.
-    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action), _preferences);
+    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.Invoke(action), _preferences);
 
     private static string WebTip(bool on) => on
         ? "Claude may search the web and read pages, for real-world sizes (Anthropic runs these; a search costs about a cent). Click to turn it off."

@@ -28,7 +28,11 @@ internal sealed class CloseWhatTheTestLeftOpenAttribute : BeforeAfterTestAttribu
 /// <summary>The windows open, each with the test that opened it (<see cref="CloseWhatTheTestLeftOpenAttribute"/>).</summary>
 internal static class LeftOpen
 {
-    private static readonly Dictionary<Window, string?> Open = [];
+    private static readonly Dictionary<Window, string> Open = [];
+
+    // Windows opened with no test running (a fixture, a static initialiser, work posted that outlived its test): no test
+    // can be held to them, so the next test to end says so, failing, rather than keep them unseen for ever.
+    private static readonly List<string> Unowned = [];
 
 #pragma warning disable CA2255 // Watched once, before any test runs, for the whole test assembly: what module initialisers are for.
     [ModuleInitializer]
@@ -39,7 +43,14 @@ internal static class LeftOpen
         {
             lock (Open)
             {
-                Open[window] = TestContext.Current.Test?.UniqueID;
+                if (TestContext.Current.Test?.UniqueID is { } test)
+                {
+                    Open[window] = test;
+                }
+                else
+                {
+                    Unowned.Add(Describe(window));
+                }
             }
         }, RoutingStrategies.Direct);
         Window.WindowClosedEvent.AddClassHandler<Window>((window, _) =>
@@ -54,25 +65,45 @@ internal static class LeftOpen
     public static void Close(IXunitTest test)
     {
         List<Window> left;
+        List<string> unowned;
         lock (Open)
         {
             left = [.. Open.Where(o => o.Value == test.UniqueID).Select(o => o.Key)];
+            unowned = [.. Unowned];
+            Unowned.Clear();
         }
 
-        if (left.Count > 0 && !Dispatcher.UIThread.CheckAccess())
-        {
-            // Avalonia's headless tests end on its UI thread, where a window can be closed; off it, waiting for that thread
-            // could wait for ever once the test's dispatcher has stopped, so the test is failed, saying why, instead.
-            throw new InvalidOperationException($"{test.TestDisplayName} left {left.Count} window(s) open, and they can't be closed off the UI thread.");
-        }
-
+        var problems = unowned.Select(w => $"a window ({w}) was opened while no test was running, so no test closes it").ToList();
         foreach (var window in left)
         {
+            if (!window.CheckAccess())
+            {
+                // Avalonia's headless tests end on the window's own thread, where it can be closed; off it, waiting for that
+                // thread could wait for ever once the test's dispatcher has stopped, so the test is failed, saying why.
+                problems.Add($"it left a window ({Describe(window)}) open, which can't be closed off its own thread");
+                continue;
+            }
+
             window.Close();
             lock (Open)
             {
                 Open.Remove(window);
             }
+
+            // Still shown, its Closing was cancelled, as the desktop's window does to ask about unsaved changes.
+            if (window.IsVisible)
+            {
+                problems.Add($"it left a window ({Describe(window)}) open that wouldn't close (its Closing was cancelled: a question waiting, " +
+                             "such as about unsaved changes), so the test must answer or close it itself");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException($"{test.TestDisplayName}: {string.Join("; ", problems)}.");
         }
     }
+
+    private static string Describe(Window window) =>
+        $"{(string.IsNullOrEmpty(window.Title) ? "untitled" : $"\"{window.Title}\"")}, showing {window.Content?.GetType().Name ?? "nothing"}";
 }
