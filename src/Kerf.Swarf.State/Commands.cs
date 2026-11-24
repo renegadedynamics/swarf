@@ -1929,7 +1929,7 @@ public static partial class Commands
     {
         if (s.Graph.Find(node) is null || s.Graph.Find(source) is null)
         {
-            return s;
+            return s with { Refusal = Gone };
         }
 
         // A node uses a solid it can see (C7) by name, and one inside a group or a list by a path into it (the roadmap's
@@ -1957,6 +1957,13 @@ public static partial class Commands
     /// </summary>
     public static (Graph Graph, Argument? Shape, string? Why) Reach(Graph graph, Registry registry, NodeId node, NodeId source)
     {
+        // Picks or a selection kept from a graph an edit has since changed (the picked solid deleted while its rules were
+        // being found): refused in words, never a fault.
+        if (graph.Find(node) is null || graph.Find(source) is null)
+        {
+            return (graph, null, Gone);
+        }
+
         if (Tree.Visible(graph, node).Any(v => v.Node.Id == source && !v.Owner))
         {
             return (graph, new NodeReference(source), null);
@@ -1996,11 +2003,18 @@ public static partial class Commands
               "(Alt+Down), or pick on a solid that comes before it.");
     }
 
+    /// <summary>What a pick, or the node it is for, says once an edit has taken it out of the model.</summary>
+    public const string Gone = "What was picked is no longer in the model: pick again.";
+
     // A node as a refusal names it: its name, else what it is and, inside a block, whose: "the Box in parts", never its
     // place among a block's nodes ("node 3, nodes 1"), which reads as nothing a maker sees.
     private static string Called(Graph graph, Registry registry, NodeId id)
     {
-        var place = graph.Find(id)!;
+        if (graph.Find(id) is not { } place)
+        {
+            return "a node no longer in the model";
+        }
+
         if (place.Node.Name is { } name)
         {
             return name;

@@ -192,6 +192,15 @@ public sealed class PicksPanel : UserControl
                 return;
             }
 
+            // The picked solid taken out of the model while its rules were being found (deleted, say): what the panel shows
+            // is worked out afresh from the state as it is, which says so, never offered against a node that has gone.
+            if (_store.State.Graph.Find(picks.Source) is null)
+            {
+                _shownFor = null;
+                Update();
+                return;
+            }
+
             Show(picks, found, choices, actions);
         });
     }
