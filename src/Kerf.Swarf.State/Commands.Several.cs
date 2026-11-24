@@ -129,6 +129,7 @@ public static partial class Commands
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after them are further down
+            graph = KeptAsCopies(graph, registry, [.. copies.Select(c => c.Id)]);
         }
 
         var (settled, told) = SettledCopies(graph, registry, copies);
