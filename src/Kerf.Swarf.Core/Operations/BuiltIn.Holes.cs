@@ -89,8 +89,9 @@ public static partial class BuiltIn
     /// <summary>The screw size a new Hole is given: a row of Swarf's screw table, copied into the document when it is.</summary>
     public const string FirstScrew = "M3";
 
-    /// <summary>The warning of a hole whose tool took material away behind the face it starts on (Kerf 0.9.0's holes cut
-    /// both ways from where they start).</summary>
+    /// <summary>The warning of a hole whose tool took material away behind the face it starts on (Kerf's hole shape, which
+    /// Swarf cuts with, reaches both ways from where it starts; Kerf 0.10.0's <c>CutHole</c> cuts one way, which Swarf doesn't
+    /// use yet).</summary>
     public const string HoleCutsBehind = "swarf.hole-cuts-behind";
 
     /// <summary>The error of a size that isn't a row of the document's table, or a table the document hasn't got.</summary>
@@ -586,7 +587,10 @@ public static partial class BuiltIn
                 var frame = new Plane(w.Frame);
                 var (x, y) = (frame.XDir.ToVector(), frame.YDir.ToVector());
                 return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDir.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
-                                    across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name);
+                                    across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name)
+                {
+                    Flats = row.Number("flats"), Thickness = row.Number(thin ? "thin" : "thickness"),
+                };
             })],
         };
         var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
@@ -632,11 +636,11 @@ public static partial class BuiltIn
     }
 
     /// <summary>
-    /// Whether Kerf 0.9.0's hole took material away behind the face a hole starts on, which it does because its tool
+    /// Whether Kerf's hole shape took material away behind the face a hole starts on, which it does because its tool
     /// goes as far above its start as below it (Kerf's <c>Hole.HoleDepth</c>: "twice the depth given"): a through hole
     /// drilled into the inside of one arm of a U goes through the other arm too, and a hole to a depth also cuts that
-    /// depth into whatever stands above its face. Kerf's next hole operations cut one way; until Swarf takes them, a
-    /// result that may be wrong is said (wrong must be loud).
+    /// depth into whatever stands above its face. Kerf 0.10.0's <c>CutHole</c> and its kin cut one way; until Swarf takes
+    /// them, a result that may be wrong is said (wrong must be loud).
     /// <para>
     /// What is measured: the target within the tool's part above each start plane (the tool cut off at the plane), less
     /// only what lies under the start face's own surface inside the hole's mouth. On a flat face that is nothing. On a
@@ -653,7 +657,7 @@ public static partial class BuiltIn
         var box = hole.Shape.Bounds();
         if (box.Max.Z <= 1e-9)
         {
-            return null; // a tool that is all below its start: nothing behind (the next Kerf's holes)
+            return null; // a tool that is all below its start: nothing behind
         }
 
         // The tool above its start plane, in the tool's own frame: a box from the plane up, wider than the tool.
@@ -701,8 +705,7 @@ public static partial class BuiltIn
         var which = holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
         return new Notice(HoleCutsBehind,
             $"{which} also cut{(holes.Count == 1 ? "s" : "")} away {NumberValue.Format(removed)} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: " +
-            (why ?? "the Kerf this Swarf is built on cuts a hole both ways from where it starts. The next Kerf cuts one way, and Swarf will then cut " +
-                    "only into the solid."))
+            (why ?? "this Swarf cuts a hole both ways from where it starts. A later Swarf will cut one way, only into the solid."))
         {
             Try = "Look at what is behind the hole's start in the view. If that cut is wrong, drill from the other side, or make the hole " +
                   "with a Cylinder and a Cut.",

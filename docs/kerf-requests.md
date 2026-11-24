@@ -1,7 +1,7 @@
 # Requests for Kerf
 
 *Kerf may be changed for Swarf's needs only by a reviewed pull request in Kerf's own repository, and Swarf builds only
-on a published Kerf (C5, owner, 19 November 2026); either way, when Swarf needs something Kerf lacks, or finds Kerf
+on a published Kerf (C5, owner, 19 November 2026; for the offline period, an unreleased one from a local folder, C5); either way, when Swarf needs something Kerf lacks, or finds Kerf
 doing something wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
@@ -61,63 +61,39 @@ the audit of 19 November (roadmap, "Closing the gap", phase 0):*
 - *An offset that makes no shape fails as `modeling.offset-failed` (it was `engine.null-object`), and a loop that
   touches itself as `modeling.loop-touches-itself`.*
 
+## Taking Kerf 0.10.0-offline.1
+
+*23 November 2026, for the offline period only (C5): `Kerf.Modeling` and `Kerf.Sketching` 0.10.0-offline.1, Kerf's
+`main` at pull request 97 (bcc946c85), packed into a local folder by Kerf's `kernel/tools/offline-pack.sh`. Swarf's code
+compiled unchanged (nothing of Swarf's set `OffsetMode` or `SelfIntersection`, and every hole it makes gives a depth).
+What changed in Swarf:*
+
+- *Request 14 is taken (above): warnings by code, Kerf's numbers said, draft and loft failures as Kerf's codes
+  (`swarf.draft` and `swarf.loft`'s refusals of Kerf's throws are gone), a selector's failing step from Kerf.*
+- *Offsets that left a face out now fail (`offset.face-left-out`), and shells whose walls meet fail first with
+  `offset.faces-meet`; a result Kerf couldn't check warns (`offset.unverified`). `Explain` says each in Swarf's words.*
+- *The hole's warning `swarf.hole-cuts-behind` no longer says the Kerf beneath cuts both ways: Kerf 0.10.0's `CutHole`
+  cuts one way, and it is Swarf's own cutting, with Kerf's hole shape, that reaches behind, until a lane of its own
+  switches to `CutHole`.*
+
+## Taking Kerf 0.10.0-offline.2
+
+*24 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 7b9cb8b6d, which adds K1a (closed
+meshes and the mesh writers) to offline.1. Swarf compiled unchanged (it sets neither writers' tolerances nor glTF's
+producer), and its kept files give what they gave. Three requests are answered, unreleased: **39** (Kerf reads the
+binary STL of 10,800 triangles), **40** (a STEP written "in inches" holds inches) and **47** (a turned and moved
+part's mesh is closed, its corners shared). The tests that pinned Kerf's old behaviour now pin the new; Swarf's own weld,
+STL reader and STEP unit reading stay until a lane of their own takes Kerf's in their place.*
+
 ## Open
-
-### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
-
-*Answered in Kerf 0.9.0* (taken 20 November 2026): the example below now fails with `modeling.thicken-failed`, saying
-the most that fits.
-
-- **What:** `Thicken` of a cylinder's round face inwards by more than its radius returns a valid solid with no error
-  or warning. On a cylinder of radius 5, 10 tall: inwards 1 gives 282.743 (π × (25 − 16) × 10, right), 4 gives
-  753.982 (π × (25 − 1) × 10, right), 5 is refused loudly ("The thickened solid isn't valid: Unorientable shape"),
-  but **6 gives 753.982 again**: the offset passes through the axis and comes out the other side as a radius of 1, the
-  same tube as 4. Thickening inwards by the radius or more can't be built, and should be refused as 5 is, saying the
-  most that fits (the face's smallest radius of curvature), as a fillet does.
-- **Why:** wrong must be loud. Swarf's Thicken row passes Kerf's result on, so a maker gets a tube they didn't ask for
-  and nothing says so. Found by the user guide's how-to pages (16 November 2026).
-- **Example** (Kerf.Modeling 0.8.0):
-
-  ```csharp
-  Part cylinder = new Cylinder(5, 10);
-  var round = cylinder.Faces().Where(f => f.GeomType == GeomType.Cylinder).ToList();
-  var r = Thicken(round, -6);   // succeeds: volume 753.982, IsValid true, no diagnostics; expected a failure
-  ```
-- *Raised 16 November 2026.*
-
-### 12. Extruding a sketch with no faces gives an empty solid, quietly (a bug)
-
-*Answered in Kerf 0.9.0* (taken 20 November 2026; Kerf pull request 89): it fails with `modeling.no-faces`, as do
-revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with loose points beside them fails with
-`modeling.mixed-dimensions` where it threw.
-
-- **What:** `Extrude` of a sketch that has no faces (only vertices, say) succeeds with an empty `Part`: volume 0, no
-  error and no diagnostic. It should fail, as `MakeRegions` does for no region, saying there's nothing to extrude.
-  Nearby, `Fillet` of a sketch that has a loose vertex as well as its faces throws an `ArgumentException`, "Invalid
-  object dimension", rather than returning a failed `Result` (as request 4 was for chamfers), and a sketch Boolean with
-  one fails with "Boolean operation of the given type is not allowed on the given inputs": loud, but neither says
-  which shape is the trouble.
-- **Why:** wrong must be loud. Swarf's constrained sketches keep their points as loose vertices beside their faces,
-  for holes (release 0.1.0, B11), so a sketch of points alone is now something a maker can extrude by mistake. Swarf
-  checks for it itself (`swarf.no-faces`), and refuses sketches with points before a sketch Boolean or Round corners
-  (`swarf.sketch-points`); a Kerf failure would make the first check unnecessary.
-- **Example** (Kerf.Modeling 0.8.0):
-
-  ```csharp
-  var points = new Sketch([(Shape)Vertex.Make(new Point3D(2, 2, 0))]);
-  var r = Extrude(points, 5);   // succeeds: volume 0, no diagnostics; expected a failure
-  var mixed = new Sketch([.. new Rectangle(10, 10).Faces().Select(f => (Shape)f), Vertex.Make(new Point3D(2, 2, 0))]);
-  Fillet(mixed, mixed.Vertices(), 1);   // throws "Invalid object dimension"
-  ```
-- **Also seen, not a bug:** a countersink's cone runs to its tip (as build123d's does), so a blind countersunk hole
-  shallower than the cone gets a conical dimple below its floor. Swarf refuses that depth. In algebra mode a hole needs
-  a depth (`"No depth provided"`); Swarf works out a through depth from the solid's bounding box.
-- *Raised 16 November 2026 (release 0.1.0, B11).*
 
 ### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
 
 *Answered on Kerf's `main`* (Kerf pull request 93, 20 November 2026): codes, shapes and limits as data, and the
-throws above made failed results. Not yet in a release (request 15), so Swarf still reads what 0.9.0 gives.
+throws above made failed results. *Taken, unreleased* (23 November 2026, Kerf 0.10.0-offline.1, request 15): Swarf reads
+a capture scope's warnings with their codes (1), says a fillet's most that fits and a shell's thickest walls from
+`Diagnostic.Values` (2, 4), draws the edges a failed fillet names (3), lets a draft's and a loft's failures through as
+Kerf's codes (5, 6), and takes a failing selector step's number from Kerf (7), probing only where Kerf doesn't say.
 
 - **What:** Swarf now keeps every error and warning as data (format-4.md, D17): a code, Swarf's own message and what to
   try, the shapes involved, and Kerf's words as the detail. It reads Kerf's codes and shapes, never its sentences. Where
@@ -221,6 +197,11 @@ branches merged on this machine (`fix/operations-after-the-soak`, `fix/sketch-lo
 here is older than it: check them before sending. Each is short; the branch or convention named has the detail.*
 
 ### 15. A release of what Kerf's `main` has beyond 0.9.0
+
+*Done, unreleased: 0.10.0-offline* (23 November 2026). While GitHub is unavailable, Kerf's `integration/offline`
+(`main` at #97) is packed as 0.10.0-offline.1 into a folder on the owner's Mac, and Swarf builds on it (C5, for the
+offline period only; what to undo is listed there). The published release is still wanted: Swarf moves to it when
+GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of its own).
 
 - **What:** a Kerf release carrying Kerf #93 to #97 (codes, shapes and limits as data; offsets that leave a face out
   fail; the offset options that did nothing gone; holes that take the part).
@@ -541,6 +522,8 @@ here is older than it: check them before sending. Each is short; the branch or c
 
 ### 39. A binary STL of 10,800 triangles reads as none (a bug)
 
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+
 - **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
   binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
   header of zeros or of text not beginning "solid"), and the same for 196,608 and 199,692, where 11,532, 202,800 and
@@ -554,6 +537,8 @@ here is older than it: check them before sending. Each is short; the branch or c
 - *Raised 22 November 2026 (phase 3, Import).*
 
 ### 40. A STEP written "in inches" holds the shape's millimetres labelled as inches
+
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
 
 - **What:** `Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = Unit.Inch })` writes the
   shape's coordinates unchanged (a 10 mm box's 10) with an inch unit declared, so the file is of a 10-inch box. Either
@@ -638,6 +623,8 @@ here is older than it: check them before sending. Each is short; the branch or c
 
 ### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
 
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+
 - **What:** a `ShapeMesh`'s points along an edge should be the same numbers in both faces' nodes, as they are the same
   points. Kerf 0.9.0 works each face's nodes out through that face's own placement (its `EnginePlacement`: the solid's
   placement composed with the face's own, from a part moved before a Boolean), and the composite's `Transform3D` is
@@ -710,7 +697,72 @@ here is older than it: check them before sending. Each is short; the branch or c
   either, under 0.78 mm from x = 42.2 on (so shallow a wedge reads alike both ways; at 60° they part). A sphere of radius 10 with `down` = −Z and 45°: one region,
   the cap of area 2π·10²(1 − cos 45°) = 184.03 mm², steepest 90°.
 
+### 48. A face of given triangles
+
+- **What:** `Face.FromTriangles(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)` (or `Mesh.Make`): Kerf's face
+  of triangles with no surface, as `ImportStl` gives, made from a mesh's nodes (x, y, z each) and three node numbers a
+  triangle, in the order given, its nodes kept as they are (not merged, not rounded to single precision).
+- **Why:** Swarf now reads 3MF itself (23 November 2026, conventions.md C28's "3MF"; request 37's 3MF reader is still
+  wanted), and to show its triangles it must give Kerf's STL reader an STL of them, built in memory: that rounds every
+  node to a single-precision number for the view (Swarf keeps its own exact copy for measuring and Mesh to solid), merges
+  nodes the file kept apart, costs a second copy of the mesh, and meets request 39 (a sound binary STL Kerf reads nothing
+  from) on the way, which Swarf works round by giving it the same triangles again as text.
+- **Example:** `Face.FromTriangles([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3])`: a
+  tetrahedron's four triangles, `Triangulate().TriangleCount` 4, its nodes the four given, in that order.
+- *Raised 23 November 2026 (phase 3, Import: 3MF).*
+
 ## Done
+
+### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
+
+*Answered in Kerf 0.9.0* (taken 20 November 2026): the example below now fails with `modeling.thicken-failed`, saying
+the most that fits.
+
+- **What:** `Thicken` of a cylinder's round face inwards by more than its radius returns a valid solid with no error
+  or warning. On a cylinder of radius 5, 10 tall: inwards 1 gives 282.743 (π × (25 − 16) × 10, right), 4 gives
+  753.982 (π × (25 − 1) × 10, right), 5 is refused loudly ("The thickened solid isn't valid: Unorientable shape"),
+  but **6 gives 753.982 again**: the offset passes through the axis and comes out the other side as a radius of 1, the
+  same tube as 4. Thickening inwards by the radius or more can't be built, and should be refused as 5 is, saying the
+  most that fits (the face's smallest radius of curvature), as a fillet does.
+- **Why:** wrong must be loud. Swarf's Thicken row passes Kerf's result on, so a maker gets a tube they didn't ask for
+  and nothing says so. Found by the user guide's how-to pages (16 November 2026).
+- **Example** (Kerf.Modeling 0.8.0):
+
+  ```csharp
+  Part cylinder = new Cylinder(5, 10);
+  var round = cylinder.Faces().Where(f => f.GeomType == GeomType.Cylinder).ToList();
+  var r = Thicken(round, -6);   // succeeds: volume 753.982, IsValid true, no diagnostics; expected a failure
+  ```
+- *Raised 16 November 2026.*
+
+### 12. Extruding a sketch with no faces gives an empty solid, quietly (a bug)
+
+*Answered in Kerf 0.9.0* (taken 20 November 2026; Kerf pull request 89): it fails with `modeling.no-faces`, as do
+revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with loose points beside them fails with
+`modeling.mixed-dimensions` where it threw.
+
+- **What:** `Extrude` of a sketch that has no faces (only vertices, say) succeeds with an empty `Part`: volume 0, no
+  error and no diagnostic. It should fail, as `MakeRegions` does for no region, saying there's nothing to extrude.
+  Nearby, `Fillet` of a sketch that has a loose vertex as well as its faces throws an `ArgumentException`, "Invalid
+  object dimension", rather than returning a failed `Result` (as request 4 was for chamfers), and a sketch Boolean with
+  one fails with "Boolean operation of the given type is not allowed on the given inputs": loud, but neither says
+  which shape is the trouble.
+- **Why:** wrong must be loud. Swarf's constrained sketches keep their points as loose vertices beside their faces,
+  for holes (release 0.1.0, B11), so a sketch of points alone is now something a maker can extrude by mistake. Swarf
+  checks for it itself (`swarf.no-faces`), and refuses sketches with points before a sketch Boolean or Round corners
+  (`swarf.sketch-points`); a Kerf failure would make the first check unnecessary.
+- **Example** (Kerf.Modeling 0.8.0):
+
+  ```csharp
+  var points = new Sketch([(Shape)Vertex.Make(new Point3D(2, 2, 0))]);
+  var r = Extrude(points, 5);   // succeeds: volume 0, no diagnostics; expected a failure
+  var mixed = new Sketch([.. new Rectangle(10, 10).Faces().Select(f => (Shape)f), Vertex.Make(new Point3D(2, 2, 0))]);
+  Fillet(mixed, mixed.Vertices(), 1);   // throws "Invalid object dimension"
+  ```
+- **Also seen, not a bug:** a countersink's cone runs to its tip (as build123d's does), so a blind countersunk hole
+  shallower than the cone gets a conical dimple below its floor. Swarf refuses that depth. In algebra mode a hole needs
+  a depth (`"No depth provided"`); Swarf works out a through depth from the solid's bounding box.
+- *Raised 16 November 2026 (release 0.1.0, B11).*
 
 ### 10. A 2D constraint solver
 
@@ -917,17 +969,3 @@ sparse solves: a chain of 200 lines re-solves in about 1 ms. Every point of the 
   ```
 
 - *Raised 15 November 2026 (roadmap step 10).*
-
-### 48. A face of given triangles
-
-- **What:** `Face.FromTriangles(ReadOnlySpan<double> positions, ReadOnlySpan<int> corners)` (or `Mesh.Make`): Kerf's face
-  of triangles with no surface, as `ImportStl` gives, made from a mesh's nodes (x, y, z each) and three node numbers a
-  triangle, in the order given, its nodes kept as they are (not merged, not rounded to single precision).
-- **Why:** Swarf now reads 3MF itself (23 November 2026, conventions.md C28's "3MF"; request 37's 3MF reader is still
-  wanted), and to show its triangles it must give Kerf's STL reader an STL of them, built in memory: that rounds every
-  node to a single-precision number for the view (Swarf keeps its own exact copy for measuring and Mesh to solid), merges
-  nodes the file kept apart, costs a second copy of the mesh, and meets request 39 (a sound binary STL Kerf reads nothing
-  from) on the way, which Swarf works round by giving it the same triangles again as text.
-- **Example:** `Face.FromTriangles([0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10], [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3])`: a
-  tetrahedron's four triangles, `Triangulate().TriangleCount` 4, its nodes the four given, in that order.
-- *Raised 23 November 2026 (phase 3, Import: 3MF).*

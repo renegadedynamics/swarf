@@ -321,12 +321,13 @@ public sealed class LegibleFailureUiTests
     }
 
     [AvaloniaFact]
-    public async Task The_list_shows_Kerf_s_words_folded_where_what_to_try_points_to_them()
+    public async Task The_list_shows_Kerf_s_words_folded_and_what_to_try_says_the_most_that_fits_as_a_number()
     {
         var (window, view) = await Failing("failure-named");
         view.Model.Problems.IsVisible = true;
         Layout(window);
-        Assert.Contains("Kerf's words below", Find<TextBlock>(view, "ProblemMessage.0").FindAncestorOfType<StackPanel>()!
+        // Kerf carries the most that fits as a number (Kerf 0.10.0), so what to try says it: the words needn't be read.
+        Assert.Matches(@"^Try: Make the radius [0-9.]+ mm or less\.$", Find<TextBlock>(view, "ProblemMessage.0").FindAncestorOfType<StackPanel>()!
             .Children.OfType<TextBlock>().Select(t => t.Text).First(t => t?.StartsWith("Try:", StringComparison.Ordinal) == true));
         Assert.False(Has<SelectableTextBlock>(view, "ProblemDetail.0"));
         Click(Find<Button>(view, "ProblemKerf.0"));

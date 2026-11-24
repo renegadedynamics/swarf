@@ -12,10 +12,11 @@ namespace Kerf.Swarf.Core.Values;
 /// worse than said plainly.
 /// </summary>
 /// <remarks>
-/// Kerf's codes are read, never its sentences: a number Kerf says only in words (the most a fillet's radius can be)
-/// stays in the detail until Kerf gives it as data (docs/kerf-requests.md). The codes Kerf's <c>main</c> has gained
-/// since 0.8.0 (<c>modeling.no-faces</c>, <c>modeling.mixed-dimensions</c>, <c>modeling.foreign-selection</c> and the
-/// warning <c>modeling.no-history</c>) are in the table already, so they read well when Swarf takes 0.9.0.
+/// Kerf's codes are read, never its sentences, and the numbers it carries by name (<c>Diagnostic.Values</c>, from Kerf
+/// 0.10.0: request 14): a fillet's most that fits (<c>limit</c>), a shell's walls past which none can fit (<c>bound</c>).
+/// A number Kerf doesn't carry stays in its words, the detail. A limit is said as "just under" it, and what to try as the
+/// hundredth at or below it less Kerf's thousandth, which Kerf says builds; a bound is said only as what can't work, never
+/// as what fits, as Kerf's diagnostics.md asks.
 /// </remarks>
 public static class Explain
 {
@@ -24,10 +25,6 @@ public static class Explain
 
     /// <summary>A Kerf warning's message before it is said for its operation.</summary>
     public const string GeneralWarning = "Kerf warns about this result.";
-
-    /// <summary>The code of a warning Kerf raised without one Swarf can read (Kerf 0.8.0 keeps a scope's codes to
-    /// itself: <c>WarningScope.Raised</c> is internal).</summary>
-    public const string KerfWarning = "swarf.kerf-warning";
 
     // What the operations make, as a maker says it: "Kerf couldn't build this fillet".
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
@@ -50,9 +47,14 @@ public static class Explain
         : display?.ToLowerInvariant() ?? "result";
 
     /// <summary>What Swarf knows about one failure: the operation, its inputs where they're known, and the error.</summary>
-    private sealed record Case(string Operation, string Noun, Operations.Inputs? Inputs, IReadOnlyList<Place> Where, IReadOnlyList<string> Codes)
+    private sealed record Case(string Operation, string Noun, Operations.Inputs? Inputs, IReadOnlyList<Place> Where, IReadOnlyList<string> Codes,
+                               IReadOnlyList<(string Code, string Name, double Value)> Values)
     {
         public bool Has(string code) => Codes.Any(c => Matches(code, c));
+
+        /// <summary>The number Kerf's error of this code carries by this name (<c>limit</c>, <c>bound</c>), if any.</summary>
+        public double? Value(string code, string name) =>
+            Values.Where(v => v.Code == code && v.Name == name).Select(v => (double?)v.Value).FirstOrDefault();
 
         /// <summary>Whether a Join, a Cut or an Intersect was given sketches, not solids (D12): its target says.</summary>
         public bool Sketches
@@ -97,9 +99,10 @@ public static class Explain
         }
     }
 
-    // A code in the table matches a code given exactly, or as a family: "offset.*" matches "offset.too-large".
+    // A code in the table matches a code given exactly, or as a family: "offset.*" matches "offset.too-large", and
+    // "construction.loft-*" matches "construction.loft-sections-differ" (it matched nothing while only ".*" was read).
     private static bool Matches(string pattern, string code) =>
-        pattern.EndsWith(".*", StringComparison.Ordinal) ? code.StartsWith(pattern[..^1], StringComparison.Ordinal) : pattern == code;
+        pattern.EndsWith('*') ? code.StartsWith(pattern[..^1], StringComparison.Ordinal) : pattern == code;
 
     /// <summary>One row: for these operations (any, if empty), when Kerf gave one of these codes, Swarf's message and what to try.</summary>
     private sealed record Row(string[] Operations, string[] Codes, Func<Case, (string Message, string? Try)> Say);
@@ -120,8 +123,11 @@ public static class Explain
 
         // A fillet or chamfer too large for its edges: Kerf names them.
         new(["op.fillet", "op.chamfer"], ["fillet.too-large"], c =>
-            ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
-             $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges. Kerf's words below say the most that fits.")),
+            c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
+                ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: the largest that fits is just under {Limit(most)}.",
+                   $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {Fits(most)} or less.")
+                : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+                   $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
@@ -129,14 +135,44 @@ public static class Explain
             ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
              "Make the points and open curves construction, or round a sketch of the faces alone.")),
 
-        // A shell or thickening that can't be made.
+        // A shell or thickening that can't be made. Faces that meet (Kerf 0.10.0) carry how thick a wall can be: a limit
+        // where Kerf proved it, else a bound past which none can be, and less may still fail.
+        new(["op.shell"], ["offset.faces-meet"], c =>
+            c.Value("offset.faces-meet", DiagnosticValue.Limit) is { } most
+                ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so the thickest walls that fit are just under {Limit(most)}.",
+                   $"Make the walls {Fits(most)} thick or less.")
+                : c.Value("offset.faces-meet", DiagnosticValue.Bound) is { } bound
+                    // Kerf's bound is where the two faces meet, and walls a little under it fail too (on the box of the
+                    // kept file, 14.98 of 15), so what to try steps clear of it; a thickness under the bound is said as
+                    // coming too close, with the gap it leaves, not as past it.
+                    ? (c.Number("thickness") is { } t && Math.Abs(t) < bound
+                          ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} would come too close to make, {Shown(2 * (bound - Math.Abs(t)))} mm apart (they meet at walls of {Shown(bound)} mm)."
+                          : $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls of {Shown(bound)} mm or more can't fit.",
+                       $"Make the walls {Clear(bound)} mm thick or less, clear of where those faces meet; if it still fails, another pair of faces comes closer first.")
+                    : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet.",
+                       "Make the walls thinner: they must fit inside the solid's thinnest part.")),
+        // An offset that left a face's own out (Kerf 0.10.0): the result came back, wrong, and is refused.
+        new(["op.shell", "op.thicken"], ["offset.face-left-out"], c =>
+            ($"The {c.Noun} with {(c.Operation == "op.shell" ? $"walls {c.Mm("thickness")} thick" : $"a thickness of {c.Mm("thickness")}")} came out wrong: " +
+             $"the offset of {Faces(c.Where, "one of its faces")} was left out of it, so it was refused.",
+             c.Operation == "op.shell"
+                 ? "Make the walls thinner, so they don't reach past a hole, pocket or boss in the solid, or shell before adding that feature."
+                 : "Thicken by less, or thicken the faces apart from the feature next to them.")),
         new(["op.shell"], ["result.invalid", "modeling.offset-failed", "offset.*"], c =>
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
              "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
              "filleting, or try the other side.")),
+        // Kerf's limit is one face's (the one it names), so a number to try is given only where the node thickens that face
+        // alone; given several, another face may take less, and the limit is said as the face's.
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
-            ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
-             "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
+            c.Value("offset.too-large", DiagnosticValue.Limit) is { } most
+                ? c.Count("faces") == 1
+                    ? ($"The face couldn't be thickened by {c.Mm("thickness")}: a curved face can't be thickened past the centre it curves about, so the largest that fits is just under {Limit(most)}.",
+                       $"Thicken by {Fits(most)} or less.")
+                    : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened past the centre it curves about, so it takes no more than just under {Limit(most)}.",
+                       $"Thicken by less: {Faces(c.Where, "that face")} takes no more than just under {Limit(most)}, and another face may take less; or thicken {Faces(c.Where, "that face")} in a node of its own.")
+                : ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
+                   "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
             ($"The sketch couldn't be offset by {c.Mm("distance")}.",
              "Offset by less: inwards, the outline can't shrink past its narrowest part.")),
@@ -196,6 +232,16 @@ public static class Explain
     [
         new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
         new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
+        // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
+        new([], ["offset.unverified"], c =>
+            ($"The {c.Noun} couldn't be checked for a face left out: the thickness is too small beside how closely the faces are made.",
+             "Look over the result in the view; a thicker wall can be checked.")),
+        new([], ["modeling.not-cleaned"], c =>
+            ($"The {c.Noun} is kept as it was made, not tidied: faces on one surface weren't merged, as merging them failed or would have changed it.",
+             "A selection of its faces or edges may find more pieces than you expect.")),
+        new([], ["construction.non-manifold-wire"], _ =>
+            ("Some edges branch: more than two meet at a point, so they don't make one outline.",
+             "Draw each outline so that two edges meet at each corner.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
         // A drawn sketch's open curves beside its faces (Kerf names them; ConstrainedSketches keeps them as open curves): a
         // helper line, or a gap in an outline.
@@ -246,7 +292,7 @@ public static class Explain
 
         var codes = error.KerfCodes.Count > 0 ? error.KerfCodes : [error.Code];
         var noun = Noun(operation, display);
-        var said = Say(Errors, new Case(operation, noun, inputs, where, codes)) ?? ($"Kerf couldn't build this {noun}.", null);
+        var said = Say(Errors, new Case(operation, noun, inputs, where, codes, error.KerfValues)) ?? ($"Kerf couldn't build this {noun}.", null);
         return error with { Message = said.Message, Try = said.Try, Where = where, DetailCountsGiven = countsGiven, Unexplained = false };
     }
 
@@ -287,7 +333,7 @@ public static class Explain
                     return ReferenceEquals(where, n.Where) ? n : n with { Where = where };
                 }
 
-                var said = Say(Warnings, new Case(operation, noun, inputs, where, [n.Code])) ?? ($"Kerf warns about this {noun}.", null);
+                var said = Say(Warnings, new Case(operation, noun, inputs, where, [n.Code], [])) ?? ($"Kerf warns about this {noun}.", null);
                 return n with { Message = said.Message, Try = said.Try, Where = where, Unexplained = false };
             }),
         ];
@@ -493,6 +539,48 @@ public static class Explain
     };
 
     private static string Mm(double x) => $"{NumberValue.Format(Math.Round(x, 2))} mm";
+
+    // A limit of Kerf's, said "just under" it: a thousandth under it builds, none beyond it can, and at it exactly may not.
+    // Rounded down, to three places or four significant figures, so it is never said above itself.
+    private static string Limit(double limit) => $"{Shown(limit)} mm";
+
+    // What fits under a limit of Kerf's: a thousandth under it, which Kerf says builds (half the limit, where that is
+    // nothing), rounded down to two places or three significant figures, so it is never zero and never past the limit.
+    private static string Fits(double limit) => $"{NumberValue.Format(Down(limit > 2e-3 ? limit - 1e-3 : limit / 2, 2, 3))} mm";
+
+    // A bound said as a number: rounded down, as a limit is.
+    private static string Shown(double x) => NumberValue.Format(Down(x, 3, 4));
+
+    // A thickness clear of where two faces meet (Kerf's bound): walls a little under it fail too, so half a percent
+    // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), rounded down to a place or two significant
+    // figures, so it is never zero.
+    private static string Clear(double bound) =>
+        NumberValue.Format(Down(bound > 0.1 ? bound - Math.Max(0.05, bound * 0.005) : bound / 2, 1, 2));
+
+    // x rounded down to at least the given places, or to the given significant figures where that is finer.
+    private static double Down(double x, int places, int figures)
+    {
+        if (x <= 0)
+        {
+            return 0;
+        }
+
+        var decimals = Math.Max(places, figures - 1 - (int)Math.Floor(Math.Log10(x)));
+        var scale = Math.Pow(10, decimals);
+        return Math.Floor(Math.Round(x * scale, 6)) / scale;
+    }
+
+    // The faces a failure names, in words: "face 7", "faces 2 and 5", or what to say where Kerf named none Swarf can number.
+    private static string Faces(IReadOnlyList<Place> where, string none)
+    {
+        var numbered = where.Where(p => p.Kind == "face" && p.Number is not null).Select(p => p.Number!.Value).Distinct().Order().ToList();
+        return numbered.Count switch
+        {
+            0 => none,
+            1 => $"face {numbered[0]}",
+            _ => $"faces {Numbers(numbered)}",
+        };
+    }
 
     private static string Point(Point3D p) =>
         $"({NumberValue.Format(Math.Round(p.X, 2))}, {NumberValue.Format(Math.Round(p.Y, 2))}, {NumberValue.Format(Math.Round(p.Z, 2))})";

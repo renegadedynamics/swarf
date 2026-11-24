@@ -30,5 +30,6 @@
     <EmbeddedResource Include="Operations/Checks.cs" LogicalName="Kerf.Swarf.Core.Operations.Checks.cs" />
     <EmbeddedResource Include="Operations/Threads.cs" LogicalName="Kerf.Swarf.Core.Operations.Threads.cs" />
     <EmbeddedResource Include="Operations/NutTraps.cs" LogicalName="Kerf.Swarf.Core.Operations.NutTraps.cs" />
+    <EmbeddedResource Include="Selection/Expectation.cs" LogicalName="Kerf.Swarf.Core.Selection.Expectation.cs" />
   </ItemGroup>
 </Project>

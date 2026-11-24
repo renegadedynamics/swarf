@@ -699,10 +699,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     {
         if (items.All(i => i.Shape is Sketch))
         {
-            return new Sketch(items.Select(i => (Kerf.Topology.Shape)i.Shape.Shape));
+            return new Sketch(items.Select(i => i.Shape.Shape));
         }
 
-        return new Part(items.Select(i => (Kerf.Topology.Shape)i.Shape.Shape));
+        return new Part(items.Select(i => i.Shape.Shape));
     }
 
     /// <summary>Whether a shape has any of the places' own edges, faces or corners.</summary>

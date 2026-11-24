@@ -344,7 +344,7 @@ plain-text file) and the front door is rebuilt on them.
 
 ### Where it stands
 
-*As of 22 November 2026 (after the follow-ups to the phase 3 reviews). This section is kept up to date as pull requests merge: it is the one place that says what
+*As of 23 November 2026 (`integration/offline` at ea7d2cd1, after Group these; the file at draft 31). This section is kept up to date as pull requests merge: it is the one place that says what
 is done, what is under way and what is still to do. The phases below say what each item is.*
 
 **Done** (pull request numbers are Swarf's unless they say Kerf):
@@ -403,8 +403,16 @@ checks on every platform come before anything else is built on it.
 | Keeping the work sound | Follow-ups after the phase 3 reviews: what an edit leaves unused found in one sweep of each block (linear on branchy graphs); a path pattern's doubt about its start reaching a hundredth of the path; a taper of straight sides Kerf can't offset checked by Swarf's own offset; import's words for crossing outlines, and the most shapes united brought to about 2.5 s; an export's outcome shown at once, never behind a message waiting; a sketch whose curves cross written as its curves as drawn; this section | `fix/follow-ups-after-the-phase-3-reviews` |
 | Phase 3 | Handles (C15, C17, proposed): a parameter declares where its handle is (`Parameter.Grips`), and the view draws an arrow along a length, across an edge or a ring about an axis for it, dragged with the model following (worked out beside the store, the cache shared), snapped by unit and zoom, one undo step when let go, Esc leaving the file as it was, Tab or a figure typing it at the handle, the arrows nudging it; an Extrude's Distance, a Fillet's Radius, a Chamfer's Length, an Offset's Distance, a Move's By, three angles and a line pattern's Spacing; a solid's arrows add a Move after it, and a Move's own edit it | `view/handles-and-placement` |
 | Phase 3 | Print checks (C29, proposed; file draft 27): will it print, in one place: the bed's fit, overhangs past 45° from vertical split truly on curved faces, bridges held at both sides, and walls thinner than two nozzle lines measured by rays, drawn on the part with the bed under it; which way up the part prints kept in the document as the face set by Put on the bed, found again each time and said when in doubt, and every STL, 3MF and STEP export turned onto it, resting on the bed, and saying it; the printer's figures kept on the machine; the app, `swarf print-check` and the assistants' `print_check` alike, and an export noting a fresh result's findings without ever waiting on the checks | `check/overhangs-and-thin-walls` |
+| Phase 3 | Place against (C15, proposed; file draft 26): "put this on that face" and align as one node, `op.place-against`: a face of the part against a face of another, On it, Flush with it or Axes in line, held by both faces' selectors so it follows the other part; Turn, Slide, Along and Gap by handle, snapping to named positions; loud where the faces don't fit, the parts overlap or two parts are each placed on the other | `view/placement-and-align` |
+| Phase 3 | The triad (C15, C17, proposed): Move in the view's arrows, squares and rings on any solid or mesh, editing a Move or a Rotate where the node is one and adding one after it otherwise; a Box's sizes and a Hole's Depth by handle (the Depth when asked for); a handle shown unasked gives way to the model | `view/triad-rings-and-squares` |
 | Phase 3 | Threads and insert pockets (file draft 29): a threaded Hole and a Thread on a cylinder, real ISO 68-1 geometry with an allowance so a print fits, checked by Pappus and measured; a Hole that is a pocket for a heat-set insert; thread and insert tables in the document; a Mirror of a threaded part warns (C22's notes, proposed) | `feature/threads-and-insert-pockets` |
+| Phase 3 | 3MF and a reference image (C28, proposed; file draft 30): a 3MF as meshes, each body its build places named from the file, its transforms and unit applied and said, every piece of work bounded first; a PNG or JPEG on a plane to draw over, scaled by two points and their true distance, never part of the model | `import/reference-image-and-3mf` |
+| Keeping the work sound | A solid turned, moved and joined meshes closed (Kerf request 47): every welded mesh of a solid is its as-drawn mesh moved, so its STL, 3MF and print checks are closed (C27) | `fix/mesh-moved-joined-parts` |
 | Phase 3 | Nut traps (file draft 31): a Hole of Kind Nut trap, a hexagonal pocket for a hex nut from the document's nut table (ISO 4032, ISO 4035, ISO 273 medium) with the allowance and the bolt's hole through it, from the face, the far side or a side by a slot; sacrificial or stepped bridging for printing it upright; the print checks saying a ceiling with a hole through it, a ceiling held on two sides that meet and a flat skin truly (C22's and C29's notes, proposed) | `feature/nut-traps` |
+| Keeping the work sound | Every program compiles methods with loops optimised from the start (C4): .NET 10's on-stack replacement on arm64 overwrote a vector in the print checks after a few runs, which the nut traps' review had worked round in one method | `fix/jit-osr-centres` |
+| Phase 3 | Group these and Ungroup (C7, C15, proposed): Ctrl+G and Ctrl+Shift+G, never changing the model, what is written again said; a value the selected nodes share shown once, *mixed* where they differ, typed once for all; the face on the bed followed through a group (C29) | `graph/group-these` |
+| Keeping the work sound | The quiet cases made loud: a pattern's copies apart from their own solid, and pins that cut blind holes from below, said; a pick on a solid in a group used by a path into it; a Move with a reference in its By given handles for its figures; exported C# checking each selection against what it remembered, by the app's own comparison; a thread one print finding in its own words; the holes how-to, this section and the Kerf requests brought up to date | `tidy/quiet-cases-and-documents` |
+| Phase 3 | Check fit (C30, proposed; no file change): whether the bodies of a design overlap (the volume shared, from Kerf's exact intersection), touch (the area in contact) or come closer than the least gap wanted between parts printed together (0.2 mm, a preference beside the printer's figures), gaps from Kerf's exact distance; a thread in its tapped hole and a nut in its trap said as their own fit from their allowance; pairs judged first by their boxes, at most 100 intersections and 500 distances a run, every pair not checked said; meshes on their triangles, said; a panel beside the print checks, `swarf fit-check` and the assistants' `fit_check` alike, never on export | `check/interference-and-clearance` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 31
 (nut traps' `nuts` table; 30 was the reference image's, 29 threads', 27 the print checks' `settings.print`).
@@ -424,12 +432,13 @@ checks on every platform come before anything else is built on it.
 
 **Still to do beyond format 4:** phase 2's loose ends: a sketch's patterns' and offsets' sizes aren't yet shown as
 dimensions in the view, and copies don't take part in the solve (Kerf request 36); a spline through the points clicked
-waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: handles and placement; a hole and a thread
-as one step each (under way); of the print checks, a printer's named profiles (after 1.0), what a thread's flanks in a
-bigger hole should say, and the checks on an imported mesh; of reaching things, Hole here at several points and the menu drawn
-over the view in the browser; and of feature depth,
-showing every selected node's result. Import's 3MF, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry and the
-reference image. Phase 4 but for the packages, which wait to be tried on real machines.
+waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: of handles and placement, the triad aligned
+to a turned part's own axes, a second ring on a Rotate, a taper's angle by handle, edge-on-edge and point-on-point
+placement and a mesh as the part placed; of holes and threads, a run-out at a bolt's shoulder and inch nuts; of the print
+checks, a printer's named profiles (after 1.0) and the checks on an imported mesh; of reaching things, Hole here at
+several points and the menu drawn over the view in the browser; of feature depth, showing every selected node's result;
+of import, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry, tracing a picture
+and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
 
@@ -468,7 +477,9 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   take its place, so the List then holds both the part as it was and the placed one. The edit says so, why, and what
   to do (hide or suppress the one as it was, or draw it outside the List), never quietly; a stated limit until the
   owner rules on whether any step added to a List's item should take its place.
-- Exported C# doesn't check that a selection still matches what was remembered (C9 records it; its header says so).
+- Exported C# checks a selection against what it remembered only outside a function's body and a loop's (C9, 23
+  November 2026): there the app checks the function's reference case or the loop's remembered pass, which the code can't
+  tell apart; its header says so.
 - Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
   to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
   axis and a selector Kerf can't follow throw Kerf's words where the app says `swarf.drawing` and `swarf.bad-selector`;
@@ -482,7 +493,6 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   paths and starting are tested only against the stand-in launcher, and nothing of it has run on Windows or Linux.
   A slicer folder owned by another user is refused by the owner-only step, which no test reaches (it needs a second
   user).
-- A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
 - Assistive technology (C26; every control is named now, and a test keeps it so): nobody has heard Swarf on a real
   screen reader (VoiceOver, Narrator, Orca), only through Avalonia's peers headlessly, so whether the announcements and
   the graph's selection are spoken is unknown; on Linux, Avalonia's bridge has no live regions, so announcements likely
@@ -512,16 +522,18 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   vertical, as the rule says). A new Hole after a sketch of faces with no points takes it as At and says only "Hole
   needs Target" with the generic advice. A new Sweep after a profile sketch and then a path sketch takes the path and
   asks for the profile, though it is just above (filling it would be choosing for the maker, D7).
-- Holes: the holes how-to still teaches a Place node for the points, where a Sketch on the face would do (both work).
-  The seat's probes have blind spots: a gap under the seat narrower than the 22.5° between two probes or thinner than
+- Holes: the seat's probes have blind spots: a gap under the seat narrower than the 22.5° between two probes or thinner than
   the half millimetre between two depths, anything nearer the hole or the head than half way, and the part ending
   sideways between two probes at the head's radius. Over an existing bore on the hole's axis, an overhang past the side
   is said as a thin shoulder, with thickness advice that doesn't fit; so is a counterbore breaking into a tube's bore;
   on a rod narrower than the head, the advice names moving the hole first (C22).
-- Patterns and Booleans: a pattern joined to its own solid whose copies are apart from each other gives several solids
-  and says nothing; a row's or a ring's copies that overlap are joined into one lump and say nothing (the owner's
-  question, below); pins that no longer go through a plate made thicker cut blind holes from below, and say nothing; a
-  pattern's check that its copies land on the solid costs about a fifth more where they truly do, on a heavy part.
+- Patterns and Booleans: a row's or a ring's copies that overlap are joined into one lump without a warning (the owner's
+  question, below), which the nodes' own words now say; a pattern's check that its copies land on the solid costs about a
+  fifth more where they truly do, on a heavy part. A pattern's blind holes from below (`swarf.cut-blind`, 23 November 2026)
+  are judged along Z only, on the line through each copy's middle, so copies cut in from a side, or ones whose middle
+  isn't in them (rings), are never said; pockets in an underside a pattern cuts on purpose are said too (the pattern as a
+  New solid with a Cut after it, or a Hole to a depth, makes them without it). A Cut node never says it, as what it cuts
+  from below is cut there on purpose (an open-bottomed enclosure, a magnet's recess, a slot).
 - Selectors: a made-by selection works only on the node its selector is of (another is `swarf.made-by-elsewhere`), and
   what Kerf counts as "made" can surprise (D5's table: a boss flush with a plate's corner "makes" the plate's side
   faces there, and a join's answer depends on the order of its operands; request 27); a made-by selection that follows
@@ -580,7 +592,7 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   or a number, and whether a helper solid left at the end counts as the model (C17, D20); the model's end, and the
   surroundings drawn after the model in every frame, are C17's proposals beside it.
 - Whether a Pattern in a line or round a circle should warn when its copies overlap, as along a path they do (one
-  argument, `overlaps:`, in `Patterned`): today four 10 mm cubes 5 mm apart become one 2,500 mm³ lump, nothing said.
+  argument, `overlaps:`, in `Patterned`): today four 10 mm cubes 5 mm apart become one 2,500 mm³ lump, unwarned, as the nodes' own words say.
 - A selector in a loop: remember every pass, or its first, so changing a count never leaves it unchecked (D6's open
   point, C14; it changes the file).
 - The made-by step as built, of the selector's own node only, as what is frozen (D5, C14; its form leaves room to follow
@@ -659,8 +671,17 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 - 40: a STEP written "in inches" holds millimetres labelled as inches; Swarf exports in millimetres.
 - 41: a wire and a face of many edges in near-linear time, and stoppable; an outline past 6,000 lines is refused.
 - 42: frames along a wire at given lengths; Pattern along a path carries its own frames and finds corners itself.
+- 43: a point a hundredth of a millimetre into a cut thread's groove is said to be in the solid; Swarf measures threads by
+  distance instead, and Kerf's own Booleans of a tapped plate and a bolt are misled by it.
+- 44: a cone and a helical solid cut in one go give an invalid result; Swarf cuts a thread's lead-in second.
+- 45: a long helical face meets a cylinder in time near its length; Swarf's threads are built so as not to need it.
+- 46: a solid's wall thickness and the part of a face past a slope; the print checks measure both on a mesh, to within
+  its tolerance.
+- 47: faces either side of an edge give its points apart once a turned solid's faces are placed; Swarf welds every mesh of
+  a solid from its as-drawn mesh moved, so its files are closed.
+- 48: a face of given triangles; a 3MF's meshes are handed to Kerf as an STL in memory, rounded to single precision.
 
-*Format:* the file is at draft 24. Before the freeze (F13, not while GitHub is unavailable), his answers to D6's open
+*Format:* the file is at draft 31. Before the freeze (F13, not while GitHub is unavailable), his answers to D6's open
 point and the made-by step (above), the two that would change the file; then the draft counter goes and the kept files
 are fixed.
 
@@ -671,7 +692,9 @@ is tested only by raising its events headlessly); an Intel Mac and a Linux deskt
 
 *Besides:*
 
-- `CLAUDE.md` still says "Don't change Kerf from here", which C5 now contradicts by his decision of 19 November.
+- `CLAUDE.md` agrees with C5 (a Kerf change goes through a pull request to Kerf) since commit a4662a26 of 19 November,
+  on `main` and here; the working copy in the repository's main checkout on this machine is older and still says
+  "Don't change Kerf from here", which a session started there reads.
 - Publishing the Kerf release that carries Kerf #93 to #97 (request 15; Kerf #96 and #97 break the API: an offset's
   mode and self-intersection flag are gone, and a hole tool must be given a depth).
 - GitHub: when it is back, the branches merged here going up in order, each built and tested on every platform.
@@ -853,7 +876,20 @@ Beside it, in the lanes it leaves free:
   every STL, 3MF and STEP export turns the part so, rests it on the bed and says it, with Export again as drawn. The printer's figures (bed, nozzle, wall, overhang, bridge) are kept on the
   machine (`State.Printer`). `swarf print-check` and the assistants' `print_check` say the same; an export never runs
   the checks: it notes a fresh result's findings once, or says quietly that they haven't run. *Not yet:* named printer profiles (after 1.0); the checks on an imported mesh (said, with
-  Mesh to solid); a modelled thread's flanks outside a small bore are said as overhangs; a guide picture.
+  Mesh to solid); a guide picture. *A thread is one finding in its own words* (23 November 2026, `swarf.print-thread`,
+  C29): which way up it prints, what its flanks do then, its teeth, its pitch against the layers and its depth against a
+  nozzle line, never its flanks as overhangs or its teeth as walls.
+- **Check fit** (interference and clearance between bodies; item 6 of the list before 1.0 in the gap analysis after
+  phase 3, pulled forward). *In (23 November 2026, conventions.md C30, proposed):* **Check fit: do the parts overlap or
+  touch?** (the palette, the view's own menu) runs off the UI thread with Cancel and lists, under the view beside the
+  print checks, every pair of the bodies an export would write (or the pairs among those picked on): overlapping, with
+  the volume shared and its box from Kerf's exact intersection; touching, with the area in contact; closer than the
+  least gap (0.2 mm, kept on the machine); a thread in its tapped hole or a nut in its trap as their own fit, from their
+  allowance (an M5 bolt in an M5 hole, 0.1 mm on the flanks); each drawn over the model and framed when chosen, heard as
+  its summary, out of date after an edit. Pairs are judged first by their boxes grown by the least gap; at most 100
+  exact intersections and 500 distances a run, the rest said by name; a pair Kerf fails on is said, never clear; a mesh
+  is checked on its triangles and said so. `swarf fit-check` and the assistants' `fit_check` say the same, and read
+  only. *Not yet:* whether parts can be put together (a path in), joints and motion (assemblies, 0.3.0), a guide picture.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
   operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
   conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
@@ -911,6 +947,7 @@ part. Each is closed where the table says.
 | Export tolerance unseen and fixed; a clearance table fixed in code | Phase 1: tables are data |
 | No autosave, recovery or recent files on the desktop | Phase 1: the safety nets |
 | No printability checks | Phase 3: the print checks, the bed's fit, overhangs and thin walls (C29, 22 November 2026) |
+| No interference or clearance check between parts | Phase 3: Check fit (C30, 23 November 2026) |
 | The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
 | Tutorials are the only way in | Phase 4: the guided first project |
 | An unsigned installer; the Linux and Intel Mac packages untried on real machines; 0.1.0 still a candidate | Phase 4, and the owner's certificates |

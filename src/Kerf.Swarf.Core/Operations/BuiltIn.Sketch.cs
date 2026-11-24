@@ -437,20 +437,12 @@ public static partial class BuiltIn
                 sections.Add(sketch.Sketch.Shape);
             }
 
-            try
-            {
-                return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, ((BooleanValue)i["ruled"]).Boolean));
-            }
-            catch (ArgumentException e)
-            {
-                // Sections with different numbers of holes, which a maker's sketches can easily have, and which Kerf
-                // 0.8.0 refuses with an exception and no code: said in Swarf's words, Kerf's kept as the detail (D17). The
-                // exported code says the same.
-                return new ErrorValue("swarf.loft", Checks.Unloftable) { Try = Checks.UnloftableTry, Detail = e.Message };
-            }
+            // Sections with different numbers of holes, which a maker's sketches can easily have, are Kerf's failure,
+            // construction.loft-sections-differ (Kerf 0.10.0; it threw with no code before), which Explain says.
+            return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, ((BooleanValue)i["ruled"]).Boolean));
         },
-        // Kerf's Loft, checked as the node checks it (Checks.Loft): sections Kerf can't loft refused alike.
-        Export = e => Combined(e, "loft", $"Checks.Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]})"),
+        // Kerf's Loft: its failure is Kerf's, in the code as in the graph.
+        Export = e => Combined(e, "loft", $"Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value"),
     };
 
     private static Operation Revolve() => new()

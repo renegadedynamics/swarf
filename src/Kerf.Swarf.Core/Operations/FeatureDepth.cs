@@ -449,9 +449,9 @@ public static class FeatureDepth
         var amount = taper > 0 ? -by : by;
         var holes = faces.Sum(f => f.InnerWires().Count);
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
-        bool Filled() => holes > 0 && Offset(faces.Select(f => (Shape)Face.Make(f.OuterWire())), amount, mitred).TryGetValue(out var outline) &&
+        bool Filled() => holes > 0 && Offset(faces.Select(f => Face.Make(f.OuterWire())), amount, mitred).TryGetValue(out var outline) &&
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
-        if (!Offset(faces.Select(f => (Shape)f), amount, mitred).TryGetValue(out var all) || all.Faces().Count == 0)
+        if (!Offset(faces, amount, mitred).TryGetValue(out var all) || all.Faces().Count == 0)
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
             // hair (the letter X's): its shape and its area known all the same, so it is judged, not left unchecked.
@@ -461,7 +461,7 @@ public static class FeatureDepth
                 return CantOffset;
             }
 
-            if (!Offset(faces.Select(f => (Shape)f), System.Math.Sign(amount) * 1e-3, mitred).TryGetValue(out var hair) || hair.Faces().Count == 0)
+            if (!Offset(faces, System.Math.Sign(amount) * 1e-3, mitred).TryGetValue(out var hair) || hair.Faces().Count == 0)
             {
                 switch (straight ? Straight(faces, amount) : null)
                 {
@@ -592,7 +592,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var offset = Offset(faces.Select(f => (Shape)f), taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection });
+        var offset = Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection });
         return !offset.TryGetValue(out _) && Straight(faces, taper > 0 ? -by : by) is (Kept.Yes, var area) ? area : offset.Value.Faces().Sum(f => f.Area);
     }
 
@@ -820,7 +820,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        return Offset(faces.Select(f => (Shape)f), taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var offset) &&
+        return Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var offset) &&
                offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
     }
 
@@ -1218,7 +1218,7 @@ public static class FeatureDepth
         // Where an edge shrinks to nothing or a gap closes: the shortest edge just before.
         var place = "";
         if (outline.Check == Check.ChangesShape && fits > 0 &&
-            Offset(faces.Select(f => (Shape)f), taper > 0 ? -fits : fits, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var before))
+            Offset(faces, taper > 0 ? -fits : fits, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var before))
         {
             var shortest = before.Edges().OrderBy(e => e.Length).First().Center();
             place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)})";
@@ -1365,13 +1365,13 @@ public static class FeatureDepth
                     most -= 0.01;
                 }
 
-                throw new Refused("modeling.chamfer-failed",
+                throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
                     $"The Angle, {F(given)}°, makes the bevel cut back {F(System.Math.Round(second, 3))} mm along the other face, more than fits: with a Length of " +
                     $"{F(length)} mm, the most angle that fits is {F(most)}°.",
                     $"Make the Angle at most {F(most)}°, or the Length smaller.");
             }
 
-            throw new Refused("modeling.chamfer-failed",
+            throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
                 $"The Second length, {F(second)} mm, is too long for the other face beside the edges: with a Length of {F(length)} mm, the most that fits is {F(fits)} mm.",
                 $"Make the Second length at most {F(fits)} mm, or the Length smaller.");
         }
@@ -1380,7 +1380,7 @@ public static class FeatureDepth
         {
             // The Length is too long (with the second figure as given, or the angle's).
             var longest = Most(l => Works(l, second), sliver, length);
-            throw new Refused("modeling.chamfer-failed",
+            throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
                 $"The Length, {F(length)} mm, is too long for the first face beside the edges: with the {(angle is null ? $"Second length of {F(second)} mm" : $"Angle of {F(angle.Value)}°")}, " +
                 $"the most that fits is {F(longest)} mm.",
                 $"Make the Length at most {F(longest)} mm.");
@@ -1389,7 +1389,7 @@ public static class FeatureDepth
         // Both too long: the longest Length alone, then the longest Second length with it.
         var l0 = Most(l => Pair(l, sliver), sliver, length);
         var s0 = Most(s => Pair(l0, s), sliver, second);
-        throw new Refused("modeling.chamfer-failed",
+        throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
             $"Both lengths are too long for the faces beside the edges: the Length, {F(length)} mm, and the Second length, {F(second)} mm.",
             $"Make the Length at most {F(l0)} mm and the Second length at most {F(s0)} mm.");
     }

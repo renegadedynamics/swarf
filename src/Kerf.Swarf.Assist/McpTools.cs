@@ -23,6 +23,13 @@ public static class McpTools
         "the way up the document says it prints (as drawn, Z up, to start). Advice from the geometry, not errors in the model: never fix the model for them " +
         "unasked. Give face (a face of the result by number) to put it on the bed first (an edit the maker can undo); STL, 3MF and STEP exports then turn the part so unless turn_exports is no.";
 
+    /// <summary>What the fit check tool does, for the MCP server and the chat panel alike.</summary>
+    public const string FitCheckWords =
+        "Check fit: whether the bodies of the model (a list's items, a part of several solids) overlap, touch, or come closer than the least gap the maker wants " +
+        "between parts printed together (0.2 mm to start), each pair with its code and figures from Kerf's exact solids: an overlap's shared volume and box, a gap's " +
+        "least distance and nearest points. A thread in a tapped hole, or a nut in its trap, is said as its own fit from its allowance. A pair not checked is said, " +
+        "never taken as clear. Use it after placing parts against each other, before calling a multi-part design done. Reads only.";
+
     public const string Instructions = """
         Swarf is a CAD app for makers. A design is a graph: nodes, each one operation (a box, a fillet, a cut, a sketch, a
         loop) with its arguments and its result. These tools read and edit the graph open in Swarf (or a .swarf file,
@@ -101,8 +108,8 @@ public static class McpTools
         drill. kind=threaded cuts a real thread (thread M5, M5x0.5, 1/4-20 or custom; allowance 0.2 mm larger than the standard so a printed hole fits a metal screw); kind=insert is a heat-set insert's pocket (insert M3); kind=nut is a nut trap, a hex nut's pocket with the bolt's clearance hole through it (nut M3, nut-kind regular or thin, entry face, far or side with slot-direction and slot-length, bridging none, sacrificial or stepped; it holds no thread, the nut carries it); op.thread cuts a thread on a cylinder's round face, a printed bolt. `table` (table=screws, threads, inserts or nuts) shows and changes the rows (an edited row's source says it was edited); `table` with a size alone
         adds Swarf's row, which is what a Hole's swarf.no-row error needs; mine=keep or mine=forget keeps a row as the
         maker's own, or forgets it. A row whose figures look like a slip warns, swarf.row-figures. Sizes and a Choice
-        node's options can't hold a comma or " of ", and are matched in any case. Kerf 0.9.0's holes cut both ways from
-        where they start: a hole that takes material away behind its start face (the far arm of a U, the roof over a
+        node's options can't hold a comma or " of ", and are matched in any case. Swarf's holes cut both ways from
+        where they start, for now: a hole that takes material away behind its start face (the far arm of a U, the roof over a
         slot, a shoulder beside a cross-hole) warns, swarf.hole-cuts-behind; drill from the outside there. `settings`
         says what STL and 3MF exports are made to, and changes it; `export` writes a file, each body of a 3MF named by
         its node's name (name the nodes that make the bodies), a sketch or a flat face as SVG or DXF.
@@ -245,6 +252,11 @@ public static class McpTools
              [Description("yes or no: whether STL, 3MF and STEP exports turn the part the way up it prints; leave out to keep it.")] string? turn_exports = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.PrintCheck(face, turn_exports)));
+        Add("fit_check", FitCheckWords,
+            ([Description("The bodies to check, by name or number from 1, comma between: two or more, the pairs among them; one, it with every other. Leave out for every pair.")] string? bodies = null,
+             [Description("The least gap for this check only, such as 0.3 mm; leave out for the maker's (0.2 mm to start).")] string? gap = null,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, dataFolder, file, t => t.FitCheck(bodies, gap)));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (a Number is stepped over, and so is a selector node, except by a node that takes a selection: a Fillet added after an Edges node takes that node as its edges); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, when it leaves an earlier step with nothing using it (a Fillet of an earlier solid passes over every step since: \"Nothing uses drilled now: rounded works on plate, the step before it\"), and when it changes what an if, a loop, a group, a list or a function gives.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
              [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(@plate: .GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,

@@ -78,7 +78,7 @@ public sealed partial class MainView
         ["Fit the model in the view", "Previous view", "Next view"],
         ["Orthographic or perspective", "Hidden edges dashed, or not", "The rest of the model, shown or hidden", "Show all faces and shapes"],
         ["Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
-        ["Print checks: will it print?"],
+        ["Print checks: will it print?", CheckFitTitle],
     ];
 
     /// <summary>What follows the pick's actions in its menu.</summary>

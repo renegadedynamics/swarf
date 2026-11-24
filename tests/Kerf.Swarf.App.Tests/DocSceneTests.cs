@@ -109,13 +109,13 @@ public sealed partial class DocSceneTests
         var view = await Run("plate-screw-holes");
         var s = view.Store.State;
 
-        // The page's nodes, in its steps' order: each "Add a Box", "Add Place" and so on, and the node step 2 says Swarf
-        // adds, by their names in the palette.
+        // The page's nodes, in its steps' order: each "Add a Box", "Add a Hole", and the node step 2 says Swarf adds (Sketch
+        // here's), by their names in the palette. No Place and no Faces node: the sketch is drawn on the face itself.
         var steps = page.Markdown[page.Markdown.IndexOf("## Steps", StringComparison.Ordinal)..];
         steps = steps[..steps.IndexOf("\n## ", 1, StringComparison.Ordinal)];
         var named = Added().Matches(steps).Select(m => m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : m.Groups[2].Value).ToList();
         Assert.Equal(named, s.Graph.Nodes.Select(n => Registry[n.Operation].DisplayName));
-        var (plate, faces, points, place, hole) = (s.Graph.Nodes[0], s.Graph.Nodes[1], s.Graph.Nodes[2], s.Graph.Nodes[3], s.Graph.Nodes[4]);
+        var (plate, points, hole) = (s.Graph.Nodes[0], s.Graph.Nodes[1], s.Graph.Nodes[2]);
 
         // "a 60 × 30 × 8 mm plate", from the box's own sizes.
         static string Size(Node n, string p) => Expressions.Number(Assert.IsType<Literal>(n.Arguments[p]));
@@ -126,8 +126,12 @@ public sealed partial class DocSceneTests
         var word = count switch { 2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", _ => count.ToString(System.Globalization.CultureInfo.InvariantCulture) };
         page.States($"You'll drill {word} holes");
 
-        Assert.Equal(new NodeReference(faces.Id), place.Arguments["plane"]);
-        page.States("Set its Plane to the Faces node from step 2");
+        // On the plate's top face, as Sketch here puts it, by a selector of the plate's faces.
+        var plane = Assert.IsType<Selector>(points.Arguments["plane"]);
+        Assert.Equal(new NodeReference(plate.Id), plane.Of);
+        page.States("choose Sketch here beside it");
+        page.States("Its At is the sketch, the node before it");
+        Assert.Equal(new NodeReference(points.Id), hole.Arguments["at"]);
         Assert.Equal(new NodeReference(plate.Id), hole.Arguments["target"]);
         page.States("Swarf fills in its Target with plate");
         var op = Registry["op.hole"];

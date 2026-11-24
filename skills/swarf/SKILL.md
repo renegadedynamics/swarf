@@ -21,6 +21,10 @@ wrong in words, and keeps the file one Swarf will open.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
+6. For a design of several parts (a list's items: a box and its lid, a bolt in its hole), `swarf fit-check FILE`:
+   which pairs overlap (the volume shared), touch, or come closer than the least gap the maker wants between parts
+   (0.2 mm to start; `gap=0.3mm` for one check, `bodies=lid,box` for some pairs). A thread in its tapped hole and a nut
+   in its trap are said as their own fit. A pair not checked is said: never take it as clear. It reads only.
 
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as
@@ -352,7 +356,11 @@ radius left = 8 mm                            # or a value written here
   target, `swarf.join-nothing`; an Intersect that keeps all of the target, `swarf.intersect-nothing`), an item of a list
   or some of a pattern's copies that don't meet the target (`swarf.cut-missed`, `swarf.intersect-missed`,
   `swarf.join-apart`: "Item 1 of the tool (numbered from 0) cut nothing"; "1 of the pattern's 5 cuts nothing (counting
-  the solid itself as number 1): the last, number 5, clear of the target"), a counterbore or countersink that leaves
+  the solid itself as number 1): the last, number 5, clear of the target"), copies joined to their own solid that touch
+  neither it nor each other, or only along an edge (`swarf.join-apart`: a New solid says nothing of separate solids), a
+  pattern's copies cut from a target that come up through its underside and stop inside it (`swarf.cut-blind`: a taller
+  solid or a Hole through; for pockets meant, the pattern a New solid and a Cut after it, or a Hole to a depth; a Cut
+  node's own tool never says it), a counterbore or countersink that leaves
   less than 1 mm under the head (`swarf.hole-shoulder`; none at all is the error `swarf.hole-size`) or whose head reaches
   past the side of the part (`swarf.hole-past-side`), a selector in a loop remembered at a pass the loop no longer runs
   (`swarf.selection-pass-not-run`), a Split whose plane misses (`swarf.split-nothing`), a
@@ -420,7 +428,7 @@ radius left = 8 mm                            # or a value written here
   rows, kept in Swarf's preferences on this computer, are copied in ahead of Swarf's, and the reply says so;
   `mine=keep` keeps a document's row as the maker's own, `mine=forget` forgets one. A new Hole starts at M3, or #8-32
   in an inch document; a size's name and a Choice's options can't hold a comma or " of ", and are matched in any case
-  and written as spelled (`m3` is `M3`). **Kerf 0.9.0's holes cut both ways from their start:** a hole into the inside
+  and written as spelled (`m3` is `M3`). **Swarf's holes cut both ways from their start, for now:** a hole into the inside
   of one arm of a U goes through the other arm too, and a cross-hole beside a shoulder notches the shoulder; the node
   warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,

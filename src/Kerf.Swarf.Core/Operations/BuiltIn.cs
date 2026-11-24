@@ -550,7 +550,7 @@ public static partial class BuiltIn
     public const string PickedByNumber = "swarf.picked-by-number";
 
     /// <summary>The warning on a selection unlike what it selected when made (C14): the inspector offers to remember it.</summary>
-    public const string SelectionChanged = "swarf.selection-changed";
+    public const string SelectionChanged = Selection.Expectation.SelectionChanged;
 
     /// <summary>The warning on a selector that doesn't hold what it selected when made (<c>"expect": "unset"</c>, D6),
     /// until that is remembered.</summary>

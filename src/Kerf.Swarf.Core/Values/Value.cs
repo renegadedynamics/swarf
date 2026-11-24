@@ -289,7 +289,14 @@ public sealed record ThreadPlace((double X, double Y, double Z) Origin, (double 
 /// </summary>
 public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, double Y, double Z) Axis, (double X, double Y, double Z) Corner,
                               double Across, double Hole, double Top, double Bottom, string Entry, string Bridging, double LayersFrom, double LayersTo,
-                              double Layer, string Nut);
+                              double Layer, string Nut)
+{
+    /// <summary>The nut's own width across its flats, without the allowance (Check fit knows the trap's nut by it).</summary>
+    public double Flats { get; init; }
+
+    /// <summary>The nut's own thickness (a thin nut's where the trap is for one).</summary>
+    public double Thickness { get; init; }
+}
 
 public sealed record PartValue(Part Part) : Value
 {
@@ -549,6 +556,11 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <c>modeling.fillet-failed</c> is followed by <c>fillet.too-large</c>, which says more.</summary>
     internal IReadOnlyList<string> KerfCodes { get; init; } = [];
 
+    /// <summary>The numbers Kerf's errors carry by name (Kerf's <c>Diagnostic.Values</c>, Swarf's request 14), each with
+    /// its error's code, in Kerf's order: a fillet's most that fits (<c>limit</c>), a shell's walls past which none can
+    /// fit (<c>bound</c>), for <see cref="Values.Explain"/> to say as numbers, never read from Kerf's words.</summary>
+    internal IReadOnlyList<(string Code, string Name, double Value)> KerfValues { get; init; } = [];
+
     /// <summary>Whether the message is still the general one <see cref="From(Diagnostic)"/> gives, waiting for
     /// <see cref="Values.Explain"/> to say it for the operation.</summary>
     internal bool Unexplained { get; init; }
@@ -576,6 +588,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
             Detail = Words(first.Message),
             Where = Place.Of(errors.SelectMany(d => d.Shapes)),
             KerfCodes = [.. errors.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
+            KerfValues = [.. errors.SelectMany(d => d.Values.Select(v => (d.Code.Value, v.Name, v.Value)))],
             Unexplained = true,
             Warnings = Notice.Of(diagnostics), // Kerf's warnings before it failed, kept on the error
         };

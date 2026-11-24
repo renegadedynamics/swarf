@@ -390,8 +390,10 @@ public sealed partial class ModelView : UserControl
         // as it lays out its children in order, and the view last, as it fills.)
         // The print checks under it, as the problems list is: one place for will it print.
         Print = new PrintPanel(store, this, () => _preferences);
-        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
-        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Problems), (4, Print), (5, bar) })
+        // Check fit beside them: the same place, for whether the parts fit together.
+        Fit = new FitPanel(store, this, () => _preferences);
+        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto") };
+        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Problems), (4, Print), (5, Fit), (6, bar) })
         {
             Grid.SetRow(child, row);
             dock.Children.Add(child);
@@ -452,9 +454,11 @@ public sealed partial class ModelView : UserControl
             // click selects the node it came from instead, where it can be picked on.
             if (_shown is { IsWhole: true } whole)
             {
-                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item)?.Node is { } node)
+                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item) is { } item)
                 {
-                    _store.Dispatch(s => Commands.Select(s, node));
+                    // A shape no node stands behind (a loop's or a call's list) has no node to select: said, never a click
+                    // that seems to be ignored.
+                    _store.Dispatch(s => item.Node is { } node ? Commands.Select(s, node) : s with { Refusal = Unrowed(s, whole.Node) });
                 }
 
                 return;
@@ -721,6 +725,9 @@ public sealed partial class ModelView : UserControl
             }
         }
 
+        // Check fit's, drawn where the model is (its pairs are between bodies, so not on one shape's place alone).
+        marks.AddRange(_fitMarks);
+
         // Set only when it changes, so the renderer builds the lines again only then.
         if (!marks.SequenceEqual(_measureMarks))
         {
@@ -743,6 +750,22 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>The print checks, under the view.</summary>
     public PrintPanel Print { get; }
+
+    /// <summary>Check fit, under the view beside the print checks.</summary>
+    public FitPanel Fit { get; }
+
+    /// <summary>What Check fit draws over the model (a host's marks, as the measurements are): drawn with them.</summary>
+    public IReadOnlyList<MeasureMark> FitMarks
+    {
+        get => _fitMarks;
+        set
+        {
+            _fitMarks = value;
+            ShowMeasures();
+        }
+    }
+
+    private IReadOnlyList<MeasureMark> _fitMarks = [];
 
     private readonly Button _count;
     private readonly Button _off;
@@ -1844,6 +1867,12 @@ public sealed partial class ModelView : UserControl
 
     // The last click on a face, where on it, and how far a hole may snap from there: Hole here's point (C15, proposed).
     private (ElementRef Face, System.Numerics.Vector3 At, double Reach)? _clicked;
+
+    /// <summary>What a click on a shape shown together with others says where no node stands behind it (one of the shapes
+    /// a loop or a call gives in a list): there is nothing of its own to select or pick on.</summary>
+    internal static string Unrowed(AppState s, Kerf.Swarf.Core.Graphs.NodeId whole) =>
+        $"This shape is one of those {Tree.Label(s.Graph, whole)} gives, made by no node of its own (a loop's or a call's), so it can't be selected " +
+        $"or picked on by itself: to work on it, add a step after {Tree.Label(s.Graph, whole)} that takes it.";
 
     private void Clicked(PickResult pick)
     {

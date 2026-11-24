@@ -96,6 +96,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
 | (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*proposed*, 23 November 2026) | C7, C15 |
+| (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*proposed*, 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -149,6 +150,10 @@ about 2.
 **C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
 start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
 reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
+
+*For the offline period* (*proposed*, 23 November 2026): Kerf's unreleased packages come from a local folder (C5), and
+`nuget.config` maps only Kerf's own six names to it, never the whole `Kerf.*` prefix, which Swarf's `Kerf.Swarf.*`
+packages share. What must be undone when GitHub is back is listed under C5.
 
 **C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
 (12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
@@ -237,8 +242,9 @@ so nothing a window showed was ever collected (18 MB a test, past 8 GB in all): 
 after each test, the windows it opened. A test opens what it needs and needn't close it; the hook does.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.9.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
-something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
+`Kerf.Modeling` package (0.9.0 the last published; for the offline period, below, the `0.10.0-offline.N` that `Directory.Packages.props`
+names), with
+`Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
 maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser
@@ -249,6 +255,32 @@ build.
   and with every check green, which the session directing the work may merge. Kerf's tags and releases stay the
   owner's. Swarf still builds only on a published version of Kerf, never on unreleased Kerf, and never depends on
   Bento (C1). *Settled.*
+- *Changed for the offline period only* (*proposed*, 23 November 2026, the directing session, while the owner's GitHub
+  account is suspended; `chore/kerf-0.10-offline`): **Swarf builds on Kerf 0.10.0-offline.N, unreleased Kerf packed into
+  a folder on the owner's Mac.** Kerf's `main` holds pull requests #93 to #97 beyond 0.9.0 (request 15), which can't be
+  released while GitHub is unavailable. Kerf's `integration/offline` stands in for its `main`; after each Kerf merge the
+  directing session packs it with Kerf's `kernel/tools/offline-pack.sh <N>` (the version given on the command line, never
+  committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
+  with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
+  `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`. **No build that needs this folder is shipped,
+  tagged or released.** **When GitHub is back, undo it in one change,** once Kerf 0.10.0 (or whatever version carries
+  #93 to #97 and the later offline merges) is on nuget.org:
+  1. delete `nuget.config`;
+  2. set `Kerf.Modeling` and `Kerf.Sketching` to that published version in `Directory.Packages.props`;
+  3. build and run every test, and the kept files' check, against it: the published packages must give what the
+     offline ones gave (anything else is a Kerf change to read, not to write over);
+  4. read every comment and document that names "Kerf 0.10.0" or an offline build (`git grep -n "0\.10\.0"`) against
+     the published version's changelog, and correct any that the release changed;
+  5. strike this paragraph, and C3's "For the offline period" paragraph, through to "Undone" with the date, and mark
+     request 15, and those answered "unreleased: 0.10.0-offline", done with the published version.
+
+  Until then CI's "Rebuilt with a changed Kerf" can't pass (it checks Kerf out at the tag `v<the version Swarf uses>`,
+  which an offline build hasn't got), and About says its Kerf isn't one of Kerf's releases, so links to no Kerf source:
+  both right themselves with steps 1 and 2. And the README's "Building with a changed Kerf" doesn't work as written while
+  `nuget.config` maps Kerf's packages: a source added by `dotnet nuget add source` has no mapping, so Kerf's packages
+  never come from it. Until step 1, a maker adds their folder in `nuget.config` in place of `kerf-local-feed` (the
+  README says so).
 
 ## Projects
 
@@ -792,7 +824,8 @@ Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; 
   for the graph's. Closing it means writing what each selector remembers into the code, with the comparison,
   which is for after F7 settles the form of what is remembered. *Still so* (22 November 2026): checking it in the code means
   writing every selector's remembered elements into it and Swarf's comparison beside them, which isn't cheap; it stays a
-  said limit, now in every exported file's header too (below, "Swarf's warnings").
+  said limit, now in every exported file's header too (below, "Swarf's warnings"). *Closed* (23 November 2026, below:
+  the code checks a selection against what it remembered, but in a function's body or a loop's).
 
 *Changed* (`docs/format-4.md`, D5's three steps and an axis from a node; pull request F7, 20 November 2026): **Swarf's
 own selector steps are helpers written into the class, only where used** (`SwarfSteps.ExportedCode`), around the
@@ -882,8 +915,11 @@ checked over every kept file, and exported code refuses and warns where the app 
   try)`, thrown with the code, words and advice the node gives, and `Refused.Throw<T>` where a value is wanted.
   Everything of Swarf's written into a program throws it: feature depth, a sketch's following, patterns and offsets, a
   model edge (judged by one piece of code the app runs too, `SketchFollow.Seen`), Swarf's selector steps, a hole's
-  points, a face as a plane or an axis, a case, a loop's limit, a driven choice, and what Kerf refuses with no code of
-  its own (a sphere drafted, sections that can't be lofted: `Checks.Draft(plate, sides, Plane.XY, 2.0)`).
+  points, a face as a plane or an axis, a case, a loop's limit, a driven choice, and a draft of no angle
+  (`Checks.Draft(plate, sides, Plane.XY, 2.0)`). *Changed* (*proposed*, 23 November 2026, `chore/kerf-0.10-offline`):
+  a sphere drafted and sections that can't be lofted were refused here too, as Kerf threw with no code; from Kerf 0.10.0
+  they are Kerf's failures (`modeling.draft-failed`, `construction.loft-sections-differ`), in the graph and the code
+  alike, and a loft is written as Kerf's `Loft(…).Value`.
   A node given a value of a kind it doesn't take is thrown where the node is, in `Parameter.Check`'s words, so the code
   always compiles. Kerf's own failure stays Kerf's (`Result.Value`'s exception, Kerf's code first in its words), which is
   the graph's code too.
@@ -965,11 +1001,27 @@ checked over every kept file, and exported code refuses and warns where the app 
   Swarf, listed in the header, not checked at other values:* the Hole's seat (`swarf.hole-shoulder`,
   `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1, a split or
   an Extrude through that does nothing a maker means, a pattern's copy that misses (`swarf.intersect-missed` and kin),
-  nothing chosen, a chamfer not square, and a selection against what it remembers (`swarf.selection-…`,
-  `swarf.picked-by-number`). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
+  nothing chosen, a chamfer not square, a selection picked by number (`swarf.picked-by-number`), and, since 23 November
+  2026, only a selection in a function's or a loop's body against what it remembers (`swarf.selection-changed`). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
   `swarf.bad-path`), a loop's condition not a yes or no, a sweep's path. The rest are the graph's own checks of its
   shape (a node below, a function's preview, a version, too deep), which the export refuses or C# can't reach. Each is
   said in the roadmap's known faults.
+
+*Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **the exported code checks a selection
+against what its selector remembered, by the app's own comparison.** Every selector that remembers what it selected (its
+`expect`, D6) is written as Kerf's call wrapped in `Selections.Expectation.Checked(plate.Edges().GroupBy(Axis.Z).Last(), plate,
+Remembered.Selection1, "edges")`, which works out what the selection is now and compares it, element by element in every
+frame that could explain the change, with what was remembered, keeping the node's warning (`swarf.selection-changed`, its
+words the node's) in `Model.Warned.Said` where it differs and giving the selection back as it is. The comparison is
+`Expectation.cs` itself, embedded and written between its markers into a nested class `Selections` (one copy, run by the
+app and the code alike: the frame of one flat face, its turns and a type's key moved into it from `Planes` and
+`SelectorKeys` for that, which now ask it); what each selector remembered is written after the model in a class of its
+own, `Remembered`, one field a selector, every figure exact, so the model's lines stay its own. Not checked, and said in
+the header: a selection in a function's body (the app checks its reference case only) or in a loop's body (the app checks
+its remembered pass only), which the code can't tell apart from the rest. The sweep holds it both ways: the code keeps the
+warning only where the graph gives it, and where the graph gives it the code that checks its selections keeps it too
+(`ExportSelectionCheckTests`; the sweep's row "Swarf says a selection changed, and the code … doesn't"). A program that
+selects now carries the comparison, about 1,300 lines after the model.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -998,7 +1050,17 @@ warning is a `Notice` with the same, not a string. One table in Core, `Explain`,
 that failed; a code it doesn't know reads "Kerf couldn't build this fillet". Swarf's own errors keep the two-argument
 form. Kerf's warnings on a result, those raised in a capture scope (around each operation, and a sketch's solve), and
 those before a failure (kept on the error) are the node's warnings rather than dropped; one Kerf repeats is one notice
-with a count, and a probe Swarf makes and throws away (`KerfWarnings.Probe`) adds none. A place says whether Kerf
+with a count, and a probe Swarf makes and throws away (`KerfWarnings.Probe`) adds none. *Changed* (*proposed*, 23
+November 2026, `chore/kerf-0.10-offline`, Kerf 0.10.0 answering request 14): a warning from a capture scope keeps Kerf's
+code and shapes (`WarningScope.Diagnostics`), so `Explain` says it as it says a result's, where each was
+`swarf.kerf-warning` with Kerf's words; and a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
+that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
+from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
+builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces
+meet, and walls a little under it fail too (on the kept box, 14.98 of 15 fails and 14.97 builds), so what to try is clear
+of it (half a percent or 0.05 mm under); a thickness under the bound is said as the faces coming too close to make, with
+the gap it leaves (twice the bound less the thickness), not as past it. A thickening's limit is the face Kerf names, so a
+number to try is given only where the node thickens that face alone. Each piece of advice is tested by following it. A place says whether Kerf
 **named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
 shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
 places by kind, number, source and description), not Kerf's shape objects.
@@ -2842,6 +2904,22 @@ written inline in an argument.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
 
+*Added* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a pick is used where it can be reached,
+and said where it can't.** **Use for …'s …** gives the selected node a selector of the solid picked on, by reference where
+the node can see it, and else by a path through the groups and lists that hold it (`parts.plate`, `kit[2]`;
+`Commands.Reach`), naming in the same edit any node the path steps to by name that has none (as Group these does). Where
+no path can reach it (inside an if, a switch, a loop or a function the node isn't in, or below the node) the action is
+still offered, unavailable, saying why, and the command refuses with the same words: a pick on a solid inside a group was
+left out without a word. A click on one of several shapes shown together that no node stands behind (a loop's or a call's
+list) says so, where it did nothing. **A handle for each figure of a vector:** a Move's By with a reference or an
+expression in one part (`(1 mm, step, 0 mm)`) is worked out part by part for its handles: a figure has its arrow; a part
+that is a plain Number writes that Number, as a whole value's does; a part worked out from others has none and says what
+drives it, as the view says of any. A square writes two parts into the node, so a Number in either leaves it unavailable.
+One Number in two parts (`(step, step, 0 mm)`) has one arrow, the first part's, and the other says that dragging it moves
+both. *After the review:* the refusal names a node by its name, else by what it is and whose ("the Box in again"), never
+by its place in a block, and gives the one reason that holds: inside a block nothing outside reaches into, or after the
+node.
+
 **C16. Look and feel.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Lucide icons
 confirmed. Avalonia's Fluent theme, restyled through a small set of design tokens (colours, spacing, radii, type). Light
 and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC licence), unless the owner
@@ -4028,6 +4106,108 @@ its shape, as everywhere a shape goes: a face picked on a step before the graph'
 drawn by hand too), was in doubt (`swarf.export-not-turned`, `swarf.print-way-up-in-doubt`), and every export written
 the other way up. The face's node is the node its Of reaches, a group by its shape's node, and a group on the way hands
 its shape on unchanged. Kept files with a face on the bed (`print/`) are in the sweeps.
+
+**C30. What Check fit says.** *Proposed* (23 November 2026, item 6 of the list before 1.0 in the gap analysis after phase 3,
+for the owner): Place against made designs of several parts (a box and its lid, a bracket and its mount) the ordinary
+case, and nothing said whether two of them overlap, touch or nearly touch. OrcaSlicer's Design tab turns a clash into a
+number; the benchmarks of 2026 say agents improve most when they can measure. The simple case is one command that asks
+nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are there for those who want them.
+
+- **What it checks is what an export writes** (`Exports.Items`): the selected part, else the model's result; its
+  **bodies**, a list's or a group's items and each part's solids, named as the view's list of bodies names them; a body
+  hidden in the view left out, said. Every pair (N bodies make N(N−1)/2), or, with faces picked on some bodies (or
+  `bodies=` named), the pairs among them; picked on one, it against every other. One body is said as nothing to check
+  between. A sketch has no volume, and is said as left out.
+- **Exact, from Kerf's solids** (`FitChecks`, State): first each pair's boxes, grown by the least gap: farther apart, the
+  pair is **clear**, counted, with no Kerf call. Otherwise Kerf's exact distance between the solids (`MeasureOperations.
+  Distance`, in parallel); more than a millionth of a millimetre, they don't meet (Kerf says nought where one is inside
+  the other), and the **gap** is said with its two nearest points. Nought, Kerf's exact intersection (`BooleanOperations.
+  Common`): a volume over a millionth of a cubic millimetre (or a billionth of the smaller) is an **overlap**, said with
+  its volume and box (and "wholly inside" where it is all of one); none, they **touch**, and the flat faces lying on one
+  another (facing each other, in one plane) are intersected for the **area in contact**. Never a mesh's figure for a
+  solid. Measured: two 10 mm cubes 5 mm into each other share 500 mm³ exactly; a lid placed on a box touches over
+  480 mm²; ten cubes 5 mm apart are 45 pairs, clear, with no Kerf call.
+- **A thread's or a trap's own fit is said as such** (`swarf.fit-thread`, `swarf.fit-trap`, notes): an inside thread of
+  one and an outside thread of the other, of one pitch and hand on one axis line (one helix, C22's `Threads.Phase`), with
+  the nearest points in the thread; or a body whose middle is in a nut trap's pocket (the Hole's own result, as the
+  print checks find a trap). They are judged by the allowance they were made with, not the least gap, which is for parts
+  printed side by side: a bolt in a tapped hole would otherwise always be warned. Measured: an M5 bolt through an M5
+  hole, each 0.2 mm in allowance, is 0.0999 mm off on its flanks (0.2 × sin 30° = 0.1), "the fit their allowances leave
+  (0.4 mm on the diameter between them)", with no intersection asked for; an M3 nut 0.1 mm off every face of its trap's
+  pocket, 0.1 mm.
+- **Wrong is loud.** Kerf failing to measure or to intersect a pair is said for that pair, `swarf.fit-unchecked`, never
+  taken as clear; a run cancelled says "not finished"; and the summary never says "nothing overlaps" where a pair wasn't
+  checked ("no overlap among the rest").
+- **Bounded:** at most 100 exact intersections and 500 distances a run (`FitChecks.MostBooleans`, `MostDistances`);
+  past either, the pairs left are said by name as not checked (`swarf.fit-limit`), with the way round it (pick the
+  parts that matter). Off the UI thread, with progress and Cancel, the store never held; Kerf's distance and intersection
+  take the run's cancellation. Measured on the owner's Mac (a report, not a check): the bolt in its hole about 8 s (the
+  distance between two threads' ruled faces, 105 solutions; 17 s on one thread), a lid on a box 9 ms; of the kept
+  files, the most bodies, a pattern along a helix's 17 (136 pairs, every one clear by its boxes, no Kerf call), 9 ms,
+  and a sketch's circle pattern extruded, 7 bodies with 6 pairs touching (6 distances, 6 intersections), 84 ms.
+  **Kerf request 43:** Kerf 0.9.0 takes a point a hundredth into a cut thread's groove for inside, so it can refuse a
+  true intersection of a tapped part and its bolt. A bolt in step with its hole never asks for one (the distance says
+  they don't meet); where a threaded pair meets and Kerf refuses the intersection, the pair is not checked
+  (`swarf.fit-thread-unchecked`, naming the thread), never clear and never an overlap.
+- **Meshes on their triangles, said** (`OnMeshes`): a pair where a body is an imported mesh is measured between
+  triangles (a solid meshed for it at the print checks' 0.01 mm), exactly for the triangles, through a grid of the
+  triangles within the least gap, bounded at 20,000,000 triangle pairs (past it, not checked, said); crossing triangles
+  are an overlap with no volume (a mesh is no solid), one wholly inside a closed other by rays from a point of it. Each
+  such pair says it was measured on meshes.
+- **The least gap is the maker's, a preference** (`Printer.Gap`, `fit.gap`, 0 to 5 mm, 0.2 to start: the figure a
+  thread's allowance starts at, since a printer needing that on a diameter fuses parts printed closer than about that),
+  read the same by the app, the command line and the tools on a file; `gap=` on the command line and the tools is for one
+  check. A pair closer than it is warned with the figure (`swarf.fit-too-close`); one at it or over, said quietly
+  (`swarf.fit-gap`); touching is said as touching (`swarf.fit-touching`), a warning, with what it means for a print:
+  "printed together, they would fuse there".
+- **Where:** a panel under the view beside the print checks (`FitPanel`), each pair a button that frames it, drawn over
+  the model as the measurements are (an overlap's edges, the faces in contact, a gap's line between its nearest points,
+  each labelled); an edit marks it out of date and takes it off the model. Heard once, as the summary ("Check fit: 1 pair
+  touches; nothing overlaps.", C26). The palette's **Check fit: do the parts overlap or touch?** (found by
+  "interference", "clearance", "collision", "clash") and the view's own menu beside the print checks; the command
+  line's `swarf fit-check FILE [bodies=…] [gap=…]` and the assistants' `fit_check`, which say the same words
+  (`FitChecks.Text`) and read only. **No key:** Shift with a letter is an operation's (C15's keys), and the free Ctrl+Shift
+  letters are the browsers' (Ctrl+Shift+I, C, J, K open their tools), so it would collide in the web app; the print
+  checks have none either. **It never runs on export.**
+- **Not covered, said:** whether parts can be put together (a path in for each), how they move, and what a printer does
+  to sizes, which the least gap allows for.
+
+*Changed* (the first review, 24 November 2026, *proposed*): each of these said right where it was wrong, and is now said
+truly, with a test from the reviewer's case.
+
+- **The boxes are kept in double precision.** As floats, two cubes 0.196 mm apart 100 m from the origin were "clear by
+  their boxes". The boxes never clear a pair that measuring wouldn't.
+- **A thread's fit is a thread of the same size** (by its row's name, never a size typed in, and by its form: the hole
+  no smaller on both diameters, by the same), so an M6 in an M8 × 1 hole is measured as any pair, though they are one
+  pitch on one helix. **Only the thread is exempt:** the faces wholly within the thread (no farther from the axis than
+  the larger major radius, along the span and a pitch) are left out, and the rest of the two is measured by Kerf's
+  distance and warned against the least gap as any pair (`swarf.fit-rest-unchecked` where Kerf can't measure it). A
+  bolt's head 0.15 mm above its plate is warned, "outside their threads (though their M5 threads go together …)".
+  What isn't measured is said: the distance from the thread's own faces to the other part's other faces, which can hide
+  a place nearer than the least gap only within the larger of a pitch and the least gap of the thread (any place
+  farther is at least that far from every thread face). The flanks' figure is the threads' own: the pair's nearest where
+  both its points are on the thread's faces, else Kerf's distance between those faces alone (*changed*, the second
+  review: a Ø4.2 shank 0.067 mm off the hole's crests was said with "0.067 mm apart on their flanks"; it is warned, and
+  the flanks said 0.1 mm apart).
+- **A nut in its trap is the trap's nut** (its thickness within 2%, its corners within 85% to 102% of the nut's, a
+  chamfered nut's included, on the trap's axis, from the nut's figures the trap now records, `NutPlace.Flats` and
+  `Thickness`) **with both nearest points in the pocket**. A clamp round a plate whose box's middle was in the pocket
+  read as "a nut in its trap"; it is now warned at 0.05 mm.
+- **An open mesh has no inside:** whether another body is in it is said as not checked (`swarf.fit-mesh-open`), never
+  as apart, and the summary then never says "nothing overlaps".
+- **A gap of exactly the least gap is quiet:** warned only under it by more than a billionth of a millimetre
+  (`FitChecks.AtTheGap`; Kerf reads a gap made 0.2 mm as 0.19999999999999993). One truly under it is said with the
+  places that show it ("0.1999 mm"). **No non-zero figure reads nought:** under a hundredth, three significant figures
+  (1.6e-5 mm³ is "0.000016 mm³"; the number format of four places made it "0").
+- **Hidden bodies are known within their item**, as the view's list knows them: hiding one of two copies in one place
+  left both out.
+- **Each line of what isn't checked has its own code:** hidden bodies and sketches `swarf.fit-left-out`, the bound
+  `swarf.fit-limit` (one line, the count and the first eight pairs, where two hundred cubes in a row once gave 149
+  warnings), a mesh beside solids in a list `swarf.fit-mesh-left-out`. *Found, not fixed here:* a list's mesh among its
+  solids isn't shown or exported with them (`Shown.ItemsOf` has no mesh case, and an export takes only solids), so it
+  can't be checked; Check fit says so and never says "nothing overlaps" then.
+- **Cancel** inside Kerf's distance between two threads takes about 5 s to be honoured (Kerf's own interval); said, not
+  changed.
 
 ## The viewer
 
@@ -5528,11 +5708,32 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
   | Copies along a path that cross their neighbours (22 November 2026) | `swarf.copies-overlap` | warning |
+  | Copies joined to the solid they copy that touch neither it nor a copy joined to it (23 November 2026) | `swarf.join-apart` | warning |
+  | Some of a pattern's count, cut from the target, that come up through its underside and stop inside it (23 November 2026) | `swarf.cut-blind` | warning |
   | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
 
   *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
   solids and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say
-  nothing, as they still cut.
+  nothing, as they still cut. *Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): both are said.
+  **Copies joined to their own solid that stand apart** are `swarf.join-apart`, naming them as the maker counts them
+  ("2 of the pattern's 3 don't touch the solid itself or a copy joined to it …: the last 2, numbers 2 and 3, so the result
+  is 3 separate solids"), found only where the result has more solids than the solid copied (each piece found in the
+  result's solid whose box holds its box, by its distance where several do), with what to do for either meaning: closer
+  copies or another Target for one solid, New solid for separate ones, which says nothing, as separate solids are then
+  what was asked. Copies that meet the solid only along an edge or at a point are said so ("meet … only along an edge or at a
+  point, which doesn't join them"), as "doesn't touch" would be untrue of them. **A blind hole from below** is
+  `swarf.cut-blind`, of a pattern's cut only: on the line up through a copy's middle, just under it is outside the target,
+  and its top and just over it are inside (a pocket cut from the top, a copy buried inside and a hole through say
+  nothing). *Changed* (the review, 23 November 2026): it was raised on a Cut node's tool too, where it fired on ordinary
+  work cut from below on purpose (an open-bottomed enclosure, a magnet's recess 3 mm deep, a slot across an underside),
+  with no way to quiet it; a Cut node's tool is cut where the maker put it, so says nothing. A pattern's copies are the
+  case it was made for (pins that went through a plate since made thicker), and a maker who means pockets has two quiet
+  ways, both in the advice: the pattern as a New solid and a Cut after it, or a Hole to a depth. Through, the advice is a
+  taller solid copied, or a Hole through, which goes through however thick the target grows. Never of a Hole or a
+  feature that cuts, whose depth is meant. Judged along Z only, the way a part stands on the bed. **Overlapping copies of a row or a ring** stay one
+  lump, unwarned, until the owner rules; Pattern in a line's and round a circle's own words now say so ("Copies that
+  overlap are joined into one solid where they meet, without a warning …; Pattern along a path warns of copies that
+  cross"), and that copies apart are said.
 
   *Changed:* an empty list intersected is `swarf.empty-intersection` (it was `swarf.intersect-nothing`, D13's), so that
   each verb has one code for doing nothing. Sketches are judged by area, as before; a join of sketches has no
@@ -5966,6 +6167,22 @@ real geometry, sized so the printed part works.**
   exported; only the test hooks aren't): one threaded M5 hole's program, compiled and run, about 3 s, its step in the app
   0.6 to 4 s. The test of every kept file with Booleans appended builds a program for each step appended, each threaded
   program cutting its thread again, so it is a case for each threaded file and each kind of step (9 to 32 s each).
+- *Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a thread is one print finding, in its
+  own words** (`swarf.print-thread`), in place of what the next paragraph describes, which told a tapped hole lying flat
+  of overhangs "up to 89° from vertical" and every tapped hole of "a wall 0.09 mm thick". Its flanks are found by its
+  place (`ThreadPlace`): faces, not flat, wholly in its band (between its minor and major radii, a hair either way, along
+  its whole form and two pitches past either end); its teeth by rays that start in the band and leave within half a pitch
+  of it (a turn cut off by a mouth, a lead-in or a bolt's chamfer). Neither is said again as a generic overhang or wall;
+  a mouth's flat floor stays any ceiling's, and a wall between a thread and the part's side leaves the band, so stays a
+  wall (the node's own `swarf.thread-wall` says one under 1 mm). Said: which way up it prints (upright, within 10°;
+  lying on its side, past 80°; tilted between); upright, that its flanks lean 60° from vertical but each turn overhangs by
+  no more than the thread's depth, so it usually prints without supports, and how many layers a turn is (under four, too
+  few to shape it well: finer layers, or more Allowance); not upright, that under the hole's roof (or along a bolt's
+  underside) its flanks face down nearly flat where no support reaches, so the turns may droop and bind, and that upright
+  it prints better; its teeth, narrower than two nozzle lines, as the outline's own lines; and its size: a depth of at
+  least a nozzle line usually prints, a shallower one may barely print (tap it, or a heat-set insert; for a bolt, a die or
+  a metal screw). A note, quiet, only upright with that depth and four layers or more a turn; else a warning. Counted
+  apart ("1 about a thread").
 - **What the print checks say of a thread** (23 November 2026): its downward flanks by slope, 60° from vertical (ISO's
   30° half-angle), one overhang; its teeth, narrower than two nozzle lines over most of their height (P/2 at the pitch
   line, a crest flat of P/4 in a hole and P/8 on a bolt, the allowance moving the whole form), once as a thin wall, its

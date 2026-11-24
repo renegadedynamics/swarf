@@ -1479,7 +1479,7 @@ public static partial class DrawingSketch
     // The regions of some loops' curves, each kept where its rule keeps it.
     private static IEnumerable<Shape> Regions(RegionsOf r, Planned plan, CancellationToken cancellationToken)
     {
-        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)).Select(e => (IShape)e));
+        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)));
         if (!made.TryGetValue(out var sketch))
         {
             throw new InvalidOperationException("No regions.");
@@ -1586,7 +1586,7 @@ public static partial class DrawingSketch
     // Kerf's regions, the kept ones by their places, worked out now as the node works them out.
     private static string RegionsCode(RegionsOf r, Planned plan)
     {
-        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)).Select(e => (IShape)e));
+        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)));
         var kept = made.TryGetValue(out var sketch) ? Kept(sketch, r, plan) : [];
         return $"DrawingRegions(new Edge[] {{ {string.Join(", ", r.Loops.SelectMany(i => plan.Loops[i]).Select(EdgeCode))} }}, new[] {{ {string.Join(", ", kept)} }})";
     }

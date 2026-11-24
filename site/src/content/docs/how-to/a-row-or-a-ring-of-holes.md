@@ -20,7 +20,9 @@ the plate in the same node.
    to **Cut** and change Target to `plate`: both, or nothing is left.
 
 You should see the plate with four 4 mm holes at X −30, −10, 10 and 30. For a grid, add a second **Pattern in a line**
-of the first pattern, with its Direction Y, before cutting: leave the first on Join, and cut with the second.
+of the first pattern, with its Direction Y, before cutting: set the first's Result to **New solid**, so its copies are
+the row of hole solids it makes (on Join, joined to the first hole, copies that don't touch would be said as separate
+solids), and cut with the second.
 
 The Direction can be any axis: pick a straight edge of the plate, a sketch's line, or a face (its normal, so the row
 runs out from the face), and choose **Use for Pattern in a line's Direction**. An edge or a line points up, or along +X
@@ -53,8 +55,12 @@ angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
   are cut from themselves. Set Target to the plate.
 - **"The pattern doesn't touch the target: nothing was cut":** the holes are off the plate, or the target is the
   wrong solid. Check Target and the Move.
-- **Only some holes appear:** the copies past the plate's edge cut nothing; there's no warning while at least one
-  hole cuts. Check the Spacing and Count against the plate's size.
+- **"1 of the pattern's 5 cuts nothing … clear of the target":** the copies past the plate's edge cut nothing, and
+  the warning names them. Check the Spacing and Count against the plate's size.
+- **"Every one of the pattern's 4 stops inside the target, cutting a blind hole up from its underside":** the holes'
+  solid is shorter than the plate is thick (a plate made thicker, say), so the copies make pockets from below. Make
+  the Cylinder taller than the plate. If pockets in the underside are what you want, set the pattern's Result to **New
+  solid** and add a **Cut** after it, which says nothing of it.
 - **"Count must be a whole number; it is 2.5"** or **"Count must be at least 1":** set a whole number, 2 to 1,000:
   how many there are, the first included.
 - **"A count of 1 makes no copies":** the pattern is the solid alone. That's right if a number you drive it with

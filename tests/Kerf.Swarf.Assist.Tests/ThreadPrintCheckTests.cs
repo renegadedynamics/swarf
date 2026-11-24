@@ -13,8 +13,10 @@ namespace Kerf.Swarf.Assist.Tests;
 
 /// <summary>
 /// What the print checks say of threads (23 November 2026): an M5 tapped plate standing upright and lying on its side, and a
-/// printed M8 bolt. The findings are few and true: a thread is its flanks judged by slope and its crest (narrower than a
-/// nozzle line, so said once as a thin wall), never a dozen walls; and a tapped part put on the bed by a face exports closed, its thread whole.
+/// printed M8 bolt. Each thread is one finding in its own words (<c>swarf.print-thread</c>): which way up it prints, what its
+/// flanks do then, and what its size makes of it; its flanks and teeth are never said again as generic overhangs and walls,
+/// which spoke of "up to 89° from vertical" and "a wall 0.09 mm thick" (tidy/quiet-cases-and-documents). And a tapped part
+/// put on the bed by a face exports closed, its thread whole.
 /// </summary>
 public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
 {
@@ -92,40 +94,74 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
                                            $"a wall of {w.Region?.Figure} mm, not the teeth"));
     }
 
+    // Nothing of a thread's flanks or teeth is said as a generic overhang or wall.
+    private static void NoGenericFindings(IReadOnlyList<PrintFinding> findings) =>
+        Assert.DoesNotContain(findings, f => f.Code is "swarf.print-overhang" or "swarf.print-thin-wall");
+
     [Fact]
-    public async Task An_upright_tapped_hole_is_its_flanks_by_slope_and_its_crest()
+    public async Task An_upright_tapped_hole_is_one_finding_in_its_threads_words()
     {
         var findings = Said("M5 tapped through a plate, upright", PrintChecks.Run(await Worked(TappedPlate()), Printer.Default, cancellationToken: Token));
-        // The downward flanks, 60° from vertical (ISO's 30° half-angle), as one overhang within the hole; and the crest.
-        var overhang = Assert.Single(findings, f => f.Check == PrintCheck.Overhangs);
-        Assert.InRange(overhang.Region!.Figure, 59, 61);
-        Assert.True(Within(overhang, 2.7));
-        CrestAtMost(findings, 2.7, 0.2);
+        // Upright, the flanks lean 60° from vertical (ISO's 30° half-angle), each turn overhanging by no more than the
+        // thread's depth: it prints, so it is a note, with its figures, its region the flanks within the hole.
+        var thread = Assert.Single(findings, f => f.Code == "swarf.print-thread");
+        Assert.True(thread.Note);
+        Assert.StartsWith("The M5 thread of tapped prints upright, its axis vertical: its flanks lean 60° from vertical, past the 45° limit, but each turn " +
+                          "overhangs by no more than the thread's depth", thread.Message, StringComparison.Ordinal);
+        Assert.Contains("Each turn of its 0.8 mm pitch is 4 layers of 0.2 mm.", thread.Message, StringComparison.Ordinal);
+        Assert.InRange(thread.Region!.Figure, 59, 61);
+        Assert.True(Within(thread, 2.7));
+        NoGenericFindings(findings);
         Assert.True(findings.Count <= 2, $"{findings.Count} findings");
     }
 
     [Fact]
-    public async Task A_tapped_hole_lying_flat_is_said_in_a_few_findings_within_the_hole()
+    public async Task A_tapped_hole_lying_flat_is_one_warning_in_its_threads_words()
     {
         var upright = await Worked(TappedPlate());
         var side = PrintFace.PutOnBed(upright, PrintFace.Printed(upright)!.Value.Shape, Facing(upright, -System.Numerics.Vector3.UnitY));
         var findings = Said("M5 tapped through a plate, lying on its side", PrintChecks.Run(await Worked(side.Graph), Printer.Default, cancellationToken: Token));
-        // Every finding is the thread's: its roof (flanks by slope, the hole's top), its crest, its knife edge at the far face.
+        // Its flanks under the hole's roof face down nearly flat, where no support reaches: a warning, the thread's, saying
+        // what printing it upright does; nothing else said within the hole but the knife edge at the far face, quietly.
+        var thread = Assert.Single(findings, f => f.Code == "swarf.print-thread");
+        Assert.False(thread.Note);
+        Assert.StartsWith("The M5 thread of tapped prints lying on its side: under the hole's roof its flanks face down up to", thread.Message, StringComparison.Ordinal);
+        Assert.Contains("printed upright, its flanks lean only 60° from vertical", thread.Message, StringComparison.Ordinal);
+        Assert.True(thread.Region!.Centre.Y > 0, "the thread's overhang not in the hole's roof");
         Assert.All(findings, f => Assert.True(Within(f, 2.7), $"{f.Message} is outside the hole"));
-        Assert.All(findings.Where(f => f.Check == PrintCheck.Overhangs), f => Assert.True(f.Region!.Centre.Y > 0, "an overhang not in the hole's roof"));
-        CrestAtMost(findings, 2.7, 0.2);
-        Assert.True(findings.Count <= 4, $"{findings.Count} findings");
+        NoGenericFindings(findings);
+        Assert.All(findings.Where(f => f.Code != "swarf.print-thread"), f => Assert.True(f.Note, $"{f.Message} is a warning"));
     }
 
     [Fact]
-    public async Task A_printed_bolt_is_its_flanks_by_slope_and_its_crest()
+    public async Task A_printed_bolt_is_one_finding_in_its_threads_words()
     {
         var findings = Said("an M8 bolt standing on its head", PrintChecks.Run(await Worked(PrintedBolt()), Printer.Default, cancellationToken: Token));
-        var overhang = Assert.Single(findings, f => f.Check == PrintCheck.Overhangs);
-        Assert.InRange(overhang.Region!.Figure, 59, 61);
-        Assert.True(Within(overhang, 4.1));
-        CrestAtMost(findings, 4.1, 0.16);
+        var thread = Assert.Single(findings, f => f.Code == "swarf.print-thread");
+        Assert.StartsWith("The M8 thread of bolt prints upright, its axis vertical: its flanks lean 60° from vertical", thread.Message, StringComparison.Ordinal);
+        Assert.Contains("take a nut", thread.Message, StringComparison.Ordinal);
+        Assert.InRange(thread.Region!.Figure, 59, 61);
+        Assert.True(Within(thread, 4.1));
+        NoGenericFindings(findings);
         Assert.True(findings.Count <= 2, $"{findings.Count} findings");
+    }
+
+    [Fact]
+    public async Task A_small_thread_whose_depth_is_under_a_nozzle_line_says_so_and_what_to_do()
+    {
+        // An M3's depth (0.27 mm with the allowance) is less than a 0.4 mm nozzle's line: its form may barely print, and the
+        // advice is a tap or an insert, never that it prints; at 0.5 mm pitch each turn is 2.5 layers of 0.2 mm.
+        var plate = Node.Create("part.box", 1, ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+        var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
+            ("kind", Choice("threaded")), ("thread", Choice("M3"))).WithName("small");
+        var graph = Graph.Of(plate, hole).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M3")!);
+        var findings = Said("M3 tapped through a plate, upright", PrintChecks.Run(await Worked(graph), Printer.Default, cancellationToken: Token));
+        var thread = Assert.Single(findings, f => f.Code == "swarf.print-thread");
+        Assert.False(thread.Note);
+        Assert.Contains("is 2.5 layers of 0.2 mm, too few to shape it well", thread.Message, StringComparison.Ordinal);
+        Assert.Contains("is less than one line of a 0.4 mm nozzle, so its form may barely print: tap the hole after printing, or make it a pocket for a heat-set insert.",
+                        thread.Message, StringComparison.Ordinal);
+        NoGenericFindings(findings);
     }
 
     // A plate tapped through from its top, standing on its bottom, so the thread's far-face mouth is just above the bed.

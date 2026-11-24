@@ -55,91 +55,11 @@ public static class Planes
         (nx, ny, nz) = (nx / length, ny / length, nz / length);
         // The model's origin dropped onto the plane: along the normal, as far as the plane is from it.
         var d = nx * px + ny * py + nz * pz;
-        double xx, xy, xz;
-        // A 45° face is taken as nearer flat, whatever its last bit: an exact test would turn a chamfer's frame by a right
-        // angle as its size changed. Neither branch can drop its direction to nothing: on the flat side |nx| ≤ cos 45°,
-        // on the upright side |nz| < cos 45°, so the dropped direction is at least cos 45° long.
-        if (Math.Abs(nz) >= Flat - Hair)
-        {
-            // Nearer flat: the model's X dropped onto the plane.
-            (xx, xy, xz) = (1 - nx * nx, -nx * ny, -nx * nz);
-        }
-        else
-        {
-            // Nearer upright: Y is the model's Z dropped onto the plane, so the face stands up; X = Y × n.
-            var (yx, yy, yz) = (-nz * nx, -nz * ny, 1 - nz * nz);
-            (xx, xy, xz) = (yy * nz - yz * ny, yz * nx - yx * nz, yx * ny - yy * nx);
-        }
-
-        var x = Math.Sqrt(xx * xx + xy * xy + xz * xz);
-        return new Plane(new Point3D(nx * d, ny * d, nz * d), new Vector3D(xx / x, xy / x, xz / x), new Vector3D(nx, ny, nz));
+        // The X by the one rule (a face nearer flat than upright takes the model's X dropped onto it, any other stands up),
+        // which the exported check of a remembered face's frame runs too (Expectation, C9).
+        var (xx, xy, xz) = Selection.Expectation.FrameXOf(nx, ny, nz);
+        return new Plane(new Point3D(nx * d, ny * d, nz * d), new Vector3D(xx, xy, xz), new Vector3D(nx, ny, nz));
     }
-
-    /// <summary>The frame's X and normal of a selection of one flat face, for what it selected when made (C14): a frame
-    /// that turns warns. Null for anything else.</summary>
-    public static (double[] X, double[] Normal)? FrameDirections<T>(ShapeList<T> selection) where T : IShape
-    {
-        if (selection.Count != 1 || (object)selection[0] is not Face face)
-        {
-            return null;
-        }
-
-        try
-        {
-            return FrameOf(face) is { } frame
-                ? ([frame.XDir.X, frame.XDir.Y, frame.XDir.Z], [frame.ZDir.X, frame.ZDir.Y, frame.ZDir.Z])
-                : null;
-        }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
-        {
-            return null; // a face with no normal to speak of: nothing to remember
-        }
-    }
-
-    /// <summary>
-    /// How far a frame's X has turned in its plane (degrees) between what was remembered and now, after the old frame is
-    /// carried onto the new normal by the smallest turn (D10): a part turned about Z carries its side face's frame with
-    /// it, and doesn't count; a face that crosses 45°, where the frame changes rule, does. A face that now faces another
-    /// way is <see cref="Faced"/>'s to catch: a half turn has no one smallest turn, so here X is compared as it stands.
-    /// </summary>
-    public static double Turned(double[] oldX, double[] oldNormal, double[] newX, double[] newNormal)
-    {
-        // The smallest turn taking the old normal to the new: about their cross product, by the angle between them.
-        var (ax, ay, az) = (oldNormal[1] * newNormal[2] - oldNormal[2] * newNormal[1], oldNormal[2] * newNormal[0] - oldNormal[0] * newNormal[2],
-                            oldNormal[0] * newNormal[1] - oldNormal[1] * newNormal[0]);
-        var sin = Math.Sqrt(ax * ax + ay * ay + az * az);
-        var cos = oldNormal[0] * newNormal[0] + oldNormal[1] * newNormal[1] + oldNormal[2] * newNormal[2];
-        double[] carried;
-        if (sin < Hair)
-        {
-            // Parallel, to rounding: no turn, or a half turn about any axis square to it, which flips the face (Faced says
-            // so); either way X is compared as it stands.
-            carried = oldX;
-        }
-        else
-        {
-            // Rodrigues' formula: v cos θ + (k × v) sin θ + k (k · v)(1 − cos θ), with k the unit axis.
-            var (kx, ky, kz) = (ax / sin, ay / sin, az / sin);
-            var (vx, vy, vz) = (oldX[0], oldX[1], oldX[2]);
-            var (cx, cy, cz) = (ky * vz - kz * vy, kz * vx - kx * vz, kx * vy - ky * vx);
-            var dot = kx * vx + ky * vy + kz * vz;
-            carried = [vx * cos + cx * sin + kx * dot * (1 - cos), vy * cos + cy * sin + ky * dot * (1 - cos), vz * cos + cz * sin + kz * dot * (1 - cos)];
-        }
-
-        var c = Math.Clamp(carried[0] * newX[0] + carried[1] * newX[1] + carried[2] * newX[2], -1, 1);
-        return Math.Acos(c) * 180 / Math.PI;
-    }
-
-    /// <summary>How far a face's normal has turned (degrees) between what was remembered and now: a face that now faces
-    /// another way, which turns a plane or a sketch on it over and changes which side Split keeps (D10).</summary>
-    public static double Faced(double[] oldNormal, double[] newNormal)
-    {
-        var c = Math.Clamp(oldNormal[0] * newNormal[0] + oldNormal[1] * newNormal[1] + oldNormal[2] * newNormal[2], -1, 1);
-        return Math.Acos(c) * 180 / Math.PI;
-    }
-
-    /// <summary>How far a frame's X, or a face's normal, may turn before what it was made on warns (D10).</summary>
-    public const double TurnAllowed = 30;
 
     // ----- Conversions: where a plane goes, one flat face; where an axis goes, one straight edge or one face.
 
