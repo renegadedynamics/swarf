@@ -1075,7 +1075,10 @@ the solid isn't valid)", with what to try (move the parts 0.01 mm; check each so
 `IsInside` itself (holes, threads, nut traps, patterns, an Extrude up to a face) it asks through `Checks.Decided`, which
 refuses in Swarf's words, `swarf.point-undecided`, naming the point, Kerf's words the detail: the node's error in the graph
 (the evaluator takes a `Refused` that reaches it as the node's error) and the same refusal in the exported program, which
-carries `Checks`. The hole command's offered spots leave out one Kerf can't place on the face; a nut trap whose pocket the
+carries `Checks`. A solid's distance to another shape, which Kerf works out by classifying points too (an Extrude up to a
+face, a pattern's copies against their solid), goes through `Checks.Distance`, refused the same way. Tests reach real
+undecided points by Kerf's own per-thread switch of its classifier's budget (a tapped plate's thread); a face's
+`IsInside` is two-dimensional and isn't reached by it. The hole command's offered spots leave out one Kerf can't place on the face; a nut trap whose pocket the
 print checks can't place is checked as any ceiling and said as not checked as the trap's (`swarf.print-unchecked`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
@@ -3405,7 +3408,8 @@ the choices are there for those who want them.
   `NodePoints`), and an edge whose points Kerf couldn't share is Kerf's warning, said (`swarf.mesh-points-unshared`). A
   turned export turns and sets down the solids before they are meshed, as a STEP's are (it turned the meshes), and where
   the mesh's lowest point isn't then on Z = 0 (Kerf's tight box can lie 0.005 mm under it) moves them by what is left and
-  meshes again, the same triangles moved, so the mesh rests on the bed as before. The kept files' meshes are what they were (the guard sweep holds them to the
+  meshes again, the same triangles moved, so the mesh rests on the bed as before (within a nanometre is on it: the turn's
+  arithmetic leaves some 1e-15 mm, which no printer sees). The kept files' meshes are what they were (the guard sweep holds them to the
   single-precision weld wherever that was closed). What follows is the history.
   *Proposed* (23 November 2026, Kerf request 47, changed twice the
   same day in review): every mesh Swarf welds of a solid (an STL's or a 3MF's body, the print checks') is made one way,
@@ -3642,7 +3646,14 @@ node after the selected one, named after the file, one undo step. Every head imp
   words, the parts Kerf names in its own as the detail. **New:** where only some parts declare none,
   `swarf.import-step-no-unit` says "Some parts of … don't say what unit their lengths are in", which Swarf's reading
   missed. Swarf reads through Kerf's `Step.Read`, placing each part by its assemblies as `Importers.ImportStep` does,
-  because the latter drops the units (request 49). What isn't a
+  because the latter drops the units (request 49). **An assembly within an assembly now places its parts by every
+  assembly above them** (24 November 2026): Swarf's own walk of Kerf.Modeling's tree read each part where its own
+  placement put it, leaving out the placements of the assemblies it sat in, while the exported program (its solids of
+  the whole tree) placed them; the two now agree, and a nested STEP file's parts move to where its assemblies put them.
+  **A unit converted from another but given no name** (`CONVERSION_BASED_UNIT('', …)` with a factor) is converted by
+  Kerf, which leaves it out of the units it names and warns of none; until Kerf keeps it, Swarf looks for such a unit
+  where Kerf warns, says "in a unit converted from another, converted to mm", and warns `swarf.import-step-unit-unnamed`,
+  never "read as millimetres" nor to scale it by 25.4, which would make the part 25.4 times too large. What isn't a
   solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
   said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
 - **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
@@ -3654,13 +3665,18 @@ node after the selected one, named after the file, one undo step. Every head imp
   and touching faces, a corner on a face or faces in one plane are not crossings; checked up to 200,000 triangles, said
   beyond), separate pieces (a shell inside a shell is two). STL says no unit: millimetres, said with the size
   (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. Text with a byte-order mark or a
-  space before `solid` is text; one that ends before `endsolid` is said. A corner that isn't finite (`1e999`, NaN) is
-  refused naming its triangle (`swarf.import-stl-not-finite`). *Changed* (*proposed*, 24 November 2026, Kerf
-  0.10.0-offline.3, request 39): Kerf reads a binary STL by its length and refuses such a corner itself
-  (`exchange.not-finite`), and one past a thousand kilometres (`exchange.out-of-range`, said with the same code); Swarf's
-  own reading of every number before Kerf, which named a text file's line, and its retry of a binary file as text are
-  gone, and with them `swarf.import-stl-kerf-refused`. A normal that isn't finite is no longer refused: Kerf works the
-  normals out from the corners. Kerf 0.9.0 can't cut or join with a mesh, so
+  space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
+  normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
+  line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
+  (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3, request 39): Kerf reads a binary STL by its length and refuses a
+  corner that isn't finite itself (`exchange.not-finite`), and one further than a billion of the file's unit from the
+  origin (`exchange.out-of-range`, said with the same code, the limit in that unit and in kilometres); a binary file's
+  normals aren't read (Kerf works them out from the corners), so one that isn't finite is no longer refused. Swarf's
+  retry of a binary file as text is gone, and with it `swarf.import-stl-kerf-refused`. **Swarf still reads a text file's
+  every number itself, for now** (review of 24 November 2026): Kerf's text reader stops at a vertex line it can't read
+  and keeps the triangles before it, reporting success, so two cubes with a word in the second's first vertex came in as
+  the first alone, and `1,5` as a wrong corner; the check goes when Kerf refuses such a line itself (C5's rule: a
+  workaround for Kerf is Swarf's only until Kerf is fixed). Kerf 0.9.0 can't cut or join with a mesh, so
   nothing that wants a solid takes one; **Mesh to solid** makes a solid of a sound mesh (closed, one piece, facing out,
   not crossing itself) of at most 20,000 triangles, and refuses any other saying which fault.
 - **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each

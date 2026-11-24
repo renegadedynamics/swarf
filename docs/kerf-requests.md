@@ -93,14 +93,39 @@ feed's own fixes to offline.2. Five requests are answered, unreleased: **16**, *
 changed in Swarf:*
 
 - *Kerf's work is no longer done twice: `MeshFiles` (Swarf's STL and 3MF writers) and `SolidMesh`'s weld are deleted,
-  Kerf's mesh on its shared points is read and Kerf's writers write it; `MeshImport`'s own reading of an STL's numbers
-  and its retry through text are deleted; `StepImport`'s own reading of the units is deleted.*
+  Kerf's mesh on its shared points is read and Kerf's writers write it; `MeshImport`'s reading of a binary STL's numbers
+  and its retry through text are deleted (its reading of a text file's numbers stays, request 50); `StepImport`'s own
+  reading of the units is deleted (but for a unit with no name, request 51).*
 - *An undecided point is never outside: `Checks.Decided` refuses in Swarf's words (`swarf.point-undecided`) wherever
   Swarf asks `IsInside`; `Explain` says Kerf's `measurement.classification-unknown` and `modeling.classification-unknown`;
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
 ## Open
+
+### 50. A text STL with a vertex line Kerf can't read is read in part, and called a success (a bug)
+
+- **What:** `Stl.Read` of text STL fails (`exchange.malformed`, naming the line) where a `vertex` line holds a word that
+  isn't a number (`abc`, `1,5`), as it fails for `1e999`.
+- **Why:** Kerf 0.10.0's text reader (`RWStl/Reader.cs`, `ReadVertex` and `ReadAscii`) stops at such a line, keeps the
+  triangles before it and reports success: two cubes in two `solid … endsolid` blocks with `abc` in the second block's
+  first vertex read as the first cube alone, with nothing said; `abc` in a cube's fifth triangle as 4 of its 12, which
+  Swarf could only call "not closed"; `vertex 10 1,5 0` as a wrong corner. Swarf reads every number of a text file
+  itself before Kerf is given it (`MeshImport.TextNumber`), and drops that when Kerf refuses the line.
+- **Example:** a cube's text STL with `vertex 10 20 0` written `vertex 10 1,5 0`: `Stl.Read(...).IsSuccess` is true.
+- *Raised 24 November 2026 (the review of Kerf 0.10.0-offline.3's adoption).*
+
+### 51. A STEP length unit converted from another with an empty name is said to be no unit
+
+- **What:** a length unit `CONVERSION_BASED_UNIT('', #factor)` (an inch's factor, its name empty) in `FileUnits` (as
+  `""`, or as the unit it converts to), and no `exchange.unit-missing` for the parts it serves.
+- **Why:** Kerf converts the lengths by the factor, rightly, but `StepReader.FindUnits` drops the empty name, so
+  `FileUnits` is empty and the warning says the lengths are read as millimetres; a caller that advised scaling by 25.4,
+  as Swarf did, would make the part 25.4 times too large. Swarf looks in the file for such a unit where Kerf warns, until
+  this is answered.
+- **Example:** a 10 × 20 × 30 mm box written in inches, its `CONVERSION_BASED_UNIT('INCH'` made `CONVERSION_BASED_UNIT(''`:
+  read at its true size, with `exchange.unit-missing` and no `FileUnits`.
+- *Raised 24 November 2026 (the review of Kerf 0.10.0-offline.3's adoption).*
 
 ### 49. The units a STEP file declares, from `Importers.ImportStep`
 
@@ -553,8 +578,8 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 
 *Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's workaround is gone:
 `MeshImport` gives Kerf the file once, and says Kerf's `exchange.not-finite` and `exchange.out-of-range` in its own words
-(`swarf.import-stl-not-finite`, naming the triangle); its own reading of every number and its retry through text are
-deleted, and `swarf.import-stl-kerf-refused` with them.
+(`swarf.import-stl-not-finite`, naming the triangle); its retry through text is deleted, and
+`swarf.import-stl-kerf-refused` with it. Its reading of a text file's numbers stays until request 50 is answered.
 
 - **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
   binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
