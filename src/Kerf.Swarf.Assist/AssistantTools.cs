@@ -112,7 +112,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <summary>One node: its place, its name, what it does and what it gave.</summary>
     private string Line(Node node)
     {
-        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "") +
+        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "") + (node.Copy ? " [kept as a copy]" : "") +
                     (Suppressing.State(workspace.State, node.Id) is { } off ? $" [{off}]" : "");
         return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, nameBefore: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
     }
@@ -1039,6 +1039,32 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             ? with.Count == 0 ? "Suppressed:" : $"Suppressed, and {with.Count} node{(with.Count == 1 ? " is" : "s are")} off with it ({string.Join(", ", with.Select(n => Addresses.Of(Graph, n)))}):"
             : "Switched back on:";
         return await Report(said, id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Edits a part in place (C8, the owner's ruling of 24 November 2026): a List's item that works on an earlier item's
+    /// part (<c>swarf.part-again</c>) takes that part's slot and name, so the List holds the part once, as changed; the part
+    /// as first given moves out just before the List, and every reference keeps reaching what it reached. One step.
+    /// </summary>
+    public async Task<string> EditInPlace(string node, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        Edit(s => Commands.EditInPlace(s, Registry, id));
+        var said = _said?.Said ?? "Edited in place.";
+        return await Report($"{said}\nNow:", id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Keeps a List's item that works on an earlier item's part as a copy (on true), so it isn't warned of
+    /// (<c>swarf.part-again</c>), or stops keeping it so (on false). Changes nothing the model makes. One step.
+    /// </summary>
+    public async Task<string> KeepAsCopy(string node, bool on, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        Edit(s => Commands.KeepAsCopy(s, Registry, id, on));
+        return await Report(on ? "Kept as a copy:" : "No longer kept as a copy:", id, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

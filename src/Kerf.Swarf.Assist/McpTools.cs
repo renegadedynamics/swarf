@@ -337,6 +337,15 @@ public static class McpTools
              [Description("true to suppress it, false to switch it back on.")] bool on,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Suppress(node, on)));
+        Add("edit_in_place", "Answers swarf.part-again, a List's item that works on an earlier item's part (a Move of the bracket, in the List with the bracket), so the model has the part twice: the item takes the part's place and name in the List, which then holds the part once, as changed; the part as first given moves out just before the List, and every reference keeps reaching what it reached. One step.",
+            ([Description("The item warned of: its name, or its place.")] string node,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, dataFolder, file, t => t.EditInPlace(node)));
+        Add("keep_as_copy", "Answers swarf.part-again the other way: the item is meant to stand beside the part it works on (a second bracket, moved), so it is kept as a copy (on true) and not warned of; on false stops keeping it so. Changes nothing the model makes.",
+            ([Description("The item warned of: its name, or its place.")] string node,
+             [Description("true to keep it as a copy, false to stop.")] bool on,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, dataFolder, file, t => t.KeepAsCopy(node, on)));
         Add("add_case", "Adds a case to a switch node, before its default.",
             ([Description("The switch node.")] string node,
              [Description("The case's value.")] string key,

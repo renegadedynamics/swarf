@@ -48,6 +48,9 @@ public static class Program
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
           swarf suppress FILE NODE on|off       on: the model is worked out without it, every value kept; off: back on
+          swarf edit-in-place FILE NODE         a List's item that is an earlier item's part again (swarf.part-again) takes
+                                                its place: the List holds the part once, as changed
+          swarf keep-as-copy FILE NODE on|off   on: that item is meant as another one, kept as a copy and not warned of
           swarf settings FILE [tolerance=0.01mm] [angle=15deg]   the document's units and what its exports are made to
           swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT] [mine=keep|forget]
                                                 the document's screw table, or one row of it set; mine= keeps it as your own row, or forgets yours
@@ -201,6 +204,8 @@ public static class Program
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
             "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
             "suppress" => await tools.Suppress(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
+            "edit-in-place" => await tools.EditInPlace(Need(rest, 0, "a node")).ConfigureAwait(false),
+            "keep-as-copy" => await tools.KeepAsCopy(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
             "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
             "table" => tools.Table(rest.Count > 0 && !rest[0].StartsWith("table=", StringComparison.Ordinal) ? rest[0] : null,
                                    rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal) && !r.StartsWith("mine=", StringComparison.Ordinal) && !r.StartsWith("table=", StringComparison.Ordinal))) : null,

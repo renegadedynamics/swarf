@@ -927,10 +927,42 @@ public sealed partial class Inspector : UserControl
         {
             Problem(NodeText.Counted(warning.Message, warning.Count), Tokens.Warning, "Result.warning", warning.Try, warning.Where, warning.Detail, false,
                     ProblemKind.Warning, () => ProblemText.Of(warning));
+            if (warning.Code == PartAgain.Code)
+            {
+                _properties.Children.Add(PartAgainAnswers(node));
+            }
+        }
+
+        // An item kept as a copy says so, with the way back, since that it's no longer warned of is otherwise unseen.
+        if (node.Copy)
+        {
+            var kept = Selectable("Kept as a copy: it stands beside the part it works on in its List, so that isn't warned of.", Tokens.TextSmall, Tokens.Muted);
+            kept.Name = "Result.copy";
+            var undo = Ui.Button("Not a copy", () => _store.Dispatch(s => Commands.KeepAsCopy(s, _store.Registry, node.Id, copy: false)));
+            undo.Name = "NotACopy";
+            undo.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTip.SetTip(undo, "Stop keeping it as a copy: it's warned of again as the same part twice in its List");
+            _properties.Children.Add(kept);
+            _properties.Children.Add(undo);
         }
 
         // A selection unlike what its selector selected when made is accepted beside the selector it is about, in its
         // editor above ("Remember this selection"): one button, where the maker can see which selector it means.
+    }
+
+    // The two answers to a List's item that is an earlier item's part again (C8, the owner's ruling): each one edit, one
+    // undo step, refused in words where it can't be done.
+    private WrapPanel PartAgainAnswers(Node node)
+    {
+        var inPlace = Ui.Button(Commands.EditInPlaceTitle, () => _store.Dispatch(s => Commands.EditInPlace(s, _store.Registry, node.Id)), accent: true);
+        inPlace.Name = "EditInPlace";
+        inPlace.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
+        ToolTip.SetTip(inPlace, "The part appears once, as this changes it: the part as first given moves out just before the List");
+        var keep = Ui.Button(Commands.KeepBothTitle, () => _store.Dispatch(s => Commands.KeepAsCopy(s, _store.Registry, node.Id, copy: true)));
+        keep.Name = "KeepBoth";
+        keep.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
+        ToolTip.SetTip(keep, "This is meant to be another one: it's kept as a copy, and not warned of");
+        return new WrapPanel { Orientation = Orientation.Horizontal, Name = "PartAgainAnswers", Children = { inPlace, keep } };
     }
 
     private void PartProperties(Part part)
