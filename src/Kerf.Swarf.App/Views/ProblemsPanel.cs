@@ -396,8 +396,8 @@ public sealed class ProblemsPanel : UserControl
 
         if (!string.IsNullOrWhiteSpace(problem.Detail))
         {
-            // Kerf's own words, folded under a "Kerf" label as in the inspector: what to try can point to them ("Kerf's
-            // words below say the most that fits"), so they're here to unfold, not only in the inspector.
+            // Kerf's own words, folded under a "Kerf" label as in the inspector: they can say more than Swarf's message,
+            // so they're here to unfold, not only in the inspector.
             var unfolded = _words.Contains(problem.Node);
             // A fold: whether Kerf's words are open is its expand state, never a word in its name.
             var words = new FoldButton

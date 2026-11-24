@@ -428,7 +428,7 @@ radius left = 8 mm                            # or a value written here
   rows, kept in Swarf's preferences on this computer, are copied in ahead of Swarf's, and the reply says so;
   `mine=keep` keeps a document's row as the maker's own, `mine=forget` forgets one. A new Hole starts at M3, or #8-32
   in an inch document; a size's name and a Choice's options can't hold a comma or " of ", and are matched in any case
-  and written as spelled (`m3` is `M3`). **Kerf 0.9.0's holes cut both ways from their start:** a hole into the inside
+  and written as spelled (`m3` is `M3`). **Swarf's holes cut both ways from their start, for now:** a hole into the inside
   of one arm of a U goes through the other arm too, and a cross-hole beside a shoulder notches the shoulder; the node
   warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,

@@ -488,10 +488,8 @@ public static partial class SketchCommands
     private const string LeavesWarning = "it would leave a warning";
     private const string CantCount = "Kerf can't count the freedoms here for certain";
 
-    private const string AmbiguousCode = "sketching.ambiguous";
-
     // Kerf's words where it says it can't count a solve's freedoms for certain (curves that only just touch), or null.
-    private static string? Ambiguous(SketchView v) => v.Solution.Issues.FirstOrDefault(i => i.Code.Value == AmbiguousCode)?.Message;
+    private static string? Ambiguous(SketchView v) => v.Solution.Issues.FirstOrDefault(i => i.Code == SketchCodes.Ambiguous)?.Message;
 
     // Whether Kerf says so of either solve, the sketch before a change or after it.
     private static bool Uncertain(SketchView before, SketchView after) => Ambiguous(before) is not null || Ambiguous(after) is not null;
@@ -543,8 +541,8 @@ public static partial class SketchCommands
     // The redundancies Kerf finds after a change that it didn't before, and the last of them (the one to quote).
     private static (IReadOnlyList<SketchIssue> All, SketchIssue Last) NewRedundancies(SketchView before, SketchView after)
     {
-        var issues = after.Solution.Issues.Where(i => i.Code.Value == Redundancy && !before.Solution.Issues.Contains(i)).ToList();
-        return (issues, issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code.Value == Redundancy));
+        var issues = after.Solution.Issues.Where(i => i.Code == SketchCodes.Redundant && !before.Solution.Issues.Contains(i)).ToList();
+        return (issues, issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code == SketchCodes.Redundant));
     }
 
     /// <summary>What adding a constraint does (<see cref="Judge"/>): why it's refused, or the lines to add, the constraints
@@ -552,15 +550,13 @@ public static partial class SketchCommands
     /// and what was taken away, by what it held, to be put back.</summary>
     private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said, IReadOnlyList<SketchTaken> Taken);
 
-    private const string Redundancy = "sketching.redundant";
-
     // How a refusal starts when what's added would only repeat what holds the sketch already.
     private const string AlreadyHolds = "it already holds";
 
     // How a refusal starts when the sketch with the change wouldn't solve; Kerf's words follow.
     private const string CantSolve = "the sketch couldn't be solved with it. ";
 
-    private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code.Value == Redundancy);
+    private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code == SketchCodes.Redundant);
 
     // The part of a constraint that isn't redundant where part of it is, as a constraint of its own, and why: Collinear on
     // lines that already share a point is Parallel, as a line through that point parallel to the other is in line with

@@ -57,7 +57,7 @@ public static class Guides
         // is along the plane's own X and Y, a rod as long as the box is along the axis.
         var thin = Math.Max(1, Math.Max(lx, Math.Max(ly, lz))) / 400;
         double Across(Direction3D d) => Math.Max(thin, Math.Abs(lx * d.X) + Math.Abs(ly * d.Y) + Math.Abs(lz * d.Z));
-        var centre = new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+        var centre = box.Centre;
         switch (node.Operation)
         {
             case "op.mirror" or "op.split":

@@ -281,8 +281,7 @@ public static class SelectorSearch
     {
         try
         {
-            var b = shape.Bounds();
-            return new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
+            return shape.Bounds().Centre;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
         {

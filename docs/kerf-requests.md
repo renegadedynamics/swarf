@@ -1,7 +1,7 @@
 # Requests for Kerf
 
 *Kerf may be changed for Swarf's needs only by a reviewed pull request in Kerf's own repository, and Swarf builds only
-on a published Kerf (C5, owner, 19 November 2026); either way, when Swarf needs something Kerf lacks, or finds Kerf
+on a published Kerf (C5, owner, 19 November 2026; for the offline period, an unreleased one from a local folder, C5); either way, when Swarf needs something Kerf lacks, or finds Kerf
 doing something wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
@@ -61,12 +61,39 @@ the audit of 19 November (roadmap, "Closing the gap", phase 0):*
 - *An offset that makes no shape fails as `modeling.offset-failed` (it was `engine.null-object`), and a loop that
   touches itself as `modeling.loop-touches-itself`.*
 
+## Taking Kerf 0.10.0-offline.1
+
+*23 November 2026, for the offline period only (C5): `Kerf.Modeling` and `Kerf.Sketching` 0.10.0-offline.1, Kerf's
+`main` at pull request 97 (bcc946c85), packed into a local folder by Kerf's `kernel/tools/offline-pack.sh`. Swarf's code
+compiled unchanged (nothing of Swarf's set `OffsetMode` or `SelfIntersection`, and every hole it makes gives a depth).
+What changed in Swarf:*
+
+- *Request 14 is taken (above): warnings by code, Kerf's numbers said, draft and loft failures as Kerf's codes
+  (`swarf.draft` and `swarf.loft`'s refusals of Kerf's throws are gone), a selector's failing step from Kerf.*
+- *Offsets that left a face out now fail (`offset.face-left-out`), and shells whose walls meet fail first with
+  `offset.faces-meet`; a result Kerf couldn't check warns (`offset.unverified`). `Explain` says each in Swarf's words.*
+- *The hole's warning `swarf.hole-cuts-behind` no longer says the Kerf beneath cuts both ways: Kerf 0.10.0's `CutHole`
+  cuts one way, and it is Swarf's own cutting, with Kerf's hole shape, that reaches behind, until a lane of its own
+  switches to `CutHole`.*
+
+## Taking Kerf 0.10.0-offline.2
+
+*24 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 7b9cb8b6d, which adds K1a (closed
+meshes and the mesh writers) to offline.1. Swarf compiled unchanged (it sets neither writers' tolerances nor glTF's
+producer), and its kept files give what they gave. Three requests are answered, unreleased: **39** (Kerf reads the
+binary STL of 10,800 triangles), **40** (a STEP written "in inches" holds inches) and **47** (a turned and moved
+part's mesh is closed, its corners shared). The tests that pinned Kerf's old behaviour now pin the new; Swarf's own weld,
+STL reader and STEP unit reading stay until a lane of their own takes Kerf's in their place.*
+
 ## Open
 
 ### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
 
 *Answered on Kerf's `main`* (Kerf pull request 93, 20 November 2026): codes, shapes and limits as data, and the
-throws above made failed results. Not yet in a release (request 15), so Swarf still reads what 0.9.0 gives.
+throws above made failed results. *Taken, unreleased* (23 November 2026, Kerf 0.10.0-offline.1, request 15): Swarf reads
+a capture scope's warnings with their codes (1), says a fillet's most that fits and a shell's thickest walls from
+`Diagnostic.Values` (2, 4), draws the edges a failed fillet names (3), lets a draft's and a loft's failures through as
+Kerf's codes (5, 6), and takes a failing selector step's number from Kerf (7), probing only where Kerf doesn't say.
 
 - **What:** Swarf now keeps every error and warning as data (format-4.md, D17): a code, Swarf's own message and what to
   try, the shapes involved, and Kerf's words as the detail. It reads Kerf's codes and shapes, never its sentences. Where
@@ -170,6 +197,11 @@ branches merged on this machine (`fix/operations-after-the-soak`, `fix/sketch-lo
 here is older than it: check them before sending. Each is short; the branch or convention named has the detail.*
 
 ### 15. A release of what Kerf's `main` has beyond 0.9.0
+
+*Done, unreleased: 0.10.0-offline* (23 November 2026). While GitHub is unavailable, Kerf's `integration/offline`
+(`main` at #97) is packed as 0.10.0-offline.1 into a folder on the owner's Mac, and Swarf builds on it (C5, for the
+offline period only; what to undo is listed there). The published release is still wanted: Swarf moves to it when
+GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of its own).
 
 - **What:** a Kerf release carrying Kerf #93 to #97 (codes, shapes and limits as data; offsets that leave a face out
   fail; the offset options that did nothing gone; holes that take the part).
@@ -490,6 +522,8 @@ here is older than it: check them before sending. Each is short; the branch or c
 
 ### 39. A binary STL of 10,800 triangles reads as none (a bug)
 
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
+
 - **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
   binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
   header of zeros or of text not beginning "solid"), and the same for 196,608 and 199,692, where 11,532, 202,800 and
@@ -503,6 +537,8 @@ here is older than it: check them before sending. Each is short; the branch or c
 - *Raised 22 November 2026 (phase 3, Import).*
 
 ### 40. A STEP written "in inches" holds the shape's millimetres labelled as inches
+
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
 
 - **What:** `Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = Unit.Inch })` writes the
   shape's coordinates unchanged (a 10 mm box's 10) with an inch unit declared, so the file is of a 10-inch box. Either
@@ -586,6 +622,8 @@ here is older than it: check them before sending. Each is short; the branch or c
 - *Raised 22 November 2026 (phase 3, threads).*
 
 ### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
+
+*Answered, unreleased: Kerf 0.10.0-offline.2* (24 November 2026, K1a). Swarf's own workaround stays until its adoption lane.
 
 - **What:** a `ShapeMesh`'s points along an edge should be the same numbers in both faces' nodes, as they are the same
   points. Kerf 0.9.0 works each face's nodes out through that face's own placement (its `EnginePlacement`: the solid's

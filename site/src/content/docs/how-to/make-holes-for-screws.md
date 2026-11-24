@@ -190,12 +190,12 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
 
 ## If it goes wrong
 
-- **"… also cuts away … mm³ behind the face it starts on":** the version of Kerf this Swarf is built on cuts a hole as
-  far behind where it starts as in front: a through hole drilled into the inside of one arm of a U channel goes through
+- **"… also cuts away … mm³ behind the face it starts on":** this version of Swarf cuts a hole as far behind where it
+  starts as in front: a through hole drilled into the inside of one arm of a U channel goes through
   the other arm too, and a hole to a depth also cuts that depth into anything standing above its face, such as the
   roof of a slot. The result shows what was cut, and the warning says so. Drill from the other side, or make that hole
-  with a Cylinder and a Cut. The next version of Kerf cuts one way only, and Swarf will then cut as you'd expect, with
-  no change to your file. A cross-hole beside a shoulder or a flange is the common case: the hole's mouth reaches the
+  with a Cylinder and a Cut. A later version of Swarf cuts one way only, as you'd expect, with no change to your
+  file. A cross-hole beside a shoulder or a flange is the common case: the hole's mouth reaches the
   shoulder, and the shoulder is notched.
 - **"Size is M5, which isn't a row of this document's screw table":** the file names a size it has no figures for.
   Select the Hole and click **Add M5 from Swarf's table**, under the error or under the Size. (Choosing the size again

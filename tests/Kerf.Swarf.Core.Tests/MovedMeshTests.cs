@@ -207,10 +207,11 @@ public sealed class MovedMeshTests
     }
 
     [Fact]
-    public void Request_47s_part_turned_then_moved_is_closed_where_Kerfs_own_mesh_of_it_is_open()
+    public void Request_47s_part_turned_then_moved_is_closed_and_so_now_is_Kerfs_own_mesh_of_it()
     {
         // Kerf's mesh of the placed solid, welded as the STL's points are (single precision, exactly): open at six edges
-        // in Kerf 0.9.0. Should a later Kerf mend it, this says so, and request 47 is done.
+        // in Kerf 0.9.0, closed from 0.10.0-offline.2 (Kerf's closed meshes, request 47). Swarf's own weld stays until a
+        // lane of its own takes Kerf's in its place, and must still give the same.
         var placed = Joined().Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10));
         var kerfs = placed.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180, Relative = false }, null, Token).Value;
         var positions = kerfs.Positions.Span;
@@ -220,10 +221,10 @@ public sealed class MovedMeshTests
             points.Add((positions[3 * n] + 0f, positions[3 * n + 1] + 0f, positions[3 * n + 2] + 0f));
         }
 
-        // The block's corners and the boss's, as drawn: sixteen points; Kerf's placed mesh has more, the same corner twice
-        // where two faces round it apart.
+        // The block's corners and the boss's, as drawn: sixteen points, in Kerf's placed mesh too now (it had more, the
+        // same corner twice where two faces rounded it apart).
         Assert.Equal(16, Mesh(Joined(), []).Positions.Length / 3);
-        Assert.True(points.Count > 16, $"Kerf's mesh of the placed part has {points.Count} points: request 47 may be mended in Kerf.");
+        Assert.Equal(16, points.Count);
 
         var mesh = Mesh(placed, []);
         Assert.Equal(16, mesh.Positions.Length / 3);
@@ -264,9 +265,10 @@ public sealed class MovedMeshTests
             Assert.Equal(same.TriangleCount, mesh.TriangleCount);
             Assert.Equal(same.Volume, mesh.Volume, 3);
 
-            // Kerf's own mesh of it, welded only where single precision agrees, is open: what the bound mends.
+            // Kerf's own mesh of it, welded only where single precision agrees, was open in Kerf 0.9.0 (what the bound
+            // mends) and is closed from 0.10.0-offline.2 (request 47).
             var exact = Kerfs(Combine(turn(Joined()), block));
-            Assert.True(BodyMeshes.OpenEdges(exact) > 0, "Kerf's mesh of the Join of a turned part is closed: request 47 may be mended in Kerf; say so there.");
+            Assert.Equal(0, BodyMeshes.OpenEdges(exact));
         }
     }
 

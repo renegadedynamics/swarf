@@ -311,8 +311,7 @@ public static class AlongAPath
     /// </summary>
     public static Run Started(Wire wire, IShape1D? drawn, IShape near, bool reverse)
     {
-        var box = near.AsShape().Bounds();
-        var c = new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+        var c = near.AsShape().Bounds().Centre;
         var length = wire.Length;
         var flip = reverse ? -1 : 1;
         var closed = wire.StartPoint().DistanceTo(wire.EndPoint()) < Near;

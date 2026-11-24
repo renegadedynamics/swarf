@@ -108,8 +108,8 @@ public static class McpTools
         drill. kind=threaded cuts a real thread (thread M5, M5x0.5, 1/4-20 or custom; allowance 0.2 mm larger than the standard so a printed hole fits a metal screw); kind=insert is a heat-set insert's pocket (insert M3); kind=nut is a nut trap, a hex nut's pocket with the bolt's clearance hole through it (nut M3, nut-kind regular or thin, entry face, far or side with slot-direction and slot-length, bridging none, sacrificial or stepped; it holds no thread, the nut carries it); op.thread cuts a thread on a cylinder's round face, a printed bolt. `table` (table=screws, threads, inserts or nuts) shows and changes the rows (an edited row's source says it was edited); `table` with a size alone
         adds Swarf's row, which is what a Hole's swarf.no-row error needs; mine=keep or mine=forget keeps a row as the
         maker's own, or forgets it. A row whose figures look like a slip warns, swarf.row-figures. Sizes and a Choice
-        node's options can't hold a comma or " of ", and are matched in any case. Kerf 0.9.0's holes cut both ways from
-        where they start: a hole that takes material away behind its start face (the far arm of a U, the roof over a
+        node's options can't hold a comma or " of ", and are matched in any case. Swarf's holes cut both ways from
+        where they start, for now: a hole that takes material away behind its start face (the far arm of a U, the roof over a
         slot, a shoulder beside a cross-hole) warns, swarf.hole-cuts-behind; drill from the outside there. `settings`
         says what STL and 3MF exports are made to, and changes it; `export` writes a file, each body of a 3MF named by
         its node's name (name the nodes that make the bodies), a sketch or a flat face as SVG or DXF.

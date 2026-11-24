@@ -61,10 +61,10 @@ public sealed class ImportTests
     [Fact]
     public async Task A_STEP_in_inches_comes_in_at_its_true_size_in_millimetres_and_says_so()
     {
-        // Kerf 0.9.0's writer labels its numbers with the unit it is given and doesn't convert them, so a box of
-        // 10/25.4 × 20/25.4 × 30/25.4 written "in inches" is a file of a 10 × 20 × 30 mm box in inches: read back, it is
-        // 10 × 20 × 30 mm, never 25.4 times wrong either way.
-        var bytes = Step(Solid.MakeBox(10 / 25.4, 20 / 25.4, 30 / 25.4), Unit.Inch);
+        // Kerf's writer converts a shape's millimetres to the unit it is told (from 0.10.0-offline.2, request 40; 0.9.0
+        // labelled the millimetres as inches), so a 10 × 20 × 30 mm box written "in inches" holds inches, and read back
+        // is 10 × 20 × 30 mm, never 25.4 times wrong either way.
+        var bytes = Step(Solid.MakeBox(10, 20, 30), Unit.Inch);
         Assert.Contains("'INCH'", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal);
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", bytes));
         Assert.Equal(6000, value.Part.Volume, 3);
@@ -238,11 +238,12 @@ public sealed class ImportTests
     }
 
     [Fact]
-    public async Task A_binary_STL_Kerf_reads_nothing_from_is_read_exactly_through_text()
+    public async Task A_binary_STL_of_many_triangles_is_read_exactly()
     {
-        // 10,800 triangles: Kerf 0.9.0 reads none from this sound binary file (docs/kerf-requests.md 39).
+        // 10,800 triangles: Kerf 0.9.0 read none from this sound binary file, and Kerf 0.10.0-offline.2 does
+        // (docs/kerf-requests.md 39). Swarf's own reader still reads it, until a lane of its own takes Kerf's.
         var bytes = ImportCostTests.Grid(30);
-        Assert.False(Importers.ImportStl(new MemoryStream(bytes), cancellationToken: Token).IsSuccess);
+        Assert.True(Importers.ImportStl(new MemoryStream(bytes), cancellationToken: Token).IsSuccess);
         var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "grid.stl", bytes));
         Assert.Equal(10_800, mesh.Health.Triangles);
         Assert.True(mesh.Health.Sound);

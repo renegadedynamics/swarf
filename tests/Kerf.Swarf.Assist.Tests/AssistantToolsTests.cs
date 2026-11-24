@@ -146,7 +146,8 @@ public sealed class AssistantToolsTests
         var check = (await tools.Check(Token)).Split('\n');
         Assert.StartsWith("ERROR at 2 (round): A fillet of radius 20 mm is too large for all 12 of its edges", check[0]);
         Assert.EndsWith("(modeling.fillet-failed)", check[0].TrimEnd());
-        Assert.StartsWith("  Try: Make the radius smaller", check[1]);
+        // The most that fits, as Kerf carries it (its limit, 10), so an assistant can act on the number: just under it.
+        Assert.Equal("  Try: Make the radius 9.99 mm or less.", check[1].TrimEnd());
         Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0);", check[2]);
         Assert.StartsWith("  Kerf (numbering the edges among those given): The fillet with a radius of 20 is too large", check[3]);
         Assert.Equal("  Not run until it's fixed: 3 (moved).", check[4].TrimEnd());

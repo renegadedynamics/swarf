@@ -101,13 +101,11 @@ public static class Checks
         return joined;
     }
 
-    /// <summary>The Draft's refusal of faces Kerf can't draft (a sphere's, a spline's).</summary>
-    public const string Undraftable = "Those faces can't be drafted.", UndraftableTry = "Draft only flat faces and the sides of cylinders and cones.";
-
     /// <summary>The Draft's refusal of no angle.</summary>
     public const string NoAngle = "The angle can't be zero: nothing would be drafted.";
 
-    /// <summary>Faces drafted, as the Draft node drafts them: no angle, or faces Kerf can't draft, refused in the node's words.</summary>
+    /// <summary>Faces drafted, as the Draft node drafts them: no angle refused in the node's words. Faces Kerf can't draft
+    /// (a sphere's, a spline's) are Kerf's failure, <c>modeling.draft-failed</c>, as in the graph.</summary>
     public static Part Draft(Part solid, ShapeList<Kerf.Topology.Face> faces, Plane plane, double angle)
     {
         if (angle == 0)
@@ -115,31 +113,7 @@ public static class Checks
             throw new Refused("swarf.zero-angle", NoAngle);
         }
 
-        try
-        {
-            return Kerf.Modeling.Operations.Draft(solid, faces, plane, angle).Value;
-        }
-        catch (System.ArgumentException e)
-        {
-            throw new Refused("swarf.draft", Undraftable, UndraftableTry) { Detail = e.Message };
-        }
-    }
-
-    /// <summary>The Loft's refusal of sections Kerf can't loft.</summary>
-    public const string Unloftable = "The sections can't be lofted.",
-        UnloftableTry = "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.";
-
-    /// <summary>Sections lofted, as the Loft node lofts them: sections Kerf can't loft refused in the node's words.</summary>
-    public static Part Loft(System.Collections.Generic.IEnumerable<Kerf.Topology.Shape> sections, bool ruled)
-    {
-        try
-        {
-            return Kerf.Modeling.Operations.Loft(sections, ruled).Value;
-        }
-        catch (System.ArgumentException e)
-        {
-            throw new Refused("swarf.loft", Unloftable, UnloftableTry) { Detail = e.Message };
-        }
+        return Kerf.Modeling.Operations.Draft(solid, faces, plane, angle).Value;
     }
     // </exported>
 }

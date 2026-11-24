@@ -63,9 +63,12 @@ public sealed class ShapingTests
         Assert.Equal("modeling.draft-failed", Assert.IsType<ErrorValue>(await Last(box, DraftNode(box, 5, ".GroupBy(Axis.Z).Last()"))).Code);
         var ball = Node("part.sphere", ("diameter", Mm(10)));
         var round = await Last(ball, DraftNode(ball, 5, ""));
+        // Kerf's failure since 0.10.0 (it threw with no code), naming the face, said in Swarf's words.
         var refused = Assert.IsType<ErrorValue>(round);
-        Assert.Equal("Those faces can't be drafted.", refused.Message);
-        Assert.StartsWith("Draft not supported on face(s) with geometry: SPHERE", refused.Detail); // Kerf's words, as the detail
+        Assert.Equal("modeling.draft-failed", refused.Code);
+        Assert.Equal("The draft can't tilt its face (face 0) by 5°.", refused.Message);
+        Assert.StartsWith("Draft only flat faces and the sides of cylinders and cones", refused.Try);
+        Assert.Contains("Sphere", refused.Detail); // Kerf's words, as the detail
     }
 
     [Fact]

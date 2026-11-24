@@ -932,25 +932,34 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
             // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error naming the
-            // step, found by applying the steps one more at a time (Swarf's own knowledge, not Kerf's sentence), with
-            // Kerf's words as the detail.
+            // step, which Kerf gives as a number (modeling.selector-not-applicable's step, from Kerf 0.10.0: request 14),
+            // never read from its sentence, with Kerf's words as the detail. Where Kerf doesn't say, it is found by
+            // applying the steps one more at a time.
             var at = Steps.Count - 1;
-            for (var n = 1; n < Steps.Count; n++)
+            if (e is ModelingException { Error: var said } && said.Code == ModelingDiagnostics.SelectorNotApplicable &&
+                said.TryGetValue(global::Kerf.DiagnosticValue.Step, out var step) && step >= 0 && step < Steps.Count && step == Math.Floor(step))
             {
-                if (!Applies(part, type, kerf.Take(n)))
+                at = (int)step;
+            }
+            else
+            {
+                for (var n = 1; n < Steps.Count; n++)
                 {
-                    at = n - 1;
-                    break;
+                    if (!Applies(part, type, kerf.Take(n)))
+                    {
+                        at = n - 1;
+                        break;
+                    }
                 }
             }
 
-            var step = Steps[at];
+            var failed = Steps[at];
             var what = of.ToString().ToLowerInvariant();
-            throw new SelectorException($"The step .{step.Text} can't be applied to the {(part is Sketch ? "sketch" : "solid")}'s {what}" +
+            throw new SelectorException($"The step .{failed.Text} can't be applied to the {(part is Sketch ? "sketch" : "solid")}'s {what}" +
                                         (at > 0 ? $" left by the steps before it." : "."))
             {
                 Detail = e.Message,
-                Try = step is GroupStep { By: ShapeKey.Radius }
+                Try = failed is GroupStep { By: ShapeKey.Radius }
                     ? $"Only round {what} have a radius: put .Where(GeomType.{(of == Selects.Edges ? "Circle" : "Cylinder")}) before it."
                     : $"Choose steps that suit these {what}, such as .Where(GeomType.{(of == Selects.Edges ? "Line" : "Plane")}) first.",
             };
