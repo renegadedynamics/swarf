@@ -192,7 +192,7 @@ public static class ShapeExport
     /// <summary>
     /// Writes a graph's result, given its nodes' results. Throws <see cref="ShapeExportException"/>, saying why, when
     /// there's nothing to write: no nodes, a result still being worked out, an error, or not a shape the format takes
-    /// (STL and 3MF take a solid; STEP a solid or a sketch).
+    /// (STL and 3MF take a solid or an imported mesh, written as imported; STEP a solid or a sketch).
     /// </summary>
     public static ShapeFile Write(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, CancellationToken cancellationToken = default)
     {
@@ -213,12 +213,26 @@ public static class ShapeExport
     public static ShapeFile Write(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, NodeId nodeId, CancellationToken cancellationToken = default)
     {
         var (what, shape) = Of(graph, results, format, nodeId);
+        // An imported mesh is written as imported, its own triangles, as the app writes it (Exports.Target).
+        var meshes = OffValue.Shown(results.GetValueOrDefault(nodeId)) is MeshValue mesh
+            ? MeshesOf(mesh, graph.Find(nodeId)!.Node.Name ?? Lower(what).TrimEnd(','))
+            : [];
         // What is suppressed is said with the file (D2, "Suppress"), first among its notes.
         return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name, FileNames(OffValue.Shown(results.GetValueOrDefault(nodeId)), shape)) : [])
                      {
                          Notes = HandingOn.Said(graph) is { } off ? [off] : [],
+                         Meshes = meshes,
                      }, format, graph.Settings.Export, cancellationToken: cancellationToken);
     }
+
+    /// <summary>
+    /// An imported mesh as the meshes a file writes, named <paramref name="label"/>: the mesh itself, or for a 3MF's of
+    /// several bodies each body its own, named as its file names it ("label, body"), with its own health.
+    /// </summary>
+    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string label) =>
+        mesh.Bodies.Count > 1
+            ? [.. mesh.Bodies.Select(b => new ExportMesh(BodyName(label, 0, 1, b.Name), b.Mesh, b.Health))]
+            : [new ExportMesh(label, mesh.Mesh, mesh.Health)];
 
     /// <summary>
     /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
@@ -252,6 +266,12 @@ public static class ShapeExport
             ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}", "swarf.export-node-failed"),
             PartValue p => p.Part,
             SketchValue s when format == ShapeFormat.Step => s.Sketch,
+            // An imported mesh (D19) is written as its own triangles by a mesh format, never as a solid; STEP can't hold it.
+            MeshValue m when IsMesh(format) => m.Shown,
+            MeshValue => throw new ShapeExportException($"{what} is an imported mesh, not a solid; {TypeName(format)} holds exact solids, not triangles.", "swarf.export-not-a-solid")
+            {
+                Try = "Export it as STL or 3MF, or make a solid of a sound mesh (Mesh to solid) and export that as STEP.",
+            },
             var v => throw new ShapeExportException(
                 $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
         };

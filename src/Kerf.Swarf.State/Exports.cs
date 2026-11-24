@@ -31,6 +31,8 @@ public static class Exports
             {
                 PartValue => !ShapeExport.IsOutline(format),
                 SketchValue => format is ShapeFormat.Step or ShapeFormat.Svg or ShapeFormat.Dxf,
+                // A mesh selected is what an STL or 3MF writes, and what a STEP refuses, saying so: never another node's.
+                MeshValue => !ShapeExport.IsOutline(format),
                 ListValue or GroupValue => Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
             })
@@ -182,14 +184,7 @@ public static class Exports
                 continue;
             }
 
-            if (mesh.Bodies.Count > 1)
-            {
-                meshes.AddRange(mesh.Bodies.Select(b => new ExportMesh(ShapeExport.BodyName(label, 0, 1, b.Name), b.Mesh, b.Health)));
-            }
-            else
-            {
-                meshes.Add(new ExportMesh(label, mesh.Mesh, mesh.Health));
-            }
+            meshes.AddRange(ShapeExport.MeshesOf(mesh, label));
         }
 
         if (shape is not Part && meshes.Count == 0)

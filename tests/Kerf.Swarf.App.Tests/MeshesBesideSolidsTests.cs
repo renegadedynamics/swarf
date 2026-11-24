@@ -10,6 +10,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Xunit;
 
@@ -179,6 +180,59 @@ public sealed class MeshesBesideSolidsTests
             await view.ExportShapeAsync(ShapeFormat.ThreeMf);
             Assert.NotNull(_files.Exported);
             Assert.Contains(": 2 bodies, ", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public async Task A_mesh_on_its_own_is_written_as_imported_by_an_STL_or_a_3MF_and_refused_by_a_STEP()
+    {
+        // The same as a list holding it writes: its own four triangles, never meshed again.
+        var tet = Pair().Nodes[0].Block("items")!.Nodes[0];
+        var s = await Worked(Graph.Of(tet));
+        var stl = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
+        Assert.Equal((1, 4), (stl.Bodies, stl.Triangles));
+        Assert.Equal(84 + 4 * 50, stl.Data.Length);
+        var threeMf = Exports.Write(s, ShapeFormat.ThreeMf, cancellationToken: Token);
+        Assert.Equal(["tet"], threeMf.BodyNames);
+        Assert.Equal(4, threeMf.Triangles);
+        var back = Assert.IsType<MeshValue>(MeshImport.ReadThreeMf(ImportFiles.Embedded("back.3mf", threeMf.Data), threeMf.Data, "mm", Token));
+        Assert.Equal(4, back.Health.Triangles);
+        Assert.True(back.Health.Sound);
+
+        // Selected, it is what is written, never another node's result.
+        var selected = Commands.Select(await Worked(Graph.Of(tet, Node.Create("part.box", Registry.Default.Find("part.box")!.Version))), tet.Id);
+        Assert.Equal(tet.Id, Exports.Write(selected, ShapeFormat.Stl, cancellationToken: Token).Node);
+
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(s, ShapeFormat.Step, cancellationToken: Token));
+        Assert.Equal("swarf.export-not-a-solid", refused.Code);
+        Assert.Contains("is an imported mesh, not a solid", refused.Message, StringComparison.Ordinal);
+        // Selected, too: refused, not another node's STEP in its place.
+        Assert.Throws<ShapeExportException>(() => Exports.Write(selected, ShapeFormat.Step, cancellationToken: Token));
+    }
+
+    [AvaloniaFact]
+    public async Task A_mesh_shown_on_its_own_counts_in_the_beds_fit()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        try
+        {
+            var tet = Pair().Nodes[0].Block("items")!.Nodes[0];
+            _files.ToOpen = ("tet.swarf", Encoding.UTF8.GetBytes(Core.Files.GraphFile.Write(Graph.Of(tet))));
+            await view.OpenAsync();
+            await Settle(view);
+            Assert.Single(view.Model.Session.Scene.Items);
+
+            // 10 mm across: it fits a bed of 20, and is too big for one of 5, as a solid of its size would be.
+            view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = PrinterBed.Own(20, 20, 20) };
+            Assert.Equal(BedFit.Fits, view.Model.Session.BedFit);
+            view.Model.Surroundings = view.Model.Surroundings with { Printer = PrinterBed.Own(5, 5, 5) };
+            Assert.StartsWith("Too big for the bed", view.Model.Session.BedFit.Problem, StringComparison.Ordinal);
         }
         finally
         {

@@ -3631,7 +3631,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     exact solids only, writes the solids and says each mesh left out by name (`swarf.export-mesh-left-out`), and refuses
     a list of meshes alone. The **print checks** check the solids and say each mesh not checked, by name, the bed's fit
     included; meshes alone are refused as one is (`swarf.print-mesh`). **Check fit** measures it against the solids on
-    its triangles, as it measures a mesh alone. A mesh alone is still not exported (as before).
+    its triangles, as it measures a mesh alone. **A mesh alone** is written the same way by an STL or a 3MF, as imported,
+    and refused by a STEP, saying a mesh isn't a solid; shown, it counts in the bed's fit.
 - **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each
   curve the kind it is, exactly. *Changed by the review* (an SVG `<polygon>` lost its last corner; overlapping filled
   shapes failed; the fill rule wasn't read): two meanings, as the file has them.
