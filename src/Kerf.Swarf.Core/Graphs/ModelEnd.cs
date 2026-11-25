@@ -57,7 +57,7 @@ public static class ModelEnd
     /// <summary>
     /// The Lists shown as the model, by the results of a run: its end; each List or Group's shape that is an item of one,
     /// and so on in; the taken block's result of an if, a switch or a loop that is one; and in a function's body, the
-    /// body's result, where a call of it is one (whose results, worked out for each call, aren't kept: read from the graph).
+    /// body's result, where a call of it is one, walked as its run left it (a branch marked not taken there passed over).
     /// With each, the calls through which a List in a function's body is shown, which say it.
     /// </summary>
     public static IReadOnlyDictionary<NodeId, IReadOnlyList<NodeId>> Shown(Graph graph, Registry registry, Func<NodeId, Value?> result, bool unsure = true)
@@ -101,7 +101,9 @@ public static class ModelEnd
             {
                 if (graph.Function(node.Operation) is { } f && functions.Add(f.Id))
                 {
-                    Walk(Gives.Result(graph, registry, f.Body), [.. calls, node.Id], run: false);
+                    // Its body's nodes give no kept results of their own but for what a run marks not taken in it: walked as
+                    // the run left them, so an if's branch not taken there isn't taken for shown.
+                    Walk(Gives.Result(graph, registry, f.Body), [.. calls, node.Id], run);
                 }
             }
             else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)

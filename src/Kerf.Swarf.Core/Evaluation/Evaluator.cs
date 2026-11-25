@@ -162,27 +162,53 @@ public sealed class Evaluator
     /// An item of a List shown as the model that is an earlier item's part again (C8, the owner's ruling;
     /// <see cref="PartAgain"/>): said on the item, once the run is done, as which Lists are shown is the model's end as it
     /// ran (<see cref="ModelEnd.Shown"/>, the rule the view reads), never a guess before; a List in a function's body on
-    /// each call through which it is shown, after "In Pair's body:", as only a call's result is kept.
+    /// the first call through which it is shown, after "In Pair's body:", as only a call's result is kept. What was said in
+    /// the run before, and carried over while this one ran (<see cref="_warned"/>), is confirmed, said anew, or taken away.
     /// </summary>
     private void PartsAgain(Graph graph, Dictionary<NodeId, Value> results, Action<NodeResult>? onResult)
     {
         var shown = ModelEnd.Shown(graph, _registry, results.GetValueOrDefault);
+        var said = new Dictionary<NodeId, Notice>();
         foreach (var (tip, run) in PartAgain.In(graph, _registry, shown.Keys))
         {
             var warning = PartAgain.Warning(graph, _registry, run);
-            IEnumerable<(NodeId Node, Notice Said)> on = shown[run.List] is { Count: > 0 } calls
-                ? calls.Take(1).Select(c => (c, warning.After($"In {graph.Function(graph[c].Operation)?.Name ?? "the function"}'s body")))
-                : [(tip, warning)];
-            foreach (var (node, said) in on)
+            var (node, notice) = shown[run.List] is [var call, ..]
+                ? (call, warning.After($"In {graph.Function(graph[call].Operation)?.Name ?? "the function"}'s body"))
+                : (tip, warning);
+            if (results.GetValueOrDefault(node) is not (null or ErrorValue or OffValue))
             {
-                if (results.GetValueOrDefault(node) is { } value and not (ErrorValue or OffValue) && !value.Warnings.Contains(said))
-                {
-                    results[node] = value with { Warnings = [.. value.Warnings, said] };
-                    onResult?.Invoke(new NodeResult(node, results[node], false, TimeSpan.Zero));
-                }
+                said[node] = notice;
             }
         }
+
+        var warned = new Dictionary<NodeId, (Value Bare, Notice Said)>();
+        foreach (var node in results.Where(r => r.Value.Warnings.Any(w => w.Code == PartAgain.Code)).Select(r => r.Key).Union(said.Keys).ToList())
+        {
+            var value = results[node];
+            var bare = value.Warnings.Any(w => w.Code == PartAgain.Code) ? value with { Warnings = [.. value.Warnings.Where(w => w.Code != PartAgain.Code)] } : value;
+            var now = said.TryGetValue(node, out var notice) ? bare with { Warnings = [.. bare.Warnings, notice] } : bare;
+            if (notice is not null)
+            {
+                warned[node] = (bare, notice);
+            }
+
+            if (!value.Warnings.SequenceEqual(now.Warnings))
+            {
+                results[node] = now;
+                onResult?.Invoke(new NodeResult(node, now, false, TimeSpan.Zero));
+            }
+        }
+
+        _warned = warned;
     }
+
+    /// <summary>
+    /// What the last finished run said of a part twice in a List, by node: the result as it was without it, and what was
+    /// said. While the next run works the model out, a node whose result comes back the same carries it over, so the
+    /// warning and its answers don't vanish from the problems list and the inspector until the run is done; the pass after
+    /// the run confirms it or takes it away. Read while a run goes, replaced when it ends.
+    /// </summary>
+    private volatile IReadOnlyDictionary<NodeId, (Value Bare, Notice Said)> _warned = new Dictionary<NodeId, (Value, Notice)>();
 
     /// <summary>
     /// A preview of a function's body with its inputs' defaults, so its nodes show results while it is edited (C8). An
@@ -374,6 +400,14 @@ public sealed class Evaluator
             if (result.Value is ErrorValue { Cause: null, IsNotRun: false, Code: not "swarf.not-taken" } failed)
             {
                 result = (failed with { Cause = node.Id }, result.FromCache);
+            }
+
+            // What the last run said of a part twice in a List, carried over while this one runs where the node's result
+            // is the same as then (or served from the cache): the pass after the run confirms it, or takes it away.
+            if (scope.Reported && evaluator._warned.TryGetValue(node.Id, out var warned) && result.Value is not (ErrorValue or OffValue) &&
+                !result.Value.Warnings.Any(w => w.Code == PartAgain.Code) && (result.FromCache || result.Value.Equals(warned.Bare)))
+            {
+                result = (result.Value with { Warnings = [.. result.Value.Warnings, warned.Said] }, result.FromCache);
             }
 
             if (scope.Reported)

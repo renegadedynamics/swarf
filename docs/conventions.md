@@ -563,8 +563,14 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       times: said once, on the last of the run (its **tip**), naming each item ("bracket appears 3 times in parts: as
       item 1, as item 2, turned, a Rotate of it, and as item 3, moved, a Move of turned."). Two items carrying one
       earlier item on are two runs, each warned of.
-    - **In a function's body**, a List shown as the body's result is said **on each call** of the function, after "In
-      Pair's body:", as what is in a body is shown, and read by the problems list and `check`, only through a call.
+    - **In a function's body**, a List shown as the body's result is said **on the first call** of the function through which it is shown, after "In
+      Pair's body:", as what is in a body is shown, and read by the problems list and `check`, only through a call. A
+      function's body is walked as its run left it, so a branch of an if in it not taken there is passed over.
+    - **While a run goes**, a node whose result comes back the same as in the last finished run (or from the cache)
+      **carries over** what that run said of it, so the warning and its two answers don't vanish from the problems list
+      and the inspector until the run is done; the pass after the run confirms it, says it anew or takes it away. A result
+      that has changed drops it until then. The evaluator does this, never the store, which holds and refuses nothing for
+      something pending.
     - **Edit it in place** (`Commands.EditInPlace`; `edit_in_place`, `swarf edit-in-place`): the run becomes one item, the
       tip, named as the part was. The part as first given, and any steps of the run between, move out of the List, the part
       named `bracket_drawn` (free where it goes), as Place against's "in an item's place" names it, so deleting the step
