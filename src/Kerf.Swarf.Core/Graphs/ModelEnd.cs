@@ -166,7 +166,7 @@ public static class ModelEnd
                 if (graph.Function(node.Operation) is { } f && at.Functions.Count <= Evaluation.Evaluator.MaxBlocks)
                 {
                     var inner = Way(at.Path, node.Id);
-                    Walk(Gives.Result(graph, registry, f.Body), new At(inner, false, at.Top ?? node.Id, [.. at.Functions, f.Id], ran?.Invoke(inner), at.Earlier, null));
+                    Walk(Own(f.Body), new At(inner, false, at.Top ?? node.Id, [.. at.Functions, f.Id], ran?.Invoke(inner), at.Earlier, null));
                 }
             }
             else if (node.Operation is Flow.Repeat or Flow.While or Flow.Until)
@@ -188,7 +188,7 @@ public static class ModelEnd
                 if (count is null)
                 {
                     var frame = new Frame(node, at, null, 0, at.Loops);
-                    Walk(Gives.Result(graph, registry, node.Block("body")?.Nodes ?? []), Inside(frame));
+                    Walk(Own(node.Block("body")?.Nodes ?? []), Inside(frame));
                 }
                 else
                 {
@@ -201,7 +201,7 @@ public static class ModelEnd
                 {
                     // Only the block taken: by the graph's results, a block not taken gives its nodes "not taken"; in a
                     // body or a loop's earlier pass, by which of its nodes ran that way, every block where that isn't known.
-                    if (Gives.Result(graph, registry, block.Nodes) is not { } last ||
+                    if (Own(block.Nodes) is not { } last ||
                         (at.ByResults ? Of(last.Id) is ErrorValue { Code: "swarf.not-taken" } : at.Done is not null && !at.Done.Contains(last.Id)))
                     {
                         continue;
@@ -261,7 +261,7 @@ public static class ModelEnd
             }
 
             var frame = new Frame(loop, outer, pass, count, outer.Loops);
-            if (Gives.Result(graph, registry, loop.Block("body")?.Nodes ?? []) is { } last)
+            if (Own(loop.Block("body")?.Nodes ?? []) is { } last)
             {
                 Walk(last, Inside(frame));
             }
@@ -296,6 +296,30 @@ public static class ModelEnd
                 Path = way, ByResults = outer.ByResults && last, Done = ran?.Invoke(way), Loops = frame,
                 Earlier = outer.Earlier ?? (!last && outer.Functions.Count == 0 ? frame.Loop.Id : null),
             };
+        }
+
+        // A block's result as the block's own node: its last that hands anything on, an off one standing as itself where
+        // it hands something on (its base reached from it, where the base stands), and passed over where it hands nothing.
+        // Never the base in its place (Gives.Result), as which nodes ran in a pass, and which block a pass took, are told by
+        // the block's own nodes: an off node's base may be the loop, or a node outside the block, which no pass's record
+        // holds.
+        Node? Own(IReadOnlyList<Node> nodes)
+        {
+            for (var i = nodes.Count - 1; i >= 0; i--)
+            {
+                var node = nodes[i];
+                if (HandingOn.HandsNothingOn(registry.Find, node, null))
+                {
+                    continue;
+                }
+
+                if (!node.Suppressed || (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is not null))
+                {
+                    return node;
+                }
+            }
+
+            return null;
         }
 
         // From the graph's end; or, previewing a function's body as it is edited, from the body's.

@@ -73,6 +73,40 @@ public sealed class PartAgainRunningTests
              "again: In an earlier pass of again: In Sw's body: drawn appears twice in pair");
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(10)]
+    [InlineData(1000)]
+    public async Task A_plain_loop_of_many_passes_handing_on_its_running_result_says_the_first_pass(int passes)
+    {
+        // The review's C5/C7: every pass after the first hands on the running result through an off node, back to pass
+        // 0's pair. The block a pass took is told by its own node that ran (the off node), never by what that hands on (the
+        // loop, which no pass's record holds), so each pass leads to the one before, back to the first.
+        var loop = Loop("again", passes);
+        var choose = Node.Create(Flow.Switch, 1, ("value", new LoopVariable(loop.Id))).WithName("choose")
+                         .WithBlocks(Block.Of(Flow.CasePrefix + "0", Pair()), Block.Of(Flow.Default, Off(loop)));
+        Once(await Said(Graph.Of(loop.WithBlocks(Block.Of("body", choose)))), "again: In an earlier pass of again: drawn appears twice in pair");
+    }
+
+    [Fact]
+    public async Task An_earlier_pass_handing_on_a_node_outside_its_block_walks_that_node_where_it_stands()
+    {
+        // In a loop of three passes, pass 1 alone takes a branch whose off node hands on a node outside the branch: the
+        // graph's own pair (outside the loop), or a pair made in the body each pass. Pushed, so pass 1 is shown; the pair is
+        // said on its item, whose result is real (the graph's, or the last pass's of a node every pass makes).
+        foreach (var inBody in new[] { false, true })
+        {
+            var pair = Pair(inBody ? "made" : "outside");
+            var start = Node.Create(Flow.List, 1).WithName("start");
+            var loop = Loop("again", 3, start);
+            var choose = Node.Create(Flow.Switch, 1, ("value", new LoopVariable(loop.Id))).WithName("choose")
+                             .WithBlocks(Block.Of(Flow.CasePrefix + "1", Off(pair)), Block.Of(Flow.Default, Box("plain")));
+            var body = inBody ? Block.Of("body", pair, choose, PushOnto(loop, choose)) : Block.Of("body", choose, PushOnto(loop, choose));
+            var graph = inBody ? Graph.Of(start, loop.WithBlocks(body)) : Graph.Of(pair, start, loop.WithBlocks(body));
+            Once(await Said(graph), $"moved: drawn appears twice in {pair.Name}");
+        }
+    }
+
     [Fact]
     public async Task A_pushing_loops_From_is_shown_with_its_passes_and_without_any()
     {
