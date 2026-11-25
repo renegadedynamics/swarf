@@ -534,10 +534,13 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     each run, from what ran, on the item's result, so the problems list, the inspector, `check` (the command line's and
     the assistants') and every kept file say it alike.
     - **Only a List shown as the model** is asked: the model's end, **as it ran**; a List, or a Group's shape, that is an
-      item of one, and so on in; the taken block's result of an if or a switch that is one; a loop's last pass's result,
-      or, where each pass **pushes onto the loop's running list** (its body ends in a Push onto the loop itself, or a Push
-      onto such a Push), **every pass's** pushed item, as the running list holds them all (proposed, 25 November 2026,
-      `fix/review-follow-ups`); a function's body's result where a call of it is one. The end is found by **one rule, `ModelEnd`, which the view reads too**
+      item of one, and so on in; the taken block's result of an if or a switch that is one; a **Push**'s list and its item
+      (both are in what it gives); a **loop**'s result, its last pass's, and its **running result followed back**: inside a
+      pass, the loop itself (as a Push onto it, an off node handing it on, or a block that gives what it works on refers
+      to it) is the pass before's result, and before the first, its From, so a loop that pushes each pass onto its running
+      list shows every pass, and its From (proposed, 25 November 2026, `fix/review-follow-ups`; one rule, after a review
+      found a Push-only rule missed a running result handed on); a function's body's result where a call of it is one. The
+      end is found by **one rule, `ModelEnd`, which the view reads too**
       (`Shown.End`): the last node that gave a part, or a List or a Group holding one (`ModelEnd.HoldsPart`; one off
       handing such on), going back past what gave something else; where a node hasn't been worked out, or failed, by what
       the graph says it gives (`Gives.Part`). So the evaluator says the warning **once the run is done**, from its results,
@@ -545,8 +548,10 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       graph), `Gives.Part` alone decides, an if, a switch or a loop giving a part only where every block that gives
       anything gives one (its From standing for an empty block, and for a loop, which may run no passes), and what can't be
       told counting as no part, so it stays on the List: a mistake there is a false alarm, never silence. A List given to an
-      operation (a Loft's sections, a Cut's or a Join's tools, a Hole's points, a `push`) is **data**: its items are the
-      operation's to use, never bodies of the model, and never warned of.
+      operation (a Loft's sections, a Cut's or a Join's tools, a Hole's points) is **data**: its items are the
+      operation's to use, never bodies of the model, and never warned of. A Push is not such an operation: the list it is
+      given, with its item after, is what it gives, so where that is shown, both are (proposed, 25 November 2026; before,
+      a `push` was listed here as data).
     - **The same part again** is an item whose result **carries an earlier item's shape on**, as a delete and a suppress
       judge it (D1, `HandingOn.BaseOf`): a built-in step whose base is a plain reference to that item (a Move, a Rotate, a
       Scale, a Place against of it; a Fillet, a Chamfer, a Shell or a Draft of it; a Cut, a Join or an Intersect with it
@@ -571,12 +576,14 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       call. Each call's body is walked **by its own run**: the body's nodes that ran for it (`Run.Ran`, kept by the way a
       block ran, each call and each loop's pass in it, "c0/inner", "again#1/pick", `ModelEnd.Way` and `ModelEnd.Pass`), so
       a call whose if took the branch giving the List warns and one whose if took the other doesn't, whatever their order.
-      A call in a loop is walked for **each pass the loop shows**: its last alone for a plain loop, as its result is the
-      one given on; every pass for a loop pushing onto its running list (proposed, 25 November 2026), so an earlier pass
-      whose call gave the List twice is said on the call. A List of the graph's own shown only in an earlier pass, in a
-      branch the last pass didn't take, has items whose results are "not taken": it is said **on the loop**, "In an
-      earlier pass of again: …", and answered on the item. Where a call's or a pass's run isn't known (none of its nodes
-      ran, or the loop failed), it is walked from the graph, every block, so a mistake is a false alarm.
+      A call in a loop is walked for **each pass the loop shows**, each pass by what ran in it: its last alone for a loop
+      whose result leads nowhere back, as its result is the one given on; and each pass its running result leads back to
+      (proposed, 25 November 2026), so an earlier pass whose call gave the List twice is said on the call. Where what shows
+      it in an earlier pass (the item of a List of the graph's own, or the call) has the last pass's result "not taken",
+      it is said **on the loop**, "In an earlier pass of again: …", and answered where it would have been. Where a call's
+      or a pass's run isn't known (none of its nodes ran, or the loop failed), it is walked from the graph, every block,
+      once, its running result then its From, so a mistake is a false alarm. A running result followed back walks one pass
+      at a time without the walk's stack, so a thousand passes cost a thousand steps.
     - **A call's warning is answered in the function's body, never on the call**: an answer there changes every call of
       the function. The call's warning says so ("Open Pick (edit the function) and answer it there, on moved: …"); the
       inspector shows Edit it in place and Keep both only on a List's item; on a call both are refused, saying the same.

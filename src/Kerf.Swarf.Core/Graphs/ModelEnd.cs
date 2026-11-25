@@ -65,49 +65,59 @@ public static class ModelEnd
     // found, and every block is walked.
     private static string UnknownPass(string? around, NodeId loop) => $"{Way(around, loop)}#?";
 
-    /// <summary>One of the graph's calls through which a List in a function's body is shown, and the functions it is
-    /// shown through, the graph's call's first and the one whose body holds the List last; or, with no functions, a loop
-    /// of the graph's own in an earlier pass of which a List of the graph's is shown (its running list holds every pass),
-    /// whose nodes' results are the last pass's.</summary>
-    public sealed record Showing(NodeId Call, IReadOnlyList<string> Functions);
+    /// <summary>
+    /// A way a List is shown other than as the graph's own, as it stands: through <paramref name="Call"/>, one of the graph's
+    /// calls, and <paramref name="Functions"/>, the functions it goes through, the call's first and the one whose body
+    /// holds the List last; and through <paramref name="Earlier"/>, a loop of the graph's own in an earlier pass of which
+    /// it is shown, whose nodes' results (and calls') are the last pass's, so the loop is where it can be said where they
+    /// can't. A List of the graph's own shown only in an earlier pass has no call.
+    /// </summary>
+    public sealed record Showing(NodeId? Call, IReadOnlyList<string> Functions, NodeId? Earlier = null);
+
+    // Where the walk is: the way the nodes are worked out (null for the graph's own outside any loop); whether the run's
+    // results are this way's (the graph's own nodes, and a loop's last pass, each loop round it at its last); the call
+    // shown through and the functions through; the nodes that ran this way (null where not known); the graph's loop in an
+    // earlier pass of which it is; and the loops round it, innermost first, within this body or the graph.
+    private sealed record At(string? Path, bool ByResults, NodeId? Top, IReadOnlyList<string> Functions, IReadOnlySet<NodeId>? Done, NodeId? Earlier, Frame? Loops);
+
+    // A loop being walked: the loop, where it stands (its own way, outside its passes), which of its passes (null where its
+    // run isn't known) of how many, and the loops round it.
+    private sealed record Frame(Node Loop, At Outer, int? Pass, int Count, Frame? Parent);
 
     /// <summary>
     /// The Lists shown as the model, by the results of a run: its end; each List or Group's shape that is an item of one,
-    /// and so on in; the taken block's result of an if or a switch that is one; a loop's last pass's, or, where its passes
-    /// push to its running list, every pass's item; and in a function's body, the body's result, for each of the graph's
-    /// calls that is one. Each is walked as its own run went (<paramref name="ran"/>: the nodes that ran, by the way they
-    /// were worked out, <see cref="Way"/> and <see cref="Pass"/>: "c0/inner", "again#1/pick"; <paramref name="passes"/>:
+    /// and so on in; the taken block's result of an if or a switch that is one; a Push's list and its item; a loop's
+    /// result, its last pass's, and where that leads to the loop's running result (a Push onto the loop, an off node
+    /// handing it on), the pass before's, and so back to its From; and in a function's body, the body's result, for each of
+    /// the graph's calls that is one. Each is walked as its own run went (<paramref name="ran"/>: the nodes that ran, by the
+    /// way they were worked out, <see cref="Way"/> and <see cref="Pass"/>: "c0/inner", "again#1/pick"; <paramref name="passes"/>:
     /// how many passes each loop ran, by its way), or from the graph where that isn't known, every block then walked, so a
-    /// mistake is a false alarm. With each List, the calls through which it is shown (none for one of the graph's own).
+    /// mistake is a false alarm. With each List, the ways it is shown other than as the graph's own (<see cref="Showing"/>).
     /// </summary>
     public static IReadOnlyDictionary<NodeId, IReadOnlyList<Showing>> Shown(Graph graph, Registry registry, Func<NodeId, Value?> result,
                                                                            Func<string, IReadOnlySet<NodeId>?>? ran = null, bool unsure = true,
                                                                            IReadOnlyList<Node>? from = null, Func<string, int?>? passes = null)
     {
         var lists = new Dictionary<NodeId, List<Showing>>();
-        // The loops being walked, each with how many functions deep: a node of a loop's body may lead back to the loop
-        // itself (a reference to it from inside is its running result, as an off last node's base), which is already being
-        // walked, and whose passes' ways would otherwise grow without end. A function calling itself meets its loop again
-        // one function deeper, which is walked.
-        var walking = new HashSet<(NodeId Loop, int Depth)>();
         var seen = new HashSet<(string? Path, NodeId Node)>();
-        // In: the way the node is worked out (null for the graph's own nodes outside any loop); whether the run's results
-        // are this way's (the graph's own nodes, and a loop's last pass, each loop round it at its last); the call shown
-        // through, the functions through, and the nodes that ran this way (null where not known).
-        void Walk(Node? node, string? path, bool byResults, NodeId? top, IReadOnlyList<string> functions, IReadOnlySet<NodeId>? done)
+        // A loop's running result in a pass is the pass before's result: walked after the walk that met it, not inside it,
+        // so a thousand passes back to the From are a thousand turns of this list, never a thousand frames of the stack.
+        var later = new Stack<Action>();
+
+        void Walk(Node? node, At at)
         {
-            if (node is null || !seen.Add((path, node.Id)))
+            if (node is null || !seen.Add((at.Path, node.Id)))
             {
                 return;
             }
 
-            Value? Of(NodeId id) => byResults ? result(id) : null;
+            Value? Of(NodeId id) => at.ByResults ? result(id) : null;
             if (node.Suppressed || Of(node.Id) is OffValue)
             {
                 // Off: what it hands on is shown, as its base.
-                if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b)
+                if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r))
                 {
-                    Walk(b.Node, path, byResults, top, functions, done);
+                    Reach(r.Node, at);
                 }
 
                 return;
@@ -115,78 +125,74 @@ public static class ModelEnd
 
             if (node.Operation == Flow.List)
             {
-                var by = lists.TryGetValue(node.Id, out var known) ? known : lists[node.Id] = [];
-                if (top is { } t && !by.Any(x => x.Call == t && x.Functions.SequenceEqual(functions)))
+                if (at.Top is not null || at.Earlier is not null)
                 {
-                    by.Add(new Showing(t, functions));
+                    var by = lists.TryGetValue(node.Id, out var known) ? known : lists[node.Id] = [];
+                    if (!by.Any(x => x.Call == at.Top && x.Earlier == at.Earlier && x.Functions.SequenceEqual(at.Functions)))
+                    {
+                        by.Add(new Showing(at.Top, at.Functions, at.Earlier));
+                    }
+                }
+                else
+                {
+                    lists.TryAdd(node.Id, []);
                 }
 
                 foreach (var item in node.Block("items")?.Nodes ?? [])
                 {
-                    Walk(item, path, byResults, top, functions, done);
+                    Walk(item, at);
                 }
             }
             else if (node.Operation == Flow.Group)
             {
-                Walk(byResults ? Flow.ShapeOf(node, registry.Find, id => graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(registry.Find, n, Of(id)))
-                         : Gives.ShapeOf(node, registry), path, byResults, top, functions, done);
+                Walk(at.ByResults ? Flow.ShapeOf(node, registry.Find, id => graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(registry.Find, n, Of(id)))
+                         : Gives.ShapeOf(node, registry), at);
+            }
+            else if (node.Operation == Push)
+            {
+                // A Push gives its list with its item after: both are shown.
+                foreach (var argument in new[] { "list", "item" })
+                {
+                    if (node.Arguments.GetValueOrDefault(argument) is NodeReference r)
+                    {
+                        Reach(r.Node, at);
+                    }
+                }
             }
             else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
-                // A body is walked for each path of calls that shows it, by that path's own run.
-                if (graph.Function(node.Operation) is { } f && functions.Count <= Evaluation.Evaluator.MaxBlocks)
+                // A body is walked for each path of calls that shows it, by that path's own run; it sees nothing round the
+                // call, so no loop round it either.
+                if (graph.Function(node.Operation) is { } f && at.Functions.Count <= Evaluation.Evaluator.MaxBlocks)
                 {
-                    var inner = Way(path, node.Id);
-                    // Shown through the graph's call first met (a loop's earlier pass is no call: a call within it is).
-                    Walk(Gives.Result(graph, registry, f.Body), inner, false, top is { } t && functions.Count > 0 ? t : node.Id, [.. functions, f.Id], ran?.Invoke(inner));
+                    var inner = Way(at.Path, node.Id);
+                    Walk(Gives.Result(graph, registry, f.Body), new At(inner, false, at.Top ?? node.Id, [.. at.Functions, f.Id], ran?.Invoke(inner), at.Earlier, null));
                 }
             }
             else if (node.Operation is Flow.Repeat or Flow.While or Flow.Until)
             {
-                if (!walking.Add((node.Id, functions.Count)))
+                // Met within one of its own passes (an off node's block giving on what the block works on, the loop's
+                // running result), it is that: the pass before's.
+                for (var around = at.Loops; around is not null; around = around.Parent)
                 {
-                    return;
-                }
-
-                try
-                {
-                    // A loop gives its last pass's result, so that pass alone is shown; but where each pass pushes onto the
-                    // loop's running list, the list holds every pass's item, so every pass is.
-                    if (node.Block("body") is not { } body || Gives.Result(graph, registry, body.Nodes) is not { } last ||
-                        (byResults && Of(last.Id) is ErrorValue { Code: "swarf.not-taken" or "swarf.no-passes" }))
+                    if (around.Loop.Id == node.Id)
                     {
+                        Running(around);
                         return;
                     }
-
-                    var count = passes?.Invoke(Way(path, node.Id));
-                    var pushed = Pushed(node, body, last);
-                    if (count is null)
-                    {
-                        // Not known how it ran: walked from the graph, every block, as one pass, so a mistake is a false alarm.
-                        var unknown = UnknownPass(path, node.Id);
-                        foreach (var item in pushed ?? [last])
-                        {
-                            Walk(item, unknown, false, top, functions, null);
-                        }
-
-                        return;
-                    }
-
-                    for (var pass = pushed is null ? count.Value - 1 : 0; pass < count.Value; pass++)
-                    {
-                        var way = Pass(path, node.Id, pass);
-                        var lastPass = pass == count.Value - 1;
-                        foreach (var item in pushed ?? [last])
-                        {
-                            // The run's results are the last pass's alone; a List of the graph's own shown in an earlier pass
-                            // is shown through the loop, as its items' results aren't that pass's.
-                            Walk(item, way, byResults && lastPass, top ?? (lastPass ? null : node.Id), functions, ran?.Invoke(way));
-                        }
-                    }
                 }
-                finally
+
+                // Its result: its last pass's; the From where it ran none; its body walked from the graph, once, where how
+                // it ran isn't known.
+                var count = passes?.Invoke(Way(at.Path, node.Id));
+                if (count is null)
                 {
-                    walking.Remove((node.Id, functions.Count));
+                    var frame = new Frame(node, at, null, 0, at.Loops);
+                    Walk(Gives.Result(graph, registry, node.Block("body")?.Nodes ?? []), Inside(frame));
+                }
+                else
+                {
+                    After(node, at, count.Value - 1, count.Value);
                 }
             }
             else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)
@@ -196,53 +202,110 @@ public static class ModelEnd
                     // Only the block taken: by the graph's results, a block not taken gives its nodes "not taken"; in a
                     // body or a loop's earlier pass, by which of its nodes ran that way, every block where that isn't known.
                     if (Gives.Result(graph, registry, block.Nodes) is not { } last ||
-                        (byResults ? Of(last.Id) is ErrorValue { Code: "swarf.not-taken" } : done is not null && !done.Contains(last.Id)))
+                        (at.ByResults ? Of(last.Id) is ErrorValue { Code: "swarf.not-taken" } : at.Done is not null && !at.Done.Contains(last.Id)))
                     {
                         continue;
                     }
 
-                    Walk(last, path, byResults, top, functions, done);
+                    Walk(last, at);
                 }
             }
         }
 
-        // From the graph's end; or, previewing a function's body as it is edited, from the body's.
-        Walk(Of(graph, registry, from ?? graph.Nodes, result, unsure), null, true, null, [], null);
-        return lists.ToDictionary(l => l.Key, l => (IReadOnlyList<Showing>)l.Value);
-    }
-
-    /// <summary>
-    /// Where a loop's body ends in pushing onto the loop's running list (a Push whose list is the loop itself, or a Push
-    /// onto such a Push), the nodes of the body each pass pushes, in the order pushed; else null. Only an item that is a
-    /// node of the body is one: a value from outside it is the same in every pass.
-    /// </summary>
-    private static List<Node>? Pushed(Node loop, Block body, Node last)
-    {
-        var items = new List<Node>();
-        for (var at = last; ;)
+        // A node a reference leads to, walked where it stands: the loop being walked itself is its running result (the pass
+        // before's); a node inside a loop being walked, in that loop's pass; any other, where the loops round the walk
+        // stand (a node of the graph's, or of this body, outside them all).
+        void Reach(NodeId target, At at)
         {
-            if (at.Operation != Push || at.Arguments.GetValueOrDefault("list") is not NodeReference onto)
+            if (graph.Find(target) is not { } place)
             {
-                return null;
+                return;
             }
 
-            if (at.Arguments.GetValueOrDefault("item") is NodeReference { Node: var item } && body.Nodes.FirstOrDefault(n => n.Id == item) is { } pushed)
+            var outermost = at;
+            for (var frame = at.Loops; frame is not null; frame = frame.Parent)
             {
-                items.Insert(0, pushed);
+                if (frame.Loop.Id == target)
+                {
+                    Running(frame);
+                    return;
+                }
+
+                if (place.Owners.Any(o => o.Owner.Id == frame.Loop.Id))
+                {
+                    Walk(place.Node, Inside(frame));
+                    return;
+                }
+
+                outermost = frame.Outer;
             }
 
-            if (onto.Node == loop.Id)
-            {
-                return items;
-            }
-
-            if (body.Nodes.FirstOrDefault(n => n.Id == onto.Node) is not { } before)
-            {
-                return null;
-            }
-
-            at = before;
+            Walk(place.Node, outermost);
         }
+
+        // A loop's running result within a pass: the pass before's result; the From in its first pass, or where how it ran
+        // isn't known.
+        void Running(Frame frame)
+        {
+            later.Push(frame.Pass is { } pass ? () => After(frame.Loop, frame.Outer, pass - 1, frame.Count) : () => From(frame.Loop, frame.Outer));
+        }
+
+        // A loop's result after a pass: what its body's last node gave in that pass (an empty body hands on the running
+        // result); before its first, its From.
+        void After(Node loop, At outer, int pass, int count)
+        {
+            if (pass < 0)
+            {
+                From(loop, outer);
+                return;
+            }
+
+            var frame = new Frame(loop, outer, pass, count, outer.Loops);
+            if (Gives.Result(graph, registry, loop.Block("body")?.Nodes ?? []) is { } last)
+            {
+                Walk(last, Inside(frame));
+            }
+            else
+            {
+                Running(frame);
+            }
+        }
+
+        void From(Node loop, At outer)
+        {
+            if (loop.Arguments.GetValueOrDefault(Flow.From) is NodeReference r)
+            {
+                Reach(r.Node, outer);
+            }
+        }
+
+        // The walk inside a loop's pass: its own way, the run's results only for the last pass (each loop round it at its
+        // last), and, for an earlier pass of a loop of the graph's own, that loop to say what can't be said on its items.
+        At Inside(Frame frame)
+        {
+            var outer = frame.Outer;
+            if (frame.Pass is not { } pass)
+            {
+                return outer with { Path = UnknownPass(outer.Path, frame.Loop.Id), ByResults = false, Done = null, Loops = frame };
+            }
+
+            var way = Pass(outer.Path, frame.Loop.Id, pass);
+            var last = pass == frame.Count - 1;
+            return outer with
+            {
+                Path = way, ByResults = outer.ByResults && last, Done = ran?.Invoke(way), Loops = frame,
+                Earlier = outer.Earlier ?? (!last && outer.Functions.Count == 0 ? frame.Loop.Id : null),
+            };
+        }
+
+        // From the graph's end; or, previewing a function's body as it is edited, from the body's.
+        Walk(Of(graph, registry, from ?? graph.Nodes, result, unsure), new At(null, true, null, [], null, null, null));
+        while (later.Count > 0)
+        {
+            later.Pop()();
+        }
+
+        return lists.ToDictionary(l => l.Key, l => (IReadOnlyList<Showing>)l.Value);
     }
 
     // A Push onto a list (BuiltIn's list.push).

@@ -174,19 +174,24 @@ public sealed class Evaluator
         foreach (var (tip, run) in PartAgain.In(graph, _registry, shown.Keys))
         {
             var warning = PartAgain.Warning(graph, _registry, run);
-            // On the item; for a List in a function's body, on every call that shows it, each by its own run; for one shown
-            // only in an earlier pass of a loop, in a branch the last pass didn't take (so the item's result is "not
-            // taken"), on the loop.
-            var showing = shown[run.List];
-            var calls = showing.Where(c => c.Functions.Count > 0).ToList();
-            IEnumerable<(NodeId, Notice)> on = calls.Count > 0 ? calls.Select(c => (c.Call, OnCall(graph, run, warning, c.Functions)))
-                : showing.Count > 0 && results.GetValueOrDefault(tip) is null or ErrorValue { Code: "swarf.not-taken" } ? showing.Select(c => (c.Call, InAPass(graph, run, warning, c.Call)))
-                : [(tip, warning)];
-            foreach (var (node, notice) in on)
+            // On the item; for a List in a function's body, on every call that shows it, each by its own run. Where that
+            // node's result is the last pass's of a loop and that pass didn't take it ("not taken"), but an earlier pass's
+            // is shown, on the loop.
+            IEnumerable<(NodeId Node, Notice Notice)> Placed(ModelEnd.Showing showing)
             {
-                if (results.GetValueOrDefault(node) is not (null or ErrorValue or OffValue))
+                var notice = showing.Functions.Count > 0 ? OnCall(graph, run, warning, showing.Functions) : warning;
+                var on = showing.Call ?? tip;
+                return results.GetValueOrDefault(on) is not (null or ErrorValue or OffValue) ? [(on, notice)]
+                    : showing.Earlier is { } loop && results.GetValueOrDefault(on) is null or ErrorValue { Code: "swarf.not-taken" } ? [(loop, InAPass(graph, run, notice, loop, on))]
+                    : [];
+            }
+
+            foreach (var (node, notice) in shown[run.List] is { Count: > 0 } showings ? showings.SelectMany(Placed) : [(tip, warning)])
+            {
+                if (results.GetValueOrDefault(node) is not (null or ErrorValue or OffValue) &&
+                    !(said.TryGetValue(node, out var list) ? list : said[node] = []).Contains(notice))
                 {
-                    (said.TryGetValue(node, out var list) ? list : said[node] = []).Add(notice);
+                    said[node].Add(notice);
                 }
             }
         }
@@ -231,16 +236,18 @@ public sealed class Evaluator
         };
     }
 
-    // The warning as a loop says it, for a List shown only in an earlier pass (the loop's running list holds every pass's):
-    // the item has the last pass's result, "not taken", so it is said on the loop, and answered on the item.
-    private static Notice InAPass(Graph graph, PartAgain.Run run, Notice warning, NodeId loop)
+    // The warning as a loop says it, where what shows it in an earlier pass (the item, or the call) has the last pass's
+    // result, one that pass didn't take: said on the loop, and answered where it would have been, on the item (for a call,
+    // in its function's body, as the call's words say).
+    private static Notice InAPass(Graph graph, PartAgain.Run run, Notice notice, NodeId loop, NodeId on)
     {
         var name = graph[loop].Name ?? "the loop";
+        var where = graph[on].Name ?? "its item";
         var tip = graph[run.Tip].Name ?? "its item";
-        return warning.After($"In an earlier pass of {name}") with
+        var why = $"{where} is in a branch of {name}'s body that its last pass didn't take, so it shows that pass's result, not this.";
+        return notice.After($"In an earlier pass of {name}") with
         {
-            Try = $"The List is in a branch of {name}'s body that its last pass didn't take, so {tip} shows that pass's result, not this. Answer it on {tip}: " +
-                  "Edit it in place or Keep both.",
+            Try = on == run.Tip ? $"{why} Answer it on {tip}: Edit it in place or Keep both." : $"{why} {notice.Try}",
         };
     }
 
