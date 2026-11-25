@@ -241,6 +241,21 @@ public sealed class FileCompatibilityTests
 
             await Save(folder, Held.In(folder), Path.Combine("holes", "other"), Plate(opened));
             Assert.Equal(new[] { opened }, KeptRows(folder)["holes/other"].Single().Rows);
+
+            // A row taken out of the library: refused, naming the kept file and the row, where the kept file holds none to
+            // keep (never a null, nor a row written short); kept from the kept file where it does.
+            var none = new TableLibrary([], []);
+            var insert = Holes(none).Single(h => h.Name == "insert-m3").Graph;
+            var insertName = Path.Combine("holes", "insert-m3");
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => Save(folder, Held.In(folder), insertName, insert));
+            Assert.Contains("holes/insert-m3 uses the insert size M3", refused.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(Path.Combine(folder, insertName + ".swarf")));
+            Assert.Contains("a-makers-own-row", Holes(none).Select(h => h.Name));
+
+            File.Copy(Path.Combine(Root(), Current, insertName + ".swarf"), Path.Combine(folder, insertName + ".swarf"));
+            var keptInsert = KeptRows(folder)["holes/insert-m3"];
+            await Save(folder, Held.In(folder), insertName, insert);
+            Assert.True(keptInsert.SequenceEqual(KeptRows(folder)["holes/insert-m3"]), "The kept insert row wasn't kept when the library lost it.");
         }
         finally
         {
@@ -1305,7 +1320,7 @@ public sealed class FileCompatibilityTests
         static Node Plate() => N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(8)));
         static Argument At(double x) => Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 8);
         Graph Rows(Graph graph, params string[] keys) =>
-            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Screws, from.Row(TableKind.Screws, k)!));
+            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Screws, LibraryRow(from, TableKind.Screws, k)));
 
         foreach (var (kind, size) in new[] { ("plain", "M4"), ("counterbored", "M5"), ("countersunk", "M3") })
         {
@@ -1349,14 +1364,14 @@ public sealed class FileCompatibilityTests
         {
             // The maker's printer prints tight: the document's M3 opened by a tenth, which every M3 hole reads.
             var plate = Plate();
-            var opened = from.Row(TableKind.Screws, "M3")!.With("clearance", Mm(3.5)) with { Source = "ISO 273 medium, opened 0.1 mm for my printer" };
+            var opened = LibraryRow(from, TableKind.Screws, "M3").With("clearance", Mm(3.5)) with { Source = "ISO 273 medium, opened 0.1 mm for my printer" };
             yield return ("a-makers-own-row", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)))).WithRow(TableKind.Screws, opened));
         }
 
         // Threads and inserts (proposed, 22 November 2026): a threaded hole through, one blind with a thread to a depth, a
         // custom left-hand one, a pocket for an insert, and a bolt threaded on its shank.
         Graph Threads(Graph graph, params string[] keys) =>
-            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Threads, from.Row(TableKind.Threads, k)!));
+            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Threads, LibraryRow(from, TableKind.Threads, k)));
         {
             var plate = Plate();
             yield return ("threaded-m5", Threads(Graph.Of(plate, N("op.hole", ("at", At(-10)), ("target", Ref(plate)), ("kind", Choice("threaded")),
@@ -1379,12 +1394,12 @@ public sealed class FileCompatibilityTests
         {
             var plate = Plate();
             yield return ("insert-m3", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("insert")), ("insert", Choice("M3")),
-                ("extent", Choice("to-depth")), ("depth", Mm(6.7)))).WithRow(TableKind.Inserts, from.Row(TableKind.Inserts, "M3")!));
+                ("extent", Choice("to-depth")), ("depth", Mm(6.7)))).WithRow(TableKind.Inserts, LibraryRow(from, TableKind.Inserts, "M3")));
         }
 
         // Nut traps (proposed, 23 November 2026): one from the face, one slid in from the side, a thin nut from the far side,
         // and one with stepped bridging; each with its nut's row.
-        Graph Nuts(Graph graph) => graph.WithRow(TableKind.Nuts, from.Row(TableKind.Nuts, "M3")!);
+        Graph Nuts(Graph graph) => graph.WithRow(TableKind.Nuts, LibraryRow(from, TableKind.Nuts, "M3"));
         {
             var plate = Plate();
             yield return ("nut-trap-m3", Nuts(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("nut")), ("nut", Choice("M3"))))));
@@ -1776,7 +1791,7 @@ public sealed class FileCompatibilityTests
             var plate = Box();
             static Node Tapped(Node target, params (string, Argument)[] more) =>
                 N("op.hole", [("at", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)), ("target", Ref(target)), ("kind", new Literal(new ChoiceValue("threaded"))), .. more]);
-            Graph WithM5(Graph g) => g.WithRow(TableKind.Threads, from.Row(TableKind.Threads, "M5")!);
+            Graph WithM5(Graph g) => g.WithRow(TableKind.Threads, LibraryRow(from, TableKind.Threads, "M5"));
             yield return ("thread-size-with-no-row", Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))))));
             plate = Box();
             yield return ("thread-allowance-takes-the-thread", WithM5(Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))),
@@ -2061,15 +2076,12 @@ public sealed class FileCompatibilityTests
     /// The graph with each table row it has given the row its kept file already holds under that kind and key
     /// (<see cref="KeptRows"/>), whatever the library now holds; a row of a key the kept file hasn't, or a new kept file's,
     /// is the build's own. Changing a kept file's row on purpose is a new kept file, or the old one deleted first, as for
-    /// an input.
+    /// an input. A row the library hasn't got (<see cref="LibraryRow"/>) that the kept file doesn't hold either is refused,
+    /// naming the file and the row.
     /// </summary>
     private static Graph KeepRows(Graph graph, Held held, string kept)
     {
-        if (!held.Rows.TryGetValue(kept, out var tables))
-        {
-            return graph;
-        }
-
+        var tables = held.Rows.GetValueOrDefault(kept) ?? [];
         foreach (var table in graph.Tables.ToList())
         {
             foreach (var row in table.Rows.ToList())
@@ -2083,11 +2095,26 @@ public sealed class FileCompatibilityTests
 
                     graph = graph.WithRow(table.Kind, was);
                 }
+                else if (row.Source == NotInTheLibrary || table.Kind.Columns.Any(c => !row.Values.ContainsKey(c.Key)))
+                {
+                    throw new InvalidOperationException(
+                        $"{kept} uses the {table.Kind.RowName} {row.Key}, which isn't in Swarf's library (or lacks a figure), and the kept file holds no " +
+                        $"{table.Kind.Name}'s row of it to keep: give the generator a row of its own, or a size the library has.");
+                }
             }
         }
 
         return graph;
     }
+
+    /// <summary>
+    /// The library's row of a kind and key, as a generator copies it; or, where the library has none (the row taken out of
+    /// Swarf's tables), a stand-in with no figures, which <see cref="KeepRows"/> gives the kept file's row, or refuses.
+    /// </summary>
+    private static TableRow LibraryRow(TableLibrary library, TableKind kind, string key) =>
+        library.Row(kind, key) ?? new TableRow(key, new Dictionary<string, Literal>(), NotInTheLibrary);
+
+    private const string NotInTheLibrary = "not in Swarf's library";
 
     /// <summary>
     /// The graph with each file it holds given the bytes its kept file already holds under that name (<see cref="Inputs"/>),
