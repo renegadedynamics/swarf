@@ -80,27 +80,33 @@ public static class Warned
     /// <summary>
     /// Work tried only to find something out, its answer used but what it built thrown away (a figure to advise, confirmed
     /// by building it): what Kerf warns in it isn't about what the code goes on to give, so <see cref="Kept"/> keeps none.
-    /// The work must be done, all of it, on this thread before it returns: see the overloads below.
+    /// The work must be done, all of it, on this thread before it returns.
     /// </summary>
     public static T Trying<T>(System.Func<T> work)
     {
         // The trial is marked by a count on this thread alone, as the exported code may not carry what would follow work
-        // to other threads, so only synchronous work is in it: whatever a task's continuation, another thread or a lazy
+        // to other threads, so only synchronous work is in it: whatever a task's continuation, another thread, or a lazy
         // sequence does after this returns is outside the trial, and what Kerf warns in it would be kept as the node's.
-        // Swarf's own build refuses work that returns a task, at compile time (the overloads below, which exported code,
-        // compiled in Swarf first, has no need of); these catch, in a debug build, what slips past them as an object, and
-        // work that leaves this thread.
-        var thread = System.Environment.CurrentManagedThreadId;
+        // Swarf's own build refuses work typed as giving a task, at compile time (the overloads below, which the exported
+        // code, compiled in Swarf first, isn't given). What gives a task as a wider type (object, or a T named outright) is
+        // refused here, in every build, as the answer comes back: a task, a value task, one configured for awaiting, or an
+        // awaiter. Work that starts a task and doesn't give it back, or gives one inside something else (a tuple, an array,
+        // a Lazy), can't be told from synchronous work, and isn't caught.
         s_trialDepth++;
         try
         {
             var answer = work();
-            System.Diagnostics.Debug.Assert(!Unfinished(answer), "Warned.Trying was given work that finishes after it returns, so its warnings would be kept.");
+            // A value type's own type is known without boxing it; an object's is asked only where it holds a value type.
+            if (answer is System.Threading.Tasks.Task || (typeof(T).IsValueType ? Unfinished(typeof(T)) : answer is System.ValueType && Unfinished(answer.GetType())))
+            {
+                throw new System.InvalidOperationException("Warned.Trying was given work that goes on after it returns (" + (answer?.GetType() ?? typeof(T)).Name +
+                                                           "), so what Kerf warns in the rest of it would be kept: try each synchronous step instead.");
+            }
+
             return answer;
         }
         finally
         {
-            System.Diagnostics.Debug.Assert(System.Environment.CurrentManagedThreadId == thread, "Warned.Trying's work moved to another thread, outside the trial.");
             s_trialDepth--;
         }
     }
@@ -131,11 +137,15 @@ public static class Warned
         throw new System.NotSupportedException(NotAsync);
     // </not-exported>
 
-    // What would go on after Trying returns: a task, a value task or an asynchronous sequence, given back as some wider type.
-    private static bool Unfinished(object? answer) =>
-        answer is System.Threading.Tasks.Task or System.Threading.Tasks.ValueTask ||
-        (answer?.GetType() is { } type &&
-         (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Threading.Tasks.ValueTask<>) ||
-          System.Linq.Enumerable.Any(type.GetInterfaces(), i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Collections.Generic.IAsyncEnumerable<>))));
+    // A value type that goes on after Trying returns: a value task, or a task or a value task configured for awaiting, or
+    // its awaiter.
+    private static bool Unfinished(System.Type type) =>
+        type == typeof(System.Threading.Tasks.ValueTask) || type == typeof(System.Runtime.CompilerServices.ConfiguredTaskAwaitable) ||
+        type == typeof(System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable) || type == typeof(System.Runtime.CompilerServices.TaskAwaiter) ||
+        type == typeof(System.Runtime.CompilerServices.ValueTaskAwaiter) ||
+        (type.IsGenericType && type.GetGenericTypeDefinition() is var open &&
+         (open == typeof(System.Threading.Tasks.ValueTask<>) || open == typeof(System.Runtime.CompilerServices.ConfiguredTaskAwaitable<>) ||
+          open == typeof(System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable<>) || open == typeof(System.Runtime.CompilerServices.TaskAwaiter<>) ||
+          open == typeof(System.Runtime.CompilerServices.ValueTaskAwaiter<>)));
 }
 // </exported>

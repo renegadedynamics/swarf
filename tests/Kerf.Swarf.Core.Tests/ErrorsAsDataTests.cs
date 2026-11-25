@@ -568,6 +568,34 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void A_trial_or_a_probe_whose_work_gives_a_task_as_a_wider_type_throws_in_every_build()
+    {
+        // What the overloads can't see (a task given as object, or with its type named outright) is refused as the answer
+        // comes back, in Release too; synchronous answers, values and objects alike, come back as they were.
+        var task = Task.FromResult(1);
+        foreach (var trial in new Func<Func<object?>, object?>[] { w => Core.Warned.Trying(w), w => KerfWarnings.Probe(w) })
+        {
+            Assert.Throws<InvalidOperationException>(() => trial(() => task));
+            Assert.Throws<InvalidOperationException>(() => trial(() => new ValueTask<int>(1)));
+            Assert.Throws<InvalidOperationException>(() => trial(() => default(ValueTask)));
+            Assert.Throws<InvalidOperationException>(() => trial(() => task.ConfigureAwait(false)));
+            Assert.Throws<InvalidOperationException>(() => trial(() => task.GetAwaiter()));
+            Assert.Equal(1, trial(() => 1));
+            Assert.Null(trial(() => null));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => { _ = Core.Warned.Trying<Task<int>>(() => task); });
+        Assert.Throws<InvalidOperationException>(() => Core.Warned.Trying<ValueTask<int>>(() => new ValueTask<int>(1)));
+        Assert.Throws<InvalidOperationException>(() => KerfWarnings.Probe<System.Runtime.CompilerServices.ConfiguredTaskAwaitable<int>>(() => task.ConfigureAwait(false)));
+        Assert.Equal(2.5, Core.Warned.Trying(() => 2.5));
+
+        // The trial ended with the throw: a warning met afterwards is kept again.
+        Core.Warned.Begin();
+        Core.Warned.Kept(Kerf.Result<int>.Success(1, [Diagnostic.Warning(ModelingDiagnostics.NotCleaned, "After.")]));
+        Assert.Single(Core.Warned.Said);
+    }
+
+    [Fact]
     public void Kerf_090s_new_codes_read_well_already()
     {
         static ErrorValue Said(string operation, string code) =>
