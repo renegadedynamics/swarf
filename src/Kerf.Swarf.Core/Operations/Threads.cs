@@ -652,17 +652,20 @@ public static class Threads
     // before it, another inner wall or the screws first were tried where a cut came out invalid, and a cut Kerf can't make
     // now costs a long time to fail (a minute and more), which a retry would pay again.
     private static Part CutOnce(Part target, System.Collections.Generic.IReadOnlyList<Location> at, System.Collections.Generic.IReadOnlyList<double> phases,
-                                System.Collections.Generic.List<Shape> tools, string size) =>
-        Cut(target, [.. at.SelectMany((l, n) => tools.Select(t => (Shape)(l * new Part(Turned(t, phases[n]))).Shape))], size);
+                                System.Collections.Generic.List<Shape> tools, string size, System.Collections.Generic.List<global::Kerf.Diagnostic>? warned = null) =>
+        Cut(target, [.. at.SelectMany((l, n) => tools.Select(t => (Shape)(l * new Part(Turned(t, phases[n]))).Shape))], size, warned);
 
     // A cut of a thread's tools, Kerf's failure refused in the node's words with Kerf's own beside them. Where Kerf made the
     // cut and couldn't show it right (result.invalid: a thread of several starts, or tools that only just touch the part's
     // faces), it is said so, as Kerf refuses rather than give a wrong thread.
-    private static Part Cut(Part target, System.Collections.Generic.List<Shape> tools, string size)
+    // Its warnings are kept, and added to the list given, where one is (a sleeve's, kept with it).
+    private static Part Cut(Part target, System.Collections.Generic.List<Shape> tools, string size,
+                            System.Collections.Generic.List<global::Kerf.Diagnostic>? warned = null)
     {
         var made = Warned.Kept(target.Subtract(tools));
         if (made.TryGetValue(out var cut))
         {
+            warned?.AddRange(made.Diagnostics.Where(d => d.Severity == global::Kerf.Severity.Warning));
             return cut;
         }
 
@@ -677,8 +680,12 @@ public static class Threads
         };
     }
 
-    /// <summary>A threaded hole cut once into a plain cylinder (<see cref="Sleeve"/>), with its volume.</summary>
-    public sealed record SleeveCut(Part Sleeve, double Volume, double Radius, double Length);
+    /// <summary>A threaded hole cut once into a plain cylinder (<see cref="Sleeve"/>), with its volume, and what Kerf warned
+    /// of in cutting it (a cut made again another way), said again at every hole made from it.</summary>
+    public sealed record SleeveCut(Part Sleeve, double Volume, double Radius, double Length)
+    {
+        public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Warnings { get; init; } = [];
+    }
 
     // Sleeves already cut, by what defines them, shared by every hole of that kind: a document's eight M5 holes are cut
     // once, and an edit to the part they are in cuts none again. Bounded, the oldest forgotten first.
@@ -711,6 +718,8 @@ public static class Threads
         {
             if (Sleeves.TryGetValue(key, out var known))
             {
+                // Its cut isn't made again, so what Kerf warned of making it is said again here.
+                Warned.Keep(known.Warnings);
                 return known;
             }
         }
@@ -720,7 +729,8 @@ public static class Threads
         var radius = rMajor + pitch / 2;
         var tall = through ? length : length + pitch / 2;
         var blank = new Part(new Cylinder(radius, tall, align: new Alignment(Align.Center, Align.Center, Align.Max)).Shape);
-        var sleeve = CutOnce(blank, [new Location()], [0], HoleTool(major, pitch, allowance, length, through, threadDepth, leftHanded, leadIn), size);
+        var warned = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
+        var sleeve = CutOnce(blank, [new Location()], [0], HoleTool(major, pitch, allowance, length, through, threadDepth, leftHanded, leadIn), size, warned);
         if (through && threadDepth is null)
         {
             var form = new System.Collections.Generic.List<(double R, double Z)> { (0, -pitch / 2) };
@@ -754,10 +764,10 @@ public static class Threads
 
         if (ends.Count > 0)
         {
-            sleeve = Cut(sleeve, ends, size);
+            sleeve = Cut(sleeve, ends, size, warned);
         }
 
-        var made = new SleeveCut(sleeve, sleeve.Volume, radius, tall);
+        var made = new SleeveCut(sleeve, sleeve.Volume, radius, tall) { Warnings = warned };
         lock (Sleeves)
         {
             if (Sleeves.TryAdd(key, made))

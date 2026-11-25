@@ -135,6 +135,20 @@ public sealed class ThreadCutOnceTests
     }
 
     [Fact]
+    public void A_sleeve_Kerf_made_again_warns_at_every_hole_made_from_it_not_only_the_first()
+    {
+        // Request 44's M3 through a hair over 8 mm, with its lead-in: Kerf's first cut is proved wrong and made again with a
+        // fuzzy value (its decision 9603), and warns. The sleeve is cut once and kept for every hole of its kind, so a later
+        // hole must say the same, not only the hole that cut it.
+        Warned.Begin();
+        _ = Threads.Sleeve(3, 0.5, 0.2, 8.000001, true, null, false, true, "M3 a hair long");
+        Assert.Contains(Warned.Said, w => w.Code == "boolean.fuzzy-value");
+        Warned.Begin();
+        _ = Threads.Sleeve(3, 0.5, 0.2, 8.000001, true, null, false, true, "M3 a hair long");
+        Assert.Contains(Warned.Said, w => w.Code == "boolean.fuzzy-value");
+    }
+
+    [Fact]
     public void A_quarter_twenty_bolt_with_no_allowance_is_cut_once()
     {
         // The case the bolt's outer wall was moved for: 1/4-20, no allowance, right hand, its chamfer.
