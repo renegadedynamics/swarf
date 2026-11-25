@@ -268,7 +268,8 @@ rest, the sweeps over Kerf's threads were most of it, so their slowest cases are
 for the slow suite, `SWARF_SLOW_SUITE=1` (`SlowSuite`, as Kerf's `KERF_THREAD_SWEEP=1`): a case goes there only if a
 faster test holds what it guards, or it is one of many alike in a sweep whose other cases stay, and its sweep says which
 and why beside its cases. A case left out isn't found at all, so the ordinary run's total falls by exactly that many. The
-corpus checks (the kept files rewritten and their results) always run.
+corpus checks (the kept files rewritten and their results) always run. With the rest quicker, SuppressKeptFileTests (a
+minute in all) was the last class of a run and warned, so it is marked `[RunsLong]` too.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 the last published; for the offline period, below, the `0.10.0-offline.N` that `Directory.Packages.props`
