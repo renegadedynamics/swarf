@@ -153,7 +153,35 @@ public sealed class Evaluator
         var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
-        return new Dictionary<NodeId, Value>(run.Results);
+        var results = new Dictionary<NodeId, Value>(run.Results);
+        PartsAgain(graph, results, onResult);
+        return results;
+    }
+
+    /// <summary>
+    /// An item of a List shown as the model that is an earlier item's part again (C8, the owner's ruling;
+    /// <see cref="PartAgain"/>): said on the item, once the run is done, as which Lists are shown is the model's end as it
+    /// ran (<see cref="ModelEnd.Shown"/>, the rule the view reads), never a guess before; a List in a function's body on
+    /// each call through which it is shown, after "In Pair's body:", as only a call's result is kept.
+    /// </summary>
+    private void PartsAgain(Graph graph, Dictionary<NodeId, Value> results, Action<NodeResult>? onResult)
+    {
+        var shown = ModelEnd.Shown(graph, _registry, results.GetValueOrDefault);
+        foreach (var (tip, run) in PartAgain.In(graph, _registry, shown.Keys))
+        {
+            var warning = PartAgain.Warning(graph, _registry, run);
+            IEnumerable<(NodeId Node, Notice Said)> on = shown[run.List] is { Count: > 0 } calls
+                ? calls.Take(1).Select(c => (c, warning.After($"In {graph.Function(graph[c].Operation)?.Name ?? "the function"}'s body")))
+                : [(tip, warning)];
+            foreach (var (node, said) in on)
+            {
+                if (results.GetValueOrDefault(node) is { } value and not (ErrorValue or OffValue) && !value.Warnings.Contains(said))
+                {
+                    results[node] = value with { Warnings = [.. value.Warnings, said] };
+                    onResult?.Invoke(new NodeResult(node, results[node], false, TimeSpan.Zero));
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -346,25 +374,6 @@ public sealed class Evaluator
             if (result.Value is ErrorValue { Cause: null, IsNotRun: false, Code: not "swarf.not-taken" } failed)
             {
                 result = (failed with { Cause = node.Id }, result.FromCache);
-            }
-
-            // An item of a List that is an earlier item's part again (C8, the owner's ruling): the model has the part twice,
-            // which is said on the item, as a fact of the graph, whatever the item worked out to be.
-            if (result.Value is not (ErrorValue or OffValue) && PartAgain.Of(graph, evaluator._registry).TryGetValue(node.Id, out var again))
-            {
-                result = (result.Value with { Warnings = [.. result.Value.Warnings, PartAgain.Warning(graph, evaluator._registry, again)] }, result.FromCache);
-            }
-
-            // A call of a function whose body's result is such a List says it too: what is in a body is shown only through
-            // a call, and the problems list, check and the inspector read the call's result, not the body's.
-            if (result.Value is not (ErrorValue or OffValue) && node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) &&
-                PartAgain.InFunction(graph, evaluator._registry, node.Operation) is { Count: > 0 } inBody)
-            {
-                var name = graph.Function(node.Operation)?.Name ?? "the function";
-                result = (result.Value with
-                {
-                    Warnings = [.. result.Value.Warnings, .. inBody.Select(r => PartAgain.Warning(graph, evaluator._registry, r).After($"In {name}'s body"))],
-                }, result.FromCache);
             }
 
             if (scope.Reported)

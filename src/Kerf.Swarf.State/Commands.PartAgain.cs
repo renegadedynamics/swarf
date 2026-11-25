@@ -34,7 +34,7 @@ public static partial class Commands
             return s with { Refusal = "That node isn't in the graph." };
         }
 
-        if (!PartAgain.Of(s.Graph, registry).TryGetValue(tip, out var run))
+        if (PartAgain.RunOf(s.Graph, registry, tip) is not { } run)
         {
             return s with { Refusal = $"{Handles.Called(s.Graph, tip)} isn't an earlier item's part again, so there is nothing to edit in place." };
         }

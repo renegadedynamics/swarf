@@ -532,13 +532,18 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     3, moved, a Move of it." Items are numbered from 1 there, as the graph's labels number them. It is a fact of the graph,
     worked out once for each graph and put on the item's result by the evaluator, so the problems list, the inspector,
     `check` (the command line's and the assistants') and every kept file say it alike.
-    - **Only a List shown as the model** is asked: the graph's result, found as the view finds the model's end (the last
-      node that gives a part, or a List or a Group holding one, past a number, a sketch, a plane, or a List or Group of
-      only such things after it: `Gives.Part`, the one rule the warning and `Shown.End`, before a result is in, both read;
-      worked out, `Shown.End` asks the same of the results, and a test holds the two to agreeing); a List, or a Group's shape (`Flow.ShapeOf`, past a number after it), that is an item of one,
-      and so on in; an if's, a switch's or a loop's blocks' results where it is one; a function's body's result where a
-      call of it is one. A List given to an operation (a Loft's sections, a Cut's or a Join's tools, a Hole's points, a
-      `push`) is **data**: its items are the operation's to use, never bodies of the model, and never warned of.
+    - **Only a List shown as the model** is asked: the model's end, **as it ran**; a List, or a Group's shape, that is an
+      item of one, and so on in; the taken block's result of an if, a switch or a loop that is one; a function's body's
+      result where a call of it is one. The end is found by **one rule, `ModelEnd`, which the view reads too**
+      (`Shown.End`): the last node that gave a part, or a List or a Group holding one (`ModelEnd.HoldsPart`; one off
+      handing such on), going back past what gave something else; where a node hasn't been worked out, or failed, by what
+      the graph says it gives (`Gives.Part`). So the evaluator says the warning **once the run is done**, from its results,
+      and what is shown and what is warned of can't disagree. Before anything has run (what the commands ask of the
+      graph), `Gives.Part` alone decides, an if, a switch or a loop giving a part only where every block that gives
+      anything gives one (its From standing for an empty block, and for a loop, which may run no passes), and what can't be
+      told counting as no part, so it stays on the List: a mistake there is a false alarm, never silence. A List given to an
+      operation (a Loft's sections, a Cut's or a Join's tools, a Hole's points, a `push`) is **data**: its items are the
+      operation's to use, never bodies of the model, and never warned of.
     - **The same part again** is an item whose result **carries an earlier item's shape on**, as a delete and a suppress
       judge it (D1, `HandingOn.BaseOf`): a built-in step whose base is a plain reference to that item (a Move, a Rotate, a
       Scale, a Place against of it; a Fillet, a Chamfer, a Shell or a Draft of it; a Cut, a Join or an Intersect with it

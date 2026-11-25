@@ -57,46 +57,101 @@ public static class Gives
     }
 
     /// <summary>
-    /// Whether a node gives a part, as far as the graph says without running it: what the model's end is, for the view
-    /// (Shown.End, before a result is in) and for the warning of a part twice in a List (<see cref="PartAgain"/>) alike. A
-    /// node that gives a part, or what can't be told; a List one of whose items does, and so on in; a Group whose shape
-    /// does (its suppressed nodes passed over); a call whose body's last node does; a Push onto a list that does, or of an
-    /// item that does; an if, a switch or a
-    /// loop one of whose blocks' last nodes, or whose From, does. Not a sketch, a number, a plane, or a List or Group of
-    /// only such things, or none.
+    /// A block's result, as far as the graph says without running it: its last node that hands anything on, a suppressed
+    /// one standing for its base (what it hands on) and passed over where it has none, as the evaluator's block does.
     /// </summary>
-    public static bool Part(Graph graph, Registry registry, Node node, int depth = 0)
+    public static Node? Result(Graph graph, Registry registry, IReadOnlyList<Node> nodes)
+    {
+        for (var i = nodes.Count - 1; i >= 0; i--)
+        {
+            var node = nodes[i];
+            if (HandingOn.HandsNothingOn(registry.Find, node, null))
+            {
+                continue;
+            }
+
+            if (!node.Suppressed)
+            {
+                return node;
+            }
+
+            if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b)
+            {
+                return b.Node;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a node gives a part, as far as the graph says without running it: the model's end before a result is in,
+    /// for the view (Shown.End, <see cref="ModelEnd"/>) and for the warning of a part twice in a List
+    /// (<see cref="PartAgain"/>). A node that gives a part; a List one of whose items does, and so on in; a Group whose
+    /// shape does (its suppressed nodes passed over); a call whose body's result does; a Push onto a list that does, or of
+    /// an item that does; an if, a switch or a loop every one of whose blocks that gives anything gives one, its From
+    /// standing for an empty block (and, for a loop, which may run no passes, for itself). Not a sketch, a number, a plane,
+    /// or a List or Group of only such things, or none. What can't be told is <paramref name="unsure"/>: a part for the
+    /// view, so an earlier part is never shown in the place of one being worked out; not one for the warning, which then
+    /// stays on the List, so a mistake is a loud false alarm, never silence.
+    /// </summary>
+    public static bool Part(Graph graph, Registry registry, Node node, bool unsure, int depth = 0)
     {
         if (depth > 16)
         {
-            return true;
+            return unsure;
         }
 
         switch (node.Operation)
         {
             case Flow.List:
-                return (node.Block("items")?.Nodes ?? []).Any(n => !n.Suppressed && !HandingOn.HandsNothingOn(registry.Find, n, null) && Part(graph, registry, n, depth + 1));
+                return (node.Block("items")?.Nodes ?? []).Any(n => !n.Suppressed && !HandingOn.HandsNothingOn(registry.Find, n, null) && Part(graph, registry, n, unsure, depth + 1));
             case Flow.Group:
-                return ShapeOf(node, registry) is { } shape && Part(graph, registry, shape, depth + 1);
+                return ShapeOf(node, registry) is { } shape && Part(graph, registry, shape, unsure, depth + 1);
             case "list.push":
-                return node.Arguments.Values.Any(a => Referenced(graph, registry, node.Id, a, depth + 1));
+                return node.Arguments.Values.Any(a => Referenced(graph, registry, node.Id, a, unsure, depth + 1));
             case var call when call.StartsWith(Function.Prefix, StringComparison.Ordinal):
-                // A call gives what its body's last node gives.
-                return graph.Function(call) is not { Body.Count: > 0 } f || Part(graph, registry, f.Body[^1], depth + 1);
+                return graph.Function(call) is not { } f ? unsure : Result(graph, registry, f.Body) is { } last && Part(graph, registry, last, unsure, depth + 1);
             case var op when Flow.TakesFrom(op):
-                return node.Blocks.Where(b => b.Name != "condition" && b.Nodes.Count > 0).Any(b => Part(graph, registry, b.Nodes[^1], depth + 1)) ||
-                       (node.Arguments.GetValueOrDefault(Flow.From) is { } from && Referenced(graph, registry, node.Id, from, depth + 1));
+            {
+                var from = node.Arguments.GetValueOrDefault(Flow.From);
+                var gives = new List<bool>();
+                foreach (var block in node.Blocks.Where(b => b.Name != "condition"))
+                {
+                    if (Result(graph, registry, block.Nodes) is { } given)
+                    {
+                        gives.Add(Part(graph, registry, given, unsure, depth + 1));
+                    }
+                    else if (from is not null)
+                    {
+                        gives.Add(Referenced(graph, registry, node.Id, from, unsure, depth + 1));
+                    }
+                }
+
+                // A loop may run no passes, and then gives its From.
+                if (op is not (Flow.If or Flow.Switch) && from is not null)
+                {
+                    gives.Add(Referenced(graph, registry, node.Id, from, unsure, depth + 1));
+                }
+
+                return gives.Count > 0 && gives.All(g => g);
+            }
         }
 
-        return Of(graph, registry, node, depth + 1) is ValueKind.Part or ValueKind.Any;
+        return Of(graph, registry, node, depth + 1) switch
+        {
+            ValueKind.Part => true,
+            ValueKind.Any => unsure,
+            _ => false,
+        };
     }
 
     // Whether what a reference reaches gives a part, as above; a value written in place (a number) gives none.
-    private static bool Referenced(Graph graph, Registry registry, NodeId at, Argument reference, int depth) => reference switch
+    private static bool Referenced(Graph graph, Registry registry, NodeId at, Argument reference, bool unsure, int depth) => reference switch
     {
-        NodeReference r when graph.Find(r.Node) is { } place => Part(graph, registry, place.Node, depth),
-        PathReference p when HandingOn.Resolve(graph, p) is { Left.Count: 0 } reached && graph.Find(reached.Target) is { } target => Part(graph, registry, target.Node, depth),
-        NodeReference or PathReference or Input => Of(graph, registry, at, reference, depth) is ValueKind.Part or ValueKind.Any,
+        NodeReference r when graph.Find(r.Node) is { } place => Part(graph, registry, place.Node, unsure, depth),
+        PathReference p when HandingOn.Resolve(graph, p) is { Left.Count: 0 } reached && graph.Find(reached.Target) is { } target => Part(graph, registry, target.Node, unsure, depth),
+        NodeReference or PathReference or Input => Of(graph, registry, at, reference, depth) switch { ValueKind.Part => true, ValueKind.Any => unsure, _ => false },
         _ => false,
     };
 

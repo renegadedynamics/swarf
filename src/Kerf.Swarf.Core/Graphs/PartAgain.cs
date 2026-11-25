@@ -44,25 +44,36 @@ public static class PartAgain
         public NodeId Tip => Items[^1];
     }
 
-    /// <summary>Every run in a List shown as the model, by its tip. Worked out once for each graph.</summary>
+    /// <summary>
+    /// Every run in a List shown as the model before anything is worked out, by its tip, the model's end found from the
+    /// graph alone (<see cref="Gives.Part"/>, staying on the List where it can't be told, so a mistake is a false alarm).
+    /// What the evaluator says is decided by the model's end as it ran (<see cref="ModelEnd.Shown"/>); this is for what
+    /// is asked of the graph. Worked out once for each graph.
+    /// </summary>
     public static IReadOnlyDictionary<NodeId, Run> Of(Graph graph, Registry registry)
     {
-        var found = Found.GetValue(graph, g => new Runs(registry, Find(g, registry)));
-        return ReferenceEquals(found.Registry, registry) ? found.ByTip : Find(graph, registry);
+        var found = Found.GetValue(graph, g => new Runs(registry, Find(g, registry, ModelEnd.Shown(g, registry, _ => null, unsure: false).Keys)));
+        return ReferenceEquals(found.Registry, registry) ? found.ByTip : Find(graph, registry, ModelEnd.Shown(graph, registry, _ => null, unsure: false).Keys);
     }
 
-    /// <summary>The runs in a function's body (shown where a call of it is), by function id: what its calls say.</summary>
-    public static IReadOnlyList<Run> InFunction(Graph graph, Registry registry, string function) =>
-        [.. Of(graph, registry).Values.Where(r => graph.Find(r.List)?.Function?.Id == function)];
+    /// <summary>The runs in the Lists given, by tip: those a run of the model shows (<see cref="ModelEnd.Shown"/>).</summary>
+    public static IReadOnlyDictionary<NodeId, Run> In(Graph graph, Registry registry, IEnumerable<NodeId> lists) => Find(graph, registry, lists);
+
+    /// <summary>The run a List's item is the tip of, whether or not its List is shown now: what its answers act on, as
+    /// the warning on it asked. Null where it is no tip.</summary>
+    public static Run? RunOf(Graph graph, Registry registry, NodeId tip) =>
+        graph.Find(tip) is { Owners: [.., (var owner, "items")] } && owner.Operation == Flow.List && Find(graph, registry, [owner.Id]).TryGetValue(tip, out var run)
+            ? run
+            : null;
 
     private sealed record Runs(Registry Registry, IReadOnlyDictionary<NodeId, Run> ByTip);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Runs> Found = new();
 
     /// <summary>The earlier item of its List whose part a node carries on, leaving aside any copy mark it has (what keeping
-    /// it as a copy answers); null where it is none, or its List isn't shown as the model.</summary>
+    /// it as a copy answers); null where it is none.</summary>
     public static NodeId? Takes(Graph graph, Registry registry, NodeId id) =>
-        graph.Find(id) is { Owners: [.., (var owner, "items")] } place && owner.Operation == Flow.List && Shown(graph, registry).Contains(owner.Id) &&
+        graph.Find(id) is { Owners: [.., (var owner, "items")] } place && owner.Operation == Flow.List &&
         Taken(graph, registry, place.Nodes, place.Index) is { } at
             ? place.Nodes[at].Id
             : null;
@@ -90,10 +101,10 @@ public static class PartAgain
         return false;
     }
 
-    private static Dictionary<NodeId, Run> Find(Graph graph, Registry registry)
+    private static Dictionary<NodeId, Run> Find(Graph graph, Registry registry, IEnumerable<NodeId> lists)
     {
         var runs = new Dictionary<NodeId, Run>();
-        foreach (var listId in Shown(graph, registry))
+        foreach (var listId in lists)
         {
             if (graph.Find(listId)?.Node.Block("items")?.Nodes is not { Count: > 1 } items)
             {
@@ -126,113 +137,6 @@ public static class PartAgain
         }
 
         return runs;
-    }
-
-    /// <summary>
-    /// The Lists shown as the model: the graph's result, and each List or Group's shape that is an item of one, and so on
-    /// in; an if's, a switch's or a loop's blocks' results where it is one; a function's body's result where a call of it
-    /// is one. Never a List given to an operation as an input.
-    /// </summary>
-    private static HashSet<NodeId> Shown(Graph graph, Registry registry) =>
-        ShownOf.GetValue(graph, g =>
-        {
-            var lists = new HashSet<NodeId>();
-            var seen = new HashSet<NodeId>();
-            var functions = new HashSet<string>();
-            void Walk(Node? node)
-            {
-                if (node is null || !seen.Add(node.Id))
-                {
-                    return;
-                }
-
-                if (node.Operation == Flow.List)
-                {
-                    lists.Add(node.Id);
-                    foreach (var item in node.Block("items")?.Nodes ?? [])
-                    {
-                        Walk(item);
-                    }
-                }
-                else if (node.Operation == Flow.Group)
-                {
-                    Walk(ShapeOf(registry, node));
-                }
-                else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
-                {
-                    if (g.Function(node.Operation) is { } f && functions.Add(f.Id))
-                    {
-                        Walk(Result(g, registry, f.Body));
-                    }
-                }
-                else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)
-                {
-                    foreach (var block in node.Blocks)
-                    {
-                        Walk(Result(g, registry, block.Nodes));
-                    }
-                }
-            }
-
-            Walk(End(g, registry));
-            return new ShownLists(lists);
-        }).Lists;
-
-    private sealed record ShownLists(HashSet<NodeId> Lists);
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, ShownLists> ShownOf = new();
-
-    // The model's end, as the view finds it (Shown.End): the graph's last node that gives a part, or a List or a Group
-    // holding one, or what can't be told, going back past those that don't (a number, a sketch begun for the next
-    // feature, a plane, a List of sketches), by the one rule (Gives.Part); a suppressed one handing its base on counts as
-    // that base.
-    private static Node? End(Graph graph, Registry registry)
-    {
-        for (var i = graph.Nodes.Count - 1; i >= 0; i--)
-        {
-            var node = graph.Nodes[i];
-            if (HandingOn.HandsNothingOn(registry.Find, node, null))
-            {
-                continue;
-            }
-
-            if (node.Suppressed)
-            {
-                if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b && Gives.Part(graph, registry, b.Node))
-                {
-                    return b.Node;
-                }
-
-                continue;
-            }
-
-            if (Gives.Part(graph, registry, node))
-            {
-                return node;
-            }
-        }
-
-        return null;
-    }
-
-    // A group's shape, as the group itself gives it (Flow.ShapeOf), passing over what is suppressed.
-    private static Node? ShapeOf(Registry registry, Node group) => Gives.ShapeOf(group, registry);
-
-    // A block's result: its last node that hands anything on (a suppressed one hands on its base, so what is shown is that).
-    private static Node? Result(Graph graph, Registry registry, IReadOnlyList<Node> nodes)
-    {
-        for (var i = nodes.Count - 1; i >= 0; i--)
-        {
-            var node = nodes[i];
-            if (HandingOn.HandsNothingOn(registry.Find, node, null))
-            {
-                continue;
-            }
-
-            return node.Suppressed && HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b ? b.Node : node;
-        }
-
-        return null;
     }
 
     // The place of the earlier item whose part the item at this place carries on, leaving aside its copy mark; or null.
@@ -270,7 +174,7 @@ public static class PartAgain
 
         if (node.Operation == Flow.Group)
         {
-            return Within(graph, registry, node, ShapeOf(registry, node), froms, depth);
+            return Within(graph, registry, node, Gives.ShapeOf(node, registry), froms, depth);
         }
 
         if (node.Operation == Flow.List)
@@ -319,7 +223,7 @@ public static class PartAgain
             Argument? carried = null;
             foreach (var block in node.Blocks.Where(b => b.Name != "condition"))
             {
-                var result = Result(graph, registry, block.Nodes);
+                var result = Gives.Result(graph, registry, block.Nodes);
                 if (result is null && from is null)
                 {
                     continue;
@@ -375,7 +279,7 @@ public static class PartAgain
     private static bool BodyCarries(Graph graph, Registry registry, Function f, string input, int depth)
     {
         var body = f.Body.Select(n => n.Id).ToHashSet();
-        var at = Result(graph, registry, f.Body);
+        var at = Gives.Result(graph, registry, f.Body);
         for (var steps = 0; at is not null && steps <= body.Count; steps++)
         {
             switch (Carried(graph, registry, at, [], depth))

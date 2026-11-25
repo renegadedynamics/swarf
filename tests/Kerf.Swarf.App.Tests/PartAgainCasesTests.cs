@@ -88,7 +88,7 @@ public sealed class PartAgainCasesTests
     public async Task A_number_a_sketch_or_a_plane_after_the_List_and_a_number_after_a_Groups_shape_leave_it_the_model_and_warned_of()
     {
         // The model's end is found as the view finds it, past what gives no part, list or group (Gives.Of).
-        var number = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(3, Dimension.None)))).WithName("count");
+        var number = Node.Create("value.number", 1, ("value", Mm(3))).WithName("count");
         var sketch = SketchNodes.WithText(Node.Create(Flow.Sketch, 1).WithName("next"), Core.Sketching.Drawing.Rectangle).Sketch!;
         var plane = Node.Create("plane.offset", 1).WithName("raised");
         foreach (var after in new[] { number, sketch, plane })
@@ -105,13 +105,13 @@ public sealed class PartAgainCasesTests
         // In a Group, a number after the Move leaves the Move its shape: the List of which the Group is an item shows it.
         var @base = Box("base");
         var lid = Box("lid", 30, 16, 4);
-        var held = Group("held", Move("moved", Ref(lid), 50), Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.None)))).WithName("n"));
+        var held = Group("held", Move("moved", Ref(lid), 50), Node.Create("value.number", 1, ("value", Mm(1))).WithName("n"));
         var grouped = Graph.Of(List("parts", @base, lid, held));
         Assert.Equal([lid.Id, held.Id], Assert.Single(PartAgain.Of(grouped, Registry).Values).Items);
 
         // The Group itself at the model's end, a number last in it: its List, its shape, is shown.
         var (_, _, tip, inner, _) = TwoParts();
-        var design = Group("design", inner, Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.None)))).WithName("n2"));
+        var design = Group("design", inner, Node.Create("value.number", 1, ("value", Mm(1))).WithName("n2"));
         Assert.Equal(tip.Id, Assert.Single(PartAgain.Of(Graph.Of(design), Registry).Values).Tip);
     }
 
@@ -126,7 +126,7 @@ public sealed class PartAgainCasesTests
         return after;
     }
 
-    private static Node Number(string name, double x = 1) => Node.Create("value.number", 1, ("value", new Literal(new NumberValue(x, Dimension.None)))).WithName(name);
+    private static Node Number(string name, double x = 1) => Node.Create("value.number", 1, ("value", Mm(x))).WithName(name);
 
     private static Node Drawn(string name) => SketchNodes.WithText(Node.Create(Flow.Sketch, 1).WithName(name), Core.Sketching.Drawing.Rectangle).Sketch!;
 
@@ -173,6 +173,104 @@ public sealed class PartAgainCasesTests
         Assert.Equal(b.Id, await End(graph));
         Assert.Empty(PartAgain.Of(graph, Registry));
         Assert.Empty(Again(await Run(graph)));
+    }
+
+    // What the view shows as the model's end once the graph is worked out (Shown.End on an evaluated state), and whether
+    // the run warns of the part twice: the two read one rule (ModelEnd), so they must agree.
+    private static async Task<(NodeId? End, int Warned)> Seen(Graph graph)
+    {
+        var results = await Run(graph);
+        var worked = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
+        return (Shown.End(worked, graph.Nodes)?.Id, Again(results).Count);
+    }
+
+    private static Function Body(string id, string name, params Node[] nodes) =>
+        new($"fn.{id}", name, SchematiqList.Empty<FunctionInput>(), SchematiqList.Create(nodes));
+
+    private static Node If(string name, Argument? from, Node[] then, Node[] otherwise)
+    {
+        var node = Node.Create(Flow.If, 1, ("condition", new Literal(new BooleanValue(true)))).WithName(name)
+                       .WithBlocks(Block.Of("then", then), Block.Of("else", otherwise));
+        return from is null ? node : node.WithArgument("from", from);
+    }
+
+    [Fact]
+    public async Task What_ran_decides_the_end_for_the_view_and_the_warning_alike()
+    {
+        // Each after parts[box, lid, Move(lid)], giving no part as it ran: the List is the end, the lid warned of.
+        Func<(Node[] Nodes, Function[] Functions)>[] afters =
+        [
+            // A call whose body ends in a sketch and a suppressed box: it gives the sketch.
+            () => ([Node.Create("fn.sketchy", 1).WithName("call")], [Body("sketchy", "Sketchy", Drawn("sk"), Box("gone") with { Suppressed = true })]),
+            // An if that is true, giving a number, or a sketch, its else a box.
+            () => ([If("pick", null, [Number("n")], [Box("b")])], []),
+            () => ([If("pick", null, [Drawn("sk")], [Box("b")])], []),
+            // The same if in a Group.
+            () => ([Group("held", If("pick", null, [Number("n")], [Box("b")]))], []),
+            // An if from a number, its then empty: it gives the number.
+            () =>
+            {
+                var n = Number("n");
+                return ([n, If("pick", Ref(n), [], [Box("b")])], []);
+            },
+            // A Repeat of no passes, from a number, its body a box: it gives the number.
+            () =>
+            {
+                var n = Number("n");
+                var repeat = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(0, Dimension.None))), ("from", Ref(n))).WithName("again")
+                                 .WithBlocks(Block.Of("body", Box("b")));
+                return ([n, repeat], []);
+            },
+        ];
+        foreach (var after in afters)
+        {
+            var (_, _, moved, parts, _) = TwoParts();
+            var (nodes, functions) = after();
+            var graph = Graph.Of([parts, .. nodes]) with { Functions = SchematiqList.Create(functions) };
+            var (end, warned) = await Seen(graph);
+            Assert.Equal(parts.Id, end);
+            Assert.Equal(1, warned);
+            Assert.Contains(PartAgain.Code, (await Run(graph))[moved.Id].Warnings.Select(w => w.Code));
+        }
+    }
+
+    [Fact]
+    public async Task What_ran_decides_too_where_a_part_comes_after_the_List_and_nothing_warns()
+    {
+        // A call whose body gives a box (a suppressed number or a reference image after it hands nothing on), and a List
+        // of a suppressed Move of a part outside, which hands that part on: each the end, the parts not shown, unwarned.
+        Func<(Node[] Nodes, Function[] Functions)>[] afters =
+        [
+            () => ([Node.Create("fn.boxed", 1).WithName("call")], [Body("boxed", "Boxed", Box("b"), Number("n") with { Suppressed = true })]),
+            () => ([Node.Create("fn.pictured", 1).WithName("call")], [Body("pictured", "Pictured", Box("b"), Node.Create(BuiltIn.ImportImageId, 1).WithName("picture"))]),
+            () =>
+            {
+                var outside = Box("outside", 5, 5, 5);
+                return ([outside, List("later", Move("shifted", Ref(outside), 80) with { Suppressed = true })], []);
+            },
+        ];
+        foreach (var after in afters)
+        {
+            var (_, _, _, parts, _) = TwoParts();
+            var (nodes, functions) = after();
+            var graph = Graph.Of([parts, .. nodes]) with { Functions = SchematiqList.Create(functions) };
+            var (end, warned) = await Seen(graph);
+            Assert.Equal(nodes[^1].Id, end);
+            Assert.Equal(0, warned);
+        }
+    }
+
+    [Fact]
+    public async Task A_suppressed_Push_of_numbers_after_the_model_is_not_the_views_end()
+    {
+        // Off, it hands on the list of numbers it was given, which holds no part: the parts List stays the end, warned of.
+        var (_, _, _, parts, _) = TwoParts();
+        var counts = List("counts", Number("n"));
+        var push = Node.Create("list.push", 1, ("list", Ref(counts)), ("item", new Literal(new NumberValue(5, Dimension.None)))).WithName("pushed") with { Suppressed = true };
+        var graph = Graph.Of(parts, counts, push);
+        var (end, warned) = await Seen(graph);
+        Assert.Equal(parts.Id, end);
+        Assert.Equal(1, warned);
     }
 
     [Fact]
