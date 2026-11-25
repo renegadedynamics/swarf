@@ -147,7 +147,7 @@ public sealed class EllipseSplineTaperTests
     }
 
     [Fact]
-    public async Task A_smooth_closed_spline_and_an_ellipse_tapered_are_accepted_at_Steiners_volume()
+    public async Task An_ellipse_tapered_is_accepted_at_Steiners_volume_and_a_smooth_closed_spline_refused_by_Kerfs_closer_check()
     {
         // No corner, so the loft is exact: the section drawn in by d is A − P·d + π·d² (Steiner, a convex outline, d less
         // than its least radius of curvature), integrated exactly: h·A − P·t·h²/2 + π·t²·h³/3.
@@ -179,17 +179,15 @@ public sealed class EllipseSplineTaperTests
             fix loop.p3
             fix loop.p4
             """);
-        var input = SketchInput.Of(loop).Input!.Solve(new Dictionary<string, Value>()).Solved!.Value.Value;
-        var spline = (Kerf.Sketching.SketchSpline)input.Entity("loop");
-        var length = 0.0;
-        for (var k = 0; k < 200_000; k++)
-        {
-            var (p, q) = (spline.Evaluate(3.0 * k / 200_000), spline.Evaluate(3.0 * (k + 1) / 200_000));
-            length += Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
-        }
 
-        var smooth = Assert.IsType<PartValue>(await Last(loop, Tapered(loop, 4, 10)));
-        Assert.True(Math.Abs(smooth.Part.Volume - Steiner(260, length, 4, 10)) <= 1e-5 * smooth.Part.Volume, $"{smooth.Part.Volume} against {Steiner(260, length, 4, 10)}");
+        // The smooth closed spline was accepted within 1e-5 of Steiner's volume. Kerf 0.10.0-offline.4 checks its own taper
+        // closer (a part in 10⁹ of the volume) and refuses its loft of this one as inexact: refused, in Swarf's words,
+        // Kerf's figures the detail, never shown as right.
+        var smooth = Assert.IsType<ErrorValue>(await Last(loop, Tapered(loop, 4, 10)));
+        Assert.Equal(BuiltIn.TaperCloses, smooth.Code);
+        Assert.Contains("Kerf's own check of the solid it built finds it doesn't hold the taper's volume", smooth.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("corner", smooth.Message + smooth.Try, StringComparison.Ordinal);
+        Assert.NotNull(smooth.Detail);
     }
 
     [Fact]
@@ -246,9 +244,16 @@ public sealed class EllipseSplineTaperTests
                 Assert.IsType<PartValue>(value); // lines: drafted, as before
                 break;
             case "O":
-                // Free-form curves, but no corner: lofted exactly, and the guard, now asked, agrees within its tolerance.
-                Assert.IsType<PartValue>(value);
+            {
+                // Free-form curves, but no corner: lofted exactly by Kerf 0.10.0-offline.3, and accepted. Offline.4's taper
+                // (K3's) builds it of the wrong volume, which both its check and Swarf's guard find: refused, blaming no
+                // corner, never shown as right.
+                var wrong = Assert.IsType<ErrorValue>(value);
+                Assert.Equal(BuiltIn.TaperCloses, wrong.Code);
+                Assert.Contains("its loft of this profile isn't exact here", wrong.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain("corner", wrong.Message + wrong.Try, StringComparison.Ordinal);
                 break;
+            }
             default:
                 // "D": lofted inexactly, refused, where before it was accepted unchecked. Its curves meet its upright's lines
                 // smoothly (its corners are between lines), so the refusal blames no corner of a curve's.

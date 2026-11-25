@@ -85,7 +85,7 @@ public static class ConstrainedSketches
         {
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
-            var named = at?.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal).Select(Explain.Sketch).ToList() ?? [];
+            var named = at is null ? [] : InConflict(at.Issues).Select(Explain.Sketch).ToList();
             return new(ErrorValue.From(solved) with { Where = named }, at, Failed: true);
         }
 
@@ -255,8 +255,20 @@ public static class ConstrainedSketches
     public const string SideChanged = SketchFollow.SideChanged, FollowFlipped = SketchFollow.Flipped, FollowJumped = SketchFollow.Jumped,
                         NotFollowed = SketchFollow.NotFollowed, FollowUnchecked = SketchFollow.Unchecked;
 
+    /// <summary>
+    /// What a failed solve names as in conflict: the ids of its errors (a not-converged error's are the constraints still
+    /// unmet), and the fewest constraints Kerf found can't hold together, which it gives as a warning beside the error
+    /// (Kerf 0.10.0, <c>sketching.suspected-conflict</c>). Each once, in the order named.
+    /// </summary>
+    public static IReadOnlyList<string> InConflict(IEnumerable<Kerf.Diagnostic> issues) =>
+        [.. issues.Where(i => i.Severity == Severity.Error || i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The fewest constraints a failed solve found can't hold together (<c>sketching.suspected-conflict</c>'s ids).</summary>
+    public static IReadOnlySet<string> Suspected(IEnumerable<Kerf.Diagnostic> issues) =>
+        issues.Where(i => i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
-    public static Notice NoticeOf(SketchIssue issue) => new(issue.Code.Value, Explain.GeneralWarning)
+    public static Notice NoticeOf(Kerf.Diagnostic issue) => new(issue.Code.Value, Explain.GeneralWarning)
     {
         Detail = issue.Message,
         Where = [.. issue.Ids.Select(Explain.Sketch)],
@@ -264,7 +276,7 @@ public static class ConstrainedSketches
     };
 
     /// <summary>One of the solver's errors, as the error of the node it names: its code, its words as the detail.</summary>
-    public static ErrorValue ErrorOf(SketchIssue issue) => Explain.Error(Operations.Flow.Sketch, "Sketch", null, new ErrorValue(issue.Code.Value, Explain.General)
+    public static ErrorValue ErrorOf(Kerf.Diagnostic issue) => Explain.Error(Operations.Flow.Sketch, "Sketch", null, new ErrorValue(issue.Code.Value, Explain.General)
     {
         Detail = issue.Message,
         Where = [.. issue.Ids.Select(Explain.Sketch)],

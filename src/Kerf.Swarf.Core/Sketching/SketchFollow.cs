@@ -508,7 +508,8 @@ public static class SketchFollow
                     {
                         foreach (var issue in stuck.Issues)
                         {
-                            if (issue.Severity == Kerf.Severity.Error)
+                            // The fewest that can't hold together are Kerf's warning beside the error (sketching.suspected-conflict).
+                            if (issue.Severity == Kerf.Severity.Error || issue.Code == SketchCodes.SuspectedConflict)
                             {
                                 foreach (var id in issue.Ids)
                                 {
@@ -643,10 +644,14 @@ public static class SketchFollow
         // A line that now runs more than a quarter turn from how it was drawn, though it went through no length, has turned
         // round: said, judged against the drawing, so never by where the steps fell; but not where a sign already says it
         // runs the other way, nor where it is held to a model edge that has itself turned more than 45°, which that edge's
-        // own warning (swarf.model-edge-turned-far) already says may have turned everything held to it round.
+        // own warning (swarf.model-edge-turned-far) already says may have turned everything held to it round. A line that
+        // ends shorter than a place is stored to (Unmoved) has no direction left to judge: which way its rounding falls is
+        // the solve's, not the sketch's (Kerf 0.10.0-offline.4's solve leaves a slot made 20 long with sides next to nothing
+        // long, pointing the other way).
         foreach (var e in final.Entities)
         {
             if (e is SketchLine l && !e.IsReference && !collapsed.Contains(e.Id) && !runs.Contains(e.Id) && Entity(begun, e.Id) is SketchLine d &&
+                System.Math.Sqrt(((l.End.X - l.Start.X) * (l.End.X - l.Start.X)) + ((l.End.Y - l.Start.Y) * (l.End.Y - l.Start.Y))) >= Unmoved &&
                 (l.End.X - l.Start.X) * (d.End.X - d.Start.X) + (l.End.Y - l.Start.Y) * (d.End.Y - d.Start.Y) < 0 && !HeldToTurnedFar(sketch, e.Id, paths))
             {
                 Once(troubles, new Trouble(Flipped, $"{e.Id} has turned round as the sketch followed its model edges, and now runs from {At(l.Start)} to {At(l.End)}", [e.Id]));
@@ -1155,7 +1160,7 @@ public static class SketchFollow
     private static bool Collapsed(Kerf.Result<SketchSolution> solved) =>
         solved.TryGetInvalid(out var stopped) && System.Linq.Enumerable.Any(stopped.Issues, i => i.Severity == Kerf.Severity.Error && i.Code == SketchCodes.Degenerate);
 
-    // Whether Kerf's error names any of these.
+    // Whether Kerf's error names any of these, or its warning of the fewest that can't hold together does.
     private static bool NamesAny(Kerf.Result<SketchSolution> solved, string[] ids)
     {
         if (!solved.TryGetInvalid(out var stopped))
@@ -1165,7 +1170,7 @@ public static class SketchFollow
 
         foreach (var issue in stopped.Issues)
         {
-            if (issue.Severity == Kerf.Severity.Error && System.Linq.Enumerable.Any(issue.Ids, id => System.Array.IndexOf(ids, id) >= 0))
+            if ((issue.Severity == Kerf.Severity.Error || issue.Code == SketchCodes.SuspectedConflict) && System.Linq.Enumerable.Any(issue.Ids, id => System.Array.IndexOf(ids, id) >= 0))
             {
                 return true;
             }

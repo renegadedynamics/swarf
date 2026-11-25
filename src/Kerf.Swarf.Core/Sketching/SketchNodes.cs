@@ -1450,12 +1450,15 @@ public static partial class SketchNodes
 
         var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
         var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
+        // A failed solve's error names only the constraints still unmet; the fewest that can't hold together are Kerf's
+        // warning beside it (Kerf 0.10.0, sketching.suspected-conflict), and each of those has the failure as its error too.
+        var suspected = ConstrainedSketches.Suspected(solution.Issues);
         var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         Dictionary<string, SketchEntity>? solved = null;
         var named = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var item in input.Items)
         {
-            var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id));
+            var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id)) ?? (suspected.Contains(item.Id) ? errors.FirstOrDefault() : null);
             if (item.Kind == ModelEdges.Kind)
             {
                 // A model edge is where the model puts it whatever the solve did: what conflicts with it is the maker's

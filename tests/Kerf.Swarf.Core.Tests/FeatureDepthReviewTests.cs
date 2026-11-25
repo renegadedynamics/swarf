@@ -362,7 +362,30 @@ public sealed class FeatureDepthReviewTests
     }
 
     [Fact]
-    public async Task With_the_first_rule_off_the_volume_guard_alone_catches_them_and_a_curved_one()
+    public async Task Kerfs_own_finding_that_the_outline_changes_shape_is_said_in_Swarfs_words_with_its_figure()
+    {
+        // The C leaning out 45° over 1.5 mm, Swarf's rule in the plane off: Kerf 0.10.0-offline.4 refuses it itself
+        // (modeling.taper-changes-shape), its slot's side shrinking away 1 mm along. Said as Swarf says a taper that changes
+        // shape, Kerf's figure in the words and what to try, Kerf's own words the detail.
+        var faces = await FacesOf([CShape()]);
+        FeatureDepth.Probing.Value = new FeatureDepth.Probe { NoShapeRule = true };
+        try
+        {
+            var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, 1.5, false, -45));
+            Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+            Assert.StartsWith("A taper of -45° over a Distance of 1.5 mm can't be made: the profile's outline changes shape 1 mm along", refused.Said, StringComparison.Ordinal);
+            Assert.Equal("Make the Distance at most 1 mm, or the taper smaller.", refused.Try);
+            Assert.NotNull(refused.Detail);
+            Assert.DoesNotContain(refused.Detail!, refused.Said, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FeatureDepth.Probing.Value = null;
+        }
+    }
+
+    [Fact]
+    public async Task With_the_first_rule_off_the_volume_guard_or_Kerfs_own_check_catches_them_and_a_curved_one()
     {
         // A keyhole: a disc of radius 5 with a stub 2 wide and 9 long below it, lines and arcs, which Kerf drafts. Leaning
         // in, the stub's end shrinks to nothing 1 mm along; past it, Kerf builds a solid that crosses itself.
@@ -382,9 +405,12 @@ public sealed class FeatureDepthReviewTests
             FeatureDepth.Probing.Value = new FeatureDepth.Probe { NoShapeRule = true };
             try
             {
+                // From Kerf 0.10.0-offline.4, Kerf's own taper check may refuse first, where its outline changes shape
+                // (modeling.taper-changes-shape, how far along as its bound): either way refused, never built.
                 var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, distance, false, taper));
                 Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-                Assert.Contains("the tapered solid Kerf built isn't the one the profile describes", refused.Said, StringComparison.Ordinal);
+                Assert.True(refused.Said.Contains("the tapered solid Kerf built isn't the one the profile describes", StringComparison.Ordinal) ||
+                            refused.Said.Contains("the profile's outline changes shape ", StringComparison.Ordinal), refused.Said);
             }
             finally
             {

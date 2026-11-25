@@ -322,6 +322,10 @@ public static class FeatureDepth
         // What Kerf built crosses itself, isn't the distance long, or its solids meet.
         BuiltWrongly,
 
+        // Kerf found the outline changes shape along the length where Swarf's rule in the plane didn't (Kerf 0.10.0's
+        // modeling.taper-changes-shape), with how far along as its bound.
+        KerfChangesShape,
+
         // The second guard: what Kerf built isn't the volume the profile describes, with the outline keeping its shape.
         WrongVolume,
     }
@@ -338,6 +342,12 @@ public static class FeatureDepth
         // Of a profile where a free-form side meets another at a corner, where Kerf's loft is known to be inexact; without
         // one, a refusal can't blame a corner.
         public bool FreeCorner { get; init; }
+
+        // How far along Kerf found the outline changes shape (KerfChangesShape).
+        public double Bound { get; init; }
+
+        // Kerf's own words, where Kerf refused it: the refusal's detail, never its message.
+        public string? KerfWords { get; init; }
     }
 
     private static readonly Fault CantOffset = new(Check.CantOffset, "the profile can't be offset");
@@ -868,11 +878,28 @@ public static class FeatureDepth
         }
 
         // </not-exported>
+        // Kerf judges a taper itself too (Kerf 0.10.0, its decisions 3201 to 3205), failing with a code where it changes
+        // shape (how far along, its bound), can't be offset, or isn't the volume it should be. The solid it built and found
+        // wrong is judged by Swarf's guards as before, so Swarf's words say what is wrong; where they pass it, Kerf's check
+        // still refuses it, never shown as right.
+        Kerf.Diagnostic? inexact = null;
         try
         {
-            if (!Extrude(faces, distance, new ExtrudeOptions { Both = both, Taper = taper }).TryGetValue(out var built))
+            var extruded = Warned.Kept(Extrude(faces, distance, new ExtrudeOptions { Both = both, Taper = taper }));
+            if (!extruded.TryGetValue(out var built))
             {
-                return NotBuilt;
+                if (extruded.Error is { } changed && changed.Code == ModelingDiagnostics.TaperChangesShape &&
+                    changed.TryGetValue(Kerf.DiagnosticValue.Bound, out var bound))
+                {
+                    return new Fault(Check.KerfChangesShape, "the profile's outline changes shape") { Bound = bound, KerfWords = changed.Message };
+                }
+
+                if (extruded.Error is not { } wrong || wrong.Code != ModelingDiagnostics.TaperInexact || !extruded.TryGetInvalid(out built))
+                {
+                    return NotBuilt with { KerfWords = extruded.Error?.Message };
+                }
+
+                inexact = wrong;
             }
 
             made = built;
@@ -956,7 +983,12 @@ public static class FeatureDepth
             doubt = uncertain;
         }
 
-        return null;
+        // Swarf's guards passed what Kerf's own check of its volume, closer than theirs, found wrong: refused all the same.
+        return inexact is null ? null
+            : new Fault(Check.WrongVolume, "Kerf's own check of the solid it built finds it doesn't hold the taper's volume, though it is too near for Swarf's check to tell")
+            {
+                Lofted = !drafted, FreeCorner = freeCorner, KerfWords = inexact.Message,
+            };
     }
 
     /// <summary>
@@ -1104,6 +1136,13 @@ public static class FeatureDepth
     /// </summary>
     private static Refused Refusal(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, Fault fault, double? inLine = null)
     {
+        // Kerf's own words, where Kerf refused it, under Swarf's.
+        var said = Worded(faces, distance, both, taper, fault, inLine);
+        return fault.KerfWords is null || said.Detail is not null ? said : new Refused(said.Code, said.Said, said.Try) { Detail = fault.KerfWords };
+    }
+
+    private static Refused Worded(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, Fault fault, double? inLine)
+    {
         var through = inLine is not null;
         var side = inLine ?? System.Math.Abs(distance);
         var over = through ? $"through the target, {F(side)} mm of it in line"
@@ -1171,6 +1210,16 @@ public static class FeatureDepth
                     "letter's curve) by lofting it to an offset copy, and its loft of this profile isn't exact here: a fault of Kerf's, recorded " +
                     "for it, growing with the taper and the length.",
                     "Make the taper smaller or the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.");
+            }
+
+            if (fault.Check == Check.KerfChangesShape)
+            {
+                // Kerf found how far along it changes shape; Swarf's rule in the plane didn't, so the figure is Kerf's.
+                var most = Down(fault.Bound * (both ? 2 : 1));
+                return new Refused("swarf.taper-closes",
+                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said} {F(System.Math.Round(fault.Bound, 2))} mm along{(both ? " each side" : "")}, " +
+                    "and past there its sides, carried straight on, would cross each other.",
+                    most > 0 && !through ? $"Make the Distance at most {F(most)} mm, or the taper smaller." : "Make the taper smaller or the extrusion shorter.");
             }
 
             if (fault.Check == Check.WrongVolume)
@@ -1308,7 +1357,7 @@ public static class FeatureDepth
         OneWay(faces, "taper the extrusion");
         if (taper == 0)
         {
-            return Extrude(faces, distance, new ExtrudeOptions { Both = both }).Value;
+            return Warned.Kept(Extrude(faces, distance, new ExtrudeOptions { Both = both })).Value;
         }
 
         return Judge(faces, distance, both, taper, out var made, out warning) is { } fault ? throw Refusal(faces, distance, both, taper, fault, inLine) : made;

@@ -209,6 +209,38 @@ public static class Explain
             : ($"Kerf couldn't {Verb(c.Operation)} these solids.",
                "Booleans fail most where faces only just touch or lie exactly on each other: move the tool a little (0.01 mm will do) so the faces clearly cross or clearly part.")),
 
+        // A split whose plane passes through a solid without dividing it (Kerf 0.10.0): it touches it along a face or an
+        // edge, so there is nothing to cut off.
+        new(["op.split"], ["modeling.not-split"], _ =>
+            ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
+             "Move the plane through the part: XY + 5 mm goes through the middle of a part 10 mm tall standing on the bed. Or pick a plane node or a face to cut along.")),
+
+        // A shell of a part that holds more than solids (Kerf 0.10.0 refuses it where it dropped the rest).
+        new(["op.shell"], ["modeling.mixed-dimensions"], _ =>
+            ("A shell hollows solids, and this part holds loose faces or curves beside its solid, which can't be hollowed.",
+             "Shell the solid alone: make it without the faces or curves, or join them to it first.")),
+
+        // A path or outline whose edges don't join end to end, or don't lie in one plane (Kerf 0.10.0's codes, where it
+        // threw).
+        new(["op.sweep"], ["modeling.path-not-joined"], _ =>
+            ("The sweep's path isn't joined: its edges don't meet end to end.", "Join the path's curves where they end, so each starts where the last finished.")),
+        new([], ["modeling.path-not-joined"], c =>
+            ($"The {c.Noun}'s curves don't join end to end, so they make no single path.", "Join the curves where they end, so each starts where the last finished.")),
+        new([], ["modeling.loop-not-closed"], c =>
+            ($"An outline of the {c.Noun} isn't closed, so it bounds no face.", "Close the outline: each line or arc must end where the next begins.")),
+        new([], ["modeling.not-planar"], c =>
+            ($"An outline of the {c.Noun} doesn't lie in one plane, so it bounds no flat face.", "Draw the outline in one sketch, on one plane.")),
+        new([], ["modeling.face-failed"], c =>
+            ($"Kerf couldn't make a face of the {c.Noun}'s outline: it bounds no single face, or doesn't lie on the surface it is made on.",
+             "Check the outline closes, doesn't cross itself and lies flat.")),
+
+        // A taper Kerf can't build right (Kerf 0.10.0, its decisions 3201 to 3205): refused rather than a wrong solid.
+        new(["op.extrude"], ["modeling.taper-changes-shape"], c =>
+            ($"The taper changes the profile's shape before the extrusion's end{(c.Value("modeling.taper-changes-shape", DiagnosticValue.Bound) is { } bound ? $": past {Limit(bound)} its sides would meet or turn over" : "")}.",
+             "Make the Distance shorter or the Taper smaller.")),
+        new(["op.extrude"], ["modeling.taper-not-offset", "modeling.taper-inexact"], _ =>
+            ("Kerf can't taper this profile and be sure it is right.", "Extrude it straight, with a Taper of 0°, or taper a profile of lines and arcs.")),
+
         // The sketch's solve.
         new([Operations.Flow.Sketch], ["sketching.conflicting"], c =>
             ($"The sketch's constraints can't all hold{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))} conflict" : "")}.",
@@ -267,6 +299,21 @@ public static class Explain
         new([], ["sketching.flipped"], c =>
             ($"The solve flipped part of the sketch to the other side{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Check the sketch is the way round you meant; a constraint on the side holds it.")),
+        // Kerf 0.10.0's new findings: the fewest constraints that can't hold together, beside a failed solve's error; a side
+        // the solve chose where the drawing was on neither; a line it shortened far from how it was drawn.
+        new([], ["sketching.suspected-conflict"], c =>
+            ($"These constraints look to be what can't all hold together{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Remove or change one of them, or make one of the dimensions driven.")),
+        new([], ["sketching.side-chosen"], c =>
+            ($"The sketch was drawn on neither side, so the solve chose one{(c.Where.Count > 0 ? $" for {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Check the sketch is the way round you meant; draw it on the side you mean, or add a constraint that says which.")),
+        new([], ["sketching.line-shrunk"], c =>
+            ($"The solve made a line much shorter than it was drawn{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Check the line is the length you meant; give it a dimension if it matters.")),
+        // A solid of a part a split's plane doesn't reach, kept whole on its side (Kerf 0.10.0).
+        new(["op.split"], ["modeling.not-split"], _ =>
+            ("A solid of the part lies wholly on one side of the plane, so it was kept whole, not split.",
+             "Move the plane through that solid too, if it was meant to be split.")),
         new([], ["sketching.ambiguous"], c =>
             ($"The sketch could solve more than one way{(c.Where.Count > 0 ? $" at {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Add a constraint that says which.")),
@@ -501,7 +548,7 @@ public static class Explain
                 var what = edge.GeomType switch
                 {
                     GeomType.Line => $"a {Mm(edge.Length)} line",
-                    GeomType.Circle => $"an arc of radius {Mm(edge.Radius)}, {Mm(edge.Length)} long",
+                    GeomType.Circle when edge.Radius is { } r => $"an arc of radius {Mm(r)}, {Mm(edge.Length)} long",
                     var t => $"a {Mm(edge.Length)} {Words(t)} edge",
                 };
                 return new Place($"{(number is { } n ? $"{whose}edge {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "edge", Number = number, At = at, Input = input };

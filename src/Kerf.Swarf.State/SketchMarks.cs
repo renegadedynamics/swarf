@@ -183,8 +183,10 @@ public sealed record SketchView(
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
                                    IReadOnlySet<string> selected, NumberUnit length, bool showingFree = false)
     {
-        var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
-        var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
+        // In conflict: what the error names, and the fewest Kerf found can't hold together, given as a warning beside it
+        // (ConstrainedSketches.InConflict); that warning marks them as in conflict, never as warned.
+        var conflict = ConstrainedSketches.InConflict(solution.Issues).ToHashSet(StringComparer.Ordinal);
+        var warned = solution.Issues.Where(i => i.Severity == Severity.Warning && i.Code != SketchCodes.SuspectedConflict).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
         // A pattern's copy or an offset's curve (C20) is drawn as what it stands for is: construction where that is, free

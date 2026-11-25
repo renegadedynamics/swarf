@@ -464,14 +464,17 @@ public sealed class MadeByTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task A_sketch_s_round_corners_can_t_be_named_its_record_naming_no_input()
+    public async Task A_sketch_s_round_corners_made_its_four_arcs_alone()
     {
-        // Kerf records the sketch Round corners gives as made from nothing, so its four straight lines, only trimmed,
-        // would count as made with its four arcs: said instead.
+        // Kerf recorded the sketch Round corners gives as made from nothing, so its four straight lines, only trimmed,
+        // would have counted as made with its four arcs, and that was said instead (swarf.made-by-unrecorded). From Kerf
+        // 0.10.0-offline.4 (K7's third round) the record starts from the sketch it was given: the trimmed lines are the
+        // rectangle's, and what Round corners made is its four arcs.
         var outline = Rect(20, 10).Named("outline");
         var rounded = Node("sketch.round-corners", ("sketch", Ref(outline)), ("radius", Mm(2))).Named("rounded");
-        var error = await Failed(outline, rounded, Selecting(MadeBy(Selects.Edges, rounded, rounded)));
-        Assert.Equal(SwarfSteps.MadeByUnrecorded, error.Code);
+        var made = Assert.IsType<EdgesValue>(await Selected(outline, rounded, Selecting(MadeBy(Selects.Edges, rounded, rounded))));
+        Assert.Equal(4, made.Edges.Count);
+        Assert.All(made.Edges, e => Assert.Equal(GeomType.Circle, e.GeomType));
     }
 
     [Fact]
@@ -787,7 +790,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var (sketch, boss) = Boss(plate);
         var results = await Run(Graph.Of(plate, sketch, boss));
         var part = ((PartValue)results[boss.Id]).Part;
-        var made = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Select(f => f.AsShape()));
+        var made = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Value.Select(f => f.AsShape()));
 
         var offered = SelectorSearch.MadeBy(part, Selects.Faces, made)!;
         Assert.Equal(".MadeBy(…)", offered.ToString());
@@ -799,17 +802,17 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.NotSame(of, step.Node);
 
         // The boss's top alone: made by it, then the last along Z.
-        var top = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Where(f => Math.Abs(f.Center().Z - 13) < 1e-6).Select(f => f.AsShape()));
+        var top = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Value.Where(f => Math.Abs(f.Center().Z - 13) < 1e-6).Select(f => f.AsShape()));
         Assert.Equal(".MadeBy(…).GroupBy(Axis.Z).Last()", SelectorSearch.MadeBy(part, Selects.Faces, top)!.ToString());
 
         // The boss's four upright edges, the guide's own case: made by it, upright.
-        var uprights = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Where(e => Math.Abs(e.Center().Z - 9) < 1e-6).Select(e => e.AsShape()));
+        var uprights = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Value.Where(e => Math.Abs(e.Center().Z - 9) < 1e-6).Select(e => e.AsShape()));
         Assert.Equal(4, uprights.Length);
         Assert.Equal(".MadeBy(…).ParallelTo(Axis.Z)", SelectorSearch.MadeBy(part, Selects.Edges, uprights)!.ToString());
 
         // Two of the boss's four walls, those facing ±Y: neither a kind nor an end group tells them apart; nothing.
         // One wall: the first along X.
-        var wall = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Where(f => Math.Abs(f.Center().X + 10) < 1e-6).Select(f => f.AsShape()));
+        var wall = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Value.Where(f => Math.Abs(f.Center().X + 10) < 1e-6).Select(f => f.AsShape()));
         Assert.Equal(".MadeBy(…).GroupBy(Axis.X).First()", SelectorSearch.MadeBy(part, Selects.Faces, wall)!.ToString());
 
         // A face of the plate is no part of what the boss made; nor is everything of a primitive offered (all is simpler).
@@ -823,7 +826,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     {
         var nodes = Drilled(Plate());
         var part = ((PartValue)(await Run(Graph.Of(nodes)))[nodes[^1].Id]).Part;
-        var rims = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Where(e => e.GeomType == GeomType.Circle).Select(e => e.AsShape()));
+        var rims = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Value.Where(e => e.GeomType == GeomType.Circle).Select(e => e.AsShape()));
         Assert.Equal(".MadeBy(…).Where(GeomType.Circle)", SelectorSearch.MadeBy(part, Selects.Edges, rims)!.ToString());
     }
 

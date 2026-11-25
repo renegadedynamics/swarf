@@ -539,7 +539,7 @@ public static partial class SketchCommands
     }
 
     // The redundancies Kerf finds after a change that it didn't before, and the last of them (the one to quote).
-    private static (IReadOnlyList<SketchIssue> All, SketchIssue Last) NewRedundancies(SketchView before, SketchView after)
+    private static (IReadOnlyList<Kerf.Diagnostic> All, Kerf.Diagnostic Last) NewRedundancies(SketchView before, SketchView after)
     {
         var issues = after.Solution.Issues.Where(i => i.Code == SketchCodes.Redundant && !before.Solution.Issues.Contains(i)).ToList();
         return (issues, issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code == SketchCodes.Redundant));
