@@ -174,6 +174,71 @@ public sealed class FileCompatibilityTests
     }
 
     [Fact]
+    public async Task The_rewrite_keeps_each_kept_files_inputs_byte_for_byte_whatever_the_build_now_makes()
+    {
+        // A kept file's inputs are fixtures: written again, an import whose file the build now makes differently, in a
+        // header or anywhere else, keeps the bytes it held, so only the draft and the results can change. A held file of a
+        // new name is the build's own.
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-inputs-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "imports"));
+            static Graph Drawing(string svg) => Graph.Of(Node.Create(BuiltIn.ImportDrawingId, 1,
+                ("file", new Literal(Core.Imports.ImportFiles.Embedded("square.svg", Encoding.UTF8.GetBytes(svg))))));
+            const string was = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10mm\" height=\"10mm\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
+            const string now = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\"/></svg>";
+            var name = Path.Combine("imports", "square");
+            await Save(folder, new Dictionary<(string Kept, string File), byte[]>(), name, Drawing(was));
+            var kept = Path.Combine(folder, name + ".swarf");
+            var before = await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken);
+
+            await Save(folder, Inputs(folder), name, Drawing(now));
+            Assert.Equal(before, await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken));
+            Assert.Equal(Encoding.UTF8.GetBytes(was), Inputs(folder)[("imports/square", "square.svg")]);
+
+            await Save(folder, Inputs(folder), Path.Combine("imports", "other"), Drawing(now));
+            Assert.Equal(Encoding.UTF8.GetBytes(now), Inputs(folder)[("imports/other", "square.svg")]);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_rewrite_over_a_copy_of_the_kept_files_changes_no_held_input()
+    {
+        // The rewrite itself, over a copy of the real kept files in a folder of its own: every file a kept file holds (the
+        // imports' STEP, STL, SVG, DXF and 3MF, which today's exporters would write differently) comes out byte for byte.
+        var source = Path.Combine(Root(), Current);
+        var root = Path.Combine(Path.GetTempPath(), "swarf-fixtures-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var folder = Path.Combine(root, Current);
+            foreach (var path in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(folder, Path.GetRelativePath(source, path));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(path, to);
+            }
+
+            var held = Inputs(folder);
+            Assert.NotEmpty(held);
+            await Rewrite(folder);
+            var after = Inputs(folder);
+            foreach (var ((kept, file), bytes) in held.OrderBy(h => h.Key.Kept, StringComparer.Ordinal).ThenBy(h => h.Key.File, StringComparer.Ordinal))
+            {
+                Assert.True(after.TryGetValue((kept, file), out var now), $"{kept} no longer holds {file}");
+                Assert.True(bytes.AsSpan().SequenceEqual(now), $"{kept}'s {file} changed in the rewrite");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task The_rewrite_writes_files_that_pass_and_a_changed_result_is_caught()
     {
         // The switch's own work, into a folder of its own, so the kept files aren't touched: what it writes must pass,
@@ -258,15 +323,39 @@ public sealed class FileCompatibilityTests
 
     /// <summary>Writes the kept files of the current format again from this build: each example, and (unless asked not
     /// to) a graph for every operation as a new node makes it. What was there goes first, so a file for an operation
-    /// that's gone goes with it.</summary>
+    /// that's gone goes with it; but a kept file's inputs, the files it holds, are fixed (<see cref="Inputs"/>).</summary>
     private static async Task Rewrite(string folder, bool operations = true)
     {
+        var inputs = Inputs(folder);
+        // Written beside the folder first, so a rewrite that stops part way leaves the kept files as they were, not half
+        // written.
+        var staging = Path.TrimEndingDirectorySeparator(folder) + "-rewriting";
+        if (Directory.Exists(staging))
+        {
+            Directory.Delete(staging, recursive: true);
+        }
+
+        Directory.CreateDirectory(staging);
+        try
+        {
+            await WriteAll(staging, inputs, operations);
+        }
+        catch
+        {
+            Directory.Delete(staging, recursive: true);
+            throw;
+        }
+
         if (Directory.Exists(folder))
         {
             Directory.Delete(folder, recursive: true);
         }
 
-        Directory.CreateDirectory(folder);
+        Directory.Move(staging, folder);
+    }
+
+    private static async Task WriteAll(string folder, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, bool operations)
+    {
         var examples = new (string Name, Graph Graph)[]
         {
             ("bracket", Examples.Bracket()), ("sketched-link", Examples.SketchedLink()), ("constrained-link", Examples.ConstrainedLink()),
@@ -274,7 +363,7 @@ public sealed class FileCompatibilityTests
         };
         foreach (var (name, graph) in examples)
         {
-            await Save(folder, name, graph);
+            await Save(folder, inputs, name, graph);
         }
 
         if (!operations)
@@ -286,19 +375,19 @@ public sealed class FileCompatibilityTests
         Directory.CreateDirectory(Path.Combine(folder, "problems"));
         foreach (var (name, graph) in Problems())
         {
-            await Save(folder, Path.Combine("problems", name), graph);
+            await Save(folder, inputs, Path.Combine("problems", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "selectors"));
         foreach (var (name, graph) in Driven())
         {
-            await Save(folder, Path.Combine("selectors", name), graph);
+            await Save(folder, inputs, Path.Combine("selectors", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "forms"));
         foreach (var (name, graph) in Forms())
         {
-            await Save(folder, Path.Combine("forms", name), graph);
+            await Save(folder, inputs, Path.Combine("forms", name), graph);
         }
 
         // Imports (D19, C28): each kind of file, kept in the document, the file written by Swarf's own exporters of a known
@@ -306,13 +395,13 @@ public sealed class FileCompatibilityTests
         Directory.CreateDirectory(Path.Combine(folder, "imports"));
         foreach (var (name, graph) in Imports())
         {
-            await Save(folder, Path.Combine("imports", name), graph);
+            await Save(folder, inputs, Path.Combine("imports", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "holes"));
         foreach (var (name, graph) in Holes())
         {
-            await Save(folder, Path.Combine("holes", name), graph);
+            await Save(folder, inputs, Path.Combine("holes", name), graph);
         }
 
         // Each made whole and filled first, as the maker's was before switching a step off, then the steps suppressed:
@@ -321,7 +410,7 @@ public sealed class FileCompatibilityTests
         foreach (var (name, graph, off) in Suppressed())
         {
             var filled = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
-            await Save(folder, Path.Combine("suppressed", name), off.Aggregate(filled, (g, id) => g.Replace(g[id] with { Suppressed = true })));
+            await Save(folder, inputs, Path.Combine("suppressed", name), off.Aggregate(filled, (g, id) => g.Replace(g[id] with { Suppressed = true })));
         }
 
         // The face on the bed (C29), the one setting of a document that names a node: as drawn, on the part's last step
@@ -329,7 +418,7 @@ public sealed class FileCompatibilityTests
         Directory.CreateDirectory(Path.Combine(folder, "print"));
         foreach (var (name, graph) in await Printed())
         {
-            await Save(folder, Path.Combine("print", name), graph);
+            await Save(folder, inputs, Path.Combine("print", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
@@ -361,14 +450,14 @@ public sealed class FileCompatibilityTests
             }
 
             s = Commands.AddNode(s, registry, op.Id);
-            await Save(folder, Path.Combine("operations", op.Id), s.Graph);
+            await Save(folder, inputs, Path.Combine("operations", op.Id), s.Graph);
         }
 
         // A new node of these chooses no selection (D7), so its own file shows it doing nothing, or failing: kept beside
         // it, the same with a rule chosen, so that once the format is frozen the kept set still proves each works.
         foreach (var (id, graph) in WithARule())
         {
-            await Save(folder, Path.Combine("operations", id + ".with-a-rule"), graph);
+            await Save(folder, inputs, Path.Combine("operations", id + ".with-a-rule"), graph);
         }
     }
 
@@ -1294,7 +1383,7 @@ public sealed class FileCompatibilityTests
 
         {
             // A List's item that is an earlier item's part again (C8, the owner's ruling of 24 November 2026): the lid, and
-            // the lid moved, both in the List, warned of; and the same kept as a copy (draft 33), not warned of.
+            // the lid moved, both in the List, warned of; and the same kept as a copy (draft 34), not warned of.
             static (Node Box, Node Lid, Node Moved) Parts()
             {
                 var box = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
@@ -1772,8 +1861,9 @@ public sealed class FileCompatibilityTests
         }
     }
 
-    private static async Task Save(string folder, string name, Graph graph)
+    private static async Task Save(string folder, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, string name, Graph graph)
     {
+        graph = Fixtures(graph, inputs, name.Replace('\\', '/'));
         // As the app holds a graph: each selector with what it selected when made, which the store fills at the first
         // good result (D6). A selector whose shape fails, or with no rule, keeps none, and the file says "unset".
         graph = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
@@ -1783,6 +1873,92 @@ public sealed class FileCompatibilityTests
         // Read back, as a maker's file is: the results are those of the file, not of the graph in memory.
         var results = await Results(GraphFile.Read(json));
         await File.WriteAllTextAsync(Path.ChangeExtension(path, ".results.json"), Write(results));
+    }
+
+    /// <summary>
+    /// The files each kept file holds (an import's STEP, 3MF, SVG), by the kept file's name (its path in the folder, with
+    /// forward slashes and no extension) and the held file's name, read from the JSON as it is, so a file of any draft
+    /// gives them. A kept file's inputs are fixtures, kept byte for byte by every rewrite (<see cref="Fixtures"/>); a new
+    /// kept file, or a held file of a new name, takes what the build makes.
+    /// </summary>
+    internal static Dictionary<(string Kept, string File), byte[]> Inputs(string folder)
+    {
+        var found = new Dictionary<(string Kept, string File), byte[]>();
+        if (!Directory.Exists(folder))
+        {
+            return found;
+        }
+
+        foreach (var path in Directory.GetFiles(folder, "*.swarf", SearchOption.AllDirectories))
+        {
+            var kept = Path.ChangeExtension(Path.GetRelativePath(folder, path), null).Replace('\\', '/');
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            void Walk(JsonElement e)
+            {
+                if (e.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in e.EnumerateArray())
+                    {
+                        Walk(item);
+                    }
+
+                    return;
+                }
+
+                if (e.ValueKind != JsonValueKind.Object)
+                {
+                    return;
+                }
+
+                if (e.TryGetProperty("file", out var file) && file.ValueKind == JsonValueKind.Object && file.TryGetProperty("name", out var name) &&
+                    (file.TryGetProperty("text", out var held) || file.TryGetProperty("base64", out held)))
+                {
+                    var lines = held.EnumerateArray().Select(l => l.GetString()!).ToList();
+                    found[(kept, name.GetString()!)] = file.TryGetProperty("text", out _)
+                        ? Encoding.UTF8.GetBytes(string.Concat(lines))
+                        : Convert.FromBase64String(string.Concat(lines));
+                }
+
+                foreach (var property in e.EnumerateObject())
+                {
+                    Walk(property.Value);
+                }
+            }
+
+            Walk(document.RootElement);
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The graph with each file it holds given the bytes its kept file already holds under that name (<see cref="Inputs"/>),
+    /// whatever the build would make now. A kept file's inputs are fixtures: <see cref="Imports"/> (or whatever builds a
+    /// graph's files) makes them only when the kept file is first written, its name not yet in the corpus, and they are
+    /// never made again or compared with what the build would make, as Swarf's and Kerf's exporters drift (a STEP's header
+    /// names Kerf's version; a 3MF's ids and order change) and a changed input would make the file test something else.
+    /// Changing an input on purpose is a new kept file, or the old one deleted first, which shows in Git.
+    /// </summary>
+    private static Graph Fixtures(Graph graph, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, string kept)
+    {
+        foreach (var node in graph.AllNodes().ToList())
+        {
+            var changed = node;
+            foreach (var (parameter, argument) in node.Arguments)
+            {
+                if (argument is Literal { Value: FileValue { Embedded: not null } file } && inputs.TryGetValue((kept, file.Name), out var held))
+                {
+                    changed = changed.WithArgument(parameter, new Literal(Core.Imports.ImportFiles.Embedded(file.Name, held)));
+                }
+            }
+
+            if (!ReferenceEquals(changed, node))
+            {
+                graph = graph.Replace(changed);
+            }
+        }
+
+        return graph;
     }
 
     /// <summary>

@@ -392,8 +392,11 @@ radius left = 8 mm                            # or a value written here
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern. Along a path it refuses a spacing the path is too
   short for (`swarf.path-too-short`), a closed path the copies come round onto their start (`swarf.path-wraps`),
-  what isn't one path (`swarf.pattern-path`), and warns of copies that cross their neighbours (`swarf.copies-overlap`).
-  `step` is gone from `op.pattern-line`: give `direction` and `spacing`.
+  what isn't one path (`swarf.pattern-path`). Every pattern warns of copies that overlap each other
+  (`swarf.copies-overlap`), in any Result: a row's and a ring's say by how much along the way they go ("numbers 1 and 2,
+  2 and 3 by 5 mm along the Direction") and a spacing or turn checked to stand them apart; copies that only touch
+  say nothing. Where overlapping is meant (a star of six from one box), set `overlap=true` (Meant to overlap), which says
+  nothing of it. `step` is gone from `op.pattern-line`: give `direction` and `spacing`.
 - **Threads, real geometry:** a Hole of `kind=Threaded` cuts a real thread a screw turns into (`thread` `M2` to `M12`,
   fine pitches such as `M5x0.5`, UNC/UNF `#4-40` to `3/8-24`, or `custom` with `major` and `pitch`; `allowance`, 0.2 mm
   by default, how much larger than the standard it is cut so a metal screw fits a print, never "clearance", which is

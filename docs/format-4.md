@@ -227,7 +227,7 @@ copy: it's a branch until the maker uses it.
 **Paste** follows duplicate. A reference the pasted nodes can't see from where they land is removed and said.
 
 **Kept as a copy** (the owner's ruling of 24 November 2026, narrowed by the review of 25 November,
-`graph/part-used-twice-in-a-list`, file draft 33; C8's "The same part twice in a List"). An item of a List shown as the
+`graph/part-used-twice-in-a-list`, file draft 34; C8's "The same part twice in a List"). An item of a List shown as the
 model that carries an earlier item's part on (a Move of the lid in the List with the lid) is warned of,
 `swarf.part-again`. Kept as a copy, it carries `"copy": "id"`: what it is a copy of, by id (Keep both names the part it
 was answered for; Duplicate and Paste the original copied), left out where there is no mark. It changes nothing the node
@@ -1411,6 +1411,13 @@ a new node and the simple case hold no question), `result`, `target`); its rules
 closed path starts at its point nearest the solid, an open one at an end. Of the kept files only `operations/op.pattern-line` changed in what it holds (`direction` and `spacing` for
 `step`, the same bar of three boxes); every kept result is the same; new kept forms and problems hold each new form and
 refusal.
+
+*As built (the owner's ruling on overlapping copies, `graph/pattern-copies-that-overlap`, draft 33, 24 November 2026):*
+every pattern, in a line, round a circle and along a path, takes **`overlap`** (Meant to overlap: a boolean, `false` by
+default and tucked, so a new node holds no question and the file holds it only where it is `true`), which quiets
+`swarf.copies-overlap`, now said of a row's and a ring's copies too (conventions.md, C22's notes, "the owner's ruling").
+A file without it means `false`, as every pattern before draft 33 does; of the kept files only
+`operations/op.pattern-circle`'s result changed, its star of six now warning.
 
 **Touches.** `Value.cs`, `Operation.cs`, new `BuiltIn.Planes.cs`, Rotate, Mirror, Split, Draft, Place, Pattern round a
 circle, `GraphFile.cs`, `CSharpExport.cs`, a plane and an axis editor in the inspector, `ArgumentText` (`XY`,
@@ -2806,7 +2813,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 33. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the
