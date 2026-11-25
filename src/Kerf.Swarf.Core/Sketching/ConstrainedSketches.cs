@@ -85,8 +85,10 @@ public static class ConstrainedSketches
         {
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
+            // Its warnings, the fewest constraints that can't hold together among them, name what they're of as places.
             var named = at is null ? [] : InConflict(at.Issues).Select(Explain.Sketch).ToList();
-            return new(ErrorValue.From(solved) with { Where = named }, at, Failed: true);
+            var failed = ErrorValue.From(solved) with { Where = named };
+            return new(at is null ? failed : failed with { Warnings = [.. at.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf)] }, at, Failed: true);
         }
 
         var warnings = new List<Notice>(said);
