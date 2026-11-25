@@ -397,15 +397,103 @@ public sealed class EllipseSplineTaperTests
     }
 
     // The blob drawn inside a 60 mm square plate: the sketch's two faces, the plate with the blob's hole and the blob filling
-    // it, touching along the blob's edge.
-    private static Node BlobInPlate() => SketchNodes.Create(string.Join("\n",
-        "spline s (14.5, -5.5) (13, 1) (5, 7) (-2, 20) (-6, 8) (-8, -2) (-10, -8) (0, -16) (16, -12) (14.5, -5.5)",
-        "line s_closing (16, -12) (13, 1) construction",
-        "coincident s_closing.start s.p8", "coincident s_closing.end s.p1", "midpoint s.start s_closing", "coincident s.end s.start",
-        "fix s.p1", "fix s.p2", "fix s.p3", "fix s.p4", "fix s.p5", "fix s.p6", "fix s.p7", "fix s.p8",
-        "line ra (-30, -30) (30, -30)", "line rb (30, -30) (30, 30)", "line rc (30, 30) (-30, 30)", "line rd (-30, 30) (-30, -30)",
-        "coincident ra.end rb.start", "coincident rb.end rc.start", "coincident rc.end rd.start", "coincident rd.end ra.start",
-        "fix ra", "fix rb", "fix rc", "fix rd"));
+    // it, touching along the blob's edge. Written blob first or plate first, which changes where the curves' seams fall.
+    private static Node BlobInPlate(bool plateFirst = false)
+    {
+        string[] blob =
+        [
+            "spline s (14.5, -5.5) (13, 1) (5, 7) (-2, 20) (-6, 8) (-8, -2) (-10, -8) (0, -16) (16, -12) (14.5, -5.5)",
+            "line s_closing (16, -12) (13, 1) construction",
+            "coincident s_closing.start s.p8", "coincident s_closing.end s.p1", "midpoint s.start s_closing", "coincident s.end s.start",
+            "fix s.p1", "fix s.p2", "fix s.p3", "fix s.p4", "fix s.p5", "fix s.p6", "fix s.p7", "fix s.p8",
+        ];
+        string[] plate =
+        [
+            "line ra (-30, -30) (30, -30)", "line rb (30, -30) (30, 30)", "line rc (30, 30) (-30, 30)", "line rd (-30, 30) (-30, -30)",
+            "coincident ra.end rb.start", "coincident rb.end rc.start", "coincident rc.end rd.start", "coincident rd.end ra.start",
+            "fix ra", "fix rb", "fix rc", "fix rd",
+        ];
+        return SketchNodes.Create(string.Join("\n", plateFirst ? [.. plate, .. blob] : [.. blob, .. plate]));
+    }
+
+    private static Node Symmetric(Node profile, double distance, double taper) =>
+        Node("op.extrude", ("profile", Ref(profile)), ("distance", Mm(distance)), ("extent", Choice("symmetric")), ("taper", Deg(taper)), ("result", Choice("new")));
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_refused_loft_of_a_plate_round_an_island_is_the_one_Kerf_refused_whichever_way_it_was_drawn(bool plateFirst, bool symmetric)
+    {
+        // Kerf tapers each face apart; Swarf knows the face refused by tapering each in its own call, and the loft within it
+        // by Kerf's wire, never by geometry (the plate's hole and the blob that fills it have one area and centroid). Drawn
+        // blob first, the blob's own loft is refused (Kerf's seam fault, request 52); plate first, the plate's hole's.
+        var plate = BlobInPlate(plateFirst);
+        var value = await Last(plate, symmetric ? Symmetric(plate, 4, 10) : Tapered(plate, 4, 10));
+        TestContext.Current.TestOutputHelper?.WriteLine(value is ErrorValue shown ? shown.Message : value.ToString());
+        // Symmetric, 2 mm each side, drawn blob first, Kerf lofts the blob near enough and builds the whole: no refusal to name.
+        if (!plateFirst && symmetric)
+        {
+            Assert.IsType<PartValue>(value);
+            return;
+        }
+
+        var refused = Assert.IsType<ErrorValue>(value);
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        if (plateFirst)
+        {
+            Assert.Contains("the loft of the hole of the 1st face from the left, of 3142.91 mm² at (", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("That loft" + (symmetric ? " on one side of the profile" : "") + " holds ", refused.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("457.09", refused.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("the loft of the 2nd face from the left, of 457.09 mm² at (", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("That face's tapered solid" + (symmetric ? " on one side of the profile" : "") + " holds ", refused.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("hole", refused.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_hole_that_touches_its_faces_edge_is_refused_leaning_in_saying_so()
+    {
+        // A crescent: a circle of radius 5 with one of 4 inside it, touching it, in a rectangle. Leaning in, the crescent's
+        // hole grows through the edge it touches from the start: said so, with nothing to search (it said "runs into … 0 mm
+        // along, where each side has moved 0 mm").
+        var crescent = SketchNodes.Create(string.Join("\n",
+            "circle big (0, 0) 5", "circle small (1, 0) 4", "fix big", "fix small",
+            "line ra (-20, -10) (20, -10)", "line rb (20, -10) (20, 10)", "line rc (20, 10) (-20, 10)", "line rd (-20, 10) (-20, -10)",
+            "coincident ra.end rb.start", "coincident rb.end rc.start", "coincident rc.end rd.start", "coincident rd.end ra.start",
+            "fix ra", "fix rb", "fix rc", "fix rd"));
+        var refused = Assert.IsType<ErrorValue>(await Last(crescent, Tapered(crescent, 2, 5)));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.Contains("touches its outer edge in the profile, so leaning in, the hole grows through that edge from the start.", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(" 0 mm along", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Lean it out (a negative Taper)", refused.Try, StringComparison.Ordinal);
+
+        // One face, a hole tangent inside it: the same.
+        var tangent = SketchNodes.Create("circle big (0, 0) 5\ncircle small (1, 0) 4\nfix big\nfix small");
+        var one = Assert.IsType<ErrorValue>(await Last(tangent, Tapered(tangent, 2, 5)));
+        TestContext.Current.TestOutputHelper?.WriteLine(one.Message);
+        Assert.Contains("touch", one.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(" 0 mm along", one.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Touching_solids_tapered_in_export_to_3MF_as_objects_of_their_own_each_closed()
+    {
+        // Two solids that touch along an edge would make an edge of four triangles in one mesh; Swarf writes each solid as
+        // an object of its own, each closed, so nothing is said of them.
+        var plate = BlobInPlate();
+        var made = Assert.IsType<PartValue>(await Last(plate, Tapered(plate, 4, 5)));
+        Assert.Equal(2, made.Part.Solids().Count);
+        var file = Kerf.Swarf.Core.Export.ShapeExport.Write(made.Part, new("n"), "The plate", Kerf.Swarf.Core.Export.ShapeFormat.ThreeMf,
+                                                            ExportSettings.Default, Token);
+        Assert.Equal(2, file.Bodies);
+        Assert.DoesNotContain(file.Warnings, w => w.Code.Contains("open", StringComparison.Ordinal) || w.Code.Contains("closed", StringComparison.Ordinal) ||
+                                                 w.Code.Contains("unsound", StringComparison.Ordinal));
+    }
 
     [Fact]
     public async Task Faces_that_touch_are_told_apart_leaning_in_and_said_truly_leaning_out()
@@ -464,8 +552,10 @@ public sealed class EllipseSplineTaperTests
         var letters = Node("sketch.text", ("text", new Literal(new TextValue(text))), ("size", Mm(10)));
         var faces = Assert.IsType<SketchValue>(await Last(letters)).Sketch.Faces();
         var made = Kerf.Modeling.Operations.Extrude(faces, 1, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = 1 });
-        var warnings = made.Diagnostics.Where(d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate).ToList();
-        Assert.NotEmpty(warnings);
+        Assert.Contains(made.Diagnostics, d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate);
+        // Each face's own warnings, from its own call, as the judge has them.
+        var warnings = faces.Select(f => (IReadOnlyList<Kerf.Diagnostic>)[.. Kerf.Modeling.Operations.Extrude([f], 1, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = 1 })
+                                                                                .Diagnostics.Where(d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate)]).ToList();
         var allowance = FeatureDepth.TaperAllowance(faces, 1, false, 1, warnings);
         // A hole left uncut, or the smallest face left out, 1 mm tall, holds far more.
         var smallest = faces.Min(f => f.Area);
