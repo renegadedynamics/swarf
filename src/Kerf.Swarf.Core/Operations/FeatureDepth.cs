@@ -1219,7 +1219,7 @@ public static class FeatureDepth
                 : $"{cannot.Count} of the profile's {faces.Count} faces (the {counted} from the left), among them {Name(cannot[0], faces)} and {Name(cannot[1], faces)},";
             return new Refused("swarf.taper-not-built",
                 $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
-                "0.9.0 tapers by lofting each edge loop to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
+                "tapers by lofting each edge loop to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
                 "with such curves, so text often can't be tapered.)",
                 "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts rather than lofts.");
         }
