@@ -35,7 +35,14 @@ the build only when that kept file is first written, its name not yet here. Ever
 byte, whatever the build would make now, as Swarf's and Kerf's exporters drift (a STEP's header names Kerf's version, a
 3MF's ids and order change) and a changed input would make the file test something else. To change an input on purpose,
 add a kept file of a new name, or delete the old one and write the files again, so the change shows in the diff.
-`The_rewrite_over_a_copy_of_the_kept_files_changes_no_held_input` holds it.
+`The_rewrite_over_a_copy_of_the_kept_files_changes_no_held_input_or_table_row` holds it.
+
+**So are a kept file's table rows.** A generator copies each row a kept file holds (a screw's, a thread's, an insert's, a
+nut's) from Swarf's own tables, but only when that kept file is first written. Every rewrite after that keeps the rows
+the kept file holds, by kind and key, whatever Swarf's tables now say, so a new table of figures (the CNC Kitchen
+inserts, for one) changes no model a kept file already tests. A row of a key the kept file hasn't is the build's own.
+To change a kept file's row on purpose, add a kept file of a new name, or delete the old one and write the files again.
+The same test holds it, with every row of Swarf's tables changed.
 
 **A pull request that changes the format raises `GraphFile.Draft`** (in `src/Kerf.Swarf.Core/Files/GraphFile.cs`) by
 one, and then writes the kept files again as above, so a file from another development build is refused rather than

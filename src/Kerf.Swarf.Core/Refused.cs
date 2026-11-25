@@ -80,18 +80,72 @@ public static class Warned
     /// <summary>
     /// Work tried only to find something out, its answer used but what it built thrown away (a figure to advise, confirmed
     /// by building it): what Kerf warns in it isn't about what the code goes on to give, so <see cref="Kept"/> keeps none.
+    /// The work must be done, all of it, on this thread before it returns.
     /// </summary>
     public static T Trying<T>(System.Func<T> work)
     {
+        // The trial is marked by a count on this thread alone, as the exported code may not carry what would follow work
+        // to other threads, so only synchronous work is in it: whatever a task's continuation, another thread, or a lazy
+        // sequence does after this returns is outside the trial, and what Kerf warns in it would be kept as the node's.
+        // Swarf's own build refuses work typed as giving a task, at compile time (the overloads below, which the exported
+        // code, compiled in Swarf first, isn't given). What gives a task as a wider type (object, or a T named outright) is
+        // refused here, in every build, as the answer comes back: a task, a value task, one configured for awaiting, or an
+        // awaiter. Work that starts a task and doesn't give it back, or gives one inside something else (a tuple, an array,
+        // a Lazy), can't be told from synchronous work, and isn't caught.
         s_trialDepth++;
         try
         {
-            return work();
+            var answer = work();
+            // A value type's own type is known without boxing it; an object's is asked only where it holds a value type.
+            if (answer is System.Threading.Tasks.Task || (typeof(T).IsValueType ? Unfinished(typeof(T)) : answer is System.ValueType && Unfinished(answer.GetType())))
+            {
+                throw new System.InvalidOperationException("Warned.Trying was given work that goes on after it returns (" + (answer?.GetType() ?? typeof(T)).Name +
+                                                           "), so what Kerf warns in the rest of it would be kept: try each synchronous step instead.");
+            }
+
+            return answer;
         }
         finally
         {
             s_trialDepth--;
         }
     }
+
+    // <not-exported>
+    // Asynchronous work can't be tried: it goes on after Trying has returned and its count has fallen, so Kerf's warnings in
+    // the rest of it would be kept. Refused where it is written, not found later as a warning that should not be there.
+    private const string NotAsync = "Warned.Trying keeps no warnings only while its work runs, on this thread: try each synchronous step instead.";
+
+    [System.Obsolete(NotAsync, error: true)]
+    // Before the ValueTask overloads, as an async lambda could be either.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public static System.Threading.Tasks.Task Trying(System.Func<System.Threading.Tasks.Task> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    // Before the ValueTask overloads, as an async lambda could be either.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public static System.Threading.Tasks.Task<T> Trying<T>(System.Func<System.Threading.Tasks.Task<T>> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    public static System.Threading.Tasks.ValueTask Trying(System.Func<System.Threading.Tasks.ValueTask> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    public static System.Threading.Tasks.ValueTask<T> Trying<T>(System.Func<System.Threading.Tasks.ValueTask<T>> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    public static System.Collections.Generic.IAsyncEnumerable<T> Trying<T>(System.Func<System.Collections.Generic.IAsyncEnumerable<T>> work) =>
+        throw new System.NotSupportedException(NotAsync);
+    // </not-exported>
+
+    // A value type that goes on after Trying returns: a value task, or a task or a value task configured for awaiting, or
+    // its awaiter.
+    private static bool Unfinished(System.Type type) =>
+        type == typeof(System.Threading.Tasks.ValueTask) || type == typeof(System.Runtime.CompilerServices.ConfiguredTaskAwaitable) ||
+        type == typeof(System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable) || type == typeof(System.Runtime.CompilerServices.TaskAwaiter) ||
+        type == typeof(System.Runtime.CompilerServices.ValueTaskAwaiter) ||
+        (type.IsGenericType && type.GetGenericTypeDefinition() is var open &&
+         (open == typeof(System.Threading.Tasks.ValueTask<>) || open == typeof(System.Runtime.CompilerServices.ConfiguredTaskAwaitable<>) ||
+          open == typeof(System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable<>) || open == typeof(System.Runtime.CompilerServices.TaskAwaiter<>) ||
+          open == typeof(System.Runtime.CompilerServices.ValueTaskAwaiter<>)));
 }
 // </exported>
