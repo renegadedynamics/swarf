@@ -182,9 +182,10 @@ public static class PartAgain
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, ShownLists> ShownOf = new();
 
-    // The model's end, as the view finds it (Shown.End): the graph's last node that gives a part, a list or a group, or
-    // what can't be told, going back past those that give something else (a number, a sketch begun for the next feature,
-    // a plane), by the one rule of what a node gives (Gives.Of); a suppressed one handing its base on counts as that base.
+    // The model's end, as the view finds it (Shown.End): the graph's last node that gives a part, or a List or a Group
+    // holding one, or what can't be told, going back past those that don't (a number, a sketch begun for the next
+    // feature, a plane, a List of sketches), by the one rule (Gives.Part); a suppressed one handing its base on counts as
+    // that base.
     private static Node? End(Graph graph, Registry registry)
     {
         for (var i = graph.Nodes.Count - 1; i >= 0; i--)
@@ -197,8 +198,7 @@ public static class PartAgain
 
             if (node.Suppressed)
             {
-                if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b &&
-                    Gives.Of(graph, registry, b.Node) is ValueKind.Part or ValueKind.List or ValueKind.Group or ValueKind.Any)
+                if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b && Gives.Part(graph, registry, b.Node))
                 {
                     return b.Node;
                 }
@@ -206,7 +206,7 @@ public static class PartAgain
                 continue;
             }
 
-            if (Gives.Of(graph, registry, node) is ValueKind.Part or ValueKind.List or ValueKind.Group or ValueKind.Any)
+            if (Gives.Part(graph, registry, node))
             {
                 return node;
             }
@@ -216,7 +216,7 @@ public static class PartAgain
     }
 
     // A group's shape, as the group itself gives it (Flow.ShapeOf), passing over what is suppressed.
-    private static Node? ShapeOf(Registry registry, Node group) => Flow.ShapeOf(group, registry.Find, id => group.Block("nodes")?.Nodes.Any(n => n.Id == id && n.Suppressed) == true);
+    private static Node? ShapeOf(Registry registry, Node group) => Gives.ShapeOf(group, registry);
 
     // A block's result: its last node that hands anything on (a suppressed one hands on its base, so what is shown is that).
     private static Node? Result(Graph graph, Registry registry, IReadOnlyList<Node> nodes)

@@ -130,7 +130,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                     return node;
                 case ListValue or GroupValue when WholeOf(s, node.Id) is { } whole && (whole.IsWhole ? whole.Items.Any(x => x.Shape is Part) : whole.Shape is Part):
                     return node;
-                case null or ErrorValue when Chains.Gives(s.Graph, Registry.Default, node) is ValueKind.Part or ValueKind.List or ValueKind.Group or ValueKind.Any:
+                // Not yet worked out, or failed: by the one rule the warning of a part twice in a List reads too (Gives.Part),
+                // so the two find the same end.
+                case null or ErrorValue when Core.Graphs.Gives.Part(s.Graph, Registry.Default, node):
                     return node;
             }
         }

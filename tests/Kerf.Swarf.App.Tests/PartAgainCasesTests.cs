@@ -98,8 +98,8 @@ public sealed class PartAgainCasesTests
             var run = Assert.Single(PartAgain.Of(graph, Registry).Values);
             Assert.Equal(moved.Id, run.Tip);
             Assert.Single(Again(await Run(graph)));
-            // And the view agrees: the List is the model's end.
-            Assert.Equal(parts.Id, Shown.End(AppState.Empty with { Graph = graph }, graph.Nodes)?.Id);
+            // And the view agrees, worked out: the List is the model's end.
+            Assert.Equal(parts.Id, await End(graph));
         }
 
         // In a Group, a number after the Move leaves the Move its shape: the List of which the Group is an item shows it.
@@ -115,13 +115,77 @@ public sealed class PartAgainCasesTests
         Assert.Equal(tip.Id, Assert.Single(PartAgain.Of(Graph.Of(design), Registry).Values).Tip);
     }
 
+    // The model's end as the view finds it from results worked out (Shown.End), and as it finds it before (its static
+    // rule, Gives.Part, which the warning reads): both asked, and asked to agree.
+    private static async Task<NodeId?> End(Graph graph)
+    {
+        var worked = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await Run(graph), evaluating: false);
+        var before = Shown.End(AppState.Empty with { Graph = graph }, graph.Nodes)?.Id;
+        var after = Shown.End(worked, graph.Nodes)?.Id;
+        Assert.Equal(after, before);
+        return after;
+    }
+
+    private static Node Number(string name, double x = 1) => Node.Create("value.number", 1, ("value", new Literal(new NumberValue(x, Dimension.None)))).WithName(name);
+
+    private static Node Drawn(string name) => SketchNodes.WithText(Node.Create(Flow.Sketch, 1).WithName(name), Core.Sketching.Drawing.Rectangle).Sketch!;
+
+    private static Node[] PushedNumbers()
+    {
+        var counts = List("counts", Number("n"));
+        return [counts, Node.Create("list.push", 1, ("list", Ref(counts)), ("item", new Literal(new NumberValue(5, Dimension.None)))).WithName("pushed")];
+    }
+
     [Fact]
-    public void An_empty_copy_mark_in_a_file_is_refused()
+    public async Task A_List_or_Group_with_no_part_after_the_model_leaves_it_the_model_and_warned_of_and_the_view_agrees_worked_out()
+    {
+        // Each after parts[box, lid, Move(lid)]: none holds a part, so the List is the model's end, for the view (worked out
+        // or not) and the warning alike.
+        Func<Node[]>[] afters =
+        [
+            () => [List("vectors", Node.Create("value.vector", 1, ("x", Mm(1)), ("y", Mm(2)), ("z", Mm(3))).WithName("v"))],
+            () => [List("numbers", Number("n"))],
+            () => [Group("figures", Number("n"))],
+            () => [Group("nothing")],
+            () => [List("none")],
+            PushedNumbers,
+            () => [List("profiles", Drawn("sk"))],
+            () => [Group("mixed", Drawn("sk"), Box("off") with { Suppressed = true })],
+        ];
+        foreach (var after in afters)
+        {
+            var (_, _, moved, parts, _) = TwoParts();
+            var graph = Graph.Of([parts, .. after()]);
+            Assert.Equal(parts.Id, await End(graph));
+            Assert.Equal(moved.Id, Assert.Single(PartAgain.Of(graph, Registry).Values).Tip);
+            Assert.Single(Again(await Run(graph)));
+        }
+    }
+
+    [Fact]
+    public async Task A_List_of_sketches_after_a_box_is_not_the_model_and_not_warned_of()
+    {
+        // The reverse: the box is what the view shows, so the profiles, a sketch and the sketch moved, are no bodies.
+        var b = Box("b");
+        var sk = Drawn("sk");
+        var profiles = List("profiles", sk, Move("sk2", Ref(sk), 0, 10));
+        var graph = Graph.Of(b, profiles);
+        Assert.Equal(b.Id, await End(graph));
+        Assert.Empty(PartAgain.Of(graph, Registry));
+        Assert.Empty(Again(await Run(graph)));
+    }
+
+    [Fact]
+    public void An_empty_or_blank_copy_mark_in_a_file_is_refused()
     {
         var (_, _, moved, _, s) = TwoParts();
-        var file = GraphFile.Write(s.Graph.Replace(s.Graph[moved.Id] with { CopyOf = new NodeId("x") })).Replace("\"copy\": \"x\"", "\"copy\": \"\"", StringComparison.Ordinal);
-        var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(file));
-        Assert.Contains("\"copy\" must name the node it is a copy of", refused.Message, StringComparison.Ordinal);
+        foreach (var blank in new[] { "", " " })
+        {
+            var file = GraphFile.Write(s.Graph.Replace(s.Graph[moved.Id] with { CopyOf = new NodeId("x") }))
+                                .Replace("\"copy\": \"x\"", $"\"copy\": \"{blank}\"", StringComparison.Ordinal);
+            var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(file));
+            Assert.Contains("\"copy\" must name the node it is a copy of", refused.Message, StringComparison.Ordinal);
+        }
     }
 
     // ----- Also 1 and 5: carried on, not merely read
