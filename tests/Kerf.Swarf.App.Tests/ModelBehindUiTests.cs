@@ -149,7 +149,7 @@ public sealed class ModelBehindUiTests
             Assert.True(DateTime.UtcNow < deadline, "The scene didn't finish.");
         }
 
-        await run;
+        Assert.Null(await run); // the scene's own failure, if it failed, rather than what is then missing
         await Settle(view);
         var s = view.Store.State;
         Assert.Equal("boss", s.SelectedNode?.Name);

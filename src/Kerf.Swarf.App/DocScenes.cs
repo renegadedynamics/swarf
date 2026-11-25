@@ -585,7 +585,10 @@ public static class DocScenes
     /// Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console. A name ending
     /// "-dark" runs the scene in the dark theme.
     /// </summary>
-    public static async Task Run(MainView view, string name)
+    /// <returns>Null when the scene is ready; otherwise what went wrong, as said on the console. The screenshot tool reads
+    /// the console; a test reads this, so a scene that failed fails the test with its reason, rather than with whatever
+    /// the test then finds missing.</returns>
+    public static async Task<string?> Run(MainView view, string name)
     {
         var full = name;
         var dark = name.EndsWith("-dark", StringComparison.Ordinal);
@@ -599,8 +602,9 @@ public static class DocScenes
             }
             else if (!Failures.ContainsKey(name))
             {
-                Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys).Concat(Measures.Keys))}.");
-                return;
+                var unknown = $"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys).Concat(Measures.Keys))}.";
+                Console.WriteLine(unknown);
+                return unknown;
             }
             else
             {
@@ -643,11 +647,13 @@ public static class DocScenes
         catch (Exception e)
         {
             // Loud: the screenshot tool stops on this rather than waiting, and says why.
+            var failed = $"Swarf docs: failed {full}: {e}";
             Console.WriteLine($"Swarf docs: failed {full}: {e.Message}");
-            return;
+            return failed;
         }
 
         Console.WriteLine($"{Ready} {full}");
+        return null;
     }
 
     /// <summary>A sketch (a drawing, or a new sketch's rectangle for null) in sketch mode with a tool chosen (a polygon's

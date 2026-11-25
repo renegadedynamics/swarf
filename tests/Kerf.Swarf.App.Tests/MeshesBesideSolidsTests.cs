@@ -160,7 +160,7 @@ public sealed class MeshesBesideSolidsTests
     [AvaloniaFact]
     public async Task The_app_draws_both_the_mesh_and_the_box_and_exports_both()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         try
@@ -217,7 +217,7 @@ public sealed class MeshesBesideSolidsTests
     [AvaloniaFact]
     public async Task A_mesh_shown_on_its_own_counts_in_the_beds_fit()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         try

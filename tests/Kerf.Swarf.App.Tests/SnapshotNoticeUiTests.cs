@@ -72,7 +72,7 @@ public sealed class SnapshotNoticeUiTests
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
-        await DocScenes.Run(view, "model-edge-boss");
+        Assert.Null(await DocScenes.Run(view, "model-edge-boss"));
         await Settle(window, view);
         Assert.Equal(0, Notices(view));
         window.Close();

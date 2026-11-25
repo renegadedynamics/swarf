@@ -37,7 +37,7 @@ public sealed partial class DocSceneTests
             Assert.True(DateTime.UtcNow < deadline, $"The scene {scene} didn't finish.");
         }
 
-        await run;
+        Assert.Null(await run); // the scene's own failure, if it failed, rather than what is then missing
         return view;
     }
 
