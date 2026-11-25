@@ -378,12 +378,78 @@ public sealed class EllipseSplineTaperTests
                         "the figures are that face's alone, not the profile's.", refused.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("The solid Kerf built", refused.Message, StringComparison.Ordinal);
 
+        // Symmetric, Kerf tapers each side apart, so the figures are one side's: said so, for one face and of several.
+        var t = Node("sketch.text", ("text", new Literal(new TextValue("t"))), ("size", Mm(10)));
+        var oneSide = Assert.IsType<ErrorValue>(await Last(t, Node("op.extrude", ("profile", Ref(t)), ("distance", Mm(1)), ("extent", Choice("symmetric")), ("taper", Deg(1)), ("result", Choice("new")))));
+        Assert.EndsWith("The solid Kerf built on one side of the profile holds 3.454 mm³, where the taper there holds 3.527 mm³ (2.08% less than the taper's): " +
+                        "the figures are that side's alone.", oneSide.Message, StringComparison.Ordinal);
+        var to = Node("sketch.text", ("text", new Literal(new TextValue("tO"))), ("size", Mm(10)));
+        var sides = Assert.IsType<ErrorValue>(await Last(to, Node("op.extrude", ("profile", Ref(to)), ("distance", Mm(1)), ("extent", Choice("symmetric")), ("taper", Deg(1)), ("result", Choice("new")))));
+        Assert.Contains("the loft of the 1st face from the left, of 7.14 mm² at (", sides.Message, StringComparison.Ordinal);
+        Assert.Contains("That face's tapered solid on one side of the profile holds 3.454 mm³", sides.Message, StringComparison.Ordinal);
+
         // The word "tP": the t's figures, said as the t's.
         var tp = Node("sketch.text", ("text", new Literal(new TextValue("tP"))), ("size", Mm(10)));
         var word = Assert.IsType<ErrorValue>(await Last(tp, Tapered(tp, 1, 1)));
         Assert.Contains("the loft of the 1st face from the left, of ", word.Message, StringComparison.Ordinal);
         Assert.EndsWith("That face's tapered solid holds 6.927 mm³, where its taper holds 6.971 mm³ (0.632% less than the taper's): " +
                         "the figures are that face's alone, not the profile's.", word.Message, StringComparison.Ordinal);
+    }
+
+    // The blob drawn inside a 60 mm square plate: the sketch's two faces, the plate with the blob's hole and the blob filling
+    // it, touching along the blob's edge.
+    private static Node BlobInPlate() => SketchNodes.Create(string.Join("\n",
+        "spline s (14.5, -5.5) (13, 1) (5, 7) (-2, 20) (-6, 8) (-8, -2) (-10, -8) (0, -16) (16, -12) (14.5, -5.5)",
+        "line s_closing (16, -12) (13, 1) construction",
+        "coincident s_closing.start s.p8", "coincident s_closing.end s.p1", "midpoint s.start s_closing", "coincident s.end s.start",
+        "fix s.p1", "fix s.p2", "fix s.p3", "fix s.p4", "fix s.p5", "fix s.p6", "fix s.p7", "fix s.p8",
+        "line ra (-30, -30) (30, -30)", "line rb (30, -30) (30, 30)", "line rc (30, 30) (-30, 30)", "line rd (-30, 30) (-30, -30)",
+        "coincident ra.end rb.start", "coincident rb.end rc.start", "coincident rc.end rd.start", "coincident rd.end ra.start",
+        "fix ra", "fix rb", "fix rc", "fix rd"));
+
+    [Fact]
+    public async Task Faces_that_touch_are_told_apart_leaning_in_and_said_truly_leaning_out()
+    {
+        var plate = BlobInPlate();
+        Assert.Equal(2, Assert.IsType<SketchValue>(await Last(plate)).Sketch.Faces().Count);
+
+        // 10° in over 4 mm: Kerf builds the plate and refuses the blob; the refused face is the blob, found by the section of
+        // the solid Kerf carries (its area and centroid), not the plate it touches.
+        var refused = Assert.IsType<ErrorValue>(await Last(plate, Tapered(plate, 4, 10)));
+        Assert.Contains("the loft of the 2nd face from the left, of 457.09 mm² at (", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("That face's tapered solid holds 82.707 mm³, where its taper holds 1714.032 mm³", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("3142.91", refused.Message, StringComparison.Ordinal);
+
+        // 5° in: Kerf builds both, each warned; leaning in they part, meeting only along the edge they share at the start,
+        // so Swarf builds it too (it refused it, naming the plate twice, as running into itself).
+        var built = await Last(plate, Tapered(plate, 4, 5));
+        var made = Assert.IsType<PartValue>(built);
+        Assert.Equal(14117.1476, made.Part.Volume, 3);
+        Assert.Equal(2, made.Warnings.Count(w => w.Code == "modeling.taper-approximate"));
+
+        // Leaning out they overlap from the start: refused, naming the two faces, with nothing to search.
+        var outwards = Assert.IsType<ErrorValue>(await Last(plate, Tapered(plate, 4, -10)));
+        Assert.Equal(BuiltIn.TaperCloses, outwards.Code);
+        Assert.Equal("A taper of -10° over a Distance of 4 mm can't be made: the 1st face from the left, of 3142.91 mm² at (-0.3052, 0.2231, 0) and the 2nd face " +
+                     "from the left, of 457.09 mm² at (2.0988, -1.5338, 0) touch in the profile, so leaning out, each grows into the other from the start.", outwards.Message);
+        Assert.DoesNotContain(" 0 mm along", outwards.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_circle_drawn_in_a_rectangle_tapers_in_and_is_refused_out_saying_why()
+    {
+        // Two faces that touch along the circle: the rectangle with its hole and the disc. Drafted (lines and arcs), exact.
+        var drawn = SketchNodes.Create(string.Join("\n",
+            "circle c (0, 0) 5", "fix c",
+            "line ra (-20, -10) (20, -10)", "line rb (20, -10) (20, 10)", "line rc (20, 10) (-20, 10)", "line rd (-20, 10) (-20, -10)",
+            "coincident ra.end rb.start", "coincident rb.end rc.start", "coincident rc.end rd.start", "coincident rd.end ra.start",
+            "fix ra", "fix rb", "fix rc", "fix rd"));
+        Assert.Equal(2, Assert.IsType<SketchValue>(await Last(drawn)).Sketch.Faces().Count);
+        var made = Assert.IsType<PartValue>(await Last(drawn, Tapered(drawn, 2, 5)));
+        Assert.Empty(made.Warnings);
+        Assert.Equal(2, made.Part.Solids().Count);
+        var refused = Assert.IsType<ErrorValue>(await Last(drawn, Tapered(drawn, 2, -5)));
+        Assert.EndsWith("touch in the profile, so leaning out, each grows into the other from the start.", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
