@@ -363,6 +363,12 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 
 ### 27. What an operation made, followed through the operations after it
 
+*Partly answered, unreleased: 0.10.0-offline.5* (25 November 2026; Kerf's K7b, its decisions 32710 to 32712). A shell, a
+Thicken one way, a Sweep of a face and a tapered Extrude whose sides are drafted now keep a record, checked piece by
+piece (a record that leaves a piece unnamed is dropped, so the answer is `modeling.no-history`, never a wrong list).
+Still none: a Thicken both ways, a taper Kerf lofts, a sweep of a curve or of several sections. Swarf's made-by step
+reads them as built (F14); who a shell's inner walls belong to waits on the owner's ruling.
+
 - **What:** for a shape, what an earlier operation on its chain made, as the sub-shapes of this one that came from it:
   `ModelHistory` composed from the maker's record through each later record (modified carried on, generated asked
   for, removed dropped), with a way to say where the chain has an operation that records nothing. And records from the
@@ -420,6 +426,15 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
   result says which solid it is.
 
 ### 31. A taper of faces whose sides are free-form curves
+
+*Answered, unreleased: 0.10.0-offline.5* (25 November 2026; Kerf's K3c, its decisions 3206 and 3207). Kerf measures a
+lofted taper on its sides: within its tolerance it is built; within `ExtrudeOptions.TaperDeviationLimit` it is built
+with `modeling.taper-approximate`, saying how far it strays; past it, or past a 0.1% volume error, it fails with
+`modeling.taper-inexact`, carrying the whole solid and true figures. Swarf passes Kerf's default limit (0.05 mm,
+`FeatureDepth.TaperLimit`), says the warning's figures in its own words, and its refusal Kerf's figures; its own volume
+guard allows what Kerf's measured distance allows, so it never refuses what Kerf measured and accepted. The letters O,
+o and 0 and the smooth splines below are built with the warning; t, f, P and the half disc stay refused. What follows
+is the history.
 
 - **What:** `Operations.Extrude(faces, amount, new ExtrudeOptions { Taper = t })` to taper a face whose outline holds
   B-spline or Bézier edges, as a font's letters do. Kerf 0.9.0 drafts sides that are planes, cylinders and cones, and
@@ -666,6 +681,12 @@ failures are said by `Explain`, and Check fit and the print checks say such a pa
 - *Raised 22 November 2026 (phase 3, threads).*
 
 ### 44. A cone and a helical solid cut in one go give an invalid result (a bug)
+
+*Answered, unreleased: 0.10.0-offline.5* (25 November 2026; Kerf's K5, its decisions 9601 to 9603). Kerf cuts a thread
+by several tools right, or fails with `result.invalid`. Swarf's workarounds are gone: a threaded hole's screw, core,
+bore and lead-in cone are cut in one cut, never tried again with another inner wall or the screws first, and a bolt's
+thread isn't tried again with its outer wall moved; a sleeve's volume check counts the cone (`Threads.LeadInTakes`).
+What follows is the history.
 
 - **What:** `Subtract` of a list holding a cone and a helical solid that overlap (a thread's lead-in chamfer and the
   thread), valid, or a failure that says why. Today the result fails Kerf's own check, "Unorientable shape", at M3 in

@@ -27,6 +27,28 @@ public sealed class EllipseSplineTaperTests
     private static Node Tapered(Node profile, double distance, double taper) =>
         Node("op.extrude", ("profile", Ref(profile)), ("distance", Mm(distance)), ("taper", Deg(taper)), ("result", Choice("new")));
 
+    // A taper Kerf lofted and built within the limit (Kerf 0.10.0-offline.5, its decision 3206): its one warning, in Swarf's
+    // words, saying how far the loft strays (in millimetres, written out) and within the limit Swarf passes; Kerf's words
+    // the detail. The relative volume error it says, read back as a number.
+    private static double Approximate(Value value, string largest)
+    {
+        var made = Assert.IsType<PartValue>(value);
+        var warned = Assert.Single(made.Warnings, w => w.Code == "modeling.taper-approximate");
+        Assert.StartsWith("The taper is approximate: Kerf lofted the profile's sides, and ", warned.Message, StringComparison.Ordinal);
+        Assert.Contains($"strays from the taper's sides by up to {largest} mm", warned.Message, StringComparison.Ordinal);
+        Assert.Contains("within the 0.05 mm Swarf accepts", warned.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("E-", warned.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(warned.Detail));
+        var said = System.Text.RegularExpressions.Regex.Match(warned.Message, @"it holds ([\d.]+)% (more|less) than its taper's volume\.");
+        Assert.True(said.Success, warned.Message);
+        var percent = double.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) / 100;
+        return said.Groups[2].Value == "less" ? -percent : percent;
+    }
+
+    // That a volume's error against a figure worked here is the one the warning says, to its three significant figures.
+    private static void SaysItsError(double said, double volume, double truth) =>
+        Assert.True(Math.Abs((volume - truth) / truth - said) <= 0.01 * Math.Abs(said) + 1e-9, $"{volume} against {truth}: said {said}");
+
     // The arch over its floor: the cubic Bézier (0, 0), (10, 20), (30, 20), (40, 0) and the line back.
     private static Node Arch() => SketchNodes.Create("""
         spline arch (0, 0) (10, 20) (30, 20) (40, 0)
@@ -107,47 +129,34 @@ public sealed class EllipseSplineTaperTests
     }
 
     [Fact]
-    public async Task The_arch_tapered_20_degrees_over_4_mm_is_refused_as_Kerf_built_it_wrongly()
+    public async Task The_arch_tapered_20_degrees_over_4_mm_is_built_saying_how_far_Kerf_s_loft_strays()
     {
         // Kerf builds a valid 1421.579 mm³ where the profile describes 1422.513: its loft of the spline, trimmed at the floor's
-        // corners, is inexact. Refused, saying so and what helps.
+        // corners, strays up to 0.0215 mm from the taper's sides, within Kerf's default limit of 0.05 mm, which Swarf passes.
+        // Refused before (Swarf's guard held the volume to a part in 10⁵); now built with the warning, its volume's error
+        // the one worked here, and Swarf's guard allows what Kerf measured (it never refuses what Kerf accepted).
         var arch = Arch();
-        var refused = Assert.IsType<ErrorValue>(await Last(arch, Tapered(arch, 4, 20)));
-        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-        Assert.Contains("it holds 1421.5", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("the loft is inexact", refused.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Round the corners where a curve meets another side", refused.Try, StringComparison.Ordinal);
-        // The exported code says the same.
-        var graph = Graph.Of(arch, Tapered(arch, 4, 20));
-        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
-        Assert.StartsWith(refused.Code + ": " + refused.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
+        var value = await Last(arch, Tapered(arch, 4, 20));
+        var said = Approximate(value, "0.0215");
+        Assert.Equal(1421.579, ((PartValue)value).Part.Volume, 3);
+        SaysItsError(said, ((PartValue)value).Part.Volume, Volume(ArchArea, 4, 20));
+        // The exported code builds it too.
+        ExportTests.Run(CSharpExport.Export(Graph.Of(arch, Tapered(arch, 4, 20))));
     }
 
     [Theory]
-    [InlineData(4, 5)]
-    [InlineData(1, 20)]
-    [InlineData(1, 5)]
-    public async Task The_arch_tapered_less_is_refused_while_the_error_passes_the_guards_tolerance_and_accepted_within_it(double distance, double taper)
+    [InlineData(4, 5, "0.00111")]
+    [InlineData(1, 20, "0.0012")]
+    [InlineData(1, 5, "0.0000674")]
+    public async Task The_arch_tapered_less_is_built_saying_how_far_its_loft_strays(double distance, double taper, string largest)
     {
         var arch = Arch();
-        var truth = Volume(ArchArea, distance, taper);
         var value = await Last(arch, Tapered(arch, distance, taper));
-        TestContext.Current.TestOutputHelper?.WriteLine(value is PartValue p ? $"made {p.Part.Volume} against {truth}" : $"refused, truth {truth}");
-        if (value is PartValue made)
-        {
-            // Accepted only within the guard's tolerance, a part in 10⁵, of the figure worked here.
-            Assert.True(Math.Abs(made.Part.Volume - truth) <= 1e-5 * truth, $"{made.Part.Volume} against {truth}");
-        }
-        else
-        {
-            var error = Assert.IsType<ErrorValue>(value);
-            Assert.Equal(BuiltIn.TaperCloses, error.Code);
-            Assert.Contains("the loft is inexact", error.Message, StringComparison.Ordinal);
-        }
+        SaysItsError(Approximate(value, largest), ((PartValue)value).Part.Volume, Volume(ArchArea, distance, taper));
     }
 
     [Fact]
-    public async Task An_ellipse_tapered_is_accepted_at_Steiners_volume_and_a_smooth_closed_spline_refused_by_Kerfs_closer_check()
+    public async Task An_ellipse_tapered_is_accepted_at_Steiners_volume_and_a_smooth_closed_spline_built_saying_how_far_it_strays()
     {
         // No corner, so the loft is exact: the section drawn in by d is A − P·d + π·d² (Steiner, a convex outline, d less
         // than its least radius of curvature), integrated exactly: h·A − P·t·h²/2 + π·t²·h³/3.
@@ -180,14 +189,12 @@ public sealed class EllipseSplineTaperTests
             fix loop.p4
             """);
 
-        // The smooth closed spline was accepted within 1e-5 of Steiner's volume. Kerf 0.10.0-offline.4 checks its own taper
-        // closer (a part in 10⁹ of the volume) and refuses its loft of this one as inexact: refused, in Swarf's words,
-        // Kerf's figures the detail, never shown as right.
-        var smooth = Assert.IsType<ErrorValue>(await Last(loop, Tapered(loop, 4, 10)));
-        Assert.Equal(BuiltIn.TaperCloses, smooth.Code);
-        Assert.Contains("Kerf's own check of the solid it built finds it doesn't hold the taper's volume", smooth.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("corner", smooth.Message + smooth.Try, StringComparison.Ordinal);
-        Assert.NotNull(smooth.Detail);
+        // The smooth closed spline was accepted within 1e-5 of Steiner's volume, then refused by Kerf 0.10.0-offline.4's
+        // check of its volume. Offline.5 measures its loft's sides instead: 8.46e-6 mm off at most, past Kerf's tolerance of
+        // 1e-6, within the limit, so built with the warning; its volume still within 1e-5 of the figure worked by hand.
+        var smooth = await Last(loop, Tapered(loop, 4, 10));
+        Approximate(smooth, "0.00000846");
+        Assert.True(Math.Abs(((PartValue)smooth).Part.Volume - 961.18373) <= 1e-5 * 961.18373, $"{((PartValue)smooth).Part.Volume}");
     }
 
     [Fact]
@@ -245,29 +252,22 @@ public sealed class EllipseSplineTaperTests
             case "Hi":
                 Assert.IsType<PartValue>(value); // lines: drafted, as before
                 break;
-            case "O" or "o" or "0":
+            default:
             {
-                // Free-form curves, but no corner, and a hole: accepted on Kerf 0.10.0-offline.3. Offline.4 lofts each
-                // outline apart and refuses at its own check of the first that is off, carrying that one loft, not the
-                // letter's solid (for the O, the hole's, 22.611 mm³). So the refusal is Kerf's check's, Kerf's words the
-                // detail, and never figures of a solid nobody built; blaming no corner.
-                var wrong = Assert.IsType<ErrorValue>(value);
-                Assert.Equal(BuiltIn.TaperCloses, wrong.Code);
-                Assert.Contains("Kerf's own check of the tapered sides it built for one of the profile's outlines finds them not the taper's", wrong.Message, StringComparison.Ordinal);
-                Assert.Contains("its loft of this profile isn't exact here", wrong.Message, StringComparison.Ordinal);
-                Assert.DoesNotContain("mm³", wrong.Message, StringComparison.Ordinal);
-                Assert.DoesNotContain("corner", wrong.Message + wrong.Try, StringComparison.Ordinal);
-                Assert.False(string.IsNullOrWhiteSpace(wrong.Detail));
+                // Free-form curves and a hole: accepted on Kerf 0.10.0-offline.3, refused at Kerf's check of one outline's
+                // loft on offline.4. Offline.5 measures each loft on its sides: the hole's strays furthest, within the limit,
+                // so the letter is built with the warning, naming the hole's loft (Kerf's figures: the O 2.24e-5 mm, the o
+                // 2.46e-6, the 0 3.77e-6, the D 2.08e-3, its hole's loft 0.00462% short of its taper's volume).
+                var largest = text switch { "O" => "0.0000224", "o" => "0.00000246", "0" => "0.00000377", _ => "0.00208" };
+                Approximate(value, largest);
+                Assert.Contains("its hole's loft strays", Assert.Single(value.Warnings).Message, StringComparison.Ordinal);
+                if (text == "O")
+                {
+                    Assert.Equal(16.62929, ((PartValue)value).Part.Volume, 5);
+                }
+
                 break;
             }
-            default:
-                // "D": lofted inexactly, refused, where before it was accepted unchecked. Its curves meet its upright's lines
-                // smoothly (its corners are between lines), so the refusal blames no corner of a curve's.
-                var error = Assert.IsType<ErrorValue>(value);
-                Assert.Equal(BuiltIn.TaperCloses, error.Code);
-                Assert.Contains("its loft of this profile isn't exact here", error.Message, StringComparison.Ordinal);
-                Assert.DoesNotContain("corner", error.Message + error.Try, StringComparison.Ordinal);
-                break;
         }
     }
 
@@ -308,7 +308,7 @@ public sealed class EllipseSplineTaperTests
     }
 
     [Fact]
-    public async Task A_stretched_smooth_closed_spline_is_refused_blaming_no_corner_as_it_has_none()
+    public async Task A_stretched_smooth_closed_spline_is_built_saying_how_far_its_loft_strays()
     {
         // Control points at (±20, ±5), smooth all round, 10° over 4 mm: Kerf builds 928.877 mm³ where Steiner's figure for
         // the outline drawn in (convex, drawn in less than its least radius of curvature) is h·A − P·t·h²/2 + π·t²·h³/3.
@@ -317,15 +317,13 @@ public sealed class EllipseSplineTaperTests
         var t = Math.Tan(10 * Math.PI / 180);
         var steiner = 4 * area - length * t * 16 / 2 + Math.PI * t * t * 64 / 3;
         Assert.Equal(928.893, steiner, 3);
-        var refused = Assert.IsType<ErrorValue>(await Last(loop, Tapered(loop, 4, 10)));
-        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-        Assert.Contains("it holds 928.877 mm³, where the profile's sides carried straight on hold 928.893 mm³", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("its loft of this profile isn't exact here", refused.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("corner", refused.Message + refused.Try, StringComparison.Ordinal);
-        Assert.Equal("Make the taper smaller or the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.", refused.Try);
-        // The exported code says the same.
-        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(Graph.Of(loop, Tapered(loop, 4, 10)))));
-        Assert.StartsWith(refused.Code + ": " + refused.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
+        // Refused by Swarf's guard before (a part in 10⁵); Kerf 0.10.0-offline.5 measures its loft 0.000839 mm off the
+        // taper's sides, within the limit: built with the warning, its volume's error Steiner's.
+        var value = await Last(loop, Tapered(loop, 4, 10));
+        Assert.Equal(928.877, ((PartValue)value).Part.Volume, 3);
+        SaysItsError(Approximate(value, "0.000839"), ((PartValue)value).Part.Volume, steiner);
+        Assert.Equal("If that is too far for this part, draw the profile with lines and arcs, whose sides Kerf drafts exactly, or extrude it straight, with a Taper of 0°.",
+                     Assert.Single(value.Warnings).Try);
     }
 
     [Fact]
@@ -337,9 +335,15 @@ public sealed class EllipseSplineTaperTests
         var (area, length) = Measured(blob);
         var t = Math.Tan(10 * Math.PI / 180);
         var (least, most) = (4 * area - length * t * 16 / 2, 4 * area);
+        // Kerf 0.10.0-offline.5 measures its loft and refuses it (9.87 mm off), giving the solid's volume and the taper's,
+        // which are true: said in Swarf's words, the taper's figure checked here against the bounds worked by hand.
         var refused = Assert.IsType<ErrorValue>(await Last(blob, Tapered(blob, 4, 10)));
         Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-        var figures = System.Text.RegularExpressions.Regex.Match(refused.Message, @"it holds ([\d.]+) mm³, where the profile's sides carried straight on hold ([\d.]+) mm³");
+        Assert.Contains("its loft strays from the taper's sides by up to 9.87 mm", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("more than the 0.05 mm Swarf accepts", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("Draw the profile with lines and arcs, whose sides Kerf drafts exactly; or extrude it straight, with a Taper of 0°, which is exact.", refused.Try);
+        Assert.False(string.IsNullOrWhiteSpace(refused.Detail));
+        var figures = System.Text.RegularExpressions.Regex.Match(refused.Message, @"The solid Kerf built holds ([\d.]+) mm³, where the taper holds ([\d.]+) mm³");
         var (built, described) = (double.Parse(figures.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
                                   double.Parse(figures.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(82.707, built, 3);
@@ -349,14 +353,37 @@ public sealed class EllipseSplineTaperTests
     }
 
     [Fact]
-    public async Task The_two_volumes_a_refusal_compares_never_read_the_same()
+    public async Task The_letter_C_is_built_saying_how_far_its_loft_strays_where_it_was_refused_at_its_corners()
     {
-        // The letter C at 1° over 1 mm: to a thousandth both read 13.475, so a place more is given.
+        // The letter C at 1° over 1 mm: refused by Swarf's guard before (13.4752 mm³ against 13.4746, its curves meeting its
+        // ends' lines at corners); Kerf 0.10.0-offline.5 measures its loft 0.00142 mm off the taper's sides, within the
+        // limit, so it is built with the warning, and Swarf's guard allows what Kerf measured.
         var c = Node("sketch.text", ("text", new Literal(new TextValue("C"))), ("size", Mm(10)));
-        var refused = Assert.IsType<ErrorValue>(await Last(c, Tapered(c, 1, 1)));
-        Assert.Contains("it holds 13.4752 mm³, where the profile's sides carried straight on hold 13.4746 mm³", refused.Message, StringComparison.Ordinal);
-        // And it has corners where its curves meet its ends' lines: blamed on them, as before.
-        Assert.Contains("where such a side meets another at a corner the loft is inexact", refused.Message, StringComparison.Ordinal);
+        var value = await Last(c, Tapered(c, 1, 1));
+        // Swarf's guard's figure for the taper was said to four places, too few to check the warning's error by: its
+        // volume is checked against it, as the figure the guard allows.
+        Assert.Equal(0.0000473, Approximate(value, "0.00142"), 9);
+        Assert.Equal(13.4746, ((PartValue)value).Part.Volume, 3);
+        Assert.Contains("its loft strays", Assert.Single(value.Warnings).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("t", "its loft strays from the taper's sides by up to 0.538 mm (0.0478 mm on average)", "The solid Kerf built holds 6.927 mm³, where the taper holds 6.971 mm³ (0.632% less than the taper's).")]
+    [InlineData("P", "the loft of one of its outlines strays from the taper's sides by up to 0.51 mm (0.0151 mm on average)", "The solid Kerf built holds 13.734 mm³, where the taper holds 14.057 mm³ (2.3% less than the taper's).")]
+    public async Task A_letter_Kerf_lofts_too_far_from_the_taper_is_refused_with_Kerf_s_true_figures(string text, string strays, string figures)
+    {
+        // Kerf 0.10.0-offline.5 refuses the t and the P past the limit (decision 3206), carrying the whole solid tried and
+        // its true figures (decision 3207): said in Swarf's words, as the profile's solid's, and the limit Swarf passes.
+        var letters = Node("sketch.text", ("text", new Literal(new TextValue(text))), ("size", Mm(10)));
+        var refused = Assert.IsType<ErrorValue>(await Last(letters, Tapered(letters, 1, 1)));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.StartsWith("A taper of 1° over a Distance of 1 mm can't be made near enough: Kerf tapers a profile with free-form sides", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(strays + ", more than the 0.05 mm Swarf accepts.", refused.Message, StringComparison.Ordinal);
+        Assert.EndsWith(figures, refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("smaller", refused.Try, StringComparison.Ordinal);
+        // The exported code throws the same.
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(Graph.Of(letters, Tapered(letters, 1, 1)))));
+        Assert.StartsWith(refused.Code + ": " + refused.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

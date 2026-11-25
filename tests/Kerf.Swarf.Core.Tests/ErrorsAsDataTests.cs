@@ -476,6 +476,36 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void Kerf_offline_5s_warnings_read_in_Swarfs_words_with_their_figures()
+    {
+        // A taper Kerf lofted and built within the limit (its decision 3206): its figures by name, never its words, in
+        // millimetres written out; the limit the one Swarf passes; Kerf's words the detail.
+        var approximate = Diagnostic.Warning(ModelingDiagnostics.TaperApproximate, "Kerf's words.")
+            .WithValue("largest", 2.24e-5).WithValue("mean", 7.96e-7).WithValue("tolerance", 1e-6).WithValue(DiagnosticValue.Limit, 0.05)
+            .WithValue("volume-error", -4.45e-7).WithValue("wire", 0);
+        var said = Assert.Single(Explain.Notices("op.extrude", "Extrude", null, [Notice.From(approximate)]));
+        Assert.Equal(ModelingDiagnostics.TaperApproximate.Value, said.Code);
+        Assert.Equal("The taper is approximate: Kerf lofted the profile's sides, and the loft of an outer outline strays from the taper's sides by up to " +
+                     "0.0000224 mm (0.000000796 mm on average), within the 0.05 mm Swarf accepts; it holds 0.0000445% less than its taper's volume.", said.Message);
+        Assert.StartsWith("If that is too far for this part", said.Try, StringComparison.Ordinal);
+        Assert.Equal("Kerf's words.", said.Detail);
+
+        // A Boolean Kerf made and couldn't show right (a thread of three starts, cut by its three screws): refused in
+        // Swarf's words, Kerf's the detail.
+        var invalid = Explain.Error("op.cut", "Cut", null, ErrorValue.From(Diagnostic.Error(DiagnosticCode.InvalidResult, "Kerf's words.")));
+        Assert.Equal("Kerf couldn't cut these solids and be sure the result is right: what it made failed its own check, so it was refused rather than given wrong.", invalid.Message);
+        Assert.Equal("Kerf's words.", invalid.Detail);
+
+        // A Boolean proved wrong at its first try and made again: said, so the maker looks at it, never passed over.
+        foreach (var code in new[] { "boolean.fuzzy-value", "boolean.other-way-round" })
+        {
+            var again = Assert.Single(Explain.Notices("op.hole", "Hole", null, [Notice.From(Diagnostic.Warning(new DiagnosticCode(code), "Kerf's words."))]));
+            Assert.StartsWith("Kerf's first try at the hole came out wrong, so it was made again", again.Message, StringComparison.Ordinal);
+            Assert.Equal("Kerf's words.", again.Detail);
+        }
+    }
+
+    [Fact]
     public void Kerf_offline_4s_codes_read_in_Swarfs_words()
     {
         static string Error(string operation, string display, DiagnosticCode code) =>
