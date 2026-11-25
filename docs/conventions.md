@@ -247,7 +247,7 @@ window while no test is running. Work that ends on the thread pool posts to a di
 control's own, never `Dispatcher.UIThread` looked up there (in the shared app code and in the tests; the desktop head and the fault net, which run only once `Dispatcher.UIThread` is bound at start-up, may still look it up; `OnUi.Post()` for a test's
 store): the headless tests make a new application and dispatcher for each test, and a pool thread that looks the UI
 thread's dispatcher up between two tests makes the next test's its own, so that test fails before it starts ("The
-calling thread cannot access this object", a Test Case Cleanup Failure).
+calling thread cannot access this object", a Test Case Cleanup Failure). *Proposed* (25 November 2026): `UiThreadPostTests` reads the source (all but the desktop head) and fails on a post that looks the dispatcher up as it runs (`a => Dispatcher.UIThread.Post(a)`), as three test files written beside the fix brought it back and a guide-picture test then failed so after 25 ms; and `DocScenes.Run` returns a scene's failure, so a test of a scene fails with its reason.
 
 How the warning works (24 November 2026): `SlowClasses`, in every test project, adds each case's time to its class's and
 puts a warning, `SWARF-SLOW`, on the case that takes a class not marked `[RunsLong]` past a minute; xUnit prints a case's

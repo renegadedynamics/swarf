@@ -161,7 +161,7 @@ public sealed class SketchToolsUiTests
             Assert.True(DateTime.UtcNow < deadline, $"The scene {scene} didn't finish.");
         }
 
-        await run;
+        Assert.Null(await run); // the scene's own failure, if it failed, rather than what is then missing
         var m = view.Store.State.Sketching!;
         Assert.Equal(tool, m.Tool);
         Assert.Null(m.Said is { Problem: true } said ? said.Text : null);
