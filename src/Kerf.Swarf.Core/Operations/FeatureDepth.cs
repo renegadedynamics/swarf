@@ -372,6 +372,10 @@ public static class FeatureDepth
         public int Faces { get; init; }
 
         public int Holes { get; init; }
+
+        // Of a profile of several faces, the one whose loft Kerf refused, where it can be found (Kerf tapers each face apart,
+        // so its figures are that face's alone): a number among them, counted from the left.
+        public string? Face { get; init; }
     }
 
     /// <summary>
@@ -938,6 +942,9 @@ public static class FeatureDepth
                         Mean = wrong.TryGetValue("mean", out var mean) ? mean : null,
                         Wire = wrong.TryGetValue("wire", out var wire) ? (int)System.Math.Round(wire) : null,
                         Faces = faces.Count, Holes = faces.Sum(f => f.InnerWires().Count),
+                        Face = faces.Count > 1 && wrong.Shapes.Any() &&
+                               System.Linq.Enumerable.Range(0, faces.Count).FirstOrDefault(k => Checks.Distance(() => wrong.Shapes.First().DistanceTo(faces[k])) <= Tolerance, -1) is var refused and >= 0
+                            ? Name(faces[refused], faces) : null,
                     };
                 }
 
@@ -1016,12 +1023,10 @@ public static class FeatureDepth
         }
         else if (drafted || !loftedOff)
         {
-            // A loft Kerf built and warned of strays from the taper's sides by up to its largest distance, so its volume may
-            // be off by up to that distance over its sides (twice, as Kerf allows for its sampling): Swarf's guard allows
-            // that, so it never refuses what Kerf measured and accepted, and refuses only a volume Kerf's measure can't
-            // account for, as Kerf's own third guard does.
-            var allowance = approximate.Count == 0 ? 0
-                : 2 * approximate.Max(d => d.TryGetValue("largest", out var largest) ? largest : 0) * made.Faces().Sum(f => f.Area);
+            // What Kerf accepted of the lofts it built (TaperAllowance): Swarf's guard, judging the whole profile's solid
+            // (every face, each outer loft less its holes'), allows no more than the sum of Kerf's bounds on each loft, so it
+            // never refuses what Kerf accepted, and still finds a face left out or a hole not cut.
+            var allowance = approximate.Count == 0 ? 0 : TaperAllowance(faces, distance, both, taper, approximate);
             var (fault, uncertain) = Guard(faces, distance, both, taper, by, far, made.Volume, curved || !drafted, lofted: !drafted, allowance);
             if (fault is not null)
             {
@@ -1032,6 +1037,77 @@ public static class FeatureDepth
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// How far a tapered solid Kerf lofted and warned of (<paramref name="warnings"/>, its <c>modeling.taper-approximate</c>)
+    /// may hold from the taper's volume, by Kerf's own bounds on each loft it accepted (its decision 3206): a loft's volume
+    /// within 0.1% of its taper's, and within twice its sides' mean distance from the taper's times their area (Kerf's
+    /// third guard). Each loft's bound is the lesser, its taper's volume and side area bounded from above by the wire's
+    /// area, length and how far it moves (h·(A + P·d + π·d²), h·(P + π·d)); the loft a warning names takes its mean, any
+    /// other of that face its largest distance (which bounds every loft's mean, as the warning's loft strays furthest), and
+    /// a face with no warning Kerf's tolerance. The sum over every loft is no looser than Kerf's own bounds summed, and
+    /// never tighter, so the whole solid's volume within it is what Kerf accepted, and one past it (a face left out, a hole
+    /// not cut) is caught.
+    /// </summary>
+    internal static double TaperAllowance(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper,
+                                          System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> warnings)
+    {
+        var h = (both ? 2 : 1) * System.Math.Abs(distance);
+        var d = System.Math.Abs(distance) * System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
+        // Each warning's face: the one its solid stands on. Kerf tapers each face apart, so a warning is one face's.
+        var warned = new System.Collections.Generic.Dictionary<int, global::Kerf.Diagnostic>();
+        var placed = true;
+        foreach (var w in warnings)
+        {
+            var at = !w.Shapes.Any() ? -1
+                : System.Linq.Enumerable.Range(0, faces.Count).FirstOrDefault(k => !warned.ContainsKey(k) && Checks.Distance(() => w.Shapes.First().DistanceTo(faces[k])) <= Tolerance, -1);
+            if (at < 0)
+            {
+                placed = false;
+                continue;
+            }
+
+            warned[at] = w;
+        }
+
+        // Where a warning can't be placed, every face is given the furthest distance warned of: still an upper bound.
+        var furthest = warnings.Max(w => w.TryGetValue("largest", out var l) ? l : 0);
+        var allowance = 0.0;
+        for (var k = 0; k < faces.Count; k++)
+        {
+            var wires = new System.Collections.Generic.List<Wire> { faces[k].OuterWire() };
+            wires.AddRange(faces[k].InnerWires());
+            var holes = wires.Skip(1).Select(HoleArea).ToList();
+            var warning = warned.TryGetValue(k, out var found) ? found : null;
+            var largest = warning is not null && warning.TryGetValue("largest", out var l) ? l : placed ? Tolerance : furthest;
+            for (var i = 0; i < wires.Count; i++)
+            {
+                var area = i == 0 ? faces[k].Area + holes.Sum() : holes[i - 1];
+                var perimeter = wires[i].Edges().Sum(e => e.Length);
+                var volume = h * (area + perimeter * d + System.Math.PI * d * d);
+                var sides = h * (perimeter + System.Math.PI * d);
+                var mean = warning is not null && warning.TryGetValue("wire", out var wire) && (int)System.Math.Round(wire) == i &&
+                           warning.TryGetValue("mean", out var m) ? m : largest;
+                allowance += System.Math.Min(1e-3 * volume, 2 * mean * sides);
+            }
+        }
+
+        return allowance;
+    }
+
+    // A hole's area, or, where Kerf can't make a face of it alone, its box's, which is more: still an upper bound.
+    private static double HoleArea(Wire hole)
+    {
+        try
+        {
+            return System.Math.Abs(Face.Make(hole).Area);
+        }
+        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
+        {
+            var box = hole.Bounds();
+            return (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y) + (box.Max.Y - box.Min.Y) * (box.Max.Z - box.Min.Z) + (box.Max.X - box.Min.X) * (box.Max.Z - box.Min.Z);
+        }
     }
 
     /// <summary>
@@ -1355,12 +1431,14 @@ public static class FeatureDepth
     // smaller taper isn't offered: how far a loft strays isn't the taper's doing (Kerf's D is as far off at 0.001° as at 1°).
     private static Refused Inexact(Fault fault, double taper, string over, bool drafted)
     {
-        // Kerf numbers a face's holes, so a number is said only where the profile is one face.
+        // Kerf tapers each face of a profile apart, and refuses at the first it can't, so with several faces its figures
+        // are that face's alone; and it numbers a face's holes, so a number is said only where the profile is one face.
+        var face = fault.Face ?? "one of its faces";
         var whose = fault is { Faces: 1, Holes: 0 } ? "its loft"
+            : fault.Faces > 1 ? fault.Wire is not { } h ? $"the loft of {face}" : h == 0 ? $"the loft of the outer outline of {face}" : $"the loft of a hole of {face}"
             : fault.Wire is not { } w ? "the loft of one of its outlines"
-            : w == 0 ? fault.Faces == 1 ? "the loft of its outer outline" : "the loft of an outer outline"
-            : fault.Holes == 1 ? "the loft of its hole"
-            : fault.Faces == 1 ? $"the loft of its hole {w}" : "the loft of one of its holes";
+            : w == 0 ? "the loft of its outer outline"
+            : fault.Holes == 1 ? "the loft of its hole" : $"the loft of its hole {w}";
         var how = drafted
             ? "Kerf couldn't draft this profile's sides exactly, so it lofted them to its outline offset at the far end"
             : "Kerf tapers a profile with free-form sides (a spline's, an ellipse's, a letter's curves) by lofting them to its outline offset at the far end";
@@ -1372,9 +1450,11 @@ public static class FeatureDepth
                 : $"{whose} holds a volume further from its taper's than Kerf accepts, though its sides stray from the taper's by only up to {Millimetres(largest)}";
         var (holds, wanted) = Volumes(fault.Volume, fault.Expected);
         var error = fault.Expected == 0 ? "" : $" ({Percent((fault.Volume - fault.Expected) / System.Math.Abs(fault.Expected))} the taper's)";
-        var figures = fault.Wire is null
-            ? $"The solid Kerf built holds {holds} mm³, where the taper holds {wanted} mm³{error}."
-            : $"That loft holds {holds} mm³, where its taper holds {wanted} mm³{error}: the figures are the loft's alone, not the profile's.";
+        var figures = fault.Wire is not null
+            ? $"That loft holds {holds} mm³, where its taper holds {wanted} mm³{error}: the figures are the loft's alone, not the profile's."
+            : fault.Faces > 1
+                ? $"That face's tapered solid holds {holds} mm³, where its taper holds {wanted} mm³{error}: the figures are that face's alone, not the profile's."
+                : $"The solid Kerf built holds {holds} mm³, where the taper holds {wanted} mm³{error}.";
         return new Refused("swarf.taper-closes",
             $"A taper of {F(taper)}° {over} can't be made near enough: {how}, and {why}. {figures}",
             drafted

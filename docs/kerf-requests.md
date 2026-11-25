@@ -115,6 +115,22 @@ changed in Swarf:*
 - **Example:** a cube's text STL with `vertex 10 20 0` written `vertex 10 1,5 0`: `Stl.Read(...).IsSuccess` is true.
 - *Raised 24 November 2026 (the review of Kerf 0.10.0-offline.3's adoption).*
 
+### 52. A closed spline's tapered loft depends on where its seam is (a bug)
+
+- **What:** `Operations.Extrude(face, 4, new ExtrudeOptions { Taper = 10 })` of a face bounded by one closed B-spline to
+  give the same loft, or near it, wherever the curve's seam (its start and end) lies. Today the same curve with two seams
+  gives a loft 9.87 mm from the taper's sides (refused, `modeling.taper-inexact`, 82.707 mm³ where the taper holds
+  1714.032) and one 0.00225 mm from them (warned, `modeling.taper-approximate`, 1713.978 mm³). The two edges are the same
+  curve to 1.1e-14 mm, of the same area (457.0917 mm²) and length (82.5298 mm).
+- **Why:** a maker can't see or choose a spline's seam; Swarf's Spline tool starts a closed spline at the middle of its
+  closing leg, so its blob is refused where the same shape drawn another way is built. Refused is loud, so nothing is
+  wrong, but a right taper is lost.
+- **Example:** the closed cubic B-spline through, in order, (14.5, −5.5), (13, 1), (5, 7), (−2, 20), (−6, 8), (−8, −2),
+  (−10, −8), (0, −16), (16, −12) and back to (14.5, −5.5): as Kerf's own sweep face of it (seam at (14.5, −5.5)), warned
+  at 0.00225 mm; as Swarf's sketch face of it (seam at about (−1.628, 15.838)), refused at 9.87 mm. Both 10° in over 4 mm.
+  Kerf's ruled-sides work (K3d) may make it go away.
+- *Raised 25 November 2026 (the review of Kerf 0.10.0-offline.5's adoption).*
+
 ### 51. A STEP length unit converted from another with an empty name is said to be no unit
 
 - **What:** a length unit `CONVERSION_BASED_UNIT('', #factor)` (an inch's factor, its name empty) in `FileUnits` (as

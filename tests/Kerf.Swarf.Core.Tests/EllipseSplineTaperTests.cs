@@ -327,10 +327,13 @@ public sealed class EllipseSplineTaperTests
     }
 
     [Fact]
-    public async Task An_eight_point_blob_Kerf_tapers_badly_wrong_is_refused()
+    public async Task An_eight_point_blob_whose_loft_Kerf_makes_badly_from_where_its_seam_is_is_refused()
     {
-        // Smooth all round, 10° over 4 mm: Kerf builds a valid solid of 82.707 mm³. Drawn in by d the outline keeps at least
-        // A − P·d of its area (any region does), so the true taper holds at least h·A − P·t·h²/2, and at most h·A.
+        // Smooth all round, 10° over 4 mm: Kerf lofts it to a valid solid of 82.707 mm³, 9.87 mm off the taper's sides. A
+        // fault of Kerf's (docs/kerf-requests.md, 52): the same closed curve with its seam elsewhere (Kerf's own sweep face of
+        // it starts at (14.5, -5.5), Swarf's at the middle of its closing leg) is lofted 0.00225 mm off and built. Refused
+        // here, with Kerf's figures. Drawn in by d the outline keeps at least A − P·d of its area (any region does), so the
+        // true taper holds at least h·A − P·t·h²/2, and at most h·A.
         var blob = Closed((13, 1), (5, 7), (-2, 20), (-6, 8), (-8, -2), (-10, -8), (0, -16), (16, -12));
         var (area, length) = Measured(blob);
         var t = Math.Tan(10 * Math.PI / 180);
@@ -350,6 +353,60 @@ public sealed class EllipseSplineTaperTests
         Assert.True(built < least / 10, $"{built} against at least {least}");
         Assert.InRange(described, least, most);
         Assert.DoesNotContain("corner", refused.Message + refused.Try, StringComparison.Ordinal);
+    }
+
+    // The blob of the test above beside a 20 mm square, apart: a profile of two faces.
+    private static Node BlobAndSquare() => SketchNodes.Create(string.Join("\n",
+        "spline s (14.5, -5.5) (13, 1) (5, 7) (-2, 20) (-6, 8) (-8, -2) (-10, -8) (0, -16) (16, -12) (14.5, -5.5)",
+        "line s_closing (16, -12) (13, 1) construction",
+        "coincident s_closing.start s.p8", "coincident s_closing.end s.p1", "midpoint s.start s_closing", "coincident s.end s.start",
+        "fix s.p1", "fix s.p2", "fix s.p3", "fix s.p4", "fix s.p5", "fix s.p6", "fix s.p7", "fix s.p8",
+        "line ra (40, 0) (60, 0)", "line rb (60, 0) (60, 20)", "line rc (60, 20) (40, 20)", "line rd (40, 20) (40, 0)",
+        "coincident ra.end rb.start", "coincident rb.end rc.start", "coincident rc.end rd.start", "coincident rd.end ra.start",
+        "fix ra", "fix rb", "fix rc", "fix rd"));
+
+    [Fact]
+    public async Task A_refused_face_of_several_has_its_figures_said_as_that_faces_alone()
+    {
+        // Kerf tapers each face of a profile apart and refuses at the first it can't: its figures are that face's. The blob
+        // beside a square: the blob's 82.707 and 1714.032 mm³, said as the blob's, never as the profile's two faces'.
+        var two = BlobAndSquare();
+        var refused = Assert.IsType<ErrorValue>(await Last(two, Tapered(two, 4, 10)));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.Contains("the loft of the 1st face from the left, of 457.09 mm² at (", refused.Message, StringComparison.Ordinal);
+        Assert.EndsWith("That face's tapered solid holds 82.707 mm³, where its taper holds 1714.032 mm³ (95.2% less than the taper's): " +
+                        "the figures are that face's alone, not the profile's.", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("The solid Kerf built", refused.Message, StringComparison.Ordinal);
+
+        // The word "tP": the t's figures, said as the t's.
+        var tp = Node("sketch.text", ("text", new Literal(new TextValue("tP"))), ("size", Mm(10)));
+        var word = Assert.IsType<ErrorValue>(await Last(tp, Tapered(tp, 1, 1)));
+        Assert.Contains("the loft of the 1st face from the left, of ", word.Message, StringComparison.Ordinal);
+        Assert.EndsWith("That face's tapered solid holds 6.927 mm³, where its taper holds 6.971 mm³ (0.632% less than the taper's): " +
+                        "the figures are that face's alone, not the profile's.", word.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("O")]
+    [InlineData("Oi")]
+    [InlineData("Do")]
+    public async Task What_Swarfs_guard_allows_a_warned_taper_is_Kerfs_bounds_and_would_catch_a_hole_not_cut_or_a_face_left_out(string text)
+    {
+        // The guard allows the sum of Kerf's bounds on each loft it accepted (FeatureDepth.TaperAllowance), so it doesn't
+        // refuse what Kerf accepts (the builds above), and far less than a hole's taper or a small face's (the O's hole, the
+        // i's dot), so a solid with one not cut or left out would be refused. 1° over 1 mm, tapered by Kerf itself.
+        var letters = Node("sketch.text", ("text", new Literal(new TextValue(text))), ("size", Mm(10)));
+        var faces = Assert.IsType<SketchValue>(await Last(letters)).Sketch.Faces();
+        var made = Kerf.Modeling.Operations.Extrude(faces, 1, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = 1 });
+        var warnings = made.Diagnostics.Where(d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate).ToList();
+        Assert.NotEmpty(warnings);
+        var allowance = FeatureDepth.TaperAllowance(faces, 1, false, 1, warnings);
+        // A hole left uncut, or the smallest face left out, 1 mm tall, holds far more.
+        var smallest = faces.Min(f => f.Area);
+        var holes = faces.SelectMany(f => f.InnerWires()).Select(w => Kerf.Topology.Face.Make(w).Area).DefaultIfEmpty(double.MaxValue).Min();
+        Assert.True(allowance > 0);
+        Assert.True(allowance < 0.1 * Math.Min(smallest, holes), $"{allowance} against a face of {smallest} mm² and a hole of {holes} mm², 1 mm tall");
+        TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant($"{text}: allows {allowance} mm³ of {made.Value.Volume}"));
     }
 
     [Fact]
