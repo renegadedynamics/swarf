@@ -927,7 +927,9 @@ public sealed partial class Inspector : UserControl
         {
             Problem(NodeText.Counted(warning.Message, warning.Count), Tokens.Warning, "Result.warning", warning.Try, warning.Where, warning.Detail, false,
                     ProblemKind.Warning, () => ProblemText.Of(warning));
-            if (warning.Code == PartAgain.Code)
+            // The answers act on a List's item; a call says where its body's List is, and is answered there (its warning's
+            // Try), as an answer in a body changes every call of the function.
+            if (warning.Code == PartAgain.Code && PartAgain.RunOf(S.Graph, _store.Registry, node.Id) is not null)
             {
                 _properties.Children.Add(PartAgainAnswers(node));
             }

@@ -36,7 +36,7 @@ public static partial class Commands
 
         if (PartAgain.RunOf(s.Graph, registry, tip) is not { } run)
         {
-            return s with { Refusal = $"{Handles.Called(s.Graph, tip)} isn't an earlier item's part again, so there is nothing to edit in place." };
+            return s with { Refusal = InABody(s.Graph, tip) ?? $"{Handles.Called(s.Graph, tip)} isn't an earlier item's part again, so there is nothing to edit in place." };
         }
 
         var before = s.Graph;
@@ -73,6 +73,13 @@ public static partial class Commands
                       $"Keep both instead, or draw {Handles.Called(before, run.Root)} outside {Handles.Called(before, run.List)}.",
         };
     }
+
+    // Why a call's warning is answered in its function's body, not on the call: the answer changes every call of it.
+    private static string? InABody(Graph graph, NodeId id) =>
+        graph.Find(id)?.Node is { } node && node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && graph.Function(node.Operation) is { } f
+            ? $"{Handles.Called(graph, id)} is a call of {f.Name}: the part twice is in {f.Name}'s body. Open {f.Name} (edit the function) and answer it " +
+              $"there, on the item it is said on, as the answer changes every call of {f.Name}."
+            : null;
 
     // One way to edit a run in place: the run's earlier items out to just before `outside`, in their order, the part as
     // drawn renamed; the tip named as the part was, in the part's slot or its own.
@@ -192,6 +199,11 @@ public static partial class Commands
 
         if (PartAgain.Takes(s.Graph, registry, id) is not { } taken)
         {
+            if (InABody(s.Graph, id) is { } there)
+            {
+                return s with { Refusal = there };
+            }
+
             return s with { Refusal = $"{name} isn't an item of a List carrying an earlier item's part on, so there is no copy to keep: only such an item is warned of." };
         }
 

@@ -111,7 +111,9 @@ moved) are one warning, on the last, and Edit it in place takes them all out of 
 
 Only a list that is the model is asked: the graph's last node, or a list inside one. A list given to a node, such as a
 Loft's sections or a Cut's tools, is what that node works with, so a peg and the peg moved there are two holes, never
-warned of. A list in a function's body is said on each call of the function that shows it.
+warned of. A list in a function's body is said on each call of the function that shows it ("In Pick's body: …"), and
+answered in the function: open it, and the warning is on the item there, with its two answers, which change every call
+of the function.
 
 ## Functions
 

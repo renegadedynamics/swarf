@@ -530,9 +530,9 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     stays an item.** But a later item that carries an earlier item's part on puts that part in the model twice (moving one
     part of a two-part model left three bodies, with nothing said), so it is **warned of** (`swarf.part-again`,
     `PartAgain`), on the later item, naming the part and the items: "lid appears twice in parts: as item 2, and as item
-    3, moved, a Move of it." Items are numbered from 1 there, as the graph's labels number them. It is a fact of the graph,
-    worked out once for each graph and put on the item's result by the evaluator, so the problems list, the inspector,
-    `check` (the command line's and the assistants') and every kept file say it alike.
+    3, moved, a Move of it." Items are numbered from 1 there, as the graph's labels number them. The evaluator says it after
+    each run, from what ran, on the item's result, so the problems list, the inspector, `check` (the command line's and
+    the assistants') and every kept file say it alike.
     - **Only a List shown as the model** is asked: the model's end, **as it ran**; a List, or a Group's shape, that is an
       item of one, and so on in; the taken block's result of an if, a switch or a loop that is one; a function's body's
       result where a call of it is one. The end is found by **one rule, `ModelEnd`, which the view reads too**
@@ -564,12 +564,18 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       item 1, as item 2, turned, a Rotate of it, and as item 3, moved, a Move of turned."). Two items carrying one
       earlier item on are two runs, each warned of.
     - **In a function's body**, a List shown as the body's result is said **on every one of the graph's calls that shows
-      it**, after "In Pick's body:" (the outermost function's name, for a call in a body), as what is in a body is shown,
-      and read by the problems list and `check`, only through a call. Each call's body is walked **by its own run**: the
-      body's nodes that ran for it (`Run.Ran`, kept by the graph's call each ran for), so a call whose if took the branch
-      giving the List warns and one whose if took the other doesn't, whatever their order; a call in a body is walked for
-      the call round it. Where a call's run isn't known (none of its body's nodes ran for it), its body is walked from the
-      graph, every block, so a mistake is a false alarm.
+      it**, naming **the function whose body holds it** and the functions the call goes through to it: "In Pick's body
+      (through Top, then Outer): …". What is in a body is shown, and read by the problems list and `check`, only through a
+      call. Each call's body is walked **by its own run**: the body's nodes that ran for it (`Run.Ran`, kept by the path of
+      calls a body ran through, "c0/inner"), so a call whose if took the branch giving the List warns and one whose if took
+      the other doesn't, whatever their order. A call run again (a loop's next pass) keeps **its last run alone**, as its
+      result is the one given on. Where a call's run isn't known (none of its body's nodes ran for it), its body is walked
+      from the graph, every block, so a mistake is a false alarm.
+    - **A call's warning is answered in the function's body, never on the call**: an answer there changes every call of
+      the function. The call's warning says so ("Open Pick (edit the function) and answer it there, on moved: …"); the
+      inspector shows Edit it in place and Keep both only on a List's item; on a call both are refused, saying the same.
+      While a function is edited, its body's own Lists are said on their items, by the preview's run, where they are
+      answered.
     - **While a run goes**, a node whose result comes back the same as in the last finished run (or from the cache)
       **carries over** what that run said of it, so the warning and its two answers don't vanish from the problems list
       and the inspector until the run is done; the pass after the run confirms it, says it anew or takes it away. A result

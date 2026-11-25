@@ -54,34 +54,40 @@ public static class ModelEnd
         return null;
     }
 
+    /// <summary>One of the graph's calls through which a List in a function's body is shown, and the functions it is
+    /// shown through, the graph's call's first and the one whose body holds the List last.</summary>
+    public sealed record Showing(NodeId Call, IReadOnlyList<string> Functions);
+
     /// <summary>
     /// The Lists shown as the model, by the results of a run: its end; each List or Group's shape that is an item of one,
     /// and so on in; the taken block's result of an if, a switch or a loop that is one; and in a function's body, the
     /// body's result, for each of the graph's calls that is one, walked as that call's run went (<paramref name="ran"/>:
-    /// the body's nodes that ran for it), or from the graph where that isn't known, every block then walked, so a mistake
-    /// is a false alarm. With each List, the graph's calls through which it is shown (none for one of the graph's own).
+    /// the body's nodes that ran for it, by the path of calls, "c0/inner"), or from the graph where that isn't known, every
+    /// block then walked, so a mistake is a false alarm. With each List, the calls through which it is shown (none for one
+    /// of the graph's own).
     /// </summary>
-    public static IReadOnlyDictionary<NodeId, IReadOnlyList<NodeId>> Shown(Graph graph, Registry registry, Func<NodeId, Value?> result,
-                                                                            Func<NodeId, IReadOnlySet<NodeId>?>? ran = null, bool unsure = true)
+    public static IReadOnlyDictionary<NodeId, IReadOnlyList<Showing>> Shown(Graph graph, Registry registry, Func<NodeId, Value?> result,
+                                                                           Func<string, IReadOnlySet<NodeId>?>? ran = null, bool unsure = true,
+                                                                           IReadOnlyList<Node>? from = null)
     {
-        var lists = new Dictionary<NodeId, List<NodeId>>();
-        var seen = new HashSet<(NodeId? Call, NodeId Node)>();
-        // In: null for the graph's own nodes, walked by their results; else the graph's call a body is walked for, and the
-        // body's nodes that ran for it (null where not known).
-        void Walk(Node? node, NodeId? call, IReadOnlySet<NodeId>? done)
+        var lists = new Dictionary<NodeId, List<Showing>>();
+        var seen = new HashSet<(string? Path, NodeId Node)>();
+        // In: null for the graph's own nodes, walked by their results; else the path of calls a body is walked for, the
+        // functions through, and the body's nodes that ran for it (null where not known).
+        void Walk(Node? node, string? path, NodeId? top, IReadOnlyList<string> functions, IReadOnlySet<NodeId>? done)
         {
-            if (node is null || !seen.Add((call, node.Id)))
+            if (node is null || !seen.Add((path, node.Id)))
             {
                 return;
             }
 
-            Value? Of(NodeId id) => call is null ? result(id) : null;
+            Value? Of(NodeId id) => path is null ? result(id) : null;
             if (node.Suppressed || Of(node.Id) is OffValue)
             {
                 // Off: what it hands on is shown, as its base.
                 if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b)
                 {
-                    Walk(b.Node, call, done);
+                    Walk(b.Node, path, top, functions, done);
                 }
 
                 return;
@@ -90,28 +96,28 @@ public static class ModelEnd
             if (node.Operation == Flow.List)
             {
                 var by = lists.TryGetValue(node.Id, out var known) ? known : lists[node.Id] = [];
-                if (call is { } c && !by.Contains(c))
+                if (top is { } t && !by.Any(x => x.Call == t && x.Functions.SequenceEqual(functions)))
                 {
-                    by.Add(c);
+                    by.Add(new Showing(t, functions));
                 }
 
                 foreach (var item in node.Block("items")?.Nodes ?? [])
                 {
-                    Walk(item, call, done);
+                    Walk(item, path, top, functions, done);
                 }
             }
             else if (node.Operation == Flow.Group)
             {
-                Walk(call is null ? Flow.ShapeOf(node, registry.Find, id => graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(registry.Find, n, Of(id)))
-                         : Gives.ShapeOf(node, registry), call, done);
+                Walk(path is null ? Flow.ShapeOf(node, registry.Find, id => graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(registry.Find, n, Of(id)))
+                         : Gives.ShapeOf(node, registry), path, top, functions, done);
             }
             else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
-                // A body is walked for each of the graph's calls that shows it; one in a body, for the call round it.
-                if (graph.Function(node.Operation) is { } f)
+                // A body is walked for each path of calls that shows it, by that path's own run.
+                if (graph.Function(node.Operation) is { } f && functions.Count <= Evaluation.Evaluator.MaxBlocks)
                 {
-                    var outer = call ?? node.Id;
-                    Walk(Gives.Result(graph, registry, f.Body), outer, call is null ? ran?.Invoke(node.Id) : done);
+                    var inner = path is null ? node.Id.Value : $"{path}/{node.Id.Value}";
+                    Walk(Gives.Result(graph, registry, f.Body), inner, top ?? node.Id, [.. functions, f.Id], ran?.Invoke(inner));
                 }
             }
             else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)
@@ -119,19 +125,20 @@ public static class ModelEnd
                 foreach (var block in node.Blocks.Where(b => b.Name != "condition"))
                 {
                     // Only the block taken: by the graph's results, a block not taken gives its nodes "not taken"; in a
-                    // body, by which of its nodes ran for the call, every block where that isn't known.
+                    // body, by which of its nodes ran for the path, every block where that isn't known.
                     if (Gives.Result(graph, registry, block.Nodes) is not { } last ||
-                        (call is null ? Of(last.Id) is ErrorValue { Code: "swarf.not-taken" } : done is not null && !done.Contains(last.Id)))
+                        (path is null ? Of(last.Id) is ErrorValue { Code: "swarf.not-taken" } : done is not null && !done.Contains(last.Id)))
                     {
                         continue;
                     }
 
-                    Walk(last, call, done);
+                    Walk(last, path, top, functions, done);
                 }
             }
         }
 
-        Walk(Of(graph, registry, graph.Nodes, result, unsure), null, null);
-        return lists.ToDictionary(l => l.Key, l => (IReadOnlyList<NodeId>)l.Value);
+        // From the graph's end; or, previewing a function's body as it is edited, from the body's.
+        Walk(Of(graph, registry, from ?? graph.Nodes, result, unsure), null, null, [], null);
+        return lists.ToDictionary(l => l.Key, l => (IReadOnlyList<Showing>)l.Value);
     }
 }
