@@ -188,15 +188,15 @@ public sealed class FileCompatibilityTests
             const string was = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10mm\" height=\"10mm\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
             const string now = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\"/></svg>";
             var name = Path.Combine("imports", "square");
-            await Save(folder, new Dictionary<(string Kept, string File), byte[]>(), name, Drawing(was));
+            await Save(folder, Held.In(folder), name, Drawing(was));
             var kept = Path.Combine(folder, name + ".swarf");
             var before = await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken);
 
-            await Save(folder, Inputs(folder), name, Drawing(now));
+            await Save(folder, Held.In(folder), name, Drawing(now));
             Assert.Equal(before, await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken));
             Assert.Equal(Encoding.UTF8.GetBytes(was), Inputs(folder)[("imports/square", "square.svg")]);
 
-            await Save(folder, Inputs(folder), Path.Combine("imports", "other"), Drawing(now));
+            await Save(folder, Held.In(folder), Path.Combine("imports", "other"), Drawing(now));
             Assert.Equal(Encoding.UTF8.GetBytes(now), Inputs(folder)[("imports/other", "square.svg")]);
         }
         finally
@@ -206,10 +206,60 @@ public sealed class FileCompatibilityTests
     }
 
     [Fact]
-    public async Task The_rewrite_over_a_copy_of_the_kept_files_changes_no_held_input()
+    public async Task The_rewrite_keeps_each_kept_files_table_rows_whatever_the_library_now_holds()
+    {
+        // A kept file's rows are fixtures: written again from a library whose M3 has changed, the kept file keeps the row it
+        // held, while a row of a key it hadn't, and a new kept file's, are the build's own.
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-rows-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "holes"));
+            static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+            var m3 = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!;
+            var m4 = TableLibrary.Swarf.Row(TableKind.Screws, "M4")!;
+            var opened = m3.With("clearance", Mm(3.6)) with { Source = "a later library's" };
+            Graph Plate(params TableRow[] rows)
+            {
+                var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(5)));
+                var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Core.Operations.Literals.Vector(0, 0, 5)),
+                    ("target", new NodeReference(plate.Id)), ("size", new Literal(new ChoiceValue("M3"))));
+                return rows.Aggregate(Graph.Of(plate, hole), (g, r) => g.WithRow(TableKind.Screws, r));
+            }
+
+            var name = Path.Combine("holes", "plate");
+            await Save(folder, Held.In(folder), name, Plate(m3));
+            var file = Path.Combine(folder, name + ".swarf");
+            var before = await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken);
+
+            var held = Held.In(folder);
+            await Save(folder, held, name, Plate(opened));
+            Assert.Equal(before, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+            Assert.Equal(new[] { "holes/plate: screws M3" }, held.RowsKept);
+
+            await Save(folder, Held.In(folder), name, Plate(opened, m4));
+            Assert.Equal(new[] { m3, m4 }, KeptRows(folder)["holes/plate"].Single().Rows);
+
+            await Save(folder, Held.In(folder), Path.Combine("holes", "other"), Plate(opened));
+            Assert.Equal(new[] { opened }, KeptRows(folder)["holes/other"].Single().Rows);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_rewrite_over_a_copy_of_the_kept_files_changes_no_held_input_or_table_row()
     {
         // The rewrite itself, over a copy of the real kept files in a folder of its own: every file a kept file holds (the
-        // imports' STEP, STL, SVG, DXF and 3MF, which today's exporters would write differently) comes out byte for byte.
+        // imports' STEP, STL, SVG, DXF and 3MF, which today's exporters would write differently) comes out byte for byte;
+        // and with every row of Swarf's library changed, as a new table of figures changes it, every kept file's table
+        // rows come out as they were. One rewrite checks both, as a rewrite of the whole corpus takes minutes.
+        var library = new TableLibrary([.. TableLibrary.Swarf.Shipped.Select(t => t with
+        {
+            Rows = Schematiq.Collections.SchematiqList.ToSchematiqList(t.Rows.Select(r => t.Kind.Columns.Aggregate(r,
+                (row, c) => row.With(c.Key, new Literal(new NumberValue(row.Number(c.Key) * 1.01, c.Dimension)))) with { Source = r.Source + "; changed by a test" })),
+        })], []);
         var source = Path.Combine(Root(), Current);
         var root = Path.Combine(Path.GetTempPath(), "swarf-fixtures-" + Guid.NewGuid().ToString("N"));
         try
@@ -224,7 +274,22 @@ public sealed class FileCompatibilityTests
 
             var held = Inputs(folder);
             Assert.NotEmpty(held);
-            await Rewrite(folder);
+            var rows = KeptRows(folder);
+            Assert.Contains("holes/insert-m3", rows.Keys);
+            var rowsKept = await Rewrite(folder, library: library);
+
+            // Every kept file's rows as they were, no more and no fewer.
+            var rowsAfter = KeptRows(folder);
+            Assert.Equal(rows.Keys.Order(StringComparer.Ordinal), rowsAfter.Keys.Order(StringComparer.Ordinal));
+            foreach (var (name, tables) in rows.OrderBy(r => r.Key, StringComparer.Ordinal))
+            {
+                Assert.True(tables.SequenceEqual(rowsAfter[name]), $"{name}'s table rows changed in the rewrite");
+            }
+
+            // And the changed library reached every one of them, so each was kept, not merely made again the same.
+            var everyRow = rows.SelectMany(r => r.Value.SelectMany(t => t.Rows.Select(row => $"{r.Key}: {t.Kind.Key} {row.Key}"))).Order(StringComparer.Ordinal);
+            Assert.Equal(everyRow, rowsKept.Distinct().Order(StringComparer.Ordinal));
+
             var after = Inputs(folder);
             foreach (var ((kept, file), bytes) in held.OrderBy(h => h.Key.Kept, StringComparer.Ordinal).ThenBy(h => h.Key.File, StringComparer.Ordinal))
             {
@@ -323,10 +388,12 @@ public sealed class FileCompatibilityTests
 
     /// <summary>Writes the kept files of the current format again from this build: each example, and (unless asked not
     /// to) a graph for every operation as a new node makes it. What was there goes first, so a file for an operation
-    /// that's gone goes with it; but a kept file's inputs, the files it holds, are fixed (<see cref="Inputs"/>).</summary>
-    private static async Task Rewrite(string folder, bool operations = true)
+    /// that's gone goes with it; but a kept file's inputs, the files it holds, and its table rows are fixed (<see cref="Held"/>).
+    /// The rows are made from <paramref name="library"/>, Swarf's own unless a test gives another; what comes back names
+    /// each row the rewrite kept that the build would now make differently.</summary>
+    private static async Task<IReadOnlyList<string>> Rewrite(string folder, bool operations = true, TableLibrary? library = null)
     {
-        var inputs = Inputs(folder);
+        var held = Held.In(folder);
         // Written beside the folder first, so a rewrite that stops part way leaves the kept files as they were, not half
         // written.
         var staging = Path.TrimEndingDirectorySeparator(folder) + "-rewriting";
@@ -338,7 +405,7 @@ public sealed class FileCompatibilityTests
         Directory.CreateDirectory(staging);
         try
         {
-            await WriteAll(staging, inputs, operations);
+            await WriteAll(staging, held, operations, library ?? TableLibrary.Swarf);
         }
         catch
         {
@@ -352,9 +419,10 @@ public sealed class FileCompatibilityTests
         }
 
         Directory.Move(staging, folder);
+        return held.RowsKept;
     }
 
-    private static async Task WriteAll(string folder, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, bool operations)
+    private static async Task WriteAll(string folder, Held held, bool operations, TableLibrary library)
     {
         var examples = new (string Name, Graph Graph)[]
         {
@@ -363,7 +431,7 @@ public sealed class FileCompatibilityTests
         };
         foreach (var (name, graph) in examples)
         {
-            await Save(folder, inputs, name, graph);
+            await Save(folder, held, name, graph);
         }
 
         if (!operations)
@@ -373,21 +441,21 @@ public sealed class FileCompatibilityTests
 
         // Failures and warnings kept as files (D17), so causes, warnings by code and Kerf's words are compared too.
         Directory.CreateDirectory(Path.Combine(folder, "problems"));
-        foreach (var (name, graph) in Problems())
+        foreach (var (name, graph) in Problems(library))
         {
-            await Save(folder, inputs, Path.Combine("problems", name), graph);
+            await Save(folder, held, Path.Combine("problems", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "selectors"));
         foreach (var (name, graph) in Driven())
         {
-            await Save(folder, inputs, Path.Combine("selectors", name), graph);
+            await Save(folder, held, Path.Combine("selectors", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "forms"));
         foreach (var (name, graph) in Forms())
         {
-            await Save(folder, inputs, Path.Combine("forms", name), graph);
+            await Save(folder, held, Path.Combine("forms", name), graph);
         }
 
         // Imports (D19, C28): each kind of file, kept in the document, the file written by Swarf's own exporters of a known
@@ -395,13 +463,13 @@ public sealed class FileCompatibilityTests
         Directory.CreateDirectory(Path.Combine(folder, "imports"));
         foreach (var (name, graph) in Imports())
         {
-            await Save(folder, inputs, Path.Combine("imports", name), graph);
+            await Save(folder, held, Path.Combine("imports", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "holes"));
-        foreach (var (name, graph) in Holes())
+        foreach (var (name, graph) in Holes(library))
         {
-            await Save(folder, inputs, Path.Combine("holes", name), graph);
+            await Save(folder, held, Path.Combine("holes", name), graph);
         }
 
         // Each made whole and filled first, as the maker's was before switching a step off, then the steps suppressed:
@@ -410,7 +478,7 @@ public sealed class FileCompatibilityTests
         foreach (var (name, graph, off) in Suppressed())
         {
             var filled = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
-            await Save(folder, inputs, Path.Combine("suppressed", name), off.Aggregate(filled, (g, id) => g.Replace(g[id] with { Suppressed = true })));
+            await Save(folder, held, Path.Combine("suppressed", name), off.Aggregate(filled, (g, id) => g.Replace(g[id] with { Suppressed = true })));
         }
 
         // The face on the bed (C29), the one setting of a document that names a node: as drawn, on the part's last step
@@ -418,7 +486,7 @@ public sealed class FileCompatibilityTests
         Directory.CreateDirectory(Path.Combine(folder, "print"));
         foreach (var (name, graph) in await Printed())
         {
-            await Save(folder, inputs, Path.Combine("print", name), graph);
+            await Save(folder, held, Path.Combine("print", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
@@ -427,7 +495,8 @@ public sealed class FileCompatibilityTests
         foreach (var op in registry.All.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id) && o.Category != BuiltIn.ExpressionCategory)
                                        .OrderBy(o => o.Id, StringComparer.Ordinal))
         {
-            var s = AppState.Empty;
+            // A new Hole or Thread copies its row in from the app's library, as the maker's does.
+            var s = AppState.Empty with { Library = library };
             if (op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
                 {
                     ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",
@@ -450,14 +519,14 @@ public sealed class FileCompatibilityTests
             }
 
             s = Commands.AddNode(s, registry, op.Id);
-            await Save(folder, inputs, Path.Combine("operations", op.Id), s.Graph);
+            await Save(folder, held, Path.Combine("operations", op.Id), s.Graph);
         }
 
         // A new node of these chooses no selection (D7), so its own file shows it doing nothing, or failing: kept beside
         // it, the same with a rule chosen, so that once the format is frozen the kept set still proves each works.
         foreach (var (id, graph) in WithARule())
         {
-            await Save(folder, inputs, Path.Combine("operations", id + ".with-a-rule"), graph);
+            await Save(folder, held, Path.Combine("operations", id + ".with-a-rule"), graph);
         }
     }
 
@@ -1224,16 +1293,19 @@ public sealed class FileCompatibilityTests
     /// the graph's parameter driving a hole's kind and size, a document with a row of the maker's own, and one whose
     /// exports are made to settings of its own.
     /// </summary>
-    public static IEnumerable<(string Name, Graph Graph)> Holes()
+    public static IEnumerable<(string Name, Graph Graph)> Holes(TableLibrary? library = null)
     {
+        // The library the rows are copied from: Swarf's own, or a changed one a test gives to show the rewrite keeps a kept
+        // file's rows whatever the library now holds.
+        var from = library ?? TableLibrary.Swarf;
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
         static Literal Choice(string key) => new(new ChoiceValue(key));
         static NodeReference Ref(Node n) => new(n.Id);
         static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
         static Node Plate() => N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(8)));
         static Argument At(double x) => Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 8);
-        static Graph Rows(Graph graph, params string[] keys) =>
-            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, k)!));
+        Graph Rows(Graph graph, params string[] keys) =>
+            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Screws, from.Row(TableKind.Screws, k)!));
 
         foreach (var (kind, size) in new[] { ("plain", "M4"), ("counterbored", "M5"), ("countersunk", "M3") })
         {
@@ -1277,14 +1349,14 @@ public sealed class FileCompatibilityTests
         {
             // The maker's printer prints tight: the document's M3 opened by a tenth, which every M3 hole reads.
             var plate = Plate();
-            var opened = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("clearance", Mm(3.5)) with { Source = "ISO 273 medium, opened 0.1 mm for my printer" };
+            var opened = from.Row(TableKind.Screws, "M3")!.With("clearance", Mm(3.5)) with { Source = "ISO 273 medium, opened 0.1 mm for my printer" };
             yield return ("a-makers-own-row", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)))).WithRow(TableKind.Screws, opened));
         }
 
         // Threads and inserts (proposed, 22 November 2026): a threaded hole through, one blind with a thread to a depth, a
         // custom left-hand one, a pocket for an insert, and a bolt threaded on its shank.
-        static Graph Threads(Graph graph, params string[] keys) =>
-            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, k)!));
+        Graph Threads(Graph graph, params string[] keys) =>
+            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Threads, from.Row(TableKind.Threads, k)!));
         {
             var plate = Plate();
             yield return ("threaded-m5", Threads(Graph.Of(plate, N("op.hole", ("at", At(-10)), ("target", Ref(plate)), ("kind", Choice("threaded")),
@@ -1307,12 +1379,12 @@ public sealed class FileCompatibilityTests
         {
             var plate = Plate();
             yield return ("insert-m3", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("insert")), ("insert", Choice("M3")),
-                ("extent", Choice("to-depth")), ("depth", Mm(6.7)))).WithRow(TableKind.Inserts, TableLibrary.Swarf.Row(TableKind.Inserts, "M3")!));
+                ("extent", Choice("to-depth")), ("depth", Mm(6.7)))).WithRow(TableKind.Inserts, from.Row(TableKind.Inserts, "M3")!));
         }
 
         // Nut traps (proposed, 23 November 2026): one from the face, one slid in from the side, a thin nut from the far side,
         // and one with stepped bridging; each with its nut's row.
-        static Graph Nuts(Graph graph) => graph.WithRow(TableKind.Nuts, TableLibrary.Swarf.Row(TableKind.Nuts, "M3")!);
+        Graph Nuts(Graph graph) => graph.WithRow(TableKind.Nuts, from.Row(TableKind.Nuts, "M3")!);
         {
             var plate = Plate();
             yield return ("nut-trap-m3", Nuts(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Choice("nut")), ("nut", Choice("M3"))))));
@@ -1356,8 +1428,9 @@ public sealed class FileCompatibilityTests
     /// Graphs that fail or warn as makers' do (D17): a failure with what waits on it, solids that don't touch, a warning
     /// of Kerf's on a result that worked, a failure inside a loop and inside a function, and the failures makers hit.
     /// </summary>
-    public static IEnumerable<(string Name, Graph Graph)> Problems()
+    public static IEnumerable<(string Name, Graph Graph)> Problems(TableLibrary? library = null)
     {
+        var from = library ?? TableLibrary.Swarf;
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
         static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
         static Literal Text(string x) => new(new TextValue(x));
@@ -1703,7 +1776,7 @@ public sealed class FileCompatibilityTests
             var plate = Box();
             static Node Tapped(Node target, params (string, Argument)[] more) =>
                 N("op.hole", [("at", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)), ("target", Ref(target)), ("kind", new Literal(new ChoiceValue("threaded"))), .. more]);
-            static Graph WithM5(Graph g) => g.WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+            Graph WithM5(Graph g) => g.WithRow(TableKind.Threads, from.Row(TableKind.Threads, "M5")!);
             yield return ("thread-size-with-no-row", Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))))));
             plate = Box();
             yield return ("thread-allowance-takes-the-thread", WithM5(Graph.Of(plate, Tapped(plate, ("thread", new Literal(new ChoiceValue("M5"))),
@@ -1861,9 +1934,23 @@ public sealed class FileCompatibilityTests
         }
     }
 
-    private static async Task Save(string folder, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, string name, Graph graph)
+    /// <summary>
+    /// What the kept files already hold that a rewrite keeps, whatever the build would make now: each one's inputs
+    /// (<see cref="Inputs"/>) and its table rows (<see cref="KeptRows"/>), by the kept file's name. <see cref="RowsKept"/>
+    /// gathers, as the rewrite goes, each row it kept that the build would have written differently.
+    /// </summary>
+    private sealed record Held(IReadOnlyDictionary<(string Kept, string File), byte[]> Inputs, IReadOnlyDictionary<string, IReadOnlyList<Table>> Rows)
     {
-        graph = Fixtures(graph, inputs, name.Replace('\\', '/'));
+        public List<string> RowsKept { get; } = [];
+
+        public static Held In(string folder) => new(FileCompatibilityTests.Inputs(folder), KeptRows(folder));
+    }
+
+    private static async Task Save(string folder, Held held, string name, Graph graph)
+    {
+        var kept = name.Replace('\\', '/');
+        graph = Fixtures(graph, held.Inputs, kept);
+        graph = KeepRows(graph, held, kept);
         // As the app holds a graph: each selector with what it selected when made, which the store fills at the first
         // good result (D6). A selector whose shape fails, or with no rule, keeps none, and the file says "unset".
         graph = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
@@ -1929,6 +2016,77 @@ public sealed class FileCompatibilityTests
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// The table rows each kept file holds, by the kept file's name (as <see cref="Inputs"/> names it), read from the
+    /// file's <c>"tables"</c> alone, so a file of an older draft gives them as long as its rows are still rows. A kept
+    /// file's rows are fixtures as its inputs are: a generator copies a row from Swarf's library, and a change to that
+    /// library (the CNC Kitchen insert table, 24 November 2026, rewrote <c>holes/insert-m3</c>'s) must not change what a
+    /// kept file already tests. Rows this build can't read are said, never dropped.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<Table>> KeptRows(string folder)
+    {
+        var found = new Dictionary<string, IReadOnlyList<Table>>(StringComparer.Ordinal);
+        if (!Directory.Exists(folder))
+        {
+            return found;
+        }
+
+        foreach (var path in Directory.GetFiles(folder, "*.swarf", SearchOption.AllDirectories))
+        {
+            var kept = Path.ChangeExtension(Path.GetRelativePath(folder, path), null).Replace('\\', '/');
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            if (!document.RootElement.TryGetProperty("tables", out var tables))
+            {
+                continue;
+            }
+
+            try
+            {
+                found[kept] = GraphFile.ReadTables(tables.GetRawText());
+            }
+            catch (GraphFileException e)
+            {
+                throw new InvalidOperationException(
+                    $"{kept}'s table rows can't be read by this build, so the rewrite can't keep them ({e.Message}). Delete that kept file and write the " +
+                    "files again, so the new rows show in the diff.", e);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The graph with each table row it has given the row its kept file already holds under that kind and key
+    /// (<see cref="KeptRows"/>), whatever the library now holds; a row of a key the kept file hasn't, or a new kept file's,
+    /// is the build's own. Changing a kept file's row on purpose is a new kept file, or the old one deleted first, as for
+    /// an input.
+    /// </summary>
+    private static Graph KeepRows(Graph graph, Held held, string kept)
+    {
+        if (!held.Rows.TryGetValue(kept, out var tables))
+        {
+            return graph;
+        }
+
+        foreach (var table in graph.Tables.ToList())
+        {
+            foreach (var row in table.Rows.ToList())
+            {
+                if (tables.FirstOrDefault(t => t.Kind == table.Kind)?.Row(row.Key) is { } was)
+                {
+                    if (!Equals(was, row))
+                    {
+                        held.RowsKept.Add($"{kept}: {table.Kind.Key} {row.Key}");
+                    }
+
+                    graph = graph.WithRow(table.Kind, was);
+                }
+            }
+        }
+
+        return graph;
     }
 
     /// <summary>
