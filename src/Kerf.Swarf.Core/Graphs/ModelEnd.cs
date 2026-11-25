@@ -57,28 +57,31 @@ public static class ModelEnd
     /// <summary>
     /// The Lists shown as the model, by the results of a run: its end; each List or Group's shape that is an item of one,
     /// and so on in; the taken block's result of an if, a switch or a loop that is one; and in a function's body, the
-    /// body's result, where a call of it is one, walked as its run left it (a branch marked not taken there passed over).
-    /// With each, the calls through which a List in a function's body is shown, which say it.
+    /// body's result, for each of the graph's calls that is one, walked as that call's run went (<paramref name="ran"/>:
+    /// the body's nodes that ran for it), or from the graph where that isn't known, every block then walked, so a mistake
+    /// is a false alarm. With each List, the graph's calls through which it is shown (none for one of the graph's own).
     /// </summary>
-    public static IReadOnlyDictionary<NodeId, IReadOnlyList<NodeId>> Shown(Graph graph, Registry registry, Func<NodeId, Value?> result, bool unsure = true)
+    public static IReadOnlyDictionary<NodeId, IReadOnlyList<NodeId>> Shown(Graph graph, Registry registry, Func<NodeId, Value?> result,
+                                                                            Func<NodeId, IReadOnlySet<NodeId>?>? ran = null, bool unsure = true)
     {
-        var lists = new Dictionary<NodeId, IReadOnlyList<NodeId>>();
-        var seen = new HashSet<NodeId>();
-        var functions = new HashSet<string>();
-        void Walk(Node? node, IReadOnlyList<NodeId> calls, bool run)
+        var lists = new Dictionary<NodeId, List<NodeId>>();
+        var seen = new HashSet<(NodeId? Call, NodeId Node)>();
+        // In: null for the graph's own nodes, walked by their results; else the graph's call a body is walked for, and the
+        // body's nodes that ran for it (null where not known).
+        void Walk(Node? node, NodeId? call, IReadOnlySet<NodeId>? done)
         {
-            if (node is null || !seen.Add(node.Id))
+            if (node is null || !seen.Add((call, node.Id)))
             {
                 return;
             }
 
-            Value? Of(NodeId id) => run ? result(id) : null;
+            Value? Of(NodeId id) => call is null ? result(id) : null;
             if (node.Suppressed || Of(node.Id) is OffValue)
             {
                 // Off: what it hands on is shown, as its base.
                 if (HandingOn.BaseOf(graph, registry, node) is (_, NodeReference r) && graph.Find(r.Node) is { } b)
                 {
-                    Walk(b.Node, calls, run);
+                    Walk(b.Node, call, done);
                 }
 
                 return;
@@ -86,40 +89,49 @@ public static class ModelEnd
 
             if (node.Operation == Flow.List)
             {
-                lists[node.Id] = calls;
+                var by = lists.TryGetValue(node.Id, out var known) ? known : lists[node.Id] = [];
+                if (call is { } c && !by.Contains(c))
+                {
+                    by.Add(c);
+                }
+
                 foreach (var item in node.Block("items")?.Nodes ?? [])
                 {
-                    Walk(item, calls, run);
+                    Walk(item, call, done);
                 }
             }
             else if (node.Operation == Flow.Group)
             {
-                Walk(run ? Flow.ShapeOf(node, registry.Find, id => graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(registry.Find, n, Of(id)))
-                         : Gives.ShapeOf(node, registry), calls, run);
+                Walk(call is null ? Flow.ShapeOf(node, registry.Find, id => graph.Find(id)?.Node is { } n && HandingOn.HandsNothingOn(registry.Find, n, Of(id)))
+                         : Gives.ShapeOf(node, registry), call, done);
             }
             else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
-                if (graph.Function(node.Operation) is { } f && functions.Add(f.Id))
+                // A body is walked for each of the graph's calls that shows it; one in a body, for the call round it.
+                if (graph.Function(node.Operation) is { } f)
                 {
-                    // Its body's nodes give no kept results of their own but for what a run marks not taken in it: walked as
-                    // the run left them, so an if's branch not taken there isn't taken for shown.
-                    Walk(Gives.Result(graph, registry, f.Body), [.. calls, node.Id], run);
+                    var outer = call ?? node.Id;
+                    Walk(Gives.Result(graph, registry, f.Body), outer, call is null ? ran?.Invoke(node.Id) : done);
                 }
             }
             else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)
             {
                 foreach (var block in node.Blocks.Where(b => b.Name != "condition"))
                 {
-                    // Worked out, only the block taken: one not taken gives its nodes "not taken".
-                    if (Gives.Result(graph, registry, block.Nodes) is { } last && !(run && Of(last.Id) is ErrorValue { Code: "swarf.not-taken" }))
+                    // Only the block taken: by the graph's results, a block not taken gives its nodes "not taken"; in a
+                    // body, by which of its nodes ran for the call, every block where that isn't known.
+                    if (Gives.Result(graph, registry, block.Nodes) is not { } last ||
+                        (call is null ? Of(last.Id) is ErrorValue { Code: "swarf.not-taken" } : done is not null && !done.Contains(last.Id)))
                     {
-                        Walk(last, calls, run);
+                        continue;
                     }
+
+                    Walk(last, call, done);
                 }
             }
         }
 
-        Walk(Of(graph, registry, graph.Nodes, result, unsure), [], run: true);
-        return lists;
+        Walk(Of(graph, registry, graph.Nodes, result, unsure), null, null);
+        return lists.ToDictionary(l => l.Key, l => (IReadOnlyList<NodeId>)l.Value);
     }
 }

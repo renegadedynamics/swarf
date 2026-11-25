@@ -563,9 +563,13 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       times: said once, on the last of the run (its **tip**), naming each item ("bracket appears 3 times in parts: as
       item 1, as item 2, turned, a Rotate of it, and as item 3, moved, a Move of turned."). Two items carrying one
       earlier item on are two runs, each warned of.
-    - **In a function's body**, a List shown as the body's result is said **on the first call** of the function through which it is shown, after "In
-      Pair's body:", as what is in a body is shown, and read by the problems list and `check`, only through a call. A
-      function's body is walked as its run left it, so a branch of an if in it not taken there is passed over.
+    - **In a function's body**, a List shown as the body's result is said **on every one of the graph's calls that shows
+      it**, after "In Pick's body:" (the outermost function's name, for a call in a body), as what is in a body is shown,
+      and read by the problems list and `check`, only through a call. Each call's body is walked **by its own run**: the
+      body's nodes that ran for it (`Run.Ran`, kept by the graph's call each ran for), so a call whose if took the branch
+      giving the List warns and one whose if took the other doesn't, whatever their order; a call in a body is walked for
+      the call round it. Where a call's run isn't known (none of its body's nodes ran for it), its body is walked from the
+      graph, every block, so a mistake is a false alarm.
     - **While a run goes**, a node whose result comes back the same as in the last finished run (or from the cache)
       **carries over** what that run said of it, so the warning and its two answers don't vanish from the problems list
       and the inspector until the run is done; the pass after the run confirms it, says it anew or takes it away. A result
