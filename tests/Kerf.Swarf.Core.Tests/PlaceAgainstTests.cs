@@ -161,7 +161,7 @@ public sealed class PlaceAgainstTests
             Assert.Equal(0, (v.X - tx) * s + (v.Z - tz) * c, 9);
         }
 
-        var centre = bottom.Center(CenterOf.Mass);
+        var centre = bottom.Center(CenterOf.Mass)!.Value;
         Assert.Equal(tx, centre.X, 9);
         Assert.Equal(0, centre.Y, 9);
         Assert.Equal(tz, centre.Z, 9);

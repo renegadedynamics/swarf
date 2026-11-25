@@ -305,7 +305,7 @@ public sealed class MadeByEditTests(ITestOutputHelper output)
 
         var part = ((PartValue)s.ResultOf(drilled.Id)!).Part;
         var all = part.Edges().ToList();
-        var rims = part.Edges(Select.Last).Where(e => e.GeomType == GeomType.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).ToList();
+        var rims = part.Edges(Select.Last).Value.Where(e => e.GeomType == GeomType.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).ToList();
         Assert.Equal(2, rims.Count);
         // Each pick a command of its own, before the graph is worked out again (as a quick second click is); timed whole,
         // as the bar's pick is (printed, not judged: no test hangs on the machine's speed).

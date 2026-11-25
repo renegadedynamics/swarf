@@ -312,9 +312,9 @@ public static partial class BuiltIn
         var target = i.Part("target");
         var (combined, doing, id) = choice switch
         {
-            "join" => (target.Add(part), "joining it to the target", "op.join"),
-            "cut" => (target.Subtract(part), "cutting it from the target", "op.cut"),
-            _ => (target.Common(part), "intersecting it with the target", "op.intersect"),
+            "join" => (Warned.Kept(target.Add(part)), "joining it to the target", "op.join"),
+            "cut" => (Warned.Kept(target.Subtract(part)), "cutting it from the target", "op.cut"),
+            _ => (Warned.Kept(target.Common(part)), "intersecting it with the target", "op.intersect"),
         };
         if (!combined.TryGetValue(out var result))
         {

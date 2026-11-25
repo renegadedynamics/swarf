@@ -151,7 +151,7 @@ public static partial class BuiltIn
     };
 
     /// <summary>A rule of feature depth's that refused, as the node's error (Refused): its code, words and what to try.</summary>
-    private static ErrorValue Refusal(Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try };
+    private static ErrorValue Refusal(Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try, Detail = refused.Detail };
 
     // The faces to extrude: a sketch's, or faces picked on a solid.
     private static IReadOnlyList<Face> ProfileOf(Inputs i) => i["profile"] switch

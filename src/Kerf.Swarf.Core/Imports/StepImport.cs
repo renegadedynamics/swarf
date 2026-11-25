@@ -46,25 +46,30 @@ public static class StepImport
         }
 
         var warnings = new List<Notice>();
-        // A length unit converted from another but given no name (CONVERSION_BASED_UNIT('', …)): Kerf converts by its
-        // factor but leaves it out of FileUnits and warns of no unit, and "read as millimetres, Scale it by 25.4" would
-        // make such a part 25.4 times too large (request 51). Where Kerf warns, the file's unit contexts are read: Kerf's
-        // warning is said as an unnamed unit only where every context's length unit is the unnamed one; where some context
-        // has none at all, its parts are read as millimetres, and that is said, naming them, with the unnamed unit beside.
-        var (missing, unnamed) = read.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.UnitMissing) ? Contexts(bytes.Span) : (false, false);
-        var unnamedAlone = unnamed && !missing;
-        var unit = Said(unnamed ? [.. model.FileUnits, ""] : model.FileUnits);
-        foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning))
+        // A length unit converted from another but given no name (CONVERSION_BASED_UNIT('', …)) is a unit to Kerf (Kerf
+        // 0.10.0, its decision 4804): "" in FileUnits, its own warning (exchange.unit-unnamed), never a unit missing, so
+        // "read as millimetres, Scale it by 25.4" is never said of it (it would make such a part 25.4 times too large). Where
+        // some part has no unit at all, Kerf warns of that too, naming them; both are said.
+        var missing = read.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.UnitMissing);
+        var unit = Said(model.FileUnits);
+        // Kerf warns of an unnamed unit once a size (an unnamed inch and an unnamed foot); Swarf says it once, counted, the
+        // first size's, in Kerf's words, as the detail.
+        var unnamed = read.Diagnostics.Where(d => d.Code == Kerf.Exchange.Step.UnitUnnamed).ToList();
+        foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning && (d.Code != Kerf.Exchange.Step.UnitUnnamed || ReferenceEquals(d, unnamed[0]))))
         {
             // Kerf's codes by its constants (Kerf.Exchange.Step's), never by their spelling. The parts Kerf names in its
             // words are the detail.
             warnings.Add(d.Code switch
             {
-                var c when c == Kerf.Exchange.Step.UnitMissing && unnamedAlone => new Notice("swarf.import-step-unit-unnamed",
-                    $"{file.Name} converts its lengths from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
+                var c when c == Kerf.Exchange.Step.UnitUnnamed => new Notice("swarf.import-step-unit-unnamed", missing
+                    ? $"Some of {file.Name}'s lengths are converted from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said."
+                    : $"{file.Name} converts its lengths from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
                 {
-                    Try = "Check its size against the part (the inspector shows it); if it is wrong, export the file again naming its unit.",
+                    Try = missing
+                        ? "Check its parts' sizes against each other (the inspector shows them); if one is wrong, export the file again naming every part's unit."
+                        : "Check its size against the part (the inspector shows it); if it is wrong, export the file again naming its unit.",
                     Detail = ErrorValue.Words(d.Message),
+                    Count = unnamed.Count,
                 },
                 var c when c == Kerf.Exchange.Step.UnitMissing => unit is null
                     ? new Notice("swarf.import-step-no-unit", $"{file.Name} doesn't say what unit its lengths are in, so they are read as millimetres.")
@@ -92,15 +97,6 @@ public static class StepImport
                     Detail = ErrorValue.Words(d.Message),
                 },
                 _ => Notice.From(d) with { Message = $"Kerf warned as it read {file.Name}." },
-            });
-        }
-
-        if (unnamed && missing)
-        {
-            warnings.Add(new Notice("swarf.import-step-unit-unnamed",
-                $"Some of {file.Name}'s lengths are converted from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
-            {
-                Try = "Check its parts' sizes against each other (the inspector shows them); if one is wrong, export the file again naming every part's unit.",
             });
         }
 
@@ -266,82 +262,6 @@ public static class StepImport
             solids.Add(solid);
             names.Add(name is null ? null : these.Count == 1 ? name : $"{name} {solids.Count}");
         }
-    }
-
-    // A STEP file's unit contexts (each GLOBAL_UNIT_ASSIGNED_CONTEXT's list of units) read from its text, as Kerf can't say
-    // of an unnamed unit yet (request 51): whether some context names no length unit at all, and whether some context's
-    // length unit is one converted from another with an empty name (CONVERSION_BASED_UNIT('', …)). One pass over the
-    // records, quoted strings and comments passed over whole, so a ';' or a unit's name in a string says nothing; only a
-    // short record that mentions a unit is kept.
-    private static (bool Missing, bool Unnamed) Contexts(ReadOnlySpan<byte> bytes)
-    {
-        var records = new Dictionary<string, string>(StringComparer.Ordinal);
-        var contexts = new List<string>();
-        var text = new System.Text.StringBuilder();
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            var c = (char)bytes[i];
-            if (c == '/' && i + 1 < bytes.Length && bytes[i + 1] == '*')
-            {
-                var end = bytes[(i + 2)..].IndexOf("*/"u8);
-                i = end < 0 ? bytes.Length : i + 3 + end;
-                continue;
-            }
-
-            if (c == '\'')
-            {
-                // A string, to its closing quote ('' is a quote within it): kept as its two quotes and, if short, its words.
-                var j = i + 1;
-                while (j < bytes.Length && !(bytes[j] == '\'' && (j + 1 >= bytes.Length || bytes[j + 1] != '\'')))
-                {
-                    j += bytes[j] == '\'' ? 2 : 1;
-                }
-
-                var quoted = System.Text.Encoding.Latin1.GetString(bytes[(i + 1)..Math.Min(j, bytes.Length)]);
-                text.Append('\'').Append(quoted.Length <= 32 ? quoted : "…").Append('\'');
-                i = j;
-                continue;
-            }
-
-            if (c == ';')
-            {
-                var record = text.ToString();
-                var equals = record.IndexOf('=', StringComparison.Ordinal);
-                if (record.StartsWith('#') && equals > 0)
-                {
-                    var body = record[(equals + 1)..].ToUpperInvariant();
-                    if (body.Contains("GLOBAL_UNIT_ASSIGNED_CONTEXT", StringComparison.Ordinal))
-                    {
-                        contexts.Add(body);
-                    }
-                    else if (body.Contains("LENGTH_UNIT", StringComparison.Ordinal))
-                    {
-                        records[record[..equals]] = body;
-                    }
-                }
-
-                text.Clear();
-                continue;
-            }
-
-            if (!char.IsWhiteSpace(c) && text.Length < 4096)
-            {
-                text.Append(c);
-            }
-        }
-
-        var (missing, unnamed) = (false, false);
-        foreach (var context in contexts)
-        {
-            var at = context.IndexOf("GLOBAL_UNIT_ASSIGNED_CONTEXT((", StringComparison.Ordinal);
-            var list = at < 0 ? "" : context[(at + 30)..];
-            list = list[..Math.Max(0, list.IndexOf(')', StringComparison.Ordinal))];
-            var length = list.Split(',').Select(r => records.GetValueOrDefault(r)).FirstOrDefault(r => r is not null);
-            missing |= length is null;
-            unnamed |= length?.Contains("CONVERSION_BASED_UNIT(''", StringComparison.Ordinal) == true;
-        }
-
-        return (missing, unnamed);
     }
 
     /// <summary>

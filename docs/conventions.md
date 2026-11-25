@@ -1167,7 +1167,12 @@ those before a failure (kept on the error) are the node's warnings rather than d
 with a count, and a probe Swarf makes and throws away (`KerfWarnings.Probe`) adds none. *Changed* (*proposed*, 23
 November 2026, `chore/kerf-0.10-offline`, Kerf 0.10.0 answering request 14): a warning from a capture scope keeps Kerf's
 code and shapes (`WarningScope.Diagnostics`), so `Explain` says it as it says a result's, where each was
-`swarf.kerf-warning` with Kerf's words; and a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
+`swarf.kerf-warning` with Kerf's words. *Changed* (*proposed*, 25 November 2026, Kerf 0.10.0-offline.4, its one way to
+fail): Kerf gives a result's warning on the result alone, and to a capture scope only what no result carries, so a
+warning of a result Swarf's code goes on with without making the node's value of it (a Boolean inside a Hole, a Join's
+list taken a tool at a time, the shared code the exported program runs too) is given to `Warned.Kept`, which keeps it
+for the node (and, in the exported program, in `Warned.Said`); a failure's, a probe's and a trial's (`Warned.Trying`) aren't kept.
+And from Kerf 0.10.0 (request 14), a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
 that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
 from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
 builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces
@@ -3786,7 +3791,11 @@ node after the selected one, named after the file, one undo step. Every head imp
   unit is the unnamed one, warns `swarf.import-step-unit-unnamed` alone, never "read as millimetres" nor to scale it by
   25.4, which would make the part 25.4 times too large. Where some context has no length unit at all, its parts are read
   as millimetres, so `swarf.import-step-no-unit` is given as well, naming them (the review's third round: a part with no
-  unit beside unnamed inches came in 25.4 times too small, said only as converted). What isn't a
+  unit beside unnamed inches came in 25.4 times too small, said only as converted). *Changed* (*proposed*, 25 November
+  2026, Kerf 0.10.0-offline.4, request 51): Kerf keeps such a unit (`""` among the units it names) and warns of it itself
+  (`exchange.unit-unnamed`, never a unit missing), so Swarf's reading of the file's unit contexts is gone: Kerf's warning
+  is said as `swarf.import-step-unit-unnamed`, once however many sizes Kerf warns of, and a part with no unit at all is
+  Kerf's `exchange.unit-missing`, said as `swarf.import-step-no-unit` beside it, as before. What isn't a
   solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
   said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
 - **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
@@ -3809,7 +3818,17 @@ node after the selected one, named after the file, one undo step. Every head imp
   every number itself, for now** (review of 24 November 2026): Kerf's text reader stops at a vertex line it can't read
   and keeps the triangles before it, reporting success, so two cubes with a word in the second's first vertex came in as
   the first alone, and `1,5` as a wrong corner; the check goes when Kerf refuses such a line itself (C5's rule: a
-  workaround for Kerf is Swarf's only until Kerf is fixed). Kerf 0.9.0 can't cut or join with a mesh, so
+  workaround for Kerf is Swarf's only until Kerf is fixed). *Changed* (*proposed*, 25 November 2026, Kerf
+  0.10.0-offline.4, request 50): **Kerf refuses such a line itself**, so Swarf's own reading of a text file's numbers is
+  gone. A vertex line that isn't `vertex` and three numbers (a word, `1,5`, `10 20`), a facet without its `outer loop`,
+  `endloop` or `endfacet` (a polygon's fourth corner, which was dropped without a word), or text that ends inside a facet
+  is refused naming its line (`swarf.import-stl-malformed`, Kerf's `exchange.malformed`); a corner past a double's range
+  (`1e999`) is `swarf.import-stl-not-finite`, naming its triangle. A text file's normals aren't read, as a binary file's
+  aren't, so a normal that isn't a number is no longer refused: the mesh is the same without it. The closing `endsolid`
+  is Kerf's to look for (`exchange.unterminated`, said as before, `swarf.import-stl-truncated`); a triangle with two
+  corners at one point, which Kerf's reader passed over quietly, is left out and said, naming the first
+  (`swarf.import-stl-dropped`, Kerf's `exchange.triangles-dropped`); data past the limits is `swarf.import-too-large`.
+  Kerf 0.9.0 can't cut or join with a mesh, so
   nothing that wants a solid takes one; **Mesh to solid** makes a solid of a sound mesh (closed, one piece, facing out,
   not crossing itself) of at most 20,000 triangles, and refuses any other saying which fault.
   - **A mesh in a list beside solids** (*proposed*, 24 November 2026; it was dropped from the view and every export

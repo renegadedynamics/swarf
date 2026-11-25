@@ -52,7 +52,7 @@ public sealed class ExternalThreadTests
         var part = PartOf(result);
         Assert.DoesNotContain(result.Warnings, w => w.Code.StartsWith("swarf.thread", StringComparison.Ordinal));
         Assert.Single(part.Solids());
-        var section = Kerf.Modeling.Operations.Section(part.Shape, Plane.XZ);
+        var section = Kerf.Modeling.Operations.Section(part.Shape, Plane.XZ).Value;
         var edges = section.Edges().Where(e => e.Center().X > 3 && e.Center().X < 6 && e.Center().Z > 10 && e.Center().Z < 20).ToList();
         var points = edges.SelectMany(e => Enumerable.Range(0, 21).Select(k => e.PositionAt(k / 20.0))).ToList();
         Assert.Equal(4.088101, points.Min(p => p.X), 4);

@@ -346,7 +346,8 @@ public static partial class BuiltIn
 
             // Kerf gives a sketch's fillet as a Sketch; anything else would be wrong to show as one.
             // Rounded where it lies, so its own plane is the sketch's (D10).
-            return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
+            // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
+            return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
         },
         Export = e => $"(Sketch)Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]}).Value",
     };

@@ -455,7 +455,7 @@ public static class NutTraps
 
         Overlapping(at, nut, corner, entry, pockets);
         WarnAbout(target, ways, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
-        var made = target.Subtract(tools);
+        var made = Warned.Kept(target.Subtract(tools));
         var other = entry == FromSide ? "Slot direction" : "Turn";
         if (!made.TryGetValue(out var cut))
         {

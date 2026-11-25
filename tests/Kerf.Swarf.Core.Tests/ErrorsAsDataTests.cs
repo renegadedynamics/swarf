@@ -460,6 +460,71 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void Kerf_offline_4s_codes_Swarf_has_no_words_for_read_plainly_and_loudly_with_Kerfs_words()
+    {
+        // Codes Kerf 0.10.0-offline.4 added that no Swarf node meets yet: Kerf's general words, its own as the detail, its
+        // code kept, never quietly passed over.
+        var projected = Explain.Error("op.extrude", "Extrude", null,
+            ErrorValue.From(Diagnostic.Error(ModelingDiagnostics.NothingProjected, "Nothing projected.")));
+        Assert.Equal("Kerf couldn't build this extrusion.", projected.Message);
+        Assert.Equal("Nothing projected.", projected.Detail);
+        Assert.Equal(ModelingDiagnostics.NothingProjected.Value, projected.Code);
+
+        var shared = Explain.Notices("op.join", "Join", null, [Notice.From(Diagnostic.Warning(ModelingDiagnostics.MadeByShared, "Shared."))]);
+        Assert.Equal("Kerf warns about this join.", Assert.Single(shared).Message);
+        Assert.Equal("Shared.", shared[0].Detail);
+    }
+
+    [Fact]
+    public void Kerf_offline_4s_codes_read_in_Swarfs_words()
+    {
+        static string Error(string operation, string display, DiagnosticCode code) =>
+            Explain.Error(operation, display, null, ErrorValue.From(Diagnostic.Error(code, "Kerf's words."))).Message;
+        static string Warning(string operation, string display, DiagnosticCode code) =>
+            Assert.Single(Explain.Notices(operation, display, null, [Notice.From(Diagnostic.Warning(code, "Kerf's words."))])).Message;
+
+        Assert.StartsWith("The plane doesn't divide the solid", Error("op.split", "Split", ModelingDiagnostics.NotSplit), StringComparison.Ordinal);
+        Assert.StartsWith("A solid of the part lies wholly on one side of the plane", Warning("op.split", "Split", ModelingDiagnostics.NotSplit), StringComparison.Ordinal);
+        Assert.StartsWith("A shell hollows solids", Error("op.shell", "Shell", ModelingDiagnostics.MixedDimensions), StringComparison.Ordinal);
+        Assert.StartsWith("The sweep's path isn't joined", Error("op.sweep", "Sweep", ModelingDiagnostics.PathNotJoined), StringComparison.Ordinal);
+        Assert.StartsWith("An outline of the", Error("op.extrude", "Extrude", ModelingDiagnostics.NotPlanar), StringComparison.Ordinal);
+        Assert.StartsWith("The taper changes the profile's shape", Error("op.extrude", "Extrude", ModelingDiagnostics.TaperChangesShape), StringComparison.Ordinal);
+        Assert.StartsWith("These constraints may be what can't all hold together, though it isn't certain", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchCodes.SuspectedConflict), StringComparison.Ordinal);
+        Assert.StartsWith("The sketch was drawn on neither side", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchCodes.SideChosen), StringComparison.Ordinal);
+        Assert.StartsWith("The solve made a line much shorter", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchCodes.LineShrunk), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_warning_Kerf_gives_on_a_result_alone_reaches_the_nodes_value_once_unless_probed_tried_or_failed()
+    {
+        // Kerf 0.10.0-offline.4 gives a result's warning on the result alone, never to a capture scope as well: what Swarf
+        // goes on with is given to Warned.Kept, and kept on the value; a probe's, a trial's and a failure's aren't.
+        static Kerf.Result<int> Warned(string words) => Kerf.Result<int>.Success(1, [Diagnostic.Warning(ModelingDiagnostics.NotCleaned, words)]);
+        var value = KerfWarnings.Around(() =>
+        {
+            Core.Warned.Kept(Warned("Kept."));
+            Core.Warned.Kept(Warned("Kept."));
+            KerfWarnings.Probe(() => Core.Warned.Kept(Warned("Probed.")));
+            Core.Warned.Kept(Kerf.Result<int>.Failure(Diagnostic.Error(ModelingDiagnostics.FaceFailed, "Failed."), [Diagnostic.Warning(ModelingDiagnostics.NotCleaned, "Before failing.")]));
+            Core.Warned.Trying(() => Core.Warned.Kept(Warned("Tried.")));
+            return new BooleanValue(true);
+        });
+
+        var kept = Assert.Single(value.Warnings);
+        Assert.Equal("Kept.", kept.Detail);
+        Assert.Equal(2, kept.Count);
+
+        // Outside a node's work, nothing is kept, and nothing throws.
+        Core.Warned.Kept(Warned("Nowhere."));
+
+        // In the exported program, within a Build: kept in Warned.Said under Kerf's code and words; a trial's, not.
+        Core.Warned.Begin();
+        Core.Warned.Kept(Warned("Said."));
+        Core.Warned.Trying(() => Core.Warned.Kept(Warned("Tried.")));
+        Assert.Equal([new Core.Warning(ModelingDiagnostics.NotCleaned.Value, "Said.")], Core.Warned.Said);
+    }
+
+    [Fact]
     public void Kerf_090s_new_codes_read_well_already()
     {
         static ErrorValue Said(string operation, string code) =>

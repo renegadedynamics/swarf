@@ -925,45 +925,54 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         }
 
         var kerf = Kerf(Steps);
+        // Kerf gives a selector it can't apply as a failed result (Kerf 0.10.0's one way to fail); a thrown exception is
+        // still caught, so a step Kerf measures by throwing is refused in the same words.
+        global::Kerf.Result<ShapeList<Shape>> applied;
         try
         {
-            return new KerfSelector(type, kerf).Apply(part.AsShape());
+            applied = new KerfSelector(type, kerf).Apply(part.AsShape());
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
-            // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error naming the
-            // step, which Kerf gives as a number (modeling.selector-not-applicable's step, from Kerf 0.10.0: request 14),
-            // never read from its sentence, with Kerf's words as the detail. Where Kerf doesn't say, it is found by
-            // applying the steps one more at a time.
-            var at = Steps.Count - 1;
-            if (e is ModelingException { Error: var said } && said.Code == ModelingDiagnostics.SelectorNotApplicable &&
-                said.TryGetValue(global::Kerf.DiagnosticValue.Step, out var step) && step >= 0 && step < Steps.Count && step == Math.Floor(step))
+            throw NotApplied(part, of, type, kerf, (e as ModelingException)?.Error, e.Message);
+        }
+
+        return applied.TryGetValue(out var selected) ? selected : throw NotApplied(part, of, type, kerf, applied.Error, applied.Error?.Message);
+    }
+
+    // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error naming the step, which
+    // Kerf gives as a number (modeling.selector-not-applicable's step, from Kerf 0.10.0: request 14), never read from its
+    // sentence, with Kerf's words as the detail. Where Kerf doesn't say, it is found by applying the steps one more at a time.
+    private SelectorException NotApplied(ModelShape part, Selects of, ShapeType type, IReadOnlyList<KerfSelector.Step> kerf, global::Kerf.Diagnostic? said, string? detail)
+    {
+        var at = Steps.Count - 1;
+        if (said is not null && said.Code == ModelingDiagnostics.SelectorNotApplicable &&
+            said.TryGetValue(global::Kerf.DiagnosticValue.Step, out var step) && step >= 0 && step < Steps.Count && step == Math.Floor(step))
+        {
+            at = (int)step;
+        }
+        else
+        {
+            for (var n = 1; n < Steps.Count; n++)
             {
-                at = (int)step;
-            }
-            else
-            {
-                for (var n = 1; n < Steps.Count; n++)
+                if (!Applies(part, type, kerf.Take(n)))
                 {
-                    if (!Applies(part, type, kerf.Take(n)))
-                    {
-                        at = n - 1;
-                        break;
-                    }
+                    at = n - 1;
+                    break;
                 }
             }
-
-            var failed = Steps[at];
-            var what = of.ToString().ToLowerInvariant();
-            throw new SelectorException($"The step .{failed.Text} can't be applied to the {(part is Sketch ? "sketch" : "solid")}'s {what}" +
-                                        (at > 0 ? $" left by the steps before it." : "."))
-            {
-                Detail = e.Message,
-                Try = failed is GroupStep { By: ShapeKey.Radius }
-                    ? $"Only round {what} have a radius: put .Where(GeomType.{(of == Selects.Edges ? "Circle" : "Cylinder")}) before it."
-                    : $"Choose steps that suit these {what}, such as .Where(GeomType.{(of == Selects.Edges ? "Line" : "Plane")}) first.",
-            };
         }
+
+        var failed = Steps[at];
+        var what = of.ToString().ToLowerInvariant();
+        return new SelectorException($"The step .{failed.Text} can't be applied to the {(part is Sketch ? "sketch" : "solid")}'s {what}" +
+                                     (at > 0 ? $" left by the steps before it." : "."))
+        {
+            Detail = detail,
+            Try = failed is GroupStep { By: ShapeKey.Radius }
+                ? $"Only round {what} have a radius: put .Where(GeomType.{(of == Selects.Edges ? "Circle" : "Cylinder")}) before it."
+                : $"Choose steps that suit these {what}, such as .Where(GeomType.{(of == Selects.Edges ? "Line" : "Plane")}) first.",
+        };
     }
 
     /// <summary>
@@ -1029,8 +1038,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     {
         try
         {
-            new KerfSelector(type, [.. steps]).Apply(part.AsShape());
-            return true;
+            return new KerfSelector(type, [.. steps]).Apply(part.AsShape()).IsSuccess;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {

@@ -92,7 +92,7 @@ public sealed class ImportCostTests
             if (read.IsSuccess)
             {
                 clock.Restart();
-                var triangles = MeshImport.Of(read.Value);
+                var triangles = MeshImport.Of(read.Value.SingleFace());
                 said.AppendLine(CultureInfo.InvariantCulture, $"  triangles: {clock.ElapsedMilliseconds} ms");
                 clock.Restart();
                 MeshHealth.Of(triangles, "mm", Token);

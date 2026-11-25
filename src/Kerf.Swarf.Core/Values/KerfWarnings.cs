@@ -1,22 +1,42 @@
 namespace Kerf.Swarf.Core.Values;
 
 /// <summary>
-/// Kerf's warnings about work that went ahead despite a problem, which reach a caller only through a capture scope (D17):
-/// kept on the value an operation gives (its error too, if it failed after warning), not dropped. Each keeps Kerf's code
-/// and shapes (<c>WarningScope.Diagnostics</c>, from Kerf 0.10.0: request 14), so <see cref="Explain"/> says it in
-/// Swarf's words, with Kerf's as the detail.
+/// Kerf's warnings about work that went ahead despite a problem (D17): kept on the value an operation gives (its error
+/// too, if it failed after warning), not dropped. Kerf gives a warning on the result that carries it alone (from its
+/// 0.10.0 offline.4, the one way to fail), and to a capture scope only what no result carries (a shorthand's, a mesh's);
+/// so a node's value has both: the scope's, and those of results Swarf's code went on with, given here by
+/// <see cref="Warned.Kept"/> (which the exported program shares, so one call serves both). Each keeps Kerf's code and shapes,
+/// so <see cref="Explain"/> says it in Swarf's words, with Kerf's as the detail.
 /// </summary>
 public static class KerfWarnings
 {
-    // The scope a piece of work runs in, and the stretches of it raised while Swarf only probed (tried a call and threw
-    // its answer away), which aren't the node's.
+    // The scope a piece of work runs in, the stretches of it raised while Swarf only probed (tried a call and threw its
+    // answer away), which aren't the node's, and the warnings of the results kept.
     private sealed class Scope(Kerf.Modeling.WarningScope kerf)
     {
         public Kerf.Modeling.WarningScope Kerf { get; } = kerf;
         public List<(int From, int To)> Probed { get; } = [];
+        public List<Kerf.Diagnostic> Kept { get; } = [];
     }
 
     private static readonly AsyncLocal<Scope?> Current = new();
+
+    // Swarf's code gives the warnings of the Kerf results it goes on with to Warned.Kept, which passes them here: set
+    // before the first scope is opened, as nothing is kept outside one.
+    static KerfWarnings() => Warned.Relay = Keep;
+
+    // The warnings of a result Kerf gave that the work goes on with, kept for the node's value; outside a node's work, or
+    // within a probe (Warned.Trying keeps none), kept nowhere. Said once, however often they are given (With).
+    private static void Keep(IEnumerable<Kerf.Diagnostic> warnings)
+    {
+        if (Current.Value is { } scope)
+        {
+            lock (scope.Kept)
+            {
+                scope.Kept.AddRange(warnings.Where(d => d.Severity == Kerf.Severity.Warning));
+            }
+        }
+    }
 
     /// <summary>Runs <paramref name="work"/>, keeping the warnings Kerf raised in it on what it gives.</summary>
     public static Value Around(Func<Value> work)
@@ -37,7 +57,13 @@ public static class KerfWarnings
             Current.Value = outer;
         }
 
-        return With(value, [.. raised.Where((_, i) => !scope.Probed.Any(p => i >= p.From && i < p.To))]);
+        List<Kerf.Diagnostic> kept;
+        lock (scope.Kept)
+        {
+            kept = [.. scope.Kept];
+        }
+
+        return With(value, [.. raised.Where((_, i) => !scope.Probed.Any(p => i >= p.From && i < p.To)), .. kept]);
     }
 
     /// <summary>
@@ -48,13 +74,13 @@ public static class KerfWarnings
     {
         if (Current.Value is not { } scope)
         {
-            return work();
+            return Warned.Trying(work);
         }
 
         var from = scope.Kerf.Diagnostics.Count;
         try
         {
-            return work();
+            return Warned.Trying(work);
         }
         finally
         {

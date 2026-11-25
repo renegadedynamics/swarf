@@ -98,7 +98,7 @@ public static partial class SketchCommands
     // The entities in conflict where a failed solve stopped: those Kerf names, and those the constraints it names hold.
     private static IReadOnlyList<string> Conflicting(SketchView view)
     {
-        var named = view.Solution.Issues.Where(i => i.Severity == Kerf.Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
+        var named = Core.Sketching.ConstrainedSketches.InConflict(view.Solution.Issues).ToHashSet(StringComparer.Ordinal);
         var held = view.Solution.Sketch.Constraints.Where(c => named.Contains(c.Id)).SelectMany(c => c.References).Select(r => r.Split('.')[0]);
         var entities = view.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         return [.. named.Concat(held).Where(entities.Contains).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];

@@ -355,8 +355,14 @@ public static class SwarfSteps
         // record is of the sketch it reshaped, and calling all of it made would count the lines it only trimmed).
         return model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0
             ? all
-            : of == Selects.Edges ? model.Edges(Select.Last).Upcast() : model.Faces(Select.Last).Upcast();
+            : of == Selects.Edges ? Last(model.Edges(Select.Last)).Upcast() : Last(model.Faces(Select.Last)).Upcast();
     }
+
+    // Kerf's record of what the operation made (Kerf 0.10.0 gives it as a result): it fails only where there is no record
+    // (modeling.no-history), which Problem refuses first; met anyway, it is the same refusal, never "made nothing".
+    private static ShapeList<T> Last<T>(Result<ShapeList<T>> made) where T : IShape =>
+        made.TryGetValue(out var list) ? list
+        : throw Unrecorded("Swarf can't say what the node made: Kerf keeps no record of what that operation makes.", "Choose another rule for them.");
 
     /// <summary>
     /// The one answer to "can this node be named for what it made, and is it this selector's shape" (D5; F14), for the
@@ -438,7 +444,7 @@ public static class SwarfSteps
 
         // Nothing brought, and every face and edge a rebuilt one of the solid it was given: a mirror, made as a new
         // solid, records its copy so. Which of them it "made" is all or none, and the record can't say which a maker means.
-        if (record is { Brought.Count: 0, Before.Count: > 0 } && model.Faces(Select.Last).Count == 0 && model.Edges(Select.Last).Count == 0)
+        if (record is { Brought.Count: 0, Before.Count: > 0 } && Last(model.Faces(Select.Last)).Count == 0 && Last(model.Edges(Select.Last)).Count == 0)
         {
             return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records every face and edge of its result as one of the solid it was given, " +
                               "rebuilt where it went, so the record can't tell what it made from what it was given.",
@@ -714,11 +720,12 @@ public static class SwarfSteps
                 : made;
 
             /// <summary>The edges an operation made, by Kerf's record: what it brought in or created; everything, where what it
-            /// was given held no solid (an extrusion of a sketch). None is an error, as in the graph.</summary>
-            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), made.Edges(Select.Last), made.Faces(Select.Last).Count);
+            /// was given held no solid (an extrusion of a sketch). None is an error, as in the graph. Kerf's record fails only
+            /// where there is none, which Maker refuses first, so its Value is there.</summary>
+            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), made.Edges(Select.Last).Value, made.Faces(Select.Last).Value.Count);
 
             /// <summary>The faces an operation made, by the same rule.</summary>
-            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), made.Faces(Select.Last), made.Edges(Select.Last).Count);
+            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), made.Faces(Select.Last).Value, made.Edges(Select.Last).Value.Count);
 
             private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, int otherLast) where T : IShape
             {

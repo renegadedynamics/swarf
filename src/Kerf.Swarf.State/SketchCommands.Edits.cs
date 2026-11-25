@@ -174,7 +174,7 @@ public static partial class SketchCommands
         var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
         if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
         {
-            var clash = Naming(after, after.Solution.Issues.Where(i => i.Severity == Kerf.Severity.Error).SelectMany(i => i.Ids));
+            var clash = Naming(after, ConstrainedSketches.InConflict(after.Solution.Issues));
             return new SketchSaid($"{tool} wasn't done: with it, the sketch couldn't be solved{(clash.Length > 0 ? $" ({clash} can't all hold)" : "")}, {left}. " +
                                   "Take away what it would fight, or change a size, then try again.", Problem: true)
             {

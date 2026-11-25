@@ -66,7 +66,7 @@ public static class SketchBooleans
         var said = new System.Collections.Generic.List<Booleans.Finding>();
         for (var n = 0; n < tools.Count; n++)
         {
-            var next = (id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) }).Value;
+            var next = Warned.Kept(id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) }).Value;
             if (listed && Missed(id, sketch, next, n, hint) is var (finding, error))
             {
                 if (error)

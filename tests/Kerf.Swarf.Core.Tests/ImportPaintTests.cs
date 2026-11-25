@@ -258,15 +258,21 @@ public sealed class ImportPaintTests
     [Fact]
     public async Task Every_STL_number_that_isnt_finite_is_refused_in_words()
     {
-        // A text STL's numbers are read by Swarf before Kerf is given them, until Kerf refuses a vertex line it can't read:
-        // each is refused naming its line, a normal's too.
+        // A text STL's corners are Kerf's to check (Kerf 0.10.0, its decision 4802): one past a double's range is refused,
+        // naming its triangle.
         var box = Encoding.ASCII.GetString(ImportTests.BoxStl());
-        foreach (var bad in new[] { box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal), box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal) })
-        {
-            var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl", Encoding.ASCII.GetBytes(bad)));
-            Assert.Equal("swarf.import-stl-not-finite", refused.Code);
-            Assert.Contains("line", refused.Message, StringComparison.Ordinal);
-        }
+        var infinite = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl",
+            Encoding.ASCII.GetBytes(box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal))));
+        Assert.Equal("swarf.import-stl-not-finite", infinite.Code);
+        Assert.Contains("in triangle ", infinite.Message, StringComparison.Ordinal);
+
+        // A facet's normal isn't read by Kerf or Swarf (each works it out from the corners), so one that isn't a number
+        // changes nothing of the mesh: it is read, the same as without it. Swarf refused it while it read every number itself.
+        var normal = Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "normal.stl",
+            Encoding.ASCII.GetBytes(box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal))));
+        var plain = Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "plain.stl", Encoding.ASCII.GetBytes(box)));
+        Assert.Equal(plain.Mesh.Positions, normal.Mesh.Positions);
+        Assert.Equal(plain.Mesh.Corners, normal.Mesh.Corners);
 
         // A binary STL's corners are Kerf's to check (Kerf 0.10.0, its decision 4705), naming the first such triangle.
 
@@ -299,9 +305,10 @@ public sealed class ImportPaintTests
     [Fact]
     public async Task A_text_STL_with_a_word_that_isnt_a_number_is_refused_naming_its_line_never_read_in_part()
     {
-        // Kerf 0.10.0's text reader stops at a vertex line it can't read and keeps what came before, saying nothing: two
-        // cubes with "abc" in the second's first vertex came in as the first alone; "abc" in a cube's fifth triangle as 4
-        // of its 12; "1,5" as a wrong corner. Swarf reads every number first and refuses the file, naming the line.
+        // Kerf's text reader stopped at a vertex line it couldn't read and kept what came before, saying nothing: two cubes
+        // with "abc" in the second's first vertex came in as the first alone; "abc" in a cube's fifth triangle as 4 of its
+        // 12; "1,5" as a wrong corner. Kerf now refuses the line (its decision 4802, exchange.malformed with the line), and
+        // Swarf says so, naming it.
         var box = Encoding.ASCII.GetString(ImportTests.BoxStl(newline: "\n"));
         var body = box[(box.IndexOf('\n') + 1)..box.LastIndexOf("endsolid", StringComparison.Ordinal)];
         var twoBlocks = box + "solid second\n" + ReplaceAt(body, "vertex ", 0, "vertex abc ") + "endsolid second\n";
@@ -310,10 +317,33 @@ public sealed class ImportPaintTests
         foreach (var (name, text) in new[] { ("two-blocks.stl", twoBlocks), ("one-block.stl", oneBlock), ("comma.stl", comma) })
         {
             var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, name, Encoding.ASCII.GetBytes(text)));
-            Assert.Equal("swarf.import-stl-not-finite", refused.Code);
+            Assert.Equal(MeshImport.StlMalformed, refused.Code);
             var line = text[..text.IndexOf(name == "comma.stl" ? "1,5" : "abc", StringComparison.Ordinal)].Count(c => c == '\n') + 1;
-            Assert.Contains($"on line {line.ToString("N0", CultureInfo.InvariantCulture)}", refused.Message, StringComparison.Ordinal);
+            Assert.Contains($"at line {line.ToString("N0", CultureInfo.InvariantCulture)}:", refused.Message, StringComparison.Ordinal);
+            Assert.NotNull(refused.Detail); // Kerf's words, under Swarf's
         }
+    }
+
+    [Fact]
+    public async Task A_text_STL_facet_of_four_corners_is_refused_naming_its_line_and_one_of_no_area_is_left_out_and_said()
+    {
+        // A polygon's fourth corner, which STL can't hold, was dropped without a word; Kerf now refuses the line (its
+        // decision 4802).
+        var box = Encoding.ASCII.GetString(ImportTests.BoxStl(newline: "\n"));
+        var four = ReplaceAt(box, "    endloop", 0, "      vertex 1 2 3\n    endloop");
+        var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "four.stl", Encoding.ASCII.GetBytes(four)));
+        Assert.Equal(MeshImport.StlMalformed, refused.Code);
+        var line = four[..four.IndexOf("vertex 1 2 3", StringComparison.Ordinal)].Count(c => c == '\n') + 1;
+        Assert.Contains($"at line {line.ToString("N0", CultureInfo.InvariantCulture)}:", refused.Message, StringComparison.Ordinal);
+
+        // A 13th triangle with two corners at one point has no area: Kerf leaves it out and says so (its decision 4803),
+        // where it left it out quietly; Swarf says it, naming the triangle, and the box is the 12 it was.
+        var sliver = box.Replace("endsolid box", "  facet normal 0 0 0\n    outer loop\n      vertex 0 0 0\n      vertex 0 0 0\n      vertex 10 0 0\n    endloop\n  endfacet\nendsolid box", StringComparison.Ordinal);
+        var mesh = Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "sliver.stl", Encoding.ASCII.GetBytes(sliver)));
+        var dropped = Assert.Single(mesh.Warnings, w => w.Code == MeshImport.StlDropped);
+        Assert.Contains("triangle 13", dropped.Message, StringComparison.Ordinal);
+        Assert.Equal(12, mesh.Health.Triangles);
+        Assert.True(mesh.Health.Sound);
     }
 
     // The text with the given occurrence (from 0) of a word replaced.

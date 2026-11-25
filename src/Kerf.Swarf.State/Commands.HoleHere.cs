@@ -116,9 +116,8 @@ public static partial class Commands
         candidates.Add((new HoleSpot(HoleSnap.FaceCentre, new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z)), 1));
         foreach (var e in f.Edges().Where(e => e.GeomType == GeomType.Circle))
         {
-            if (IndexOf(e) is var index && index >= 0)
+            if (IndexOf(e) is var index && index >= 0 && e.ArcCenter is { } c)
             {
-                var c = e.ArcCenter;
                 candidates.Add((new HoleSpot(HoleSnap.RoundCentre, new Vector3((float)c.X, (float)c.Y, (float)c.Z), index), 0));
             }
         }

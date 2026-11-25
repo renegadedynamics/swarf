@@ -89,7 +89,7 @@ public static class Checks
     public static Part Pattern(Part shape, System.Collections.Generic.IEnumerable<Kerf.Topology.Shape> copies, Spread? spread = null)
     {
         var list = System.Linq.Enumerable.ToList(copies);
-        var joined = shape.Add(list).Value;
+        var joined = Warned.Kept(shape.Add(list)).Value;
         if (list.Count == 0)
         {
             Warned.Add("swarf.pattern-one", PatternOneSaid);
@@ -466,7 +466,7 @@ public static class Checks
             throw new Refused("swarf.zero-angle", NoAngle);
         }
 
-        return Kerf.Modeling.Operations.Draft(solid, faces, plane, angle).Value;
+        return Warned.Kept(Kerf.Modeling.Operations.Draft(solid, faces, plane, angle)).Value;
     }
 
     /// <summary>The code of a point Kerf couldn't place inside or outside a shape.</summary>
