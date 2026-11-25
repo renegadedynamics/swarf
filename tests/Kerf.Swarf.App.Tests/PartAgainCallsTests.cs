@@ -220,6 +220,34 @@ public sealed class PartAgainCallsTests
     }
 
     [Fact]
+    public async Task A_loop_whose_body_leads_back_to_the_loop_is_walked_once()
+    {
+        // An off last node hands on its base, here the loop's running result, which leads the walk back to the loop it is
+        // walking: walked once, not again for ever (the full run's stack overflow, 25 November 2026). Also in a body, and in
+        // a loop that pushes.
+        var box = Box("box");
+        var loop = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(3, Dimension.None))), (Flow.From, new NodeReference(box.Id))).WithName("again");
+        loop = loop.WithBlocks(Block.Of("body", Node.Create("op.move", 1, ("shape", new NodeReference(loop.Id)), ("by", Literals.Vector(5, 0, 0))) with { Suppressed = true }));
+        var graph = Graph.Of(box, loop);
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.IsType<PartValue>(results[loop.Id]);
+        Assert.DoesNotContain(results.Values.SelectMany(v => v.Warnings), w => w.Code == PartAgain.Code);
+        Assert.Empty(PartAgain.Of(graph, Registry.Default));
+
+        var held = new Function("fn.held", "Held", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create(box, loop));
+        var called = Graph.Of(Node.Create("fn.held", 1).WithName("call")) with { Functions = SchematiqList.Create(held) };
+        Assert.IsType<PartValue>((await new Evaluator().Evaluate(called, TestContext.Current.CancellationToken))[called.Nodes[0].Id]);
+
+        var start = Node.Create(Flow.List, 1).WithName("start");
+        var gather = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(2, Dimension.None))), (Flow.From, new NodeReference(start.Id))).WithName("gather");
+        var push = Node.Create("list.push", 1, ("list", new NodeReference(gather.Id)), ("item", new NodeReference(box.Id)));
+        var off = Node.Create("op.move", 1, ("shape", new NodeReference(gather.Id)), ("by", Literals.Vector(5, 0, 0))) with { Suppressed = true };
+        gather = gather.WithBlocks(Block.Of("body", push, off));
+        var pushed = Graph.Of(start, box, gather);
+        await new Evaluator().Evaluate(pushed, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task A_List_of_the_graphs_own_shown_only_in_an_earlier_pass_is_said_on_the_loop()
     {
         // The pair's items are "not taken" in the last pass, which their results are, so the loop says it, naming the pass

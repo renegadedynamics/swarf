@@ -85,6 +85,11 @@ public static class ModelEnd
                                                                            IReadOnlyList<Node>? from = null, Func<string, int?>? passes = null)
     {
         var lists = new Dictionary<NodeId, List<Showing>>();
+        // The loops being walked, each with how many functions deep: a node of a loop's body may lead back to the loop
+        // itself (a reference to it from inside is its running result, as an off last node's base), which is already being
+        // walked, and whose passes' ways would otherwise grow without end. A function calling itself meets its loop again
+        // one function deeper, which is walked.
+        var walking = new HashSet<(NodeId Loop, int Depth)>();
         var seen = new HashSet<(string? Path, NodeId Node)>();
         // In: the way the node is worked out (null for the graph's own nodes outside any loop); whether the run's results
         // are this way's (the graph's own nodes, and a loop's last pass, each loop round it at its last); the call shown
@@ -138,38 +143,50 @@ public static class ModelEnd
             }
             else if (node.Operation is Flow.Repeat or Flow.While or Flow.Until)
             {
-                // A loop gives its last pass's result, so that pass alone is shown; but where each pass pushes onto the
-                // loop's running list, the list holds every pass's item, so every pass is.
-                if (node.Block("body") is not { } body || Gives.Result(graph, registry, body.Nodes) is not { } last ||
-                    (byResults && Of(last.Id) is ErrorValue { Code: "swarf.not-taken" or "swarf.no-passes" }))
+                if (!walking.Add((node.Id, functions.Count)))
                 {
                     return;
                 }
 
-                var count = passes?.Invoke(Way(path, node.Id));
-                var pushed = Pushed(node, body, last);
-                if (count is null)
+                try
                 {
-                    // Not known how it ran: walked from the graph, every block, as one pass, so a mistake is a false alarm.
-                    var unknown = UnknownPass(path, node.Id);
-                    foreach (var item in pushed ?? [last])
+                    // A loop gives its last pass's result, so that pass alone is shown; but where each pass pushes onto the
+                    // loop's running list, the list holds every pass's item, so every pass is.
+                    if (node.Block("body") is not { } body || Gives.Result(graph, registry, body.Nodes) is not { } last ||
+                        (byResults && Of(last.Id) is ErrorValue { Code: "swarf.not-taken" or "swarf.no-passes" }))
                     {
-                        Walk(item, unknown, false, top, functions, null);
+                        return;
                     }
 
-                    return;
+                    var count = passes?.Invoke(Way(path, node.Id));
+                    var pushed = Pushed(node, body, last);
+                    if (count is null)
+                    {
+                        // Not known how it ran: walked from the graph, every block, as one pass, so a mistake is a false alarm.
+                        var unknown = UnknownPass(path, node.Id);
+                        foreach (var item in pushed ?? [last])
+                        {
+                            Walk(item, unknown, false, top, functions, null);
+                        }
+
+                        return;
+                    }
+
+                    for (var pass = pushed is null ? count.Value - 1 : 0; pass < count.Value; pass++)
+                    {
+                        var way = Pass(path, node.Id, pass);
+                        var lastPass = pass == count.Value - 1;
+                        foreach (var item in pushed ?? [last])
+                        {
+                            // The run's results are the last pass's alone; a List of the graph's own shown in an earlier pass
+                            // is shown through the loop, as its items' results aren't that pass's.
+                            Walk(item, way, byResults && lastPass, top ?? (lastPass ? null : node.Id), functions, ran?.Invoke(way));
+                        }
+                    }
                 }
-
-                for (var pass = pushed is null ? count.Value - 1 : 0; pass < count.Value; pass++)
+                finally
                 {
-                    var way = Pass(path, node.Id, pass);
-                    var lastPass = pass == count.Value - 1;
-                    foreach (var item in pushed ?? [last])
-                    {
-                        // The run's results are the last pass's alone; a List of the graph's own shown in an earlier pass
-                        // is shown through the loop, as its items' results aren't that pass's.
-                        Walk(item, way, byResults && lastPass, top ?? (lastPass ? null : node.Id), functions, ran?.Invoke(way));
-                    }
+                    walking.Remove((node.Id, functions.Count));
                 }
             }
             else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)
