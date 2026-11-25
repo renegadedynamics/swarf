@@ -12,7 +12,7 @@ namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
 /// A List's item that is an earlier item's part again (<see cref="PartAgain"/>; C8, the owner's ruling of 24 November
-/// 2026): every node of a List stays an item, but a later item working on an earlier one's part (its base) is warned of,
+/// 2026): every node of a List stays an item, but a later item carrying an earlier one's part on is warned of,
 /// naming the part and both items, with two answers. Edit it in place: one item, the part once, everything else as it was,
 /// one undo step. Keep both: the item kept as a copy, in the file, and not warned of. A copy from the start (a Mirror, a
 /// Pattern, Duplicate's copy) never is, nor is an item that uses an earlier one as a tool.
@@ -84,7 +84,7 @@ public sealed class PartAgainTests
         Assert.Equal("lid_drawn", after.Graph.Nodes[0].Name);
         Assert.Equal(moved.Id, after.Selected);
         Assert.Contains("parts now holds lid once, as moved changes it", after.Told!.Said);
-        Assert.Contains("lid as first given is now lid_drawn, just before parts", after.Told!.Said);
+        Assert.Contains("lid as first given is now lid_drawn just before parts", after.Told!.Said);
         Assert.Empty(Again(await Run(after.Graph)));
         Assert.Equal((2, 2), await Bodies(after));
         var shownMoved = Assert.IsType<PartValue>(Assert.IsType<ListValue>((await Run(after.Graph))[parts.Id]).Items[1]);
@@ -97,7 +97,7 @@ public sealed class PartAgainTests
     [Fact]
     public async Task Keep_both_keeps_the_item_as_a_copy_with_three_bodies_and_no_warning_saved_and_opened_again()
     {
-        var (_, _, moved, _, s) = TwoParts();
+        var (_, lid, moved, _, s) = TwoParts();
         var kept = Commands.KeepAsCopy(s, Registry.Default, moved.Id, copy: true);
         Assert.Null(kept.Refusal);
         Assert.True(kept.Graph[moved.Id].Copy);
@@ -105,7 +105,7 @@ public sealed class PartAgainTests
         Assert.Equal((3, 3), await Bodies(kept));
 
         var file = GraphFile.Write(kept.Graph);
-        Assert.Contains("\"copy\": true", file);
+        Assert.Contains($"\"copy\": \"{lid.Id.Value}\"", file); // a copy of the lid, the part it was answered for
         Assert.Contains($"\"draft\": {GraphFile.Draft}", file);
         var opened = GraphFile.Read(file);
         Assert.True(opened[moved.Id].Copy);
@@ -195,7 +195,7 @@ public sealed class PartAgainTests
     public async Task A_run_of_steps_is_said_once_on_its_last_and_edited_in_place_as_one_keeping_what_else_used_them()
     {
         // The bracket turned, then moved, all in the List: one warning, on the Move, naming all three. A Cut later in the
-        // List by the turned bracket (of a block drawn before it), and a Join after the List of the first and the last item by place: each still gets
+        // List by the turned bracket (of a block drawn before it), and a Join beside it in the model's List of the first and the last item by place: each still gets
         // what it got before, but for the List, which now holds the bracket once.
         var bracket = Box("bracket", 10, 4, 2);
         var turned = Node.Create("op.rotate", 1, ("shape", new NodeReference(bracket.Id)), ("axis", new Literal(AxisValue.Named("Z")!)),
@@ -206,7 +206,8 @@ public sealed class PartAgainTests
         var parts = List("parts", bracket, turned, moved, notched);
         PathReference At(int i) => new(new NodeReference(parts.Id), [new IndexStep(i)]);
         var joined = Node.Create("op.join", 1, ("target", At(0)), ("tool", At(2))).WithName("joined");
-        var s = AppState.Empty with { Graph = Graph.Of(block, parts, joined) };
+        var model = List("model", parts, joined); // the List shown, with the Join beside it as data
+        var s = AppState.Empty with { Graph = Graph.Of(block, model) };
         var results = await Run(s.Graph);
         var warning = Assert.Single(Again(results));
         Assert.Contains(warning, results[moved.Id].Warnings);
@@ -216,7 +217,9 @@ public sealed class PartAgainTests
         var after = Commands.EditInPlace(s, Registry.Default, moved.Id);
         Assert.Null(after.Refusal);
         Assert.Equal([moved.Id, notched.Id], Items(after.Graph, parts.Id).Select(n => n.Id));
-        Assert.Equal([block.Id, bracket.Id, turned.Id, parts.Id, joined.Id], after.Graph.Nodes.Select(n => n.Id));
+        // Out to just before model, not into its items, where they would be bodies of the model again.
+        Assert.Equal([block.Id, bracket.Id, turned.Id, model.Id], after.Graph.Nodes.Select(n => n.Id));
+        Assert.Equal([parts.Id, joined.Id], Items(after.Graph, model.Id).Select(n => n.Id));
         Assert.Equal("bracket_drawn", after.Graph[bracket.Id].Name);
         Assert.Equal("turned", after.Graph[turned.Id].Name);
         // parts[0] was the bracket as drawn, so it is that by id now; parts[2], the moved bracket, is parts[0].
@@ -244,7 +247,7 @@ public sealed class PartAgainTests
         Assert.True(PartAgain.Of(s.Graph, Registry.Default).ContainsKey(moved.Id));
         var refused = Commands.EditInPlace(s, Registry.Default, moved.Id);
         Assert.Same(s.Graph, refused.Graph);
-        Assert.Equal("moved can't be edited in place: plate uses hole, which it couldn't see from where it would go. " +
+        Assert.Equal("moved can't be edited in place: plate uses hole, which it couldn't see from anywhere it could go. " +
                      "Keep both instead, or draw plate outside parts.", refused.Refusal);
         Assert.Contains("isn't an earlier item's part again", Commands.EditInPlace(s, Registry.Default, plate.Id).Refusal);
     }

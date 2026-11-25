@@ -687,7 +687,7 @@ public static partial class Commands
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
-            graph = KeptAsCopies(graph, registry, [copy.Id]);
+            graph = KeptAsCopies(graph, registry, new Dictionary<NodeId, NodeId> { [copy.Id] = id });
         }
 
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
@@ -729,6 +729,8 @@ public static partial class Commands
         return node with
         {
             Id = ids[node.Id], Name = node.Name is { } name && rename is not null ? rename(name) : node.Name, ByAssistant = false,
+            // A copy mark naming a node copied with it names that one's copy, as a reference does.
+            CopyOf = node.CopyOf is { } of && ids.TryGetValue(of, out var copiedOf) ? copiedOf : node.CopyOf,
             Arguments = node.Arguments.ToSchematiqDictionary(a => a.Key, a => Mapped(a.Value), StringComparer.Ordinal),
             Blocks = node.Blocks.Select(b => b with { Nodes = b.Nodes.Select(n => Copied(n, ids, inner)).ToSchematiqList() }).ToSchematiqList(),
         };
@@ -944,7 +946,7 @@ public static partial class Commands
         // again; what was cut is the node moved, and is said as any item is.
         if (!clip.Cut)
         {
-            graph = KeptAsCopies(graph, registry, [.. copies.Select(c => c.Id)]);
+            graph = KeptAsCopies(graph, registry, clip.Nodes.ToDictionary(o => ids[o.Id], o => o.Id));
         }
 
         var (settled, told) = copies.Count == 1 ? Settled(graph, registry, copy.Id, copy: true) : SettledCopies(graph, registry, copies);

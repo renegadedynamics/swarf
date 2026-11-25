@@ -112,7 +112,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <summary>One node: its place, its name, what it does and what it gave.</summary>
     private string Line(Node node)
     {
-        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "") + (node.Copy ? " [kept as a copy]" : "") +
+        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "") + (node.Copy ? PartAgain.MarkHolds(Graph, Registry, node.Id) ? " [kept as a copy]" : " [its copy mark has lapsed]" : "") +
                     (Suppressing.State(workspace.State, node.Id) is { } off ? $" [{off}]" : "");
         return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, nameBefore: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
     }

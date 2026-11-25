@@ -934,7 +934,7 @@ public sealed partial class Inspector : UserControl
         }
 
         // An item kept as a copy says so, with the way back, since that it's no longer warned of is otherwise unseen.
-        if (node.Copy)
+        if (node.Copy && PartAgain.MarkHolds(S.Graph, _store.Registry, node.Id))
         {
             var kept = Selectable("Kept as a copy: it stands beside the part it works on in its List, so that isn't warned of.", Tokens.TextSmall, Tokens.Muted);
             kept.Name = "Result.copy";
