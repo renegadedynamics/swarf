@@ -174,51 +174,67 @@ public sealed class FileCompatibilityTests
     }
 
     [Fact]
-    public async Task The_rewrite_keeps_a_kept_files_input_where_only_its_header_line_differs_and_refuses_any_other_change()
+    public async Task The_rewrite_keeps_each_kept_files_inputs_byte_for_byte_whatever_the_build_now_makes()
     {
-        // A kept file's input is fixed: written again, an import whose STEP the build now writes with another Kerf's name in
-        // its header keeps the bytes it held, so only the draft and the results can change. Any other difference may be a
-        // change meant (to Imports(), or an exporter), which keeping the old bytes would quietly undo: refused, naming it.
+        // A kept file's inputs are fixtures: written again, an import whose file the build now makes differently, in a
+        // header or anywhere else, keeps the bytes it held, so only the draft and the results can change. A held file of a
+        // new name is the build's own.
         var folder = Path.Combine(Path.GetTempPath(), "swarf-inputs-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(Path.Combine(folder, "imports"));
-            static Graph Plate(byte[] step) => Graph.Of(Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(Core.Imports.ImportFiles.Embedded("plate.step", step)))));
-            var made = Encoding.UTF8.GetString(Core.Export.ShapeExport.Write(new Part(Kerf.Topology.Solid.MakeBox(30, 20, 10)), new NodeId("plate"), "plate",
-                                                                              Core.Export.ShapeFormat.Step, ExportSettings.Default,
-                                                                              TestContext.Current.CancellationToken).Data);
-            var was = System.Text.RegularExpressions.Regex.Replace(made, "Kerf STEP processor [^']*", "Kerf STEP processor 0.0.1");
-            Assert.NotEqual(made, was);
-            var name = Path.Combine("imports", "plate");
-            await Save(folder, new Dictionary<(string Kept, string File), byte[]>(), name, Plate(Encoding.UTF8.GetBytes(was)));
+            static Graph Drawing(string svg) => Graph.Of(Node.Create(BuiltIn.ImportDrawingId, 1,
+                ("file", new Literal(Core.Imports.ImportFiles.Embedded("square.svg", Encoding.UTF8.GetBytes(svg))))));
+            const string was = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10mm\" height=\"10mm\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
+            const string now = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\"/></svg>";
+            var name = Path.Combine("imports", "square");
+            await Save(folder, new Dictionary<(string Kept, string File), byte[]>(), name, Drawing(was));
             var kept = Path.Combine(folder, name + ".swarf");
             var before = await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken);
 
-            await Save(folder, Inputs(folder), name, Plate(Encoding.UTF8.GetBytes(made)));
+            await Save(folder, Inputs(folder), name, Drawing(now));
             Assert.Equal(before, await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken));
-            Assert.Equal(Encoding.UTF8.GetBytes(was), Inputs(folder)[("imports/plate", "plate.step")]);
+            Assert.Equal(Encoding.UTF8.GetBytes(was), Inputs(folder)[("imports/square", "square.svg")]);
 
-            // A change beyond the header line (a point of the data moved, or the file another kind) is refused, naming the
-            // kept file and the file it holds, and the kept file is left as it was.
-            var lines = was.Split('\n');
-            var data = Array.FindIndex(lines, l => l.TrimEnd('\r') == "DATA;");
-            Assert.True(data > 0);
-            lines[data + 1] = lines[data + 1].TrimEnd('\r') + " ";
-            var moved = string.Join('\n', lines);
-            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => Save(folder, Inputs(folder), name, Plate(Encoding.UTF8.GetBytes(moved))));
-            Assert.Contains("imports/plate.swarf holds plate.step", refused.Message, StringComparison.Ordinal);
-            Assert.Equal(before, await File.ReadAllTextAsync(kept, TestContext.Current.CancellationToken));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => Save(folder, Inputs(folder), name, Plate(Encoding.UTF8.GetBytes("not a STEP file"))));
-            Assert.False(HeaderAlone(Encoding.UTF8.GetBytes(was), Encoding.UTF8.GetBytes(moved)));
-            Assert.True(HeaderAlone(Encoding.UTF8.GetBytes(was.Replace("\n", "\r\n", StringComparison.Ordinal)), Encoding.UTF8.GetBytes(made)));
-
-            // A held file of a new name is the build's own.
-            await Save(folder, Inputs(folder), Path.Combine("imports", "other"), Plate(Encoding.UTF8.GetBytes(made)));
-            Assert.Equal(Encoding.UTF8.GetBytes(made), Inputs(folder)[("imports/other", "plate.step")]);
+            await Save(folder, Inputs(folder), Path.Combine("imports", "other"), Drawing(now));
+            Assert.Equal(Encoding.UTF8.GetBytes(now), Inputs(folder)[("imports/other", "square.svg")]);
         }
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_rewrite_over_a_copy_of_the_kept_files_changes_no_held_input()
+    {
+        // The rewrite itself, over a copy of the real kept files in a folder of its own: every file a kept file holds (the
+        // imports' STEP, STL, SVG, DXF and 3MF, which today's exporters would write differently) comes out byte for byte.
+        var source = Path.Combine(Root(), Current);
+        var root = Path.Combine(Path.GetTempPath(), "swarf-fixtures-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var folder = Path.Combine(root, Current);
+            foreach (var path in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(folder, Path.GetRelativePath(source, path));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(path, to);
+            }
+
+            var held = Inputs(folder);
+            Assert.NotEmpty(held);
+            await Rewrite(folder);
+            var after = Inputs(folder);
+            foreach (var ((kept, file), bytes) in held.OrderBy(h => h.Key.Kept, StringComparer.Ordinal).ThenBy(h => h.Key.File, StringComparer.Ordinal))
+            {
+                Assert.True(after.TryGetValue((kept, file), out var now), $"{kept} no longer holds {file}");
+                Assert.True(bytes.AsSpan().SequenceEqual(now), $"{kept}'s {file} changed in the rewrite");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -311,8 +327,8 @@ public sealed class FileCompatibilityTests
     private static async Task Rewrite(string folder, bool operations = true)
     {
         var inputs = Inputs(folder);
-        // Written beside the folder first, so a rewrite that stops (a held file the build now makes differently, which
-        // Holding refuses) leaves the kept files as they were, not half written.
+        // Written beside the folder first, so a rewrite that stops part way leaves the kept files as they were, not half
+        // written.
         var staging = Path.TrimEndingDirectorySeparator(folder) + "-rewriting";
         if (Directory.Exists(staging))
         {
@@ -1830,7 +1846,7 @@ public sealed class FileCompatibilityTests
 
     private static async Task Save(string folder, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, string name, Graph graph)
     {
-        graph = Holding(graph, inputs, name.Replace('\\', '/'));
+        graph = Fixtures(graph, inputs, name.Replace('\\', '/'));
         // As the app holds a graph: each selector with what it selected when made, which the store fills at the first
         // good result (D6). A selector whose shape fails, or with no rule, keeps none, and the file says "unset".
         graph = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
@@ -1845,10 +1861,8 @@ public sealed class FileCompatibilityTests
     /// <summary>
     /// The files each kept file holds (an import's STEP, 3MF, SVG), by the kept file's name (its path in the folder, with
     /// forward slashes and no extension) and the held file's name, read from the JSON as it is, so a file of any draft
-    /// gives them. A kept file's input is fixed: the rewrite makes an import's file again with Swarf's own exporters,
-    /// whose bytes change with Kerf (a STEP's header names its version), and a changed input would make the file test
-    /// something else. So the rewrite gives each graph back the bytes its file held (<see cref="Holding"/>); a new kept
-    /// file, or a held file of a new name, takes what the build makes.
+    /// gives them. A kept file's inputs are fixtures, kept byte for byte by every rewrite (<see cref="Fixtures"/>); a new
+    /// kept file, or a held file of a new name, takes what the build makes.
     /// </summary>
     internal static Dictionary<(string Kept, string File), byte[]> Inputs(string folder)
     {
@@ -1901,31 +1915,23 @@ public sealed class FileCompatibilityTests
     }
 
     /// <summary>
-    /// The graph with each file it holds given back the bytes its kept file held under that name, where it held one
-    /// (<see cref="Inputs"/>) and they differ from the build's only in a STEP file's header line, which names the Kerf
-    /// that wrote it (<see cref="HeaderAlone"/>). Any other difference is refused, naming the file: it may be a change
-    /// meant (to <see cref="Imports"/>, or to an exporter), which keeping the old bytes would quietly undo, so the maker
-    /// of the change decides (wrong must be loud).
+    /// The graph with each file it holds given the bytes its kept file already holds under that name (<see cref="Inputs"/>),
+    /// whatever the build would make now. A kept file's inputs are fixtures: <see cref="Imports"/> (or whatever builds a
+    /// graph's files) makes them only when the kept file is first written, its name not yet in the corpus, and they are
+    /// never made again or compared with what the build would make, as Swarf's and Kerf's exporters drift (a STEP's header
+    /// names Kerf's version; a 3MF's ids and order change) and a changed input would make the file test something else.
+    /// Changing an input on purpose is a new kept file, or the old one deleted first, which shows in Git.
     /// </summary>
-    private static Graph Holding(Graph graph, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, string kept)
+    private static Graph Fixtures(Graph graph, IReadOnlyDictionary<(string Kept, string File), byte[]> inputs, string kept)
     {
         foreach (var node in graph.AllNodes().ToList())
         {
             var changed = node;
             foreach (var (parameter, argument) in node.Arguments)
             {
-                if (argument is Literal { Value: FileValue { Embedded: { } now } file } && inputs.TryGetValue((kept, file.Name), out var was) &&
-                    !now.Span.SequenceEqual(was))
+                if (argument is Literal { Value: FileValue { Embedded: not null } file } && inputs.TryGetValue((kept, file.Name), out var held))
                 {
-                    if (!HeaderAlone(was, now.ToArray()))
-                    {
-                        throw new InvalidOperationException(
-                            $"{kept}.swarf holds {file.Name}, which this build makes differently, not only in a STEP header line: a kept file's " +
-                            $"input is fixed, so it isn't written again. If the change is meant, delete {kept}.swarf and its results and write " +
-                            "the kept files again, so it takes what the build makes.");
-                    }
-
-                    changed = changed.WithArgument(parameter, new Literal(Core.Imports.ImportFiles.Embedded(file.Name, was)));
+                    changed = changed.WithArgument(parameter, new Literal(Core.Imports.ImportFiles.Embedded(file.Name, held)));
                 }
             }
 
@@ -1936,28 +1942,6 @@ public sealed class FileCompatibilityTests
         }
 
         return graph;
-    }
-
-    /// <summary>Whether two files are both STEP files that differ in one line alone, and that line in the header (between
-    /// <c>HEADER;</c> and its <c>ENDSEC;</c>), where Kerf's STEP writer names its version. Lines are compared without their
-    /// ends, as Git may check a file out with Windows ones.</summary>
-    internal static bool HeaderAlone(byte[] was, byte[] now)
-    {
-        static string[]? Lines(byte[] bytes)
-        {
-            var lines = Encoding.UTF8.GetString(bytes).Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
-            return lines.Length > 0 && lines[0] == "ISO-10303-21;" ? lines : null;
-        }
-
-        if (Lines(was) is not { } a || Lines(now) is not { } b || a.Length != b.Length)
-        {
-            return false;
-        }
-
-        var differ = Enumerable.Range(0, a.Length).Where(k => a[k] != b[k]).ToList();
-        var header = Array.IndexOf(a, "HEADER;");
-        var end = header < 0 ? -1 : Array.IndexOf(a, "ENDSEC;", header);
-        return differ.Count == 1 && header >= 0 && header < differ[0] && differ[0] < end;
     }
 
     /// <summary>
