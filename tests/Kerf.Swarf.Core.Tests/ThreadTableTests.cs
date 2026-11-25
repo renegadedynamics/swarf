@@ -225,6 +225,9 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
             var part = Threads.Threaded(bolt, face, "the size", major, pitch, allowance, length > 0 ? length : null, left, chamfer: true, said);
             Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid, $"{what}: not valid");
             Assert.Single(part.Solids());
+            // What it took, against the tools' union worked independently (ThreadVolumes), to a part in 10⁴ of it.
+            var taken = ThreadVolumes.Bolt(major, pitch, allowance, major / 2, 4 * major, length > 0 ? length : null, chamfer: true);
+            Assert.True(Math.Abs(bolt.Volume - part.Volume - taken) <= 1e-4 * taken, $"{what}: took {bolt.Volume - part.Volume} against {taken}");
             output.WriteLine($"{what}: ok, {part.Faces().Count} faces ({clock.ElapsedMilliseconds} ms)");
         }
         catch (Refused refused)
@@ -243,7 +246,8 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         }
 
         // Cut once (Kerf 0.10.0-offline.5): valid, one solid, never thread-wrong; through, the volume its form and lead-in
-        // take (Pappus, the lead-in's cone, the far end's plain bore), to a part in a million of the plate.
+        // take (Pappus, the lead-in's cone, the far end's plain bore), to a part in a million of the plate; blind, the tools'
+        // union worked independently (ThreadVolumes), to a part in 10⁴ of what it takes.
         var row = TableLibrary.Swarf.Rows(TableKind.Threads).Single(r => r.Key == key);
         var (major, pitch) = (row.Number("major"), row.Number("pitch"));
         var what = $"{key} {(through ? "through" : "blind")} {length:0.##} mm, allowance {allowance}, {(left ? "left" : "right")}";
@@ -260,6 +264,13 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
                 var exit = Math.PI * (rMajor + Threads.Hair) * (rMajor + Threads.Hair) * pitch / 16 - Removed(major, pitch, allowance, pitch / 16);
                 var expected = side * side * length - Removed(major, pitch, allowance, length) - Threads.LeadInTakes(major, pitch, allowance, length) - exit;
                 Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * side * side * length, $"{what}: {part.Volume} against {expected}");
+            }
+            else
+            {
+                var side = 3 * major + 10;
+                var tall = length + 2 * major;
+                var taken = ThreadVolumes.Hole(major, pitch, allowance, length, false, null, leadIn: true, -tall);
+                Assert.True(Math.Abs(side * side * tall - part.Volume - taken) <= 1e-4 * taken, $"{what}: took {side * side * tall - part.Volume} against {taken}");
             }
 
             output.WriteLine($"{what}: ok, {part.Faces().Count} faces ({clock.ElapsedMilliseconds} ms)");
