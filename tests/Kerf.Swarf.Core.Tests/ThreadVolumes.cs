@@ -10,19 +10,22 @@ namespace Kerf.Swarf.Core.Tests;
 /// the form's side (ISO 68-1, <see cref="Threads.Side"/>); the core, the bore, the lead-in's cone, the plain bores at the
 /// ends and a bolt's chamfer ring are round. Hand and phase don't change the volume. Agrees with Pappus and with
 /// <see cref="Threads.LeadInTakes"/> where they apply. The midpoint rule's own error, from the helix's ends and the round
-/// tools' edges, reaches 2e-4 of what is taken on a short thread (three pitches), so a figure is judged by
-/// <see cref="Judge"/>: worked at this resolution and twice it, within a part in 10⁴ of it and twice what the finer moved.
+/// tools' edges, falls as the square of the step (it reached 2e-4 of what is taken on a short thread at this resolution),
+/// so a figure is judged by <see cref="Judge"/>: worked at this resolution and twice it, and extrapolated (Richardson's).
 /// </summary>
 internal static class ThreadVolumes
 {
     /// <summary>
-    /// What a thread's tools take, worked at twice the resolution, and how far a cut may be from it: a part in 10⁴ (Kerf's
-    /// cuts agree to about 3.6e-5 at any resolution) and twice what the finer working moved the figure (the rule's error).
+    /// What a thread's tools take, worked at this resolution and twice it and extrapolated (the finer and a third of what it
+    /// moved, as the rule's error falls as the step's square), and how far a cut may be from it: 5e-5 of it (a short M12
+    /// blind hole stays 3.6e-5 from Kerf's figure however finely it is worked, a difference not found) and a third of what
+    /// the finer moved (what is left of the rule's error).
     /// </summary>
     public static (double Taken, double Allowed) Judge(System.Func<int, double> worked)
     {
         var (coarse, fine) = (worked(1), worked(2));
-        return (fine, 1e-4 * fine + 2 * Math.Abs(fine - coarse));
+        var moved = Math.Abs(fine - coarse);
+        return (fine + (fine - coarse) / 3, 5e-5 * fine + moved / 3);
     }
 
     private const int Angles = 240;
