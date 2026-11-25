@@ -98,6 +98,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*proposed*, 23 November 2026) | C7, C15 |
 | (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*proposed*, 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
+| (new) | A pattern's **Meant to overlap** (`overlap`, off by default, under More options): its copies are meant to **overlap** each other, so `swarf.copies-overlap` says nothing; the warning's button, **They're meant to overlap**, switches it on. "Overlap", the fit check's word for bodies that share volume; not "intersect" or "cross" (the owner's ruling, 24 November 2026, draft 33) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -5330,7 +5331,8 @@ it needs.**
   the inspector's word, with what to try); below 1 it is refused before the node runs, as any number out of its range
   is ("Count must be at least 1; it is 0."). Repeat's count is not a pattern's: 0 runs its nodes not at all, as a C#
   loop does (C8), and stays as it was. A new pattern after a new Box makes copies that show (a bar three boxes long; a
-  star of six), and says nothing.
+  star of six), and says nothing. *Changed by the owner's ruling* (24 November 2026, below, "copies that overlap"): the
+  bar's boxes touch, and still say nothing; the star's six overlap, and say so, with Meant to overlap to quiet it.
   A copy lands on the solid when the volumes agree and each of its corners is a corner of the solid or on it, to the
   tolerance a point on a face is judged by (`Holes.OnFace`): the volumes alone took three 1 mm pins on a metre-square
   plate for nothing (the branch's review).
@@ -5849,7 +5851,7 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A cut that leaves nothing; a join of two empty shapes | `swarf.empty-cut`, `swarf.empty-join` | error |
   | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
-  | Copies along a path that cross their neighbours (22 November 2026) | `swarf.copies-overlap` | warning |
+  | A pattern's copies that overlap each other, unless Meant to overlap is on (a path's, 22 November 2026; a row's and a ring's, with how far, the owner's ruling, 24 November 2026) | `swarf.copies-overlap` | warning |
   | Copies joined to the solid they copy that touch neither it nor a copy joined to it (23 November 2026) | `swarf.join-apart` | warning |
   | Some of a pattern's count, cut from the target, that come up through its underside and stop inside it (23 November 2026) | `swarf.cut-blind` | warning |
   | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
@@ -5872,10 +5874,59 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   case it was made for (pins that went through a plate since made thicker), and a maker who means pockets has two quiet
   ways, both in the advice: the pattern as a New solid and a Cut after it, or a Hole to a depth. Through, the advice is a
   taller solid copied, or a Hole through, which goes through however thick the target grows. Never of a Hole or a
-  feature that cuts, whose depth is meant. Judged along Z only, the way a part stands on the bed. **Overlapping copies of a row or a ring** stay one
-  lump, unwarned, until the owner rules; Pattern in a line's and round a circle's own words now say so ("Copies that
-  overlap are joined into one solid where they meet, without a warning …; Pattern along a path warns of copies that
-  cross"), and that copies apart are said.
+  feature that cuts, whose depth is meant. Judged along Z only, the way a part stands on the bed. **Overlapping copies of a row or a ring** stayed one
+  lump, unwarned, until the owner ruled; they now warn (the owner's ruling, 24 November 2026, below).
+
+  *The owner's ruling* (24 November 2026, `graph/pattern-copies-that-overlap`, draft 33): **a pattern's copies that
+  overlap each other warn,** in a line and round a circle as along a path, by the one code, `swarf.copies-overlap`, and
+  the one piece of code (`Checks.Overlap`, which the exported code runs too). It replaces the settled line above that a
+  new pattern says nothing (a new Pattern round a circle after a new Box, a star of six, now warns).
+  - **What is said:** the copies, numbered as the maker counts them, and, for a row or a ring, how far each pair
+    overlaps **along the way the copies go**: millimetres along the Direction, degrees round the axis ("The pattern's
+    copies overlap each other: numbers 1 and 2, 2 and 3, 3 and 4 by 5 mm along the Direction (counting the solid itself
+    as number 1), so they are joined where they meet."). Pairs a different number of steps apart overlap by different
+    amounts, said each ("numbers 1 and 2, 2 and 3 by 7 mm; numbers 1 and 3 by 4 mm"). The measure is the depth, not the
+    volume: what a maker changes is a spacing, so the depth says by how much. It is the step that stands two neighbours
+    apart less how far apart the pair is (round a ring the shorter way, so a part ring's last copy that comes back round
+    to the first is measured that way, not as the Angle); a path's copies have no one way, so a path's warning names
+    them without a depth, as before. Where that step doesn't stand every pair apart (below), no depth is said, as it
+    would measure nothing. Past the deepest two depths, the rest are counted ("and 1680 more pairs by less"), so sixty
+    teeth say two groups, not thirty.
+  - **The step that stands them apart** (`Checks.Spread.Clear`) is found between a step where neighbours overlap (the
+    step given, where they do; else none) and a step where they don't (a row's solid's length along the Direction, its
+    box's corners projected; a ring's solid's wedge seen down the axis, its box's corners' angles, while less than half
+    a turn; or the step given, where its neighbours clear and only copies further apart meet). The bound itself where
+    the copies still overlap a thousandth short of it (a box, a cylinder: one Boolean); else by halving, to a thousandth
+    of a millimetre or a degree, rounded up. **Checked before it is given** (`Spread.Stands`, review of 25 November
+    2026): the pattern's copies laid out at it, every pair, not only neighbours (a row of the Count at that Spacing; a
+    ring of as many as fit all the way round at that turn), since a solid of separate pieces, or one not convex, may
+    clear its neighbour and meet a copy further on (three pegs a Spacing of 1.001 mm apart met at the seventh). A pair
+    at least the bound apart needs no Boolean; the rest one each per distance, at most 48, beyond which the step isn't
+    taken to clear. Where the check fails, the bound is given instead, which stands any two copies that far apart
+    apart, said as a bound ("A Spacing of 9 mm or more stands them apart, as the solid is 9 mm long along the
+    Direction"); a ring with no bound (a solid across its axis) says no turn is given. Each figure of the Try (a Count
+    that fits, the ends of an Angle's range) is checked the same way before it is given, so a figure typed back clears.
+    Along a row the step is the least for a convex solid, whose copies overlap for every step short of it, and is said
+    as the least: "The least Spacing that stands them apart is 10 mm" (negative for a row run back; first to last, the
+    whole row's, or a Count that fits). **Round a ring it is not said to be the least:** turning isn't sliding, and
+    about an oblique axis a cube clears its copy at 40.8° while the halving stops at 41.13°, so the Try says "A turn of
+    28.0725° between copies stands them apart", then the Count that fits all the way round; for a part ring, an Angle
+    from the Count's turns to a turn short of all the way round, (n − 1)·c to 360° − c, so the last copy doesn't come
+    back round onto the first, or 360°; or a Count that fits the Angle given; or the solid further from the axis. Where
+    only the first copy and the last overlap (twelve over 350°), it says so first. Paid only once the joined volume says
+    copies overlap. A solid across its axis, which no turn up to half a turn stands apart, says to move it.
+  - **Touching isn't overlapping:** copies that meet face to face, or overlap by no more than a hair (10⁻⁵ mm, or a
+    millionth of the smaller's volume), say nothing, as the path's always did.
+  - **Every Result warns,** New solid too: a pattern's copies are joined to each other before the Result combines them
+    with anything, so as a New solid four overlapping cubes are one 2,500 mm³ solid, not four, which is the surprise the
+    warning is for; cut, they cut one slot. Unlike `swarf.join-apart`'s separate solids, which New solid asks for and so
+    quiets, overlapping copies are joined in every Result, so New solid is no answer to them.
+  - **Meant to overlap** (`overlap`, a yes or no, off by default, tucked under More options as Run the other way is) on
+    every pattern, a path's too, says nothing of it; the file holds it only where it is on, so a pattern written before
+    it reads as off. The warning's own button, **They're meant to overlap**, under it in the inspector, switches it on,
+    as `swarf.no-row`'s Add button sits under its error; the Try names the switch too, for the problems list and the
+    assistants. Exported, a row's or a ring's code warns unless the switch is on (a switch given as it is needs no test
+    where the code runs).
 
   *Changed:* an empty list intersected is `swarf.empty-intersection` (it was `swarf.intersect-nothing`, D13's), so that
   each verb has one code for doing nothing. Sketches are judged by area, as before; a join of sketches has no
@@ -6168,11 +6219,8 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   along a path that cross any other copy warn** (`swarf.copies-overlap`; the hairpin's copies across the bend, which no
   neighbour check saw), found by sweeping the copies' boxes along X so only those that meet are Booleaned; where the
   joined volume says some overlap and no pair is found, it is said without naming them. **A row's or a ring's overlapping
-  copies still say nothing**, as a settled line of C22's notes has it ("a new pattern after a new Box … a star of six,
-  and says nothing"); warning there too (the review's suggestion) would make that new Pattern round a circle warn, and is
-  the owner's to decide: built, it changed one kept result (`operations/op.pattern-circle`) and two existing tests, each
-  warning truly. *The question is open with the owner* (the directing session, 22 November 2026: four 10 mm cubes 5 mm apart
-  become one 2,500 mm³ lump, nothing said); the switch is one argument, `overlaps:`, in `Patterned`. The view's guides carry an arrow: a row's way (a negative spacing turns it), an axis's tip, a
+  copies** said nothing until the owner ruled (24 November 2026: they warn, with how far, and Meant to overlap quiets
+  any pattern's; C22's notes above, "the owner's ruling"). The view's guides carry an arrow: a row's way (a negative spacing turns it), an axis's tip, a
   path's start.
 - **Loud:** a path too short for its count and spacing (`swarf.path-too-short`); a closed path the copies come round
   onto their start or past it (`swarf.path-wraps`); what isn't one path (`swarf.pattern-path`); a spacing of 0 or

@@ -927,6 +927,18 @@ public sealed partial class Inspector : UserControl
         {
             Problem(NodeText.Counted(warning.Message, warning.Count), Tokens.Warning, "Result.warning", warning.Try, warning.Where, warning.Detail, false,
                     ProblemKind.Warning, () => ProblemText.Of(warning));
+            // A pattern's copies that overlap: the answer where they are meant to is one switch, a button away (the
+            // owner's ruling, 24 November 2026), as a missing row's is under its error.
+            if (warning.Code == BuiltIn.CopiesOverlap && warning.RaisedAt is null && Commands.OperationOf(S.Graph, _store.Registry, node.Operation) is { } op &&
+                op.Parameters.Any(p => p.Name == BuiltIn.MeantToOverlapName))
+            {
+                var meant = Ui.Button("They're meant to overlap", () => _store.Dispatch(s =>
+                    Commands.SetArgument(s, node.Id, BuiltIn.MeantToOverlapName, new Literal(new BooleanValue(true)), _store.Registry)));
+                meant.Name = "WarningMeantToOverlap";
+                meant.HorizontalAlignment = HorizontalAlignment.Left;
+                ToolTip.SetTip(meant, "Switches on Meant to overlap: the copies stay joined where they meet, and nothing more is said of it");
+                _properties.Children.Add(meant);
+            }
         }
 
         // A selection unlike what its selector selected when made is accepted beside the selector it is about, in its

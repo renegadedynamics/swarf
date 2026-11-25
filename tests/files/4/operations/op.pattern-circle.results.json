@@ -31,6 +31,8 @@
       6.8301270189221945,
       10
     ],
-    "warnings": []
+    "warnings": [
+      "swarf.copies-overlap"
+    ]
   }
 }
