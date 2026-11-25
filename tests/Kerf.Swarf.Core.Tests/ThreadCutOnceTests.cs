@@ -152,27 +152,26 @@ public sealed class ThreadCutOnceTests
     public void The_sweeps_volume_check_holds_a_right_blind_hole_and_bolt_and_fails_one_cut_a_little_more()
     {
         // The gated sweep (ThreadTableTests) checks a blind hole and a bolt by the tools' union worked independently
-        // (ThreadVolumes), to a part in 10⁴ of what they take: right cuts pass it, and the same with 0.125 mm³ more taken
-        // (a 0.5 mm cube) don't.
+        // (ThreadVolumes.Judge): right cuts pass it, and the same with 0.125 mm³ more taken (a 0.5 mm cube) don't.
         const double major = 5, pitch = 0.8, allowance = 0.2, length = 10;
         var side = 3 * major + 10;
         var tall = length + 2 * major;
         var plate = new Part(new Box(side, side, tall, align: new Alignment(Align.Center, Align.Center, Align.Max)).Shape);
         var hole = Threads.Tapped(plate, [new Location()], "M5", major, pitch, allowance, false, length, null, true, true, []);
-        var taken = ThreadVolumes.Hole(major, pitch, allowance, length, false, null, leadIn: true, -tall);
-        Assert.True(Math.Abs(plate.Volume - hole.Volume - taken) <= 1e-4 * taken, $"took {plate.Volume - hole.Volume} against {taken}");
+        var (taken, allowed) = ThreadVolumes.Judge(finer => ThreadVolumes.Hole(major, pitch, allowance, length, false, null, leadIn: true, -tall, finer));
+        Assert.True(Math.Abs(plate.Volume - hole.Volume - taken) <= allowed, $"took {plate.Volume - hole.Volume} against {taken}, give or take {allowed}");
         var more = hole.Subtract([new Box(0.5, 0.5, 0.5, align: new Alignment(Align.Center, Align.Center, Align.Max)).Moved(new Location(new Vector3D(side / 2 - 2, 0, 0))).Shape]).Value;
-        Assert.False(Math.Abs(plate.Volume - more.Volume - taken) <= 1e-4 * taken);
+        Assert.False(Math.Abs(plate.Volume - more.Volume - taken) <= allowed, $"allowed {allowed}");
 
         var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Min));
         var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, major)));
         var bolt = head.Add([shank.Shape]).Value;
         var face = bolt.Faces().Where(f => f.GeomType == GeomType.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
         var threaded = Threads.Threaded(bolt, face, "M5", major, pitch, allowance, 2 * major, false, true, []);
-        var off = ThreadVolumes.Bolt(major, pitch, allowance, major / 2, 4 * major, 2 * major, chamfer: true);
-        Assert.True(Math.Abs(bolt.Volume - threaded.Volume - off) <= 1e-4 * off, $"took {bolt.Volume - threaded.Volume} against {off}");
+        var (off, give) = ThreadVolumes.Judge(finer => ThreadVolumes.Bolt(major, pitch, allowance, major / 2, 4 * major, 2 * major, chamfer: true, finer));
+        Assert.True(Math.Abs(bolt.Volume - threaded.Volume - off) <= give, $"took {bolt.Volume - threaded.Volume} against {off}, give or take {give}");
         var nicked = threaded.Subtract([new Box(0.5, 0.5, 0.5, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(major, 0, 0))).Shape]).Value;
-        Assert.False(Math.Abs(bolt.Volume - nicked.Volume - off) <= 1e-4 * off);
+        Assert.False(Math.Abs(bolt.Volume - nicked.Volume - off) <= give, $"allowed {give}");
     }
 
     [Fact]

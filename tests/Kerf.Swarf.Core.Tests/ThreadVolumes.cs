@@ -9,11 +9,22 @@ namespace Kerf.Swarf.Core.Tests;
 /// angle θ covers the heights from its bottom plus θ's share of a pitch for its turns, radially between its plain wall and
 /// the form's side (ISO 68-1, <see cref="Threads.Side"/>); the core, the bore, the lead-in's cone, the plain bores at the
 /// ends and a bolt's chamfer ring are round. Hand and phase don't change the volume. Agrees with Pappus and with
-/// <see cref="Threads.LeadInTakes"/> where they apply, and with Kerf's cuts to about 3.4e-5 of what is taken; so a figure
-/// further off than a part in 10⁴ of it is a wrong cut.
+/// <see cref="Threads.LeadInTakes"/> where they apply. The midpoint rule's own error, from the helix's ends and the round
+/// tools' edges, reaches 2e-4 of what is taken on a short thread (three pitches), so a figure is judged by
+/// <see cref="Judge"/>: worked at this resolution and twice it, within a part in 10⁴ of it and twice what the finer moved.
 /// </summary>
 internal static class ThreadVolumes
 {
+    /// <summary>
+    /// What a thread's tools take, worked at twice the resolution, and how far a cut may be from it: a part in 10⁴ (Kerf's
+    /// cuts agree to about 3.6e-5 at any resolution) and twice what the finer working moved the figure (the rule's error).
+    /// </summary>
+    public static (double Taken, double Allowed) Judge(System.Func<int, double> worked)
+    {
+        var (coarse, fine) = (worked(1), worked(2));
+        return (fine, 1e-4 * fine + 2 * Math.Abs(fine - coarse));
+    }
+
     private const int Angles = 240;
     private const double HeightsAPitch = 300;
 
@@ -64,15 +75,16 @@ internal static class ThreadVolumes
     }
 
     // The integral over every angle and every height of the part from low to 0 of what the spans at each give.
-    private static double Integrate(double low, double pitch, Action<double, double, List<(double, double)>> spans)
+    private static double Integrate(double low, double pitch, Action<double, double, List<(double, double)>> spans, int finer = 1)
     {
-        var steps = (int)Math.Ceiling(-low / pitch * HeightsAPitch);
+        var angles = Angles * finer;
+        var steps = (int)Math.Ceiling(-low / pitch * HeightsAPitch * finer);
         var dz = -low / steps;
         var total = 0.0;
         var at = new List<(double, double)>(8);
-        for (var j = 0; j < Angles; j++)
+        for (var j = 0; j < angles; j++)
         {
-            var share = (j + 0.5) / Angles;
+            var share = (j + 0.5) / angles;
             for (var i = 0; i < steps; i++)
             {
                 at.Clear();
@@ -81,14 +93,14 @@ internal static class ThreadVolumes
             }
         }
 
-        return total * 2 * Math.PI / Angles * dz;
+        return total * 2 * Math.PI / angles * dz;
     }
 
     /// <summary>
     /// What a threaded hole's tools take from a part solid from <paramref name="low"/> up to its top at 0, about the hole's
     /// axis (all of it within the tools' reach of the axis), as <see cref="Threads.HoleTool"/> and Tapped's ends make them.
     /// </summary>
-    public static double Hole(double major, double pitch, double allowance, double reach, bool through, double? threadDepth, bool leadIn, double low)
+    public static double Hole(double major, double pitch, double allowance, double reach, bool through, double? threadDepth, bool leadIn, double low, int finer = 1)
     {
         var rMajor = (major + allowance) / 2;
         var rMinor = (Threads.MinorOf(major, pitch) + allowance) / 2;
@@ -134,7 +146,7 @@ internal static class ThreadVolumes
             {
                 at.Add((0, rMajor + Threads.Hair));
             }
-        });
+        }, finer);
     }
 
     /// <summary>
@@ -143,7 +155,7 @@ internal static class ThreadVolumes
     /// chamfer, as <see cref="Threads.Threaded"/> makes it: the screw's span from the form's side out to its wall, half a
     /// pitch past the shank, and the chamfer ring's 45° from the root.
     /// </summary>
-    public static double Bolt(double major, double pitch, double allowance, double radius, double available, double? length, bool chamfer)
+    public static double Bolt(double major, double pitch, double allowance, double radius, double available, double? length, bool chamfer, int finer = 1)
     {
         var rMajor = (major - allowance) / 2;
         var rMinor = (Threads.MinorOf(major, pitch) - allowance) / 2;
@@ -167,6 +179,6 @@ internal static class ThreadVolumes
             {
                 at.Add((Math.Max(0, rMinor - z), Math.Min(wall + e, radius)));
             }
-        });
+        }, finer);
     }
 }
