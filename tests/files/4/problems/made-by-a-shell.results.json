@@ -48,8 +48,6 @@
       15,
       20
     ],
-    "warnings": [
-      "swarf.selection-not-remembered"
-    ]
+    "warnings": []
   }
 }
