@@ -6284,6 +6284,18 @@ real geometry, sized so the printed part works.**
   face, as a Shell's openings say which solid. Their sizes are the document's **thread table** and **insert table**,
   rows copied in as the screw table's are, Swarf's own in `Tables/tables.json`, a maker's own beside them; a thread may
   also be Custom (its major diameter and pitch typed). The glossary has the words.
+- **The insert table is CNC Kitchen's** (*decided*, owner, 24 November 2026): Swarf's rows are CNC Kitchen's standard
+  heat-set inserts (M2 × 3, M2.5 × 4, M3 × 5.7, M4 × 8.1, M5 × 9.5, M6 × 12.7), each figure from CNC Kitchen's own
+  datasheet (*Heat-Set Insert Dimensions & Design Guidelines*, June 2025, read 24 November 2026): the hole its D2, the
+  depth the insert's length and 1 mm (its least for a blind hole), the least wall its W. Each row's source names the
+  brand, the part and the datasheet, and says the hole is nominal (printed holes come out a few tenths of a millimetre small, and for smaller inserts CNC Kitchen adds 0.2 to
+  0.3 mm in CAD). Where a
+  size comes in a short length too, the table takes the long, standard one and the source says how to set the short
+  one's depth. A figure the brand doesn't publish isn't invented: its source would say so and give a stated fallback and
+  why (none is needed today: CNC Kitchen publishes a wall for every size). The wall check stays a warning
+  (`swarf.insert-wall`). Other brands are an edit of a row, or a maker's own row. A document keeps the rows it was saved
+  with (F12's rule: a document reads only its own rows), so one saved with the earlier figures makes the same pockets and
+  warns at its own wall; `docs/tables/inserts-cnc-kitchen.md` has each figure, old and new, and where it came from.
 - **The form** is the ISO 68-1 basic profile (H = 0.866025·P; flats of P/8 at the major diameter and P/4 at the minor;
   D1 = D − 1.082532·P, D2 = D − 0.649519·P), every diameter moved by the **allowance**: a hole's each D + a, a bolt's
   D − a. **0.2 mm** to start (`BuiltIn.FirstAllowance`): an FDM printer's holes come out 0.1 to 0.2 mm small and makers
