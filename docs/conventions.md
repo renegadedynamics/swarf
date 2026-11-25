@@ -257,6 +257,19 @@ beside it don't count, and a filtered run only measures less. The first full run
 over the minute (FocusKeysUiTests, LegibleFailureUiTests, MeasureUiTests, WhoseKeysUiTests, and SketchSolveTests, 37 s
 on a quiet machine and 65 s on a loaded one), now marked.
 
+Where the App tests' time goes, and the slow suite (*proposed*, 25 November 2026). The headless UI tests share one
+dispatcher, so they run one at a time whatever the run's threads: in a full run of 15 minutes they were 13½ of the wall
+clock, one after another, and the rest (2,700 cases, 33 minutes summed) ran beside them on the other threads. Most of the
+UI time was `DocScenes.Settled` waiting 200 ms three times after each step of a scene, which every test opened from a
+failure or measuring scene paid several times over; it now waits until the store, the view and the measurements are idle
+and a pass of the UI thread's queue starts nothing new, and fails, saying what it still waits on, after two minutes. A
+test waits on a condition, never a fixed time, unless the time is what it tests (a long press, a camera move). Of the
+rest, the sweeps over Kerf's threads were most of it, so their slowest cases are left out of the ordinary run and kept
+for the slow suite, `SWARF_SLOW_SUITE=1` (`SlowSuite`, as Kerf's `KERF_THREAD_SWEEP=1`): a case goes there only if a
+faster test holds what it guards, or it is one of many alike in a sweep whose other cases stay, and its sweep says which
+and why beside its cases. A case left out isn't found at all, so the ordinary run's total falls by exactly that many. The
+corpus checks (the kept files rewritten and their results) always run.
+
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 the last published; for the offline period, below, the `0.10.0-offline.N` that `Directory.Packages.props`
 names), with
@@ -2476,7 +2489,8 @@ written inline in an argument.
     name inside it that is taken outside it is given its
     next free number (`body2`) and said. **Group these, then Ungroup, gives the file back byte for byte**, but for a name
     given on the way, which Ungroup can't tell from the maker's and keeps.
-  - **Kept by a sweep** (`GroupTheseSweepTests`): over every kept file (`SWARF_EXPORT_ALL=1`; every eighth otherwise),
+  - **Kept by a sweep** (`GroupTheseSweepTests`): over every kept file (`SWARF_EXPORT_ALL=1`; every eighth without a
+    thread otherwise, the threaded ones of the eighth with `SWARF_SLOW_SUITE=1`: C4),
     every run of one, two and three siblings and every whole block, in the graph, groups, lists, branches, loops and
     functions' bodies: each run grouped writes a file that reads back the same, leaves every node outside it giving what
     it gave and the graph's result the same shape, is ungrouped back to the file as it was, and its exported C# builds
