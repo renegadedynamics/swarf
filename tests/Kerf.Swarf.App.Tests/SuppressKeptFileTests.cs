@@ -16,6 +16,7 @@ namespace Kerf.Swarf.App.Tests;
 /// for it but by the input's own check, and the uncached evaluator agrees with the cached one; and what is remembered
 /// (a selector's expect, a sketch's snapshot) is never paid through the step that is off.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(14, "Every step of every kept file, 1,340 cases: 45 s to a minute in all, the M8 bolt's 14 s the longest, and it ended a run past the minute once the scenes stopped waiting (25 November 2026).")]
 public sealed class SuppressKeptFileTests
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;

@@ -717,7 +717,6 @@ public static class DocScenes
         }
     }
 
-    /// <summary>Until the graph is evaluated and the view shows it, a few times over, as each can start the other.</summary>
     // A 60 × 40 × 10 plate (with a 16 × 16 × 12 boss joined on its top, if asked), a sketch on its top face (or its bottom)
     // holding its left and front edges as model edges and a hole 10 mm in from each, in sketch mode; Model edge chosen if
     // asked; the bottom one looked at from above, through the plate.
@@ -757,12 +756,40 @@ public static class DocScenes
         }
     }
 
+    /// <summary>How long a scene's step may take to settle before the scene fails, saying so.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(120);
+
+    /// <summary>Until the graph is evaluated, the view shows it and its measurements are made, and nothing has started
+    /// again: each can start the other, so it is settled only once a pass of everything the UI thread has queued (a result
+    /// posted back, a layout) leaves all three the same finished work. One that doesn't settle in time fails, loudly.</summary>
+    // It waited 200 ms three times (until 25 November 2026), so each step of a scene cost at least 600 ms: most of the time
+    // of the many tests that start from a failure scene. The store and the measurements each start a new task for new work,
+    // and the view one for each load, so the same finished tasks either side of the pass mean nothing began in between. A
+    // camera move is drawn frame by frame, and the screenshot tool waits for frames itself (tools/web/guide-screens.mjs).
     private static async Task Settled(MainView view)
     {
-        for (var i = 0; i < 3; i++)
+        var deadline = DateTime.UtcNow + Patience;
+        while (true)
         {
-            await Task.WhenAll(view.Store.Idle, view.Model.Shown, view.Model.Measures.Idle);
-            await Task.Delay(200);
+            var (idle, shown, measured) = (view.Store.Idle, view.Model.Shown, view.Model.Measures.Idle);
+            var left = deadline - DateTime.UtcNow;
+            try
+            {
+                await Task.WhenAll(idle, shown, measured).WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+            }
+            catch (TimeoutException)
+            {
+                var waiting = new[] { (idle, "the graph being worked out"), (shown, "the view loading"), (measured, "a measurement being made") }
+                    .Where(w => !w.Item1.IsCompleted).Select(w => w.Item2);
+                throw new TimeoutException($"The scene didn't settle in {Patience.TotalSeconds:0} s, still waiting on {string.Join(" and ", waiting)}.");
+            }
+
+            // Below every other priority, so what was queued (results posted back, layout, input) has run first.
+            await view.Dispatcher.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.ApplicationIdle);
+            if (ReferenceEquals(idle, view.Store.Idle) && ReferenceEquals(shown, view.Model.Shown) && ReferenceEquals(measured, view.Model.Measures.Idle))
+            {
+                return;
+            }
         }
     }
 
