@@ -71,12 +71,13 @@ with no name by its place, `node 3`), so check each node works on what you meant
   handing on nothing`. `check` says what is suppressed after the problems (`SUPPRESSED …`), and every export says so.
   Use it to try a part without a step, or to find which step breaks a model; switch it back on before you finish,
   unless the maker asked for it off. Only a whole step can be: never a sketch's own lines (suppress the sketch).
-- **Every node of a List is an item.** A node in a List that works on an earlier item (a Move of the lid, below the
-  lid) puts the part in the model twice, and `check` warns `swarf.part-again`. Answer it: **`edit-in-place FILE NODE`**
+- **Every node of a List is an item.** In a List that is the model (the graph's result), a node that carries an
+  earlier item on (a Move of the lid, below the lid) puts the part in the model twice, and `check` warns `swarf.part-again`. Answer it: **`edit-in-place FILE NODE`**
   when the step is meant to change the part (the List then holds it once; the part as drawn moves to just before the
   List as `lid_drawn`, and nothing else changes), or **`keep-as-copy FILE NODE on`** when a second one is meant (`show`
-  marks it `[kept as a copy]`). Better still, add a step to a part in a List by putting it in the part's own place, as
-  edit-in-place leaves it. A Cut or Join using an earlier item as its tool, a Mirror and a Pattern are never warned of.
+  marks it `[kept as a copy]`; the mark lapses, and warns again, once what it copies is gone or it carries something else on). Better still, add a step to a part in a List by putting it in the part's own place, as
+  edit-in-place leaves it. A Cut or Join using an earlier item as its tool, a Mirror, a Pattern and a List given to a node (a Loft's sections,
+  a Cut's tools) are never warned of.
 - **Several at once:** `delete`, `duplicate`, `suppress` and `move` take several siblings (nodes in one block, or all
   at the top) named together, separated by commas: `swarf delete FILE "boss, bore"`. Each is one step, as the app's
   own is when a maker selects several. A delete of several hands on past what goes too (deleting `boss` and the Join of

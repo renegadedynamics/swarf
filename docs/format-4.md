@@ -226,12 +226,14 @@ copy: it's a branch until the maker uses it.
 
 **Paste** follows duplicate. A reference the pasted nodes can't see from where they land is removed and said.
 
-**Kept as a copy** (the owner's ruling of 24 November 2026, `graph/part-used-twice-in-a-list`, file draft 33; C8's "The
-same part twice in a List"). A List's item that works on an earlier item's part (its base is that item: a Move of the
-lid in the List with the lid) is warned of, `swarf.part-again`; kept as a copy, the maker's answer that the List is meant
-to hold both, it carries `"copy": true`, left out when false, by the one rule for every flag above. It changes nothing
-the node computes, nor its C#. A copy made with Duplicate or pasted from a copy (not a cut) in a List, of an item that
-works on another not copied with it, carries it from the start. The flag is read on any node and means nothing outside a List: it stays with a node a
+**Kept as a copy** (the owner's ruling of 24 November 2026, narrowed by the review of 25 November,
+`graph/part-used-twice-in-a-list`, file draft 33; C8's "The same part twice in a List"). An item of a List shown as the
+model that carries an earlier item's part on (a Move of the lid in the List with the lid) is warned of,
+`swarf.part-again`. Kept as a copy, it carries `"copy": "id"`: what it is a copy of, by id (Keep both names the part it
+was answered for; Duplicate and Paste the original copied), left out where there is no mark. It changes nothing the node
+computes, nor its C#. The mark counts only while what it names is an item of the same List and is, or carries on, the
+part the node carries on; otherwise it has lapsed, and the item is warned of again. A mark naming a node the file hasn't
+got is read as it is, and has lapsed. It is read on any node and means nothing outside a List: it stays with a node a
 move takes out of one, so moving it back keeps the maker's answer, and refusing it there would refuse the move.
 
 **Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 21; the roadmap's phase 3).
