@@ -355,6 +355,18 @@ public sealed class Evaluator
                 result = (result.Value with { Warnings = [.. result.Value.Warnings, PartAgain.Warning(graph, evaluator._registry, again)] }, result.FromCache);
             }
 
+            // A call of a function whose body's result is such a List says it too: what is in a body is shown only through
+            // a call, and the problems list, check and the inspector read the call's result, not the body's.
+            if (result.Value is not (ErrorValue or OffValue) && node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) &&
+                PartAgain.InFunction(graph, evaluator._registry, node.Operation) is { Count: > 0 } inBody)
+            {
+                var name = graph.Function(node.Operation)?.Name ?? "the function";
+                result = (result.Value with
+                {
+                    Warnings = [.. result.Value.Warnings, .. inBody.Select(r => PartAgain.Warning(graph, evaluator._registry, r).After($"In {name}'s body"))],
+                }, result.FromCache);
+            }
+
             if (scope.Reported)
             {
                 Results[node.Id] = result.Value;

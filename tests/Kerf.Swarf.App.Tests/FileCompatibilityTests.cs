@@ -1306,7 +1306,7 @@ public sealed class FileCompatibilityTests
             var (box, lid, moved) = Parts();
             yield return ("part-again-in-a-list", Graph.Of(List(box, lid, moved)));
             (box, lid, moved) = Parts();
-            yield return ("part-kept-as-a-copy-in-a-list", Graph.Of(List(box, lid, moved with { Copy = true })));
+            yield return ("part-kept-as-a-copy-in-a-list", Graph.Of(List(box, lid, moved with { CopyOf = lid.Id })));
         }
 
         {
