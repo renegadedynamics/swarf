@@ -387,7 +387,7 @@ radius left = 8 mm                            # or a value written here
   short for (`swarf.path-too-short`), a closed path the copies come round onto their start (`swarf.path-wraps`),
   what isn't one path (`swarf.pattern-path`). Every pattern warns of copies that overlap each other
   (`swarf.copies-overlap`), in any Result: a row's and a ring's say by how much along the way they go ("numbers 1 and 2,
-  2 and 3 by 5 mm along the Direction") and the least spacing or turn that stands them apart; copies that only touch
+  2 and 3 by 5 mm along the Direction") and a spacing or turn checked to stand them apart; copies that only touch
   say nothing. Where overlapping is meant (a star of six from one box), set `overlap=true` (Meant to overlap), which says
   nothing of it. `step` is gone from `op.pattern-line`: give `direction` and `spacing`.
 - **Threads, real geometry:** a Hole of `kind=Threaded` cuts a real thread a screw turns into (`thread` `M2` to `M12`,

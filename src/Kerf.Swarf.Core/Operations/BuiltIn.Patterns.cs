@@ -120,7 +120,7 @@ public static partial class BuiltIn
                 "Give a Spacing that moves each copy clear of the last: 0 mm leaves every copy where the solid is.",
                 "Check Count, Direction and Spacing against the target: the copies run from the solid itself, the Spacing apart, and each must meet " +
                 "the target to do anything to it. Give a smaller Count or Spacing, or make the target bigger.",
-                Checks.Spread.Line(i.Axis("direction"), step), clear => RowApart(clear, spacing, count, whole));
+                Checks.Spread.Line(i.Axis("direction"), step), overlap => RowApart(overlap, spacing, count, whole));
         },
         Export = e =>
         {
@@ -247,7 +247,7 @@ public static partial class BuiltIn
 
     // What a pattern does with copies that run into each other, said in the node's own words (the owner's ruling, 24
     // November 2026: a row or a ring warns, as a path's copies do).
-    private const string Overlaps = "Copies that overlap each other are joined where they meet, and said, with how far and the least spacing that " +
+    private const string Overlaps = "Copies that overlap each other are joined where they meet, and said, with how far and a spacing or turn that " +
                                     "stands them apart; Meant to overlap, under More options, says nothing of it (a star of six from one box).";
 
     // And copies joined to the solid that touch neither it nor each other, which are said.
@@ -272,7 +272,7 @@ public static partial class BuiltIn
         Default = new BooleanValue(false),
         Tucked = true,
         Documentation = "Whether the copies are meant to overlap each other: on, they are joined where they meet and nothing is said of it. " +
-                        "Off, copies that overlap are said, naming them and how far they overlap, with the least spacing that stands them apart.",
+                        "Off, copies that overlap are said, naming them and how far they overlap, with a spacing or turn that stands them apart.",
     };
 
     // The export's spread for a row's or a ring's overlap check, or none where the copies are meant to overlap: a switch
@@ -284,60 +284,118 @@ public static partial class BuiltIn
         _ => $", {e[MeantToOverlapName]} ? null : {spread}",
     };
 
-    // How to stand a row's copies apart, given the least step that does (Checks.Spread.Clear): the Spacing to give, as the
-    // node measures it, the copies' own way (a negative Spacing runs back); first to last, a Count that fits too.
-    private static string RowApart(double? clear, double spacing, int count, bool whole)
+    // A figure the maker may type back, rounded to the four places it is shown to, the way that keeps it true: a least
+    // up, a most down, so the copies at the figure typed clear just as at the figure found.
+    private static double Up(double x) => Math.Ceiling(x * 1e4 - 1e-6) / 1e4;
+
+    private static double Down(double x) => Math.Floor(x * 1e4 + 1e-6) / 1e4;
+
+    // Ways to stand copies apart, as words: the first given ("give a Count of 4"), the last after "or".
+    private static string Ways(List<string> ways) =>
+        ways.Count == 1 ? ways[0] : $"{string.Join(", ", ways.Take(ways.Count - 1))}, or {ways[^1]}";
+
+    // How to stand a row's copies apart, given a step that does (Checks.Overlap): the Spacing to give, as the node measures
+    // it, the copies' own way (a negative Spacing runs back); first to last, a Count that fits too, where the copies at it
+    // are checked to clear. The least where the step found for neighbours clears every pair; else the solid's length along
+    // the Direction, which always does, given as no more than that.
+    private static string RowApart(Checks.Overlapping overlap, double spacing, int count, bool whole)
     {
-        if (clear is not { } c)
+        if (overlap.Clear is not { } clear)
         {
             return "Give a bigger Spacing so the copies stand apart.";
         }
 
+        var c = Up(clear.Step);
         var sign = spacing < 0 ? -1 : 1;
+        var what = whole ? "Spacing, first to last," : "Spacing";
+        var given = whole ? c * (count - 1) : c;
+        var said = clear.Least
+            ? $"The least {what} that stands them apart is {Checks.Figure(sign * given)} mm"
+            : $"A {what} of {Checks.Figure(sign * given)} mm or more stands them apart, as the solid is {Checks.Figure(c)} mm long along the Direction";
         if (!whole)
         {
-            return $"The least Spacing that stands them apart is {Checks.Figure(sign * c)} mm.";
+            return said + ".";
         }
 
-        var fits = (int)Math.Floor(Math.Abs(spacing) / c + 1e-9) + 1;
-        return $"The least Spacing, first to last, that stands them apart is {Checks.Figure(sign * c * (count - 1))} mm" +
-               (fits >= 2 ? $"; or give a Count of {fits} or fewer." : ".");
+        var span = Math.Abs(spacing);
+        var fits = (int)Math.Floor(span / c + 1e-9) + 1;
+        return said + (fits >= 2 && fits < count && clear.Stands(span / (fits - 1), fits) ? $"; or give a Count of {fits} or fewer." : ".");
     }
 
-    // How to stand a ring's copies apart, given the least turn between them that does: a Count that fits round the whole
-    // circle, or an Angle (or Count) that fits a part of it; or the solid further from the axis, which always helps.
-    private static string RingApart(double? clear, double angle, int count)
+    // How to stand a ring's copies apart, given a turn between neighbours that does (Checks.Overlap): a Count that fits
+    // round the whole circle, or for a part of it an Angle from the Count's turns to a turn short of all the way round (so
+    // the last copy doesn't come back round to the first), or 360°, or a Count that fits the Angle given; each only where
+    // the copies at it are checked to clear. Moving the solid further from the axis always helps. A turn found about an
+    // axis isn't said to be the least: turning isn't sliding, and a solid may clear its copy at a smaller turn than one
+    // it overlaps at, so the turn found is one that clears, not the least that does.
+    private static string RingApart(Checks.Overlapping overlap, double angle, int count)
     {
         const string further = "move the solid further from the axis";
-        if (clear is not { } c)
+        if (overlap.Clear is not { } clear)
         {
-            return $"No turn about the axis stands them apart as the solid lies: {further}, or give a smaller Count.";
+            return overlap.Unsure
+                ? $"The copies meet copies other than their neighbours, so no turn is given as one that stands them all apart: {further}, or give a smaller Count."
+                : $"No turn up to half a turn was found that stands two copies apart as the solid lies: {further}.";
         }
 
-        if (Math.Abs(angle) >= 360)
-        {
-            var fits = (int)Math.Floor(360 / c + 1e-9);
-            return $"The least turn between copies that stands them apart is {Checks.Figure(c)}°: " +
-                   (fits >= 2 ? $"give a Count of {fits} or fewer, or {further}." : $"{further}.");
-        }
-
-        var sign = angle < 0 ? -1 : 1;
-        var least = c * (count - 1);
-        var fit = (int)Math.Floor(Math.Abs(angle) / c + 1e-9) + 1;
+        var c = Up(clear.Step);
+        var said = clear.Least
+            ? $"A turn of {Checks.Figure(c)}° between copies stands them apart"
+            : $"A turn of {Checks.Figure(c)}° or more between copies stands them apart, as the solid spans {Checks.Figure(c)}° round the axis";
+        var round = (int)Math.Floor(360 / c + 1e-9);
         var ways = new List<string>();
-        if (least <= 360)
+        var turn = Math.Abs(angle);
+        var sign = angle < 0 ? -1 : 1;
+        var wrap = "";
+        if (turn >= 360)
         {
-            ways.Add($"give an Angle of {Checks.Figure(sign * least)}° or more");
+            if (round >= 2 && round < count && clear.Stands(360.0 / round, round))
+            {
+                ways.Add($"a Count of {round} or fewer");
+            }
+        }
+        else
+        {
+            // Only the last copy and the first overlap: the part ring comes back round to within less than a turn of c.
+            if (overlap.Pairs.Count == 1 && overlap.Pairs.Single() == (1, count))
+            {
+                wrap = $"Only the first copy and the last overlap, the other way round, where they are {Checks.Figure(360 - turn)}° apart. ";
+            }
+
+            var (least, most) = (Up((count - 1) * c), Down(360 - c));
+            var between = least <= most && clear.Stands(least / (count - 1), count) && clear.Stands(most / (count - 1), count);
+            var all = count <= round && clear.Stands(360.0 / count, count);
+            if (between)
+            {
+                ways.Add((least == most ? $"an Angle of {Checks.Figure(sign * least)}°" : $"an Angle from {Checks.Figure(sign * least)}° to {Checks.Figure(sign * most)}°") +
+                         (all ? $" (or {Checks.Figure(sign * 360)}°, all the way round)" : ""));
+            }
+            else if (all)
+            {
+                ways.Add($"an Angle of {Checks.Figure(sign * 360)}°, all the way round");
+            }
+
+            if (turn <= most)
+            {
+                var fit = (int)Math.Floor(turn / c + 1e-9) + 1;
+                if (fit >= 2 && fit < count && clear.Stands(turn / (fit - 1), fit))
+                {
+                    ways.Add($"a Count of {fit} or fewer");
+                }
+            }
+            else if (!all && round >= 2 && clear.Stands(360.0 / round, round))
+            {
+                ways.Add($"a Count of {round} or fewer with an Angle of {Checks.Figure(sign * 360)}°");
+            }
         }
 
-        if (fit >= 2)
+        if (ways.Count > 0)
         {
-            ways.Add($"{(ways.Count == 0 ? "give " : "")}a Count of {fit} or fewer");
+            ways[0] = "give " + ways[0];
         }
 
         ways.Add(further);
-        return $"The least turn between copies that stands them apart is {Checks.Figure(c)}°: " +
-               (ways.Count == 3 ? $"{ways[0]}, {ways[1]}, or {ways[2]}." : ways.Count == 2 ? $"{ways[0]}, or {ways[1]}." : $"{ways[0]}.");
+        return $"{wrap}{said}: {Ways(ways)}.";
     }
 
     private static Operation PatternCircle() => new()
@@ -391,7 +449,7 @@ public static partial class BuiltIn
                 "Move the solid off the axis first, or choose another Axis.",
                 "Check Count, Angle and Axis against the target: the copies turn from the solid itself about the Axis, and each must meet the " +
                 "target to do anything to it. Move the solid nearer the Axis, give a smaller Angle, or make the target bigger.",
-                Checks.Spread.Ring(axis, step, count, Math.Abs(angle) >= 360), clear => RingApart(clear, angle, count));
+                Checks.Spread.Ring(axis, step, count, Math.Abs(angle) >= 360), overlap => RingApart(overlap, angle, count));
         },
         Export = e =>
         {
@@ -433,9 +491,9 @@ public static partial class BuiltIn
     // told by moving points and boxes, not shapes (Missed).
     // Copies that overlap each other are said unless Meant to overlap is on, in every Result (as a New solid too, the copies
     // are joined to each other where they meet, so one solid where separate ones may have been meant), with how far where
-    // the spread is known (a row's, a ring's) and what stands them apart (apart, given the least step that does).
+    // the spread is known (a row's, a ring's) and what stands them apart (apart, given a step that does, checked).
     private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit,
-                                   Checks.Spread? spread, Func<double?, string> apart)
+                                   Checks.Spread? spread, Func<Checks.Overlapping, string> apart)
     {
         var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
         var result = Combined(i, "pattern", joined);
@@ -465,7 +523,7 @@ public static partial class BuiltIn
         List<Notice> said = !meant && joined.TryGetValue(out var whole) && Checks.Overlap(shape, list, whole, spread) is { } overlap
             ? [new Notice(CopiesOverlap, overlap.Said)
             {
-                Try = $"{apart(overlap.Clear)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
+                Try = $"{apart(overlap)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
             }]
             : [];
         said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));

@@ -5869,19 +5869,35 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
     copies overlap each other: numbers 1 and 2, 2 and 3, 3 and 4 by 5 mm along the Direction (counting the solid itself
     as number 1), so they are joined where they meet."). Pairs a different number of steps apart overlap by different
     amounts, said each ("numbers 1 and 2, 2 and 3 by 7 mm; numbers 1 and 3 by 4 mm"). The measure is the depth, not the
-    volume: what a maker changes is a spacing, so the depth says by how much. It is the least step that stands two
-    neighbours apart less how many steps apart the pair is; a path's copies have no one way, so a path's warning names
-    them without a depth, as before.
-  - **The least step that stands them apart** (`Checks.Spread.Clear`) is found between the step given, where they
-    overlap, and a step known to clear: a row's solid's length along the Direction (its box's corners, projected), a
-    ring's solid's wedge seen down the axis (its box's corners' angles, while less than half a turn). The bound itself
-    where the copies still overlap a thousandth short of it (a box, a cylinder: one Boolean); else by halving, to a
-    thousandth of a millimetre or a degree, rounded up. Exact for a convex solid, whose copies overlap for every step
-    short of it; for any other, a step that stands them apart, no more than the bound. Paid only once the joined volume
-    says copies overlap. The warning's Try gives it as the maker sets it: "The least Spacing that stands them apart is 10
-    mm" (negative for a row run back; first to last, the whole row's, or a Count that fits); for a ring, the least turn,
-    and the Count that fits all the way round, or the Angle (or Count) that fits a part of it, or the solid further from
-    the axis; a solid across its axis, which no turn stands apart, says to move it.
+    volume: what a maker changes is a spacing, so the depth says by how much. It is the step that stands two neighbours
+    apart less how far apart the pair is (round a ring the shorter way, so a part ring's last copy that comes back round
+    to the first is measured that way, not as the Angle); a path's copies have no one way, so a path's warning names
+    them without a depth, as before. Where that step doesn't stand every pair apart (below), no depth is said, as it
+    would measure nothing. Past the deepest two depths, the rest are counted ("and 1680 more pairs by less"), so sixty
+    teeth say two groups, not thirty.
+  - **The step that stands them apart** (`Checks.Spread.Clear`) is found between a step where neighbours overlap (the
+    step given, where they do; else none) and a step where they don't (a row's solid's length along the Direction, its
+    box's corners projected; a ring's solid's wedge seen down the axis, its box's corners' angles, while less than half
+    a turn; or the step given, where its neighbours clear and only copies further apart meet). The bound itself where
+    the copies still overlap a thousandth short of it (a box, a cylinder: one Boolean); else by halving, to a thousandth
+    of a millimetre or a degree, rounded up. **Checked before it is given** (`Spread.Stands`, review of 25 November
+    2026): the pattern's copies laid out at it, every pair, not only neighbours (a row of the Count at that Spacing; a
+    ring of as many as fit all the way round at that turn), since a solid of separate pieces, or one not convex, may
+    clear its neighbour and meet a copy further on (three pegs a Spacing of 1.001 mm apart met at the seventh). A pair
+    at least the bound apart needs no Boolean; the rest one each per distance, at most 48, beyond which the step isn't
+    taken to clear. Where the check fails, the bound is given instead, which stands any two copies that far apart
+    apart, said as a bound ("A Spacing of 9 mm or more stands them apart, as the solid is 9 mm long along the
+    Direction"); a ring with no bound (a solid across its axis) says no turn is given. Each figure of the Try (a Count
+    that fits, the ends of an Angle's range) is checked the same way before it is given, so a figure typed back clears.
+    Along a row the step is the least for a convex solid, whose copies overlap for every step short of it, and is said
+    as the least: "The least Spacing that stands them apart is 10 mm" (negative for a row run back; first to last, the
+    whole row's, or a Count that fits). **Round a ring it is not said to be the least:** turning isn't sliding, and
+    about an oblique axis a cube clears its copy at 40.8° while the halving stops at 41.13°, so the Try says "A turn of
+    28.0725° between copies stands them apart", then the Count that fits all the way round; for a part ring, an Angle
+    from the Count's turns to a turn short of all the way round, (n − 1)·c to 360° − c, so the last copy doesn't come
+    back round onto the first, or 360°; or a Count that fits the Angle given; or the solid further from the axis. Where
+    only the first copy and the last overlap (twelve over 350°), it says so first. Paid only once the joined volume says
+    copies overlap. A solid across its axis, which no turn up to half a turn stands apart, says to move it.
   - **Touching isn't overlapping:** copies that meet face to face, or overlap by no more than a hair (10⁻⁵ mm, or a
     millionth of the smaller's volume), say nothing, as the path's always did.
   - **Every Result warns,** New solid too: a pattern's copies are joined to each other before the Result combines them

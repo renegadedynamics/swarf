@@ -112,17 +112,26 @@ public static class Checks
     /// <summary>
     /// How a row's or a ring's copies are spread, so how far they overlap can be measured: what moves the solid by a step
     /// (millimetres along a line, degrees about an axis), the step from one copy to the next, the step's unit and its way
-    /// in words, a step known to stand two copies apart, and, for a ring all the way round, how many there are, as its
-    /// last copy is the first's neighbour too.
+    /// in words, how far the solid reaches along the way the copies go (its length along a line, the angle its box spans
+    /// seen down an axis), and, for a ring all the way round, how many there are, as its last copy is the first's
+    /// neighbour too.
     /// </summary>
     public sealed class Spread
     {
-        private readonly System.Func<Part, double, Part> _move;
-        private readonly System.Func<Part, double> _apart;
+        // The most Booleans spent checking that copies a step apart stand apart, beyond those that find the step: a solid
+        // whose copies meet many others (a comb, separate pieces far apart) costs no more than this, and is then not
+        // claimed to stand apart (wrong must be loud: a figure not checked is not given as one that clears).
+        private const int Budget = 48;
 
-        private Spread(System.Func<Part, double, Part> move, double step, string unit, string way, System.Func<Part, double> apart, int round)
+        private readonly System.Func<Part, double, Part> _move;
+        private readonly System.Func<Part, double> _reach;
+        private readonly bool _ring;
+        private readonly System.Collections.Generic.Dictionary<double, bool> _overlaps = new();
+        private int _checked;
+
+        private Spread(System.Func<Part, double, Part> move, double step, string unit, string way, System.Func<Part, double> reach, bool ring, int round)
         {
-            (_move, _apart) = (move, apart);
+            (_move, _reach, _ring) = (move, reach, ring);
             (Step, Unit, Way, Round) = (step, unit, way, round);
         }
 
@@ -138,6 +147,9 @@ public static class Checks
         /// <summary>For a ring all the way round, how many copies; else 0.</summary>
         public int Round { get; }
 
+        /// <summary>Whether the copies turn about an axis, so are measured in degrees the shorter way round.</summary>
+        public bool Turns => _ring;
+
         /// <summary>A row's copies, <paramref name="step"/> millimetres apart along <paramref name="direction"/>. Two copies
         /// stand apart once the step is the solid's length along the direction: it lies between two planes square to it.</summary>
         public static Spread Line(Axis direction, double step)
@@ -152,17 +164,18 @@ public static class Checks
                 var along = (from cx in new[] { b.Min.X, b.Max.X } from cy in new[] { b.Min.Y, b.Max.Y } from cz in new[] { b.Min.Z, b.Max.Z }
                              select cx * x + cy * y + cz * z).ToList();
                 return along.Max() - along.Min();
-            }, 0);
+            }, false, 0);
         }
 
         /// <summary>A ring's copies, <paramref name="step"/> degrees apart about <paramref name="axis"/>; <paramref name="whole"/>
-        /// where they go all the way round, <paramref name="count"/> of them. Two copies stand apart once the step is the
-        /// angle the solid's box spans seen down the axis, where that is less than half a turn (the box clear of the axis).</summary>
+        /// where they go all the way round, <paramref name="count"/> of them. Two copies stand apart once they are the angle
+        /// the solid's box spans seen down the axis apart, the shorter way round, where that is less than half a turn (the
+        /// box clear of the axis): each then lies in a wedge of its own.</summary>
         public static Spread Ring(Axis axis, double step, int count, bool whole) =>
-            new((p, s) => p.Rotate(axis, s), step, "°", "round the axis", p => Wedge(p, axis), whole ? count : 0);
+            new((p, s) => p.Rotate(axis, s), step, "°", "round the axis", p => Wedge(p, axis), true, whole ? count : 0);
 
         // The angle a solid's box spans about an axis, seen down it: its corners' angles about the axis, from the box's
-        // middle's. A box whose corners span half a turn or more holds the axis, or nearly: half a turn is then the bound.
+        // middle's. A box on the axis spans all of it.
         private static double Wedge(Part p, Axis axis)
         {
             var (o, d) = (axis.Position, axis.Direction);
@@ -179,7 +192,7 @@ public static class Checks
             var r = System.Math.Sqrt(m.X * m.X + m.Y * m.Y + m.Z * m.Z);
             if (r < 1e-9)
             {
-                return 180;
+                return 360;
             }
 
             // A frame square to the axis: u towards the box's middle, w a quarter turn on from it.
@@ -188,34 +201,132 @@ public static class Checks
             var angles = (from cx in new[] { b.Min.X, b.Max.X } from cy in new[] { b.Min.Y, b.Max.Y } from cz in new[] { b.Min.Z, b.Max.Z }
                           let v = Across(cx, cy, cz)
                           select System.Math.Atan2(v.X * wx + v.Y * wy + v.Z * wz, v.X * ux + v.Y * uy + v.Z * uz) * 180 / System.Math.PI).ToList();
-            var span = angles.Max() - angles.Min();
-            return System.Math.Min(span, 180);
+            return angles.Max() - angles.Min();
+        }
+
+        /// <summary>A step known, from the solid's box alone, to stand any two copies that far apart or further apart: its
+        /// length along a row; for a ring, the angle its box spans, where less than half a turn. Null where no such step is
+        /// known (a ring's solid across its axis, or nearly).</summary>
+        public double? Proof(Part shape)
+        {
+            var reach = _reach(shape);
+            return !_ring ? reach : reach < 180 ? reach : null;
+        }
+
+        /// <summary>How far apart two copies <paramref name="steps"/> steps of <paramref name="step"/> apart are: along a
+        /// row, so many steps; round a ring, the shorter way round.</summary>
+        public double Gap(double step, int steps)
+        {
+            var gap = System.Math.Abs(step) * steps;
+            if (!_ring)
+            {
+                return gap;
+            }
+
+            gap %= 360;
+            return System.Math.Min(gap, 360 - gap);
         }
 
         // Whether the solid and its copy moved by a step share more than a hair of it: a Boolean that fails proves nothing,
-        // so is taken as overlapping, which keeps the step found below one that truly stands them apart.
-        private bool Overlaps(Part shape, double step) =>
-            !shape.Common(_move(shape, step).Shape).TryGetValue(out var shared) || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
-
-        /// <summary>
-        /// The least step that stands two neighbouring copies apart, or null where none up to the bound does (a ring's solid
-        /// across its axis). Found between the step given, where they overlap, and the bound, where they don't: the bound
-        /// itself where they still overlap a thousandth short of it (a box's, a cylinder's: one Boolean), else by halving to
-        /// a thousandth, rounded up. Exact for a convex solid, whose copies overlap for every step short of it; for any other,
-        /// a step that stands them apart, no more than the bound.
-        /// </summary>
-        public double? Clear(Part shape)
+        // so is taken as overlapping, which keeps a step said to clear one that truly does. Each step is worked once.
+        private bool Overlaps(Part shape, double step)
         {
-            const double fine = 1e-3;
-            var (lo, hi) = (System.Math.Abs(Step), _apart(shape));
-            if (!(hi > lo) || Overlaps(shape, hi))
+            var key = System.Math.Round(step, 9);
+            if (!_overlaps.TryGetValue(key, out var overlaps))
             {
-                return null;
+                overlaps = !shape.Common(_move(shape, key).Shape).TryGetValue(out var shared) || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
+                _overlaps[key] = overlaps;
             }
 
-            if (Overlaps(shape, System.Math.Max(lo, hi - fine)))
+            return overlaps;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="count"/> copies of the solid, <paramref name="step"/> apart as this spread lays them
+        /// (round a ring, from the first, so the last may come back round to it), all stand apart: every pair, not only
+        /// neighbours, as a solid of separate pieces or one not convex may meet a copy further along while clearing the
+        /// next. A pair as far apart as <see cref="Proof"/> or further needs no Boolean; the rest, one each for each
+        /// distance, up to a budget, beyond which the copies aren't taken to stand apart.
+        /// </summary>
+        public bool Stands(Part shape, double step, int count)
+        {
+            var proof = Proof(shape);
+            var gaps = new System.Collections.Generic.SortedSet<double>();
+            for (var k = 1; k < count; k++)
             {
-                return hi;
+                var gap = Gap(step, k);
+                if (proof is { } p && gap >= p - 1e-9)
+                {
+                    if (!_ring)
+                    {
+                        break; // along a row, every pair further on is further apart
+                    }
+
+                    continue;
+                }
+
+                gaps.Add(System.Math.Round(gap, 9));
+            }
+
+            foreach (var gap in gaps)
+            {
+                if (gap < 1e-9)
+                {
+                    return false; // copies on top of each other
+                }
+
+                if (!_overlaps.ContainsKey(gap) && _checked++ >= Budget)
+                {
+                    return false;
+                }
+
+                if (Overlaps(shape, gap))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A step that stands two neighbouring copies apart, or null where none up to the solid's reach does (a ring's
+        /// solid across its axis). Found between a step where they overlap (the step given, where its neighbours do, as
+        /// <paramref name="neighbours"/> says; else nothing) and one where they don't (the reach, or the step given where its
+        /// neighbours clear and only copies further apart meet): the reach itself where they still overlap a thousandth
+        /// short of it (a box's, a cylinder's: one Boolean), else by halving to a thousandth, rounded up. The least along a
+        /// row for a convex solid, whose copies overlap for every step short of it; round a ring, or for any other solid, a
+        /// step that stands two neighbours apart, which <see cref="Stands"/> checks against every pair before it is given.
+        /// </summary>
+        public double? Clear(Part shape, bool neighbours)
+        {
+            const double fine = 1e-3;
+            var reach = _ring ? System.Math.Min(_reach(shape), 180) : _reach(shape);
+            var step = Gap(Step, 1);
+            var (lo, hi) = (0.0, reach);
+            if (step < reach)
+            {
+                if (neighbours || Overlaps(shape, step))
+                {
+                    lo = step;
+                }
+                else
+                {
+                    hi = step;
+                }
+            }
+
+            if (hi == reach)
+            {
+                if (!(hi > lo) || Overlaps(shape, hi))
+                {
+                    return null;
+                }
+
+                if (Overlaps(shape, System.Math.Max(lo, hi - fine)))
+                {
+                    return hi;
+                }
             }
 
             for (var n = 0; n < 40 && hi - lo > fine; n++)
@@ -235,9 +346,19 @@ public static class Checks
         }
     }
 
-    /// <summary>Copies that overlap each other, in words, with the least step that stands them apart where the spread is
-    /// known and one does (<see cref="Spread.Clear"/>).</summary>
-    public sealed record Overlapping(string Said, double? Clear);
+    /// <summary>
+    /// A step that stands a pattern's copies apart: <paramref name="Least"/> where it is the step found that stands two
+    /// neighbours apart, checked against every pair of the pattern's copies laid out at it (<see cref="Spread.Clear"/>,
+    /// <see cref="Spread.Stands"/>); else the solid's reach, which stands any two copies at least that far apart
+    /// (<see cref="Spread.Proof"/>). <paramref name="Stands"/> checks a step and a count the words would give, so only
+    /// figures that clear are given.
+    /// </summary>
+    public sealed record Clearing(double Step, bool Least, System.Func<double, int, bool> Stands);
+
+    /// <summary>Copies that overlap each other, in words; which pairs (numbered as the maker counts them, the solid itself
+    /// the first); and, where the spread is known, a step that stands them apart, or none where none could be checked
+    /// (<paramref name="Unsure"/> where one was found for neighbours but copies further apart still meet at it).</summary>
+    public sealed record Overlapping(string Said, Clearing? Clear, System.Collections.Generic.IReadOnlyCollection<(int, int)> Pairs, bool Unsure = false);
 
     /// <summary>
     /// Copies that overlap each other, in any pattern; null where none do. The joined copies' volume says whether any do;
@@ -245,9 +366,11 @@ public static class Checks
     /// never every pair; each pair named as the maker counts the copies, the solid itself the first. Two solids of the one
     /// copy that overlap (a list given as the shape) are the shape's own, not the pattern's, and say nothing; where the
     /// volume says copies overlap and no pair can be found, that is still said. Where the <paramref name="spread"/> is
-    /// known (a row, a ring), how far each pair overlaps is said, along the way the copies go: the least step that stands
-    /// them apart less how far apart the pair is; a pair overlapping by no more than a hair, touching, isn't said, as it
-    /// isn't an overlap.
+    /// known (a row, a ring), how far each pair overlaps is said, along the way the copies go: the step that stands them
+    /// apart (<see cref="Clearing"/>, where it is the one found and checked) less how far apart the pair is (round a
+    /// ring, the shorter way, so the last copy and the first of a part ring that comes back round too); a pair
+    /// overlapping by no more than a hair, touching, isn't said, as it isn't an overlap. Only the deepest two depths are
+    /// said pair by pair, the rest counted.
     /// </summary>
     public static Overlapping? Overlap(Part shape, System.Collections.Generic.IReadOnlyList<Kerf.Topology.Shape> copies, Part joined, Spread? spread = null)
     {
@@ -287,7 +410,7 @@ public static class Checks
 
         if (crossing.Count == 0)
         {
-            return own ? null : new Overlapping("Some of the pattern's copies overlap each other, so they are joined where they meet.", null);
+            return own ? null : new Overlapping("Some of the pattern's copies overlap each other, so they are joined where they meet.", null, crossing);
         }
 
         static string Named(System.Collections.Generic.IReadOnlyCollection<(int, int)> pairs) =>
@@ -296,14 +419,22 @@ public static class Checks
         const string counting = " (counting the solid itself as number 1), so they are joined where they meet.";
         if (spread is null)
         {
-            return new Overlapping($"The pattern's copies overlap each other: numbers {Named(crossing)}{counting}", null);
+            return new Overlapping($"The pattern's copies overlap each other: numbers {Named(crossing)}{counting}", null, crossing);
         }
 
-        // How far each pair overlaps, by how many steps apart it is (round a ring all the way round, the shorter way).
-        var clear = spread.Clear(shape);
-        var step = System.Math.Abs(spread.Step);
-        int Apart((int, int) p) => spread.Round > 0 ? System.Math.Min(p.Item2 - p.Item1, spread.Round - (p.Item2 - p.Item1)) : p.Item2 - p.Item1;
-        double? Depth((int, int) p) => clear is { } c ? c - Apart(p) * step : null;
+        // A step that stands them apart: the one found for neighbours, where every pair of the copies laid out at it stands
+        // apart too (round a ring, as many as fit all the way round at it); else the solid's reach, which always does.
+        var count = copies.Count + 1;
+        int Steps((int, int) p) => spread.Round > 0 ? System.Math.Min(p.Item2 - p.Item1, spread.Round - (p.Item2 - p.Item1)) : p.Item2 - p.Item1;
+        var found = spread.Clear(shape, crossing.Any(p => Steps(p) == 1));
+        bool Stands(double s, int n) => spread.Stands(shape, s, n);
+        Clearing? clear = found is { } c && Stands(c, spread.Turns ? System.Math.Min(count, (int)System.Math.Floor(360 / c + 1e-9)) : count)
+            ? new Clearing(c, true, Stands)
+            : spread.Proof(shape) is { } proof ? new Clearing(proof, false, Stands) : null;
+
+        // How far each pair overlaps, from the step found, less how far apart the pair is; none where the step found isn't
+        // one that stands every pair apart, as the depth would then be no measure of anything.
+        double? Depth((int, int) p) => clear is { Least: true } ? clear.Step - spread.Gap(spread.Step, p.Item2 - p.Item1) : null;
         var said = crossing.Where(p => Depth(p) is not { } d || System.Math.Abs(d) > hair).ToList();
         if (said.Count == 0)
         {
@@ -311,9 +442,16 @@ public static class Checks
         }
 
         var groups = said.GroupBy(p => Depth(p) is { } d && d > hair ? System.Math.Round(d, 4) : (double?)null).OrderByDescending(g => g.Key ?? double.MaxValue).ToList();
-        var parts = groups.Select(g => $"numbers {Named([.. g])}" + (g.Key is { } d ? $" by {Figure(d)}{spread.Unit}" : ""));
+        var parts = groups.Take(2).Select(g => $"numbers {Named([.. g])}" + (g.Key is { } d ? $" by {Figure(d)}{spread.Unit}" : "")).ToList();
+        var more = groups.Skip(2).Sum(g => g.Count());
+        if (more > 0)
+        {
+            parts.Add($"and {more} more {(more == 1 ? "pair" : "pairs")} by less");
+        }
+
         var way = groups.Any(g => g.Key is not null) ? $" {spread.Way}" : "";
-        return new Overlapping($"The pattern's copies overlap each other: {string.Join("; ", parts)}{way}{counting}", clear);
+        return new Overlapping($"The pattern's copies overlap each other: {string.Join("; ", parts)}{way}{counting}", clear, crossing,
+                               clear is null && found is not null);
     }
 
     /// <summary>The Draft's refusal of no angle.</summary>
