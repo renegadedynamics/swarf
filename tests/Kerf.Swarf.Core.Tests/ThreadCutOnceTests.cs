@@ -1,0 +1,152 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Operations;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// Threads cut once (Kerf 0.10.0-offline.5, its decisions 9601 to 9603, Swarf's request 44): a threaded hole's screw, core,
+/// bore and lead-in cone in one cut, and a bolt's screw in one, never tried again another way. Each case is one Swarf
+/// tried again before Kerf cut it right: the inner wall moved (an M5 with no allowance through 10 mm; a left-hand blind
+/// thread four diameters deep), the lead-in cut by a second cut (request 44's own box and cone), a bolt's outer wall moved
+/// (a 1/4-20 with no allowance, right hand). Each is checked by the volume its form takes, worked by hand: Pappus for the
+/// thread, and what the lead-in's cone takes besides worked here by slices, independent of <see cref="Threads.LeadInTakes"/>.
+/// </summary>
+public sealed class ThreadCutOnceTests
+{
+    // The volume a thread through a slab L thick takes, with no lead-in: Pappus over its form, a pitch at a time.
+    private static double Removed(double major, double pitch, double allowance, double length)
+    {
+        var side = Threads.Side((major + allowance) / 2, (Threads.MinorOf(major, pitch) + allowance) / 2, pitch);
+        var polygon = new List<(double R, double Z)> { (0, -pitch / 2) };
+        polygon.AddRange(side);
+        polygon.Add((0, pitch / 2));
+        return 2 * Math.PI * Threads.FirstMoment(polygon) * length / pitch;
+    }
+
+    // What the lead-in's 90° cone (radius the mouth's and z) takes besides the thread, from a hole L long: by slices, 4000 down
+    // the cone and 2000 round a pitch, each slice the disc of the larger of the cone's radius and the hole's, less the hole's.
+    private static double ConeBySlices(double major, double pitch, double allowance, double length)
+    {
+        var (rMajor, rMinor) = ((major + allowance) / 2, (Threads.MinorOf(major, pitch) + allowance) / 2);
+        var side = Threads.Side(rMajor, rMinor, pitch);
+        double R(double u)
+        {
+            for (var k = 0; k + 1 < side.Length; k++)
+            {
+                if (u <= side[k + 1].Z)
+                {
+                    var t = (u - side[k].Z) / (side[k + 1].Z - side[k].Z);
+                    return side[k].R + t * (side[k + 1].R - side[k].R);
+                }
+            }
+
+            return side[^1].R;
+        }
+
+        var mouth = rMajor + pitch / 4;
+        var depth = Math.Min(length, mouth - rMinor);
+        const int down = 4000, round = 2000;
+        var taken = 0.0;
+        for (var i = 0; i < down; i++)
+        {
+            var c = mouth - (i + 0.5) * depth / down;
+            var mean = 0.0;
+            for (var j = 0; j < round; j++)
+            {
+                var r = R(-pitch / 2 + (j + 0.5) * pitch / round);
+                mean += Math.Max(r, c) * Math.Max(r, c) - r * r;
+            }
+
+            taken += Math.PI * mean / round * depth / down;
+        }
+
+        return taken;
+    }
+
+    [Theory]
+    [InlineData(3, 0.5, 0.2, 8)]
+    [InlineData(5, 0.8, 0.2, 10)]
+    [InlineData(10, 1.5, 0, 20)]
+    public void What_the_lead_in_takes_besides_the_thread_is_the_slices_figure(double major, double pitch, double allowance, double length) =>
+        Assert.Equal(ConeBySlices(major, pitch, allowance, length), Threads.LeadInTakes(major, pitch, allowance, length), 4);
+
+    [Theory]
+    // Request 44's own box and cone: M3 × 0.5, allowance 0.2, through 8 mm, the lead-in in the same cut.
+    [InlineData(3, 0.5, 0.2, 8, true)]
+    // The case the inner wall was moved for: an M5 with no allowance through 10 mm, with the lead-in and without.
+    [InlineData(5, 0.8, 0, 10, true)]
+    [InlineData(5, 0.8, 0, 10, false)]
+    public void A_through_thread_is_cut_once_and_takes_its_forms_volume(double major, double pitch, double allowance, double length, bool leadIn)
+    {
+        // Cut into the part itself, not from a sleeve, so this is the one cut and its second of the ends.
+        Threads.CutOnly.Value = true;
+        try
+        {
+            var plate = new Part(new Box(20, 20, length, align: new Alignment(Align.Center, Align.Center, Align.Max)).Shape);
+            var said = new List<Threads.Finding>();
+            var cut = Threads.Tapped(plate, [new Location()], "the size", major, pitch, allowance, true, 0, null, false, leadIn, said);
+            Assert.True(((Kerf.Topology.Shape)cut.Shape).IsValid);
+            Assert.Single(cut.Solids());
+            // The thread, and the lead-in's cone or the mouth's plain bore at the top, and the far end's plain bore: each
+            // bore a hair over the major radius for a sixteenth of a pitch, less what the form already takes there.
+            var (rMajor, hair) = ((major + allowance) / 2, Threads.Hair);
+            var bore = Math.PI * (rMajor + hair) * (rMajor + hair) * pitch / 16 - Removed(major, pitch, allowance, pitch / 16);
+            var expected = 400 * length - Removed(major, pitch, allowance, length) - (leadIn ? ConeBySlices(major, pitch, allowance, length) : bore) - bore;
+            Assert.Equal(expected, cut.Volume, 3);
+        }
+        finally
+        {
+            Threads.CutOnly.Value = false;
+        }
+    }
+
+    [Fact]
+    public void A_left_hand_blind_thread_four_diameters_deep_is_cut_once_and_measured_right()
+    {
+        // The other case the inner wall was moved for: M6, left hand, blind 24 mm, with its lead-in; cut into the part, and
+        // made from its sleeve, whose through-and-blind checks (the form measured on the result) are Swarf's own.
+        foreach (var cutOnly in new[] { true, false })
+        {
+            Threads.CutOnly.Value = cutOnly;
+            try
+            {
+                var plate = new Part(new Box(30, 30, 30, align: new Alignment(Align.Center, Align.Center, Align.Max)).Shape);
+                var said = new List<Threads.Finding>();
+                var cut = Threads.Tapped(plate, [new Location()], "M6", 6, 1, 0.2, false, 24, null, true, true, said);
+                Assert.True(((Kerf.Topology.Shape)cut.Shape).IsValid);
+                Assert.Single(cut.Solids());
+            }
+            finally
+            {
+                Threads.CutOnly.Value = false;
+            }
+        }
+    }
+
+    [Fact]
+    public void A_through_sleeve_with_its_lead_in_passes_its_volume_check()
+    {
+        // A sleeve's volume is checked against Pappus less what the lead-in takes, in the same cut: a figure off by more
+        // than a part in a million of the blank refuses the thread, so this passing is the check holding at M5.
+        var sleeve = Threads.Sleeve(5, 0.8, 0.2, 10, true, null, false, true, "M5 lead-in");
+        Assert.True(((Kerf.Topology.Shape)sleeve.Sleeve.Shape).IsValid);
+    }
+
+    [Fact]
+    public void A_quarter_twenty_bolt_with_no_allowance_is_cut_once()
+    {
+        // The case the bolt's outer wall was moved for: 1/4-20, no allowance, right hand, its chamfer.
+        var (major, pitch) = (6.35, 1.27);
+        var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Min));
+        var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, major)));
+        var bolt = head.Add([shank.Shape]).Value;
+        var face = bolt.Faces().Where(f => f.GeomType == GeomType.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+        var said = new List<Threads.Finding>();
+        var cut = Threads.Threaded(bolt, face, "1/4-20", major, pitch, 0, null, false, true, said);
+        Assert.True(((Kerf.Topology.Shape)cut.Shape).IsValid);
+        Assert.Single(cut.Solids());
+        Assert.True(cut.Volume < bolt.Volume);
+    }
+}
