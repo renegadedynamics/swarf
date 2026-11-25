@@ -464,6 +464,12 @@ public sealed class Operation
     public bool HandsNothingOn { get; init; }
 
     /// <summary>
+    /// Whether its purpose is to copy (a mirror, a pattern): an item of a List made by one is a copy of the part it works on
+    /// from the start, meant to stand beside it, so it is never warned of as that part again (<see cref="Graphs.PartAgain"/>).
+    /// </summary>
+    public bool Copies { get; init; }
+
+    /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
     /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
     /// </summary>

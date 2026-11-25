@@ -365,6 +365,19 @@ public sealed record Node(NodeId Id, string? Name, string Operation, int Version
     /// </summary>
     public bool Suppressed { get; init; }
 
+    /// <summary>
+    /// Kept as a copy: an item of a List that is an earlier item's part again (moved, filleted, cut), meant to stand
+    /// beside what it is a copy <b>of</b>, the node named here (<see cref="PartAgain"/>; C8, the owner's ruling of 24
+    /// November 2026). Keep both names the part it was answered for; Duplicate and Paste name the original copied. The
+    /// mark counts only while that is still so (<see cref="PartAgain"/>'s rule): it lapses, and the item is warned of
+    /// again, once what it names is no longer an item of the same List or the item's base is another part. Changes
+    /// nothing the node computes, nor its C#. Saved with the graph as <c>"copy": "id"</c>.
+    /// </summary>
+    public NodeId? CopyOf { get; init; }
+
+    /// <summary>Whether it carries a copy mark (<see cref="CopyOf"/>), counting or lapsed.</summary>
+    public bool Copy => CopyOf is not null;
+
     public static Node Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
         new(NodeId.New(), null, operation, version, Args(arguments));
 

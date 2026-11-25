@@ -952,7 +952,7 @@ public sealed partial class MainView
             return Task.CompletedTask;
         }
 
-        _clip = clip;
+        _clip = clip with { Cut = true };
         return DeleteAsync(ids);
     }
 

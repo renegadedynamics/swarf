@@ -75,10 +75,23 @@ public sealed class SelectorFillTests
     [Fact]
     public async Task A_file_only_opened_is_filled_from_its_own_results_and_is_no_more_changed_than_it_was()
     {
+        // The fillet is held until the test lets it go, so the moment it hasn't a result is there to be seen, whatever the
+        // order the thread pool runs things in. Without the hold, the fill's answer could reach the store before the first
+        // run's results did, and the run the fill starts finish before its results were taken, plate and fillet together:
+        // the moment never came (seen once at load 14, and made to happen by running the posts in that order).
+        var fillet = new TaskCompletionSource();
+        var evaluator = new Core.Evaluation.Evaluator(Registry, async (work, token) =>
+        {
+            var value = await Task.Run(work, token);
+            if (value is PartValue { Part: var part } && part.Faces().Count > 6) // the box rounded: its 6 faces and 4 more
+            {
+                await fillet.Task.WaitAsync(token);
+            }
+
+            return value;
+        });
         var plate = Box("plate");
-        var store = Open(plate, Fillet(plate));
-        var opened = store.State.Graph;
-        Assert.Null(Sel.In(Named(opened, "rounded")).Expect);
+        var store = new PumpedStore(evaluator: evaluator);
         var (warned, held) = (false, false);
         store.Store.Changed += (_, after) =>
         {
@@ -86,6 +99,11 @@ public sealed class SelectorFillTests
             // Shown as being worked out, like any stale result: the plate has its result, the fillet none yet.
             held |= after.Evaluating && after.ResultOf(plate.Id) is not null && after.ResultOf(Named(after, "rounded").Id) is null;
         };
+        store.Dispatch(_ => Commands.Opened(Graph.Of(plate, Fillet(plate)), "selectors.swarf"));
+        var opened = store.State.Graph;
+        Assert.Null(Sel.In(Named(opened, "rounded")).Expect);
+        await store.Until(() => held);
+        fillet.SetResult();
         await store.Settle();
 
         var s = store.State;

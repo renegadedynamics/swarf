@@ -124,11 +124,12 @@ public static partial class Commands
         var originals = place.Nodes.Where(n => set.Contains(n.Id)).ToList();
         var last = originals[^1].Id;
         var taken = s.Graph.NameNeighbours(last).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var (copies, _) = CopiesOf(originals, new FreeNames(taken).Next, taken);
+        var (copies, copiedIds) = CopiesOf(originals, new FreeNames(taken).Next, taken);
         var graph = s.Graph.InsertAllAfter(last, copies);
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after them are further down
+            graph = KeptAsCopies(graph, registry, originals.ToDictionary(o => copiedIds[o.Id], o => o.Id));
         }
 
         var (settled, told) = SettledCopies(graph, registry, copies);

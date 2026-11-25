@@ -475,8 +475,9 @@ and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait t
 - Place against in a List (C15's "in an item's place", 23 November 2026): a part that is an item of a List or a Group
   and uses another item of it (a Rotate of the lid, in the List with the lid) can't be taken out for the placed one to
   take its place, so the List then holds both the part as it was and the placed one. The edit says so, why, and what
-  to do (hide or suppress the one as it was, or draw it outside the List), never quietly; a stated limit until the
-  owner rules on whether any step added to a List's item should take its place.
+  to do (hide or suppress the one as it was, or draw it outside the List), never quietly. The owner has ruled (24
+  November 2026) that every node of a List stays an item: such a List is now also warned of for as long as it holds the
+  part twice (`swarf.part-again`, C8), and Edit it in place answers it wherever the part can leave the List.
 - Exported C# checks a selection against what it remembered only outside a function's body and a loop's (C9, 23
   November 2026): there the app checks the function's reference case or the loop's remembered pass, which the code can't
   tell apart; its header says so.

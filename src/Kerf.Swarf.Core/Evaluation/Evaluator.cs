@@ -153,7 +153,94 @@ public sealed class Evaluator
         var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
-        return new Dictionary<NodeId, Value>(run.Results);
+        var results = new Dictionary<NodeId, Value>(run.Results);
+        PartsAgain(graph, results, onResult, run.Ran);
+        return results;
+    }
+
+    /// <summary>
+    /// An item of a List shown as the model that is an earlier item's part again (C8, the owner's ruling;
+    /// <see cref="PartAgain"/>): said on the item, once the run is done, as which Lists are shown is the model's end as it
+    /// ran (<see cref="ModelEnd.Shown"/>, the rule the view reads), never a guess before; a List in a function's body on
+    /// each of the graph's calls that shows it, each walked by its own run, after "In Pick's body:", as only a call's result is kept. What was said in
+    /// the run before, and carried over while this one ran (<see cref="_warned"/>), is confirmed, said anew, or taken away.
+    /// </summary>
+    private void PartsAgain(Graph graph, Dictionary<NodeId, Value> results, Action<NodeResult>? onResult,
+                            System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<NodeId, byte>> ran,
+                            Function? previewed = null)
+    {
+        var shown = ModelEnd.Shown(graph, _registry, results.GetValueOrDefault, Ran(ran), from: previewed?.Body);
+        var said = new Dictionary<NodeId, List<Notice>>();
+        foreach (var (tip, run) in PartAgain.In(graph, _registry, shown.Keys))
+        {
+            var warning = PartAgain.Warning(graph, _registry, run);
+            // On the item; for a List in a function's body, on every call that shows it, each by its own run.
+            IEnumerable<(NodeId, Notice)> on = shown[run.List] is { Count: > 0 } calls
+                ? calls.Select(c => (c.Call, OnCall(graph, run, warning, c.Functions)))
+                : [(tip, warning)];
+            foreach (var (node, notice) in on)
+            {
+                if (results.GetValueOrDefault(node) is not (null or ErrorValue or OffValue))
+                {
+                    (said.TryGetValue(node, out var list) ? list : said[node] = []).Add(notice);
+                }
+            }
+        }
+
+        var warned = new Dictionary<NodeId, (Value Bare, IReadOnlyList<Notice> Said)>();
+        foreach (var node in results.Where(r => r.Value.Warnings.Any(w => w.Code == PartAgain.Code)).Select(r => r.Key).Union(said.Keys).ToList())
+        {
+            var value = results[node];
+            var bare = value.Warnings.Any(w => w.Code == PartAgain.Code) ? value with { Warnings = [.. value.Warnings.Where(w => w.Code != PartAgain.Code)] } : value;
+            var now = said.TryGetValue(node, out var notices) ? bare with { Warnings = [.. bare.Warnings, .. notices] } : bare;
+            if (notices is not null)
+            {
+                warned[node] = (bare, notices);
+            }
+
+            if (!value.Warnings.SequenceEqual(now.Warnings))
+            {
+                results[node] = now;
+                onResult?.Invoke(new NodeResult(node, now, false, TimeSpan.Zero));
+            }
+        }
+
+        // A preview's is its own: what a run of the graph said is carried over by the graph's runs alone.
+        if (previewed is null)
+        {
+            _warned = warned;
+        }
+    }
+
+    // The warning as a call says it: in the body of the function holding the List, through the functions between ("In
+    // Pick's body (through Top, then Outer): …"); answered there, as the answer changes every call of the function.
+    private static Notice OnCall(Graph graph, PartAgain.Run run, Notice warning, IReadOnlyList<string> functions)
+    {
+        string Name(string id) => graph.Function(id)?.Name ?? "a function";
+        var holder = Name(functions[^1]);
+        var through = functions.Count > 1 ? $" (through {string.Join(", then ", functions.Take(functions.Count - 1).Select(Name))})" : "";
+        var tip = graph[run.Tip].Name ?? "its item";
+        return warning.After($"In {holder}'s body{through}") with
+        {
+            Try = $"Open {holder} (edit the function) and answer it there, on {tip}: Edit it in place or Keep both. The List is in {holder}'s body, so " +
+                  $"the answer changes every call of {holder}.",
+        };
+    }
+
+    /// <summary>
+    /// What the last finished run said of a part twice in a List, by node: the result as it was without it, and what was
+    /// said. While the next run works the model out, a node whose result comes back the same carries it over, so the
+    /// warning and its answers don't vanish from the problems list and the inspector until the run is done; the pass after
+    /// the run confirms it or takes it away. Read while a run goes, replaced when it ends.
+    /// </summary>
+    private volatile IReadOnlyDictionary<NodeId, (Value Bare, IReadOnlyList<Notice> Said)> _warned = new Dictionary<NodeId, (Value, IReadOnlyList<Notice>)>();
+
+    // Which of a call's body's nodes ran for it, by the call (ModelEnd.Shown's walk of a body): null for a call none ran
+    // for (its result served whole from elsewhere), which is then walked from the graph, so a mistake is a false alarm.
+    private static Func<string, IReadOnlySet<NodeId>?> Ran(System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<NodeId, byte>> ran)
+    {
+        var byPath = ran.ToDictionary(r => r.Key, r => (IReadOnlySet<NodeId>)r.Value.Keys.ToHashSet(), StringComparer.Ordinal);
+        return path => byPath.GetValueOrDefault(path) is { Count: > 0 } done ? done : null;
     }
 
     /// <summary>
@@ -177,7 +264,11 @@ public sealed class Evaluator
         var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot };
         await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
         Trim(run.Number);
-        return new Dictionary<NodeId, Value>(run.Results);
+        // While a function is edited its body's own Lists are said on their items, where the maker answers them (a call
+        // says only where: the answer changes every call of the function).
+        var results = new Dictionary<NodeId, Value>(run.Results);
+        PartsAgain(graph, results, onResult, run.Ran, function);
+        return results;
     }
 
     /// <summary>
@@ -200,6 +291,10 @@ public sealed class Evaluator
         /// <summary>Whether its nodes' results are the graph's (not a function's body).</summary>
         public bool Reported { get; init; } = true;
 
+        /// <summary>In a function's body, the calls it is worked out through, from the graph's own: its path, by their
+        /// ids ("c0/inner"), which of a body's nodes ran is kept by (<see cref="Run.Ran"/>).</summary>
+        public string? Call { get; init; }
+
         public int Depth { get; init; }
     }
 
@@ -213,6 +308,10 @@ public sealed class Evaluator
 
         // Every node's latest result: for a node in a loop's block, the last pass's (C8).
         public System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value> Results { get; } = new();
+
+        /// <summary>Each node of a function's body that ran, by the graph's call it ran for: the branches each call took,
+        /// as a body's results aren't kept, and two calls may take different ones.</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<NodeId, byte>> Ran { get; } = new();
 
         /// <summary>Told each call's inputs, for calls whose results are the graph's (not ones inside a function).</summary>
         public Action<CallInputs>? OnCall { get; init; }
@@ -348,6 +447,19 @@ public sealed class Evaluator
                 result = (failed with { Cause = node.Id }, result.FromCache);
             }
 
+            // What the last run said of a part twice in a List, carried over while this one runs where the node's result
+            // is the same as then (or served from the cache): the pass after the run confirms it, or takes it away.
+            if (scope.Reported && evaluator._warned.TryGetValue(node.Id, out var warned) && result.Value is not (ErrorValue or OffValue) &&
+                !result.Value.Warnings.Any(w => w.Code == PartAgain.Code) && (result.FromCache || result.Value.Equals(warned.Bare)))
+            {
+                result = (result.Value with { Warnings = [.. result.Value.Warnings, .. warned.Said] }, result.FromCache);
+            }
+
+            if (!scope.Reported && scope.Call is { } call)
+            {
+                Ran.GetOrAdd(call, _ => new()).TryAdd(node.Id, 0);
+            }
+
             if (scope.Reported)
             {
                 Results[node.Id] = result.Value;
@@ -473,7 +585,7 @@ public sealed class Evaluator
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
             {
                 Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
-                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Depth = scope.Depth + 1,
+                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Call = scope.Call, Depth = scope.Depth + 1,
             };
 
             switch (operation.Id)
@@ -918,7 +1030,11 @@ public sealed class Evaluator
             }
 
             // A function's body sees its inputs, not the graph's nodes: what it uses comes in through its inputs.
-            var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
+            // Which of its body's nodes run is kept by the path of calls it is worked out through; run again (a loop's next
+            // pass), only this run's are kept, as its result is the one given on.
+            var path = scope.Reported ? node.Id.Value : $"{scope.Call}/{node.Id.Value}";
+            Ran[path] = new();
+            var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Call = path, Depth = scope.Depth + 1 };
             var result = await Block(body).ConfigureAwait(false);
             // The threads an unnamed step of the body cut are named by the function and the call, which the maker sees.
             if (result is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.StartsWith(InBody, StringComparison.Ordinal)))

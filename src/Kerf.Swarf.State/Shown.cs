@@ -113,30 +113,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// </summary>
     public static Node? End(AppState s, IReadOnlyList<Node> nodes) => EndOf(s, nodes);
 
-    private static Node? EndOf(AppState s, IReadOnlyList<Node> nodes)
-    {
-        for (var i = nodes.Count - 1; i >= 0; i--)
-        {
-            var node = nodes[i];
-            switch (s.Stale ? null : s.ResultOf(node.Id))
-            {
-                // Off (D2, "Suppress"): one handing on a part is the model, as what it hands on; one handing on nothing is
-                // passed over, as a delete would take it away.
-                case OffValue { Passed: PartValue or ListValue or GroupValue or ErrorValue }:
-                    return node;
-                case OffValue:
-                    continue;
-                case PartValue:
-                    return node;
-                case ListValue or GroupValue when WholeOf(s, node.Id) is { } whole && (whole.IsWhole ? whole.Items.Any(x => x.Shape is Part) : whole.Shape is Part):
-                    return node;
-                case null or ErrorValue when Chains.Gives(s.Graph, Registry.Default, node) is ValueKind.Part or ValueKind.List or ValueKind.Group or ValueKind.Any:
-                    return node;
-            }
-        }
-
-        return null;
-    }
+    // The one rule, ModelEnd.Of, which the warning of a part twice in a List reads too: by each node's result where it
+    // has one (a List or a Group holding a part, one off handing on such, a part), else by what the graph says it gives.
+    private static Node? EndOf(AppState s, IReadOnlyList<Node> nodes) =>
+        ModelEnd.Of(s.Graph, Registry.Default, nodes, id => s.Stale ? null : s.ResultOf(id));
 
     /// <summary>Whether the model's end uses a node, however indirectly: a node with blocks uses each block's last; a list
     /// each of its items; a group each of its named nodes and its shape; a sketch every node in it.</summary>

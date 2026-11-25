@@ -687,6 +687,7 @@ public static partial class Commands
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
+            graph = KeptAsCopies(graph, registry, new Dictionary<NodeId, NodeId> { [copy.Id] = id });
         }
 
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
@@ -728,6 +729,8 @@ public static partial class Commands
         return node with
         {
             Id = ids[node.Id], Name = node.Name is { } name && rename is not null ? rename(name) : node.Name, ByAssistant = false,
+            // A copy mark naming a node copied with it names that one's copy, as a reference does.
+            CopyOf = node.CopyOf is { } of && ids.TryGetValue(of, out var copiedOf) ? copiedOf : node.CopyOf,
             Arguments = node.Arguments.ToSchematiqDictionary(a => a.Key, a => Mapped(a.Value), StringComparer.Ordinal),
             Blocks = node.Blocks.Select(b => b with { Nodes = b.Nodes.Select(n => Copied(n, ids, inner)).ToSchematiqList() }).ToSchematiqList(),
         };
@@ -939,6 +942,13 @@ public static partial class Commands
         // The rows the pasted nodes name come with them, as they were where they were copied (D18); where this document
         // has the size with other figures, its own stands, and that is said.
         (graph, var differ) = Rows.Brought(graph, registry, [.. inside, .. brought.SelectMany(f => Tree.Flatten(f.Body)).Select(n => n.Id)], clip.From);
+        // A copy pasted into a List is as much a copy as Duplicate's, so kept as one where it is an earlier item's part
+        // again; what was cut is the node moved, and is said as any item is.
+        if (!clip.Cut)
+        {
+            graph = KeptAsCopies(graph, registry, clip.Nodes.ToDictionary(o => ids[o.Id], o => o.Id));
+        }
+
         var (settled, told) = copies.Count == 1 ? Settled(graph, registry, copy.Id, copy: true) : SettledCopies(graph, registry, copies);
         if (missing.Count > 0 || broughtSaid.Count > 0 || differ.Count > 0)
         {
@@ -2297,6 +2307,10 @@ public sealed record Clip(Node Node, Graph From)
     /// <summary>Every node copied, in their order (several selected copied at once, side by side in one block): the one
     /// node, where one was copied. A paste puts them in together, references among them kept among the copies.</summary>
     public IReadOnlyList<Node> Nodes { get; init; } = [Node];
+
+    /// <summary>Whether it was cut, not copied: pasted, it is the node moved, not a copy of it, so a paste of it into a List
+    /// isn't kept as a copy (C8's "The same part twice in a List") and is warned of where it is the part again.</summary>
+    public bool Cut { get; init; }
 
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
