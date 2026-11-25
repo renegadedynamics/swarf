@@ -532,7 +532,9 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     3, moved, a Move of it." Items are numbered from 1 there, as the graph's labels number them. It is a fact of the graph,
     worked out once for each graph and put on the item's result by the evaluator, so the problems list, the inspector,
     `check` (the command line's and the assistants') and every kept file say it alike.
-    - **Only a List shown as the model** is asked: the graph's result; a List, or a Group's shape, that is an item of one,
+    - **Only a List shown as the model** is asked: the graph's result, found as the view finds the model's end (the last
+      node that gives a part, a list or a group, past a number, a sketch or a plane after it; `Gives.Of`, the one rule
+      `Chains.Gives` and `Shown.End` read); a List, or a Group's shape (`Flow.ShapeOf`, past a number after it), that is an item of one,
       and so on in; an if's, a switch's or a loop's blocks' results where it is one; a function's body's result where a
       call of it is one. A List given to an operation (a Loft's sections, a Cut's or a Join's tools, a Hole's points, a
       `push`) is **data**: its items are the operation's to use, never bodies of the model, and never warned of.

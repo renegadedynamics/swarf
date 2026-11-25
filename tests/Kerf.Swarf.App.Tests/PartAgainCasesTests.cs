@@ -84,6 +84,46 @@ public sealed class PartAgainCasesTests
         Assert.Single(PartAgain.Of(Graph.Of(plate, tools), Registry));
     }
 
+    [Fact]
+    public async Task A_number_a_sketch_or_a_plane_after_the_List_and_a_number_after_a_Groups_shape_leave_it_the_model_and_warned_of()
+    {
+        // The model's end is found as the view finds it, past what gives no part, list or group (Gives.Of).
+        var number = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(3, Dimension.None)))).WithName("count");
+        var sketch = SketchNodes.WithText(Node.Create(Flow.Sketch, 1).WithName("next"), Core.Sketching.Drawing.Rectangle).Sketch!;
+        var plane = Node.Create("plane.offset", 1).WithName("raised");
+        foreach (var after in new[] { number, sketch, plane })
+        {
+            var (_, _, moved, parts, _) = TwoParts();
+            var graph = Graph.Of(parts, after);
+            var run = Assert.Single(PartAgain.Of(graph, Registry).Values);
+            Assert.Equal(moved.Id, run.Tip);
+            Assert.Single(Again(await Run(graph)));
+            // And the view agrees: the List is the model's end.
+            Assert.Equal(parts.Id, Shown.End(AppState.Empty with { Graph = graph }, graph.Nodes)?.Id);
+        }
+
+        // In a Group, a number after the Move leaves the Move its shape: the List of which the Group is an item shows it.
+        var @base = Box("base");
+        var lid = Box("lid", 30, 16, 4);
+        var held = Group("held", Move("moved", Ref(lid), 50), Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.None)))).WithName("n"));
+        var grouped = Graph.Of(List("parts", @base, lid, held));
+        Assert.Equal([lid.Id, held.Id], Assert.Single(PartAgain.Of(grouped, Registry).Values).Items);
+
+        // The Group itself at the model's end, a number last in it: its List, its shape, is shown.
+        var (_, _, tip, inner, _) = TwoParts();
+        var design = Group("design", inner, Node.Create("value.number", 1, ("value", new Literal(new NumberValue(1, Dimension.None)))).WithName("n2"));
+        Assert.Equal(tip.Id, Assert.Single(PartAgain.Of(Graph.Of(design), Registry).Values).Tip);
+    }
+
+    [Fact]
+    public void An_empty_copy_mark_in_a_file_is_refused()
+    {
+        var (_, _, moved, _, s) = TwoParts();
+        var file = GraphFile.Write(s.Graph.Replace(s.Graph[moved.Id] with { CopyOf = new NodeId("x") })).Replace("\"copy\": \"x\"", "\"copy\": \"\"", StringComparison.Ordinal);
+        var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(file));
+        Assert.Contains("\"copy\" must name the node it is a copy of", refused.Message, StringComparison.Ordinal);
+    }
+
     // ----- Also 1 and 5: carried on, not merely read
 
     private static Function LidFor() =>

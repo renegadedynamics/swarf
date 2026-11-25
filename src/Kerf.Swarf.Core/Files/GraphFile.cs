@@ -1240,7 +1240,9 @@ public static partial class GraphFile
             var byAssistant = r.TryGetProperty("assistant", out _) && Boolean(r, "assistant", here);
             var suppressed = r.TryGetProperty("suppressed", out _) && Boolean(r, "suppressed", here);
             // What it is a copy of, by id: a node that has gone is read as it is, and the mark then lapses (PartAgain).
-            var copy = OptionalString(r, "copy", here) is { } of ? new NodeId(of) : (NodeId?)null;
+            var copy = OptionalString(r, "copy", here) is { } of
+                ? of.Length > 0 ? new NodeId(of) : throw new GraphFileException($"{here}: \"copy\" must name the node it is a copy of, by its id; it is empty.")
+                : (NodeId?)null;
             var operation = String(r, "operation", here);
             var version = r.TryGetProperty("version", out _) ? Int(r, "version", here) : 1;
             var arguments = Arguments(r, here);
