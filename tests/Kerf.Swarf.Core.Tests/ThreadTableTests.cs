@@ -225,7 +225,7 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
             var part = Threads.Threaded(bolt, face, "the size", major, pitch, allowance, length > 0 ? length : null, left, chamfer: true, said);
             Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid, $"{what}: not valid");
             Assert.Single(part.Solids());
-            // What it took, against the tools' union worked independently (ThreadVolumes.Judge: a part in 10⁴ and the
+            // What it took, against the tools' union worked independently (ThreadVolumes.Judge: a part in a million and the
             // working's own error).
             var (taken, allowed) = ThreadVolumes.Judge(finer => ThreadVolumes.Bolt(major, pitch, allowance, major / 2, 4 * major, length > 0 ? length : null, chamfer: true, finer));
             Assert.True(Math.Abs(bolt.Volume - part.Volume - taken) <= allowed, $"{what}: took {bolt.Volume - part.Volume} against {taken}, give or take {allowed}");
@@ -248,7 +248,7 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
 
         // Cut once (Kerf 0.10.0-offline.5): valid, one solid, never thread-wrong; through, the volume its form and lead-in
         // take (Pappus, the lead-in's cone, the far end's plain bore), to a part in a million of the plate; blind, the tools'
-        // union worked independently (ThreadVolumes.Judge: a part in 10⁴ and the working's own error).
+        // union worked independently (ThreadVolumes.Judge: a part in a million and the working's own error).
         var row = TableLibrary.Swarf.Rows(TableKind.Threads).Single(r => r.Key == key);
         var (major, pitch) = (row.Number("major"), row.Number("pitch"));
         var what = $"{key} {(through ? "through" : "blind")} {length:0.##} mm, allowance {allowance}, {(left ? "left" : "right")}";
