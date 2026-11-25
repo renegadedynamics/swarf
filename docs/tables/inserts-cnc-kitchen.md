@@ -20,8 +20,9 @@ All read on **24 November 2026**.
   (approx. 1 mm)", and "Through holes do not need to be longer than the insert".
 - **Are Our Heat-Set Insert Datasheets Wrong?**, CNC Kitchen's blog, 28 March 2026
   (<https://www.cnckitchen.com/blog/are-our-heat-set-insert-datasheets-wrong>): the datasheet's holes are kept as the
-  nominal size; printed holes came out about 0.25 mm small on one printer and about 0.1 mm on another, and for small
-  inserts CNC Kitchen adds about 0.2 to 0.3 mm in CAD. Swarf ships the datasheet's nominal figure and says so in each
+  nominal size; printed holes "typically shrink a few tenths of a millimeter", and on the one printer measured (a CORE
+  One L with PolySonic PLA) "every hole measured about 0.25 mm smaller than designed"; and "for smaller inserts, I
+  simply add about 0.2 to 0.3 mm to my diameters". It gives no other printer's measurement. Swarf ships the datasheet's nominal figure and says so in each
   row's source; the maker opens the row for their printer.
 - **The store** (<https://cnckitchen.store/collections/threaded-inserts>) names the parts (M2 × 3, M2.5 × 4, M3 × 5.7
   "Standard", M3 × 3 short, M3 × 5 × 4 made for Voron, M4 × 8.1, M5 × 9.5 and others), as its search listing shows. Its

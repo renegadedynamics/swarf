@@ -6194,7 +6194,8 @@ real geometry, sized so the printed part works.**
   heat-set inserts (M2 × 3, M2.5 × 4, M3 × 5.7, M4 × 8.1, M5 × 9.5, M6 × 12.7), each figure from CNC Kitchen's own
   datasheet (*Heat-Set Insert Dimensions & Design Guidelines*, June 2025, read 24 November 2026): the hole its D2, the
   depth the insert's length and 1 mm (its least for a blind hole), the least wall its W. Each row's source names the
-  brand, the part and the datasheet, and says the hole is nominal (CNC Kitchen opens printed holes 0.2 to 0.3 mm). Where a
+  brand, the part and the datasheet, and says the hole is nominal (printed holes come out a few tenths of a millimetre small, and for smaller inserts CNC Kitchen adds 0.2 to
+  0.3 mm in CAD). Where a
   size comes in a short length too, the table takes the long, standard one and the source says how to set the short
   one's depth. A figure the brand doesn't publish isn't invented: its source would say so and give a stated fallback and
   why (none is needed today: CNC Kitchen publishes a wall for every size). The wall check stays a warning

@@ -78,8 +78,9 @@ The figures, and where they come from, are under the Insert, and you change them
   length and a millimetre (4.0 mm for M3 × 3).
 - **Another brand's inserts** want their own datasheet's figures: change the row's hole, depth and wall to them, and
   **Keep as my own row** to have them in later documents too.
-- **A printer that prints holes small:** the datasheet's hole is the nominal size; CNC Kitchen finds printed holes come
-  out 0.1 to 0.25 mm small and opens small ones by 0.2 to 0.3 mm in CAD. If an insert won't sit in its hole to start,
+- **A printer that prints holes small:** the datasheet's hole is the nominal size, and printed holes come out a few
+  tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer). For smaller inserts CNC
+  Kitchen adds 0.2 to 0.3 mm to the hole in CAD. If an insert won't sit in its hole to start,
   open the row's hole a little.
 
 | Insert    | Hole   | Depth (blind) | Least wall |
