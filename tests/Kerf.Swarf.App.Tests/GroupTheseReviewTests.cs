@@ -354,10 +354,18 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
 
     private const string EveryRun = "every run";
 
+    /// <summary>The threaded kept files whose runs are the slow suite's (<see cref="SlowSuite"/>) but for the last node
+    /// alone: the M8 bolt's thirteen took 6 minutes of the whole run's 15, 19 to 43 s each on a loaded machine (25 November
+    /// 2026). Its Thread grouped on its own stays, exported and print checked as the graph's result; and the other threaded
+    /// files keep every run (operations/op.thread, an external thread too, and the threaded holes: an M5, an M4 blind and a
+    /// left-hand custom one), so each check made of a grouped thread is made in the ordinary run, of fewer runs.</summary>
+    private static readonly HashSet<string> SlowLater = new(StringComparer.Ordinal) { "holes/thread-an-m8-bolt.swarf" };
+
     /// <summary>
     /// The cases: each kept file picked, every run of it in one; but a threaded file's each run a case of its own, as each
     /// run works the thread out again several times over, and all of an M8 bolt's runs in one case took six and a half
-    /// minutes (24 November 2026), past the run's two-minute hang limit. A run is named by its nodes' ids.
+    /// minutes (24 November 2026), past the run's two-minute hang limit. A run is named by its nodes' ids. The M8 bolt keeps
+    /// only its Thread alone in the ordinary run (<see cref="SlowLater"/>).
     /// </summary>
     public static TheoryData<string, string> KeptFiles()
     {
@@ -372,7 +380,9 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
                 continue;
             }
 
-            foreach (var run in Runs(GraphFile.Read(File.ReadAllText(System.IO.Path.Combine(root, x)))))
+            var graph = GraphFile.Read(File.ReadAllText(System.IO.Path.Combine(root, x)));
+            var runs = Runs(graph);
+            foreach (var run in SlowSuite.On || !SlowLater.Contains(x) ? runs : runs.Where(r => r.SequenceEqual([graph.Nodes[^1].Id])))
             {
                 data.Add(x, string.Join(" ", run.Select(id => id.Value)));
             }

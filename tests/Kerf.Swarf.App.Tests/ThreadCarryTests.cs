@@ -31,13 +31,24 @@ public sealed class ThreadCarryTests
         // holds the thread and the Mirror rightly warns.
     };
 
+    /// <summary>The cases of the slow suite (<see cref="SlowSuite"/>), and the faster test that holds each in the ordinary
+    /// run: 2 min 25 s, 1 min 13 s and 1 min of the whole run's 15 minutes (25 November 2026), where every other case
+    /// takes 15 s or less.</summary>
+    private static readonly IReadOnlyDictionary<string, string> Slow = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["op.shell"] = "Core's ThreadMarkTests: a Shell of a tapped part keeps its thread, and the Mirror after it says so",
+        ["op.pattern-circle"] = "Core's ThreadMarkTests: a mirrored circular pattern of tapped bosses counts their threads",
+        ["op.pattern-line"] = "Core's ThreadMarkTests: a list of tapped parts patterned in a line and mirrored names each copy",
+    };
+
     /// <summary>Every operation of the registry that takes a solid, its edges or its faces: one case each, so no one case
-    /// runs near the run's two-minute hang limit (all together took three minutes, 23 November 2026).</summary>
+    /// runs near the run's two-minute hang limit (all together took three minutes, 23 November 2026). The slow ones only
+    /// with the slow suite.</summary>
     public static TheoryData<string> Operations() =>
     [
         .. Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory && !Core.Sketching.SketchNodes.InSketchOnly(o.Id) &&
                                    o.Parameters.Any(p => p.Kind is ValueKind.Part or ValueKind.Faces or ValueKind.Edges || p.AlsoAccepts.Contains(ValueKind.Part)))
-            .Select(o => o.Id).Order(StringComparer.Ordinal),
+            .Select(o => o.Id).Where(id => SlowSuite.On || !Slow.ContainsKey(id)).Order(StringComparer.Ordinal),
     ];
 
     [Theory]

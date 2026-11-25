@@ -18,7 +18,8 @@ namespace Kerf.Swarf.App.Tests;
 /// the group made gives the file as it was, byte for byte, but for a name given on the way; and the exported C# builds
 /// what the graph gave (compiled, as <see cref="ExportSweep"/> builds it), where the file's own export did. A run whose
 /// group is the graph's result gives the group's shape, in the graph and the exported C# alike, as it gave the node. Every
-/// refusal is counted by its reason. The ordinary run takes every eighth kept file; <c>SWARF_EXPORT_ALL=1</c> takes them all.
+/// refusal is counted by its reason. The ordinary run takes every eighth kept file without a thread; <c>SWARF_EXPORT_ALL=1</c>
+/// takes them all, and the slow suite (<c>SWARF_SLOW_SUITE=1</c>) the threaded ones of the eighth too.
 /// </summary>
 [Kerf.Swarf.Tests.RunsLong(104, "Every run of a sample of the kept files grouped and its program built: an M8 bolt's 1 min 45 s on a loaded machine (24 November 2026).")]
 public sealed class GroupTheseSweepTests(ITestOutputHelper output)
@@ -33,12 +34,17 @@ public sealed class GroupTheseSweepTests(ITestOutputHelper output)
     // threaded file is most of that, its thread worked out again for each run grouped and for each program.
     private const string Unthreaded = "every kept file in the sample without a thread";
 
-    /// <summary>The cases: <see cref="Unthreaded"/>, then each threaded kept file in the sample.</summary>
+    /// <summary>The cases: <see cref="Unthreaded"/>, then each threaded kept file in the sample, with the slow suite
+    /// (<see cref="SlowSuite"/>) or every kept file. The ordinary run's sample holds one, the M8 bolt, a case of 1 min 55 s
+    /// on a loaded machine (25 November 2026). Grouping a thread and putting it back byte for byte is held in the ordinary
+    /// run by GroupTheseReviewTests (GroupCheck), over every run of the threaded kept files it picks (the bolt's first
+    /// only).</summary>
     public static TheoryData<string> Groups()
     {
         var root = ExportSweep.Root();
         var data = new TheoryData<string> { Unthreaded };
-        foreach (var file in Sample(root).Where(f => ExportSweep.Threaded(root, f)))
+        var threaded = SlowSuite.On || Environment.GetEnvironmentVariable("SWARF_EXPORT_ALL") == "1";
+        foreach (var file in Sample(root).Where(f => threaded && ExportSweep.Threaded(root, f)))
         {
             data.Add(file);
         }

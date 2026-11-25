@@ -47,15 +47,30 @@ public sealed class SleeveFaceTests
     private static Selector Top(NodeId of, Selects selects, string more = "") =>
         new(selects, new NodeReference(of), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()" + more), null);
 
+    /// <summary>The sample of the table for the faces. In the ordinary run: a right-hand metric thread through with a
+    /// lead-in, a left-hand imperial one through, and a right-hand one blind with none, so both hands, a lead-in and none,
+    /// through and blind, metric and imperial. The slow suite (<see cref="SlowSuite"/>) adds the M3s and the left-hand
+    /// M5s, more of the same sweep at 25 to 32 s each on a loaded machine (25 November 2026).</summary>
+    public static TheoryData<string, bool, bool, bool> Holes()
+    {
+        var data = new TheoryData<string, bool, bool, bool>();
+        foreach (var (size, left, leadIn, blind, slow) in new[]
+                 {
+                     ("M3", false, true, false, true), ("M5", true, true, false, true), ("M8x1", false, true, false, false), ("1/4-20", true, true, false, false),
+                     ("M3", true, true, true, true), ("M3", false, false, false, true), ("M5", true, false, false, true), ("M5", false, false, true, false),
+                 })
+        {
+            if (SlowSuite.On || !slow)
+            {
+                data.Add(size, left, leadIn, blind);
+            }
+        }
+
+        return data;
+    }
+
     [Theory]
-    [InlineData("M3", false, true, false)]
-    [InlineData("M5", true, true, false)]
-    [InlineData("M8x1", false, true, false)]
-    [InlineData("1/4-20", true, true, false)]
-    [InlineData("M3", true, true, true)]
-    [InlineData("M3", false, false, false)]
-    [InlineData("M5", true, false, false)]
-    [InlineData("M5", false, false, true)]
+    [MemberData(nameof(Holes))]
     public async Task A_sleeved_hole_is_face_for_face_the_cut_one_and_the_next_steps_work(string size, bool left, bool leadIn, bool blind)
     {
         var (graph, _, hole) = Tapped(size, left, leadIn, blind);
@@ -106,15 +121,24 @@ public sealed class SleeveFaceTests
     // A through thread's shell is a case each way, as it is a solid either way (so the same): the pair of an M5 left-hand
     // with no lead-in took 1 min 50 s on a loaded machine (24 November 2026). A blind one's two ways are compared in one
     // case, as Kerf refuses both (quickly), and the same refusal is what is held.
+    //
+    // In the ordinary run, the imperial left-hand one through (17 to 19 s a way) and both blind ones. The slow suite
+    // (SlowSuite) adds the M5s and the M8x1 through, more of the same sweep at 35 s to a minute a way on a loaded machine
+    // (25 November 2026): a through thread's shell is taken either way, as the one kept shows.
     public static TheoryData<string, bool, bool, bool, string> Shells()
     {
         var data = new TheoryData<string, bool, bool, bool, string>();
-        foreach (var (size, left, leadIn, blind) in new[]
+        foreach (var (size, left, leadIn, blind, slow) in new[]
                  {
-                     ("M5", true, true, false), ("M8x1", false, true, false), ("1/4-20", true, true, false), ("M3", true, true, true),
-                     ("M5", true, false, false), ("M5", false, false, true),
+                     ("M5", true, true, false, true), ("M8x1", false, true, false, true), ("1/4-20", true, true, false, false), ("M3", true, true, true, false),
+                     ("M5", true, false, false, true), ("M5", false, false, true, false),
                  })
         {
+            if (slow && !SlowSuite.On)
+            {
+                continue;
+            }
+
             foreach (var way in blind ? new[] { "both" } : new[] { "sleeved", "cut" })
             {
                 data.Add(size, left, leadIn, blind, way);
