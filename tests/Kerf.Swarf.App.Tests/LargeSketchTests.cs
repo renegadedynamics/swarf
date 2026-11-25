@@ -69,7 +69,7 @@ public sealed class LargeSketchTests(ITestOutputHelper output)
         {
             var sketch = Plate(curves);
             var extrude = Node.Create("op.extrude", 1, ("profile", new NodeReference(sketch.Id)), ("distance", new Literal(new NumberValue(5, Dimension.Length))));
-            var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+            var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
             var window = new Window { Width = 1440, Height = 900, Content = view };
             window.Show();
             var total = Stopwatch.StartNew();
