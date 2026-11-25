@@ -534,8 +534,10 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     each run, from what ran, on the item's result, so the problems list, the inspector, `check` (the command line's and
     the assistants') and every kept file say it alike.
     - **Only a List shown as the model** is asked: the model's end, **as it ran**; a List, or a Group's shape, that is an
-      item of one, and so on in; the taken block's result of an if, a switch or a loop that is one; a function's body's
-      result where a call of it is one. The end is found by **one rule, `ModelEnd`, which the view reads too**
+      item of one, and so on in; the taken block's result of an if or a switch that is one; a loop's last pass's result,
+      or, where each pass **pushes onto the loop's running list** (its body ends in a Push onto the loop itself, or a Push
+      onto such a Push), **every pass's** pushed item, as the running list holds them all (proposed, 25 November 2026,
+      `fix/review-follow-ups`); a function's body's result where a call of it is one. The end is found by **one rule, `ModelEnd`, which the view reads too**
       (`Shown.End`): the last node that gave a part, or a List or a Group holding one (`ModelEnd.HoldsPart`; one off
       handing such on), going back past what gave something else; where a node hasn't been worked out, or failed, by what
       the graph says it gives (`Gives.Part`). So the evaluator says the warning **once the run is done**, from its results,
@@ -566,11 +568,15 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     - **In a function's body**, a List shown as the body's result is said **on every one of the graph's calls that shows
       it**, naming **the function whose body holds it** and the functions the call goes through to it: "In Pick's body
       (through Top, then Outer): …". What is in a body is shown, and read by the problems list and `check`, only through a
-      call. Each call's body is walked **by its own run**: the body's nodes that ran for it (`Run.Ran`, kept by the path of
-      calls a body ran through, "c0/inner"), so a call whose if took the branch giving the List warns and one whose if took
-      the other doesn't, whatever their order. A call run again (a loop's next pass) keeps **its last run alone**, as its
-      result is the one given on. Where a call's run isn't known (none of its body's nodes ran for it), its body is walked
-      from the graph, every block, so a mistake is a false alarm.
+      call. Each call's body is walked **by its own run**: the body's nodes that ran for it (`Run.Ran`, kept by the way a
+      block ran, each call and each loop's pass in it, "c0/inner", "again#1/pick", `ModelEnd.Way` and `ModelEnd.Pass`), so
+      a call whose if took the branch giving the List warns and one whose if took the other doesn't, whatever their order.
+      A call in a loop is walked for **each pass the loop shows**: its last alone for a plain loop, as its result is the
+      one given on; every pass for a loop pushing onto its running list (proposed, 25 November 2026), so an earlier pass
+      whose call gave the List twice is said on the call. A List of the graph's own shown only in an earlier pass, in a
+      branch the last pass didn't take, has items whose results are "not taken": it is said **on the loop**, "In an
+      earlier pass of again: …", and answered on the item. Where a call's or a pass's run isn't known (none of its nodes
+      ran, or the loop failed), it is walked from the graph, every block, so a mistake is a false alarm.
     - **A call's warning is answered in the function's body, never on the call**: an answer there changes every call of
       the function. The call's warning says so ("Open Pick (edit the function) and answer it there, on moved: …"); the
       inspector shows Edit it in place and Keep both only on a List's item; on a call both are refused, saying the same.
