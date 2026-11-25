@@ -293,7 +293,7 @@ public static partial class BuiltIn
         for (var n = 0; n < tools.Count; n++)
         {
             var tool = ((PartValue)tools[n]).Part;
-            var step = Results.From(Apply(id, part, tool));
+            var step = Results.From(Warned.Kept(Apply(id, part, tool)));
             if (step is not PartValue next)
             {
                 return step;
@@ -356,7 +356,7 @@ public static partial class BuiltIn
                 return inTool;
             }
 
-            var step = From(id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) });
+            var step = From(Warned.Kept(id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) }));
             if (step is not SketchValue next)
             {
                 return step;

@@ -596,7 +596,7 @@ public static class Threads
             var made = tools(wall);
             System.Collections.Generic.List<Shape> Placed(System.Collections.Generic.IEnumerable<Shape> some) =>
                 at.SelectMany((l, n) => some.Select(t => (Shape)(l * new Part(Turned(t, phases[n]))).Shape)).ToList();
-            if (target.Subtract(Placed(made)).TryGetValue(out var all))
+            if (Warned.Kept(target.Subtract(Placed(made))).TryGetValue(out var all))
             {
                 return all;
             }
@@ -617,7 +617,7 @@ public static class Threads
     // A cut of a thread's tools, Kerf's failure refused in the node's words with Kerf's own beside them.
     private static Part Cut(Part target, System.Collections.Generic.List<Shape> tools, string size)
     {
-        var made = target.Subtract(tools);
+        var made = Warned.Kept(target.Subtract(tools));
         return made.TryGetValue(out var cut) ? cut
             : throw new Refused("swarf.thread-wrong", $"Kerf couldn't cut {size}'s thread into the target.",
                 "Try another Allowance, or no Lead-in chamfer; if it persists, the thread can't be made here.")
@@ -791,7 +791,7 @@ public static class Threads
     {
         var bores = at.Select((l, n) => (Shape)(l * new Part(new Cylinder(sleeves[n].Radius, sleeves[n].Length + 1,
             align: new Alignment(Align.Center, Align.Center, Align.Max)).Moved(new Location(new Vector3D(0, 0, 1))).Shape)).Shape).ToList();
-        if (!target.Subtract(bores).TryGetValue(out var bored))
+        if (!Warned.Kept(target.Subtract(bores)).TryGetValue(out var bored))
         {
             return null;
         }
@@ -1120,7 +1120,7 @@ public static class Threads
             var ring = Kerf.Modeling.Operations.Revolve(
                 (Shape)Face.Make(Wire.MakePolygon([new Point3D(rMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - rMinor))])),
                 Axis.Z, 360);
-            if (!ring.TryGetValue(out var turned))
+            if (!Warned.Kept(ring).TryGetValue(out var turned))
             {
                 throw new Refused("swarf.thread-wrong", $"Kerf couldn't make {size}'s chamfer.", "Leave the Chamfered start off.");
             }
