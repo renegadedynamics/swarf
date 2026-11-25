@@ -38,19 +38,55 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         Assert.Empty(TableKind.Threads.Doubts(row));
     }
 
+    /// <summary>
+    /// CNC Kitchen's standard heat-set inserts (owner, 24 November 2026), as its datasheet "Heat-Set Insert Dimensions &amp;
+    /// Design Guidelines" (cnckitchen.com, the edition of June 2025, read 24 November 2026) gives them: each size's standard
+    /// insert by its length (L), its hole (D2) and its least wall (W). The pocket's depth is L and 1 mm, the datasheet's
+    /// least for a blind hole. docs/tables/inserts-cnc-kitchen.md records where each came from.
+    /// </summary>
+    public static IReadOnlyList<(string Key, double Length, double Diameter, double Wall)> CncKitchens { get; } =
+    [
+        ("M2", 3, 3.2, 1.3),
+        ("M2.5", 4, 4.0, 1.6),
+        ("M3", 5.7, 4.0, 1.6),
+        ("M4", 8.1, 5.7, 2.1),
+        ("M5", 9.5, 6.5, 2.6),
+        ("M6", 12.7, 8.1, 3.3),
+    ];
+
+    /// <summary>CNC Kitchen's figures as a theory's cases.</summary>
+    public static TheoryData<string, double, double, double> CncKitchensInserts()
+    {
+        var data = new TheoryData<string, double, double, double>();
+        foreach (var (key, length, diameter, wall) in CncKitchens)
+        {
+            data.Add(key, length, diameter, wall);
+        }
+
+        return data;
+    }
+
     [Theory]
-    [InlineData("M2", 3.2, 5.0, 1.6)]
-    [InlineData("M3", 4.0, 6.7, 2.0)]
-    [InlineData("M4", 5.6, 9.1, 2.8)]
-    [InlineData("M5", 6.4, 10.5, 3.2)]
-    [InlineData("M6", 8.0, 13.7, 4.0)]
-    public void An_insert_rows_figures_are_the_makers_guidance(string key, double diameter, double depth, double wall)
+    [MemberData(nameof(CncKitchensInserts))]
+    public void An_insert_rows_figures_are_cnc_kitchens_datasheets(string key, double length, double diameter, double wall)
     {
         var row = TableLibrary.Swarf.Row(TableKind.Inserts, key)!;
         Assert.Equal(diameter, row.Number("diameter"), 9);
-        Assert.Equal(depth, row.Number("depth"), 9);
+        Assert.Equal(length + 1, row.Number("depth"), 9);
         Assert.Equal(wall, row.Number("wall"), 9);
-        Assert.Contains("CNC Kitchen", row.Source);
+        // The source names the brand, the part and the datasheet, so a maker with another brand's inserts knows to edit it.
+        Assert.Contains($"CNC Kitchen's standard {key} × {length.ToString(System.Globalization.CultureInfo.InvariantCulture)} heat-set insert", row.Source);
+        Assert.Contains("Heat-Set Insert Dimensions & Design Guidelines", row.Source);
+        Assert.Empty(TableKind.Inserts.Doubts(row));
+    }
+
+    [Fact]
+    public void The_insert_table_is_cnc_kitchens_sizes_and_no_others()
+    {
+        // A row added without its figures checked against a datasheet would be caught here, not by a maker's split part.
+        Assert.Equal(
+            CncKitchens.Select(r => r.Key).Order(StringComparer.Ordinal),
+            TableLibrary.Swarf.Rows(TableKind.Inserts).Select(r => r.Key).Order(StringComparer.Ordinal));
     }
 
     [Fact]

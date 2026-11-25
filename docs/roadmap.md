@@ -789,12 +789,12 @@ Beside it, in the lanes it leaves free:
   left hand; a lead-in chamfer) and a Thread on a cylinder's face for a printed bolt, both the ISO 68-1 basic profile
   enlarged or reduced by an **allowance** (0.2 mm on the diameter by default), each checked against Pappus and measured
   on the result; and a Hole that is a pocket for a heat-set insert (M2 to M6), warned where shallower or thinner-walled
-  than the makers' guidance. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
+  than its insert needs. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
   *In (23 November 2026, draft 31):* a nut trap, a Hole of Kind Nut trap (M2 to M12, regular or thin), from the face, the
   far side or a side by a slot, with sacrificial or stepped bridging (conventions.md, C22's notes).
   *Still to come:* "pick a face or points and get a Hole" (another lane's); a run-out at a bolt's shoulder; inch nuts.
-  *For the owner to check:* the insert table's figures were gathered from makers' published guidance by search, not from
-  manufacturers' datasheets; M2.5 varies most between makers; the wall figure is Swarf's own rule of thumb.
+  *Settled (owner, 24 November 2026):* the insert table is CNC Kitchen's standard inserts, every hole, depth and wall
+  checked against CNC Kitchen's own datasheet (docs/tables/inserts-cnc-kitchen.md); other brands are an edit of a row.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
   *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two
