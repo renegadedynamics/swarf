@@ -396,7 +396,17 @@ public sealed class NewAfterSketchTests
         var s = await Shown(Commands.AddNode(AppState.Empty, Registry, "part.box"));
         s = Commands.AddNode(s, Registry, operation);
         var result = Assert.IsType<PartValue>((await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken))[s.Graph.Nodes[^1].Id]);
-        Assert.Empty(result.Warnings);
+        // The bar's boxes touch, and say nothing; the star's six overlap, and say so (the owner's ruling, 24 November 2026,
+        // which replaced the settled line that a new pattern says nothing): that warning and no other.
+        if (volume > 0)
+        {
+            Assert.Empty(result.Warnings);
+        }
+        else
+        {
+            Assert.Equal(BuiltIn.CopiesOverlap, Assert.Single(result.Warnings).Code);
+        }
+
         if (volume > 0)
         {
             Assert.Equal(volume, result.Part.Volume, 6);

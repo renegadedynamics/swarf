@@ -163,7 +163,10 @@ public sealed class PatternTests
         var pin = Node("part.box", ("length", Mm(feature)), ("width", Mm(feature)), ("height", Mm(feature)), ("align", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(at, 0, thick / 2 + feature / 2)));
         var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(placed)));
-        var pattern = Node("op.pattern-circle", ("shape", Ref(joined)), ("count", Plain(4)), ("axis", AxisOf("Z")), ("result", Choice("new")));
+        // The plate's four copies lie on each other, which is said (the owner's ruling, 24 November 2026) and isn't what this
+        // is about: they are meant to here, so the switch says nothing of it, and nothing else may be said.
+        var pattern = Node("op.pattern-circle", ("shape", Ref(joined)), ("count", Plain(4)), ("axis", AxisOf("Z")), ("result", Choice("new")),
+            (BuiltIn.MeantToOverlapName, new Literal(new BooleanValue(true))));
         var result = Assert.IsType<PartValue>(await Last(plate, pin, placed, joined, pattern));
         Assert.Equal(side * side * thick + 4 * Math.Pow(feature, 3), result.Part.Volume, 4);
         Assert.Empty(result.Warnings);
@@ -248,8 +251,10 @@ public sealed class PatternTests
         var plate = Box(40, 20, 4); // x ±20, y ±10, z ±2
         async Task<Notice> Said(Node shape, Node placed, (double X, double Y, double Z) step)
         {
+            // The cube's copies overlap by 1 mm, which is said (the owner's ruling, 24 November 2026) and isn't what this is
+            // about: meant here, so only what the copy cut is said.
             var value = await Last(plate, shape, placed, Node("op.pattern-line", ("shape", Up), Dir(step.X, step.Y, step.Z), Spacing(step.X, step.Y, step.Z), ("count", Plain(2)),
-                ("result", Choice("cut")), ("target", Ref(plate))));
+                ("result", Choice("cut")), ("target", Ref(plate)), (BuiltIn.MeantToOverlapName, new Literal(new BooleanValue(true)))));
             return Assert.Single(value.Warnings);
         }
 
@@ -401,18 +406,18 @@ public sealed class PatternTests
     [InlineData("op.pattern-circle")]
     public async Task A_row_or_a_rings_overlapping_copies_are_one_lump_and_the_node_says_so_in_its_words(string operation)
     {
-        // The owner's question is open (C22's notes): whether a row's or a ring's overlapping copies should warn, as a path's
-        // do. Until he rules, they are joined into one solid without a warning, and the node's own words say so, so that
-        // it is never a surprise: four 10 mm cubes 5 mm apart are one 2,500 mm³ lump.
+        // The owner ruled (24 November 2026): a row's or a ring's overlapping copies warn, as a path's do. They are still
+        // joined into one solid, and now said, and the node's own words say so: four 10 mm cubes 5 mm apart are one 2,500
+        // mm³ lump, warned (PatternOverlapTests has the words).
         var cube = Box(10, 10, 10);
         var lump = await Last(cube, Node("op.pattern-line", ("shape", Up), Dir(5, 0, 0), Spacing(5, 0, 0), ("count", Plain(4)),
             ("result", Choice("join")), ("target", Ref(cube))));
         Assert.Equal(2500, PartOf(lump).Volume, 6);
         Assert.Single(PartOf(lump).Solids());
-        Assert.Empty(lump.Warnings);
+        Assert.Equal(BuiltIn.CopiesOverlap, Assert.Single(lump.Warnings).Code);
 
         var documentation = Registry.Default.Find(operation)!.Documentation;
-        Assert.Contains("Copies that overlap are joined into one solid where they meet, without a warning", documentation, StringComparison.Ordinal);
+        Assert.Contains("Copies that overlap each other are joined where they meet, and said", documentation, StringComparison.Ordinal);
     }
 
     [Fact]
