@@ -406,10 +406,11 @@ public static class Outlines
             case GeomType.Line:
                 return (new Line2D(start, end), "line", true);
 
-            case GeomType.Circle:
+            // A circle's edge has a centre and a radius (Kerf gives them as nullable, for edges of other kinds); one
+            // without falls to the default's loud refusal.
+            case GeomType.Circle when edge.ArcCenter is { } at && edge.Radius is { } radius:
             {
-                var centre = Xy(edge.ArcCenter);
-                var radius = edge.Radius;
+                var centre = Xy(at);
                 if (Near(start, end) && edge.Length > Math.PI * radius)
                 {
                     return (new Circle2D(centre, radius), "circle", true);

@@ -1520,7 +1520,11 @@ public sealed class Evaluator
 
                     foreach (var edge in chosen.Edges.Where(e => e.GeomType == Kerf.Modeling.GeomType.Circle))
                     {
-                        var (r, c) = (edge.Radius, edge.ArcCenter);
+                        if (edge.Radius is not { } r || edge.ArcCenter is not { } c)
+                        {
+                            continue;
+                        }
+
                         foreach (var mark in held.Where(m => m.Place.Inside && Math.Abs(r - (m.Place.Major + Operations.Threads.Hair)) < 1e-4))
                         {
                             var (o, z) = (mark.Place.Origin, mark.Place.Axis);

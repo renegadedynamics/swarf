@@ -28,7 +28,7 @@ public sealed class ThreadPhaseTests
     // The heights at which the hole's section, on the +X side of the XZ plane, reaches out to a radius.
     private static List<double> Reaching(Part part, double radius)
     {
-        var section = Kerf.Modeling.Operations.Section(part.Shape, Plane.XZ);
+        var section = Kerf.Modeling.Operations.Section(part.Shape, Plane.XZ).Value;
         return [.. section.Edges().SelectMany(e => Enumerable.Range(0, 41).Select(k => e.PositionAt(k / 40.0)))
             .Where(p => p.X >= radius - 1e-4 && p.X <= radius + 1e-4).Select(p => p.Z)];
     }

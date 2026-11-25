@@ -322,8 +322,8 @@ public sealed class MeasuringTests
         // The narrow bore's two rims: where it enters (x = −30) and where it opens out (x = 20). A circle lies in one plane,
         // so this is well defined whichever way the axis points.
         var part = Counterbored();
-        var entry = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius, 3) && Near(e.Center().X, -30));
-        var step = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius, 3) && Near(e.Center().X, 20));
+        var entry = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, -30));
+        var step = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, 20));
         var m = Measuring.Picks(part, [entry, step], Mm, "block");
         Assert.Equal(Measuring.BetweenCircles, m.Readings[0].Label);
         Assert.Equal("50 mm", m.Readings[0].Figures[0].Text);

@@ -76,7 +76,7 @@ public sealed class ThreadFormTests
         var said = new List<Threads.Finding>();
         var tapped = Threads.Tapped(plate, [new Location()], "M", major, pitch, allowance, through: true, depth: 0, threadDepth: null, leftHanded: false, leadIn: true, said);
         Assert.Empty(said);
-        var section = Kerf.Modeling.Operations.Section(tapped.Shape, Plane.XZ);
+        var section = Kerf.Modeling.Operations.Section(tapped.Shape, Plane.XZ).Value;
         var edges = section.Edges().Where(e => e.Center().X > 0 && e.Center().X < major && e.Center().Z < -2 && e.Center().Z > -6).ToList();
         var points = edges.SelectMany(e => Enumerable.Range(0, 21).Select(k => e.PositionAt(k / 20.0))).ToList();
         Assert.Equal((Threads.MinorOf(major, pitch) + allowance) / 2, points.Min(p => p.X), 4);

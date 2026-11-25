@@ -249,7 +249,7 @@ public static class Placing
     }
 
     /// <summary>A face's centre: the centre of its area, which no rebuilding of the face moves.</summary>
-    public static Point3D Centre(Face face) => face.Center(CenterOf.Mass);
+    public static Point3D Centre(Face face) => face.Center(CenterOf.Mass) ?? throw new InvalidOperationException("Kerf gave a face no centre of area, which every face has.");
 
     // The points of a face's outline that every figure is read from: each edge's ends, and for a curved edge points along it.
     private static System.Collections.Generic.List<Point3D> Outline(Face face)

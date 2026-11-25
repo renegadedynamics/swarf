@@ -1,4 +1,3 @@
-using System.Globalization;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
@@ -84,35 +83,20 @@ public static class MeshImport
                     Invariant($"{file.Name} has {bytes.Length - expected:N0} bytes after the {count:N0} triangles it says it holds; they aren't read.")));
             }
         }
-        else if (isText && !System.Text.Encoding.ASCII.GetString(bytes.Span[Math.Max(0, bytes.Length - 512)..]).Contains("endsolid", StringComparison.Ordinal))
-        {
-            notes.Add(new Notice("swarf.import-stl-truncated",
-                $"{file.Name} ends before its closing \"endsolid\": it may be cut short, and its last triangles missing.")
-            {
-                Try = "Download or export it again if its shape is incomplete.",
-            });
-        }
-
-        // A text STL's every number read before Kerf is given it, until Kerf fails on a vertex line it can't read: Kerf
-        // 0.10.0's text reader stops at such a line (a word, "1,5"), keeps the triangles before it and says nothing, so a
-        // file came in part or with a wrong corner. Refused here, naming the line. This goes when Kerf refuses the line
-        // itself; a binary STL's numbers are Kerf's to check (exchange.not-finite).
-        if (isText && TextNumber(bytes.Span) is { } bad)
-        {
-            return new ErrorValue("swarf.import-stl-not-finite", $"{file.Name} has {bad}, which isn't a finite number, so it can't be imported.")
-            {
-                Try = "Export it again from the program that made it.",
-            };
-        }
-
-        var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
+        // A text STL's lines are Kerf's to check (Kerf 0.10.0, its decision 4802): a vertex line that isn't "vertex" and
+        // three numbers, a facet missing its lines, or text that ends inside a facet is refused naming its line
+        // (exchange.malformed); a corner that isn't finite, naming its triangle (exchange.not-finite); text with no closing
+        // "endsolid" is read with a warning (exchange.unterminated), said below.
+        var options = new ImportOptions { Limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles) };
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
-        if (!read.TryGetValue(out var face))
+        var read = Importers.ImportStl(stream, u.Unit, options, cancellationToken);
+        if (!read.TryGetValue(out var model))
         {
             return Refused(file.Name, u.Name.ToLowerInvariant(), u.Millimetres, read.Diagnostics);
         }
 
+        var face = model.SingleFace();
+        notes.AddRange(KerfNotes(file.Name, read.Diagnostics, saidExtra: notes.Any(n => n.Code == "swarf.import-stl-extra")));
         var mesh = Of(face);
         if (mesh.Positions.Any(x => !double.IsFinite(x) || Math.Abs(x) >= 1e6))
         {
@@ -184,34 +168,92 @@ public static class MeshImport
         return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, Warnings = [.. notes, .. warnings] };
     }
 
-    // Where a text STL's vertex or normal line holds a word that isn't a finite number ("abc", "1,5", "1e999"): "a number
-    // on line 32"; null for none. Read invariantly, so a comma is never a decimal point.
-    private static string? TextNumber(ReadOnlySpan<byte> bytes)
+    // Kerf's warnings on an STL it read, in Swarf's words (Kerf 0.10.0, its decisions 4802 to 4805; they travel on the
+    // result alone). Text with no closing "endsolid" is read, and may be cut short; triangles with two corners at one point
+    // are left out, as they have no area; bytes after a binary file's triangles are said once, by Swarf's own check where
+    // it said them first. Any other is Kerf's, said by Explain's words for a warning it doesn't know.
+    private static IEnumerable<Notice> KerfNotes(string name, IReadOnlyList<Diagnostic> diagnostics, bool saidExtra)
     {
-        var lines = System.Text.Encoding.ASCII.GetString(bytes).ReplaceLineEndings("\n").Split('\n');
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var d in diagnostics.Where(d => d.Severity == Severity.Warning))
         {
-            var words = lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            var from = words is ["vertex", ..] ? 1 : words is ["facet", "normal", ..] ? 2 : -1;
-            if (from >= 0 && words.Skip(from).Any(w => !double.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x)))
+            double? Value(string key) => d.Values.Where(v => v.Name == key).Select(v => (double?)v.Value).FirstOrDefault();
+            if (d.Code == Kerf.Exchange.Stl.Unterminated)
             {
-                return Invariant($"a number on line {i + 1:N0}");
+                yield return new Notice("swarf.import-stl-truncated",
+                    $"{name} ends before its closing \"endsolid\": it may be cut short, and its last triangles missing.")
+                {
+                    Try = "Download or export it again if its shape is incomplete.",
+                    Detail = ErrorValue.Words(d.Message),
+                };
+            }
+            else if (d.Code == Kerf.Exchange.Stl.TrianglesDropped)
+            {
+                var count = Value("count") ?? 1;
+                var first = Value("triangle") is { } t ? Invariant($" (the first is triangle {t:N0})") : "";
+                yield return new Notice(StlDropped,
+                    count == 1
+                        ? $"{name} has a triangle with two corners at one point{first}: it has no area, so it was left out."
+                        : Invariant($"{name} has {count:N0} triangles with two corners at one point{first}: they have no area, so they were left out."))
+                {
+                    Try = "Nothing is lost from the surface. If the mesh isn't closed without them, repair it in a mesh program and import it again.",
+                    Detail = ErrorValue.Words(d.Message),
+                };
+            }
+            else if (d.Code == Kerf.Exchange.Stl.TrailingData)
+            {
+                if (!saidExtra)
+                {
+                    yield return new Notice("swarf.import-stl-extra",
+                        Value("bytes") is { } bytes ? Invariant($"{name} has {bytes:N0} bytes after its triangles; they aren't read.") : $"{name} has bytes after its triangles; they aren't read.")
+                    {
+                        Detail = ErrorValue.Words(d.Message),
+                    };
+                }
+            }
+            else
+            {
+                yield return Notice.From(d);
             }
         }
-
-        return null;
     }
 
-    // Kerf's refusal of an STL in Swarf's words, by Kerf's codes (Kerf 0.10.0, its decision 4705): a corner that isn't a
-    // finite number, or one further from the origin than Kerf reads (Stl.MaxCoordinate in the file's unit, said in that
-    // unit and in kilometres), names the first such triangle; anything else Kerf can't read is said as unreadable. Kerf's
-    // words are the detail.
+    /// <summary>The warning of an STL's triangles of no area (two corners at one point), which Kerf leaves out.</summary>
+    public const string StlDropped = "swarf.import-stl-dropped";
+
+    // Kerf's refusal of an STL in Swarf's words, by Kerf's codes (Kerf 0.10.0, its decisions 4705 and 4802): a corner
+    // that isn't a finite number, or one further from the origin than Kerf reads (Stl.MaxCoordinate in the file's unit,
+    // said in that unit and in kilometres), names the first such triangle; a text line that isn't what an STL holds there
+    // names its line; data past the limits is too large; anything else Kerf can't read is said as unreadable. Kerf's words
+    // are the detail.
     private static ErrorValue Refused(string name, string unit, double millimetres, IReadOnlyList<Diagnostic> diagnostics)
     {
         var error = diagnostics.FirstOrDefault(d => d.IsError);
         var triangle = error?.Values.Where(v => v.Name == "triangle").Select(v => (double?)v.Value).FirstOrDefault();
+        var line = error?.Values.Where(v => v.Name == "line").Select(v => (double?)v.Value).FirstOrDefault();
         var where = triangle is { } t ? Invariant($" in triangle {t:N0}") : "";
-        return error?.Code switch
+        return error?.Code.Value switch
+        {
+            "exchange.malformed" when line is { } l => new ErrorValue(StlMalformed,
+                Invariant($"{name} can't be read at line {l:N0}: it isn't what an STL holds there (each corner \"vertex\" and three numbers, each facet its \"outer loop\", \"endloop\" and \"endfacet\"), so it can't be imported."))
+            {
+                Try = "Export it again from the program that made it.",
+                Detail = ErrorValue.Words(error!.Message),
+            },
+            "exchange.limit-exceeded" => new ErrorValue("swarf.import-too-large",
+                Invariant($"{name} is larger than Swarf imports: at most {MaxTriangles:N0} triangles and {ImportFiles.MaxBytes / (1024 * 1024):N0} MB."))
+            {
+                Try = "Reduce it to fewer triangles in a mesh program (decimate), and import it again.",
+                Detail = ErrorValue.Words(error!.Message),
+            },
+            _ => Unreadable(name, unit, millimetres, error, where),
+        };
+    }
+
+    /// <summary>The error of a text STL with a line that isn't what an STL holds there, naming the line.</summary>
+    public const string StlMalformed = "swarf.import-stl-malformed";
+
+    private static ErrorValue Unreadable(string name, string unit, double millimetres, Diagnostic? error, string where) =>
+        error?.Code switch
         {
             var c when c == Kerf.Exchange.Stl.NotFinite => new ErrorValue("swarf.import-stl-not-finite",
                 $"{name} has a corner{where} that isn't a finite number (NaN, infinity, or too large to be a number), so it can't be imported.")
@@ -231,18 +273,18 @@ public static class MeshImport
                 Detail = ErrorValue.Words(error?.Message),
             },
         };
-    }
 
     /// <summary>
     /// Kerf's face of a mesh's triangles, to show: given to Kerf's STL reader as a binary STL of them (<see cref="Stl"/>),
-    /// as Kerf makes a face of triangles no other way until it takes them as they are (request 48). Null where Kerf makes
-    /// nothing of them.
+    /// as the exported program does too, so both make the same face. Null where Kerf makes nothing of them. Kerf leaves
+    /// out a triangle with two corners at one point and warns; the mesh's health counts such triangles itself, so the
+    /// warning isn't said again here.
     /// </summary>
     public static Face? FaceOf(Triangles mesh, CancellationToken cancellationToken)
     {
-        var limits = new ImportLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles);
+        var options = new ImportOptions { Limits = new ImportLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles) };
         using var stream = new MemoryStream(Stl(mesh), writable: false);
-        return Importers.ImportStl(stream, Unit.Millimeter, limits, cancellationToken).TryGetValue(out var face) ? face : null;
+        return Importers.ImportStl(stream, Unit.Millimeter, options, cancellationToken).TryGetValue(out var model) ? model.SingleFace() : null;
     }
 
     /// <summary>

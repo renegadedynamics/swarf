@@ -625,7 +625,9 @@ public static class ShapeExport
     // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here: the meshes are made already.
     private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, CancellationToken cancellationToken)
     {
-        var parts = meshes.Select(m => Kerf.Exchange.ModelNode.Part(m.Source ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write."), m.Name)).ToList();
+        // Kerf's writers take a file's mesh (Kerf 0.10.0's TriangleMesh): the checked mesh's triangles on its shared points,
+        // as they were written before.
+        var parts = meshes.Select(m => Kerf.Exchange.ModelNode.Part(m.Source?.ToTriangleMesh() ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write."), m.Name)).ToList();
         var (tolerance, angle) = (settings.Millimetres, settings.Degrees * Math.PI / 180);
         using var stream = new MemoryStream();
         var result = format == ShapeFormat.Stl

@@ -53,7 +53,7 @@ public sealed class HoleHereTests
     private static Vector2 HoleAt(Part drilled)
     {
         var rim = drilled.Edges().Where(e => e.GeomType == GeomType.Circle).OrderBy(e => e.Radius).First();
-        var c = rim.ArcCenter;
+        var c = rim.ArcCenter!.Value;
         return new Vector2((float)c.X, (float)c.Y);
     }
 

@@ -228,7 +228,7 @@ public static partial class BuiltIn
         Evaluate = i => Imported(i, ImportMeshId, (file, bytes) => MeshImport.Read(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current)),
         Export = e => e.Literal("file") is FileValue { Name: var name } file && name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase)
             ? ThreeMfCode(file)
-            : $"new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value, null, null)",
+            : $"new SwarfMesh(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value.SingleFace(), null, null)",
     };
 
     /// <summary>
@@ -277,7 +277,7 @@ public static partial class BuiltIn
         }
 
         var stl = MeshImport.Stl(mesh.Mesh);
-        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter).Value,\n        " +
+        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter).Value.SingleFace(),\n        " +
                $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }})";
     }
 

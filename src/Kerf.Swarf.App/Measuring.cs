@@ -209,8 +209,9 @@ public static class Measuring
             {
                 case GeomType.Line:
                     return new Straight(shape, name, V.Of(edge.StartPoint()), V.Of(edge.EndPoint()));
-                case GeomType.Circle:
-                    return new Round(shape, name, V.Of(edge.ArcCenter), V.Of(edge.Normal()), edge.Radius, false);
+                // A circle's centre, plane and radius are there (Kerf gives them as nullable, for curves of other kinds).
+                case GeomType.Circle when edge.ArcCenter is { } c && edge.Normal() is { } n && edge.Radius is { } radius:
+                    return new Round(shape, name, V.Of(c), V.Of(n), radius, false);
                 default:
                     return new Other(shape, name, V.Of(edge.Center()));
             }
@@ -229,7 +230,7 @@ public static class Measuring
                 // The axis's point at the hole's top rim (the highest of its circles' centres), so a line drawn from it
                 // lies across the face a maker looks at rather than buried halfway down; or level with its middle.
                 var along = V.Of(axis.Direction);
-                var rims = face.Edges().Where(e => e.GeomType == GeomType.Circle).Select(e => V.Of(e.ArcCenter)).ToList();
+                var rims = face.Edges().Where(e => e.GeomType == GeomType.Circle).Select(e => e.ArcCenter).OfType<Point3D>().Select(p => V.Of(p)).ToList();
                 var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Position), along);
                 return new Round(shape, name, at, along, r, true);
             }
@@ -365,9 +366,9 @@ public static class Measuring
     private static Reading? Outline(Face face, Settings settings)
     {
         var edges = face.OuterWire().Edges();
-        if (edges.Count == 1 && edges[0].GeomType == GeomType.Circle && Math.Abs(edges[0].Length - 2 * Math.PI * edges[0].Radius) < 1e-6 * Math.Max(1, edges[0].Length))
+        if (edges.Count == 1 && edges[0].GeomType == GeomType.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
         {
-            return new Reading("Outline, a circle", Length(settings, 2 * edges[0].Radius), "across");
+            return new Reading("Outline, a circle", Length(settings, 2 * radius), "across");
         }
 
         if (edges.Count != 4 || edges.Any(e => e.GeomType != GeomType.Line))
