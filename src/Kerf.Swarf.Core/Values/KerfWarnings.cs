@@ -88,6 +88,29 @@ public static class KerfWarnings
         }
     }
 
+    // A probe is a trial (Warned.Trying), so synchronous only, for the same reason: what asynchronous work does after the
+    // probe returns would be counted as the node's. Refused where it is written, as Warned.Trying refuses it.
+    private const string NotAsync = "A probe keeps no warnings only while its work runs, on this thread: probe each synchronous step instead.";
+
+    [Obsolete(NotAsync, error: true)]
+    // Before the ValueTask overloads, as an async lambda could be either.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public static Task Probe(Func<Task> work) => throw new NotSupportedException(NotAsync);
+
+    [Obsolete(NotAsync, error: true)]
+    // Before the ValueTask overloads, as an async lambda could be either.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public static Task<T> Probe<T>(Func<Task<T>> work) => throw new NotSupportedException(NotAsync);
+
+    [Obsolete(NotAsync, error: true)]
+    public static ValueTask Probe(Func<ValueTask> work) => throw new NotSupportedException(NotAsync);
+
+    [Obsolete(NotAsync, error: true)]
+    public static ValueTask<T> Probe<T>(Func<ValueTask<T>> work) => throw new NotSupportedException(NotAsync);
+
+    [Obsolete(NotAsync, error: true)]
+    public static IAsyncEnumerable<T> Probe<T>(Func<IAsyncEnumerable<T>> work) => throw new NotSupportedException(NotAsync);
+
     /// <summary>
     /// The value with Kerf's raised warnings added: one that is already a warning of the value's (Kerf gives a result's
     /// warning both ways) is the same warning, not another; one raised several times is one warning, counted. The same is

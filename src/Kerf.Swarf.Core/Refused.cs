@@ -80,18 +80,62 @@ public static class Warned
     /// <summary>
     /// Work tried only to find something out, its answer used but what it built thrown away (a figure to advise, confirmed
     /// by building it): what Kerf warns in it isn't about what the code goes on to give, so <see cref="Kept"/> keeps none.
+    /// The work must be done, all of it, on this thread before it returns: see the overloads below.
     /// </summary>
     public static T Trying<T>(System.Func<T> work)
     {
+        // The trial is marked by a count on this thread alone, as the exported code may not carry what would follow work
+        // to other threads, so only synchronous work is in it: whatever a task's continuation, another thread or a lazy
+        // sequence does after this returns is outside the trial, and what Kerf warns in it would be kept as the node's.
+        // Swarf's own build refuses work that returns a task, at compile time (the overloads below, which exported code,
+        // compiled in Swarf first, has no need of); these catch, in a debug build, what slips past them as an object, and
+        // work that leaves this thread.
+        var thread = System.Environment.CurrentManagedThreadId;
         s_trialDepth++;
         try
         {
-            return work();
+            var answer = work();
+            System.Diagnostics.Debug.Assert(!Unfinished(answer), "Warned.Trying was given work that finishes after it returns, so its warnings would be kept.");
+            return answer;
         }
         finally
         {
+            System.Diagnostics.Debug.Assert(System.Environment.CurrentManagedThreadId == thread, "Warned.Trying's work moved to another thread, outside the trial.");
             s_trialDepth--;
         }
     }
+
+    // <not-exported>
+    // Asynchronous work can't be tried: it goes on after Trying has returned and its count has fallen, so Kerf's warnings in
+    // the rest of it would be kept. Refused where it is written, not found later as a warning that should not be there.
+    private const string NotAsync = "Warned.Trying keeps no warnings only while its work runs, on this thread: try each synchronous step instead.";
+
+    [System.Obsolete(NotAsync, error: true)]
+    // Before the ValueTask overloads, as an async lambda could be either.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public static System.Threading.Tasks.Task Trying(System.Func<System.Threading.Tasks.Task> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    // Before the ValueTask overloads, as an async lambda could be either.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    public static System.Threading.Tasks.Task<T> Trying<T>(System.Func<System.Threading.Tasks.Task<T>> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    public static System.Threading.Tasks.ValueTask Trying(System.Func<System.Threading.Tasks.ValueTask> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    public static System.Threading.Tasks.ValueTask<T> Trying<T>(System.Func<System.Threading.Tasks.ValueTask<T>> work) => throw new System.NotSupportedException(NotAsync);
+
+    [System.Obsolete(NotAsync, error: true)]
+    public static System.Collections.Generic.IAsyncEnumerable<T> Trying<T>(System.Func<System.Collections.Generic.IAsyncEnumerable<T>> work) =>
+        throw new System.NotSupportedException(NotAsync);
+    // </not-exported>
+
+    // What would go on after Trying returns: a task, a value task or an asynchronous sequence, given back as some wider type.
+    private static bool Unfinished(object? answer) =>
+        answer is System.Threading.Tasks.Task or System.Threading.Tasks.ValueTask ||
+        (answer?.GetType() is { } type &&
+         (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(System.Threading.Tasks.ValueTask<>) ||
+          System.Linq.Enumerable.Any(type.GetInterfaces(), i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Collections.Generic.IAsyncEnumerable<>))));
 }
 // </exported>

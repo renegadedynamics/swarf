@@ -525,6 +525,49 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void A_trial_or_a_probe_of_asynchronous_work_doesnt_compile()
+    {
+        // A trial is marked on its thread for as long as its work runs (Warned.Trying), so work that goes on after it
+        // returns would have its warnings kept: a task, a value task or an asynchronous sequence, given to a trial or a
+        // probe, is refused where it is written. Synchronous work compiles as before.
+        static IEnumerable<string> Errors(string call)
+        {
+            var code = $$"""
+                using System.Threading.Tasks;
+                using Kerf.Swarf.Core;
+                using Kerf.Swarf.Core.Values;
+                internal static class Trial
+                {
+                    private static async System.Collections.Generic.IAsyncEnumerable<int> Sequence() { await Task.Yield(); yield return 1; }
+                    private static Value Bool() => new BooleanValue(true);
+                    private static Task<int> Later() => Task.FromResult(1);
+                    internal static void Run() { _ = Sequence(); _ = Bool(); _ = Later(); {{call}}; }
+                }
+                """;
+            var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Trial" + Guid.NewGuid().ToString("N"),
+                [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(code)],
+                ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(p)),
+                new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+            return compilation.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.Id + " " + d.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        foreach (var trial in new[] { "Warned.Trying", "KerfWarnings.Probe" })
+        {
+            foreach (var work in new[]
+                     {
+                         "async () => { await Task.Yield(); return 1; }", "() => Task.FromResult(1)", "async () => await Task.Yield()", "() => Task.CompletedTask",
+                         "() => new ValueTask<int>(1)", "() => default(ValueTask)", "async () => { await Task.Yield(); return Bool(); }", "() => Sequence()", "Later",
+                     })
+            {
+                Assert.True(Errors($"_ = {trial}({work})").Select(e => e[..6]).SequenceEqual(["CS0619"]), $"{trial}({work}) gave {string.Join(", ", Errors($"_ = {trial}({work})"))}");
+            }
+
+            Assert.Empty(Errors($"_ = {trial}(() => 1)"));
+            Assert.Empty(Errors($"_ = {trial}(() => Bool())"));
+        }
+    }
+
+    [Fact]
     public void Kerf_090s_new_codes_read_well_already()
     {
         static ErrorValue Said(string operation, string code) =>
