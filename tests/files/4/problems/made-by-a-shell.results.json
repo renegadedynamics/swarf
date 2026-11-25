@@ -34,9 +34,22 @@
     "warnings": []
   },
   "3": {
-    "kind": "error",
-    "code": "swarf.made-by-unrecorded",
-    "cause": "3",
-    "warnings": []
+    "kind": "part",
+    "solids": 1,
+    "faces": 31,
+    "edges": 64,
+    "volume": 7155.787536631753,
+    "area": 7363.695843873367,
+    "bounds": [
+      -20,
+      -15,
+      0,
+      20,
+      15,
+      20
+    ],
+    "warnings": [
+      "swarf.selection-not-remembered"
+    ]
   }
 }

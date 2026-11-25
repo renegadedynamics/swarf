@@ -249,14 +249,23 @@ public sealed class ExtentTests
     // ----- What the made-by step gives
 
     [Fact]
-    public async Task A_tapered_extrusion_cant_be_named_by_what_it_made_and_says_so()
+    public async Task A_tapered_extrusion_drafted_is_named_by_what_it_made_and_one_lofted_says_it_cant()
     {
+        // Kerf 0.10.0-offline.5 keeps a record of a tapered extrusion whose sides it drafts (its decision 32710): made a new
+        // solid from a sketch, all six of its faces are the extrusion's, as an untapered one's are. It had none.
         var square = Rect(10, 10);
         var tapered = Distance(square, 5, 10).Named("boss");
         var made = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(tapered), SelectorSteps.Of([new MadeByStep(Ref(tapered))]), null)));
-        var error = ErrorOf(await Last(square, tapered, made));
+        Assert.Equal(6, Assert.IsType<FacesValue>(await Last(square, tapered, made)).Count);
+
+        // A profile Kerf lofts (an ellipse's curve) still has none, which is said.
+        var oval = Kerf.Swarf.Core.Sketching.SketchNodes.Create("ellipse oval (0, 0) (20, 0) 5\nfix oval");
+        var lofted = Distance(oval, 4, 5).Named("lofted");
+        var unmade = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(lofted), SelectorSteps.Of([new MadeByStep(Ref(lofted))]), null)));
+        var error = ErrorOf(await Last(oval, lofted, unmade));
         Assert.Equal(SwarfSteps.MadeByUnrecorded, error.Code);
         Assert.Contains("Kerf keeps no record", error.Message, StringComparison.Ordinal);
+        Assert.Contains("a taper of curves Kerf lofts", error.Try, StringComparison.Ordinal);
     }
 
     [Fact]
