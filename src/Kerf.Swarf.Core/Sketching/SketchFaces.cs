@@ -81,7 +81,7 @@ public static class SketchFaces
             // joined ends Kerf's didn't, the regions are made again of the curves as joined, so a corner open by 5e-7 is
             // closed for both alike, never a loop that has no region (the review: a square open so by 5e-7 threw).
             var found = moved
-                ? Kerf.Modeling.Operations.MakeRegions(loops.SelectMany(l => l).Select(l => (IShape)l.Edge).Concat(open.SelectMany(o => o.Edges).Select(e => (IShape)e.Edge))) is var again && again.TryGetValue(out var joined)
+                ? Warned.Kept(Kerf.Modeling.Operations.MakeRegions(loops.SelectMany(l => l).Select(l => (IShape)l.Edge).Concat(open.SelectMany(o => o.Edges).Select(e => (IShape)e.Edge)))) is var again && again.TryGetValue(out var joined)
                     ? joined.Faces() : []
                 : regions.Faces();
             // An outline left open by a hair (its ends a hundredth of its size apart or less) is refused, saying so, whether or

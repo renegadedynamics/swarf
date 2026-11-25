@@ -183,8 +183,9 @@ public sealed record SketchView(
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
                                    IReadOnlySet<string> selected, NumberUnit length, bool showingFree = false)
     {
-        // In conflict: what the error names, and the fewest Kerf found can't hold together, given as a warning beside it
-        // (ConstrainedSketches.InConflict); that warning marks them as in conflict, never as warned.
+        // In conflict: what the error names, and the fewest Kerf suspects, not certainly, can't hold together, its warning
+        // beside it (ConstrainedSketches.InConflict); drawn as in conflict, never as warned, until the owner says whether a
+        // suspected conflict should look different.
         var conflict = ConstrainedSketches.InConflict(solution.Issues).ToHashSet(StringComparer.Ordinal);
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning && i.Code != SketchCodes.SuspectedConflict).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);

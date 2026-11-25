@@ -85,7 +85,7 @@ public static class ConstrainedSketches
         {
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
-            // Its warnings, the fewest constraints that can't hold together among them, name what they're of as places.
+            // Its warnings, the fewest constraints Kerf suspects can't hold together among them, name what they're of as places.
             var named = at is null ? [] : InConflict(at.Issues).Select(Explain.Sketch).ToList();
             var failed = ErrorValue.From(solved) with { Where = named };
             return new(at is null ? failed : failed with { Warnings = [.. at.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf)] }, at, Failed: true);
@@ -259,15 +259,11 @@ public static class ConstrainedSketches
 
     /// <summary>
     /// What a failed solve names as in conflict: the ids of its errors (a not-converged error's are the constraints still
-    /// unmet), and the fewest constraints Kerf found can't hold together, which it gives as a warning beside the error
+    /// unmet), and the fewest constraints Kerf suspects, not certainly, can't hold together, which it gives as a warning beside the error
     /// (Kerf 0.10.0, <c>sketching.suspected-conflict</c>). Each once, in the order named.
     /// </summary>
     public static IReadOnlyList<string> InConflict(IEnumerable<Kerf.Diagnostic> issues) =>
         [.. issues.Where(i => i.Severity == Severity.Error || i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal)];
-
-    /// <summary>The fewest constraints a failed solve found can't hold together (<c>sketching.suspected-conflict</c>'s ids).</summary>
-    public static IReadOnlySet<string> Suspected(IEnumerable<Kerf.Diagnostic> issues) =>
-        issues.Where(i => i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
     public static Notice NoticeOf(Kerf.Diagnostic issue) => new(issue.Code.Value, Explain.GeneralWarning)

@@ -1605,7 +1605,7 @@ public static partial class DrawingSketch
     // The regions of some loops' curves, each kept where its rule keeps it.
     private static IEnumerable<Shape> Regions(RegionsOf r, Planned plan, CancellationToken cancellationToken)
     {
-        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)));
+        var made = Warned.Kept(Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf))));
         if (!made.TryGetValue(out var sketch))
         {
             throw new InvalidOperationException("No regions.");

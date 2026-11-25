@@ -1075,7 +1075,8 @@ code and shapes (`WarningScope.Diagnostics`), so `Explain` says it as it says a 
 fail): Kerf gives a result's warning on the result alone, and to a capture scope only what no result carries, so a
 warning of a result Swarf's code goes on with without making the node's value of it (a Boolean inside a Hole, a Join's
 list taken a tool at a time, the shared code the exported program runs too) is given to `Warned.Kept`, which keeps it
-for the node (and, in the exported program, in `Warned.Said`); a failure's and a probe's aren't kept; and a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
+for the node (and, in the exported program, in `Warned.Said`); a failure's, a probe's and a trial's (`Warned.Trying`) aren't kept.
+And from Kerf 0.10.0 (request 14), a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
 that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
 from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
 builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces

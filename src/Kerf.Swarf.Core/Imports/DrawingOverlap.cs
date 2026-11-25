@@ -547,7 +547,7 @@ public static partial class DrawingSketch
                         counts.KerfCalls++;
                     }
 
-                    next.Add(level[i].Add(level[i + 1]).Value);
+                    next.Add(Warned.Kept(level[i].Add(level[i + 1])).Value);
                 }
                 else
                 {

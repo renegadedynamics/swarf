@@ -849,9 +849,18 @@ public static class FeatureDepth
         Judge(faces, distance, both, taper, out made, out _, shapeKnown);
 
     // The same, giving the warning of a taper whose volume couldn't be checked closely enough, if any.
+    // Where Kerf's own check refused the taper as inexact, its words are the detail of whatever fault is found after.
     private static Fault? Judge(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, out string? doubt,
                                 bool shapeKnown = false)
     {
+        var fault = Judged(faces, distance, both, taper, out made, out doubt, shapeKnown, out var kerfWords);
+        return fault is not null && kerfWords is not null && fault.KerfWords is null ? fault with { KerfWords = kerfWords } : fault;
+    }
+
+    private static Fault? Judged(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, out string? doubt,
+                                 bool shapeKnown, out string? kerfWords)
+    {
+        kerfWords = null;
         made = default!;
         doubt = null;
         var normal = OneWay(faces, "taper the extrusion");
@@ -879,9 +888,9 @@ public static class FeatureDepth
 
         // </not-exported>
         // Kerf judges a taper itself too (Kerf 0.10.0, its decisions 3201 to 3205), failing with a code where it changes
-        // shape (how far along, its bound), can't be offset, or isn't the volume it should be. The solid it built and found
-        // wrong is judged by Swarf's guards as before, so Swarf's words say what is wrong; where they pass it, Kerf's check
-        // still refuses it, never shown as right.
+        // shape (how far along, its bound), can't be offset, or isn't the volume it should be. For a profile of one outline,
+        // the solid it built and found wrong is judged by Swarf's guards as before, so Swarf's words say what is wrong; where
+        // they pass it, Kerf's check still refuses it, never shown as right. Kerf's words are the detail of any refusal.
         Kerf.Diagnostic? inexact = null;
         try
         {
@@ -900,6 +909,19 @@ public static class FeatureDepth
                 }
 
                 inexact = wrong;
+                kerfWords = wrong.Message;
+
+                // Kerf lofts each outline of the profile apart and refuses at the first that is off, carrying that one
+                // loft, not the profile's solid: with more than one outline (a hole, an O), what it carries can't be judged
+                // as the taper, so the refusal is Kerf's own check's, never figures of a solid nobody built.
+                if (faces.Sum(f => 1 + f.InnerWires().Count) > 1)
+                {
+                    return new Fault(Check.WrongVolume, "Kerf's own check of the tapered sides it built for one of the profile's outlines finds them not the taper's")
+                    {
+                        Lofted = !faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle)), FreeCorner = freeCorner,
+                        KerfWords = wrong.Message,
+                    };
+                }
             }
 
             made = built;
@@ -1278,13 +1300,14 @@ public static class FeatureDepth
         var mostTaper = Down(System.Math.Atan(fits / side) * 180 / System.Math.PI);
         // Through is confirmed at the length it would be built, as the build has its own rule for the extra past the face.
         var length = through ? ThroughLength(faces, side, System.Math.Sign(taper) * mostTaper) : side;
-        if (mostTaper > 0 && Judge(faces, System.Math.Sign(distance) * length, both, System.Math.Sign(taper) * mostTaper, out _, shapeKnown: !through) is null)
+        // Each figure is tried and the trial thrown away: what Kerf warns in it isn't the node's (Warned.Trying).
+        if (mostTaper > 0 && Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * length, both, System.Math.Sign(taper) * mostTaper, out _, shapeKnown: !through)) is null)
         {
             advice.Add($"the taper at most {F(System.Math.Sign(taper) * mostTaper)}°");
         }
 
         var mostDistance = Down((both ? 2 : 1) * fits / tan);
-        if (!through && mostDistance > 0 && Judge(faces, System.Math.Sign(distance) * mostDistance / (both ? 2 : 1), both, taper, out _, shapeKnown: true) is null)
+        if (!through && mostDistance > 0 && Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * mostDistance / (both ? 2 : 1), both, taper, out _, shapeKnown: true)) is null)
         {
             advice.Add($"the Distance at most {F(mostDistance)} mm");
         }

@@ -299,11 +299,12 @@ public static class Explain
         new([], ["sketching.flipped"], c =>
             ($"The solve flipped part of the sketch to the other side{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Check the sketch is the way round you meant; a constraint on the side holds it.")),
-        // Kerf 0.10.0's new findings: the fewest constraints that can't hold together, beside a failed solve's error; a side
-        // the solve chose where the drawing was on neither; a line it shortened far from how it was drawn.
+        // Kerf 0.10.0's new findings: the fewest constraints Kerf suspects can't hold together, beside a failed solve's
+        // error, which Kerf says isn't certain (they may have a solution it didn't reach), so neither do Swarf's words; a
+        // side the solve chose where the drawing was on neither; a line it shortened far from how it was drawn.
         new([], ["sketching.suspected-conflict"], c =>
-            ($"These constraints look to be what can't all hold together{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
-             "Remove or change one of them, or make one of the dimensions driven.")),
+            ($"These constraints may be what can't all hold together, though it isn't certain: the solve may not have reached an answer they have{(c.Where.Count > 0 ? $" ({Join(c.Where.Select(p => p.Description))})" : "")}.",
+             "Draw the geometry nearer to what the dimensions say and try again; if it still fails, remove or change one of these, or make one of the dimensions driven.")),
         new([], ["sketching.side-chosen"], c =>
             ($"The sketch was drawn on neither side, so the solve chose one{(c.Where.Count > 0 ? $" for {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Check the sketch is the way round you meant; draw it on the side you mean, or add a constraint that says which.")),

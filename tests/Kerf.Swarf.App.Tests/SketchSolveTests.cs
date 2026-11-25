@@ -392,9 +392,11 @@ public sealed partial class SketchSolveTests
     // square about the origin, 400 mm²; and the path of a 20 mm line and a quarter arc of radius 10 about (20, 10), open.)
     // (25 November 2026, Kerf 0.10.0-offline.4's K4: the two solves that don't converge, "conflicting" and "angles",
     // recorded again from the nodes, each checked by hand: still not converged, with the same code and Swarf's words; Kerf's
-    // detail no longer names the fewest constraints that can't hold together, which are its warning beside the error now
-    // (sketching.suspected-conflict, in Swarf's words), each of them given the failure as its error; and "angles" retried
-    // from the drawing, as K4's solve does where an angle was drawn far from holding, so more steps are counted.)
+    // detail no longer names the fewest constraints it suspects can't hold together, which are its warning beside the
+    // error now (sketching.suspected-conflict, in Swarf's words, saying it isn't certain), each of them given the failure
+    // as its error naming those suspected alone (the review: one named only by the warning had named five unmet others);
+    // and "angles" retried from the drawing, as K4's solve does where an angle was drawn far from holding, so more steps
+    // are counted.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

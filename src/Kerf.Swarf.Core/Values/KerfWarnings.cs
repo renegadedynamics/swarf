@@ -21,18 +21,15 @@ public static class KerfWarnings
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
-    // How deep in a probe this flow of the work is: its own, so a probe on one thread doesn't hide another's warnings.
-    private static readonly AsyncLocal<int> Probing = new();
-
     // Swarf's code gives the warnings of the Kerf results it goes on with to Warned.Kept, which passes them here: set
     // before the first scope is opened, as nothing is kept outside one.
     static KerfWarnings() => Warned.Relay = Keep;
 
     // The warnings of a result Kerf gave that the work goes on with, kept for the node's value; outside a node's work, or
-    // within a probe, kept nowhere. Said once, however often they are given (With).
+    // within a probe (Warned.Trying keeps none), kept nowhere. Said once, however often they are given (With).
     private static void Keep(IEnumerable<Kerf.Diagnostic> warnings)
     {
-        if (Current.Value is { } scope && Probing.Value == 0)
+        if (Current.Value is { } scope)
         {
             lock (scope.Kept)
             {
@@ -77,18 +74,16 @@ public static class KerfWarnings
     {
         if (Current.Value is not { } scope)
         {
-            return work();
+            return Warned.Trying(work);
         }
 
         var from = scope.Kerf.Diagnostics.Count;
-        Probing.Value++;
         try
         {
-            return work();
+            return Warned.Trying(work);
         }
         finally
         {
-            Probing.Value--;
             scope.Probed.Add((from, scope.Kerf.Diagnostics.Count));
         }
     }

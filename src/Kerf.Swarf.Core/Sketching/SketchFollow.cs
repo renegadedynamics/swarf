@@ -508,7 +508,7 @@ public static class SketchFollow
                     {
                         foreach (var issue in stuck.Issues)
                         {
-                            // The fewest that can't hold together are Kerf's warning beside the error (sketching.suspected-conflict).
+                            // The fewest Kerf suspects can't hold together are Kerf's warning beside the error (sketching.suspected-conflict).
                             if (issue.Severity == Kerf.Severity.Error || issue.Code == SketchCodes.SuspectedConflict)
                             {
                                 foreach (var id in issue.Ids)
@@ -1160,7 +1160,7 @@ public static class SketchFollow
     private static bool Collapsed(Kerf.Result<SketchSolution> solved) =>
         solved.TryGetInvalid(out var stopped) && System.Linq.Enumerable.Any(stopped.Issues, i => i.Severity == Kerf.Severity.Error && i.Code == SketchCodes.Degenerate);
 
-    // Whether Kerf's error names any of these, or its warning of the fewest that can't hold together does.
+    // Whether Kerf's error names any of these, or its warning of the fewest it suspects can't hold together does.
     private static bool NamesAny(Kerf.Result<SketchSolution> solved, string[] ids)
     {
         if (!solved.TryGetInvalid(out var stopped))

@@ -232,6 +232,8 @@ public sealed class EllipseSplineTaperTests
     [Theory]
     [InlineData("Hi")]
     [InlineData("O")]
+    [InlineData("o")]
+    [InlineData("0")]
     [InlineData("D")]
     public async Task Text_tapered_is_made_right_or_refused_saying_why(string text)
     {
@@ -243,15 +245,19 @@ public sealed class EllipseSplineTaperTests
             case "Hi":
                 Assert.IsType<PartValue>(value); // lines: drafted, as before
                 break;
-            case "O":
+            case "O" or "o" or "0":
             {
-                // Free-form curves, but no corner: lofted exactly by Kerf 0.10.0-offline.3, and accepted. Offline.4's taper
-                // (K3's) builds it of the wrong volume, which both its check and Swarf's guard find: refused, blaming no
-                // corner, never shown as right.
+                // Free-form curves, but no corner, and a hole: accepted on Kerf 0.10.0-offline.3. Offline.4 lofts each
+                // outline apart and refuses at its own check of the first that is off, carrying that one loft, not the
+                // letter's solid (for the O, the hole's, 22.611 mm³). So the refusal is Kerf's check's, Kerf's words the
+                // detail, and never figures of a solid nobody built; blaming no corner.
                 var wrong = Assert.IsType<ErrorValue>(value);
                 Assert.Equal(BuiltIn.TaperCloses, wrong.Code);
+                Assert.Contains("Kerf's own check of the tapered sides it built for one of the profile's outlines finds them not the taper's", wrong.Message, StringComparison.Ordinal);
                 Assert.Contains("its loft of this profile isn't exact here", wrong.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain("mm³", wrong.Message, StringComparison.Ordinal);
                 Assert.DoesNotContain("corner", wrong.Message + wrong.Try, StringComparison.Ordinal);
+                Assert.False(string.IsNullOrWhiteSpace(wrong.Detail));
                 break;
             }
             default:
