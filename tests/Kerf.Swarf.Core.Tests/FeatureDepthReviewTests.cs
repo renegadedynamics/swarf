@@ -562,10 +562,12 @@ public sealed class FeatureDepthReviewTests
         var half = HalfDisc();
         await AdviceHolds(half, 4, 60);
 
-        // Leaning out 60° over 5.5 mm its corners are kept, but Kerf's solid is short of what the sides describe.
+        // Leaning out 60° over 5.5 mm its corners are kept, but Kerf's draft fails and its loft is short of what the sides
+        // describe: Kerf 0.10.0-offline.5 measures it and refuses it, with true figures, which Swarf says.
         var refused = ErrorOf(await Last([.. half, Distance(half[^1], 5.5, -60)]));
         Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-        Assert.Contains("the tapered solid Kerf built isn't the one the profile describes", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Kerf couldn't draft this profile's sides exactly, so it lofted them", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("The solid Kerf built holds 2752.842 mm³, where the taper holds 2781.636 mm³ (1.04% less than the taper's).", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -661,13 +663,21 @@ public sealed class FeatureDepthReviewTests
     }
 
     [Fact]
-    public async Task Kerfs_wrong_volume_with_the_shape_kept_is_said_as_its_fault_with_another_figure_to_try()
+    public async Task Kerfs_loft_too_far_from_the_taper_with_the_shape_kept_is_said_with_its_figures()
     {
+        // Swarf's guard refused this by the volume, as Kerf's fault at this length; Kerf 0.10.0-offline.5 refuses it itself,
+        // its loft 0.434 mm from the taper's sides, past the 0.05 mm Swarf passes, and says so in figures, which Swarf's words
+        // give. Over 8 mm the draft holds, and it is built.
         var half = HalfDisc();
         var refused = ErrorOf(await Last([.. half, Distance(half[^1], 5.5, -60)]));
-        Assert.Contains("Kerf built this taper wrongly at this length", refused.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Try another Distance or taper", refused.Try, StringComparison.Ordinal);
-        Assert.IsType<PartValue>(await Last([.. half, Distance(half[^1], 8, -60)]));
+        Assert.Equal("A taper of -60° over a Distance of 5.5 mm can't be made near enough: Kerf couldn't draft this profile's sides exactly, so it lofted " +
+                     "them to its outline offset at the far end, and its loft strays from the taper's sides by up to 0.434 mm (0.0772 mm on average), more " +
+                     "than the 0.05 mm Swarf accepts. The solid Kerf built holds 2752.842 mm³, where the taper holds 2781.636 mm³ (1.04% less than the taper's).",
+                     refused.Message);
+        Assert.Equal("Extrude it straight, with a Taper of 0°, which is exact.", refused.Try);
+        Assert.False(string.IsNullOrWhiteSpace(refused.Detail));
+        var made = Assert.IsType<PartValue>(await Last([.. half, Distance(half[^1], 8, -60)]));
+        Assert.Empty(made.Warnings);
     }
 
     [Fact]

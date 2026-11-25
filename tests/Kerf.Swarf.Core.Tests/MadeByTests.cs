@@ -154,9 +154,16 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.Equal(5, faces.Count);
         Assert.Single(faces.Faces, f => Math.Abs(f.Center().Z - 7) < 1e-6);
 
-        // Made a new solid, it has no record at all, which is said.
+        // Made a new solid, Kerf 0.10.0-offline.5 keeps its record (its decision 32710; it kept none): made from faces, a
+        // solid from what held none, so all six of the slab's faces are its own.
         var alone = Node("op.thicken", ("faces", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2))).Named("alone");
-        Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, alone, Selecting(MadeBy(Selects.Faces, alone, alone)))).Code);
+        var slabFaces = Assert.IsType<FacesValue>(await Selected(plate, alone, Selecting(MadeBy(Selects.Faces, alone, alone))));
+        Assert.Equal(6, slabFaces.Count);
+        Assert.Single(slabFaces.Faces, f => Math.Abs(f.Center().Z - 7) < 1e-6);
+
+        // Thickened each side, the face goes inside and Kerf drops the record: still none, which is said.
+        var both = Node("op.thicken", ("faces", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2)), ("direction", Choice("each-side"))).Named("both");
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, both, Selecting(MadeBy(Selects.Faces, both, both)))).Code);
     }
 
     [Fact]
@@ -256,16 +263,29 @@ public sealed class MadeByTests(ITestOutputHelper output)
     [Fact]
     public async Task An_operation_Kerf_records_nothing_of_is_said_and_what_to_do()
     {
-        // A shell's record is Kerf's to keep, and Kerf 0.9.0 keeps none.
+        // A split's record is Kerf's to keep, and Kerf keeps none.
+        var plate = Plate();
+        var halved = Node("op.split", ("shape", Ref(plate)), ("plane", PlaneOf("YZ")), ("keep", Choice("bottom"))).Named("halved");
+        var split = await Failed(plate, halved, Selecting(MadeBy(Selects.Faces, halved, halved)));
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, split.Code);
+        Assert.Equal("Swarf can't say which faces halved made: Kerf keeps no record of what that operation makes.", split.Message);
+        Assert.Contains("a Sweep, a Shell, a Thicken one way", split.Try, StringComparison.Ordinal);
+        Assert.Contains("not a Split, a Scale", split.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_shell_made_its_inside_walls_and_floor()
+    {
+        // Kerf 0.10.0-offline.5 keeps a shell's record (its decision 32710; it kept none). The made-by step reads it as it
+        // reads any (Select.Last): what the shell brought, its five inside faces, the four walls and the floor 2 mm in; the
+        // plate's outside faces are the plate's. (Kerf's own made-by credits the inside to the plate, by its offset rule:
+        // which a maker means waits on the owner's ruling, and the step is left as it was built.)
         var plate = Plate();
         var hollow = Node("op.shell", ("openings", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2))).Named("hollow");
-        var shell = await Failed(plate, hollow, Selecting(MadeBy(Selects.Faces, hollow, hollow)));
-        Assert.Equal(SwarfSteps.MadeByUnrecorded, shell.Code);
-        Assert.Equal("Swarf can't say which faces hollow made: Kerf keeps no record of what that operation makes.", shell.Message);
-        Assert.Contains("not a Shell, a Split", shell.Try, StringComparison.Ordinal);
-
-        var halved = Node("op.split", ("shape", Ref(plate)), ("plane", PlaneOf("YZ")), ("keep", Choice("bottom"))).Named("halved");
-        Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, halved, Selecting(MadeBy(Selects.Faces, halved, halved)))).Code);
+        var inside = Assert.IsType<FacesValue>(await Selected(plate, hollow, Selecting(MadeBy(Selects.Faces, hollow, hollow))));
+        Assert.Equal(5, inside.Count);
+        Assert.Single(inside.Faces, f => Math.Abs(f.Center().Z + 3) < 1e-6); // the floor, 2 mm above the plate's bottom at -5
+        Assert.Equal(4, inside.Faces.Count(f => Math.Abs(Math.Abs(f.Center().X) - 28) < 1e-6 || Math.Abs(Math.Abs(f.Center().Y) - 18) < 1e-6));
     }
 
     [Fact]

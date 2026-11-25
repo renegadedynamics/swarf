@@ -1514,7 +1514,9 @@ public sealed class FileCompatibilityTests
         }
 
         {
-            // A shell, which Kerf 0.9.0 keeps no record of.
+            // A shell, which Kerf 0.9.0 kept no record of: its made-by was refused. Kerf 0.10.0-offline.5 keeps one (its
+            // decision 32710), so the made-by step now answers (the inside's edges) and the fillet is built. A replacement
+            // that shows the refusal waits on the owner.
             var box = Box();
             var hollow = N("op.shell", ("openings", new Selector(Selects.Faces, Ref(box), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null)), ("thickness", Mm(2)));
             var made = new Selector(Selects.Edges, Ref(hollow), SelectorSteps.Of([new MadeByStep(Ref(hollow))]), null);

@@ -129,84 +129,166 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public void Every_bolt_of_the_table_at_every_length_allowance_and_hand()
+    // The gated sweeps' cases (SWARF_THREAD_SWEEP=1, or the slow suite's SWARF_SLOW_SUITE=1, as the App tests' SlowSuite
+    // reads it; SWARF_THREAD_SWEEP_ONLY to name rows): every row of the thread table at three lengths, three allowances and
+    // both hands, a case each, so each is judged and named on its own and none runs silent past the hang limit. Without
+    // either switch, one case that does nothing, so the ordinary run's count is what it was.
+    private static IEnumerable<(string Key, double Major, double Pitch)> SweptRows()
     {
-        if (Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP") != "1")
-        {
-            return;
-        }
-
-        // A head twice the thread's size and a shank of it on top, threaded from the shank's free end: three turns, two
-        // diameters, the whole four diameters; at each allowance and hand.
         var only = Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP_ONLY");
-        foreach (var row in TableLibrary.Swarf.Rows(TableKind.Threads).Where(r => only is null || only.Split(',').Contains(r.Key)))
-        {
-            var (major, pitch) = (row.Number("major"), row.Number("pitch"));
-            var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Min));
-            var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, major)));
-            var bolt = head.Add([shank.Shape]).Value;
-            var face = bolt.Faces().Where(f => f.GeomType == GeomType.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
-            foreach (double? length in new double?[] { 3 * pitch, 2 * major, null })
-            {
-                foreach (var allowance in new[] { 0, 0.2, 0.4 })
-                {
-                    foreach (var left in new[] { false, true })
-                    {
-                        var clock = System.Diagnostics.Stopwatch.StartNew();
-                        string outcome;
-                        try
-                        {
-                            var said = new List<Threads.Finding>();
-                            var part = Threads.Threaded(bolt, face, "the size", major, pitch, allowance, length, left, chamfer: true, said);
-                            outcome = $"ok, {part.Faces().Count} faces{(said.Count > 0 ? ", " + string.Join(", ", said.Select(s => s.Code)) : "")}";
-                        }
-                        catch (Refused refused)
-                        {
-                            outcome = $"{refused.Code}: {refused.Said} {refused.Detail}";
-                        }
-
-                        output.WriteLine($"bolt {row.Key} {(length is { } l ? $"{l:0.##} mm" : "whole")}, allowance {allowance}, {(left ? "left" : "right")}: {outcome} ({clock.ElapsedMilliseconds} ms)");
-                    }
-                }
-            }
-        }
+        return TableLibrary.Swarf.Rows(TableKind.Threads).Where(r => only is null || only.Split(',').Contains(r.Key))
+                           .Select(r => (r.Key, r.Number("major"), r.Number("pitch")));
     }
 
-    [Fact]
-    public void The_whole_table_at_every_length_allowance_and_hand()
+    private static bool Sweeping =>
+        Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP") == "1" || Environment.GetEnvironmentVariable("SWARF_SLOW_SUITE") == "1";
+
+    public static TheoryData<string, double, bool, double, bool> SweptHoles()
     {
-        if (Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP") != "1")
+        var data = new TheoryData<string, double, bool, double, bool>();
+        if (!Sweeping)
         {
-            return;
+            data.Add("off", 0, false, 0, false);
+            return data;
         }
 
-        var only = Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP_ONLY");
-        foreach (var row in TableLibrary.Swarf.Rows(TableKind.Threads).Where(r => only is null || only.Split(',').Contains(r.Key)))
+        foreach (var (key, major, pitch) in SweptRows())
         {
-            var (major, pitch) = (row.Number("major"), row.Number("pitch"));
             foreach (var (length, through) in new[] { (3 * pitch, false), (2 * major, true), (4 * major, false) })
             {
                 foreach (var allowance in new[] { 0, 0.2, 0.4 })
                 {
                     foreach (var left in new[] { false, true })
                     {
-                        var clock = System.Diagnostics.Stopwatch.StartNew();
-                        string outcome;
-                        try
-                        {
-                            var (part, said) = Cut(major, pitch, allowance, length, through, left);
-                            outcome = $"ok, {part.Faces().Count} faces{(said.Count > 0 ? ", " + string.Join(", ", said.Select(s => s.Code)) : "")}";
-                        }
-                        catch (Refused refused)
-                        {
-                            outcome = $"{refused.Code}: {refused.Said} {refused.Detail}";
-                        }
-
-                        output.WriteLine($"{row.Key} {(through ? "through" : "blind")} {length:0.##} mm, allowance {allowance}, {(left ? "left" : "right")}: {outcome} ({clock.ElapsedMilliseconds} ms)");
+                        data.Add(key, length, through, allowance, left);
                     }
                 }
             }
         }
+
+        return data;
+    }
+
+    public static TheoryData<string, double, double, bool> SweptBolts()
+    {
+        var data = new TheoryData<string, double, double, bool>();
+        if (!Sweeping)
+        {
+            data.Add("off", 0, 0, false);
+            return data;
+        }
+
+        foreach (var (key, major, pitch) in SweptRows())
+        {
+            // A length of 0 is the whole face.
+            foreach (var length in new[] { 3 * pitch, 2 * major, 0 })
+            {
+                foreach (var allowance in new[] { 0, 0.2, 0.4 })
+                {
+                    foreach (var left in new[] { false, true })
+                    {
+                        data.Add(key, length, allowance, left);
+                    }
+                }
+            }
+        }
+
+        return data;
+    }
+
+    // The one refusal a swept case may give: an allowance the size's thread can't take, which is the rule, not a fault.
+    private static void OnlyTheAllowanceRule(Refused refused, string what) =>
+        Assert.True(refused.Code == "swarf.thread-allowance", $"{what}: {refused.Code}: {refused.Said} {refused.Detail}");
+
+    [Theory]
+    [MemberData(nameof(SweptBolts))]
+    public void Every_bolt_of_the_table_at_every_length_allowance_and_hand(string key, double length, double allowance, bool left)
+    {
+        if (key == "off")
+        {
+            return;
+        }
+
+        // A head twice the thread's size and a shank of it on top, threaded from the shank's free end: three turns, two
+        // diameters, the whole four diameters. Cut once (Kerf 0.10.0-offline.5): valid, one solid, never thread-wrong.
+        var row = TableLibrary.Swarf.Rows(TableKind.Threads).Single(r => r.Key == key);
+        var (major, pitch) = (row.Number("major"), row.Number("pitch"));
+        var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Min));
+        var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, major)));
+        var bolt = head.Add([shank.Shape]).Value;
+        var face = bolt.Faces().Where(f => f.GeomType == GeomType.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+        var what = $"bolt {key} {(length > 0 ? $"{length:0.##} mm" : "whole")}, allowance {allowance}, {(left ? "left" : "right")}";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var said = new List<Threads.Finding>();
+            var part = Threads.Threaded(bolt, face, "the size", major, pitch, allowance, length > 0 ? length : null, left, chamfer: true, said);
+            Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid, $"{what}: not valid");
+            Assert.Single(part.Solids());
+            // What it took, against the tools' union worked independently (ThreadVolumes.Judge: a part in a million and the
+            // working's own error).
+            var (taken, allowed) = ThreadVolumes.Judge(finer => ThreadVolumes.Bolt(major, pitch, allowance, major / 2, 4 * major, length > 0 ? length : null, chamfer: true, finer));
+            Assert.True(Math.Abs(bolt.Volume - part.Volume - taken) <= allowed, $"{what}: took {bolt.Volume - part.Volume} against {taken}, give or take {allowed}");
+            output.WriteLine($"{what}: ok, {part.Faces().Count} faces ({clock.ElapsedMilliseconds} ms)");
+        }
+        catch (Refused refused)
+        {
+            OnlyTheAllowanceRule(refused, what);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SweptHoles))]
+    public void The_whole_table_at_every_length_allowance_and_hand(string key, double length, bool through, double allowance, bool left)
+    {
+        if (key == "off")
+        {
+            return;
+        }
+
+        // Cut once (Kerf 0.10.0-offline.5): valid, one solid, never thread-wrong; through, the volume its form and lead-in
+        // take (Pappus, the lead-in's cone, the far end's plain bore), to a part in a million of the plate; blind, the tools'
+        // union worked independently (ThreadVolumes.Judge: a part in a million and the working's own error).
+        var row = TableLibrary.Swarf.Rows(TableKind.Threads).Single(r => r.Key == key);
+        var (major, pitch) = (row.Number("major"), row.Number("pitch"));
+        var what = $"{key} {(through ? "through" : "blind")} {length:0.##} mm, allowance {allowance}, {(left ? "left" : "right")}";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var (part, _) = Cut(major, pitch, allowance, length, through, left);
+            Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid, $"{what}: not valid");
+            Assert.Single(part.Solids());
+            if (through)
+            {
+                var side = 3 * major + 10;
+                var rMajor = (major + allowance) / 2;
+                var exit = Math.PI * (rMajor + Threads.Hair) * (rMajor + Threads.Hair) * pitch / 16 - Removed(major, pitch, allowance, pitch / 16);
+                var expected = side * side * length - Removed(major, pitch, allowance, length) - Threads.LeadInTakes(major, pitch, allowance, length) - exit;
+                Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * side * side * length, $"{what}: {part.Volume} against {expected}");
+            }
+            else
+            {
+                var side = 3 * major + 10;
+                var tall = length + 2 * major;
+                var (taken, allowed) = ThreadVolumes.Judge(finer => ThreadVolumes.Hole(major, pitch, allowance, length, false, null, leadIn: true, -tall, finer));
+                Assert.True(Math.Abs(side * side * tall - part.Volume - taken) <= allowed, $"{what}: took {side * side * tall - part.Volume} against {taken}, give or take {allowed}");
+            }
+
+            output.WriteLine($"{what}: ok, {part.Faces().Count} faces ({clock.ElapsedMilliseconds} ms)");
+        }
+        catch (Refused refused)
+        {
+            OnlyTheAllowanceRule(refused, what);
+        }
+    }
+
+    // The volume a thread through a slab L thick takes, with no lead-in: Pappus over its form, a pitch at a time.
+    private static double Removed(double major, double pitch, double allowance, double length)
+    {
+        var side = Threads.Side((major + allowance) / 2, (Threads.MinorOf(major, pitch) + allowance) / 2, pitch);
+        var polygon = new List<(double R, double Z)> { (0, -pitch / 2) };
+        polygon.AddRange(side);
+        polygon.Add((0, pitch / 2));
+        return 2 * Math.PI * Threads.FirstMoment(polygon) * length / pitch;
     }
 }

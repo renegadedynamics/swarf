@@ -515,10 +515,13 @@ public static partial class BuiltIn
             return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
         }
 
-        // With its lead-in, a threaded hole is two cuts (Threads.LeadIn says why), and Kerf's record is the second's alone.
+        // A threaded hole is one cut of its tools, the lead-in among them, but its mouth's and far end's plain bores are a
+        // second, and a hole made from its sleeve is the sleeve sewn in: where Kerf's record isn't of a step given the
+        // target itself, it is of the last step alone, and what the hole made can't be read from it.
         var made = new PartValue(cut)
         {
-            Unrecorded = leadIn ? "its lead-in chamfer is cut after the thread, and Kerf's record is of the chamfer's cut alone" : null,
+            Unrecorded = cut.History is not { } record || record.Before.Any(b => b.IsSame(target.Shape)) ? null
+                : "it is made in more than one step (its thread's cut, then its mouth's or far end's plain bores, or a sleeve cut once and sewn in), and Kerf's record is of the last alone",
             Threads = [.. where.Select((w, n) => new ThreadMark("", ThreadName(size), left, n + 1, PlaceOf(w, pitch, inside: true)))],
         };
         // A threaded hole always cuts (its check measured it), so of the cut's checks only the pieces it may leave are asked,

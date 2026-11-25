@@ -629,6 +629,11 @@ public sealed record Notice(string Code, string Message)
     /// <summary>Whether the message is still the general one, waiting for <see cref="Values.Explain"/>.</summary>
     internal bool Unexplained { get; init; }
 
+    /// <summary>The numbers Kerf's warning carries by name (Kerf's <c>Diagnostic.Values</c>), in Kerf's order: a taper's
+    /// largest and mean distance from the taper's sides, for <see cref="Values.Explain"/> to say as numbers, never read from
+    /// Kerf's words. Not part of what the maker sees (the message says them), so not of equality.</summary>
+    internal IReadOnlyList<(string Name, double Value)> KerfValues { get; init; } = [];
+
     /// <summary>
     /// The node a warning was raised at, where it travels with what is made from that node (C24): a model edge's changed
     /// selection or its ends changing places, said on the sketch and on what is made from the sketch, since what they
@@ -660,6 +665,7 @@ public sealed record Notice(string Code, string Message)
     {
         Detail = ErrorValue.Words(diagnostic.Message),
         Where = Place.Of(diagnostic.Shapes),
+        KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
         Unexplained = true,
     };
 

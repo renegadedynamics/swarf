@@ -202,6 +202,12 @@ public static class Explain
              "Close the sketch's outline so it encloses a face: a sketch of points or open curves has none.")),
 
         // The Booleans, and the features and patterns that join, cut or intersect.
+        // A result Kerf made and couldn't show right (from 0.10.0-offline.5 a cut by several tools is checked point by point,
+        // its decisions 9602 and 9603: a thread of three starts is one), refused rather than given wrong, after every other
+        // way Kerf tries.
+        new([.. Booleans.Except(Faceless)], ["result.invalid"], c =>
+            ($"Kerf couldn't {Verb(c.Operation)} these {(c.Sketches ? "sketches" : "solids")} and be sure the result is right: what it made failed its own check, so it was refused rather than given wrong.",
+             "Move the tool a little (0.01 mm will do), so faces that only just touch or lie on each other clearly cross or part; or make the tool of fewer overlapping pieces.")),
         // Join, Cut and Intersect take two solids or two sketches (D12): which, by the target.
         new(Booleans, ["boolean.*"], c => c.Sketches
             ? ($"Kerf couldn't {Verb(c.Operation)} these sketches.",
@@ -282,6 +288,15 @@ public static class Explain
             ("Some edges branch: more than two meet at a point, so they don't make one outline.",
              "Draw each outline so that two edges meet at each corner.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
+        // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
+        // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's
+        // check, but was made another way, which is said, as a near touch is what causes it.
+        new([], ["boolean.fuzzy-value"], c =>
+            ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again, allowing faces a little apart to count as touching; Kerf's check finds this one right.",
+             "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
+        new([], ["boolean.other-way-round"], c =>
+            ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again with the solids taken the other way round; Kerf's check finds this one right.",
+             "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
         // A drawn sketch's open curves beside its faces (Kerf names them; ConstrainedSketches keeps them as open curves): a
         // helper line, or a gap in an outline.
         new([Operations.Flow.Sketch], ["modeling.curves-enclose-nothing"], _ =>
@@ -318,6 +333,16 @@ public static class Explain
         new([], ["sketching.ambiguous"], c =>
             ($"The sketch could solve more than one way{(c.Where.Count > 0 ? $" at {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Add a constraint that says which.")),
+        // A taper Kerf lofted and built, its sides measured and found further from the taper's than Kerf.Modeling's
+        // tolerance, within the limit Swarf passes (Kerf 0.10.0's decision 3206): built, with how far it strays, so the maker
+        // judges whether that is near enough for the part.
+        new([], ["modeling.taper-approximate"], c =>
+            ($"The taper is approximate: Kerf lofted the profile's sides, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides by up to " +
+             $"{Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", "largest") ?? 0)}" +
+             (c.Value("modeling.taper-approximate", "mean") is { } mean ? $" ({Operations.FeatureDepth.Millimetres(mean)} on average)" : "") +
+             $", within the {Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", DiagnosticValue.Limit) ?? Operations.FeatureDepth.TaperLimit)} Swarf accepts" +
+             (c.Value("modeling.taper-approximate", "volume-error") is { } error ? $"; it holds {Operations.FeatureDepth.Percent(error)} its taper's volume." : "."),
+             "If that is too far for this part, draw the profile with lines and arcs, whose sides Kerf drafts exactly, or extrude it straight, with a Taper of 0°.")),
         new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
         new([], ["exchange.*"], _ => ("Part of the file couldn't be written or read.", null)),
     ];
@@ -388,7 +413,8 @@ public static class Explain
                     return ReferenceEquals(where, n.Where) ? n : n with { Where = where };
                 }
 
-                var said = Say(Warnings, new Case(operation, noun, inputs, where, [n.Code], [])) ?? ($"Kerf warns about this {noun}.", null);
+                var said = Say(Warnings, new Case(operation, noun, inputs, where, [n.Code], [.. n.KerfValues.Select(v => (n.Code, v.Name, v.Value))])) ??
+                           ($"Kerf warns about this {noun}.", null);
                 return n with { Message = said.Message, Try = said.Try, Where = where, Unexplained = false };
             }),
         ];
@@ -414,6 +440,31 @@ public static class Explain
         }
 
         return null;
+    }
+
+    // Which of a tapered profile's lofts a figure is of (Kerf's wire: 0 the outer outline, then the holes), counting the
+    // holes of the profile it was given, where it is a sketch: Kerf numbers a face's holes, and a profile of several faces
+    // (a word) has more than one of each, so a number is said only where the profile has one face.
+    private static string Loft(Case c, double? wire)
+    {
+        var faces = TryInput(c, "profile") is SketchValue s ? s.Sketch.Faces() : null;
+        var holes = faces?.Sum(f => f.InnerWires().Count);
+        return wire is not { } w || w < 0.5
+            ? holes is 0 ? "its loft" : faces is { Count: 1 } ? "its outer outline's loft" : "the loft of an outer outline"
+            : holes == 1 ? "its hole's loft"
+            : faces is { Count: 1 } ? $"the loft of its hole {NumberValue.Format(Math.Round(w))}" : "the loft of one of its holes";
+    }
+
+    private static Value? TryInput(Case c, string name)
+    {
+        try
+        {
+            return c.Inputs?[name];
+        }
+        catch (KeyNotFoundException)
+        {
+            return null;
+        }
     }
 
     private static string Verb(string operation) => operation switch

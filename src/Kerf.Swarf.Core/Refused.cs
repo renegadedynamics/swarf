@@ -63,8 +63,22 @@ public static class Warned
     /// </summary>
     public static global::Kerf.Result<T> Kept<T>(global::Kerf.Result<T> result)
     {
-        var warnings = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(result.Diagnostics, d => d.Severity == global::Kerf.Severity.Warning));
-        if (result.IsSuccess && warnings.Count > 0 && s_trialDepth == 0)
+        if (result.IsSuccess)
+        {
+            Keep(result.Diagnostics);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Kerf's warnings on a result the code goes on with, kept as <see cref="Kept"/> keeps them: for a result made once and
+    /// used again (a thread's sleeve, cut once for every hole of its kind), so each use says what Kerf warned of making it.
+    /// </summary>
+    public static void Keep(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> diagnostics)
+    {
+        var warnings = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(diagnostics, d => d.Severity == global::Kerf.Severity.Warning));
+        if (warnings.Count > 0 && s_trialDepth == 0)
         {
             foreach (var w in warnings)
             {
@@ -73,8 +87,6 @@ public static class Warned
 
             Relay?.Invoke(warnings);
         }
-
-        return result;
     }
 
     /// <summary>
