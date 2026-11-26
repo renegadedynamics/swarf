@@ -686,10 +686,24 @@ public static class FitChecks
             }
         }
 
-        // A flanks' figure Kerf couldn't prove is said as found, with the least it may be: a thread's own fit is a note.
+        // Flanks Kerf can't prove apart at all may touch: warned, never a note. Otherwise the threads' fit is a note, and
+        // where Kerf couldn't prove the flanks' least, the fit is said as the allowances make it, with the figure found as
+        // the most they are apart, not a loose least that says less than the allowances do.
+        if (flanks is { Proved: false } loose && loose.Least <= Meeting)
+        {
+            return new FitPair(a, b, FitKind.Unchecked, Unproven,
+                               $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, but couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart " +
+                               "and couldn't prove there is no nearer place, so whether the threads touch isn't known.")
+            {
+                Distance = loose.Found, Nearest = near,
+            };
+        }
+
         var fit = flanks is { } f
-            ? $"their {thread.Size} threads go together, {(f.Proved ? Mm(f.Found) : $"at most {Checks.Fine(f.Found)}")} mm apart on their flanks at the nearest" +
-              $"{(f.Proved ? "" : $" (Kerf couldn't prove there is no nearer place: {f.Lowest})")}: the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)"
+            ? f.Proved
+                ? $"their {thread.Size} threads go together, {Mm(f.Found)} mm apart on their flanks at the nearest: the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)"
+                : $"their {thread.Size} threads go together, at most {Checks.Fine(f.Found)} mm apart on their flanks at the nearest: the fit their allowances leave by construction " +
+                  $"({Mm(thread.Allowances)} mm on the diameter between them; Kerf couldn't prove the flanks' least to the last place)"
             : $"their {thread.Size} threads go together, the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them), though Kerf couldn't measure their flanks apart";
         var said = $"Not measured: from the faces lying wholly within the thread (within {Mm(thread.Major)} mm of its axis, along it and a pitch beyond) to the other part's " +
                    $"other faces, which can hide a place nearer than the least gap only within {Mm(margin)} mm of the thread.";
@@ -727,13 +741,22 @@ public static class FitChecks
         };
     }
 
+    // A nut Kerf can't prove clear of its pocket may touch it: warned, never a note; otherwise the trap's fit, as its
+    // Allowance makes it.
     private static FitPair TrapFit(int a, int b, string nut, string holder, Checks.Apart apart, (Vector3, Vector3) near) =>
-        new(a, b, FitKind.Fit, "swarf.fit-trap",
-            $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {Checks.Fine(apart.Found)}")} mm from its pocket at the nearest" +
-            $"{(apart.Proved ? "" : $" (Kerf couldn't prove there is no nearer place: {apart.Lowest})")}: the fit the trap's Allowance leaves.")
-        {
-            Distance = apart.Found, Nearest = near,
-        };
+        apart is { Proved: false, Least: <= Meeting }
+            ? new(a, b, FitKind.Unchecked, Unproven,
+                  $"{Cap(nut)} sits in the nut trap of {holder}, but couldn't be checked to the end: Kerf found it {Checks.Fine(apart.Found)} mm from its pocket and couldn't prove " +
+                  "there is no nearer place, so whether it touches the pocket isn't known.")
+            {
+                Distance = apart.Found, Nearest = near,
+            }
+            : new(a, b, FitKind.Fit, "swarf.fit-trap",
+                  $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {Checks.Fine(apart.Found)}")} mm from its pocket at the nearest: " +
+                  $"the fit the trap's Allowance leaves{(apart.Proved ? "" : " by construction (Kerf couldn't prove the least to the last place)")}.")
+            {
+                Distance = apart.Found, Nearest = near,
+            };
 
     /// <summary>A tapped hole's thread and a bolt's that go together: one size, one helix; the hole's axis and the span both
     /// fill along it.</summary>

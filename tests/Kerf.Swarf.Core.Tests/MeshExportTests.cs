@@ -220,6 +220,21 @@ public sealed class MeshExportTests
     }
 
     [Fact]
+    public void An_STL_of_bodies_Kerf_cant_prove_meet_or_part_names_them_with_what_Kerf_found()
+    {
+        // Two 1 mm cubes 1.05e-6 apart: over touching's 1e-6 by Kerf's figure, but Kerf proves a distance only to within its
+        // deflection, 1e-7, so they may be 0.95e-6 apart, and touch. Their meshes share no point (single precision holds
+        // 0.5 and 0.50000105 apart). Said as not checked, by name, with both figures; never as apart.
+        static Shape Cube(double x) => (new Location(new Kerf.Geometry.Point3D(x, 0, 0)) * new Box(1, 1, 1)).Shape;
+        var (a, b) = (Cube(0), Cube(1 + 1.05e-6));
+        var warnings = ShapeExport.Write(new ExportTarget(new("n"), "The parts", new Part(new[] { a, b }), [new("base", a), new("lid", b)]), ShapeFormat.Stl,
+                                         ExportSettings.Default, cancellationToken: Token).Warnings;
+        Assert.DoesNotContain(warnings, w => w.Code == "swarf.export-stl-bodies-meet");
+        var notChecked = Assert.Single(warnings, w => w.Code == "swarf.export-stl-meeting-unchecked");
+        Assert.Contains("Kerf couldn't prove whether one pair touches (base and lid, found 0.00000105 mm apart, and may touch)", notChecked.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Meshes_with_no_solid_meet_by_their_points_and_many_pairs_are_named_a_few_at_a_time()
     {
         // Imported meshes have no solid to measure, so meet by the points the file holds: tetrahedra along the x axis, each

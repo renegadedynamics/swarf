@@ -444,8 +444,10 @@ public static class Measuring
         var result = Kerf.Measurement.MeasureOperations.Distance(a.Shape, b.Shape);
         if (Core.Operations.Checks.Proof(result) is not { } apart || !result.TryGetValue(out var found))
         {
+            // Kerf's failure as its shorthand raises it, said as Kerf couldn't measure this; and if it somehow gives a
+            // figure the second time, still none is shown that Kerf failed to give.
             a.Shape.DistanceToWithClosestPoints(b.Shape);
-            throw new InvalidOperationException("there is no distance between them to give.");
+            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null);
         }
 
         var nearest = apart.Found;

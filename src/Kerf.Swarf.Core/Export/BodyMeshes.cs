@@ -258,7 +258,8 @@ public static class BodyMeshes
         var pad = (float)(settings.Millimetres + Meeting);
         var boxes = meshes.Select(m => Box(m.Positions, pad)).ToList();
         var met = new List<(int A, int B, int Edges)>();
-        var (notChecked, notMeasured, notProved, distances) = (0, 0, 0, 0);
+        var (notChecked, notMeasured, distances) = (0, 0, 0);
+        var notProved = new List<(int A, int B, Operations.Checks.Apart Apart)>();
         for (var i = 0; i < meshes.Count; i++)
         {
             for (var j = i + 1; j < meshes.Count; j++)
@@ -297,7 +298,7 @@ public static class BodyMeshes
                 }
                 else if (apart.Within(Meeting) is not { } meets)
                 {
-                    notProved++;
+                    notProved.Add((i, j, apart));
                 }
                 else if (meets)
                 {
@@ -323,7 +324,7 @@ public static class BodyMeshes
             });
         }
 
-        if (notChecked + notMeasured + notProved > 0)
+        if (notChecked + notMeasured + notProved.Count > 0)
         {
             var why = new List<string>(3);
             if (notMeasured > 0)
@@ -331,9 +332,14 @@ public static class BodyMeshes
                 why.Add($"Kerf couldn't measure the distance between {(notMeasured == 1 ? "one pair" : $"{notMeasured} pairs")}");
             }
 
-            if (notProved > 0)
+            // Each pair Kerf couldn't settle, by name, with what Kerf found and the least it proved, up to three.
+            if (notProved.Count > 0)
             {
-                why.Add($"Kerf couldn't prove whether {(notProved == 1 ? "one pair touches" : $"{notProved} pairs touch")}, as they come too near to call");
+                static string Of(Operations.Checks.Apart a) =>
+                    $"found {Operations.Checks.Fine(a.Found)} mm apart, {(a.Least <= Meeting ? "and may touch" : $"and at least {Operations.Checks.Fine(a.Least)} mm")}";
+                var named = string.Join("; ", notProved.Take(3).Select(p => $"{names[p.A]} and {names[p.B]}, {Of(p.Apart)}")) +
+                            (notProved.Count > 3 ? $"; and {notProved.Count - 3} more" : "");
+                why.Add($"Kerf couldn't prove whether {(notProved.Count == 1 ? "one pair touches" : $"{notProved.Count} pairs touch")} ({named})");
             }
 
             if (notChecked > 0)
