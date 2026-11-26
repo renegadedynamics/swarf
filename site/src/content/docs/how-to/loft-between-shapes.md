@@ -41,6 +41,9 @@ curves through and a ruled one has a crease.
 - **"The sections can't be lofted":** every section must have the same number of holes, and each must be on a plane of
   its own. A square with a hole in it can't loft to a plain circle, and sections all at the same height enclose
   nothing: check each Place's plane. Kerf's words beneath the error say which.
+- **"The loft folds back through itself between its sections":** the loft's surface would turn back on itself, so its
+  solid would hold the wrong volume, and it is refused rather than shown. Add sections between the ones that change
+  most, turn the sections alike, or try Ruled.
 
 The [Loft reference](/swarf/reference/operations/features/op-loft/) lists every parameter;
 [List](/swarf/reference/operations/structure/value-list/) and

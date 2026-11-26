@@ -72,6 +72,73 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void A_shell_of_a_taper_whose_faces_meet_nearly_tangent_fails_saying_so_without_blaming_the_walls()
+    {
+        // Kerf 0.10.0-offline.6's decision 3214: a line meeting an arc of radius 10 whose tangent turns from it by a
+        // thousandth of a radian, tapered 5° over 4 mm, has exact sides, a plane and a cone, which Kerf's offset can't shell
+        // 0.5 mm in, though its earlier lofted sides shelled. The walls fit (the profile is 10 mm across), so the words
+        // mustn't say only that they're too thick.
+        const double theta = 1e-3;
+        static Kerf.Geometry.Point3D P(double x, double y) => new(x, y, 0);
+        Kerf.Geometry.Point3D On(double a) => P(-10 * Math.Sin(theta) + 10 * Math.Sin(a + theta), 10 * Math.Cos(theta) - 10 * Math.Cos(a + theta));
+        var face = Kerf.Topology.Face.Make(Kerf.Topology.Wire.Make([
+            Kerf.Topology.Edge.MakeLine(P(-10, 0), P(0, 0)), Kerf.Topology.Edge.MakeThreePointArc(On(0), On(Math.PI / 4), On(Math.PI / 2)),
+            Kerf.Topology.Edge.MakeLine(On(Math.PI / 2), P(-10, On(Math.PI / 2).Y)), Kerf.Topology.Edge.MakeLine(P(-10, On(Math.PI / 2).Y), P(-10, 0))]));
+        var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = 5 });
+        Assert.True(tapered.IsSuccess);
+        Assert.DoesNotContain(tapered.Diagnostics, d => d.Severity == Kerf.Severity.Warning);
+        var top = tapered.Value.Faces().Where(f => f.GeomType == Kerf.Modeling.GeomType.Plane).MaxBy(f => f.Center().Z)!;
+        var shelled = Kerf.Modeling.Operations.Offset(tapered.Value, -0.5, new Kerf.Modeling.Operations.OffsetOptions { Openings = [top] });
+        TestContext.Current.TestOutputHelper?.WriteLine(shelled.IsSuccess ? $"shelled {shelled.Value.Volume}" : $"{shelled.Error!.Code}: {shelled.Error.Message}");
+        Assert.False(shelled.IsSuccess);
+
+        var inputs = new Operations.Inputs(new Dictionary<string, Value> { ["openings"] = new FacesValue([top], tapered.Value), ["thickness"] = new NumberValue(0.5, Dimension.Length) });
+        var said = Explain.Error("op.shell", "Shell", inputs, ErrorValue.From(shelled));
+        Assert.Equal("The shell couldn't be made with walls 0.5 mm thick.", said.Message);
+        Assert.EndsWith("Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.",
+                        said.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_offset_Kerf_makes_near_its_distance_says_how_far_it_strays()
+    {
+        // Kerf 0.10.0-offline.6's decision 10202: an ellipse 20 × 2 drawn in by 0.705 mm, past the 0.2 mm its ends curve
+        // about, is offset with short straight lines in place of its curve there, within 0.000691 mm of the distance. Built,
+        // with the warning, in Swarf's words, Kerf's the detail.
+        var oval = Kerf.Swarf.Core.Sketching.SketchNodes.Create("ellipse e (0, 0) (20, 0) 2\nfix e");
+        var offset = Node("op.offset", ("shape", Ref(oval)), ("distance", Mm(-0.705)));
+        var made = Assert.IsType<SketchValue>((await Run(oval, offset))[offset.Id]);
+        var said = Assert.Single(made.Warnings);
+        Assert.Equal("offset.approximate", said.Code);
+        Assert.Equal("The offset is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place, " +
+                     "which stray from the true offset by up to 0.000691 mm.", said.Message);
+        Assert.StartsWith("If that is too far for this part", said.Try, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(said.Detail));
+
+        // A taper checked against such an offset says so in a taper's words (Kerf raises it once, on the extrusion).
+        var taper = Assert.Single(Explain.Notices("op.extrude", "Extrude", null,
+            [Notice.From(Diagnostic.Warning(new DiagnosticCode("offset.approximate"), "Kerf's words.").WithValue("largest", 0.0006912))]));
+        Assert.StartsWith("Kerf checked the taper against an offset of the profile's outline that isn't exact", taper.Message, StringComparison.Ordinal);
+        Assert.EndsWith("which stray from the true offset by up to 0.000691 mm.", taper.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("op.loft", "construction.loft-folds", "The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.")]
+    [InlineData("op.loft", "construction.no-volume", "The loft encloses no volume, so there is no solid to give.")]
+    [InlineData("op.loft", "modeling.not-planar", "The loft's first or last section doesn't lie in one plane, so it can't close that end of the solid with a flat face.")]
+    [InlineData("op.sweep", "construction.sweep-folds", "The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.")]
+    public void A_loft_or_sweep_Kerf_refuses_as_folded_or_unclosed_is_said_so(string operation, string code, string message)
+    {
+        // Kerf 0.10.0-offline.6 refuses a loft or a sweep that folds back on itself or holds less than nothing (its
+        // decisions 10203 and 10207), and a loft whose end section isn't flat (10204), where it gave them: said as that, not
+        // as the general "can't be lofted", which blames the sections' edges and holes.
+        var said = Explain.Error(operation, null, null, ErrorValue.From(Diagnostic.Error(new DiagnosticCode(code), "Kerf's words.")));
+        Assert.Equal(message, said.Message);
+        Assert.False(string.IsNullOrWhiteSpace(said.Try));
+        Assert.Equal("Kerf's words.", said.Detail);
+    }
+
+    [Fact]
     public void Kerfs_numbers_are_said_by_name_not_read_from_its_words()
     {
         // Kerf's words say other numbers on purpose: the message's come from the values alone.
@@ -485,7 +552,7 @@ public sealed class ErrorsAsDataTests
             .WithValue("volume-error", -4.45e-7).WithValue("wire", 0);
         var said = Assert.Single(Explain.Notices("op.extrude", "Extrude", null, [Notice.From(approximate)]));
         Assert.Equal(ModelingDiagnostics.TaperApproximate.Value, said.Code);
-        Assert.Equal("The taper is approximate: Kerf lofted the profile's sides, and the loft of an outer outline strays from the taper's sides by up to " +
+        Assert.Equal("The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and the loft of an outer outline strays from the taper's sides by up to " +
                      "0.0000224 mm (0.000000796 mm on average), within the 0.05 mm Swarf accepts; it holds 0.0000445% less than its taper's volume.", said.Message);
         Assert.StartsWith("If that is too far for this part", said.Try, StringComparison.Ordinal);
         Assert.Equal("Kerf's words.", said.Detail);
