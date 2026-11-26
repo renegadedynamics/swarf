@@ -158,6 +158,33 @@ public sealed class ThreadedHoleTests
         Assert.Contains(warned.Warnings, w => w.Code == "swarf.thread-wall");
     }
 
+    // The review of kerf/offline-7: a wall at or just past the least wall (1 mm beyond M5's major radius of 2.6) is within
+    // Kerf's allowance of it (a thousandth of 3.6 mm), so which side it is isn't proved. The wall check only warns, so such a
+    // wall is said to be thin, never the hole refused: each built in offline.6 and failed in offline.7's first round.
+    [Theory]
+    [InlineData(16.4, true)] // wall 1, the least wall exactly
+    [InlineData(16.99, true)] // wall 0.41
+    [InlineData(16.402, true)] // wall 0.998, proved thin
+    [InlineData(16.0, false)] // wall 1.4, proved thick enough
+    public async Task A_thread_by_the_plates_side_at_about_the_least_wall_warns_never_refuses(double x, bool thin)
+    {
+        var made = Assert.IsType<PartValue>(await Last(Drilled(5, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"point a ({x}, 0)\nfix a"), ("thread", Choice("M5")))));
+        Assert.Equal(thin, made.Warnings.Any(w => w.Code == "swarf.thread-wall"));
+    }
+
+    [Theory]
+    [InlineData(7.2, true)] // wall 1
+    [InlineData(7.204, true)] // wall 1.002: within Kerf's allowance of the least wall, so not proved thick enough
+    [InlineData(7.3, false)] // wall 1.05
+    [InlineData(8.0, false)] // wall 1.4
+    public async Task A_thread_down_a_boss_at_about_the_least_wall_warns_never_refuses(double diameter, bool thin)
+    {
+        var boss = Node("part.cylinder", ("diameter", Mm(diameter)), ("height", Mm(10)));
+        var tapped = Node("op.hole", ("at", Vector(0, 0, 10)), ("target", Ref(boss)), ("kind", Choice("threaded")), ("thread", Choice("M5")));
+        var made = Assert.IsType<PartValue>(await Last(Tabled(Linked(boss, tapped))));
+        Assert.Equal(thin, made.Warnings.Any(w => w.Code == "swarf.thread-wall"));
+    }
+
     [Fact]
     public async Task A_blind_thread_deeper_than_its_part_isnt_said_to_have_a_thin_wall()
     {

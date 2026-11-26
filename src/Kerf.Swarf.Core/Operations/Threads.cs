@@ -315,7 +315,7 @@ public static class Threads
 
                     var c = face.Center();
                     var depth = -((c.X - frame.Origin.X) * z0.X + (c.Y - frame.Origin.Y) * z0.Y + (c.Z - frame.Origin.Z) * z0.Z);
-                    if (System.Math.Abs(depth - near) < 0.01 && Checks.Within(face, At(frame, 0, 0, -depth), 1e-6))
+                    if (System.Math.Abs(depth - near) < 0.01 && Checks.Within(face, At(frame, 0, 0, -depth), 1e-6, "where the hole's floor is"))
                     {
                         found.Add((depth, now));
                         break;
@@ -569,7 +569,7 @@ public static class Threads
                     continue;
                 }
 
-                if (!Checks.Within(surface, At(frame, r, angle, z), SurfaceTolerance) && !wrong.Contains(what))
+                if (!Checks.Within(surface, At(frame, r, angle, z), SurfaceTolerance, "whether the thread's surface is where its form puts it") && !wrong.Contains(what))
                 {
                     wrong.Add(what);
                 }
@@ -616,12 +616,13 @@ public static class Threads
             {
                 var b = ((Shape)face).Bounds();
                 if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Within(face, line, 1e-6))
+                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6) == true)
                 {
                     continue;
                 }
 
-                if (Checks.Within(face, along, reach - 1e-9))
+                // Only a warning hangs on it: a wall Kerf can't prove thick enough is said to be thin, never refused.
+                if (Checks.Near(face, along, reach - 1e-9) != false)
                 {
                     thin.Add(n + 1);
                     break;
@@ -812,7 +813,8 @@ public static class Threads
             }
 
             // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
-            if (face.GeomType == GeomType.Plane && Checks.Within(face, line, 1e-6))
+            // Where Kerf can't prove a face's place against the sleeve, no sleeve: the thread is cut in the part itself.
+            if (face.GeomType == GeomType.Plane && Checks.Near(face, line, 1e-6) is not false)
             {
                 var plane = new Plane(face);
                 if (System.Math.Abs(System.Math.Abs(plane.ZDir.ToVector().Dot(axisWay)) - 1) <= 1e-9)
@@ -824,7 +826,7 @@ public static class Threads
                         continue; // below a blind sleeve: the part goes on there
                     }
 
-                    if (z > 1e-6 || face.Edges().Any(e => Checks.Within(e, line, reach)))
+                    if (z > 1e-6 || face.Edges().Any(e => Checks.Near(e, line, reach) != false))
                     {
                         return null; // above the start (the tool would cut it), or an end that doesn't go right round
                     }
@@ -834,7 +836,7 @@ public static class Threads
                 }
             }
 
-            if (Checks.Within(face, along, reach))
+            if (Checks.Near(face, along, reach) != false)
             {
                 return null; // any other face within the sleeve
             }

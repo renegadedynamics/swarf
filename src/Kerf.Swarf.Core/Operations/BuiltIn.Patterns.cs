@@ -602,7 +602,8 @@ public static partial class BuiltIn
                 : [];
         }
 
-        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || !Checks.Within(Piece(n, s), target.Shape, Holes.OnFace);
+        // Only a notice hangs on it: a copy Kerf can't prove meets the target is said as apart, so the notice is given.
+        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Checks.Near(Piece(n, s), target.Shape, Holes.OnFace) != true;
         var found = new List<Notice>();
         if (choice is "cut" or "intersect")
         {
@@ -700,13 +701,13 @@ public static partial class BuiltIn
             var box = boxOf(p.n, p.s);
             var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(boxes[r], Holes.OnFace)).ToList();
             return holding.Count == 1 ? holding[0]
-                : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => Checks.Distance(() => made[r].DistanceTo(piece(p.n, p.s)))).First();
+                : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => Checks.Measured(made[r], piece(p.n, p.s)).Found).First();
         }
 
         var homes = all.ToDictionary(p => p, Home);
         var with = all.Where(p => p.n == 0).Select(p => homes[p]).ToHashSet();
         // Each apart, and whether it meets what holds the solid at all (along an edge or at a point).
-        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => Checks.Within(made[r], piece(p.n, p.s), Holes.OnFace))))];
+        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => Checks.Near(made[r], piece(p.n, p.s), Holes.OnFace) == true)))];
     }
 
     /// <summary>The warning of some of a pattern's count, cut from its target, that stop inside it having come up through its

@@ -1252,13 +1252,20 @@ print checks can't place is checked as any ceiling and said as not checked as th
 apart two real points of the shapes are, so the least is never more; Kerf proves the least to within its allowance (the
 deflection or a thousandth of the figure, whichever is more, `DistanceResult.Allowance`), or, where it searched a face
 only so far, warns `measurement.distance-unproven` with the least it may be (`lower`). `Checks.Proof` reads both as an
-`Apart` (the figure, the least, whether proved). Every check of Swarf's that turns on a distance against a figure (a
-pattern's copies landing on their solid, an Extrude up to a face and a taper's faces touching, a thread's and a nut
-trap's surface checks and walls, a hole command's spots) asks `Checks.Within`, which answers only where the figure and the
-least lie on one side, and otherwise refuses in Swarf's words (`swarf.distance-undecided`): never taken as near or as
-apart. Where Swarf only keeps a thread's mark by its stations, one Kerf can't decide is kept, not dropped. A distance an
-operation uses as a figure (a nearest step, the nearest copy) still raises Kerf's warning, said by `Explain` with its
-figures: "Kerf couldn't prove a distance the … measured is the least: it found …, and the least may be as little as …".
+`Apart` (the figure, the least, whether proved). **A check with a safe side of its own takes it** where Kerf can't
+say (`Checks.Near`, null): a thread's wall that may be thin is warned (`swarf.thread-wall`), a sleeve whose faces Kerf
+can't place isn't used (the thread is cut in the part), a nut trap's way out that may meet a hollow is closed, a
+pattern's copy that may miss its target or a joined solid is said to, a pattern whose copies may not land on it isn't
+said to add nothing, a thread's mark whose station may be gone is kept, and a hole command's spot that may be by an edge
+isn't offered. Only a check with no safe side (an Extrude up to a face and a taper's faces touching, a thread's and a
+nut trap's surface and floor) asks `Checks.Within`, which refuses in Swarf's words saying what was checked
+(`swarf.distance-undecided`: "Kerf couldn't measure a distance closely enough to tell whether two of the profile's holes
+touch: …"), never taking it as near or as apart. (*Changed* in review, 26 November 2026: the first round refused
+everywhere, and a threaded hole at the least wall, which had built, failed.) A selector's nearest step chooses by
+Kerf's figure and still raises its warning, said by `Explain` with its figures: "Kerf couldn't prove a distance measured
+for the …'s selection is the least: it found …, and the least may be as little as …, so a nearest step of a selector
+may not have chosen what is nearest". A selection's remembered point on a face asks Kerf's distance itself, so no
+warning of it reaches the node.
 Measuring gives an unproved nearest distance as found, "not proved the nearest", with the least it may be, and a headline
 made of it says "at most". A point's distance to an edge is never left unproved by Kerf (it searches faces), so a
 sketch's own joins (`SketchFaces`) are unchanged; Kerf now measures a point on an edge by its end as on it (0), not as
@@ -4547,10 +4554,11 @@ couldn't prove it at all, saying what it found and the least, or that they may e
 a figure over 1e-6 mm whose least isn't is never said as apart. So **a gap of exactly the least gap is borderline now,
 not quiet** (0.2 apart, proved to within 0.0002); one under it is still too close, and a pair clear of the allowance is
 cleared by its boxes. A pair Kerf found too close without proving the least is too close, "at most … and may be as little
-as … (Kerf couldn't prove there is no nearer place)"; a thread's flanks and a nut's pocket, a fit and a note, say the
-same of their figure. A thread's rest outside the thread is judged as any pair, so a shank Kerf can't prove clear of the
+as … (Kerf couldn't prove there is no nearer place)". A thread's flanks or a nut's pocket Kerf can't prove apart at all
+may touch, and are warned (`swarf.fit-unproven`), never a muted note; where Kerf proved them apart but not their least,
+the note gives the figure as "at most" and the fit as the allowance makes it, "by construction", not the loose least. A thread's rest outside the thread is judged as any pair, so a shank Kerf can't prove clear of the
 hole's crests is not checked, never clear. An STL's bodies that Kerf can't prove meet or don't are said as not checked
-(`swarf.export-stl-meeting-unchecked`). A mesh's gap, measured on its triangles by Swarf's own geometry, is exact for
+(`swarf.export-stl-meeting-unchecked`), up to three pairs by name with what Kerf found and the least it proved. A mesh's gap, measured on its triangles by Swarf's own geometry, is exact for
 them, as before. The summary counts borderline pairs: "1 pair is too near the line to call".
 
 ## The viewer
