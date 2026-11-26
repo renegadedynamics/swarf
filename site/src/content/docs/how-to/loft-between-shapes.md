@@ -38,9 +38,13 @@ curves through and a ruled one has a crease.
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
 - **"Sections must all be sketches; item 1 is …":** an item in the list isn't a sketch. Items count from 0, so item 1
   is the second node in the block.
-- **"The sections can't be lofted":** every section must have the same number of holes, and each must be on a plane of
-  its own. A square with a hole in it can't loft to a plain circle, and sections all at the same height enclose
-  nothing: check each Place's plane. Kerf's words beneath the error say which.
+- **"The sections can't be lofted":** every section must have the same number of holes. A square with a hole in it
+  can't loft to a plain circle. Kerf's words beneath the error say which.
+- **"The loft encloses no volume":** the sections lie on one plane, so there is nothing between them. Give each
+  section a plane of its own (check each Place's plane).
+- **"The loft folds back through itself between its sections":** the loft's surface would turn back on itself, so its
+  solid would hold the wrong volume, and it is refused rather than shown. Add sections between the ones that change
+  most, turn the sections alike, or try Ruled.
 
 The [Loft reference](/swarf/reference/operations/features/op-loft/) lists every parameter;
 [List](/swarf/reference/operations/structure/value-list/) and

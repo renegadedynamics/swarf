@@ -75,12 +75,12 @@ public static partial class BuiltIn
                 Documentation = "How far the sides lean as they go: a positive angle leans them in, so the solid narrows away from the profile (a " +
                                 "boss that comes out of a mould, a pocket narrower at the bottom); negative leans them out. Holes in the profile " +
                                 "lean the other way. 0° is straight. A taper goes only as far as the profile keeps its shape: where a side " +
-                                "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf drafts sides " +
-                                "that are lines and arcs, and lofts any other curve (an ellipse, a spline, a letter's curve) to an offset copy, which is " +
-                                "often right where the curve runs smoothly on, though not always, and slightly wrong where it meets another side at a corner: " +
-                                "Swarf checks a taper's volume wherever its profile can be offset, and refuses one built wrongly, saying so (round that corner, " +
-                                "taper less, or extrude it straight), and says where it couldn't check one. Many of a font's letters are " +
-                                "drawn with free-form curves, which it can't taper, so text often can't be: the node says which faces.",
+                                "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf drafts or rules " +
+                                "each side exactly out to its edge's offset copy: lines and arcs, and other curves too (an ellipse, a spline, a letter's " +
+                                "curve). Where it can't rule one exactly it lofts it instead, which is near but not exact, and says how far it strays: " +
+                                "Swarf checks a taper's volume wherever its profile can be offset, and refuses one built wrongly, saying so (round a corner, " +
+                                "taper less, or extrude it straight), and says where it couldn't check one. Some of a font's letters' curves can't be " +
+                                "offset, so some text can't be tapered: the node says which faces.",
             },
             .. Combining("extrusion"),
         ],

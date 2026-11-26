@@ -76,6 +76,19 @@ public sealed class LoftTests
     }
 
     [Fact]
+    public async Task Sections_on_one_plane_enclose_no_volume_and_are_refused_saying_so()
+    {
+        // Kerf 0.10.0-offline.6 refuses a loft that encloses nothing (construction.no-volume), which the guide's loft page
+        // names: two circles both on XY.
+        var wide = Disc(10);
+        var narrow = Disc(5);
+        var error = Assert.IsType<ErrorValue>(await Last(wide, narrow, Sections(At(wide, 0), At(narrow, 0)), LoftNode()));
+        Assert.Equal("The loft encloses no volume, so there is no solid to give.", error.Message);
+        Assert.Contains("on a plane of their own", error.Try, StringComparison.Ordinal);
+        Assert.NotNull(error.Detail);
+    }
+
+    [Fact]
     public async Task It_exports_as_Kerfs_Loft_and_gives_the_graphs_result()
     {
         var big = Rect(20, 20);

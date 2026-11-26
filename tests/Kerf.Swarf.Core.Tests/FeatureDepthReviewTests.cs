@@ -557,17 +557,18 @@ public sealed class FeatureDepthReviewTests
     }
 
     [Fact]
-    public async Task A_half_disc_leaning_in_is_advised_and_leaning_out_too_far_is_refused_by_the_guard()
+    public async Task A_half_disc_leaning_in_is_advised_and_leaning_out_where_the_draft_fails_is_ruled_exactly()
     {
         var half = HalfDisc();
         await AdviceHolds(half, 4, 60);
 
-        // Leaning out 60° over 5.5 mm its corners are kept, but Kerf's draft fails and its loft is short of what the sides
-        // describe: Kerf 0.10.0-offline.5 measures it and refuses it, with true figures, which Swarf says.
-        var refused = ErrorOf(await Last([.. half, Distance(half[^1], 5.5, -60)]));
-        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-        Assert.Contains("Kerf couldn't draft this profile's sides exactly, so it lofted them", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("The solid Kerf built holds 2752.842 mm³, where the taper holds 2781.636 mm³ (1.04% less than the taper's).", refused.Message, StringComparison.Ordinal);
+        // Leaning out 60° over 5.5 mm its corners are kept, but Kerf's draft fails. Kerf 0.10.0-offline.5 lofted it, 1.04%
+        // short, and refused it; offline.6 rules its sides exactly (its decisions 3208 to 3211: the arc's side a cone, the
+        // line's a plane), so it is built, clean, at the taper's 2781.636 mm³, the figure the refusal gave and Swarf's guard
+        // checks.
+        var made = Assert.IsType<PartValue>(await Last([.. half, Distance(half[^1], 5.5, -60)]));
+        Assert.Empty(made.Warnings);
+        Assert.Equal(2781.636, made.Part.Volume, 3);
     }
 
     [Fact]
@@ -663,19 +664,20 @@ public sealed class FeatureDepthReviewTests
     }
 
     [Fact]
-    public async Task Kerfs_loft_too_far_from_the_taper_with_the_shape_kept_is_said_with_its_figures()
+    public async Task A_loft_of_lines_and_arcs_too_far_from_the_taper_is_said_with_Kerfs_figures()
     {
-        // Swarf's guard refused this by the volume, as Kerf's fault at this length; Kerf 0.10.0-offline.5 refuses it itself,
-        // its loft 0.434 mm from the taper's sides, past the 0.05 mm Swarf passes, and says so in figures, which Swarf's words
-        // give. Over 8 mm the draft holds, and it is built.
-        var half = HalfDisc();
-        var refused = ErrorOf(await Last([.. half, Distance(half[^1], 5.5, -60)]));
-        Assert.Equal("A taper of -60° over a Distance of 5.5 mm can't be made near enough: Kerf couldn't draft this profile's sides exactly, so it lofted " +
+        // The words of Kerf's refusal of a loft of lines and arcs (modeling.taper-inexact, its figures true: decision 3207).
+        // The half disc leaning out 60° over 5.5 mm was such a loft (Kerf 0.10.0-offline.5) and is ruled exactly from
+        // offline.6, so no profile Swarf draws reaches it now: the refusal is said from Kerf's figures as the judge has them.
+        var refused = FeatureDepth.Inexact(-60, "over a Distance of 5.5 mm", drafted: true, both: false, volume: 2752.842, expected: 2781.636, largest: 0.434, mean: 0.0772);
+        Assert.Equal("A taper of -60° over a Distance of 5.5 mm can't be made near enough: Kerf couldn't draft or rule this profile's sides exactly, so it lofted " +
                      "them to its outline offset at the far end, and its loft strays from the taper's sides by up to 0.434 mm (0.0772 mm on average), more " +
                      "than the 0.05 mm Swarf accepts. The solid Kerf built holds 2752.842 mm³, where the taper holds 2781.636 mm³ (1.04% less than the taper's).",
-                     refused.Message);
+                     refused.Said);
         Assert.Equal("Extrude it straight, with a Taper of 0°, which is exact.", refused.Try);
-        Assert.False(string.IsNullOrWhiteSpace(refused.Detail));
+
+        // Over 8 mm the draft holds, and it is built.
+        var half = HalfDisc();
         var made = Assert.IsType<PartValue>(await Last([.. half, Distance(half[^1], 8, -60)]));
         Assert.Empty(made.Warnings);
     }

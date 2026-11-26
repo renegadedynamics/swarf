@@ -187,10 +187,13 @@ public static class BodyMeshes
     /// proven (<see cref="Proven"/>), and otherwise the cautious form. A warning with no figures (offline.5's) is said as
     /// before. A figure is cut to four significant figures the safe way: what is at least so, down; a bound, up.
     /// </summary>
-    internal static string OffTolerance(Kerf.Diagnostic d, string called, ExportSettings settings)
+    internal static string OffTolerance(Kerf.Diagnostic d, string called, ExportSettings settings) => OffTolerance(d, called, Tolerance(settings));
+
+    /// <summary>The same for a mesh made to <paramref name="tolerance"/> (said, as "0.01 mm"), not an export's: the print
+    /// checks' and the fit check's meshes, which measure on it.</summary>
+    public static string OffTolerance(Kerf.Diagnostic d, string called, string tolerance)
     {
         double? Value(string name) => d.Values.Where(v => v.Name == name).Select(v => (double?)v.Value).FirstOrDefault();
-        var tolerance = Tolerance(settings);
         if (Value(Bound) is not { } bound || !double.IsFinite(bound))
         {
             return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}.";

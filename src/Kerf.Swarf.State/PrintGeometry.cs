@@ -130,6 +130,10 @@ public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
     /// <summary>The bodies whose mesh isn't closed, so their walls couldn't be measured, by item and body.</summary>
     public IReadOnlyList<(int Item, int Body)> NotClosed { get; init; } = [];
 
+    /// <summary>Each item whose check mesh Kerf warned may be further off the true surface than the tolerance, with the
+    /// warning: what was measured on it is no closer than that.</summary>
+    public IReadOnlyList<(int Item, Kerf.Diagnostic Warning)> OffTolerance { get; init; } = [];
+
     /// <summary>How many points were measured for thin walls, and how many of them couldn't be read (a ray leaving along a
     /// face, or never leaving).</summary>
     public (int Measured, int Unread) Samples { get; init; }
@@ -405,7 +409,11 @@ public static class PrintGeometry
         // The middle of the part's footprint on the bed, back in the model's coordinates (right, back and up are square).
         var footprint = (min + max) / 2;
         var bedCentre = right * footprint.X + back * footprint.Y - d * min.Z;
-        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, FirstLayer = firstLayer, Size = max - min, BedCentre = bedCentre, Threads = threadsFound };
+        var found = new PrintFound(regions)
+        {
+            OnBed = onBed, SmallHoles = smallHoles, FirstLayer = firstLayer, Size = max - min, BedCentre = bedCentre, Threads = threadsFound,
+            OffTolerance = [.. meshes.Select((m, i) => (Item: i, m.Mesh.OffTolerance)).Where(m => m.OffTolerance is not null).Select(m => (m.Item, m.OffTolerance!))],
+        };
         return walls ? Walls(meshes, [.. items.Select(i => i.Shape)], limits, found, bed, d, progress, cancellationToken, bands) : found;
     }
 
@@ -848,6 +856,10 @@ internal sealed class CheckMesh
 
     public int TriangleCount => Triangles.Length / 3;
 
+    /// <summary>Kerf's warning that some of the faces may be meshed further off the true surface than
+    /// <see cref="PrintGeometry.MeshTolerance"/>, if it gave one.</summary>
+    public Kerf.Diagnostic? OffTolerance { get; private init; }
+
     public static CheckMesh Of(ModelShape shape, CancellationToken cancellationToken)
     {
         var options = new MeshOptions
@@ -875,7 +887,10 @@ internal sealed class CheckMesh
             runs.Add((f, (first, count)));
         }
 
-        return new CheckMesh { Positions = mesh.Positions, Triangles = mesh.Triangles, FaceOf = faceOf, _normals = mesh.Normals, Faces = runs };
+        // Kerf's warning that some faces may be meshed further off than the tolerance (from Kerf 0.10.0-offline.6 every
+        // surface is measured, its decisions 10201 and 10209): the checks measure this mesh, so it is said beside them.
+        var off = meshed.Diagnostics.FirstOrDefault(d => d.Severity == Kerf.Severity.Warning && d.Code == Mesher.DeflectionExceeded);
+        return new CheckMesh { Positions = mesh.Positions, Triangles = mesh.Triangles, FaceOf = faceOf, _normals = mesh.Normals, Faces = runs, OffTolerance = off };
     }
 
     public Vector3 Point(int vertex) => new(Positions[3 * vertex], Positions[3 * vertex + 1], Positions[3 * vertex + 2]);

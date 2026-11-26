@@ -646,6 +646,43 @@ public sealed class PrintCheckTests : IDisposable
         Assert.Equal([Exports.NotChecked], Exports.Write(edited, ShapeFormat.Stl, cancellationToken: Token, checkedReport: report).Remarks);
     }
 
+    /// <summary>
+    /// A duct as a maker draws it: a circle of diameter 20 on XY lofted to a 16 mm square on XY + 20 mm. Kerf meshes it past
+    /// the checks' 0.01 mm somewhere, which it warns of (from Kerf 0.10.0-offline.6 every surface is measured, its
+    /// decisions 10201 and 10209).
+    /// </summary>
+    internal static (Node[] Nodes, Node Loft) Duct()
+    {
+        var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(20));
+        var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(16, 16));
+        var place = Kerf.Swarf.Core.Operations.Registry.Default.Find("sketch.place")!.Version;
+        var above = Node.Create("sketch.place", place, ("sketch", new NodeReference(square.Id)),
+            ("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", new Literal(new NumberValue(20, Dimension.Length)))))));
+        var below = Node.Create("sketch.place", place, ("sketch", new NodeReference(disc.Id)), ("plane", new Literal(PlaneValue.Named("XY")!)));
+        var list = Node.Create("value.list", Kerf.Swarf.Core.Operations.Registry.Default.Find("value.list")!.Version).WithBlocks(Block.Of("items", [below, above]));
+        var loft = Node.Create("op.loft", Kerf.Swarf.Core.Operations.Registry.Default.Find("op.loft")!.Version, ("sections", new NodeReference(list.Id)), ("result", new Literal(new ChoiceValue("new")))).WithName("duct");
+        return ([disc, square, list, loft], loft);
+    }
+
+    [Fact]
+    public async Task A_check_mesh_Kerf_cant_confirm_within_its_tolerance_is_said_beside_the_checks()
+    {
+        // The checks measure their 0.01 mm mesh, so Kerf's warning of it is said with them, in the export's words, among
+        // what wasn't checked (swarf.print-unchecked); a box's planes are meshed exactly, and say nothing of it.
+        var (nodes, _) = Duct();
+        var report = PrintChecks.Run(await Worked(Graph.Of(nodes)), Printer.Default, cancellationToken: Token);
+        var said = Assert.Single(report.Unchecked, u => u.Contains("may be meshed further off", StringComparison.Ordinal));
+        // Named as the checks name the part's body elsewhere.
+        Assert.Matches(@"^Some of .+'s faces may be meshed further off the true surface than the tolerance of 0\.01 mm: Kerf couldn't confirm they're within it\. ", said);
+        Assert.EndsWith("The checks measure that mesh, so overhangs and walls there are no closer than it.", said, StringComparison.Ordinal);
+        Assert.Contains($"WARNING {said} (swarf.print-unchecked)", PrintChecks.Text(report, id => id.Value), StringComparison.Ordinal);
+
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        var block = Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("block");
+        var box = PrintChecks.Run(await Worked(Graph.Of(block)), Printer.Default, cancellationToken: Token);
+        Assert.DoesNotContain(box.Unchecked, u => u.Contains("meshed further off", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task The_bracket_has_nothing_to_look_at_and_says_what_was_left_out()
     {

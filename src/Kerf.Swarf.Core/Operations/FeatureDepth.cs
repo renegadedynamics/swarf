@@ -511,7 +511,8 @@ public static class FeatureDepth
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
         bool Filled() => holes > 0 && Offset(faces.Select(f => Face.Make(f.OuterWire())), amount, mitred).TryGetValue(out var outline) &&
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
-        if (!Offset(faces, amount, mitred).TryGetValue(out var all) || all.Faces().Count == 0)
+        var offsetAll = Offset(faces, amount, mitred);
+        if (!offsetAll.TryGetValue(out var all) || all.Faces().Count == 0)
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
             // hair (the letter X's): its shape and its area known all the same, so it is judged, not left unchecked.
@@ -614,9 +615,18 @@ public static class FeatureDepth
             }
         }
 
-        far = now.Sum(f => f.Area);
+        // The far end's area, for the second guard, only where Kerf's offset is exact: where it put a polyline in a curve's
+        // place it isn't (Approximate), and the guard works the far end out again, and says it couldn't check.
+        far = Approximate(offsetAll) ? double.NaN : now.Sum(f => f.Area);
         return null;
     }
+
+    /// <summary>
+    /// Whether Kerf says its offset in the plane is near its distance, not exact (<c>offset.approximate</c>, Kerf
+    /// 0.10.0-offline.6, its decision 10202: a polyline stood in for a curve bending more tightly than the distance on the
+    /// side offset to). Its area is then no figure to check a volume to a part in 10⁵ by.
+    /// </summary>
+    private static bool Approximate<T>(global::Kerf.Result<T> offset) => offset.Diagnostics.Any(d => d.Code.Value == "offset.approximate");
 
     // Loops of the profile that touch already, which the taper moves into each other from the start, as a fault; null where
     // none do. Leaning out, two faces (a plate drawn round an island, two squares side by side) grow into each other;
@@ -929,16 +939,19 @@ public static class FeatureDepth
                                System.Math.Min(ToSide(cx, cy, dx, dy, ax, ay), ToSide(cx, cy, dx, dy, bx, by)));
     }
 
-    // The same where the offset may not be made (a free-form outline part way along): NaN where it can't.
-    private static double OffsetAreaOrNot(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper)
+    // The same where the offset may not be made (a free-form outline part way along): NaN where it can't, or where Kerf
+    // made it only near its distance (approximate, which is said apart).
+    private static double OffsetAreaOrNot(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper, out bool approximate)
     {
+        approximate = false;
         if (by <= 0)
         {
             return faces.Sum(f => f.Area);
         }
 
-        return Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var offset) &&
-               offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
+        var made = Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection });
+        approximate = made.IsSuccess && Approximate(made);
+        return !approximate && made.TryGetValue(out var offset) && offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
     }
 
     /// <summary>
@@ -993,12 +1006,13 @@ public static class FeatureDepth
         // a refusal says them; Swarf's guards judge only what Kerf built and kept.
         //
         // Which face a failure, a warning or a solid is of is known by construction, never by geometry: Kerf tapers each face
-        // of a profile apart, in order, and refuses at the first it can't, so where it matters (a refusal, a warning of a
-        // profile of several faces, solids that meet) each face is tapered in a call of its own (EachFace), and Kerf's wire
-        // names the loft within that face (0 its outer outline, then its holes). Geometry can't tell them apart: a plate's
-        // hole and the island that fills it have the same area and centroid, and their solids touch along the edge they share.
-        // The whole profile is still tapered in one call, as its result: Kerf's record of it (what made what) and, both ways,
-        // its fuse of every face's two halves are that call's.
+        // of a profile apart, in order, and refuses at the first it can't. Its refusal and its warnings carry which face they
+        // are of (the value `face`, the face's index among those given, from Kerf 0.10.0-offline.6, its decision 3215), and
+        // its wire names the loft within that face (0 its outer outline, then its holes). Geometry can't tell them apart: a
+        // plate's hole and the island that fills it have the same area and centroid, and their solids touch along the edge
+        // they share. Only where solids meet is each face tapered in a call of its own (EachFace), as which solids are whose
+        // is carried by no diagnostic. The whole profile is tapered in one call, as its result: Kerf's record of it (what made
+        // what) and, both ways, its fuse of every face's two halves are that call's.
         var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle));
         var approximate = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         var options = new ExtrudeOptions { Both = both, Taper = taper, TaperDeviationLimit = TaperLimit };
@@ -1015,23 +1029,9 @@ public static class FeatureDepth
 
                 if (extruded.Error is { } whole && whole.Code == ModelingDiagnostics.TaperInexact)
                 {
-                    // The face Kerf refused: the first whose own taper it refuses, as it tapers them in order.
-                    var (k, wrong) = (0, whole);
-                    if (faces.Count > 1)
-                    {
-                        (k, wrong) = Warned.Trying(() =>
-                        {
-                            for (var i = 0; i < faces.Count; i++)
-                            {
-                                if (Extrude([faces[i]], distance, options).Error is { } own && own.Code == ModelingDiagnostics.TaperInexact)
-                                {
-                                    return (i, own);
-                                }
-                            }
-
-                            return (-1, whole);
-                        });
-                    }
+                    // The face Kerf refused, as its refusal says (-1 where it says none, which Kerf 0.10.0-offline.6 always
+                    // does: the refusal is then said of the profile, unnamed, never of a face guessed).
+                    var (k, wrong) = (faces.Count == 1 ? 0 : FaceOf(whole, faces.Count) ?? -1, whole);
 
                     if (wrong.TryGetValue("volume", out var volume) && wrong.TryGetValue("expected", out var expected))
                     {
@@ -1042,8 +1042,7 @@ public static class FeatureDepth
                             Mean = wrong.TryGetValue("mean", out var mean) ? mean : null,
                             Wire = wrong.TryGetValue("wire", out var wire) ? (int)System.Math.Round(wire) : null,
                             Faces = faces.Count,
-                            // The holes of the face refused (of every face, where none could be found again, which a
-                            // deterministic Kerf never gives)
+                            // The holes of the face refused (of every face, where Kerf didn't say which)
                             Holes = k >= 0 ? faces[k].InnerWires().Count : faces.Sum(f => f.InnerWires().Count),
                             Face = faces.Count > 1 && k >= 0 ? Name(faces[k], faces) : null,
                         };
@@ -1083,8 +1082,7 @@ public static class FeatureDepth
             }
         }
 
-        var each = meet || (approximate.Count > 0 && faces.Count > 1) ? EachFace(faces, distance, options) : null;
-        if (meet && Meeting(faces, each!, taper) is { } met)
+        if (meet && Meeting(faces, EachFace(faces, distance, options), taper) is { } met)
         {
             return met;
         }
@@ -1133,12 +1131,16 @@ public static class FeatureDepth
             // What Kerf accepted of the lofts it built (TaperAllowance): Swarf's guard, judging the whole profile's solid
             // (every face, each outer loft less its holes'), allows no more than the sum of Kerf's bounds on each loft, so it
             // never refuses what Kerf accepted, and still finds a face left out or a hole not cut.
-            var allowance = approximate.Count == 0 ? 0
-                : TaperAllowance(faces, distance, both, taper, faces.Count == 1 ? [approximate] : [.. each!.Select(r => Approximations(r.Diagnostics))]);
+            var allowance = approximate.Count == 0 ? 0 : TaperAllowance(faces, distance, both, taper, ByFace(approximate, faces.Count));
             var (fault, uncertain) = Guard(faces, distance, both, taper, by, far, made.Volume, curved || !drafted, lofted: !drafted, allowance);
             if (fault is not null)
             {
-                return new Fault(Check.WrongVolume, fault) { Lofted = !drafted, FreeCorner = freeCorner };
+                // Whether Kerf lofted any of it, so a refusal blames a loft only where there was one: it warns of a loft past
+                // its tolerance, and keeps no record of a one-way taper with any wire lofted, where it keeps one of sides it
+                // drafted or ruled (Kerf 0.10.0-offline.6, its decision 3211). Both ways it keeps none either way, so there
+                // only its warning says.
+                var lofted = !drafted && (approximate.Count > 0 || (!both && made.History is null));
+                return new Fault(Check.WrongVolume, fault) { Lofted = lofted, FreeCorner = freeCorner };
             }
 
             doubt = uncertain;
@@ -1203,12 +1205,28 @@ public static class FeatureDepth
         return allowance;
     }
 
-    // A taper's warnings that it is approximate, of a call's diagnostics.
-    private static System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Approximations(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> diagnostics) =>
-        [.. diagnostics.Where(d => d.Severity == global::Kerf.Severity.Warning && d.Code == ModelingDiagnostics.TaperApproximate)];
+    /// <summary>The name of the value Kerf's taper diagnostics carry for which of the faces given they are of (its
+    /// <c>TaperOutline.FaceValue</c>, decision 3215): 0-based, in the order given.</summary>
+    internal const string FaceValue = "face";
 
-    // Each face tapered in a call of its own, in order, as Kerf tapers them: what each made and warned of is that face's.
-    // Tried only to find out (Warned.Trying): the whole call's result is the node's, and its warnings were kept with it.
+    // Which of the faces given a taper diagnostic is of, by Kerf's value; null where it carries none, or one that isn't a
+    // face given (which Kerf never gives).
+    private static int? FaceOf(global::Kerf.Diagnostic d, int faces) =>
+        d.TryGetValue(FaceValue, out var f) && System.Math.Round(f) is var k && k >= 0 && k < faces && k == f ? (int)k : null;
+
+    /// <summary>
+    /// A taper's warnings that it is approximate, each face's own, by the face Kerf says each is of (<see cref="FaceValue"/>).
+    /// A warning that says no face is put with every face: each face's allowance then takes it, which is looser, never
+    /// tighter, so Swarf's guard never refuses what Kerf accepted (Kerf 0.10.0-offline.6 says the face of every one).
+    /// </summary>
+    internal static System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic>> ByFace(
+        System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> approximate, int faces) =>
+        faces == 1 ? [approximate]
+        : [.. System.Linq.Enumerable.Range(0, faces).Select(k => (System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic>)[.. approximate.Where(w => FaceOf(w, faces) is not { } f || f == k)])];
+
+    // Each face tapered in a call of its own, in order, as Kerf tapers them: what each made is that face's, which is how
+    // solids that meet are told apart. Tried only to find out (Warned.Trying): the whole call's result is the node's, and
+    // its warnings were kept with it.
     private static System.Collections.Generic.List<global::Kerf.Result<Part>> EachFace(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, ExtrudeOptions options) =>
         Warned.Trying(() => faces.Select(f => Extrude([f], distance, options)).ToList());
 
@@ -1291,13 +1309,16 @@ public static class FeatureDepth
         var h = System.Math.Abs(distance);
         var areas = new System.Collections.Generic.Dictionary<int, double> { [0] = faces.Sum(f => f.Area) };
         var known = !double.IsNaN(far);
+        var approximate = false;
         double At(int k, int of)
         {
             // By eighths of the way, so each offset is made once whatever the pieces.
             var key = k * (8 / of);
             if (!areas.TryGetValue(key, out var area))
             {
-                area = key == 8 && known ? far : lofted ? OffsetAreaOrNot(faces, by * key / 8, taper) : OffsetArea(faces, by * key / 8, taper);
+                var inexact = false;
+                area = key == 8 && known ? far : lofted ? OffsetAreaOrNot(faces, by * key / 8, taper, out inexact) : OffsetArea(faces, by * key / 8, taper);
+                approximate |= inexact;
                 areas[key] = area;
             }
 
@@ -1334,7 +1355,7 @@ public static class FeatureDepth
         var estimate = Simpson(2);
         if (double.IsNaN(estimate))
         {
-            return (null, Unchecked("can't be offset part of the way along", volume));
+            return (null, Unchecked(approximate ? Inexactly : "can't be offset part of the way along", volume));
         }
 
         var error = 0.0;
@@ -1346,7 +1367,7 @@ public static class FeatureDepth
                 var finer = Simpson(pieces);
                 if (double.IsNaN(finer))
                 {
-                    return (null, Unchecked("can't be offset part of the way along", volume));
+                    return (null, Unchecked(approximate ? Inexactly : "can't be offset part of the way along", volume));
                 }
 
                 error = System.Math.Abs(finer - estimate) / 15;
@@ -1371,6 +1392,10 @@ public static class FeatureDepth
             : (null, $"Swarf couldn't check this taper's volume closely enough: Kerf's solid holds {built} mm³, and the " +
                      $"profile's sides carried straight on {described} mm³, give or take {F(System.Math.Round(15 * error, 3))}.");
     }
+
+    // Why the guard had nothing to check against where Kerf's offset of the outline is only near its distance.
+    private const string Inexactly = "can be offset only approximately part of the way along (Kerf put short straight lines in place of a curve " +
+                                     "bending more tightly than the taper moves it)";
 
     // The warning of a taper whose volume there was nothing to check against, the outline being one that can't be offset.
     private static string Unchecked(string why, double volume) =>
@@ -1461,9 +1486,9 @@ public static class FeatureDepth
                 : $"{cannot.Count} of the profile's {faces.Count} faces (the {counted} from the left), among them {Name(cannot[0], faces)} and {Name(cannot[1], faces)},";
             return new Refused("swarf.taper-not-built",
                 $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
-                "tapers by lofting each edge loop to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
+                "tapers by building each side out to its edge loop's offset copy, and for these the offset or the sides to it can't be made. (A font's letters are drawn " +
                 "with such curves, so text often can't be tapered.)",
-                "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts rather than lofts.");
+                "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts exactly.");
         }
 
         var tan = System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
@@ -1485,12 +1510,13 @@ public static class FeatureDepth
             // taper too large: another figure, even a larger one, may work (docs/kerf-requests.md, 32).
             if (fault is { Check: Check.WrongVolume, Lofted: true, FreeCorner: true })
             {
-                // A free-form side (an ellipse's, a spline's, a font's curve) Kerf lofts to an offset copy, and where one
-                // meets another side at a corner that loft is inexact: a valid solid, slightly the wrong size, the more so
-                // the longer and steeper the taper (docs/kerf-requests.md, 31).
+                // A free-form side (an ellipse's, a spline's, a font's curve) Kerf lofted to an offset copy, as it couldn't
+                // rule it exactly (Kerf 0.10.0-offline.6 rules such sides where it can, its decisions 3208 to 3211, and lofts
+                // only where it can't), and where one meets another side at a corner that loft is inexact: a valid solid,
+                // slightly the wrong size, the more so the longer and steeper the taper (docs/kerf-requests.md, 31).
                 return new Refused("swarf.taper-closes",
-                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said}. Kerf tapers a free-form side (a spline's, an ellipse's, a " +
-                    "letter's curve) by lofting it to an offset copy, and where such a side meets another at a corner the loft is inexact: a fault " +
+                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said}. Kerf couldn't build this profile's free-form sides (a spline's, an ellipse's, a " +
+                    "letter's curve) exactly, so it lofted them to an offset copy, and where such a side meets another at a corner the loft is inexact: a fault " +
                     "of Kerf's, recorded for it, growing with the taper and the length.",
                     "Round the corners where a curve meets another side (a fillet there), which removes the cause; or make the taper smaller or " +
                     "the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.");
@@ -1501,8 +1527,8 @@ public static class FeatureDepth
                 // With no corner a free-form side meets, Kerf's loft is still not always exact (a stretched smooth closed
                 // spline slightly, a blob of a spline badly): said as it is, blaming no corner (docs/kerf-requests.md, 31).
                 return new Refused("swarf.taper-closes",
-                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said}. Kerf tapers a free-form side (a spline's, an ellipse's, a " +
-                    "letter's curve) by lofting it to an offset copy, and its loft of this profile isn't exact here: a fault of Kerf's, recorded " +
+                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said}. Kerf couldn't build this profile's free-form sides (a spline's, an ellipse's, a " +
+                    "letter's curve) exactly, so it lofted them to an offset copy, and its loft of this profile isn't exact here: a fault of Kerf's, recorded " +
                     "for it, growing with the taper and the length.",
                     "Make the taper smaller or the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.");
             }
@@ -1600,6 +1626,15 @@ public static class FeatureDepth
     // which are true (its decision 3207), in Swarf's words. Where they are one loft's, not the whole solid's (a hole
     // reaching through the outer wall, or the whole not made), they are said as that loft's, never as the profile's. A
     // smaller taper isn't offered: how far a loft strays isn't the taper's doing (Kerf's D is as far off at 0.001° as at 1°).
+    // The same from Kerf's figures alone, for the tests of its words where no profile Swarf draws reaches them now (a loft
+    // of lines and arcs, which Kerf 0.10.0-offline.6 rules exactly).
+    internal static Refused Inexact(double taper, string over, bool drafted, bool both, double volume, double expected, double? largest, double? mean,
+                                    int faces = 1, int holes = 0, int? wire = null, string? face = null) =>
+        Inexact(new Fault(Check.KerfInexact, "Kerf's loft isn't near enough the taper")
+        {
+            Lofted = true, Volume = volume, Expected = expected, Largest = largest, Mean = mean, Faces = faces, Holes = holes, Wire = wire, Face = face,
+        }, taper, over, drafted, both);
+
     private static Refused Inexact(Fault fault, double taper, string over, bool drafted, bool both)
     {
         // Kerf tapers each face of a profile apart, and refuses at the first it can't, so with several faces its figures
@@ -1611,9 +1646,11 @@ public static class FeatureDepth
             : fault.Wire is not { } w ? "the loft of one of its outlines"
             : w == 0 ? "the loft of its outer outline"
             : fault.Holes == 1 ? "the loft of its hole" : $"the loft of its hole {w}";
+        // Kerf refuses only a loft at Swarf's limit: it drafts or rules the sides where it can (Kerf 0.10.0-offline.6, its
+        // decisions 3208 to 3211), within a ten-thousandth of the limit, and lofts only where it can't.
         var how = drafted
-            ? "Kerf couldn't draft this profile's sides exactly, so it lofted them to its outline offset at the far end"
-            : "Kerf tapers a profile with free-form sides (a spline's, an ellipse's, a letter's curves) by lofting them to its outline offset at the far end";
+            ? "Kerf couldn't draft or rule this profile's sides exactly, so it lofted them to its outline offset at the far end"
+            : "Kerf couldn't build this profile's free-form sides (a spline's, an ellipse's, a letter's curves) exactly, so it lofted them to its outline offset at the far end";
         var why = fault.Largest is not { } largest
             ? $"Kerf couldn't measure {whose} against the taper's sides, so can't be sure it is right"
             : largest > TaperLimit

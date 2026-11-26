@@ -421,10 +421,10 @@ public static class SwarfSteps
         if (model.History is not { } record)
         {
             return Unrecorded($"Swarf can't say which {what} {name} made: Kerf keeps no record of what that operation makes.",
-                "Choose another rule for them. Kerf records what an Extrude by a distance or through (tapered, only where its sides are lines and arcs; " +
+                "Choose another rule for them. Kerf records what an Extrude by a distance or through (tapered, only where it drafts or rules its sides exactly; " +
                 "up to a face only when it joins or cuts), a Revolve, a Loft, a Sweep, a Shell, a Thicken one way, a Join, a Cut, an Intersect, a Hole, a " +
                 "Fillet, a Chamfer, a Draft, a Mirror joined to its solid, a Pattern and the primitives make; not a Split, a Scale, an Offset of a " +
-                "sketch, a Thicken each side, a taper of curves Kerf lofts, or an Extrude up to a face made a new solid.");
+                "sketch, a Thicken each side, a taper Kerf had to loft or made both ways, or an Extrude up to a face made a new solid.");
         }
 
         // A sketch's operation whose record names no input at all (Round corners' does so) can't be told from what it

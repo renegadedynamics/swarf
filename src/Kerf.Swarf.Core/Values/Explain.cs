@@ -165,10 +165,15 @@ public static class Explain
              c.Operation == "op.shell"
                  ? "Make the walls thinner, so they don't reach past a hole, pocket or boss in the solid, or shell before adding that feature."
                  : "Thicken by less, or thicken the faces apart from the feature next to them.")),
+        // Kerf's offset says no cause here, so none is claimed as certain: walls too thick for the solid are the usual one,
+        // but Kerf's offset also fails where two faces meet nearly tangent (its decision 3214: a taper's exact sides, a plane
+        // and a cone meeting at a thousandth of a radian, shelled 0.5 mm in, fail where its earlier lofted sides shelled),
+        // where the walls may well fit.
         new(["op.shell"], ["result.invalid", "modeling.offset-failed", "offset.*"], c =>
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
              "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
-             "filleting, or try the other side.")),
+             "filleting, or try the other side. Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: " +
+             "make such a corner tangent, or clearly a corner.")),
         // Kerf's limit is one face's (the one it names), so a number to try is given only where the node thickens that face
         // alone; given several, another face may take less, and the limit is said as the face's.
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
@@ -190,6 +195,22 @@ public static class Explain
              "Draft only flat faces and the sides of cylinders and cones, by a smaller angle, about a neutral plane that crosses them.")),
 
         // A loft or sweep.
+        // One whose surface folds back on itself or crosses itself, or whose solid comes out holding less than nothing
+        // (Kerf 0.10.0-offline.6, its decisions 10203 and 10207): it passes the validity check, but its volume is wrong, so
+        // Kerf refuses it rather than give it. Asked before the general words, which blame the sections' edges and holes.
+        new(["op.loft"], ["construction.loft-folds"], _ =>
+            ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
+             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or try it ruled.")),
+        new(["op.loft"], ["construction.no-volume"], _ =>
+            ("The loft encloses no volume, so there is no solid to give.", "Check the sections are each on a plane of their own, apart along the loft, and each encloses a face.")),
+        // A section at either end that isn't flat can't close the loft's end with a face (Kerf 0.10.0-offline.6, its
+        // decision 10204; a section between may be warped).
+        new(["op.loft"], ["modeling.not-planar"], _ =>
+            ("The loft's first or last section doesn't lie in one plane, so it can't close that end of the solid with a flat face.",
+             "Draw the first and last sections each in one sketch, on one plane.")),
+        new(["op.sweep"], ["construction.sweep-folds"], _ =>
+            ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
+             "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),
         new(["op.loft"], ["modeling.loft-failed", "construction.loft-*"], _ =>
             ("The sections can't be lofted.", "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.")),
         new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], _ =>
@@ -356,14 +377,27 @@ public static class Explain
              "Add a constraint that says which.")),
         // A taper Kerf lofted and built, its sides measured and found further from the taper's than Kerf.Modeling's
         // tolerance, within the limit Swarf passes (Kerf 0.10.0's decision 3206): built, with how far it strays, so the maker
-        // judges whether that is near enough for the part.
+        // judges whether that is near enough for the part. From 0.10.0-offline.6 Kerf drafts or rules the sides where it can
+        // (its decisions 3208 to 3211), well within its tolerance, and lofts only where it can't, so a warning is a loft's.
         new([], ["modeling.taper-approximate"], c =>
-            ($"The taper is approximate: Kerf lofted the profile's sides, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides by up to " +
+            ($"The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides by up to " +
              $"{Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", "largest") ?? 0)}" +
              (c.Value("modeling.taper-approximate", "mean") is { } mean ? $" ({Operations.FeatureDepth.Millimetres(mean)} on average)" : "") +
              $", within the {Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", DiagnosticValue.Limit) ?? Operations.FeatureDepth.TaperLimit)} Swarf accepts" +
              (c.Value("modeling.taper-approximate", "volume-error") is { } error ? $"; it holds {Operations.FeatureDepth.Percent(error)} its taper's volume." : "."),
              "If that is too far for this part, draw the profile with lines and arcs, whose sides Kerf drafts exactly, or extrude it straight, with a Taper of 0°.")),
+        // A planar offset Kerf made near its distance, not exactly (Kerf 0.10.0-offline.6, its decision 10202): where a
+        // curve that isn't a line or an arc bends more tightly than the distance on the side offset to, a polyline stood in
+        // for it, and the offset is within `largest` of the distance there. A taper says so where its checks were made
+        // against such an offset of its outline (the solid is Kerf's, judged by its own measure, apart).
+        new(["op.extrude"], ["offset.approximate"], c =>
+            ($"Kerf checked the taper against an offset of the profile's outline that isn't exact: where a curve bends more tightly than the taper moves it, Kerf offset short straight lines in its place" +
+             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
+             "Look over the tapered sides where the profile's curves are tightest; a smaller Taper or a shorter Distance moves them less.")),
+        new([], ["offset.approximate"], c =>
+            ($"The {c.Noun} is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place" +
+             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
+             "If that is too far for this part, offset by less, or draw the tightest curves with a larger radius.")),
         new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
         new([], ["exchange.*"], _ => ("Part of the file couldn't be written or read.", null)),
     ];
