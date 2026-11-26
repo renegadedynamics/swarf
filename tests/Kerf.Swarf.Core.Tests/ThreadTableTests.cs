@@ -42,7 +42,9 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
     /// CNC Kitchen's standard heat-set inserts (owner, 24 November 2026), as its datasheet "Heat-Set Insert Dimensions &amp;
     /// Design Guidelines" (cnckitchen.com, the edition of June 2025, read 24 November 2026) gives them: each size's standard
     /// insert by its length (L), its hole (D2) and its least wall (W). The pocket's depth is L and 1 mm, the datasheet's
-    /// least for a blind hole. docs/tables/inserts-cnc-kitchen.md records where each came from.
+    /// least for a blind hole. docs/tables/inserts-cnc-kitchen.md records where each came from. M8, M10 and the unified
+    /// sizes were added on 26 November 2026 from the same datasheet (SHA-256 899ae9ae…c706), whose unified inserts'
+    /// figures are in millimetres, as here.
     /// </summary>
     public static IReadOnlyList<(string Key, double Length, double Diameter, double Wall)> CncKitchens { get; } =
     [
@@ -52,6 +54,16 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         ("M4", 8.1, 5.7, 2.1),
         ("M5", 9.5, 6.5, 2.6),
         ("M6", 12.7, 8.1, 3.3),
+        ("M8", 12.7, 9.7, 4.5),
+        ("M10", 12.7, 12.0, 6.0),
+        ("#4-40", 5.7, 4.0, 1.6),
+        ("#6-32", 7.1, 4.8, 1.8),
+        ("#8-32", 8.2, 5.7, 2.1),
+        ("#10-24", 9.5, 6.5, 2.6),
+        ("1/4-20", 12.7, 8.1, 3.3),
+        ("5/16-18", 12.7, 9.7, 4.5),
+        ("3/8-16", 12.7, 12.0, 6.0),
+        ("#10-32", 9.5, 6.5, 2.6),
     ];
 
     /// <summary>CNC Kitchen's figures as a theory's cases.</summary>
@@ -87,6 +99,15 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         Assert.Equal(
             CncKitchens.Select(r => r.Key).Order(StringComparer.Ordinal),
             TableLibrary.Swarf.Rows(TableKind.Inserts).Select(r => r.Key).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Every_insert_row_is_keyed_as_a_thread_of_the_thread_table()
+    {
+        // An insert is named by its thread, so its key is the thread table's (1/4-20, not 1/4"-20 UNC as the datasheet
+        // writes it): a maker who taps #6-32 finds the insert of the same name. CNC Kitchen's #2-56 and G1/8"-28 inserts
+        // are left out because Swarf has no such thread.
+        Assert.All(TableLibrary.Swarf.Rows(TableKind.Inserts), r => Assert.NotNull(TableLibrary.Swarf.Row(TableKind.Threads, r.Key)));
     }
 
     [Fact]

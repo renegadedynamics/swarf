@@ -290,9 +290,11 @@ public sealed class ThreadedHoleTests
 
     // ----- Pockets for heat-set inserts
 
-    private static Graph Pocketed(double thick, string drawing, params (string, Argument)[] hole)
+    private static Graph Pocketed(double thick, string drawing, params (string, Argument)[] hole) => Pocketed(40, 20, thick, drawing, hole);
+
+    private static Graph Pocketed(double length, double width, double thick, string drawing, params (string, Argument)[] hole)
     {
-        var plate = Box(40, 20, thick);
+        var plate = Box(length, width, thick);
         var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
         return Tabled(Linked(plate, Sketch(drawing), placed, Node("op.hole", [("at", Up), ("target", Ref(plate)), ("kind", Choice("insert")), .. hole])));
     }
@@ -316,7 +318,7 @@ public sealed class ThreadedHoleTests
         Assert.Contains(near.Warnings, w => w.Code == BuiltIn.InsertWall);
     }
 
-    /// <summary>One pocket at x, its centre that far from the plate's side at x = 20.</summary>
+    /// <summary>One pocket at x, its centre that far from the side at x = 20 of the 40 mm plate (x = 40 of the 80 mm one).</summary>
     private static string OnePointAt(double x) => $"point a ({x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}, 0)\nfix a";
 
     [Theory]
@@ -324,11 +326,13 @@ public sealed class ThreadedHoleTests
     public async Task A_pocket_at_each_size_is_cnc_kitchens_hole_to_its_depth_and_says_nothing(string key, double length, double diameter, double wall)
     {
         // Two pockets of the row's diameter, blind to the insert's length and 1 mm, in a plate thick enough and wide enough
-        // round them for the row's wall: the volume of two cylinders goes, and nothing is warned.
-        var result = Assert.IsType<PartValue>(await Last(Pocketed(20, TwoPoints, ("insert", Choice(key)), ("extent", Choice("to-depth")), ("depth", Mm(length + 1)))));
+        // round them for the row's wall (80 × 40, as 40 × 20 is too narrow for M10's 6 mm): the volume of two cylinders
+        // goes, and nothing is warned.
+        var result = Assert.IsType<PartValue>(await Last(Pocketed(80, 40, 20, TwoPoints, ("insert", Choice(key)), ("extent", Choice("to-depth")), ("depth", Mm(length + 1)))));
         Assert.Empty(result.Warnings);
-        Assert.Equal(40 * 20 * 20 - 2 * Math.PI * diameter * diameter / 4 * (length + 1), result.Part.Volume, 4);
-        Assert.True(10 - diameter / 2 > wall, "The plate is too narrow for the row's wall.");
+        Assert.Equal(80 * 40 * 20 - 2 * Math.PI * diameter * diameter / 4 * (length + 1), result.Part.Volume, 4);
+        Assert.True(20 - diameter / 2 > wall, "The plate is too narrow for the row's wall.");
+        Assert.True(20 - diameter > wall, "The two pockets are too close for the row's wall.");
     }
 
     [Theory]
@@ -339,9 +343,9 @@ public sealed class ThreadedHoleTests
         // least wall: a tenth more says nothing, a tenth less warns, so the warning is at CNC Kitchen's W and not Swarf's own.
         var reach = diameter / 2 + wall;
         (string, Argument)[] pocket = [("insert", Choice(key)), ("extent", Choice("to-depth")), ("depth", Mm(length + 1))];
-        var clear = Assert.IsType<PartValue>(await Last(Pocketed(20, OnePointAt(20 - reach - 0.1), pocket)));
+        var clear = Assert.IsType<PartValue>(await Last(Pocketed(80, 40, 20, OnePointAt(40 - reach - 0.1), pocket)));
         Assert.DoesNotContain(clear.Warnings, w => w.Code == BuiltIn.InsertWall);
-        var thin = Assert.IsType<PartValue>(await Last(Pocketed(20, OnePointAt(20 - reach + 0.1), pocket)));
+        var thin = Assert.IsType<PartValue>(await Last(Pocketed(80, 40, 20, OnePointAt(40 - reach + 0.1), pocket)));
         Assert.Contains(thin.Warnings, w => w.Code == BuiltIn.InsertWall);
     }
 
