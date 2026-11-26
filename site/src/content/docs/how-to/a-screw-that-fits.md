@@ -65,17 +65,18 @@ why. For a thread inside a hole, use a Hole of Kind Threaded instead.
 ## A pocket for a heat-set insert
 
 Set a Hole's Kind to **Heat-set insert** and Insert to **M3**. Swarf's insert table is **CNC Kitchen's standard
-inserts** (M2 × 3, M2.5 × 4, M3 × 5.7, M4 × 8.1, M5 × 9.5 and M6 × 12.7), with the figures from CNC Kitchen's own
-datasheet, *Heat-Set Insert Dimensions & Design Guidelines*. The pocket is the datasheet's hole (4.0 mm for M3), straight,
-with no chamfer. For a blind pocket choose **To a depth** and give at least the table's depth, the insert's length and a
+inserts**, M2 to M10 and the inch sizes #4-40 to 3/8-16 (the tables below), with the figures from CNC Kitchen's own
+datasheet, *Heat-Set Insert Dimensions & Design Guidelines*. An inch insert is named as its thread is (**1/4-20**,
+**#6-32**), and its figures are in millimetres, as the datasheet gives them. The pocket is the datasheet's hole (4.0 mm
+for M3), straight, with no chamfer. For a blind pocket choose **To a depth** and give at least the table's depth, the insert's length and a
 millimetre for the plastic it pushes down (6.7 mm for M3); a through pocket needs only the insert's length. Swarf warns
 where the pocket is shallower than that, or where the wall round it is thinner than the datasheet's least (1.6 mm for
 M3), as the wall may split as you press the insert in.
 
 The figures, and where they come from, are under the Insert, and you change them as you can a screw's:
 
-- **A short insert** (CNC Kitchen's M3 × 3, M4 × 4 or M5 × 5.8) takes the same hole and wall: set the row's depth to its
-  length and a millimetre (4.0 mm for M3 × 3).
+- **A short insert** (CNC Kitchen's M3 × 3, M4 × 4, M5 × 5.8, #4-40 × 3.6, #6-32 × 3.8, #8-32 × 4.7 or 1/4-20 × 6.4)
+  takes the same hole and wall: set the row's depth to its length and a millimetre (4.0 mm for M3 × 3).
 - **Another brand's inserts** want their own datasheet's figures: change the row's hole, depth and wall to them, and
   **Keep as my own row** to have them in later documents too.
 - **A printer that prints holes small:** the datasheet's hole is the nominal size, and printed holes come out a few
@@ -91,6 +92,19 @@ The figures, and where they come from, are under the Insert, and you change them
 | M4 × 8.1  | 5.7 mm | 9.1 mm        | 2.1 mm     |
 | M5 × 9.5  | 6.5 mm | 10.5 mm       | 2.6 mm     |
 | M6 × 12.7 | 8.1 mm | 13.7 mm       | 3.3 mm     |
+| M8 × 12.7 | 9.7 mm | 13.7 mm       | 4.5 mm     |
+| M10 × 12.7 | 12.0 mm | 13.7 mm      | 6.0 mm     |
+
+| Inch insert     | Hole    | Depth (blind) | Least wall |
+|-----------------|---------|---------------|------------|
+| #4-40 × 5.7 mm  | 4.0 mm  | 6.7 mm        | 1.6 mm     |
+| #6-32 × 7.1 mm  | 4.8 mm  | 8.1 mm        | 1.8 mm     |
+| #8-32 × 8.2 mm  | 5.7 mm  | 9.2 mm        | 2.1 mm     |
+| #10-24 × 9.5 mm | 6.5 mm  | 10.5 mm       | 2.6 mm     |
+| #10-32 × 9.5 mm | 6.5 mm  | 10.5 mm       | 2.6 mm     |
+| 1/4-20 × 12.7 mm | 8.1 mm | 13.7 mm       | 3.3 mm     |
+| 5/16-18 × 12.7 mm | 9.7 mm | 13.7 mm      | 4.5 mm     |
+| 3/8-16 × 12.7 mm | 12.0 mm | 13.7 mm      | 6.0 mm     |
 
 A document keeps the rows it was saved with, so one made before Swarf took CNC Kitchen's figures (24 November 2026)
 makes the same pockets and warns at the same wall as before; its rows' sources say where its figures came from. To use

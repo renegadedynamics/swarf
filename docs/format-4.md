@@ -2563,7 +2563,7 @@ document, undoable, and never a side effect of exporting.
   read thereafter, a maker's own rows beside Swarf's): **`threads`**, each row `{"major": {"number": 5, "unit": "mm"},
   "pitch": {"number": 0.8, "unit": "mm"}, "source": "…"}` (ISO 261 coarse M2 to M12 and ten fine pitches; ASME B1.1 UNC
   and UNF in inches, the pitch 1/TPI in); and **`inserts`**, `{"diameter": …, "depth": …, "wall": …, "source": "…"}`
-  (M2 to M6). A file writes its tables in the order `screws`, `threads`, `inserts`.
+  (M2 to M6; M8, M10 and the unified sizes #4-40 to 3/8-16 added 26 November 2026, still in mm). A file writes its tables in the order `screws`, `threads`, `inserts`.
 - **The Hole's Kind** gains `threaded` and `insert`. A threaded Hole writes `"thread"` (a row's key, or `custom` with
   `"major"` and `"pitch"`), `"allowance"`, `"thread-extent"` (`whole` or `to-depth`, with `"thread-depth"`), and, where
   not their defaults, `"hand"` (`right`, `left`) and `"lead-in"` (true). An insert's Hole writes `"insert"`. Neither

@@ -6447,7 +6447,10 @@ real geometry, sized so the printed part works.**
   rows copied in as the screw table's are, Swarf's own in `Tables/tables.json`, a maker's own beside them; a thread may
   also be Custom (its major diameter and pitch typed). The glossary has the words.
 - **The insert table is CNC Kitchen's** (*decided*, owner, 24 November 2026): Swarf's rows are CNC Kitchen's standard
-  heat-set inserts (M2 × 3, M2.5 × 4, M3 × 5.7, M4 × 8.1, M5 × 9.5, M6 × 12.7), each figure from CNC Kitchen's own
+  heat-set inserts (M2 × 3, M2.5 × 4, M3 × 5.7, M4 × 8.1, M5 × 9.5, M6 × 12.7, M8 × 12.7, M10 × 12.7, and from 26
+  November 2026 the unified #4-40, #6-32, #8-32, #10-24, #10-32, 1/4-20, 5/16-18 and 3/8-16, keyed as the thread table
+  keys them, their figures in millimetres as the datasheet gives them; its #2-56 and G1/8 are left out, as Swarf has
+  neither thread), each figure from CNC Kitchen's own
   datasheet (*Heat-Set Insert Dimensions & Design Guidelines*, June 2025, read 24 November 2026): the hole its D2, the
   depth the insert's length and 1 mm (its least for a blind hole), the least wall its W. Each row's source names the
   brand, the part and the datasheet, and says the hole is nominal (printed holes come out a few tenths of a millimetre small, and for smaller inserts CNC Kitchen adds 0.2 to

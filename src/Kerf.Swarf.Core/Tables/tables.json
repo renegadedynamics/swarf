@@ -844,6 +844,156 @@
         "unit": "mm"
       },
       "source": "CNC Kitchen's standard M6 \u00d7 12.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 8.1 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 3.3 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M6 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M8": {
+      "diameter": {
+        "number": 9.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M8 \u00d7 12.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 9.7 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 4.5 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M8 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M10": {
+      "diameter": {
+        "number": 12.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 6.0,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M10 \u00d7 12.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 12.0 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 6.0 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M10 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#4-40": {
+      "diameter": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 6.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #4-40 \u00d7 5.7 heat-set insert (#4-40 UNC \u00d7 5.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.0 mm (its D2); depth 6.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short #4-40 \u00d7 3.6, the same hole and wall and a depth of 4.6 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#6-32": {
+      "diameter": {
+        "number": 4.8,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 8.1,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.8,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #6-32 \u00d7 7.1 heat-set insert (#6-32 UNC \u00d7 7.1 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.8 mm (its D2); depth 8.1 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.8 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short #6-32 \u00d7 3.8, the same hole and wall and a depth of 4.8 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#8-32": {
+      "diameter": {
+        "number": 5.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 9.2,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.1,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #8-32 \u00d7 8.2 heat-set insert (#8-32 UNC \u00d7 8.2 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 5.7 mm (its D2); depth 9.2 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.1 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short #8-32 \u00d7 4.7, the same hole and wall and a depth of 5.7 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#10-24": {
+      "diameter": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 10.5,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #10-24 \u00d7 9.5 heat-set insert (#10-24 UNC \u00d7 9.5 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 6.5 mm (its D2); depth 10.5 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes #10-24 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "1/4-20": {
+      "diameter": {
+        "number": 8.1,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 3.3,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard 1/4-20 \u00d7 12.7 heat-set insert (1/4\"-20 \u00d7 12.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 8.1 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 3.3 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short 1/4-20 \u00d7 6.4, the same hole and wall and a depth of 7.4 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "5/16-18": {
+      "diameter": {
+        "number": 9.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard 5/16-18 \u00d7 12.7 heat-set insert (5/16\"-18 \u00d7 12.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 9.7 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 4.5 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes 5/16-18 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "3/8-16": {
+      "diameter": {
+        "number": 12.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 6.0,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard 3/8-16 \u00d7 12.7 heat-set insert (3/8\"-16 \u00d7 12.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 12.0 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 6.0 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes 3/8-16 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#10-32": {
+      "diameter": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 10.5,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #10-32 \u00d7 9.5 heat-set insert (#10-32 UNF \u00d7 9.5 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 6.5 mm (its D2); depth 10.5 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes #10-32 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
     }
   },
   "nuts": {
