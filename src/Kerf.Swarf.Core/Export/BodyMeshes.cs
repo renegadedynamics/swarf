@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
@@ -109,7 +110,7 @@ public static class BodyMeshes
         foreach (var d in meshed.Diagnostics.Where(d => !d.IsError))
         {
             var (code, said) = d.Code == Mesher.DeflectionExceeded
-                ? ("swarf.mesh-off-tolerance", $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {Tolerance(settings)}.")
+                ? ("swarf.mesh-off-tolerance", OffTolerance(d, called, settings))
                 : d.Code == Mesher.PointsUnshared
                     ? ("swarf.mesh-points-unshared", $"Kerf couldn't share the points of some of {called}'s edges between the faces either side, so its mesh may be open there.")
                     : ("swarf.mesh-faces-left-out", $"Kerf couldn't mesh some of {called}'s faces, so the mesh has holes where they are.");
@@ -163,6 +164,250 @@ public static class BodyMeshes
             Source = made.Source, Imported = true,
         };
     }
+
+    /// <summary>The name of the value Kerf's <c>meshing.deflection-exceeded</c> carries for the bound on the furthest face's mesh.</summary>
+    internal const string Bound = "largest";
+
+    /// <summary>The name of the value it carries for that face's furthest point measured.</summary>
+    internal const string Measured = "measured";
+
+    /// <summary>
+    /// The name of the value asked of Kerf (see the PR's request) saying that face is proven past the tolerance: 1 where its
+    /// measured point is, 0 where only the bound is past. Until Kerf carries it, no mesh is said to be further on its figures.
+    /// </summary>
+    internal const string Proven = "proven";
+
+    /// <summary>
+    /// Kerf's warning of faces further from their surfaces than the tolerance, in Swarf's words, read from the numbers it
+    /// carries by name, never its sentence. From Kerf's measure that bounds every face's mesh (after 0.10.0-offline.5, its
+    /// decisions 10209 and 10210) it comes two ways: a face is further, on a point proven so, or may be, where only the bound
+    /// on its mesh is past the tolerance and Kerf couldn't confirm it within. Kerf words the two apart but carries the
+    /// figures alike (<c>largest</c> the bound, <c>measured</c> the furthest point), and a point measured past the tolerance
+    /// isn't always proven so (one measured only from its foot isn't), so "is further" is said only where Kerf says it is
+    /// proven (<see cref="Proven"/>), and otherwise the cautious form. A warning with no figures (offline.5's) is said as
+    /// before. A figure is cut to four significant figures the safe way: what is at least so, down; a bound, up.
+    /// </summary>
+    internal static string OffTolerance(Kerf.Diagnostic d, string called, ExportSettings settings)
+    {
+        double? Value(string name) => d.Values.Where(v => v.Name == name).Select(v => (double?)v.Value).FirstOrDefault();
+        var tolerance = Tolerance(settings);
+        if (Value(Bound) is not { } bound || !double.IsFinite(bound))
+        {
+            return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}.";
+        }
+
+        var measured = Value(Measured) is { } m && double.IsFinite(m) && m > 0 ? m : (double?)null;
+        if (Value(Proven) is > 0.5 && measured is { } past)
+        {
+            return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}: " +
+                   $"a point of the mesh is at least {Figure(past, up: false)} off it, and none is more than {Figure(Math.Max(bound, past), up: true)} off.";
+        }
+
+        return $"Some of {called}'s faces may be meshed further off the true surface than the tolerance of {tolerance}: Kerf couldn't confirm they're within it. " +
+               (measured is { } furthest ? $"The furthest point of the mesh it measured is {Figure(furthest, up: false)} off it, but it" : "It") +
+               $" can bound the mesh only to within {Figure(bound, up: true)} of it.";
+    }
+
+    // A distance in millimetres to four significant figures, rounded the way that keeps what is said true.
+    private static string Figure(double x, bool up)
+    {
+        if (!(x > 0))
+        {
+            return "0 mm";
+        }
+
+        var places = Math.Clamp(3 - (int)Math.Floor(Math.Log10(x)), 0, 15);
+        var scale = Math.Pow(10, places);
+        var cut = (up ? Math.Ceiling(x * scale * (1 - 1e-12)) : Math.Floor(x * scale * (1 + 1e-12))) / scale;
+        return cut.ToString("0." + new string('#', Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture) + " mm";
+    }
+
+    /// <summary>The most exact distances an STL's check of meeting bodies asks Kerf for, so a model of many bodies close
+    /// together can't make an export run on: past it, the pairs left are said as not checked.</summary>
+    public const int MostMeetingDistances = 200;
+
+    /// <summary>A distance at most this, in millimetres, is nought: the bodies meet (as Check fit counts it).</summary>
+    private const double Meeting = 1e-6;
+
+    /// <summary>
+    /// The bodies of an STL that meet one another: an STL holds every body's triangles in one list, with no word of which
+    /// body each is, so two bodies that share an edge give an edge of four triangles, and two that touch face to face, a
+    /// surface lying on itself, which a slicer reads as one mesh that isn't manifold and some mishandle. A 3MF keeps each
+    /// body an object of its own, so this is said only of an STL. The meshes are compared where their boxes overlap, point
+    /// for point as the file holds them (single precision), which is what a slicer joins; where they share no point, Kerf's
+    /// exact distance between the solids says whether they meet (touching where the meshes don't line up, or overlapping).
+    /// An imported mesh is compared by its points alone. Empty where no two meet and every pair was checked. The edges
+    /// counted are those both bodies' meshes have, each closed (or refused or said before this), so four triangles each.
+    /// </summary>
+    /// <param name="meshes">The meshes, in the file's order.</param>
+    /// <param name="names">Each mesh's name as a message says it.</param>
+    /// <param name="solids">Each mesh's solid, or null for an imported mesh.</param>
+    internal static List<Notice> Meetings(IReadOnlyList<BodyMesh> meshes, IReadOnlyList<string> names, IReadOnlyList<Shape?> solids, ExportSettings settings,
+                                          CancellationToken cancellationToken = default)
+    {
+        var said = new List<Notice>();
+        if (meshes.Count < 2)
+        {
+            return said;
+        }
+
+        // Each mesh's box, widened by the tolerance (the solid can lie that far outside its mesh) and a hair.
+        var pad = (float)(settings.Millimetres + Meeting);
+        var boxes = meshes.Select(m => Box(m.Positions, pad)).ToList();
+        var met = new List<(int A, int B, int Edges)>();
+        var (notChecked, notMeasured, distances) = (0, 0, 0);
+        for (var i = 0; i < meshes.Count; i++)
+        {
+            for (var j = i + 1; j < meshes.Count; j++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (lo, hi) = (Vector(Math.Max, boxes[i].Lo, boxes[j].Lo), Vector(Math.Min, boxes[i].Hi, boxes[j].Hi));
+                if (lo.X > hi.X || lo.Y > hi.Y || lo.Z > hi.Z)
+                {
+                    continue;
+                }
+
+                var (points, edges) = Shared(meshes[i], meshes[j], lo, hi);
+                if (points > 0)
+                {
+                    met.Add((i, j, edges));
+                    continue;
+                }
+
+                if (solids[i] is not { } a || solids[j] is not { } b)
+                {
+                    continue;
+                }
+
+                if (distances >= MostMeetingDistances)
+                {
+                    notChecked++;
+                    continue;
+                }
+
+                distances++;
+                var measured = a.Distance(b, new DistanceOptions { Parallel = true }, cancellationToken);
+                if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
+                {
+                    notMeasured++;
+                }
+                else if (distance.Value <= Meeting)
+                {
+                    met.Add((i, j, 0));
+                }
+            }
+        }
+
+        if (met.Count > 0)
+        {
+            var listed = met.Take(3).Select(p => $"{names[p.A]} and {names[p.B]}").ToList();
+            var who = met.Count == 1
+                ? Capital(listed[0])
+                : $"Some bodies ({string.Join("; ", listed)}{(met.Count > 3 ? $"; and {met.Count - 3} more {(met.Count == 4 ? "pair" : "pairs")}" : "")})";
+            var edges = met.Sum(p => p.Edges);
+            said.Add(new Notice("swarf.export-stl-bodies-meet",
+                                $"{who} meet (touch or overlap): an STL holds every body's triangles in one list, so a slicer reads them as one mesh, which touches or runs into itself " +
+                                $"where they meet{(edges > 0 ? $" ({edges} {(edges == 1 ? "edge is" : "edges are")} each shared by four triangles, two of each body)" : "")}. " +
+                                "That isn't a sound mesh, and some slicers mishandle it.")
+            {
+                Try = "Export as 3MF instead, which writes each body as an object of its own; or join the bodies (Join) so they're one solid; " +
+                      "or move them apart if they're meant to be separate parts.",
+            });
+        }
+
+        if (notChecked + notMeasured > 0)
+        {
+            var why = new List<string>(2);
+            if (notMeasured > 0)
+            {
+                why.Add($"Kerf couldn't measure the distance between {(notMeasured == 1 ? "one pair" : $"{notMeasured} pairs")}");
+            }
+
+            if (notChecked > 0)
+            {
+                why.Add($"{(notChecked == 1 ? "one pair was" : $"{notChecked} pairs were")} past the {MostMeetingDistances} pairs Swarf measures an export");
+            }
+
+            said.Add(new Notice("swarf.export-stl-meeting-unchecked",
+                                $"Whether every pair of bodies close together meets wasn't checked: {string.Join(", and ", why)}. " +
+                                "In an STL, bodies that meet make one surface that touches itself, which some slicers mishandle.")
+            {
+                Try = "Export as 3MF, which writes each body as an object of its own, or look at the file in the slicer before printing.",
+            });
+        }
+
+        return said;
+    }
+
+    // How many points the two meshes have in common within the box, as the file holds them, and how many edges.
+    private static (int Points, int Edges) Shared(BodyMesh a, BodyMesh b, System.Numerics.Vector3 lo, System.Numerics.Vector3 hi)
+    {
+        bool Inside(float[] p, int k) => p[3 * k] >= lo.X && p[3 * k] <= hi.X && p[3 * k + 1] >= lo.Y && p[3 * k + 1] <= hi.Y && p[3 * k + 2] >= lo.Z && p[3 * k + 2] <= hi.Z;
+        static (float, float, float) At(float[] p, int k) => (p[3 * k], p[3 * k + 1], p[3 * k + 2]);
+        static ((float, float, float), (float, float, float)) Edge((float, float, float) u, (float, float, float) v) =>
+            u.CompareTo(v) <= 0 ? (u, v) : (v, u);
+
+        var points = new HashSet<(float, float, float)>();
+        var edges = new HashSet<((float, float, float), (float, float, float))>();
+        for (var t = 0; t < a.Triangles.Length; t += 3)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                int u = a.Triangles[t + k], v = a.Triangles[t + (k + 1) % 3];
+                if (Inside(a.Positions, u))
+                {
+                    points.Add(At(a.Positions, u));
+                    if (Inside(a.Positions, v))
+                    {
+                        edges.Add(Edge(At(a.Positions, u), At(a.Positions, v)));
+                    }
+                }
+            }
+        }
+
+        if (points.Count == 0)
+        {
+            return (0, 0);
+        }
+
+        var sharedPoints = new HashSet<(float, float, float)>();
+        var sharedEdges = new HashSet<((float, float, float), (float, float, float))>();
+        for (var t = 0; t < b.Triangles.Length; t += 3)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var (u, v) = (At(b.Positions, b.Triangles[t + k]), At(b.Positions, b.Triangles[t + (k + 1) % 3]));
+                if (points.Contains(u))
+                {
+                    sharedPoints.Add(u);
+                    var e = Edge(u, v);
+                    if (edges.Contains(e))
+                    {
+                        sharedEdges.Add(e);
+                    }
+                }
+            }
+        }
+
+        return (sharedPoints.Count, sharedEdges.Count);
+    }
+
+    private static (System.Numerics.Vector3 Lo, System.Numerics.Vector3 Hi) Box(float[] p, float pad)
+    {
+        var (lo, hi) = (new System.Numerics.Vector3(float.MaxValue), new System.Numerics.Vector3(float.MinValue));
+        for (var k = 0; k + 2 < p.Length; k += 3)
+        {
+            var v = new System.Numerics.Vector3(p[k], p[k + 1], p[k + 2]);
+            (lo, hi) = (System.Numerics.Vector3.Min(lo, v), System.Numerics.Vector3.Max(hi, v));
+        }
+
+        return (lo - new System.Numerics.Vector3(pad), hi + new System.Numerics.Vector3(pad));
+    }
+
+    private static System.Numerics.Vector3 Vector(Func<float, float, float> pick, System.Numerics.Vector3 a, System.Numerics.Vector3 b) =>
+        new(pick(a.X, b.X), pick(a.Y, b.Y), pick(a.Z, b.Z));
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     /// <summary>A tolerance as a maker reads it: <c>0.01 mm</c>.</summary>
     public static string Tolerance(ExportSettings settings) => $"{NumberValue.Format(settings.Millimetres)} mm";

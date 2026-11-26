@@ -1210,6 +1210,14 @@ number to try is given only where the node thickens that face alone. Each piece 
 **named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
 shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
 places by kind, number, source and description), not Kerf's shape objects.
+*Changed* (*proposed*, 26 November 2026, `fix/small-follow-ups`): what a Boolean's builders couldn't use is said in
+Swarf's words: `boolean.face-builder-unused-edges` (short pieces of edge where faces cross that bounded no face, left
+out, so a face may not be split where expected) and `boolean.solid-builder-unused-faces` (faces that closed no solid,
+left out, so a fine detail may be missing), and their neighbour `boolean.crossings-apart` (made again with crossings
+held apart). Kerf traces both to faces that only just meet, and Kerf.Modeling passes them on only from a Boolean made
+again and checked, so for the Booleans, the features that cut or join, and a thread, the words say Kerf's check finds
+the result right; for any other operation no check is claimed. What to try is said for what the maker can move: a
+hole's depth or place, a thread's length, or the tool, by 0.01 mm.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
@@ -3559,7 +3567,21 @@ the choices are there for those who want them.
   the solid's (the difference can't pass the tolerance times the area if the tolerance is kept), is said
   (`swarf.mesh-off-tolerance`); a tolerance that would pass ten million triangles is refused (`swarf.export-too-fine`),
   and one finer than a single-precision number can hold at the model's distance from the origin is said
-  (`swarf.export-tolerance-unkept`).
+  (`swarf.export-tolerance-unkept`). *Changed* (*proposed*, 26 November 2026, `fix/small-follow-ups`): **an STL of bodies
+  that meet says so** (`swarf.export-stl-bodies-meet`), naming up to three pairs: an STL is one list of triangles, so
+  two bodies sharing an edge give edges of four triangles, and touching or overlapping ones a mesh that runs into itself,
+  which some slicers mishandle; what to try is 3MF (each body an object of its own, so a 3MF says nothing), a Join, or
+  moving them apart. Meshes are compared point for point where their boxes overlap, as the file holds them, and where
+  they share no point Kerf's exact distance between the solids says (within 1e-6 mm, as Check fit counts it), at most
+  200 distances an export; a pair not measured is said (`swarf.export-stl-meeting-unchecked`). An imported mesh is
+  compared by its points alone. **Kerf's `meshing.deflection-exceeded` is read by its numbers**, never its words: from
+  Kerf's measure that bounds every face (after 0.10.0-offline.5, its decisions 10209 and 10210) it carries the bound on
+  the furthest face's mesh (`largest`) and its furthest point measured (`measured`), and comes as "is further" (a point
+  proven past) or "may be" (only the bound past). Swarf says "are meshed further … at least *measured*, none more than
+  *largest*" only where Kerf says the point is proven (a value asked of Kerf, `proven`: a point measured from its foot
+  only is past the tolerance and not proven), and otherwise "may be meshed further … Kerf couldn't confirm they're
+  within it", with both figures; "at least" figures are cut down and bounds up, to four significant figures. With no
+  numbers (offline.5) the words are as before.
 - **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the

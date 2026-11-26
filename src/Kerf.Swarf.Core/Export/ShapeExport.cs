@@ -416,6 +416,12 @@ public static class ShapeExport
         }
 
         notes.AddRange(meshNotes);
+        if (format == ShapeFormat.Stl)
+        {
+            // One list of triangles: bodies that meet are said, as a slicer reads them as one surface touching itself.
+            notes.AddRange(BodyMeshes.Meetings(meshes, [.. bodies.Select((b, i) => b.Name ?? $"body {i + 1}")], [.. bodies.Select(b => (Shape?)b.Solid)],
+                                               settings, cancellationToken));
+        }
 
         var triangles = meshes.Sum(m => (long)m.TriangleCount);
         if (triangles > BodyMeshes.MaxTriangles)
@@ -568,6 +574,27 @@ public static class ShapeExport
         }
 
         notes.AddRange(meshNotes);
+        if (format == ShapeFormat.Stl)
+        {
+            // As without a mesh: the meshes are in the list's order, the solids' among them in theirs.
+            var (called, solids, next, mesh) = (new List<string>(meshes.Count), new List<Shape?>(meshes.Count), 0, 0);
+            foreach (var made in meshes)
+            {
+                if (made.Imported)
+                {
+                    called.Add(Called(target.Meshes[mesh++]));
+                    solids.Add(null);
+                }
+                else
+                {
+                    called.Add(bodies[next].Name ?? $"body {next + 1}");
+                    solids.Add(bodies[next++].Solid);
+                }
+            }
+
+            notes.AddRange(BodyMeshes.Meetings(meshes, called, solids, settings, cancellationToken));
+        }
+
         var triangles = meshes.Sum(m => (long)m.TriangleCount);
         if (triangles > BodyMeshes.MaxTriangles)
         {

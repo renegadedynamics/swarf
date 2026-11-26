@@ -194,6 +194,87 @@ public sealed class MeshExportTests
     }
 
     [Fact]
+    public void An_STL_of_bodies_that_meet_says_so_and_a_3MF_of_them_doesnt()
+    {
+        // An STL is one list of triangles: two boxes sharing an edge give edges of four triangles; sharing a face, a surface
+        // on itself; a small box standing on a large one's top, where no point of the meshes is shared, meets by Kerf's
+        // distance. A 3MF writes each as an object of its own, so says nothing; bodies apart say nothing either.
+        static Shape Cube(double size, double x, double y, double z) => (new Location(new Kerf.Geometry.Point3D(x, y, z)) * new Box(size, size, size)).Shape;
+        static IReadOnlyList<Notice> Written(ShapeFormat format, Shape a, Shape b) =>
+            ShapeExport.Write(new ExportTarget(new("n"), "The parts", new Part(new[] { a, b }), [new("base", a), new("lid", b)]), format, ExportSettings.Default, cancellationToken: Token).Warnings;
+
+        var byEdge = Assert.Single(Written(ShapeFormat.Stl, Cube(10, 0, 0, 0), Cube(10, 10, 10, 0)), w => w.Code == "swarf.export-stl-bodies-meet");
+        Assert.StartsWith("Base and lid meet (touch or overlap): an STL holds every body's triangles in one list, so a slicer reads them as one mesh, which touches or runs into itself where they meet (",
+                          byEdge.Message, StringComparison.Ordinal);
+        Assert.Matches(@"\(\d+ edges? (is|are) each shared by four triangles, two of each body\)\. That isn't a sound mesh, and some slicers mishandle it\.$", byEdge.Message);
+        Assert.StartsWith("Export as 3MF instead", byEdge.Try, StringComparison.Ordinal);
+        Assert.Contains("join the bodies", byEdge.Try, StringComparison.Ordinal);
+
+        Assert.Single(Written(ShapeFormat.Stl, Cube(10, 0, 0, 0), Cube(10, 10, 0, 0)), w => w.Code == "swarf.export-stl-bodies-meet");
+        var standing = Assert.Single(Written(ShapeFormat.Stl, Cube(20, 0, 0, 0), Cube(4, 1.3, 2.7, 12)), w => w.Code == "swarf.export-stl-bodies-meet");
+        Assert.DoesNotContain("four triangles", standing.Message, StringComparison.Ordinal);
+
+        Assert.DoesNotContain(Written(ShapeFormat.ThreeMf, Cube(10, 0, 0, 0), Cube(10, 10, 10, 0)), w => w.Code.StartsWith("swarf.export-stl-", StringComparison.Ordinal));
+        Assert.DoesNotContain(Written(ShapeFormat.Stl, Cube(10, 0, 0, 0), Cube(10, 10.01, 0, 0)), w => w.Code.StartsWith("swarf.export-stl-", StringComparison.Ordinal));
+        Assert.Empty(ShapeExport.Write(TwoBodies(), new("n"), "The parts", ShapeFormat.Stl, ExportSettings.Default, Token).Warnings);
+    }
+
+    [Fact]
+    public void Meshes_with_no_solid_meet_by_their_points_and_many_pairs_are_named_a_few_at_a_time()
+    {
+        // Imported meshes have no solid to measure, so meet by the points the file holds: tetrahedra along the x axis, each
+        // meeting the next at a corner only, and one far off, which meets nothing; and a tetrahedron on another's slanted
+        // face, sharing its three edges.
+        static BodyMesh Tetrahedron(string name, float x) =>
+            new(name, [x, 0, 0, x + 1, 0, 0, x, 1, 0, x, 0, 1], [0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2], 0, 1.0 / 6) { Imported = true };
+
+        BodyMesh[] chain = [Tetrahedron("a", 0), Tetrahedron("b", 1), Tetrahedron("c", 2), Tetrahedron("d", 3), Tetrahedron("e", 4), Tetrahedron("far", 40)];
+        var said = Assert.Single(BodyMeshes.Meetings(chain, [.. chain.Select(m => m.Name!)], [.. chain.Select(_ => (Shape?)null)], ExportSettings.Default, Token));
+        Assert.Equal("swarf.export-stl-bodies-meet", said.Code);
+        Assert.Equal("Some bodies (a and b; b and c; c and d; and 1 more pair) meet (touch or overlap): an STL holds every body's triangles in one list, " +
+                     "so a slicer reads them as one mesh, which touches or runs into itself where they meet. That isn't a sound mesh, and some slicers mishandle it.", said.Message);
+        Assert.Empty(BodyMeshes.Meetings([chain[0], chain[5]], ["a", "far"], [null, null], ExportSettings.Default, Token));
+        Assert.Empty(BodyMeshes.Meetings([chain[0]], ["a"], [null], ExportSettings.Default, Token));
+
+        var cap = new BodyMesh("cap", [1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1], [0, 1, 2, 0, 3, 1, 1, 3, 2, 0, 2, 3], 0, 1.0 / 3) { Imported = true };
+        var onFace = Assert.Single(BodyMeshes.Meetings([chain[0], cap], ["a", "cap"], [null, null], ExportSettings.Default, Token));
+        Assert.StartsWith("A and cap meet (touch or overlap)", onFace.Message, StringComparison.Ordinal);
+        Assert.Contains("(3 edges are each shared by four triangles, two of each body)", onFace.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Kerfs_mesh_warning_is_said_with_its_figures_is_further_only_where_proven()
+    {
+        // Kerf's meshing.deflection-exceeded read by its numbers, never its words: with none (Kerf 0.10.0-offline.5) as
+        // before; with the bound and the point measured, "may be", both figures; "is further" only where Kerf says the point
+        // is proven past. An "at least" figure is cut down and a bound up, so neither says more than Kerf proved.
+        static string Said(params (string Name, double Value)[] values)
+        {
+            var d = Kerf.Diagnostic.Warning(Kerf.Meshing.Mesher.DeflectionExceeded, "Kerf's words.");
+            foreach (var (name, value) in values)
+            {
+                d = d.WithValue(name, value);
+            }
+
+            return BodyMeshes.OffTolerance(d, "lid", ExportSettings.Default);
+        }
+
+        Assert.Equal("Some of lid's faces are meshed further off the true surface than the tolerance of 0.01 mm.", Said());
+        Assert.Equal("Some of lid's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it. " +
+                     "The furthest point of the mesh it measured is 0.009991 mm off it, but it can bound the mesh only to within 0.01007 mm of it.",
+                     Said(("largest", 0.0100612), ("measured", 0.00999192), ("tolerance", 0.01)));
+        Assert.Equal("Some of lid's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it. " +
+                     "It can bound the mesh only to within 0.0106 mm of it.",
+                     Said(("largest", 0.0106), ("measured", 0), ("tolerance", 0.01)));
+        // Measured past the tolerance but not said proven (one measured only from its foot isn't): still "may be".
+        Assert.StartsWith("Some of lid's faces may be meshed further", Said(("largest", 0.0107), ("measured", 0.0103), ("tolerance", 0.01)), StringComparison.Ordinal);
+        Assert.StartsWith("Some of lid's faces may be meshed further", Said(("largest", 0.0107), ("measured", 0.0103), ("tolerance", 0.01), ("proven", 0)), StringComparison.Ordinal);
+        Assert.Equal("Some of lid's faces are meshed further off the true surface than the tolerance of 0.01 mm: " +
+                     "a point of the mesh is at least 0.01036 mm off it, and none is more than 0.01062 mm off.",
+                     Said(("largest", 0.0106101), ("measured", 0.0103699), ("tolerance", 0.01), ("proven", 1)));
+    }
+
+    [Fact]
     public void A_mesh_is_checked_closed_and_facing_out()
     {
         // The checks themselves: a closed tetrahedron, one with a face missing, and one turned inside out.

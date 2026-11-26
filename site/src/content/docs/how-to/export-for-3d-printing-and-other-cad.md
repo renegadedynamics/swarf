@@ -33,7 +33,9 @@ meshes, in millimetres. Choose 3MF if your slicer takes it (PrusaSlicer, OrcaSli
   name is left for the slicer to name after the file.
 - **The unit is in the file**, so a slicer can't take millimetres for inches.
 
-STL has neither: one list of triangles, all bodies together, and a slicer assumes millimetres.
+STL has neither: one list of triangles, all bodies together, and a slicer assumes millimetres. So bodies that touch
+or overlap become one mesh that runs into itself where they meet, which some slicers mishandle: Swarf warns when an
+STL's bodies meet, and a 3MF, or joining the bodies, avoids it.
 
 Before printing, [check whether it will print](/swarf/how-to/will-it-print/): once you have, an export of a part with
 overhangs, thin walls or a bed it doesn't fit says so in its message. If you chose another face to print on (**Put on
