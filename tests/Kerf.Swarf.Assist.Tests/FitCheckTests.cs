@@ -294,6 +294,23 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_solid_meshed_past_its_tolerance_to_check_it_against_a_mesh_says_so()
+    {
+        // The fit check measures a solid against an imported mesh on the solid's own 0.01 mm mesh, so Kerf's warning of it
+        // (from Kerf 0.10.0-offline.6 every surface is measured) is said among what wasn't checked, once a solid, in the
+        // export's words: the duct (PrintCheckTests.Duct) 25.05 mm along X from a 10 mm cube imported as a 3MF.
+        var cube = new Part([new Kerf.Modeling.Box(10, 10, 10).Shape]);
+        var threeMf = ShapeExport.Write(new ExportTarget(new("c"), "c", cube, [new("cube", cube.Solids()[0])]), ShapeFormat.ThreeMf, ExportSettings.Default, cancellationToken: Token).Data;
+        var mesh = Node.Create(BuiltIn.ImportMeshId, 1, [("file", new Literal(Core.Imports.ImportFiles.Embedded("cube.3mf", threeMf)))]).WithName("mesh");
+        var (nodes, loft) = PrintCheckTests.Duct();
+        var report = await Check(Graph.Of([.. nodes, List(mesh, Moved(loft, 25.05, 5, 0, "duct_moved"))]), gap: 20);
+        var said = Assert.Single(report.Unchecked, u => u.Code == "swarf.fit-mesh-off-tolerance");
+        Assert.StartsWith("Some of duct_moved's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it.",
+                          said.Said, StringComparison.Ordinal);
+        Assert.EndsWith("Its gap to a mesh is measured on that mesh, so it is no closer than that.", said.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_meshs_bodies_are_checked_on_their_triangles_and_said_so()
     {
         var touching = Assert.Single((await Check(Meshes(10))).Pairs);

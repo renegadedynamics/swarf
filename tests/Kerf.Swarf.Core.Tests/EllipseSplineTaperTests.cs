@@ -240,8 +240,10 @@ public sealed class EllipseSplineTaperTests
                 Assert.Empty(made.Warnings);
                 if (text == "O")
                 {
-                    // Offline.5's loft held 16.62929 mm³, 4.45e-7 short of its taper's.
-                    Assert.Equal(16.62929, made.Part.Volume, 4);
+                    // The outline's sides carried straight on hold 16.62928008 mm³ (the outline's mitred offset area
+                    // integrated by Simpson's rule on 32 pieces, worked apart from Kerf in the review); offline.5's loft
+                    // held 16.62929, its sides' figure. Within a part in 10⁷.
+                    Assert.True(Math.Abs(made.Part.Volume - 16.62928008) <= 1e-7 * 16.62928008, $"{made.Part.Volume}");
                 }
 
                 break;
@@ -489,8 +491,15 @@ public sealed class EllipseSplineTaperTests
         Assert.Contains(ten.Part.Solids(), s => s.Volume is >= 1714.032 and <= 1714.033);
         var made = Assert.IsType<PartValue>(await Last(plate, Tapered(plate, 4, 5)));
         Assert.Empty(made.Warnings);
-        // Offline.5's two lofts held 14117.1476 mm³.
-        Assert.Equal(14117.1476, made.Part.Volume, 2);
+        // The plate is the 60 mm square less the blob's hole, and the island fills it: the hole grows by the blob's length
+        // P times d as the island shrinks by it (their corner-free terms cancel), so the two hold the square's taper less
+        // P·t·h², worked here from the square's sides and the blob's length apart from Kerf (offline.5's lofts held
+        // 14117.1476). Within a part in 10⁷.
+        var (_, length) = Measured(plate);
+        var t = Math.Tan(5 * Math.PI / 180);
+        var square = 4 * 3600 - 240 * t * 16 / 2 + 4 * t * t * 64 / 3;
+        var worked = square - length * t * 16;
+        Assert.True(Math.Abs(made.Part.Volume - worked) <= 1e-7 * worked, $"{made.Part.Volume} against {worked}");
 
         // Leaning out they overlap from the start: refused, naming the two faces, with nothing to search.
         var outwards = Assert.IsType<ErrorValue>(await Last(plate, Tapered(plate, 4, -10)));
