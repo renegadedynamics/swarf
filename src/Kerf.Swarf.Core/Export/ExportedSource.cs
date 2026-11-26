@@ -137,10 +137,11 @@ public static class ExportedSource
         return members;
     }
 
-    // A declaration's name: a type's after its keyword; else the last word before its parameters, its value or its body.
+    // A declaration's name: a type's after its keyword (both keywords of a record struct); else the last word before its
+    // parameters, its value or its body.
     private static string? NameOf(string declaration)
     {
-        var type = System.Text.RegularExpressions.Regex.Match(declaration, @"\b(?:class|record|struct|enum|interface)\s+(\w+)");
+        var type = System.Text.RegularExpressions.Regex.Match(declaration, @"\b(?:class|record(?:\s+(?:struct|class))?|struct|enum|interface)\s+(\w+)");
         if (type.Success)
         {
             return type.Groups[1].Value;
