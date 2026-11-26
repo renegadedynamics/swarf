@@ -228,11 +228,36 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.Equal("swarf.fit-thread", pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.098, 0.1005);
         // Kerf (0.10.0-offline.7) finds the flanks 0.0999 apart and can't prove the least of the helical faces, though it
-        // proves them apart: said as found, the fit as the allowances make it, not a loose least.
+        // proves them apart: in step, the fit is the allowances' by construction.
         Assert.Contains("Tapped and bolt: their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest: the fit their allowances leave by construction " +
-                        "(0.4 mm on the diameter between them; Kerf couldn't prove the flanks' least to the last place).", pair.Message);
+                        "(0.4 mm on the diameter between them).", pair.Message);
         Assert.Equal("1 thread in its hole; nothing overlaps", report.Counted);
         Assert.Equal(0, report.Work.Booleans); // no intersection: the distance said they don't meet
+    }
+
+    // The re-review of kerf/offline-7: the allowances' fit is the flanks' only where the threads are in step. An M5 bolt in
+    // its hole moved along the axis: in step its flanks are the allowances' 0.0999 apart; moved 0.04 and 0.08 (out of step
+    // with a pitch of 0.8), one side's flanks come nearer, 0.0654 and 0.0307 by the reviewer's own measure, and the fit is
+    // never said to be "by construction".
+    [Theory]
+    [InlineData(0.0, 0.0999, true)]
+    [InlineData(0.04, 0.0654, false)]
+    [InlineData(0.08, 0.0307, false)]
+    public async Task A_bolt_moved_along_its_tapped_hole_is_said_in_step_only_where_it_is(double dz, double flanks, bool inStep)
+    {
+        var plate = Box(20, 20, 10, "plate");
+        var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
+            ("kind", Choice("threaded")), ("thread", Choice("M5"))).WithName("tapped");
+        var rod = Node.Create("part.cylinder", 1, ("diameter", Mm(5)), ("height", Mm(20))).WithName("rod");
+        var lowered = Moved(rod, 0, 0, -5, "lowered");
+        var face = new Selector(Selects.Faces, new NodeReference(lowered.Id), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null);
+        var bolt = Node.Create("op.thread", 1, ("face", face), ("thread", Choice("M5")), ("chamfer", new Literal(new BooleanValue(false)))).WithName("bolt");
+        var graph = Graph.Of(plate, rod, lowered, bolt, List(hole, Moved(bolt, 0, 0, dz, "bolt_at"))).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+        var pair = Assert.Single((await Check(graph)).Pairs);
+        Assert.InRange(pair.Distance!.Value, flanks - 0.0005, flanks + 0.0005);
+        Assert.Equal(inStep, pair.Message.Contains("by construction", StringComparison.Ordinal));
+        Assert.Equal(!inStep, pair.Message.Contains("aren't in step", StringComparison.Ordinal));
+        Assert.DoesNotContain("to the last place", pair.Message, StringComparison.Ordinal);
     }
 
     [Fact]

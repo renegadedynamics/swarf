@@ -674,8 +674,9 @@ public static class FitChecks
         if (withinA.Count > 0 && withinB.Count > 0)
         {
             var (ta, tb) = ((Shape)Kerf.Topology.Compound.Create(withinA), (Shape)Kerf.Topology.Compound.Create(withinB));
-            // On the flanks only where Kerf proves both points are; else measured between the flanks alone.
-            if (Checks.Measured(ta, onA).Within(1e-6) == true && Checks.Measured(tb, onB).Within(1e-6) == true)
+            // On the flanks only where Kerf proves both points are; else (or where it can't prove it) measured between
+            // the flanks alone, which is exact.
+            if (Checks.Near(ta, onA, 1e-6, _ => false) && Checks.Near(tb, onB, 1e-6, _ => false))
             {
                 flanks = apart;
             }
@@ -686,32 +687,37 @@ public static class FitChecks
             }
         }
 
-        // Flanks Kerf can't prove apart at all may touch: warned, never a note. Otherwise the threads' fit is a note, and
-        // where Kerf couldn't prove the flanks' least, the fit is said as the allowances make it, with the figure found as
-        // the most they are apart, not a loose least that says less than the allowances do.
+        // Where the flanks couldn't be measured alone, the pair's own distance stands for them: its nearest points are on
+        // the thread. Flanks Kerf can't prove apart at all may touch: warned, never a note.
+        flanks ??= apart;
         if (flanks is { Proved: false } loose && loose.Least <= Meeting)
         {
             return new FitPair(a, b, FitKind.Unchecked, Unproven,
-                               $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, but couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart " +
+                               $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together{(thread.InStep ? ", but" : " but aren't in step (one is moved along the axis by other than whole pitches), and")} " +
+                               $"couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart " +
                                "and couldn't prove there is no nearer place, so whether the threads touch isn't known.")
             {
                 Distance = loose.Found, Nearest = near,
             };
         }
 
-        var fit = flanks is { } f
-            ? f.Proved
-                ? $"their {thread.Size} threads go together, {Mm(f.Found)} mm apart on their flanks at the nearest: the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)"
-                : $"their {thread.Size} threads go together, at most {Checks.Fine(f.Found)} mm apart on their flanks at the nearest: the fit their allowances leave by construction " +
-                  $"({Mm(thread.Allowances)} mm on the diameter between them; Kerf couldn't prove the flanks' least to the last place)"
-            : $"their {thread.Size} threads go together, the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them), though Kerf couldn't measure their flanks apart";
+        // The fit is the allowances' only where the threads are in step (one helix): then a flanks' figure Kerf couldn't
+        // prove the least is the allowances' by construction. Out of step, the flanks are nearer than the allowances leave,
+        // and a figure Kerf couldn't prove is said with the least it does prove.
+        var f = flanks.Value;
+        var figure = f.Proved ? $"{Mm(f.Found)} mm apart" : $"at most {Checks.Fine(f.Found)} mm apart";
+        var fit = thread.InStep
+            ? $"their {thread.Size} threads go together, {figure} on their flanks at the nearest: the fit their allowances leave{(f.Proved ? "" : " by construction")} " +
+              $"({Mm(thread.Allowances)} mm on the diameter between them)"
+            : $"their {thread.Size} threads go together but aren't in step (one is moved along the axis by other than whole pitches), {figure} on their flanks at the nearest" +
+              $"{(f.Proved ? "" : $" (Kerf proves at least {Checks.Fine(f.Least)} mm)")}: nearer than the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)";
         var said = $"Not measured: from the faces lying wholly within the thread (within {Mm(thread.Major)} mm of its axis, along it and a pitch beyond) to the other part's " +
                    $"other faces, which can hide a place nearer than the least gap only within {Mm(margin)} mm of the thread.";
         if (restA.Count == 0 || restB.Count == 0)
         {
             return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread", $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
             {
-                Distance = flanks?.Found ?? d, Nearest = near,
+                Distance = f.Found, Nearest = near,
             };
         }
 
@@ -737,7 +743,7 @@ public static class FitChecks
         return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread",
                            $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(outside.Found)} mm apart at the nearest{(outside.Proved ? "" : $" (at least {Checks.Fine(outside.Least)} mm, as Kerf proves it)")}. {said}")
         {
-            Distance = flanks?.Found ?? d, Nearest = near,
+            Distance = f.Found, Nearest = near,
         };
     }
 
@@ -751,16 +757,20 @@ public static class FitChecks
             {
                 Distance = apart.Found, Nearest = near,
             }
+            // The nut's place in its pocket isn't checked to the trap's allowance (only that it is the trap's nut, near its
+            // axis), so a figure Kerf couldn't prove is said with the least it does prove, never "by construction".
             : new(a, b, FitKind.Fit, "swarf.fit-trap",
-                  $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {Checks.Fine(apart.Found)}")} mm from its pocket at the nearest: " +
-                  $"the fit the trap's Allowance leaves{(apart.Proved ? "" : " by construction (Kerf couldn't prove the least to the last place)")}.")
+                  $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {Checks.Fine(apart.Found)}")} mm from its pocket at the nearest" +
+                  $"{(apart.Proved ? "" : $" (Kerf proves at least {Checks.Fine(apart.Least)} mm)")}: the fit the trap's Allowance leaves.")
             {
                 Distance = apart.Found, Nearest = near,
             };
 
     /// <summary>A tapped hole's thread and a bolt's that go together: one size, one helix; the hole's axis and the span both
     /// fill along it.</summary>
-    private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch)
+    /// <summary>A tapped hole's thread and a bolt's that go together; <c>InStep</c> where they are one helix, so the bolt's
+    /// crest lies where the hole's form puts it (a bolt moved along the axis by other than whole pitches isn't).</summary>
+    private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch, bool InStep)
     {
         private (double R, double H) Of(Kerf.Geometry.Point3D at)
         {
@@ -822,7 +832,14 @@ public static class FitChecks
                     continue;
                 }
 
-                return new ThreadPair(m.Size, 2 * major, p, Math.Min(lo, boltLo), Math.Max(hi, boltHi), p.Major, Math.Min(p.Minor, q.Minor), p.Pitch);
+                // In step: seen at the hole's Across, where its form's crest lies at its origin, the bolt's crest lies a whole
+                // number of pitches from it along the axis (ThreadPlace: the crest is φ / 2π pitches along at angle φ from
+                // Across, against the axis for a left hand; either way round the axis, a hand is the same hand).
+                var across = (q.Axis.Y * q.Across.Z - q.Axis.Z * q.Across.Y, q.Axis.Z * q.Across.X - q.Axis.X * q.Across.Z, q.Axis.X * q.Across.Y - q.Axis.Y * q.Across.X);
+                var phi = Math.Atan2(Dot(p.Across, across), Dot(p.Across, q.Across));
+                var crest = along + way * (m.LeftHanded ? -1 : 1) * phi / (2 * Math.PI) * q.Pitch;
+                var inStep = Math.Abs(crest - p.Pitch * Math.Round(crest / p.Pitch)) <= 1e-4;
+                return new ThreadPair(m.Size, 2 * major, p, Math.Min(lo, boltLo), Math.Max(hi, boltHi), p.Major, Math.Min(p.Minor, q.Minor), p.Pitch, inStep);
             }
         }
 
