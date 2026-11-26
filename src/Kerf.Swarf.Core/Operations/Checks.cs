@@ -73,7 +73,7 @@ public static class Checks
             foreach (var vertex in copy.Vertices())
             {
                 var at = vertex.Center();
-                if (!corners.Contains(Key(at)) && Distance(() => shape.Shape.DistanceTo(at)) > 1e-5)
+                if (!corners.Contains(Key(at)) && !Within(shape.Shape, at, 1e-5))
                 {
                     return false;
                 }
@@ -517,5 +517,87 @@ public static class Checks
             };
         }
     }
+
+    /// <summary>The code of a check that turns on a distance Kerf couldn't prove closely enough to tell which way it goes.</summary>
+    public const string DistanceUndecided = "swarf.distance-undecided";
+
+    /// <summary>
+    /// A distance as Kerf proves it (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): <see cref="Found"/> is how far
+    /// apart two real points of the shapes are, so the least is never more; <see cref="Least"/> is the least it may be.
+    /// Proved, the least is within Kerf's allowance of the figure (the deflection or a thousandth of it, whichever is
+    /// more); unproved (<c>measurement.distance-unproven</c>), Kerf searched a face only so far, and the least may be as low
+    /// as its <c>lower</c>. A check against a figure is sure only where both lie on one side of it.
+    /// </summary>
+    public readonly record struct Apart(double Found, double Least, bool Proved)
+    {
+        /// <summary>Whether the least is at most <paramref name="within"/>: true or false where Kerf proved which, else null.</summary>
+        public bool? Within(double within) => Found <= within ? true : Least > within ? false : null;
+
+        /// <summary>How the figure stands, in Swarf's words: "proved to within 0.0002 mm", or what Kerf couldn't prove.</summary>
+        public string Said => Proved
+            ? $"Kerf proves a distance to within {Fine(Found - Least)} mm"
+            : $"Kerf found them {Fine(Found)} mm apart but couldn't prove there is no nearer place: {Lowest}";
+
+        /// <summary>The least it may be, in words: "the least may be as little as 0.0993 mm", or that they may even touch.</summary>
+        public string Lowest => Least <= 1e-6 ? "they may even touch" : $"the least may be as little as {Fine(Least)} mm";
+    }
+
+    /// <summary>
+    /// Kerf's distance read as <see cref="Apart"/>, or null where Kerf failed to measure it. The <c>lower</c> of an unproved
+    /// one is the least it may be; a proved one's, its figure less the allowance.
+    /// </summary>
+    public static Apart? Proof(Kerf.Result<Kerf.Measurement.DistanceResult> measured)
+    {
+        if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var diagnostic in measured.Diagnostics)
+        {
+            if (diagnostic.Code == Kerf.Measurement.MeasureOperations.DistanceUnproven)
+            {
+                // Without its lower, nothing is proved but that the least is no less than nought.
+                var lower = diagnostic.TryGetValue("lower", out var l) ? l : 0;
+                return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(lower, distance.Value)), false);
+            }
+        }
+
+        return new Apart(distance.Value, System.Math.Max(0, distance.Value - distance.Allowance), true);
+    }
+
+    /// <summary>
+    /// Whether two shapes come within <paramref name="within"/> of each other, as Kerf proves it. Where the answer turns on
+    /// less than Kerf proved (the figure within its allowance of <paramref name="within"/>, or a distance it couldn't prove
+    /// either side of it), the step is refused in Swarf's words, never taken as near or as apart (wrong must be loud). A
+    /// point Kerf can't place inside or outside is refused as <see cref="Distance"/> refuses it.
+    /// </summary>
+    public static bool Within(Kerf.Topology.Shape a, Kerf.Topology.Shape b, double within)
+    {
+        var apart = Measured(a, b);
+        return apart.Within(within) ?? throw new Refused(DistanceUndecided,
+            $"Kerf couldn't measure how far apart two shapes are closely enough to tell whether {(within <= 1e-4 ? "they touch" : $"they come within {Fine(within)} mm of each other")}: " +
+            $"{(apart.Proved ? $"they are {Fine(apart.Found)} mm apart, and {apart.Said}" : apart.Said)}.",
+            "Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it.");
+    }
+
+    /// <summary>
+    /// Kerf's distance between two shapes as <see cref="Apart"/>. Where Kerf fails, its failure is raised as its own
+    /// shorthand raises it (a point it can't place refused as <see cref="Distance"/> refuses it), so the node fails with
+    /// Kerf's code and words, never with a figure.
+    /// </summary>
+    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Topology.Shape b) =>
+        Proof(Kerf.Measurement.MeasureOperations.Distance(a, b)) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false);
+
+    /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
+    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.At(point));
+
+    /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Within(Kerf.Topology.Shape, Kerf.Topology.Shape, double)"/>.</summary>
+    public static bool Within(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within) => Within(a, Kerf.Construction.ShapeFactory.At(point), within);
+
+    /// <summary>A small distance as Swarf says it: three significant figures, at least four places, never nought for one that isn't.</summary>
+    public static string Fine(double mm) =>
+        mm == 0 ? "0" : System.Math.Round(mm, System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15))
+                               .ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture);
     // </exported>
 }

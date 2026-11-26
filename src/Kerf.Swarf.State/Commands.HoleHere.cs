@@ -97,13 +97,14 @@ public static partial class Commands
         }
 
         // On the face, and clear of its edges by more than a hair: where a Hole can drill. A spot Kerf can't place on the
-        // face or off it (Kerf 0.10.0, near a curved face's edge) isn't offered: only a spot known to be on it is.
+        // face or off it (Kerf 0.10.0, near a curved face's edge), or prove clear of an edge (0.10.0-offline.7), isn't
+        // offered: only a spot known to be on it is.
         bool Drillable(Vector3 at)
         {
             var point = new Kerf.Geometry.Point3D(at.X, at.Y, at.Z);
             try
             {
-                return f.IsInside(point, 1e-6) && f.Edges().All(e => e.DistanceTo(point) > 1e-4);
+                return f.IsInside(point, 1e-6) && f.Edges().All(e => Checks.Measured(e, point).Within(1e-4) == false);
             }
             catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
             {

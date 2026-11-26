@@ -398,6 +398,16 @@ public static class Explain
             ($"The {c.Noun} is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place" +
              (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
              "If that is too far for this part, offset by less, or draw the tightest curves with a larger radius.")),
+        // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
+        // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
+        // on a distance ask Kerf's proof and refuse where it doesn't settle them (Checks.Within); this is a distance the
+        // operation used as a figure (the nearest of several, say), so what it chose by it may not be the nearest.
+        new([], ["measurement.distance-unproven"], c =>
+            ($"Kerf couldn't prove a distance the {c.Noun} measured is the least: it found " +
+             (c.Value("measurement.distance-unproven", "found") is { } found ? $"{Operations.Checks.Fine(found)} mm" : "a figure") +
+             (c.Value("measurement.distance-unproven", "lower") is { } lower ? $", and the least may be as little as {Operations.Checks.Fine(lower)} mm" : ", and the least may be less") +
+             $", so what the {c.Noun} chose by that distance may not be what is nearest.",
+             "Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it.")),
         new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
         new([], ["exchange.*"], _ => ("Part of the file couldn't be written or read.", null)),
     ];

@@ -521,7 +521,7 @@ public static class NutTraps
         public (int Way, double Widest) Past(Point3D exit, Vector3D direction, double corners, double thick)
         {
             _hollow ??= HollowFaces(target);
-            if (_hollow.Any(f => ((Shape)f).DistanceTo(exit) < 1e-4))
+            if (_hollow.Any(f => Checks.Within(f, exit, 1e-4)))
             {
                 return (Closed, 0);
             }
@@ -660,7 +660,7 @@ public static class NutTraps
         var point = At(frame, 0, 0, -depth);
         foreach (var face in target.Faces())
         {
-            if (face.GeomType != GeomType.Plane || ((Shape)face).DistanceTo(point) > 1e-4)
+            if (face.GeomType != GeomType.Plane || !Checks.Within(face, point, 1e-4))
             {
                 continue;
             }
@@ -947,7 +947,7 @@ public static class NutTraps
                 continue;
             }
 
-            if (Checks.Distance(() => surface.DistanceTo(At(frame, r, a, middle))) > SurfaceTolerance)
+            if (!Checks.Within(surface, At(frame, r, a, middle), SurfaceTolerance))
             {
                 Wrong("its flats");
             }
@@ -959,7 +959,7 @@ public static class NutTraps
         foreach (var (end, outwards) in entry == FromFace ? new[] { (ends.Bottom, -1.0) } : entry == FromFar ? new[] { (ends.Top, 1.0) }
                      : new[] { (ends.Bottom, -1.0), (ends.Top, 1.0) })
         {
-            if (Checks.Decided(q => before.IsInside(q), At(frame, between, away, end + outwards * 0.05)) && Checks.Distance(() => surface.DistanceTo(At(frame, between, away, end))) > SurfaceTolerance)
+            if (Checks.Decided(q => before.IsInside(q), At(frame, between, away, end + outwards * 0.05)) && !Checks.Within(surface, At(frame, between, away, end), SurfaceTolerance))
             {
                 Wrong("its depth");
             }

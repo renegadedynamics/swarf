@@ -315,7 +315,7 @@ public static class Threads
 
                     var c = face.Center();
                     var depth = -((c.X - frame.Origin.X) * z0.X + (c.Y - frame.Origin.Y) * z0.Y + (c.Z - frame.Origin.Z) * z0.Z);
-                    if (System.Math.Abs(depth - near) < 0.01 && ((Shape)face).DistanceTo(At(frame, 0, 0, -depth)) < 1e-6)
+                    if (System.Math.Abs(depth - near) < 0.01 && Checks.Within(face, At(frame, 0, 0, -depth), 1e-6))
                     {
                         found.Add((depth, now));
                         break;
@@ -569,7 +569,7 @@ public static class Threads
                     continue;
                 }
 
-                if (Checks.Distance(() => surface.DistanceTo(At(frame, r, angle, z))) > SurfaceTolerance && !wrong.Contains(what))
+                if (!Checks.Within(surface, At(frame, r, angle, z), SurfaceTolerance) && !wrong.Contains(what))
                 {
                     wrong.Add(what);
                 }
@@ -616,12 +616,12 @@ public static class Threads
             {
                 var b = ((Shape)face).Bounds();
                 if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || ((Shape)face).DistanceTo(line) < 1e-6)
+                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Within(face, line, 1e-6))
                 {
                     continue;
                 }
 
-                if (((Shape)face).DistanceTo(along) < reach - 1e-9)
+                if (Checks.Within(face, along, reach - 1e-9))
                 {
                     thin.Add(n + 1);
                     break;
@@ -812,7 +812,7 @@ public static class Threads
             }
 
             // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
-            if (face.GeomType == GeomType.Plane && ((Shape)face).DistanceTo(line) <= 1e-6)
+            if (face.GeomType == GeomType.Plane && Checks.Within(face, line, 1e-6))
             {
                 var plane = new Plane(face);
                 if (System.Math.Abs(System.Math.Abs(plane.ZDir.ToVector().Dot(axisWay)) - 1) <= 1e-9)
@@ -824,7 +824,7 @@ public static class Threads
                         continue; // below a blind sleeve: the part goes on there
                     }
 
-                    if (z > 1e-6 || face.Edges().Any(e => ((Shape)e).DistanceTo(line) < reach))
+                    if (z > 1e-6 || face.Edges().Any(e => Checks.Within(e, line, reach)))
                     {
                         return null; // above the start (the tool would cut it), or an end that doesn't go right round
                     }
@@ -834,7 +834,7 @@ public static class Threads
                 }
             }
 
-            if (((Shape)face).DistanceTo(along) < reach)
+            if (Checks.Within(face, along, reach))
             {
                 return null; // any other face within the sleeve
             }

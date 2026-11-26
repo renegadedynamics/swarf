@@ -126,7 +126,9 @@ internal static class ThreadsOnSolid
                         continue;
                     }
 
-                    if (((Shape)faces[f]).DistanceTo(p) <= Tolerance)
+                    // Where Kerf can't prove which side of the tolerance the point is, the thread is kept, not dropped: a mark
+                    // lost would leave its fit unsaid, where one kept is said and can be looked at.
+                    if (Operations.Checks.Measured(faces[f], p).Within(Tolerance) ?? true)
                     {
                         return true;
                     }
