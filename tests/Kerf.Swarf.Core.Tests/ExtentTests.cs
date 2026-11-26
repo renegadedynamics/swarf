@@ -249,7 +249,7 @@ public sealed class ExtentTests
     // ----- What the made-by step gives
 
     [Fact]
-    public async Task A_tapered_extrusion_drafted_is_named_by_what_it_made_and_one_lofted_says_it_cant()
+    public async Task A_tapered_extrusion_drafted_or_ruled_is_named_by_what_it_made_and_one_both_ways_says_it_cant()
     {
         // Kerf 0.10.0-offline.5 keeps a record of a tapered extrusion whose sides it drafts (its decision 32710): made a new
         // solid from a sketch, all six of its faces are the extrusion's, as an untapered one's are. It had none.
@@ -258,14 +258,26 @@ public sealed class ExtentTests
         var made = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(tapered), SelectorSteps.Of([new MadeByStep(Ref(tapered))]), null)));
         Assert.Equal(6, Assert.IsType<FacesValue>(await Last(square, tapered, made)).Count);
 
-        // A profile Kerf lofts (an ellipse's curve) still has none, which is said.
+        // An ellipse's curve, which offline.5 lofted, with no record: offline.6 rules its side exactly and keeps the record
+        // (its decision 3211). The side of its one closed edge is two faces meeting along a smooth ruling (decision 3214),
+        // so with its two ends it made four.
         var oval = Kerf.Swarf.Core.Sketching.SketchNodes.Create("ellipse oval (0, 0) (20, 0) 5\nfix oval");
-        var lofted = Distance(oval, 4, 5).Named("lofted");
-        var unmade = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(lofted), SelectorSteps.Of([new MadeByStep(Ref(lofted))]), null)));
-        var error = ErrorOf(await Last(oval, lofted, unmade));
+        var ruled = Distance(oval, 4, 5).Named("ruled");
+        var sides = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(ruled), SelectorSteps.Of([new MadeByStep(Ref(ruled))]), null)));
+        Assert.Equal(4, Assert.IsType<FacesValue>(await Last(oval, ruled, sides)).Count);
+
+        // Tapered both ways (Symmetric), its two halves fused, Kerf keeps none, which is said.
+        var both = Node("op.extrude", ("profile", Ref(oval)), ("distance", Mm(4)), ("extent", Choice("symmetric")), ("taper", Deg(5)), ("result", Choice("new"))).Named("both");
+        var unmade = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(both), SelectorSteps.Of([new MadeByStep(Ref(both))]), null)));
+        var error = ErrorOf(await Last(oval, both, unmade));
         Assert.Equal(SwarfSteps.MadeByUnrecorded, error.Code);
         Assert.Contains("Kerf keeps no record", error.Message, StringComparison.Ordinal);
-        Assert.Contains("a taper of curves Kerf lofts", error.Try, StringComparison.Ordinal);
+        Assert.Contains("a taper Kerf had to loft or made both ways", error.Try, StringComparison.Ordinal);
+
+        // A square tapered both ways, which Kerf drafts: none either.
+        var drafted = Node("op.extrude", ("profile", Ref(square)), ("distance", Mm(4)), ("extent", Choice("symmetric")), ("taper", Deg(5)), ("result", Choice("new"))).Named("drafted");
+        var none = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(drafted), SelectorSteps.Of([new MadeByStep(Ref(drafted))]), null)));
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, ErrorOf(await Last(square, drafted, none)).Code);
     }
 
     [Fact]
