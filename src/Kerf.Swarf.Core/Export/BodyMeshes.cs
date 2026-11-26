@@ -296,11 +296,11 @@ public static class BodyMeshes
                 {
                     notMeasured++;
                 }
-                else if (apart.Within(Meeting) is not { } meets)
+                else if (!apart.Settles(Meeting))
                 {
                     notProved.Add((i, j, apart));
                 }
-                else if (meets)
+                else if (apart.Within(Meeting, () => false))
                 {
                     met.Add((i, j, 0));
                 }

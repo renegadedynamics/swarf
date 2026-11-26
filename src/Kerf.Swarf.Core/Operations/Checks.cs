@@ -73,8 +73,9 @@ public static class Checks
             foreach (var vertex in copy.Vertices())
             {
                 var at = vertex.Center();
-                // Only a warning hangs on it: a corner Kerf can't prove on the solid isn't taken as landing.
-                if (!corners.Contains(Key(at)) && Near(shape.Shape, at, 1e-5) != true)
+                // Only the warning that the pattern adds nothing hangs on it (the volume, unchanged, already says so); a
+                // corner Kerf can't prove on the solid isn't claimed to land, so that warning isn't given on a guess.
+                if (!corners.Contains(Key(at)) && !Near(shape.Shape, at, 1e-5, _ => false))
                 {
                     return false;
                 }
@@ -531,8 +532,23 @@ public static class Checks
     /// </summary>
     public readonly record struct Apart(double Found, double Least, bool Proved)
     {
-        /// <summary>Whether the least is at most <paramref name="within"/>: true or false where Kerf proved which, else null.</summary>
-        public bool? Within(double within) => Found <= within ? true : Least > within ? false : null;
+        /// <summary>
+        /// Whether the least is at most <paramref name="within"/>, where Kerf proved which; where it didn't (the figure and
+        /// the least lie either side of it), <paramref name="unsure"/>'s answer: the caller's own way of deciding, its exact
+        /// test, or what it says it may be. There is no answer without one, so an unproved distance is never read as if it
+        /// were proved one way or the other by default.
+        /// </summary>
+        public bool Within(double within, System.Func<bool> unsure) => Found <= within || (Least <= within && unsure());
+
+        /// <summary>Whether Kerf proved which side of <paramref name="within"/> the least is.</summary>
+        public bool Settles(double within) => Found <= within || Least > within;
+
+        /// <summary>The figure of <paramref name="what"/>, <paramref name="less"/> taken off it, and how closely Kerf proves
+        /// it, in Swarf's words: "Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", or "Kerf found the wall
+        /// 1 mm, but couldn't prove there is no nearer place, and it may be as little as 0.6 mm".</summary>
+        public string Figures(string what, double less = 0) => Proved
+            ? $"Kerf measured {what} as {Fine(Found - less)} mm, proved only to within {Fine(Found - Least)} mm"
+            : $"Kerf found {what} {Fine(Found - less)} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
 
         /// <summary>How the figure stands, in Swarf's words: "proved to within 0.0002 mm", or what Kerf couldn't prove.</summary>
         public string Said => Proved
@@ -573,27 +589,33 @@ public static class Checks
     /// <paramref name="within"/>, or a distance it couldn't prove either side of it), the step is refused in Swarf's words,
     /// saying <paramref name="what"/> was checked ("whether the profile's holes touch"), never taken as near or as apart
     /// (wrong must be loud). A check with a safe side (a warning it can give, a way round it can take) asks
-    /// <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double)"/> and takes that side instead: a refusal there would
+    /// <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double, System.Func{Apart, bool})"/> and decides for itself instead: a refusal there would
     /// fail a part that builds. A point Kerf can't place inside or outside is refused as <see cref="Distance"/> refuses it.
     /// </summary>
     public static bool Within(Kerf.Topology.Shape a, Kerf.Topology.Shape b, double within, string what)
     {
         var apart = Measured(a, b);
-        return apart.Within(within) ?? throw new Refused(DistanceUndecided,
+        return apart.Within(within, () => throw new Refused(DistanceUndecided,
             $"Kerf couldn't measure a distance closely enough to tell {what}: " +
             $"{(apart.Proved ? $"it is {Fine(apart.Found)} mm, within {Fine(apart.Found - apart.Least)} mm (as closely as Kerf proves it) of the {Fine(within)} mm that decides it" : $"{apart.Said}, and {Fine(within)} mm decides it")}.",
-            "Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it.");
+            "Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it."));
     }
 
     /// <summary>
-    /// Whether two shapes come within <paramref name="within"/> of each other: true or false where Kerf proves which, null
-    /// where it doesn't, for a caller to take its own safe side (warn, or not take a shortcut). Kerf's failure is raised as
-    /// <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/> raises it.
+    /// Whether two shapes come within <paramref name="within"/> of each other, where Kerf proves which; where it doesn't,
+    /// <paramref name="unsure"/> decides, given what Kerf measured: the caller's exact test where it has one, else the
+    /// outcome it says "may" of (a wall that may be thin). It must be given, so a check can't take a side by default.
+    /// Kerf's failure is raised as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/> raises it.
     /// </summary>
-    public static bool? Near(Kerf.Topology.Shape a, Kerf.Topology.Shape b, double within) => Measured(a, b).Within(within);
+    public static bool Near(Kerf.Topology.Shape a, Kerf.Topology.Shape b, double within, System.Func<Apart, bool> unsure)
+    {
+        var apart = Measured(a, b);
+        return apart.Within(within, () => unsure(apart));
+    }
 
-    /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double)"/>.</summary>
-    public static bool? Near(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within) => Measured(a, point).Within(within);
+    /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double, System.Func{Apart, bool})"/>.</summary>
+    public static bool Near(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, System.Func<Apart, bool> unsure) =>
+        Near(a, Kerf.Construction.ShapeFactory.At(point), within, unsure);
 
     /// <summary>
     /// Kerf's distance between two shapes as <see cref="Apart"/>. Where Kerf fails, its failure is raised as its own

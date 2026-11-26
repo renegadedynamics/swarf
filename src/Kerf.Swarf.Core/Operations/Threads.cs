@@ -592,12 +592,14 @@ public static class Threads
     /// and those it leaves by, a blind hole deeper than its part's included, are the hole's own ends, not its wall), against
     /// the thread's major radius and the least wall. Faces whose box is further off than that are passed over without
     /// measuring. The holes where a face is nearer. What it can't see: a face the axis passes through that also curves back
-    /// near the thread (the inside of a tube drilled across).
+    /// near the thread (the inside of a tube drilled across). <c>Thin</c> are the holes whose wall Kerf proves thin; <c>May</c>,
+    /// those it can't prove either way, with the wall Kerf measured (beyond the major radius), said as "may".
     /// </summary>
-    public static System.Collections.Generic.List<int> ThinWalls(Part target, System.Collections.Generic.IReadOnlyList<Location> at, double majorRadius,
+    public static (System.Collections.Generic.List<int> Thin, System.Collections.Generic.List<(int Hole, Checks.Apart Wall)> May) ThinWalls(Part target, System.Collections.Generic.IReadOnlyList<Location> at, double majorRadius,
                                                                 System.Collections.Generic.IReadOnlyList<(double From, double To)> spans)
     {
         var thin = new System.Collections.Generic.List<int>();
+        var may = new System.Collections.Generic.List<(int Hole, Checks.Apart Wall)>();
         var far = target.Shape.Bounds().Diagonal + 1;
         var reach = majorRadius + LeastWall;
         for (var n = 0; n < at.Count; n++)
@@ -612,25 +614,38 @@ public static class Threads
             var along = (Shape)Edge.MakeLine(At(frame, 0, 0, from), At(frame, 0, 0, to));
             var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
             var box = along.Bounds();
+            Checks.Apart? unsure = null;
             foreach (var face in target.Faces())
             {
                 var b = ((Shape)face).Bounds();
                 if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6) == true)
+                    // A face Kerf can't prove the axis passes through is measured as a wall, not passed over.
+                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6, _ => false))
                 {
                     continue;
                 }
 
-                // Only a warning hangs on it: a wall Kerf can't prove thick enough is said to be thin, never refused.
-                if (Checks.Near(face, along, reach - 1e-9) != false)
+                // Only a warning hangs on it, never a refusal: a wall Kerf proves thin is thin; one it can't prove either
+                // way is kept, its nearest, to say it may be thin.
+                if (Checks.Near(face, along, reach - 1e-9, wall =>
+                    {
+                        unsure = unsure is { } was && was.Found <= wall.Found ? was : wall;
+                        return false;
+                    }))
                 {
                     thin.Add(n + 1);
+                    unsure = null;
                     break;
                 }
             }
+
+            if (unsure is { } found)
+            {
+                may.Add((n + 1, found));
+            }
         }
 
-        return thin;
+        return (thin, may);
     }
 
     /// <summary>Threaded holes, as the other Tapped cuts them, what it warns of kept as the exported code keeps warnings
@@ -814,7 +829,8 @@ public static class Threads
 
             // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
             // Where Kerf can't prove a face's place against the sleeve, no sleeve: the thread is cut in the part itself.
-            if (face.GeomType == GeomType.Plane && Checks.Near(face, line, 1e-6) is not false)
+            var unplaced = false;
+            if (face.GeomType == GeomType.Plane && Checks.Near(face, line, 1e-6, _ => unplaced = true))
             {
                 var plane = new Plane(face);
                 if (System.Math.Abs(System.Math.Abs(plane.ZDir.ToVector().Dot(axisWay)) - 1) <= 1e-9)
@@ -826,7 +842,7 @@ public static class Threads
                         continue; // below a blind sleeve: the part goes on there
                     }
 
-                    if (z > 1e-6 || face.Edges().Any(e => Checks.Near(e, line, reach) != false))
+                    if (unplaced || z > 1e-6 || face.Edges().Any(e => Checks.Near(e, line, reach, _ => true)))
                     {
                         return null; // above the start (the tool would cut it), or an end that doesn't go right round
                     }
@@ -836,7 +852,7 @@ public static class Threads
                 }
             }
 
-            if (Checks.Near(face, along, reach) != false)
+            if (Checks.Near(face, along, reach, _ => true))
             {
                 return null; // any other face within the sleeve
             }
@@ -1027,14 +1043,22 @@ public static class Threads
         }
 
         var spans = at.Select((_, n) => (-System.Math.Min(threadDepth ?? (through ? deep[n] : depth), through ? deep[n] : depth) + pitch, -pitch)).ToList();
-        var thin = ThinWalls(target, at, rMajor, spans);
+        var (thin, may) = ThinWalls(target, at, rMajor, spans);
+        var wallTry = $"Move the hole further from the part's side, so its rim has {F(LeastWall)} mm of part beyond the thread's major diameter, " +
+                      $"{F(2 * rMajor)} mm; or choose a smaller Thread.";
         if (thin.Count > 0)
         {
             said.Add(new Finding("swarf.thread-wall",
                 $"The part leaves less than {F(LeastWall)} mm round the thread of {(thin.Count == 1 ? $"hole {thin[0]}" : $"holes {string.Join(", ", thin)}")}: a wall " +
-                "that thin may split when the screw is driven.",
-                $"Move the hole further from the part's side, so its rim has {F(LeastWall)} mm of part beyond the thread's major diameter, " +
-                $"{F(2 * rMajor)} mm; or choose a smaller Thread."));
+                "that thin may split when the screw is driven.", wallTry));
+        }
+
+        // A wall Kerf can't prove either side of the least wall: said as what it may be, with Kerf's own figures.
+        foreach (var (hole, wall) in may)
+        {
+            said.Add(new Finding("swarf.thread-wall",
+                $"The part may leave less than {F(LeastWall)} mm round the thread of hole {hole}: {wall.Figures("the wall", rMajor)}. " +
+                "A wall that thin may split when the screw is driven.", wallTry));
         }
 
         // Where each thread is, for the app's record of it: its frame, its turn and where the screw's form is anchored (one

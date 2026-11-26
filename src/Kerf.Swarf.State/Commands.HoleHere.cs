@@ -104,7 +104,7 @@ public static partial class Commands
             var point = new Kerf.Geometry.Point3D(at.X, at.Y, at.Z);
             try
             {
-                return f.IsInside(point, 1e-6) && f.Edges().All(e => Checks.Measured(e, point).Within(1e-4) == false);
+                return f.IsInside(point, 1e-6) && f.Edges().All(e => !Checks.Near(e, point, 1e-4, _ => true));
             }
             catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
             {

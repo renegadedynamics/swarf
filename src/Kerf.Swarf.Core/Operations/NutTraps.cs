@@ -521,8 +521,9 @@ public static class NutTraps
         public (int Way, double Widest) Past(Point3D exit, Vector3D direction, double corners, double thick)
         {
             _hollow ??= HollowFaces(target);
-            // A way out Kerf can't prove clear of a hollow's face is taken as closed: the trap is then said not to open there.
-            if (_hollow.Any(f => Checks.Near(f, exit, 1e-4) != false))
+            // A way out Kerf proves on a hollow's face is closed; one it can't prove either way goes on to the air's own
+            // analysis below (the box less the part, classified), which says Open, Closed or Unsure.
+            if (_hollow.Any(f => Checks.Near(f, exit, 1e-4, _ => false)))
             {
                 return (Closed, 0);
             }
