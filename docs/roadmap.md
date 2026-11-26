@@ -789,7 +789,7 @@ Beside it, in the lanes it leaves free:
   metric coarse and fine, UNC and UNF, or typed; through or to a depth; its thread the whole hole or a depth; right or
   left hand; a lead-in chamfer) and a Thread on a cylinder's face for a printed bolt, both the ISO 68-1 basic profile
   enlarged or reduced by an **allowance** (0.2 mm on the diameter by default), each checked against Pappus and measured
-  on the result; and a Hole that is a pocket for a heat-set insert (M2 to M6), warned where shallower or thinner-walled
+  on the result; and a Hole that is a pocket for a heat-set insert (M2 to M10 and #4-40 to 3/8-16 from 26 November 2026), warned where shallower or thinner-walled
   than its insert needs. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
   *In (23 November 2026, draft 31):* a nut trap, a Hole of Kind Nut trap (M2 to M12, regular or thin), from the face, the
   far side or a side by a slot, with sacrificial or stepped bridging (conventions.md, C22's notes).

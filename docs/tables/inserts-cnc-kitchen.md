@@ -7,13 +7,15 @@ secondhand guidance. Other brands are one edit away: a document's rows are its o
 
 ## Where each figure came from
 
-All read on **24 November 2026**.
+All read on **24 November 2026**; the datasheet read again on **26 November 2026** for M8, M10 and the unified (inch)
+inserts, its SHA-256 the same.
 
 - **The datasheet:** *Heat-Set Insert Dimensions & Design Guidelines*, CNC Kitchen (TwoChefs GmbH), a two-page PDF at
   <https://www.cnckitchen.com/s/CNCKitchen_Heat-Set-Insert-Dimensions-and-Design-Guidelines.pdf>. Its metadata dates it
   27 to 30 June 2025 (SHA-256 of the copy read: `899ae9ae86921f6e5214883fea252cb536b8158b7c51968a4f447a202c91c706`). Its
-  metric table gives each insert's length **L**, outside diameter **D1**, hole diameter **D2** and least wall
-  **W** ("min. wall thickness"), and its drawing gives a blind hole's depth as "min. L+1mm" and a through hole's as L.
+  metric table and its UN table give each insert's length **L**, outside diameter **D1**, hole diameter **D2** and
+  least wall **W** ("min. wall thickness"), all in millimetres (the UN table's too), and its drawing gives a blind hole's
+  depth as "min. L+1mm" and a through hole's as L.
 - **Tips & Tricks for Heat-Set Inserts**, CNC Kitchen's blog, 1 October 2021
   (<https://www.cnckitchen.com/blog/tips-and-tricks-for-heat-set-inserts>): "Holes should be straight (not tapered)",
   "Normally, no chamfer is required at the hole edge", a blind hole "slightly deeper than the length of the insert
@@ -39,6 +41,27 @@ All read on **24 November 2026**.
 | M4   | M4 × 8.1            | 5.7 mm    | 9.1 mm        | 2.1 mm         | 5.6, 9.1, 2.8           | M4 × 4: same hole and wall, 5.0 mm deep |
 | M5   | M5 × 9.5            | 6.5 mm    | 10.5 mm       | 2.6 mm         | 6.4, 10.5, 3.2          | M5 × 5.8: same hole and wall, 6.8 mm deep |
 | M6   | M6 × 12.7           | 8.1 mm    | 13.7 mm       | 3.3 mm         | 8.0, 13.7, 4.0          | none made |
+| M8   | M8 × 12.7           | 9.7 mm    | 13.7 mm       | 4.5 mm         | new, 26 November 2026   | none made |
+| M10  | M10 × 12.7          | 12.0 mm   | 13.7 mm       | 6.0 mm         | new, 26 November 2026   | none made |
+
+The unified (inch) inserts, added on 26 November 2026. The datasheet names them by thread and length ("#6-32 UNC × 7.1",
+"1/4"-20 × 12.7"); each row's key is the thread table's (`#6-32`, `1/4-20`), so a maker who taps a size finds the
+insert of the same name. The figures stay in millimetres, as the datasheet gives them.
+
+| Size    | The standard insert (the datasheet's name) | Hole (D2) | Depth (L + 1) | Least wall (W) | The other lengths |
+|---------|--------------------------------------------|-----------|---------------|----------------|-------------------|
+| #4-40   | #4-40 UNC × 5.7                            | 4.0 mm    | 6.7 mm        | 1.6 mm         | #4-40 × 3.6: same hole and wall, 4.6 mm deep |
+| #6-32   | #6-32 UNC × 7.1                            | 4.8 mm    | 8.1 mm        | 1.8 mm         | #6-32 × 3.8: same hole and wall, 4.8 mm deep |
+| #8-32   | #8-32 UNC × 8.2                            | 5.7 mm    | 9.2 mm        | 2.1 mm         | #8-32 × 4.7: same hole and wall, 5.7 mm deep |
+| #10-24  | #10-24 UNC × 9.5                           | 6.5 mm    | 10.5 mm       | 2.6 mm         | none made |
+| #10-32  | #10-32 UNF × 9.5                           | 6.5 mm    | 10.5 mm       | 2.6 mm         | none made |
+| 1/4-20  | 1/4"-20 × 12.7                             | 8.1 mm    | 13.7 mm       | 3.3 mm         | 1/4-20 × 6.4: same hole and wall, 7.4 mm deep |
+| 5/16-18 | 5/16"-18 × 12.7                            | 9.7 mm    | 13.7 mm       | 4.5 mm         | none made |
+| 3/8-16  | 3/8"-16 × 12.7                             | 12.0 mm   | 13.7 mm       | 6.0 mm         | none made |
+
+- **Left out:** the datasheet's #2-56 UNC × 3.2 (hole 3.2 mm, wall 1.3 mm) and G1/8"-28 × 12.7 (hole 12.0 mm, wall
+  6.0 mm), because Swarf's thread table has neither #2-56 nor the G1/8 pipe thread, so no thread of Swarf's names them.
+  Each is a row to add with its thread.
 
 - **Which length is standard:** where CNC Kitchen makes one size in two lengths, the table takes the long one, which its
   store calls Standard (M3 × 5.7) and its datasheet lists first; the short one has the same hole and wall. A maker
@@ -46,8 +69,8 @@ All read on **24 November 2026**.
   warns at the short insert's depth; a shallower Hole on the standard row warns, rightly, for the standard insert.
 - **The wall** is the datasheet's W for every size, so no fallback is needed: Swarf's old rule (half the hole) is gone.
   It stays a warning (`swarf.insert-wall`), since a stronger plastic or more perimeters can hold an insert in less.
-- **Not taken from the datasheet:** nothing. Every figure in the table is the datasheet's. The datasheet also lists
-  M8 × 12.7 and M10 × 12.7 and the inch inserts; the table doesn't hold them yet (adding them is a row each).
+- **Not taken from the datasheet:** nothing. Every figure in the table is the datasheet's, and the table holds every
+  standard insert the datasheet lists but the two left out above.
 
 ## What changes for documents
 
