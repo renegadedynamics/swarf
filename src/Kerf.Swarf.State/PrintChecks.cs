@@ -558,6 +558,14 @@ public static class PrintChecks
             missed.Add($"The walls of {names[item][body]} weren't measured: its surface isn't closed, so its inside can't be told from its outside.");
         }
 
+        // Kerf's warning that the checks' mesh may be further off than its tolerance somewhere: what was measured on it is
+        // no closer than that (BodyMeshes.OffTolerance's words, the export's).
+        foreach (var (item, warning) in found.OffTolerance)
+        {
+            var called = names[item].Count == 1 ? names[item][0] : "the part";
+            missed.Add($"{BodyMeshes.OffTolerance(warning, called, $"{Mm(PrintGeometry.MeshTolerance)} mm")} The checks measure that mesh, so overhangs and walls there are no closer than it.");
+        }
+
         var (measured, unread) = found.Samples;
         if (unread > 0)
         {

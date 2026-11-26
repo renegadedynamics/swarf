@@ -647,6 +647,26 @@ public sealed class PrintCheckTests : IDisposable
     }
 
     [Fact]
+    public void A_check_mesh_Kerf_cant_confirm_within_its_tolerance_is_said_beside_the_checks()
+    {
+        // From Kerf 0.10.0-offline.6 every surface's mesh is measured (its decisions 10201 and 10209): a loft from a circle of
+        // radius 10 to a 16 mm square 20 mm above (a duct, the review's) is meshed past the checks' 0.01 mm somewhere, which
+        // Kerf warns of. The checks measure that mesh, so it is said with them, in the export's words.
+        var circle = Face.Make(Wire.MakeCircle(10, new Kerf.Modeling.Plane(new Kerf.Geometry.Point3D(0, 0, 0), new Kerf.Geometry.Vector3D(1, 0, 0), new Kerf.Geometry.Vector3D(0, 0, 1))));
+        var square = Face.Make(Wire.MakePolygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => new Kerf.Geometry.Point3D(8 * Math.Sqrt(2) * Math.Cos(a * Math.PI / 180), 8 * Math.Sqrt(2) * Math.Sin(a * Math.PI / 180), 20))], true));
+        var duct = Kerf.Modeling.Operations.Loft([(Shape)circle, (Shape)square]).Value;
+        var found = PrintGeometry.Check([new PrintItem(duct, [0])], -System.Numerics.Vector3.UnitZ, PrintLimits.Default, walls: false, cancellationToken: Token);
+        var (item, warning) = Assert.Single(found.OffTolerance);
+        Assert.Equal(0, item);
+        Assert.StartsWith("Some of the duct's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it.",
+                          BodyMeshes.OffTolerance(warning, "the duct", "0.01 mm"), StringComparison.Ordinal);
+
+        // A box's planes are meshed exactly: nothing said.
+        Assert.Empty(PrintGeometry.Check([new PrintItem(new Kerf.Modeling.Part(new Kerf.Modeling.Box(10, 10, 10).Shape), [0])], -System.Numerics.Vector3.UnitZ,
+                                         PrintLimits.Default, walls: false, cancellationToken: Token).OffTolerance);
+    }
+
+    [Fact]
     public async Task The_bracket_has_nothing_to_look_at_and_says_what_was_left_out()
     {
         var report = PrintChecks.Run(await Worked(Examples.Bracket()), Printer.Default, cancellationToken: Token);

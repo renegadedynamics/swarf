@@ -381,7 +381,8 @@ public static class FitChecks
             {
                 try
                 {
-                    found.Add(OnMeshes(a, b, Name(a), Name(b), first.Mesh?.Invoke() ?? MeshOf(first.Solid!.Value, cancellationToken), second.Mesh?.Invoke() ?? MeshOf(second.Solid!.Value, cancellationToken),
+                    found.Add(OnMeshes(a, b, Name(a), Name(b), first.Mesh?.Invoke() ?? MeshOf(first.Solid!.Value, Name(a), missed, cancellationToken),
+                                       second.Mesh?.Invoke() ?? MeshOf(second.Solid!.Value, Name(b), missed, cancellationToken),
                                        first.Solid is null ? Name(a) : Name(b), gap, cancellationToken));
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -956,14 +957,25 @@ public static class FitChecks
         return Gap(a, b, nameA, nameB, found.Distance, near, gap, on) with { OnMeshes = true };
     }
 
-    // A solid meshed to be checked against a mesh, at the print checks' fine tolerance.
-    private static FitMesh MeshOf(Shape solid, CancellationToken cancellationToken)
+    // A solid meshed to be checked against a mesh, at the print checks' fine tolerance. Kerf's warning that some faces may
+    // be meshed further off than that (from Kerf 0.10.0-offline.6 every surface is measured) is said once a solid, as the
+    // gap is measured on the mesh.
+    private static FitMesh MeshOf(Shape solid, string name, List<FitLine> missed, CancellationToken cancellationToken)
     {
         var options = new MeshOptions { LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, Relative = false, Parallel = true, MaxTriangles = PrintGeometry.MaxTriangles };
         var meshed = SolidMesh.Of(solid, options, cancellationToken: cancellationToken);
         if (!meshed.TryGetValue(out var mesh))
         {
             throw new FitCheckException("Kerf couldn't mesh a solid to check it against a mesh.", "swarf.fit-not-meshed");
+        }
+
+        if (meshed.Diagnostics.FirstOrDefault(d => d.Severity == Kerf.Severity.Warning && d.Code == Mesher.DeflectionExceeded) is { } off)
+        {
+            var said = $"{BodyMeshes.OffTolerance(off, name, $"{NumberValue.Format(PrintGeometry.MeshTolerance)} mm")} Its gap to a mesh is measured on that mesh, so it is no closer than that.";
+            if (!missed.Any(m => m.Said == said))
+            {
+                missed.Add(new FitLine("swarf.fit-mesh-off-tolerance", said));
+            }
         }
 
         return FitMesh.Of(mesh.Positions, mesh.Triangles, closed: true);

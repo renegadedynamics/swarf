@@ -275,6 +275,36 @@ public sealed class MeshExportTests
     }
 
     [Fact]
+    public void A_mesh_Kerf_cant_confirm_within_its_tolerance_is_said_may_be_with_both_figures()
+    {
+        // End to end, through Kerf's own measure (Kerf 0.10.0-offline.6, its decisions 10209 and 10210). A cubic whose knot
+        // spans are 0.01 long, a bump in a straight edge, lofted to a gentler one 10 mm above (the review's bump loft, closed
+        // into a solid): at 0.001 mm Kerf's bound on the mesh is past the tolerance, though no point it measured is, so it
+        // "may be" further. The same bump extruded: Kerf finds a point past it, and says it "is" further; Swarf can't yet
+        // tell that from a point measured from its foot only (a value asked of Kerf, `proven`), so it says "may be" there
+        // too, with both figures, which is true either way.
+        static Kerf.Topology.Edge Bump(double z, double width, double height) => Kerf.Topology.Edge.MakeBSpline(
+            [P(-10, 0, z), P(-5, 0, z), P(-width, 0, z), P(0, height, z), P(width, 0, z), P(5, 0, z), P(10, 0, z)], [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2], 3);
+        static Kerf.Topology.Wire Closed(Kerf.Topology.Edge bump, double z) => Kerf.Topology.Wire.Make([
+            bump, Kerf.Topology.Edge.MakeLine(P(10, 0, z), P(10, -5, z)), Kerf.Topology.Edge.MakeLine(P(10, -5, z), P(-10, -5, z)), Kerf.Topology.Edge.MakeLine(P(-10, -5, z), P(-10, 0, z))]);
+        static Kerf.Geometry.Point3D P(double x, double y, double z) => new(x, y, z);
+        var fine = new ExportSettings(Mm(0.001), Deg(15));
+
+        var loft = Kerf.Modeling.Operations.Loft([(Shape)Kerf.Topology.Face.Make(Closed(Bump(0, 0.05, 3), 0)), (Shape)Kerf.Topology.Face.Make(Closed(Bump(10, 0.5, 1), 10))]).Value;
+        var lofted = ShapeExport.Write(loft, new("n"), "The bump", ShapeFormat.Stl, fine, Token);
+        var off = Assert.Single(lofted.Warnings, w => w.Code == "swarf.mesh-off-tolerance");
+        Assert.Equal("Some of the bump's faces may be meshed further off the true surface than the tolerance of 0.001 mm: Kerf couldn't confirm they're within it. " +
+                     "The furthest point of the mesh it measured is 0.0001666 mm off it, but it can bound the mesh only to within 0.009655 mm of it.", off.Message);
+        Assert.Contains("may be further", off.Detail, StringComparison.Ordinal); // Kerf's own words, the detail
+
+        var extruded = Kerf.Modeling.Operations.Extrude([Kerf.Topology.Face.Make(Closed(Bump(0, 0.05, 3), 0))], 5).Value;
+        var past = Assert.Single(ShapeExport.Write(extruded, new("n"), "The bump", ShapeFormat.Stl, fine, Token).Warnings, w => w.Code == "swarf.mesh-off-tolerance");
+        Assert.Equal("Some of the bump's faces may be meshed further off the true surface than the tolerance of 0.001 mm: Kerf couldn't confirm they're within it. " +
+                     "The furthest point of the mesh it measured is 0.007258 mm off it, but it can bound the mesh only to within 0.007298 mm of it.", past.Message);
+        Assert.Contains("is further", past.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_mesh_is_checked_closed_and_facing_out()
     {
         // The checks themselves: a closed tetrahedron, one with a face missing, and one turned inside out.
