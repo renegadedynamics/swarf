@@ -297,6 +297,27 @@ public static class Explain
         new([], ["boolean.other-way-round"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again with the solids taken the other way round; Kerf's check finds this one right.",
              "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
+        new([], ["boolean.crossings-apart"], c =>
+            ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again, giving each place where edges cross near a corner a corner of its own; Kerf's check finds this one right.",
+             "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
+        // What a Boolean's builders couldn't use (OCCT's face and solid builders, Kerf's BuilderFace and BuilderSolid):
+        // pieces of the line where faces cross that bound no face, and faces that close no solid, each left out of the
+        // result. Kerf traces both to faces that only just meet, a section passing within a few tolerances of a corner
+        // (its occt-issues.md and decision 9602), as at a thread's start. Kerf.Modeling passes them on only from a Boolean
+        // made again and checked (its Shape.Booleans), which is what a Boolean or a thread is here, so there the result is
+        // Kerf's checked one; elsewhere no check is claimed.
+        new([.. Booleans, "op.thread"], ["boolean.face-builder-unused-edges"], c =>
+            ($"Kerf left some short pieces of edge out of the {c.Noun}: where its faces cross, they bounded no face. Kerf's check finds the result right without them, " +
+             "but it happens where faces only just meet, so a face there may not be split where you expect.",
+             UnusedTry(c))),
+        new([], ["boolean.face-builder-unused-edges"], c =>
+            ($"Kerf left some short pieces of edge out of the {c.Noun}: where faces cross, they bounded no face, so a face there may not be split where you expect.", UnusedTry(c))),
+        new([.. Booleans, "op.thread"], ["boolean.solid-builder-unused-faces"], c =>
+            ($"Kerf left some faces out of the {c.Noun}: they closed no solid, so they bounded nothing. Kerf's check finds the result right without them, " +
+             "but it happens where faces only just meet, so a fine detail there may be missing.",
+             UnusedTry(c))),
+        new([], ["boolean.solid-builder-unused-faces"], c =>
+            ($"Kerf left some faces out of the {c.Noun}: they closed no solid, so a fine detail there may be missing.", UnusedTry(c))),
         // A drawn sketch's open curves beside its faces (Kerf names them; ConstrainedSketches keeps them as open curves): a
         // helper line, or a gap in an outline.
         new([Operations.Flow.Sketch], ["modeling.curves-enclose-nothing"], _ =>
@@ -466,6 +487,17 @@ public static class Explain
             return null;
         }
     }
+
+    // What to try where Kerf's Boolean left out pieces it couldn't use: faces that only just meet cause it, so what moves
+    // them a little apart or through, said for what the maker can move.
+    private static string UnusedTry(Case c) => c.Operation switch
+    {
+        "op.hole" => "Look over the hole before printing, where it meets the part's faces. A depth 0.01 mm different, or the hole moved 0.01 mm, so its faces clearly cross the part's or part from them, avoids it.",
+        "op.thread" => "Look over the thread before printing, at its ends. A length 0.01 mm different, so the thread's ends clearly cross the part's faces or part from them, avoids it.",
+        _ when Booleans.Contains(c.Operation, StringComparer.Ordinal) =>
+            "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, avoids it.",
+        _ => "Look over the result before printing; a size 0.01 mm different may avoid it.",
+    };
 
     private static string Verb(string operation) => operation switch
     {

@@ -506,6 +506,53 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void What_a_Booleans_builders_left_out_is_said_in_Swarfs_words_for_each_operation()
+    {
+        // Kerf's face and solid builders' warnings (a thread's cut can give them, made again and checked): never "Kerf warns
+        // about this cut", always Swarf's words, Kerf's the detail, with what to try for what the maker can move.
+        static Notice Said(string operation, string display, string code) =>
+            Assert.Single(Explain.Notices(operation, display, null, [Notice.From(Diagnostic.Warning(new DiagnosticCode(code), "Kerf's words."))]));
+
+        foreach (var (operation, display, noun, trying) in new[]
+                 {
+                     ("op.cut", "Cut", "cut", "moving the tool a little"), ("op.hole", "Hole", "hole", "A depth 0.01 mm different"),
+                     ("op.thread", "Thread", "thread", "A length 0.01 mm different"),
+                 })
+        {
+            var edges = Said(operation, display, "boolean.face-builder-unused-edges");
+            Assert.Equal($"Kerf left some short pieces of edge out of the {noun}: where its faces cross, they bounded no face. Kerf's check finds the result right without them, " +
+                         "but it happens where faces only just meet, so a face there may not be split where you expect.", edges.Message);
+            Assert.Contains(trying, edges.Try, StringComparison.Ordinal);
+            Assert.Equal("Kerf's words.", edges.Detail);
+            Assert.False(edges.Unexplained);
+
+            var faces = Said(operation, display, "boolean.solid-builder-unused-faces");
+            Assert.Equal($"Kerf left some faces out of the {noun}: they closed no solid, so they bounded nothing. Kerf's check finds the result right without them, " +
+                         "but it happens where faces only just meet, so a fine detail there may be missing.", faces.Message);
+            Assert.Contains(trying, faces.Try, StringComparison.Ordinal);
+            Assert.Equal("Kerf's words.", faces.Detail);
+        }
+
+        // Elsewhere (a shell, say) no check of Kerf's is claimed for the result.
+        var shell = Said("op.shell", "Shell", "boolean.solid-builder-unused-faces");
+        Assert.Equal("Kerf left some faces out of the shell: they closed no solid, so a fine detail there may be missing.", shell.Message);
+        Assert.DoesNotContain("check", shell.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("check", Said("op.shell", "Shell", "boolean.face-builder-unused-edges").Message, StringComparison.Ordinal);
+
+        // Their neighbour from the same retry, a Boolean made again with its crossings held apart.
+        Assert.StartsWith("Kerf's first try at the thread came out wrong, so it was made again", Said("op.thread", "Thread", "boolean.crossings-apart").Message, StringComparison.Ordinal);
+
+        // No warning of a Boolean's falls back to the general words in any operation that cuts.
+        foreach (var code in new[] { "boolean.face-builder-unused-edges", "boolean.solid-builder-unused-faces", "boolean.crossings-apart", "boolean.fuzzy-value", "boolean.other-way-round" })
+        {
+            foreach (var operation in new[] { "op.join", "op.cut", "op.intersect", "op.split", "op.hole", "op.thread", "op.mirror", "op.pattern-line", "op.extrude", "op.sweep" })
+            {
+                Assert.DoesNotContain("Kerf warns about this", Said(operation, operation, code).Message, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
     public void Kerf_offline_4s_codes_read_in_Swarfs_words()
     {
         static string Error(string operation, string display, DiagnosticCode code) =>
