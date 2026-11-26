@@ -227,7 +227,10 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.Equal(FitKind.Fit, pair.Kind);
         Assert.Equal("swarf.fit-thread", pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.098, 0.1005);
-        Assert.Contains("Tapped and bolt: their M5 threads go together, 0.1 mm apart on their flanks at the nearest: the fit their allowances leave (0.4 mm on the diameter between them).", pair.Message);
+        // Kerf (0.10.0-offline.7) finds the flanks 0.0999 apart and can't prove the least of the helical faces: said as found.
+        Assert.Contains("Tapped and bolt: their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest (Kerf couldn't prove there is no nearer place: " +
+                        "the least may be as little as 0.0", pair.Message);
+        Assert.Contains("): the fit their allowances leave (0.4 mm on the diameter between them).", pair.Message);
         Assert.Equal("1 thread in its hole; nothing overlaps", report.Counted);
         Assert.Equal(0, report.Work.Booleans); // no intersection: the distance said they don't meet
     }

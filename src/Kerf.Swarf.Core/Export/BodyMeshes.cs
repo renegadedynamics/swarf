@@ -258,7 +258,7 @@ public static class BodyMeshes
         var pad = (float)(settings.Millimetres + Meeting);
         var boxes = meshes.Select(m => Box(m.Positions, pad)).ToList();
         var met = new List<(int A, int B, int Edges)>();
-        var (notChecked, notMeasured, distances) = (0, 0, 0);
+        var (notChecked, notMeasured, notProved, distances) = (0, 0, 0, 0);
         for (var i = 0; i < meshes.Count; i++)
         {
             for (var j = i + 1; j < meshes.Count; j++)
@@ -289,12 +289,17 @@ public static class BodyMeshes
                 }
 
                 distances++;
-                var measured = a.Distance(b, new DistanceOptions { Parallel = true }, cancellationToken);
-                if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
+                // Whether they meet as Kerf proves it (Kerf 0.10.0-offline.7): a figure within touching does, one whose least
+                // is further off doesn't, and one between, which Kerf couldn't prove either way, is said as not checked.
+                if (Operations.Checks.Proof(a.Distance(b, new DistanceOptions { Parallel = true }, cancellationToken)) is not { } apart)
                 {
                     notMeasured++;
                 }
-                else if (distance.Value <= Meeting)
+                else if (apart.Within(Meeting) is not { } meets)
+                {
+                    notProved++;
+                }
+                else if (meets)
                 {
                     met.Add((i, j, 0));
                 }
@@ -318,12 +323,17 @@ public static class BodyMeshes
             });
         }
 
-        if (notChecked + notMeasured > 0)
+        if (notChecked + notMeasured + notProved > 0)
         {
-            var why = new List<string>(2);
+            var why = new List<string>(3);
             if (notMeasured > 0)
             {
                 why.Add($"Kerf couldn't measure the distance between {(notMeasured == 1 ? "one pair" : $"{notMeasured} pairs")}");
+            }
+
+            if (notProved > 0)
+            {
+                why.Add($"Kerf couldn't prove whether {(notProved == 1 ? "one pair touches" : $"{notProved} pairs touch")}, as they come too near to call");
             }
 
             if (notChecked > 0)

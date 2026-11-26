@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
+using Checks = Kerf.Swarf.Core.Operations.Checks;
 using Shape = Kerf.Topology.Shape;
 
 namespace Kerf.Swarf.State;
@@ -23,6 +24,10 @@ public enum FitKind
 
     /// <summary>A gap closer than the least gap wanted.</summary>
     TooClose,
+
+    /// <summary>A gap within how closely Kerf proves a distance of the least gap wanted (or of touching): which side of it
+    /// the pair is isn't known, so it is warned, never said as clear.</summary>
+    Borderline,
 
     /// <summary>A gap that is a thread's or a nut trap's own fit, from its allowance: said, not warned.</summary>
     Fit,
@@ -126,6 +131,7 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
             var overlaps = Pairs.Count(p => p.Kind == FitKind.Overlap);
             var touching = Pairs.Count(p => p.Kind == FitKind.Touching);
             var close = Pairs.Count(p => p.Kind == FitKind.TooClose);
+            var borderline = Pairs.Count(p => p.Kind == FitKind.Borderline);
             var notChecked = Pairs.Count(p => p.Kind == FitKind.Unchecked) + Stopped;
             var parts = new List<string>();
             if (overlaps > 0)
@@ -141,6 +147,11 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
             if (close > 0)
             {
                 parts.Add(close == 1 ? $"1 pair is closer than {FitChecks.Mm(Gap)} mm" : $"{close} pairs are closer than {FitChecks.Mm(Gap)} mm");
+            }
+
+            if (borderline > 0)
+            {
+                parts.Add(borderline == 1 ? "1 pair is too near the line to call" : $"{borderline} pairs are too near the line to call");
             }
 
             // A thread in its hole and a nut in its trap are said as what they are, so "nothing comes closer" is never said
@@ -421,8 +432,9 @@ public static class FitChecks
         FitKind.Unchecked => 1,
         FitKind.Touching => 2,
         FitKind.TooClose => 3,
-        FitKind.Fit => 4,
-        _ => 5,
+        FitKind.Borderline => 4,
+        FitKind.Fit => 5,
+        _ => 6,
     };
 
     // The node checked, how it is named, and its items: as an export takes them, or a mesh node's alone.
@@ -487,13 +499,15 @@ public static class FitChecks
                                  ref int distances, CancellationToken cancellationToken)
     {
         var measured = sa.Distance(sb, new DistanceOptions { Parallel = true }, cancellationToken);
-        if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
+        if (Checks.Proof(measured) is not { } apart || !measured.TryGetValue(out var distance))
         {
             return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-unchecked",
                                $"{Cap(nameA)} and {nameB} couldn't be checked: Kerf couldn't measure the distance between them{Undecided(measured.Diagnostics)}, so whether they overlap isn't known.");
         }
 
-        var d = distance.Value;
+        // Kerf's figure is how far apart two real points of them are, so a pair it puts within touching does touch (or
+        // overlap); one further off is judged in Gap by the least Kerf proves it may be too (Kerf 0.10.0-offline.7).
+        var d = apart.Found;
         var (onA, onB) = (distance.Solutions[0].OnA, distance.Solutions[0].OnB);
         var (pa, pb) = (V(onA), V(onB));
         if (d > Meeting)
@@ -502,21 +516,21 @@ public static class FitChecks
             // in the thread. Only the thread is judged by its allowance; the rest of the pair is measured against the least gap.
             if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } thread && thread.Holds(onA) && thread.Holds(onB))
             {
-                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, d, (pa, pb), onA, onB, gap, ref distances, cancellationToken);
+                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, apart, (pa, pb), onA, onB, gap, ref distances, cancellationToken);
             }
 
             // A nut in its trap: the other body is the trap's nut by its size and form, and both nearest points are in the pocket.
             if (TrapOf(trapsA, sb, onA, onB) is { } holder)
             {
-                return TrapFit(a, b, nameB, holder, d, (pa, pb));
+                return TrapFit(a, b, nameB, holder, apart, (pa, pb));
             }
 
             if (TrapOf(trapsB, sa, onA, onB) is { } other)
             {
-                return TrapFit(a, b, nameA, other, d, (pa, pb));
+                return TrapFit(a, b, nameA, other, apart, (pa, pb));
             }
 
-            return Gap(a, b, nameA, nameB, d, (pa, pb), gap, "");
+            return Gap(a, b, nameA, nameB, apart, (pa, pb), gap, "");
         }
 
         if (booleans >= mostBooleans)
@@ -583,19 +597,63 @@ public static class FitChecks
         };
     }
 
-    // A gap measured: warned with its figure where closer than the least gap (by more than AtTheGap), else said quietly.
-    private static FitPair Gap(int a, int b, string nameA, string nameB, double d, (Vector3, Vector3) near, double gap, string where) =>
-        d < gap - AtTheGap
-            ? new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
-                          $"{Cap(nameA)} and {nameB} are {Closer(d, gap)} mm apart at the nearest{where}: closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
+    /// <summary>The code of a pair whose distance Kerf couldn't prove either side of the least gap, or of touching.</summary>
+    public const string Unproven = "swarf.fit-unproven";
+
+    // A gap measured, judged by both Kerf's figure and the least it proves the pair may be (Kerf 0.10.0-offline.7): closer
+    // than the least gap (by more than AtTheGap) where the figure is, as two real points are that close; clear where even
+    // the least is not. Between, the pair is too near the line to call: borderline where Kerf proved the figure to within
+    // its allowance, not checked where it couldn't prove it at all; never said as clear.
+    private static FitPair Gap(int a, int b, string nameA, string nameB, Checks.Apart apart, (Vector3, Vector3) near, double gap, string where)
+    {
+        var (d, least) = (apart.Found, apart.Least);
+        var line = gap - AtTheGap;
+        if (d < line && least > Meeting)
+        {
+            return new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
+                               (apart.Proved
+                                   ? $"{Cap(nameA)} and {nameB} are {Closer(d, gap)} mm apart at the nearest{where}: "
+                                   : $"{Cap(nameA)} and {nameB} are at most {Checks.Fine(d)} mm apart at the nearest{where}, and may be as little as {Checks.Fine(least)} mm apart " +
+                                     "(Kerf couldn't prove there is no nearer place): ") +
+                               $"closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
             {
                 Distance = d, Nearest = near,
-            }
-            : new FitPair(a, b, FitKind.Apart, "swarf.fit-gap", $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}.") { Distance = d, Nearest = near };
+            };
+        }
+
+        if (least >= line)
+        {
+            return new FitPair(a, b, FitKind.Apart, "swarf.fit-gap",
+                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}" +
+                               $"{(apart.Proved ? "" : $" (Kerf couldn't prove there is no nearer place, but proved they are at least {Checks.Fine(least)} mm apart)")}.")
+            {
+                Distance = d, Nearest = near,
+            };
+        }
+
+        // Which line it is too near: the least gap, or touching where the figure is already under the gap.
+        var what = d < line ? "whether they touch" : $"whether they are closer than the {Mm(gap)} mm you want between parts";
+        if (apart.Proved)
+        {
+            return new FitPair(a, b, FitKind.Borderline, "swarf.fit-borderline",
+                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {Checks.Fine(d - least)} mm, so {what} is too near to call: " +
+                               $"they may be as little as {Checks.Fine(least)} mm apart. Move them apart a little (0.01 mm will do) to be sure of the gap.")
+            {
+                Distance = d, Nearest = near,
+            };
+        }
+
+        return new FitPair(a, b, FitKind.Unchecked, Unproven,
+                           $"{Cap(nameA)} and {nameB} couldn't be checked to the end{where}: Kerf found them {Checks.Fine(d)} mm apart, but couldn't prove there is no nearer place, and " +
+                           $"{(least <= Meeting ? "they may even touch" : $"they may be as little as {Checks.Fine(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Mm(gap)} mm you want between parts" : "")}.")
+        {
+            Distance = d, Nearest = near,
+        };
+    }
 
     // A thread in its tapped hole: the thread is the allowance's fit; the rest of the two (a bolt's head over the plate, say)
     // is measured on its own, the faces wholly within the thread left out, and warned against the least gap as any pair.
-    private static FitPair ThreadFit(int a, int b, string nameA, string nameB, Shape sa, Shape sb, ThreadPair thread, double d, (Vector3, Vector3) near,
+    private static FitPair ThreadFit(int a, int b, string nameA, string nameB, Shape sa, Shape sb, ThreadPair thread, Checks.Apart apart, (Vector3, Vector3) near,
                                      Kerf.Geometry.Point3D onA, Kerf.Geometry.Point3D onB, double gap, ref int distances, CancellationToken cancellationToken)
     {
         // A face is the thread's where every point of it found lies within the thread's region: no farther from the axis than
@@ -611,26 +669,27 @@ public static class FitChecks
 
         // The flanks' own figure: the pair's nearest where both its points are on the threads' faces; else measured between
         // those faces alone (a shank nearer the hole's crests than the flanks are to each other).
-        double? flanks = null;
+        var d = apart.Found;
+        Checks.Apart? flanks = null;
         if (withinA.Count > 0 && withinB.Count > 0)
         {
             var (ta, tb) = ((Shape)Kerf.Topology.Compound.Create(withinA), (Shape)Kerf.Topology.Compound.Create(withinB));
-            if (ta.DistanceTo(onA) <= 1e-6 && tb.DistanceTo(onB) <= 1e-6)
+            // On the flanks only where Kerf proves both points are; else measured between the flanks alone.
+            if (Checks.Measured(ta, onA).Within(1e-6) == true && Checks.Measured(tb, onB).Within(1e-6) == true)
             {
-                flanks = d;
+                flanks = apart;
             }
             else
             {
                 distances++;
-                if (ta.Distance(tb, new DistanceOptions { Parallel = true }, cancellationToken).TryGetValue(out var between) && between.Solutions.Length > 0)
-                {
-                    flanks = between.Value;
-                }
+                flanks = Checks.Proof(ta.Distance(tb, new DistanceOptions { Parallel = true }, cancellationToken));
             }
         }
 
+        // A flanks' figure Kerf couldn't prove is said as found, with the least it may be: a thread's own fit is a note.
         var fit = flanks is { } f
-            ? $"their {thread.Size} threads go together, {Mm(f)} mm apart on their flanks at the nearest: the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)"
+            ? $"their {thread.Size} threads go together, {(f.Proved ? Mm(f.Found) : $"at most {Checks.Fine(f.Found)}")} mm apart on their flanks at the nearest" +
+              $"{(f.Proved ? "" : $" (Kerf couldn't prove there is no nearer place: {f.Lowest})")}: the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)"
             : $"their {thread.Size} threads go together, the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them), though Kerf couldn't measure their flanks apart";
         var said = $"Not measured: from the faces lying wholly within the thread (within {Mm(thread.Major)} mm of its axis, along it and a pitch beyond) to the other part's " +
                    $"other faces, which can hide a place nearer than the least gap only within {Mm(margin)} mm of the thread.";
@@ -638,13 +697,13 @@ public static class FitChecks
         {
             return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread", $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
             {
-                Distance = flanks ?? d, Nearest = near,
+                Distance = flanks?.Found ?? d, Nearest = near,
             };
         }
 
         distances++;
         var rest = Kerf.Topology.Compound.Create(restA).Distance(Kerf.Topology.Compound.Create(restB), new DistanceOptions { Parallel = true }, cancellationToken);
-        if (!rest.TryGetValue(out var other) || other.Solutions.Length == 0)
+        if (Checks.Proof(rest) is not { } outside || !rest.TryGetValue(out var other))
         {
             return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-rest-unchecked",
                                $"{Cap(nameA)} and {nameB}: {fit}; but the rest of them couldn't be checked: Kerf couldn't measure the distance between their faces outside the thread.")
@@ -653,23 +712,27 @@ public static class FitChecks
             };
         }
 
+        // The rest is judged as any pair is: only where it is proved clear is the pair the thread's fit alone.
         var restNear = (V(other.Solutions[0].OnA), V(other.Solutions[0].OnB));
-        if (other.Value < gap - AtTheGap)
+        var judged = Gap(a, b, nameA, nameB, outside, restNear, gap, $" outside their threads (though {fit})");
+        if (judged.Kind != FitKind.Apart)
         {
-            return Gap(a, b, nameA, nameB, other.Value, restNear, gap, $" outside their threads (though {fit})");
+            return judged;
         }
 
         return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread",
-                           $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(other.Value)} mm apart at the nearest. {said}")
+                           $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(outside.Found)} mm apart at the nearest{(outside.Proved ? "" : $" (at least {Checks.Fine(outside.Least)} mm, as Kerf proves it)")}. {said}")
         {
-            Distance = flanks ?? d, Nearest = near,
+            Distance = flanks?.Found ?? d, Nearest = near,
         };
     }
 
-    private static FitPair TrapFit(int a, int b, string nut, string holder, double d, (Vector3, Vector3) near) =>
-        new(a, b, FitKind.Fit, "swarf.fit-trap", $"{Cap(nut)} sits in the nut trap of {holder}, {Mm(d)} mm from its pocket at the nearest: the fit the trap's Allowance leaves.")
+    private static FitPair TrapFit(int a, int b, string nut, string holder, Checks.Apart apart, (Vector3, Vector3) near) =>
+        new(a, b, FitKind.Fit, "swarf.fit-trap",
+            $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {Checks.Fine(apart.Found)}")} mm from its pocket at the nearest" +
+            $"{(apart.Proved ? "" : $" (Kerf couldn't prove there is no nearer place: {apart.Lowest})")}: the fit the trap's Allowance leaves.")
         {
-            Distance = d, Nearest = near,
+            Distance = apart.Found, Nearest = near,
         };
 
     /// <summary>A tapped hole's thread and a bolt's that go together: one size, one helix; the hole's axis and the span both
@@ -954,7 +1017,8 @@ public static class FitChecks
             };
         }
 
-        return Gap(a, b, nameA, nameB, found.Distance, near, gap, on) with { OnMeshes = true };
+        // Measured on the triangles by Swarf's own geometry, exactly for them: nothing more to prove.
+        return Gap(a, b, nameA, nameB, new Checks.Apart(found.Distance, found.Distance, true), near, gap, on) with { OnMeshes = true };
     }
 
     // A solid meshed to be checked against a mesh, at the print checks' fine tolerance. Kerf's warning that some faces may
