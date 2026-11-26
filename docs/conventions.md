@@ -1218,6 +1218,14 @@ held apart). Kerf traces both to faces that only just meet, and Kerf.Modeling pa
 again and checked, so for the Booleans, the features that cut or join, and a thread, the words say Kerf's check finds
 the result right; for any other operation no check is claimed. What to try is said for what the maker can move: a
 hole's depth or place, a thread's length, or the tool, by 0.01 mm.
+*Changed* (*proposed*, 26 November 2026, `kerf/offline-6`, Kerf 0.10.0-offline.6's decisions 10202 to 10208 and 3214):
+a loft or sweep Kerf refuses as folding back through itself (`construction.loft-folds`, `construction.sweep-folds`),
+a loft that encloses nothing (`construction.no-volume`) and one whose first or last section isn't flat
+(`modeling.not-planar`) are said as that, ahead of the general "can't be lofted", which blames the sections' edges and
+holes. A planar offset Kerf made only near its distance (`offset.approximate`) is a warning with how far it strays; on
+an extrusion, that Kerf checked the taper against such an offset. A shell's failure claims no cause it can't know:
+besides walls too thick for the solid, its advice names faces that meet nearly tangent, where Kerf's offset can fail
+though the walls fit.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
@@ -3581,7 +3589,10 @@ the choices are there for those who want them.
   *largest*" only where Kerf says the point is proven (a value asked of Kerf, `proven`: a point measured from its foot
   only is past the tolerance and not proven), and otherwise "may be meshed further … Kerf couldn't confirm they're
   within it", with both figures; "at least" figures are cut down and bounds up, to four significant figures. With no
-  numbers (offline.5) the words are as before.
+  numbers (offline.5) the words are as before. *Changed* (*proposed*, 26 November 2026, `kerf/offline-6`): on Kerf
+  0.10.0-offline.6, which carries no `proven` yet (a queued request), every such warning is said "may be", which is
+  true whether or not Kerf proved the point; and **the print checks' and the fit check's meshes say it too**, in the
+  same words, among what wasn't checked (`Unchecked`), as the checks measure that mesh.
 - **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the
@@ -6297,7 +6308,20 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   lofts): Kerf 0.9.0 drafts sides that are lines and arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N, Q, R, S and
   W of Liberation Sans leaning in; docs/kerf-requests.md, 31). With Up to a face a taper is `swarf.taper-up-to-face`, as
   Kerf extrudes up to a face only straight. Kerf records nothing for a tapered extrusion, so the made-by step says it
-  can't name what one made as a new solid.
+  can't name what one made as a new solid. *Changed* (*proposed*, 26 November 2026, `kerf/offline-6`, Kerf
+  0.10.0-offline.6, its decisions 3208 to 3215): **Kerf rules a taper's sides exactly** where it used to loft them (an
+  arc's side a cone, a free-form edge's a ruled surface to its own offset), and lofts only where it can't rule a wire,
+  saying why; so the arch, the ellipse, closed splines and the letters O, o, 0, C, D, t and P, warned or refused before,
+  are built clean at the taper's volume, which Swarf's guard checks as before. The words say how Kerf builds the sides:
+  it drafts or rules them, "lofted them" only where it couldn't, and a refusal by volume blames a loft only where Kerf
+  lofted (it warned of one, or, one way, kept no record: it keeps a record of a one-way taper it drafted or ruled, and of
+  none made both ways). A wire of one closed edge has its side in two faces. **Which face a taper diagnostic is of is
+  Kerf's value `face`** (its index among those given): the per-face trial calls that told it before are gone (the
+  judge of a warned profile of two or three faces costs about 0.6 of what it did), and only solids that meet are still
+  told apart by tapering each face in its own call. Where Kerf's own offset of the outline is only near its distance
+  (`offset.approximate`), the guard has no exact area to integrate and says the taper was unchecked
+  (`swarf.taper-unchecked`), and Kerf's warning that its taper was checked against such an offset is said in Swarf's
+  words.
 - **One piece of code for the rules** (`FeatureDepth`): what the nodes refuse, the exported C# throws, with the same
   code and words, as the file is embedded and written into the class (as SketchFollow's is).
 - **A Chamfer's Kind**: Equal lengths (as every Chamfer was), Two lengths (Length and Second length) or Length and angle
