@@ -151,6 +151,10 @@ public sealed class KerfEntryPointTests
         var plate = S.Node("part.box", ("length", S.Mm(20)), ("width", S.Mm(20)), ("height", S.Mm(5)));
         var hole = S.Node("op.hole", ("at", S.Vector(7, 0, 5)), ("target", S.Ref(plate)), ("kind", S.Choice("threaded")), ("thread", S.Choice("M5")));
         var graph = S.Linked(plate, hole) with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
+        // The same warning said already on this thread, as by an exported Build before: it must still reach the node (the
+        // full run once kept it off, as KeepOnce took what Said held for the node's too).
+        Warned.Begin();
+        Warned.KeepOnce([Inexact(0.002)]);
         using (KerfSeam.Adding(Inexact(0.002)))
         {
             var results = await new Kerf.Swarf.Core.Evaluation.Evaluator().Evaluate(graph, Token);

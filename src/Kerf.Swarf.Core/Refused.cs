@@ -90,11 +90,29 @@ public static class Warned
     }
 
     /// <summary>
-    /// As <see cref="Keep"/>, but each warning kept once however often it is met (a check that measures the same distance
-    /// again): what is already said with the same code and words isn't said again. Swarf's own value keeps each once already.
+    /// As <see cref="Keep"/>, but each warning added to <see cref="Said"/> once however often it is met (a check that
+    /// measures the same distance again): what is already said there with the same code and words isn't said again. Every
+    /// one is still passed to <see cref="Relay"/>, whose node keeps each once itself, so what this thread said in an earlier
+    /// Build can never keep a warning from the node.
     /// </summary>
-    public static void KeepOnce(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> diagnostics) =>
-        Keep(System.Linq.Enumerable.Where(diagnostics, warning => s_said is null || !System.Linq.Enumerable.Any(s_said, w => w.Code == warning.Code.Value && w.Said == warning.Message)));
+    public static void KeepOnce(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> diagnostics)
+    {
+        var warnings = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(diagnostics, d => d.Severity == global::Kerf.Severity.Warning));
+        if (warnings.Count == 0 || s_trialDepth > 0)
+        {
+            return;
+        }
+
+        foreach (var w in warnings)
+        {
+            if (s_said is { } said && !System.Linq.Enumerable.Any(said, k => k.Code == w.Code.Value && k.Said == w.Message))
+            {
+                said.Add(new Warning(w.Code.Value, w.Message));
+            }
+        }
+
+        Relay?.Invoke(warnings);
+    }
 
     /// <summary>
     /// Work tried only to find something out, its answer used but what it built thrown away (a figure to advise, confirmed
