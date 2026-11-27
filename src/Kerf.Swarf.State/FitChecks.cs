@@ -1205,7 +1205,7 @@ public static class FitChecks
         // says more than Kerf proved: 0.1999998 against 0.2, not "0.2".
         for (var places = 4; places <= 12; places++)
         {
-            if (Math.Round(value, places) < gap)
+            if (Math.Round(value, places) < Math.Round(gap, places))
             {
                 var scale = Math.Pow(10, places);
                 return Figure(Math.Floor(value * scale) / scale);

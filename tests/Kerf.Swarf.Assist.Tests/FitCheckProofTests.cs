@@ -100,6 +100,12 @@ public sealed class FitCheckProofTests(ITestOutputHelper output)
         // offline.7 proved a thousandth of it and every gap within 0.0001 of 0.1 was borderline.
         var pair = Assert.Single((await Check(Peg(0), gap)).Pairs);
         Assert.Equal(kind, pair.Kind);
+        if (kind == FitKind.Borderline)
+        {
+            // The least with as many places as tell it from the gap, cut down: never "as little as 0.1 mm".
+            Assert.Contains("they may be as little as 0.09999", pair.Message);
+            Assert.DoesNotContain("as little as 0.1 mm", pair.Message);
+        }
     }
 
     // A cone of Ø10 on its base, its rim 0.2 from a cube's face: Kerf searches a cone against a face that faces it, and
