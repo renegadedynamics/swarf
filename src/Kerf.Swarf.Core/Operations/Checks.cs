@@ -544,6 +544,11 @@ public static class Checks
     /// </summary>
     public readonly record struct Apart(double Found, double Least, bool Proved)
     {
+        /// <summary>Whether Kerf's measure passed through an approximation it kept past its tolerance
+        /// (<c>geometry.conversion-inexact</c>): then even <see cref="Found"/> is of shapes Kerf moved, not two real points,
+        /// so it is only about the distance, and nothing is proved of how near they come (the least is nought).</summary>
+        public bool Approximated { get; init; }
+
         /// <summary>
         /// Whether the least is at most <paramref name="within"/>, where Kerf proved which; where it didn't (the figure and
         /// the least lie either side of it), <paramref name="unsure"/>'s answer: the caller's own way of deciding, its exact
@@ -602,7 +607,7 @@ public static class Checks
         }
 
         var least = inexact ? 0 : lower ?? distance.Value - distance.Allowance;
-        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact);
+        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact) { Approximated = inexact };
     }
 
     /// <summary>

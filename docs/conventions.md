@@ -1267,6 +1267,15 @@ interior point) are `SolidMesh.Triangulated`, keeping Kerf's warnings as the nod
 Swarf alone (a not-exported line in `Checks.Measured`): a threaded hole says it, once. Check fit's flank test and the hole
 command's spots, outside any node, take `Distances.Between`; a spot whose distance Kerf warned of isn't offered.
 Measuring shows Kerf's warnings on a distance as warnings, apart from its note.
+*Changed* (round 4, 27 November 2026): **a distance measured through such an approximation is only "about"**: its figure is
+of shapes Kerf moved, not two real points (`Apart.Approximated`), so Check fit says the pair "couldn't be checked … Kerf
+found them about 0.6066 mm apart, but measured them through an approximation …: they may even touch or overlap", never
+"at most" or "either way closer"; a thread's fit says that cause, not Kerf's limit on helical faces; Measuring's nearest
+says "about", with nothing claimed of the nearest. In a node, `SolidMesh.Triangulated` passes on nothing Kerf raised
+(the node's own capture has it already; it was said twice). The source test reads C# with its comments and its strings'
+and characters' words blanked but an interpolated string's holes kept as code, so `$"{a.Distance(b)}"` is caught and
+`'"'` opens no string. A hole command's centre passed over for Kerf's warning says so, with the warning, where the spot
+is said.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
@@ -4653,6 +4662,12 @@ M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flan
 construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the
 model. A borderline pair's least is said with as many places as tell it from the line ("as little as 0.1999999 mm"),
 cut down, never rounded up to the gap.
+*Changed* (round 4 of its review, 27 November 2026): **at a least gap of nought, a pair is clear only where the least
+Kerf proves is over nought**: the line is then under nought, and a least of nought (an unproved distance whose lower is
+nought, as where Kerf can't place a point by a solid's boundary, or one measured through an approximation) passed it, so a
+pair that may even touch was a quiet "proved they are at least 0 mm apart" and the summary said nothing touches. Such a
+pair is now not checked, "whether they touch isn't known". This predates offline.8 for any unproved distance with a lower
+of nought.
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a

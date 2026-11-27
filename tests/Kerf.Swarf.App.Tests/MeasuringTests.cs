@@ -450,7 +450,9 @@ public sealed class MeasuringTests
         {
             var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
             var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
-            Assert.StartsWith(Measuring.NotProved, nearest.Note, StringComparison.Ordinal);
+            // Measured through the approximation, the figure is only about the distance: nothing claimed of the nearest.
+            Assert.Equal(Measuring.Approximate, nearest.Note);
+            Assert.DoesNotContain("at most", m.Headline, StringComparison.Ordinal);
             Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
         }
     }

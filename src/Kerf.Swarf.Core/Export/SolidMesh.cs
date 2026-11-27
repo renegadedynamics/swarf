@@ -52,12 +52,21 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
 
     /// <summary>
     /// A shape's triangles as Kerf's shorthand gives them (its own tolerance for the shape), for code that reads figures
-    /// off them (an imported face's triangles, a point inside a drawing's face): every warning Kerf raised making them is
-    /// kept as the node's (<see cref="Warned.KeepOnce"/>), never left to fall where no one reads it. The view's display
-    /// meshes, which measure nothing, use Kerf's shorthand directly.
+    /// off them (an imported face's triangles, a point inside a drawing's face). The shorthand raises its warnings into
+    /// Kerf's capture scopes, every one open on the flow, so within a node they are the node's already
+    /// (<see cref="KerfWarnings.Around"/>'s scope), and passed on again they would be said twice; outside one they are
+    /// captured here and kept as <see cref="Warned.KeepOnce"/> keeps them. The view's display meshes, which measure
+    /// nothing, use Kerf's shorthand directly.
     /// </summary>
     public static Kerf.Modeling.ShapeMesh Triangulated(Shape shape)
     {
+        if (KerfWarnings.InNode)
+        {
+            var made = shape.Triangulate();
+            Warned.KeepOnce(KerfSeam.Added); // a test's warning, which no scope of Kerf's saw
+            return made;
+        }
+
         using var raised = Kerf.Modeling.Warnings.Capture();
         var mesh = shape.Triangulate();
         Warned.KeepOnce([.. raised.Diagnostics, .. KerfSeam.Added]);

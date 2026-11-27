@@ -82,9 +82,9 @@ public sealed class KerfEntryPointTests
             }
 
             var file = Path.GetFileName(path);
-            // Comments and strings left out (a message may name a call), the rest read whole, so a call split over lines is
-            // still one.
-            var text = Regex.Replace(File.ReadAllText(path), @"//[^\r\n]*|""(?:[^""\\\r\n]|\\.)*""", " ");
+            // Comments and the words of strings and characters left out (a message may name a call), an interpolated
+            // string's holes kept (they are code), the rest read whole, so a call split over lines is still one.
+            var text = Code(File.ReadAllText(path));
             foreach (var (name, call) in KerfCalls)
             {
                 foreach (Match m in call.Matches(text))
@@ -106,6 +106,186 @@ public sealed class KerfEntryPointTests
         Assert.Equal(Allowed.Keys.Order().ToList(), seen.Order().ToList());
     }
 
+    /// <summary>
+    /// C#'s code with its comments and its literals' words blanked, each by a space, so lines and places stay where they
+    /// were: a string's, verbatim or raw, and a character's (<c>'"'</c> opens no string); an interpolated string's text
+    /// blanked but its holes (<c>{a.Distance(b)}</c>) kept and read as code, their own strings blanked in turn.
+    /// </summary>
+    internal static string Code(string source)
+    {
+        var code = new System.Text.StringBuilder(source.Length);
+        var i = 0;
+        Scan(source, ref i, code, inHole: false);
+        return code.ToString();
+    }
+
+    // Reads code from i, appending it; in a hole, stops at the brace that closes it.
+    private static void Scan(string s, ref int i, System.Text.StringBuilder code, bool inHole)
+    {
+        var depth = 0;
+        while (i < s.Length)
+        {
+            var c = s[i];
+            var next = i + 1 < s.Length ? s[i + 1] : '\0';
+            if (c == '/' && next == '/')
+            {
+                while (i < s.Length && s[i] != '\n')
+                {
+                    Blank(s[i++], code);
+                }
+
+                continue;
+            }
+
+            if (c == '/' && next == '*')
+            {
+                var end = s.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                end = end < 0 ? s.Length : end + 2;
+                while (i < end)
+                {
+                    Blank(s[i++], code);
+                }
+
+                continue;
+            }
+
+            if (c == '\'')
+            {
+                // A character literal: '"', '\'', '\n', or a lone quote that is none (left as it is).
+                var end = s[Math.Min(i + 1, s.Length - 1)] == '\\' ? s.IndexOf('\'', i + 3) : i + 2;
+                if (end > i && end < s.Length && s[end] == '\'' && end - i <= 8)
+                {
+                    while (i <= end)
+                    {
+                        Blank(s[i++], code);
+                    }
+
+                    continue;
+                }
+            }
+
+            var start = i;
+            var interpolated = false;
+            var verbatim = false;
+            while (i < s.Length && (s[i] == '$' || s[i] == '@'))
+            {
+                interpolated |= s[i] == '$';
+                verbatim |= s[i] == '@';
+                i++;
+            }
+
+            if (i < s.Length && s[i] == '"')
+            {
+                for (var k = start; k < i; k++)
+                {
+                    Blank(s[k], code);
+                }
+
+                Literal(s, ref i, code, interpolated, verbatim);
+                continue;
+            }
+
+            i = start;
+            if (inHole && c == '{')
+            {
+                depth++;
+            }
+            else if (inHole && c == '}')
+            {
+                if (depth == 0)
+                {
+                    return;
+                }
+
+                depth--;
+            }
+
+            code.Append(c);
+            i++;
+        }
+    }
+
+    // A string literal from its opening quote: its words blanked; an interpolated one's holes scanned as code.
+    private static void Literal(string s, ref int i, System.Text.StringBuilder code, bool interpolated, bool verbatim)
+    {
+        var quotes = 0;
+        while (i + quotes < s.Length && s[i + quotes] == '"')
+        {
+            quotes++;
+        }
+
+        var raw = quotes >= 3;
+        quotes = raw ? quotes : 1;
+        for (var k = 0; k < quotes; k++)
+        {
+            Blank(s[i++], code);
+        }
+
+        while (i < s.Length)
+        {
+            var c = s[i];
+            if (raw && string.CompareOrdinal(s, i, new string('"', quotes), 0, quotes) == 0)
+            {
+                for (var k = 0; k < quotes; k++)
+                {
+                    Blank(s[i++], code);
+                }
+
+                return;
+            }
+
+            if (!raw && c == '"')
+            {
+                if (verbatim && i + 1 < s.Length && s[i + 1] == '"')
+                {
+                    Blank(s[i++], code);
+                    Blank(s[i++], code);
+                    continue;
+                }
+
+                Blank(s[i++], code);
+                return;
+            }
+
+            if (!raw && !verbatim && c == '\\' && i + 1 < s.Length)
+            {
+                Blank(s[i++], code);
+                Blank(s[i++], code);
+                continue;
+            }
+
+            if (interpolated && c == '{')
+            {
+                if (i + 1 < s.Length && s[i + 1] == '{')
+                {
+                    Blank(s[i++], code);
+                    Blank(s[i++], code);
+                    continue;
+                }
+
+                code.Append(' ');
+                i++;
+                Scan(s, ref i, code, inHole: true);
+                if (i < s.Length)
+                {
+                    code.Append(' ');
+                    i++;
+                }
+
+                continue;
+            }
+
+            if (!raw && !verbatim && c == '\n')
+            {
+                return; // an unclosed string ends with its line
+            }
+
+            Blank(s[i++], code);
+        }
+    }
+
+    private static void Blank(char c, System.Text.StringBuilder code) => code.Append(c is '\n' or '\r' ? c : ' ');
+
     [Fact]
     public void The_net_catches_the_ways_round_it()
     {
@@ -119,14 +299,49 @@ public sealed class KerfEntryPointTests
         ];
         foreach (var source in escapes)
         {
-            Assert.True(KerfCalls.Any(c => c.Call.IsMatch(source)), source);
+            Assert.True(KerfCalls.Any(c => c.Call.IsMatch(Code(source))), source);
+        }
+
+        // Inside an interpolated string's hole a call is code; a '"' opens no string that would hide the next one.
+        string[] hidden =
+        [
+            "var said = $\"{a.Distance(b).Value}\";", "var said = $\"at {x} and {a.Distance(b, \"q\")} too\";", "var q = '\"'; var d = a.Distance(b);",
+            "var said = $@\"{{not a hole}} {s.Mesh()}\";", "var d = \"\"\"\n  raw \"text\"\n  \"\"\"; var m = s.Mesh();",
+        ];
+        foreach (var source in hidden)
+        {
+            Assert.True(KerfCalls.Any(c => c.Call.IsMatch(Code(source))), source);
+        }
+
+        // And a call named only in a string's words, or a comment, is no call.
+        string[] words = ["var said = \"use a.Distance(b) here\";", "// s.Mesh(o) was here", "var said = $\"Mesh(o) {x}\";", "/* a.Distance(b) */"];
+        foreach (var source in words)
+        {
+            Assert.False(KerfCalls.Any(c => c.Call.IsMatch(Code(source))), source);
         }
 
         // And what is Swarf's own isn't caught.
         string[] own = ["Vector3.Distance(a, b)", "Vector2.Distance(p, q)", "s.Distance(id, r[0], r[1])", "made.Distance(c.Id, r[0], r[1], d)", "BodyMeshes.Mesh(body, called)", "ViewCube.Mesh()"];
         foreach (var source in own)
         {
-            Assert.False(KerfCalls.Any(c => c.Call.IsMatch(source)), source);
+            Assert.False(KerfCalls.Any(c => c.Call.IsMatch(Code(source))), source);
+        }
+    }
+
+    [Fact]
+    public void Triangles_read_in_a_node_give_each_warning_once()
+    {
+        // In a node, Kerf's capture scope already has what its shorthand raises, so the entry point passes on only what no
+        // scope of Kerf's saw (the seam's here): one warning, said once on the node's value.
+        using (KerfSeam.Adding(Inexact(0.002)))
+        {
+            var value = KerfWarnings.Around(() =>
+            {
+                SolidMesh.Triangulated(A.Shape);
+                SolidMesh.Triangulated(A.Shape);
+                return new PartValue(A);
+            });
+            Assert.Single(value.Warnings, w => w.Code == "geometry.conversion-inexact");
         }
     }
 

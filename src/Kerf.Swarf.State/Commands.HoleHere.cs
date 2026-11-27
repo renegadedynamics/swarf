@@ -50,9 +50,15 @@ public sealed record HoleSpot(HoleSnap Snap, Vector3 At, int? Edge = null)
         _ => "where you clicked",
     };
 
+    /// <summary>Why a centre near the click wasn't used, where that is Kerf's warning, not the centre's place (so it is
+    /// said, never left to vanish): null otherwise.</summary>
+    public string? Passed { get; init; }
+
     /// <summary>What it follows when the model changes, in words, said once it is made.</summary>
     public string Follows => Snap switch
     {
+        HoleSnap.Clicked when Passed is { } why => $"{why}. So it is fixed where you clicked, on the face's plane: it stays there when the face grows. " +
+                                                   "Drag it or dimension it in its sketch to hold it to something.",
         HoleSnap.FaceCentre => "It is held to the face's centre, so it follows the face when the model changes.",
         HoleSnap.RoundCentre => "It is held to the round edge's centre (a model edge of its sketch), so it follows that edge when the model changes.",
         _ => "Nothing was near the click to hold it to, so it is fixed where you clicked, on the face's plane: it stays there when the face " +
@@ -99,15 +105,26 @@ public static partial class Commands
         // On the face, and clear of its edges by more than a hair: where a Hole can drill. A spot Kerf can't place on the
         // face or off it (Kerf 0.10.0, near a curved face's edge), or prove clear of an edge (0.10.0-offline.7), isn't
         // offered: only a spot known to be on it is.
+        string? passed = null;
         bool Drillable(Vector3 at)
         {
             var point = new Kerf.Geometry.Point3D(at.X, at.Y, at.Z);
             try
             {
                 // Through Distances.Between, as no node holds this command's warnings: a spot whose distance to an edge Kerf
-                // couldn't measure, or gave a warning with (an approximation kept past its tolerance), isn't offered.
+                // couldn't measure, or gave a warning with (an approximation kept past its tolerance), isn't offered, and
+                // the warning is said with the spot used instead.
                 return f.IsInside(point, 1e-6) && f.Edges().All(e =>
-                    Distances.Between(e, Kerf.Construction.ShapeFactory.At(point)) is { Apart: { } apart, Said.Count: 0 } && !apart.Within(1e-4, () => true));
+                {
+                    var taken = Distances.Between(e, Kerf.Construction.ShapeFactory.At(point));
+                    if (taken.Said.Count > 0)
+                    {
+                        passed ??= $"A centre near the click wasn't used: Kerf couldn't measure it clear of the face's edges without a warning ({taken.Said[0].Message})";
+                        return false;
+                    }
+
+                    return taken.Apart is { } apart && !apart.Within(1e-4, () => true);
+                });
             }
             catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
             {
@@ -131,7 +148,7 @@ public static partial class Commands
                              .OrderBy(c => Math.Round(c.Distance / Math.Max(tolerance, 1e-9) * 1000)) // as near, to a thousandth of the reach
                              .ThenBy(c => c.Order)
                              .FirstOrDefault();
-        return near.Spot ?? new HoleSpot(HoleSnap.Clicked, on);
+        return near.Spot ?? new HoleSpot(HoleSnap.Clicked, on) { Passed = passed };
     }
 
     /// <summary>

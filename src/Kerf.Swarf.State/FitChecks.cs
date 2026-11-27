@@ -652,6 +652,20 @@ public static class FitChecks
     {
         var (d, least) = (apart.Found, apart.Least);
         var line = gap - AtTheGap;
+        // Which line it is too near: touching where the figure is already under the gap, or the least gap is nought.
+        var what = d < line || gap <= Meeting ? "whether they touch" : $"whether they are closer than the {Mm(gap)} mm you want between parts";
+        if (apart.Approximated)
+        {
+            // Kerf's figure passed through an approximation it kept past its tolerance: it is of shapes Kerf moved, so it
+            // shows no two real points that close or that far, and nothing is proved either way (said with its warning).
+            return new FitPair(a, b, FitKind.Unchecked, Unproven,
+                               $"{Cap(nameA)} and {nameB} couldn't be checked{where}: Kerf found them about {Checks.Fine(d)} mm apart, but measured them through an " +
+                               $"approximation it kept past its tolerance, so it proved nothing of how near they come: they may even touch or overlap, so {what} isn't known.")
+            {
+                Distance = d, Nearest = near,
+            };
+        }
+
         if (d < line && least > Meeting)
         {
             return new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
@@ -665,7 +679,9 @@ public static class FitChecks
             };
         }
 
-        if (least >= line)
+        // Clear only where the least Kerf proves is at the line and over nought: at a least gap of nought, a least of nought
+        // (an unproved distance whose lower is nought) is a pair that may touch, never a clear one.
+        if (least >= line && least > Meeting)
         {
             return new FitPair(a, b, FitKind.Apart, "swarf.fit-gap",
                                $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}" +
@@ -675,8 +691,6 @@ public static class FitChecks
             };
         }
 
-        // Which line it is too near: the least gap, or touching where the figure is already under the gap.
-        var what = d < line ? "whether they touch" : $"whether they are closer than the {Mm(gap)} mm you want between parts";
         if (apart.Proved)
         {
             return new FitPair(a, b, FitKind.Borderline, "swarf.fit-borderline",
@@ -745,7 +759,11 @@ public static class FitChecks
             // prove a distance between helical faces (B-splines it searches; its decision 11305, "Not changed"), which for
             // the coarse threads (M8, M10, M12) leaves no least at all. Said so plainly, and still a warning, as Kerf hasn't
             // shown they don't touch. Out of step there is no construction to stand on.
-            return new FitPair(a, b, FitKind.Unchecked, Unproven, thread.InStep
+            return new FitPair(a, b, FitKind.Unchecked, Unproven, loose.Approximated
+                ? $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together{(thread.InStep ? ", in step" : " but aren't in step")}, but couldn't be checked to the end: " +
+                  $"Kerf found their flanks about {Checks.Fine(loose.Found)} mm apart through an approximation it kept past its tolerance, so it proved nothing of how near " +
+                  "they come, and whether the threads touch isn't known."
+                : thread.InStep
                 ? $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, in step, so their flanks are the fit their allowances leave by construction " +
                   $"({Mm(thread.Allowances)} mm on the diameter between them), and Kerf found them {Checks.Fine(loose.Found)} mm apart; but Kerf can't yet prove a distance " +
                   $"between the helical faces of threads of this size, so it couldn't rule out a nearer place, and whether the threads touch isn't proved. " +
@@ -814,8 +832,8 @@ public static class FitChecks
     private static FitPair TrapFit(int a, int b, string nut, string holder, Checks.Apart apart, (Vector3, Vector3) near) =>
         apart is { Proved: false, Least: <= Meeting }
             ? new(a, b, FitKind.Unchecked, Unproven,
-                  $"{Cap(nut)} sits in the nut trap of {holder}, but couldn't be checked to the end: Kerf found it {Checks.Fine(apart.Found)} mm from its pocket and couldn't prove " +
-                  "there is no nearer place, so whether it touches the pocket isn't known.")
+                  $"{Cap(nut)} sits in the nut trap of {holder}, but couldn't be checked to the end: Kerf found it {(apart.Approximated ? "about " : "")}{Checks.Fine(apart.Found)} mm from its pocket and couldn't prove " +
+                  $"there is no nearer place{(apart.Approximated ? " (it measured through an approximation it kept past its tolerance)" : "")}, so whether it touches the pocket isn't known.")
             {
                 Distance = apart.Found, Nearest = near,
             }

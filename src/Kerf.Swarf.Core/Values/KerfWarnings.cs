@@ -21,6 +21,9 @@ public static class KerfWarnings
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
+    /// <summary>Whether this flow is in a node's work, whose scope captures what Kerf raises.</summary>
+    internal static bool InNode => Current.Value is not null;
+
     // Swarf's code gives the warnings of the Kerf results it goes on with to Warned.Kept, which passes them here: set
     // before the first scope is opened, as nothing is kept outside one.
     static KerfWarnings() => Warned.Relay = Keep;
