@@ -635,9 +635,11 @@ public static class Threads
                 // Only a warning hangs on it, never a refusal. A wall Kerf proves thin is thin. One it can't prove either way
                 // is settled, where the face's surface gives it exactly, by the surface's own distance from the axis (no point
                 // of the face is nearer); else kept, its nearest, to say it may be thin.
-                var near = Checks.Near(face, along, reach - 1e-9, wall =>
+                // At the least wall within a millionth is at it (Checks.AtTheLine), so a wall made exactly 1 mm is settled by
+                // Kerf's proof where its face is settled in closed form (a plane or a cylinder: to 1e-7).
+                var near = Checks.Near(face, along, reach - Checks.AtTheLine, wall =>
                 {
-                    if (!(Clear(face, frame) >= reach - 1e-9))
+                    if (!(Clear(face, frame) >= reach - Checks.AtTheLine))
                     {
                         Unsure(wall);
                     }

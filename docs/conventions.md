@@ -293,8 +293,13 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.7`** (26 November 2026,
-  `kerf/offline-7`), Kerf's `integration/offline` at d3cd51256, which adds to offline.6 the proved distances
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.8`** (27 November 2026,
+  `kerf/offline-8`), Kerf's `integration/offline` at 0cc1dc904, which adds to offline.7 cheaper history that Trace reads
+  after a transformation (K7c), tapers followed exactly with rule C at sharp corners (K3e), and its loud batch (a mesh's
+  `proven`, inner overlaps under 0.001 at nought, an honest `DistanceResult.Allowance`, approximations kept past their
+  tolerance said as `geometry.conversion-inexact`, an undecided classification, a fillet's corner filling measured: C9's
+  and C30's *Changed* of 27 November); offline.7 (26 November 2026, `kerf/offline-7`, Kerf at d3cd51256) added to
+  offline.6 the proved distances
   (`fix/distance-to`, `fix/distance-pairs`: C9's *Changed* of 26 November) and the controlled loft, which Swarf doesn't
   use yet; offline.3 (24 November 2026, `chore/kerf-0.10-offline-3`, Kerf at 947933aa8) carried K1a (closed meshes and
   the mesh writers) and K2 (the classifier's proved crossings, `Containment.Unknown`). **No build that needs this folder is shipped,
@@ -1278,6 +1283,19 @@ Measuring gives an unproved nearest distance as found, "not proved the nearest",
 made of it says "at most". A point's distance to an edge is never left unproved by Kerf (it searches faces), so a
 sketch's own joins (`SketchFaces`) are unchanged; Kerf now measures a point on an edge by its end as on it (0), not as
 the vertex's distance, which Swarf's checks only ever wanted.
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8, its decisions 11302 and 11305):
+**Kerf's allowance is what the method that settled a distance proves**: 1e-7 (the deflection), or 2e-7 against a
+classified solid, where every near pair is settled in closed form (two planes, a plane and a line, a pin in its hole, a
+sphere, two cylinders by their axes), and a thousandth of the figure only where a search proves only that share
+(free-form faces, a thread's helical faces, most pairs with a cone, two skew circles). Measured: two cubes 0.2 apart,
+1e-7 (it was 0.0002); a Ø5.8 peg in a Ø6 hole, 1e-7; a plate's side or a boss's cylinder 3.6 from a hole's axis, 1e-7;
+a cone's rim 0.2 from a cube, 0.0002. **A line a check draws is met within a millionth** (`Checks.AtTheLine`, 1e-6 mm,
+the figure under which shapes touch): a distance proved no less than its line less that is at the line. So a thread's
+wall of exactly 1 mm by a plane or a cylinder is quiet by Kerf's proof alone, before the surface's own distance
+(`Threads.Clear`) is asked, and Check fit's least gap does the same (C30). A thread's flanks are helical B-splines:
+Kerf still proves no least there ("Not changed", its decision 11305), so an M5 bolt's flanks are as offline.7 said them,
+"at most 0.0999 mm … by construction". Shapes overlapping by under 0.001 are now nought apart, inner (decision 11302):
+the checks that read nought as meeting (Check fit, an STL's bodies) go on to Kerf's intersection, as for any meeting.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -4540,8 +4558,9 @@ truly, with a test from the reviewer's case.
 - **An open mesh has no inside:** whether another body is in it is said as not checked (`swarf.fit-mesh-open`), never
   as apart, and the summary then never says "nothing overlaps".
 - **A gap of exactly the least gap is quiet** (*changed*, 26 November 2026: borderline, as Kerf proves a distance only to
-  a thousandth of it; below)**:** warned as too close only under it by more than a billionth of a millimetre
-  (`FitChecks.AtTheGap`; Kerf reads a gap made 0.2 mm as 0.19999999999999993). One truly under it is said with the
+  a thousandth of it; and back, 27 November 2026, as Kerf proves it to 1e-7; below)**:** warned as too close only under
+  it by more than a millionth of a millimetre (`FitChecks.AtTheGap`, `Checks.AtTheLine`; a billionth until 27 November;
+  Kerf reads a gap made 0.2 mm as 0.19999999999999993). One truly under it is said with the
   places that show it ("0.1999 mm"). **No non-zero figure reads nought:** under a hundredth, three significant figures
   (1.6e-5 mm³ is "0.000016 mm³"; the number format of four places made it "0").
 - **Hidden bodies are known within their item**, as the view's list knows them: hiding one of two copies in one place
@@ -4574,6 +4593,27 @@ thread is judged as any pair, so a shank Kerf can't prove clear of the hole's cr
 STL's bodies that Kerf can't prove meet or don't are said as not checked (`swarf.export-stl-meeting-unchecked`), up to
 three pairs by name with what Kerf found and the least it proved. A mesh's gap, measured on its triangles by Swarf's own
 geometry, is exact for them, as before. The summary counts borderline pairs: "1 pair is too near the line to call".
+
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C9): **a gap of
+exactly the least gap is quiet again, decided by Kerf's proof.** A pair is too close where Kerf's figure is under the least
+gap by more than a millionth (`FitChecks.AtTheGap` is now `Checks.AtTheLine`, 1e-6 mm, where it was 1e-9), clear where the
+least Kerf proves is no more than that under it, and borderline only between. With closed forms proved to 1e-7, two
+cubes made 0.2 apart are "0.2 mm apart at the nearest", quiet, and 0.1999 apart too close; a peg 0.1 off all round is
+quiet at a least gap of 0.1 and too close at 0.1000011. Borderline is left to what Kerf proves only by a search: a cone's
+rim 0.2 from a cube (proved to 0.0002) is borderline at a least gap of 0.2, and under it the boxes clear it; a band 1e-7
+wide just past the millionth (a peg at a least gap of 0.10000095) is borderline too, as Kerf's proof is no finer.
+**Shapes overlapping by under 0.001** read nought apart from offline.8 (they read as a gap of their depth before, wrongly)
+and go to Kerf's intersection: two cubes 0.0005 into each other share 0.05 mm³, an overlap; 0.0001 by 0.0001 along an edge
+share 1e-7 mm³, under the overlap's least, and touch "sharing only 0.0000001 mm³, too little to count as an overlap",
+never "with nothing shared", which is said only where Kerf's intersection shares nothing. A pair Kerf couldn't prove apart
+at all "may even touch or overlap". A check mesh Kerf proves past its tolerance (`proven`) is said to be off, "a point of
+the mesh is at least …", where offline.7 could say only "may be". Threads are unchanged (C9: Kerf proves no least of their
+helical flanks).
+**Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
+thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
+already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
+search's. So C30 should read: quiet at the least gap or over, within a millionth, where Kerf proves it; borderline where
+Kerf's proof is coarser than that; too close under it. This is proposed, not settled.
 
 ## The viewer
 

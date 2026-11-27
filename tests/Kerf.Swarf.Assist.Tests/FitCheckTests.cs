@@ -229,7 +229,9 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.Equal("swarf.fit-thread", pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.098, 0.1005);
         // Kerf (0.10.0-offline.7) finds the flanks 0.0999 apart and can't prove the least of the helical faces, though it
-        // proves them apart: in step, the fit is the allowances' by construction.
+        // proves them apart: in step, the fit is the allowances' by construction. Offline.8 is the same: its honest
+        // allowance (decision 11305) proves closed forms to 1e-7, but a thread's helical faces are B-splines it searches,
+        // and the search there still proves no least ("Not changed", in that decision).
         Assert.Contains("Tapped and bolt: their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest: the fit their allowances leave by construction " +
                         "(0.4 mm on the diameter between them).", pair.Message);
         Assert.Equal("1 thread in its hole; nothing overlaps", report.Counted);

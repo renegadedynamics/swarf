@@ -498,11 +498,13 @@ public static class FitChecks
     }
 
     /// <summary>
-    /// How far under the least gap a gap must be to be warned, in millimetres: a gap made exactly the least gap reads
-    /// 0.19999999999999993 from Kerf (its arithmetic in doubles), which is the gap asked for, not closer. A billionth of a
-    /// millimetre is far below anything a printer makes, and far above that rounding.
+    /// How far under the least gap a gap must be to be warned, in millimetres, and how far under it the least Kerf proves
+    /// may be for the pair still to be clear: <see cref="Checks.AtTheLine"/>, a millionth. A gap made exactly the least gap
+    /// reads 0.19999999999999993 from Kerf (its arithmetic in doubles), proved to within 2e-7 (Kerf 0.10.0-offline.8, its
+    /// decision 11305), which is the gap asked for, not closer: a millionth is far below anything a printer makes, and above
+    /// both. A billionth, before, left every gap made exactly the least gap too near the line to call.
     /// </summary>
-    public const double AtTheGap = 1e-9;
+    public const double AtTheGap = Checks.AtTheLine;
 
     // One pair of solids, exactly: Kerf's distance first; where it is nought, Kerf's intersection says overlap or touch.
     private static FitPair Exact(int a, int b, string nameA, string nameB, Shape sa, Shape sb, IReadOnlyList<ThreadMark> threadsA, IReadOnlyList<ThreadMark> threadsB,
@@ -593,15 +595,18 @@ public static class FitChecks
             };
         }
 
-        // Touching: where faces lie on one another, their area; else they meet along an edge or at a point.
+        // Touching: where faces lie on one another, their area; else they meet along an edge or at a point. What Kerf's
+        // intersection shares under the overlap's least is said with its figure, never as nothing: from Kerf
+        // 0.10.0-offline.8 (its decision 11302) shapes overlapping by under 0.001 read nought apart, so they come here.
+        var none = volume > 0 ? $"sharing only {Volume(volume)}, too little to count as an overlap" : "with nothing shared";
         var (area, contact, lines, whole, refused) = Contact(sa, sb, mostBooleans, ref booleans, cancellationToken);
         return new FitPair(a, b, FitKind.Touching, "swarf.fit-touching",
-                           (area > 1e-9 ? $"{Cap(nameA)} and {nameB} touch, face to face over {(whole ? "" : "at least ")}{AreaSaid(area)}, with nothing shared"
-                            : whole ? $"{Cap(nameA)} and {nameB} touch, along an edge or at a point (no face lies on another), with nothing shared"
+                           (area > 1e-9 ? $"{Cap(nameA)} and {nameB} touch, face to face over {(whole ? "" : "at least ")}{AreaSaid(area)}, {none}"
+                            : whole ? $"{Cap(nameA)} and {nameB} touch, along an edge or at a point (no face lies on another), {none}"
                             // Faces Kerf couldn't intersect: whether they lie on each other isn't known, and isn't guessed.
-                            : refused ? $"{Cap(nameA)} and {nameB} touch, with nothing shared (whether face to face isn't known: Kerf couldn't intersect some of their faces lying in one plane)"
+                            : refused ? $"{Cap(nameA)} and {nameB} touch, {none} (whether face to face isn't known: Kerf couldn't intersect some of their faces lying in one plane)"
                             // The bound reached before the faces were looked at: where they touch isn't known, and isn't guessed.
-                            : $"{Cap(nameA)} and {nameB} touch, with nothing shared (whether face to face wasn't looked at: the check's bound was reached)") +
+                            : $"{Cap(nameA)} and {nameB} touch, {none} (whether face to face wasn't looked at: the check's bound was reached)") +
                            $": printed together, they would fuse there. To print them together as separate parts, leave at least {Mm(gap)} mm between them.")
         {
             Distance = 0, Nearest = (pa, pb), Contact = area > 1e-9 ? area : null, Box = contact ?? new Bounds(pa, pa), Lines = lines,
@@ -656,7 +661,7 @@ public static class FitChecks
 
         return new FitPair(a, b, FitKind.Unchecked, Unproven,
                            $"{Cap(nameA)} and {nameB} couldn't be checked to the end{where}: Kerf found them {Checks.Fine(d)} mm apart, but couldn't prove there is no nearer place, and " +
-                           $"{(least <= Meeting ? "they may even touch" : $"they may be as little as {Checks.Fine(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Mm(gap)} mm you want between parts" : "")}.")
+                           $"{(least <= Meeting ? "they may even touch or overlap" : $"they may be as little as {Checks.Fine(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Mm(gap)} mm you want between parts" : "")}.")
         {
             Distance = d, Nearest = near,
         };

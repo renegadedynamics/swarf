@@ -12,14 +12,19 @@ namespace Kerf.Swarf.Core.Tests;
 /// 10709), never the figure alone: within a figure (<see cref="Checks.Within(Kerf.Topology.Shape, Kerf.Topology.Shape, double, string)"/>)
 /// is answered only where Kerf's figure and the least it proves lie on one side of it, and refused in Swarf's words where
 /// they don't; a check of its own (<see cref="Checks.Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double, System.Func{Checks.Apart, bool})"/>)
-/// must say what decides where Kerf didn't prove it, and is given Kerf's figures to say it with. Figures by hand: two 10 mm cubes 10.2 apart centre to centre are 0.2 apart, proved to within 0.0002; a
-/// Ø5.8 peg in a Ø6 hole is 0.1 off, and tilted by 1e-5 rad Kerf finds it 0.0999 off without proving the least.
+/// must say what decides where Kerf didn't prove it, and is given Kerf's figures to say it with. Figures by hand: two 10 mm
+/// cubes 10.2 apart centre to centre are 0.2 apart, proved to within 1e-7 from Kerf 0.10.0-offline.8 (its decision 11305: in
+/// closed form; it was a thousandth, 0.0002); a cone of radius 5 on its base beside a cube is 0.2 off at its base's rim, and
+/// keeps a thousandth, as Kerf searches a cone against a face that faces it; a Ø5.8 peg in a Ø6 hole is 0.1 off, and tilted
+/// by 1e-5 rad Kerf finds it 0.0999 off without proving the least.
 /// </summary>
 public sealed class DistanceProofTests(ITestOutputHelper output)
 {
     private static readonly Part A = new Box(10, 10, 10);
 
     private static readonly Part B = new Box(10, 10, 10).Translate(new Vector3D(10.2, 0, 0));
+
+    private static readonly Part Cone = new Kerf.Modeling.Cone(5, 0, 10);
 
     private static readonly Part Holed = new Box(20, 20, 10) - new Cylinder(3, 30);
 
@@ -32,8 +37,37 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         var apart = Assert.NotNull(Checks.Proof(MeasureOperations.Distance(A.Shape, B.Shape, cancellationToken: TestContext.Current.CancellationToken)));
         Assert.True(apart.Proved);
         Assert.Equal(0.2, apart.Found, 9);
-        Assert.Equal(0.2 - 0.0002, apart.Least, 9);
-        Assert.Equal("Kerf proves a distance to within 0.0002 mm", apart.Said);
+        Assert.Equal(0.2 - 1e-7, apart.Least, 12);
+        Assert.Equal("Kerf proves a distance to within 0.0000001 mm", apart.Said);
+
+        // Searched, a cone against a face it faces is proved only to a thousandth of the figure.
+        var searched = Assert.NotNull(Checks.Proof(MeasureOperations.Distance(Cone.Shape, B.Shape, cancellationToken: TestContext.Current.CancellationToken)));
+        Assert.True(searched.Proved);
+        Assert.Equal(0.2, searched.Found, 9);
+        Assert.Equal(0.2 - 0.0002, searched.Least, 9);
+        Assert.Equal("Kerf proves a distance to within 0.0002 mm", searched.Said);
+    }
+
+    [Fact]
+    public void A_line_drawn_exactly_where_Kerf_proves_a_distance_in_closed_form_is_settled_by_Kerf_alone()
+    {
+        // A plate's side 3.6 from an axis (a least wall of 1 mm beyond M5's 2.6), a boss's cylinder of radius 3.6 round it, and
+        // two cubes 0.2 apart (the least gap): each proved to 1e-7, inside Checks.AtTheLine, so a check at the line is
+        // settled by Kerf's proof, never sent to a check of its own.
+        var axis = (Kerf.Topology.Shape)Kerf.Topology.Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
+        var side = new Box(7.2, 20, 10).Shape.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().X - 3.6) < 1e-9);
+        var round = new Cylinder(3.6, 10).Shape.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        foreach (var (a, b, line) in new[] { ((Kerf.Topology.Shape)side, axis, 3.6), (round, axis, 3.6), (A.Shape, B.Shape, 0.2) })
+        {
+            var apart = Checks.Measured(a, b);
+            Assert.True(apart.Proved);
+            Assert.True(apart.Found - apart.Least <= 2e-7, $"proved to within {apart.Found - apart.Least}");
+            Assert.True(apart.Settles(line - Checks.AtTheLine));
+            Assert.False(Checks.Near(a, b, line - Checks.AtTheLine, _ => throw new InvalidOperationException("settled by Kerf: never asked")));
+        }
+
+        // The cone, proved only to a thousandth, is still asked at its line.
+        Assert.False(Checks.Measured(Cone.Shape, B.Shape).Settles(0.2 - Checks.AtTheLine));
     }
 
     [Fact]
@@ -42,20 +76,22 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.True(Checks.Within(A.Shape, B.Shape, 0.3, "whether the cubes are near"));
         Assert.True(Checks.Within(A.Shape, B.Shape, 0.2, "whether the cubes are near")); // two real points 0.2 apart: within it
         Assert.False(Checks.Within(A.Shape, B.Shape, 0.1, "whether the cubes are near"));
+        // Proved to 1e-7, the cubes are settled 0.0001 short of their figure (with a thousandth they weren't).
+        Assert.False(Checks.Within(A.Shape, B.Shape, 0.1999, "whether the cubes are near"));
 
-        // 0.1999 lies between the least proved, 0.1998, and the figure, 0.2: never taken as near or as apart, and the
-        // refusal says what was being checked.
-        var refused = Assert.Throws<Refused>(() => Checks.Within(A.Shape, B.Shape, 0.1999, "whether the cubes are near"));
+        // For the cone, 0.1999 lies between the least proved, 0.1998, and the figure, 0.2: never taken as near or as apart,
+        // and the refusal says what was being checked.
+        var refused = Assert.Throws<Refused>(() => Checks.Within(Cone.Shape, B.Shape, 0.1999, "whether the cone is near"));
         Assert.Equal(Checks.DistanceUndecided, refused.Code);
-        Assert.Equal("Kerf couldn't measure a distance closely enough to tell whether the cubes are near: " +
+        Assert.Equal("Kerf couldn't measure a distance closely enough to tell whether the cone is near: " +
                      "it is 0.2 mm, within 0.0002 mm (as closely as Kerf proves it) of the 0.1999 mm that decides it.", refused.Said);
 
         // A check of its own is asked only where Kerf didn't prove it, and given Kerf's figures.
         Checks.Apart? asked = null;
-        Assert.True(Checks.Near(A.Shape, B.Shape, 0.1999, a => (asked = a) is { }));
+        Assert.True(Checks.Near(Cone.Shape, B.Shape, 0.1999, a => (asked = a) is { }));
         Assert.Equal(0.2, asked!.Value.Found, 9);
         Assert.Equal("Kerf measured the gap as 0.2 mm, proved only to within 0.0002 mm", asked.Value.Figures("the gap"));
-        Assert.False(Checks.Near(A.Shape, B.Shape, 0.1999, _ => false));
+        Assert.False(Checks.Near(Cone.Shape, B.Shape, 0.1999, _ => false));
         Assert.True(Checks.Near(A.Shape, B.Shape, 0.3, _ => throw new InvalidOperationException("proved: never asked")));
         Assert.False(Checks.Near(A.Shape, B.Shape, 0.1, _ => throw new InvalidOperationException("proved: never asked")));
         Assert.NotEmpty(refused.Try);
