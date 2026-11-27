@@ -10,8 +10,8 @@ namespace Kerf.Swarf.Assist.Tests;
 
 /// <summary>
 /// Check fit judged by what Kerf proves of a distance (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): a figure is
-/// how far apart two real points are, proved the least to within Kerf's allowance (the deflection or a thousandth of the
-/// figure), or not proved at all (<c>measurement.distance-unproven</c>, with the least it may be). A pair whose figure and
+/// how far apart two real points are, proved the least to within Kerf's allowance (from offline.8, its decision 11305, 1e-7
+/// where settled in closed form, a thousandth of the figure where a search settled it), or not proved at all (<c>measurement.distance-unproven</c>, with the least it may be). A pair whose figure and
 /// least lie either side of the least gap is never said as clear. Figures by hand: a Ø5.8 peg in a Ø6 hole is 0.1 mm off
 /// all round; tilted by 1e-5 rad (0.000573°) about a point at its foot, Kerf finds 0.0999 mm and can't prove the least,
 /// which may be as little as 0.0993 mm; a Ø2 ball whose centre is 3 mm out from the tube of a boss's 2 mm fillet, at 45°,
@@ -89,20 +89,70 @@ public sealed class FitCheckProofTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(0.1, FitKind.Borderline)] // 0.1 proved to within 0.0001: it may be 0.0999
-    [InlineData(0.09995, FitKind.Borderline)] // over 0.0999, the least proved
-    [InlineData(0.0998, FitKind.Apart)]
+    [InlineData(0.1, FitKind.Apart)] // the least gap exactly: proved to within 1e-7, inside the millionth at the line
+    [InlineData(0.10000095, FitKind.Borderline)] // the line (a millionth under the gap) above the least Kerf proves: too near to call
+    [InlineData(0.09995, FitKind.Apart)]
+    [InlineData(0.1000011, FitKind.TooClose)] // under it by more than a millionth
     [InlineData(0.10001, FitKind.TooClose)]
-    public async Task A_peg_standing_straight_is_proved_and_a_gap_within_Kerfs_allowance_of_it_is_borderline(double gap, FitKind kind)
+    public async Task A_peg_standing_straight_is_proved_in_closed_form_so_a_gap_at_the_least_gap_is_decided(double gap, FitKind kind)
     {
+        // Coaxial cylinders: Kerf 0.10.0-offline.8 proves the distance to its deflection, 1e-7 (its decision 11305), where
+        // offline.7 proved a thousandth of it and every gap within 0.0001 of 0.1 was borderline.
         var pair = Assert.Single((await Check(Peg(0), gap)).Pairs);
         Assert.Equal(kind, pair.Kind);
         if (kind == FitKind.Borderline)
         {
-            Assert.Equal("swarf.fit-borderline", pair.Code);
-            Assert.False(pair.Note);
-            Assert.Contains("and Kerf proves a distance to within 0.0001 mm, so whether they are closer than", pair.Message);
+            // The least with as many places as tell it from the gap, cut down: never "as little as 0.1 mm".
+            Assert.Contains("they may be as little as 0.09999", pair.Message);
+            Assert.DoesNotContain("as little as 0.1 mm", pair.Message);
         }
+    }
+
+    // A cone of Ø10 on its base, its rim 0.2 from a cube's face: Kerf searches a cone against a face that faces it, and
+    // proves the distance only to a thousandth of it (0.0002), so a least gap at 0.2 is too near to call. Under it, the
+    // boxes (the cone's touches its rim) clear the pair before Kerf is asked; over it, two real points are closer.
+    private static Graph ConeBesideCube()
+    {
+        var cone = Op("part.cone", "cone", ("diameter", Mm(10)), ("tip", Mm(0)), ("height", Mm(10)));
+        var cube = Box(10, 10, 10, "cube");
+        return Graph.Of(cone, cube, List(cone, Moved(cube, 10.2, 0, 0, "cube_at")));
+    }
+
+    [Fact]
+    public async Task A_gap_Kerf_proves_only_to_a_search_share_is_borderline_at_the_least_gap()
+    {
+        var pair = Assert.Single((await Check(ConeBesideCube(), 0.2)).Pairs);
+        Assert.Equal(FitKind.Borderline, pair.Kind);
+        Assert.Equal("swarf.fit-borderline", pair.Code);
+        Assert.False(pair.Note);
+        Assert.Contains("are 0.2 mm apart at the nearest, and Kerf proves a distance to within 0.0002 mm, so whether they are closer than the 0.2 mm", pair.Message);
+        Assert.Equal(FitKind.TooClose, Assert.Single((await Check(ConeBesideCube(), 0.2001)).Pairs).Kind);
+        var under = await Check(ConeBesideCube(), 0.1999);
+        Assert.Empty(under.Pairs);
+        Assert.Equal(1, under.Clear);
+    }
+
+    [Fact]
+    public async Task Cubes_overlapping_by_less_than_a_thousandth_overlap_or_touch_saying_what_they_share()
+    {
+        // Kerf 0.10.0-offline.8 reads shapes overlapping by under 0.001 as nought apart (its decision 11302: before, a
+        // vertex that far inside was given its depth, and the pair read as a gap). Kerf's intersection then says which: a
+        // 0.0005 overlap across a face shares 0.05 mm³, an overlap; 0.0001 by 0.0001 along an edge shares 1e-7 mm³, under the
+        // overlap's least, so it touches, saying what it shares, never "nothing".
+        var a = Box(10, 10, 10, "a");
+        var b = Box(10, 10, 10, "b");
+        var across = Assert.Single((await Check(Graph.Of(a, b, List(a, Moved(b, 10 - 0.0005, 0, 0, "b_at"))), 0.2)).Pairs);
+        Assert.Equal(FitKind.Overlap, across.Kind);
+        Assert.Contains("overlap: 0.05 mm³ shared", across.Message);
+
+        var edge = Assert.Single((await Check(Graph.Of(a, b, List(a, Moved(b, 10 - 0.0001, 10 - 0.0001, 0, "b_at"))), 0.2)).Pairs);
+        Assert.Equal(FitKind.Touching, edge.Kind);
+        Assert.Contains("sharing only 0.0000001 mm³, too little to count as an overlap", edge.Message);
+        Assert.DoesNotContain("nothing shared", edge.Message);
+
+        var touching = Assert.Single((await Check(Graph.Of(a, b, List(a, Moved(b, 10, 0, 0, "b_at"))), 0.2)).Pairs);
+        Assert.Equal(FitKind.Touching, touching.Kind);
+        Assert.Contains("with nothing shared", touching.Message);
     }
 
     [Fact]

@@ -408,7 +408,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
                 var joined = Joined(turned);
                 foreach (var (how, shape) in new[] { ("as it is", (Shape?)body.Solid), ("turned and moved", turned), ("turned, moved and joined", joined) })
                 {
-                    if (shape is not { } solid || !SolidMesh.Of(solid, options, cancellationToken: Token).TryGetValue(out var mesh) ||
+                    if (shape is not { } solid || !SolidMesh.Of(solid, options, cancellationToken: Token).Result.TryGetValue(out var mesh) ||
                         !solid.Mesh(options, null, Token).TryGetValue(out var kerfs))
                     {
                         continue;

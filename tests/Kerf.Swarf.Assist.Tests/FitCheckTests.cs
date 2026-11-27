@@ -229,7 +229,9 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.Equal("swarf.fit-thread", pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.098, 0.1005);
         // Kerf (0.10.0-offline.7) finds the flanks 0.0999 apart and can't prove the least of the helical faces, though it
-        // proves them apart: in step, the fit is the allowances' by construction.
+        // proves them apart: in step, the fit is the allowances' by construction. Offline.8 is the same: its honest
+        // allowance (decision 11305) proves closed forms to 1e-7, but a thread's helical faces are B-splines it searches,
+        // and the search there still proves no least ("Not changed", in that decision).
         Assert.Contains("Tapped and bolt: their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest: the fit their allowances leave by construction " +
                         "(0.4 mm on the diameter between them).", pair.Message);
         Assert.Equal("1 thread in its hole; nothing overlaps", report.Counted);
@@ -284,8 +286,12 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.False(pair.Note, pair.Message);
         Assert.Equal(FitKind.Unchecked, pair.Kind);
         Assert.Equal(FitChecks.Unproven, pair.Code);
-        Assert.Equal("Tapped and bolt: their M8 threads go together, but couldn't be checked to the end: Kerf found their flanks 0.0999 mm apart and couldn't prove " +
-                     "there is no nearer place, so whether the threads touch isn't known.", pair.Message);
+        // In step: the fit is the allowances' by construction, and what's unproved is said as Kerf's limit for threads of
+        // this size (it can't yet prove distances between helical faces; Kerf 0.10.0-offline.8 is the same).
+        Assert.Equal("Tapped and bolt: their M8 threads go together, in step, so their flanks are the fit their allowances leave by construction " +
+                     "(0.4 mm on the diameter between them), and Kerf found them 0.0999 mm apart; but Kerf can't yet prove a distance between the helical faces of " +
+                     "threads of this size, so it couldn't rule out a nearer place, and whether the threads touch isn't proved. This is Kerf's limit, not a fault in the model.",
+                     pair.Message);
     }
 
     [Fact]
@@ -361,7 +367,9 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var (nodes, loft) = PrintCheckTests.Duct();
         var report = await Check(Graph.Of([.. nodes, List(mesh, Moved(loft, 25.05, 5, 0, "duct_moved"))]), gap: 20);
         var said = Assert.Single(report.Unchecked, u => u.Code == "swarf.fit-mesh-off-tolerance");
-        Assert.StartsWith("Some of duct_moved's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it.",
+        // Kerf 0.10.0-offline.8 proves a point of the duct's mesh past the tolerance (its value `proven`, decision 11301), so
+        // it "is" off, with the least it is off and the most.
+        Assert.StartsWith("Some of duct_moved's faces are meshed further off the true surface than the tolerance of 0.01 mm: a point of the mesh is at least ",
                           said.Said, StringComparison.Ordinal);
         Assert.EndsWith("Its gap to a mesh is measured on that mesh, so it is no closer than that.", said.Said, StringComparison.Ordinal);
     }

@@ -719,19 +719,26 @@ public sealed class FeatureDepthReviewTests
     }
 
     [Fact]
-    public async Task Text_Kerf_cant_taper_is_said_by_the_faces_it_cant_and_advises_nothing_that_fails()
+    public async Task The_alphabet_tapers_and_letters_Kerf_cant_are_said_by_their_corner_and_advise_what_builds()
     {
-        // Kerf 0.9.0 drafts sides that are lines and arcs, and lofts any other to an offset copy; for most of a font's
-        // curved letters the loft fails, at any taper. "Hi" is lines: it tapers.
+        // Kerf 0.9.0 lofted a font's curved letters to an offset copy, which failed for most of them at any taper; Kerf
+        // 0.10.0-offline.8 follows the outline exactly (its decisions 3216 and 3217), so the capitals at 1° over 1 mm build,
+        // judged by Swarf's guard, with nothing to warn of. "p4y" is refused at the p's corner, the first face Kerf reaches,
+        // with a Distance that builds. "Hi" is lines: it tapers.
         var alphabet = Node("sketch.text", ("text", new Literal(new TextValue("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))), ("size", Mm(10)));
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var refused = ErrorOf(await Last(alphabet, Distance(alphabet, 1, 1)));
-        Assert.Equal("swarf.taper-not-built", refused.Code);
-        Assert.StartsWith("Kerf can't taper ", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("free-form curves", refused.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Extrude it straight", refused.Try, StringComparison.Ordinal);
+        var made = PartOf(await Last(alphabet, Distance(alphabet, 1, 1)));
+        Assert.True(made.Volume > 0);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"took {watch.Elapsed}");
-        Assert.IsType<PartValue>(await Last(alphabet, Distance(alphabet, 1, 0)));
+        var curly = Node("sketch.text", ("text", new Literal(new TextValue("p4y"))), ("size", Mm(10)));
+        var refused = ErrorOf(await Last(curly, Distance(curly, 1, 1)));
+        Assert.Equal("swarf.taper-corner-unmet", refused.Code);
+        Assert.Contains("of the 1st face from the left, of ", refused.Message, StringComparison.Ordinal);
+        // The p parts 0.1708 along, but its 4 parts sooner (0.0586), so the Distance advised is the one that builds.
+        Assert.Contains("the two sides part 0.1708 mm along", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Make the Distance at most 0.05 mm (another corner parts sooner, 0.0586 mm along), or the taper smaller;", refused.Try, StringComparison.Ordinal);
+        var most = double.Parse(refused.Try!["Make the Distance at most ".Length..refused.Try!.IndexOf(" mm", StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsType<PartValue>(await Last(curly, Distance(curly, most, 1)));
         var hi = Node("sketch.text", ("text", new Literal(new TextValue("Hi"))), ("size", Mm(10)));
         Assert.IsType<PartValue>(await Last(hi, Distance(hi, 1, 1)));
         Assert.IsType<PartValue>(await Last(hi, Distance(hi, 1, -0.1)));

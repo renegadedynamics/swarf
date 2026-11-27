@@ -40,6 +40,10 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input).</summary>
     public string? Note { get; init; }
 
+    /// <summary>Kerf's warnings on what was measured (an approximation it kept past its tolerance in a distance), in
+    /// Swarf's words: shown as warnings, apart from the note.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
     /// <summary>Whether it's still being worked out (off the UI thread): said, with no number and nothing drawn, until
     /// it is. <see cref="Problem"/> says so in words.</summary>
     public bool Pending { get; init; }
@@ -418,42 +422,58 @@ public static class Measuring
     /// <summary>What a nearest distance Kerf couldn't prove says beside its figure (Kerf 0.10.0-offline.7).</summary>
     public const string NotProved = "not proved the nearest: Kerf found these points this far apart, but couldn't prove there is no nearer place";
 
+    /// <summary>What a nearest distance Kerf measured through an approximation it kept past its tolerance says beside its
+    /// figure (Kerf 0.10.0-offline.8's geometry.conversion-inexact): nothing about it is proved.</summary>
+    public const string Approximate = "not proved: Kerf measured this through an approximation it kept past its tolerance, so it is only about the distance, " +
+                                      "and the nearest may be less, even touching";
+
     private static Measurement Two(Thing a, Thing b, Settings settings, string of)
     {
-        var (measured, unproved) = TwoMeasured(a, b, settings, of);
+        var (measured, unproved, approximated) = TwoMeasured(a, b, settings, of);
         if (unproved is not { } least)
         {
             return measured;
         }
 
         // The nearest distance is said as found, never as proved: each reading of it says so, with the least it may be, and
-        // a headline made of it says "at most".
-        var note = $"{NotProved}; the nearest may be as little as {Length(settings, least)}";
+        // a headline made of it says "at most". Measured through an approximation Kerf kept past its tolerance, the figure
+        // is of shapes Kerf moved, not two real points, so it is only "about", and nothing is proved of the nearest.
+        var note = approximated ? Approximate : $"{NotProved}; the nearest may be as little as {Length(settings, least)}";
         return measured with
         {
             Readings = [.. measured.Readings.Select(r => r.Label == Nearest ? r with { Note = note } : r)],
-            Headline = measured.Headline.EndsWith(" nearest", StringComparison.Ordinal) ? $"at most {measured.Headline}" : measured.Headline,
+            Headline = measured.Headline.EndsWith(" nearest", StringComparison.Ordinal) ? $"{(approximated ? "about" : "at most")} {measured.Headline}" : measured.Headline,
         };
     }
 
     // Two things measured, and where Kerf couldn't prove their nearest distance, the least it may be.
-    private static (Measurement Measured, double? Least) TwoMeasured(Thing a, Thing b, Settings settings, string of)
+    private static (Measurement Measured, double? Least, bool Approximated) TwoMeasured(Thing a, Thing b, Settings settings, string of)
     {
         var title = $"{Capital(a.Name)} and {b.Name} of {of}";
         // Kerf's distance with its proof: a failure is raised as Kerf's shorthand raises it, said as Kerf couldn't measure it.
-        var result = Kerf.Measurement.MeasureOperations.Distance(a.Shape, b.Shape);
-        if (Core.Operations.Checks.Proof(result) is not { } apart || !result.TryGetValue(out var found))
+        var taken = Core.Operations.Distances.Between(a.Shape, b.Shape);
+        var result = taken.Result;
+        if (taken.Apart is not { } apart || !result.TryGetValue(out var found))
         {
             // Kerf's failure as its shorthand raises it, said as Kerf couldn't measure this; and if it somehow gives a
             // figure the second time, still none is shown that Kerf failed to give.
             a.Shape.DistanceToWithClosestPoints(b.Shape);
-            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null);
+            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null, false);
         }
 
         var nearest = apart.Found;
         var (pa, pb) = (found.Solutions[0].OnA, found.Solutions[0].OnB);
         double? least = apart.Proved ? null : apart.Least;
-        return (TwoReadings(a, b, settings, title, nearest, pa, pb), least);
+        var two = TwoReadings(a, b, settings, title, nearest, pa, pb);
+        // Kerf's other warnings on the distance (an approximation kept past its tolerance), said beside the figures, which
+        // they leave unproved.
+        var warned = new List<string>();
+        foreach (var said in taken.Said)
+        {
+            warned.Add(said.Message);
+        }
+
+        return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated);
     }
 
     private static Measurement TwoReadings(Thing a, Thing b, Settings settings, string title, double nearest, Point3D pa, Point3D pb)

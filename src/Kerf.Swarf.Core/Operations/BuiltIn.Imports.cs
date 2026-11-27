@@ -594,7 +594,7 @@ public static partial class BuiltIn
                 else
                 {
                     // An STL's: Kerf's face's nodes as doubles, made one by the same rule as the node's.
-                    var shown = mesh.Face.Triangulate();
+                    var shown = Kerf.Swarf.Core.Export.SolidMesh.Triangulated((Kerf.Topology.Shape)mesh.Face);
                     var positions = new System.Collections.Generic.List<double>();
                     var corners = new System.Collections.Generic.List<int>();
                     foreach (var f in shown.Faces)

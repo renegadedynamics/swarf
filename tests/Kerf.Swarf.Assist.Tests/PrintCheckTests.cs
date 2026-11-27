@@ -666,15 +666,16 @@ public sealed class PrintCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task A_check_mesh_Kerf_cant_confirm_within_its_tolerance_is_said_beside_the_checks()
+    public async Task A_check_mesh_Kerf_proves_past_its_tolerance_is_said_beside_the_checks()
     {
         // The checks measure their 0.01 mm mesh, so Kerf's warning of it is said with them, in the export's words, among
         // what wasn't checked (swarf.print-unchecked); a box's planes are meshed exactly, and say nothing of it.
         var (nodes, _) = Duct();
         var report = PrintChecks.Run(await Worked(Graph.Of(nodes)), Printer.Default, cancellationToken: Token);
-        var said = Assert.Single(report.Unchecked, u => u.Contains("may be meshed further off", StringComparison.Ordinal));
+        // Kerf 0.10.0-offline.8 proves a point of the duct's mesh past it (its value `proven`, decision 11301): "is" off.
+        var said = Assert.Single(report.Unchecked, u => u.Contains("are meshed further off", StringComparison.Ordinal));
         // Named as the checks name the part's body elsewhere.
-        Assert.Matches(@"^Some of .+'s faces may be meshed further off the true surface than the tolerance of 0\.01 mm: Kerf couldn't confirm they're within it\. ", said);
+        Assert.Matches(@"^Some of .+'s faces are meshed further off the true surface than the tolerance of 0\.01 mm: a point of the mesh is at least [0-9.]+ mm off it, and Kerf bounds it at about [0-9.]+ mm\. ", said);
         Assert.EndsWith("The checks measure that mesh, so overhangs and walls there are no closer than it.", said, StringComparison.Ordinal);
         Assert.Contains($"WARNING {said} (swarf.print-unchecked)", PrintChecks.Text(report, id => id.Value), StringComparison.Ordinal);
 

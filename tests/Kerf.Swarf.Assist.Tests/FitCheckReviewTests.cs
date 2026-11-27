@@ -266,15 +266,22 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
     [Theory]
     [InlineData(0, 10.2)]
     [InlineData(3, 13.2)]
-    public async Task A_gap_of_exactly_the_least_gap_is_borderline_never_closer_and_never_clear(double first, double second)
+    public async Task A_gap_of_exactly_the_least_gap_is_quiet_as_Kerf_proves_it_never_closer(double first, double second)
     {
-        // Kerf reads these 0.1999999999999993 mm: not closer than the least gap by its figure. But Kerf proves a distance
-        // only to within a thousandth of it (Kerf 0.10.0-offline.7), so the pair may be 0.1998 apart: too near to call clear.
+        // Kerf reads these 0.1999999999999993 mm: not closer than the least gap by its figure. Kerf 0.10.0-offline.8 proves
+        // it to within 1e-7 (its decision 11305: two planes, in closed form; offline.7 proved only a thousandth, 0.0002, and
+        // the pair was borderline), inside the millionth at which a gap is at the line (FitChecks.AtTheGap): quiet.
         var a = Box(10, 10, 10, "a");
         var b = Box(10, 10, 10, "b");
         var pair = Assert.Single((await Check(Graph.Of(a, b, List(Moved(a, first, 0, 0, "a_at"), Moved(b, second, 0, 0, "b_at"))))).Pairs);
-        Assert.Equal(FitKind.Borderline, pair.Kind);
-        Assert.Contains("are 0.2 mm apart at the nearest, and Kerf proves a distance to within 0.0002 mm, so whether they are closer than the 0.2 mm you want between parts is too near to call", pair.Message);
+        Assert.Equal(FitKind.Apart, pair.Kind);
+        Assert.Equal("swarf.fit-gap", pair.Code);
+        Assert.Equal("A_at and b_at are 0.2 mm apart at the nearest.", pair.Message);
+
+        // A ten-thousandth under it is closer, proved, and said with the places that show it.
+        var under = Assert.Single((await Check(Graph.Of(a, b, List(Moved(a, first, 0, 0, "a_at"), Moved(b, second - 0.0001, 0, 0, "b_at"))))).Pairs);
+        Assert.Equal(FitKind.TooClose, under.Kind);
+        Assert.Contains("are 0.1999 mm apart at the nearest: closer than the 0.2 mm", under.Message);
 
         // 0.0003 further, clear of the allowance, its boxes clear it before Kerf is asked.
         var clear = await Check(Graph.Of(a, b, List(Moved(a, first, 0, 0, "a_at"), Moved(b, second + 0.0003, 0, 0, "b_at"))));

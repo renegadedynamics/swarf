@@ -1,5 +1,6 @@
 using Kerf.Meshing;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Export;
@@ -28,11 +29,87 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// <summary>Kerf's mesh these are read from, which Kerf's writers write as it is (an STL's or a 3MF's body).</summary>
     public Kerf.Meshing.ShapeMesh? Source { get; init; }
 
-    /// <summary>Kerf's mesh of the solid, on its points; Kerf's own failure, with its diagnostics, where Kerf couldn't mesh it,
-    /// and Kerf's warnings carried with a mesh.</summary>
-    public static Result<SolidMesh> Of(Shape solid, MeshOptions options, bool normals = false, IProgress<double>? progress = null,
-                                       CancellationToken cancellationToken = default) =>
-        solid.Mesh(options, progress, cancellationToken).Map(mesh => OnPoints(mesh, normals));
+    /// <summary>Kerf's mesh as Swarf takes it: the result, and every warning Kerf gave with it, to be said
+    /// (<see cref="Said"/>).</summary>
+    public sealed record Meshed(Result<SolidMesh> Result)
+    {
+        /// <summary>Kerf's warnings on the mesh, all of them, where it made one.</summary>
+        public IReadOnlyList<Diagnostic> Warnings => Result.IsSuccess ? [.. Result.Diagnostics.Where(d => d.Severity == Severity.Warning)] : [];
+
+        /// <summary>Every warning in Swarf's words, for the body called <paramref name="called"/> meshed to
+        /// <paramref name="tolerance"/> ("0.01 mm").</summary>
+        public IReadOnlyList<Notice> Said(string called, string tolerance) => SolidMesh.Said(Warnings, called, tolerance);
+    }
+
+    /// <summary>
+    /// Kerf's mesh of the solid, on its points; Kerf's own failure, with its diagnostics, where Kerf couldn't mesh it, and
+    /// every warning Kerf carried with a mesh. The one way Swarf takes a mesh it measures or writes (a source test finds any
+    /// other), so no warning of Kerf's on it is left to each caller to pick out.
+    /// </summary>
+    public static Meshed Of(Shape solid, MeshOptions options, bool normals = false, IProgress<double>? progress = null,
+                            CancellationToken cancellationToken = default) =>
+        new(KerfSeam.With(solid.Mesh(options, progress, cancellationToken).Map(mesh => OnPoints(mesh, normals))));
+
+    /// <summary>
+    /// A shape's triangles as Kerf's shorthand gives them (its own tolerance for the shape), for code that reads figures
+    /// off them (an imported face's triangles, a point inside a drawing's face). The shorthand raises its warnings into
+    /// Kerf's capture scopes, every one open on the flow, so within a node they are the node's already
+    /// (<see cref="KerfWarnings.Around"/>'s scope), and passed on again they would be said twice; outside one they are
+    /// captured here and kept as <see cref="Warned.KeepOnce"/> keeps them. The view's display meshes, which measure
+    /// nothing, use Kerf's shorthand directly.
+    /// </summary>
+    public static Kerf.Modeling.ShapeMesh Triangulated(Shape shape)
+    {
+        if (KerfWarnings.InNode)
+        {
+            var made = shape.Triangulate();
+            Warned.KeepOnce(KerfSeam.Added); // a test's warning, which no scope of Kerf's saw
+            return made;
+        }
+
+        using var raised = Kerf.Modeling.Warnings.Capture();
+        var mesh = shape.Triangulate();
+        Warned.KeepOnce([.. raised.Diagnostics, .. KerfSeam.Added]);
+        return mesh;
+    }
+
+    // What to try for any warning of a mesh.
+    private const string LookAtIt = "Look at the mesh in a slicer before printing; a slightly different tolerance may mesh it.";
+
+    /// <summary>
+    /// Kerf's warnings on a mesh in Swarf's words, each with Kerf's own as its detail: a face further off than the tolerance
+    /// (<see cref="BodyMeshes.OffTolerance(Diagnostic, string, string)"/>), edges whose points it couldn't share, faces it
+    /// couldn't mesh, and any other warning said by <see cref="Explain"/> for the body's mesh, never dropped and never given
+    /// another's words.
+    /// </summary>
+    public static IReadOnlyList<Notice> Said(IEnumerable<Diagnostic> warnings, string called, string tolerance)
+    {
+        var said = new List<Notice>();
+        foreach (var d in warnings.Where(d => d.Severity == Severity.Warning))
+        {
+            if (d.Code == Mesher.DeflectionExceeded)
+            {
+                said.Add(new Notice("swarf.mesh-off-tolerance", BodyMeshes.OffTolerance(d, called, tolerance)) { Detail = d.Message, Try = LookAtIt });
+            }
+            else if (d.Code == Mesher.PointsUnshared)
+            {
+                said.Add(new Notice("swarf.mesh-points-unshared", $"Kerf couldn't share the points of some of {called}'s edges between the faces either side, so its mesh may be open there.")
+                {
+                    Detail = d.Message, Try = LookAtIt,
+                });
+            }
+            else if (d.Code == Mesher.FacesNotMeshed)
+            {
+                said.Add(new Notice("swarf.mesh-faces-left-out", $"Kerf couldn't mesh some of {called}'s faces, so the mesh has holes where they are.") { Detail = d.Message, Try = LookAtIt });
+            }
+            else
+            {
+                said.AddRange(Explain.Notices("mesh", null, null, [Notice.From(d)], noun: $"mesh of {called}"));
+            }
+        }
+
+        return said;
+    }
 
     // Each face's triangles on the shared points, those with two corners at one point left out (a sliver at a pole encloses
     // nothing), as Kerf's GetPointTriangles gives them, with each face's run and its corners' normals kept beside them.

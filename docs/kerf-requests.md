@@ -103,6 +103,64 @@ changed in Swarf:*
 
 ## Open
 
+### 57. `geometry.conversion-inexact` on a distance carries a bound in the model's units
+
+- **What:** where a distance (or any result whose figures are lengths) meets `geometry.conversion-inexact`, a value giving
+  how far, in the model's units, each shape was moved by the approximations kept, summed over them (say `moved`); or,
+  at least, a marker saying when `largest` is in a curve's or surface's parameters rather than the model's units.
+- **Why:** `largest` is the worst approximation by its ratio to its own tolerance, may be a parameter-space deviation
+  (BSplineRestriction against its 2D tolerance, Geom2dConvert's offset curves), and the approximations of both shapes
+  add, so Swarf can't take it off the least a distance proves. It therefore reads any such distance as proving nothing
+  ("may even touch or overlap"), and says `largest` with no unit. With a bound in millimetres it could keep the least.
+- **Example:** two boxes 0.2 apart whose distance passes a healing that keeps an offset curve 0.0005 past its tolerance:
+  today `largest` 0.0005, unit unknown; wanted `moved` ≤ 0.0005 mm on one shape, so the least is at least 0.1995.
+- *Raised 27 November 2026 (`kerf/offline-8`, round 3).*
+
+### 54. `meshing.deflection-exceeded` says whether its `largest` is proved
+
+- **What:** a value `bound-proven` on the warning, 1 where `largest` is a proved bound on every face's mesh and 0 where
+  it is sampled (from a surface's curvature, as on an offset surface).
+- **Why:** Swarf says the most a mesh is off only as "Kerf bounds it at about …", as it can't tell a proved bound from a
+  sampled one. With the value it could say "no point is more than … off" where that is proved, and keep "about" for the
+  rest.
+- **Example:** a solid with an offset face meshed at 0.001 mm, whose warning carries `largest` from the curvature sample:
+  `bound-proven` 0; a B-spline face proved by its pieces: 1.
+- *Raised 27 November 2026 (`kerf/offline-8`, round 2).*
+
+### 55. A tapered extrusion's own figures on success: its volume worked out from the outline, and its far end's area
+
+- **What:** on a tapered `Extrude` that succeeds, the volume Kerf works out from the traced outline (the area at each
+  distance, integrated) and the far end's area as values (or a small record beside the result), each face's apart.
+- **Why:** Swarf's guard checks a taper's volume against the profile's own in the plane, and can't offset a letter
+  there, so it warns `swarf.taper-unchecked` on most tapered text. Kerf's trace already has both figures. Swarf would
+  compare its solid's volume with them, which still catches an assembly fault (a face left out, a hole not cut) that
+  Kerf's checks of the sides don't.
+- **Example:** Liberation Sans's A at 10 mm, `Extrude(a, 1, new ExtrudeOptions { Taper = 1 })`: built, 13.964 mm³;
+  Swarf's guard says it couldn't check it.
+- *Raised 27 November 2026 (`kerf/offline-8`, round 2).*
+
+### 56. A kind on `geometry.conversion-inexact`
+
+- **What:** a value (say `kind`) saying which approximation was kept: a fillet's corner filling, an offset curve's
+  B-spline, a surface conversion, a swept surface, a STEP's writing.
+- **Why:** Swarf words a fillet's or a chamfer's warning as its corner filling "such as" one, as it can't tell the
+  filling from another approximation in the same operation. It would name the filling only where it is one.
+- **Example:** a box with three edges meeting at a corner, filleted 2 mm together, where the filling is past its
+  edges' tolerance: `kind` "corner-filling".
+- *Raised 27 November 2026 (`kerf/offline-8`, round 2).*
+
+### 53. `modeling.taper-corner-unmet` carries its corner's point
+
+- **What:** the refusal's corner as values (`x`, `y`, `z`, the point in the model's coordinates that its words give), or
+  the profile's vertex there as one of its shapes, beside `bound` and `face`.
+- **Why:** Swarf reads Kerf's codes and named values, never its sentences, so it can name the face and how far along the
+  sides part, but not which corner: a letter has many sharp corners beside a curve, and the maker has to find the one in
+  Kerf's words, the detail. With the point Swarf would name the corner and mark it in the view, as it marks a fillet's
+  edges.
+- **Example:** Liberation Sans's 4 at 10 mm, `Extrude(four, 1, new ExtrudeOptions { Taper = 1 })`: refused at
+  (0.690918, 2.58545, 0) of face 0's hole, `bound` 0.0586, `face` 0; the point is in the message only.
+- *Raised 27 November 2026 (`kerf/offline-8`, adopting Kerf 0.10.0-offline.8).*
+
 ### 50. A text STL with a vertex line Kerf can't read is read in part, and called a success (a bug)
 
 - **What:** `Stl.Read` of text STL fails (`exchange.malformed`, naming the line) where a `vertex` line holds a word that

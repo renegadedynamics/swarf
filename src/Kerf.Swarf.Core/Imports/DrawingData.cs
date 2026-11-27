@@ -1643,7 +1643,7 @@ public static partial class DrawingSketch
     // A point inside a face: the middle of its largest triangle, as Kerf meshes it.
     private static P2 Inside(Face face)
     {
-        var mesh = ((Shape)face).Triangulate();
+        var mesh = Kerf.Swarf.Core.Export.SolidMesh.Triangulated((Kerf.Topology.Shape)face);
         var best = (Area: -1.0, P: new P2());
         foreach (var f in mesh.Faces)
         {

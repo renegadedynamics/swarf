@@ -88,7 +88,8 @@ public static class BodyMeshes
             MaxTriangles = MaxTriangles,
         };
         // Kerf meshes it as drawn and places it last (SolidMesh): a part turned and moved is its as-drawn mesh, moved.
-        var meshed = SolidMesh.Of(body.Solid, options, progress: progress, cancellationToken: cancellationToken);
+        var taken = SolidMesh.Of(body.Solid, options, progress: progress, cancellationToken: cancellationToken);
+        var meshed = taken.Result;
         if (!meshed.TryGetValue(out var mesh))
         {
             var tooLarge = meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge);
@@ -105,21 +106,8 @@ public static class BodyMeshes
                 };
         }
 
-        // Kerf's own warnings of the mesh (a face further off than the tolerance, edges whose points it couldn't share
-        // between their faces, a face it couldn't mesh), each said.
-        foreach (var d in meshed.Diagnostics.Where(d => !d.IsError))
-        {
-            var (code, said) = d.Code == Mesher.DeflectionExceeded
-                ? ("swarf.mesh-off-tolerance", OffTolerance(d, called, settings))
-                : d.Code == Mesher.PointsUnshared
-                    ? ("swarf.mesh-points-unshared", $"Kerf couldn't share the points of some of {called}'s edges between the faces either side, so its mesh may be open there.")
-                    : ("swarf.mesh-faces-left-out", $"Kerf couldn't mesh some of {called}'s faces, so the mesh has holes where they are.");
-            notices.Add(new Notice(code, said)
-            {
-                Detail = d.Message,
-                Try = "Look at the file in the slicer before printing; a slightly different tolerance may mesh it.",
-            });
-        }
+        // Kerf's own warnings of the mesh, every one, each said (SolidMesh.Said).
+        notices.AddRange(taken.Said(called, Tolerance(settings)));
 
         var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles)) { Source = mesh.Source };
         Check(welded, body.Solid, called, settings, notices);
@@ -132,7 +120,7 @@ public static class BodyMeshes
     /// triangles are the imported ones, in their order, to single precision. Throws <see cref="ShapeExportException"/>
     /// where Kerf can't, or where what Kerf gives isn't the imported triangles: never written as if it were.
     /// </summary>
-    public static BodyMesh Imported(ExportMesh mesh, Shape face, string called, ExportSettings settings, CancellationToken cancellationToken = default)
+    public static BodyMesh Imported(ExportMesh mesh, Shape face, string called, ExportSettings settings, List<Notice> notices, CancellationToken cancellationToken = default)
     {
         var options = new Kerf.Meshing.MeshOptions
         {
@@ -141,7 +129,9 @@ public static class BodyMeshes
             Relative = false,
             MaxTriangles = MaxTriangles,
         };
-        var meshed = SolidMesh.Of(face, options, cancellationToken: cancellationToken);
+        var taken = SolidMesh.Of(face, options, cancellationToken: cancellationToken);
+        var meshed = taken.Result;
+        notices.AddRange(taken.Said(called, Tolerance(settings)));
         if (!meshed.TryGetValue(out var made))
         {
             throw new ShapeExportException($"Kerf couldn't take {called}'s triangles to write them.", "swarf.export-not-meshed")
@@ -172,8 +162,9 @@ public static class BodyMeshes
     internal const string Measured = "measured";
 
     /// <summary>
-    /// The name of the value asked of Kerf (see the PR's request) saying that face is proven past the tolerance: 1 where its
-    /// measured point is, 0 where only the bound is past. Until Kerf carries it, no mesh is said to be further on its figures.
+    /// The name of the value Kerf carries (from 0.10.0-offline.8, its decision 11301) saying that face is proven past the
+    /// tolerance: 1 where a point of its mesh is proven further off than the tolerance, 0 where only the bound couldn't
+    /// confirm it within. A warning without it (Kerf before offline.8) is never said to be further on its figures.
     /// </summary>
     internal const string Proven = "proven";
 
@@ -191,28 +182,35 @@ public static class BodyMeshes
 
     /// <summary>The same for a mesh made to <paramref name="tolerance"/> (said, as "0.01 mm"), not an export's: the print
     /// checks' and the fit check's meshes, which measure on it.</summary>
-    public static string OffTolerance(Kerf.Diagnostic d, string called, string tolerance)
+    public static string OffTolerance(Kerf.Diagnostic d, string called, string tolerance) =>
+        OffTolerance(name => d.Values.Where(v => v.Name == name).Select(v => (double?)v.Value).FirstOrDefault(), called, tolerance);
+
+    /// <summary>The same from the warning's values by name, where only they are kept (a node's notice, said by
+    /// <see cref="Values.Explain"/>).</summary>
+    public static string OffTolerance(Func<string, double?> value, string called, string tolerance)
     {
-        double? Value(string name) => d.Values.Where(v => v.Name == name).Select(v => (double?)v.Value).FirstOrDefault();
-        if (Value(Bound) is not { } bound || !double.IsFinite(bound))
+        if (value(Bound) is not { } bound || !double.IsFinite(bound))
         {
             return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}.";
         }
 
-        var measured = Value(Measured) is { } m && double.IsFinite(m) && m > 0 ? m : (double?)null;
-        if (Value(Proven) is > 0.5 && measured is { } past)
+        var measured = value(Measured) is { } m && double.IsFinite(m) && m > 0 ? m : (double?)null;
+        if (value(Proven) is > 0.5 && measured is { } past)
         {
             return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}: " +
-                   $"a point of the mesh is at least {Figure(past, up: false)} off it, and none is more than {Figure(Math.Max(bound, past), up: true)} off.";
+                   $"a point of the mesh is at least {Figure(past, up: false)} off it, and Kerf bounds it at about {Figure(Math.Max(bound, past), up: true)}.";
         }
 
+        // Kerf's `largest` is its bound on the mesh, proved on most surfaces but sampled from curvature on some (an offset
+        // surface), so it is said as "about", never as a most no point passes (a value asked of Kerf, request 54).
         return $"Some of {called}'s faces may be meshed further off the true surface than the tolerance of {tolerance}: Kerf couldn't confirm they're within it. " +
-               (measured is { } furthest ? $"The furthest point of the mesh it measured is {Figure(furthest, up: false)} off it, but it" : "It") +
-               $" can bound the mesh only to within {Figure(bound, up: true)} of it.";
+               (measured is { } furthest ? $"The furthest point of the mesh it measured is {Figure(furthest, up: false)} off it, and Kerf" : "Kerf") +
+               $" bounds the mesh at about {Figure(bound, up: true)}.";
     }
 
-    // A distance in millimetres to four significant figures, rounded the way that keeps what is said true.
-    private static string Figure(double x, bool up)
+    /// <summary>A distance in millimetres to four significant figures, rounded the way that keeps what is said true: what
+    /// is at least so, down; a bound, up.</summary>
+    internal static string Figure(double x, bool up)
     {
         if (!(x > 0))
         {
@@ -230,7 +228,7 @@ public static class BodyMeshes
     public const int MostMeetingDistances = 200;
 
     /// <summary>A distance at most this, in millimetres, is nought: the bodies meet (as Check fit counts it).</summary>
-    private const double Meeting = 1e-6;
+    private const double Meeting = Operations.Checks.AtTheLine;
 
     /// <summary>
     /// The bodies of an STL that meet one another: an STL holds every body's triangles in one list, with no word of which
@@ -292,7 +290,14 @@ public static class BodyMeshes
                 distances++;
                 // Whether they meet as Kerf proves it (Kerf 0.10.0-offline.7): a figure within touching does, one whose least
                 // is further off doesn't, and one between, which Kerf couldn't prove either way, is said as not checked.
-                if (Operations.Checks.Proof(a.Distance(b, new DistanceOptions { Parallel = true }, cancellationToken)) is not { } apart)
+                // Kerf's other warnings on the distance are said with the export's, each once.
+                var taken = Operations.Distances.Between(a, b, new DistanceOptions { Parallel = true }, cancellationToken);
+                foreach (var n in taken.Said.Where(n => !said.Any(o => o.Code == n.Code && o.Message == n.Message)))
+                {
+                    said.Add(n);
+                }
+
+                if (taken.Apart is not { } apart)
                 {
                     notMeasured++;
                 }

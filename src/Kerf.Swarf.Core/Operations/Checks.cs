@@ -524,14 +524,31 @@ public static class Checks
     public const string DistanceUndecided = "swarf.distance-undecided";
 
     /// <summary>
-    /// A distance as Kerf proves it (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): <see cref="Found"/> is how far
-    /// apart two real points of the shapes are, so the least is never more; <see cref="Least"/> is the least it may be.
-    /// Proved, the least is within Kerf's allowance of the figure (the deflection or a thousandth of it, whichever is
-    /// more); unproved (<c>measurement.distance-unproven</c>), Kerf searched a face only so far, and the least may be as low
-    /// as its <c>lower</c>. A check against a figure is sure only where both lie on one side of it.
+    /// How near a distance may come to the line a check draws (a least gap, the least wall) and still be at it, in
+    /// millimetres: a millionth, the figure under which two shapes touch (Check fit's <c>Meeting</c>). Far below anything a
+    /// printer or a mill makes, and above what Kerf proves a distance settled in closed form to (Kerf 0.10.0-offline.8, its
+    /// decision 11305: 1e-7, or 2e-7 against a solid), so a wall or a gap made exactly at its line is settled by Kerf's
+    /// proof alone, where a billionth left it undecided. A distance proved only to a search's share (a thousandth of it:
+    /// free-form faces, most pairs with a cone, two skew circles) can still lie either side, and is said as such.
+    /// </summary>
+    public const double AtTheLine = 1e-6;
+
+    /// <summary>
+    /// A distance as Kerf proves it (Kerf 0.10.0-offline.7, its decisions 10602 and 10709; offline.8's 11305):
+    /// <see cref="Found"/> is how far apart two real points of the shapes are, so the least is never more;
+    /// <see cref="Least"/> is the least it may be. Proved, the least is within Kerf's allowance of the figure, what the
+    /// method that settled it proves: 1e-7 (2e-7 against a solid) where every near pair is settled in closed form, up to a
+    /// thousandth of the figure where a search proves only that share. Unproved (<c>measurement.distance-unproven</c>), Kerf
+    /// searched a face only so far, or couldn't place a point near a solid's boundary, and the least may be as low as its
+    /// <c>lower</c>. A check against a figure is sure only where both lie on one side of it.
     /// </summary>
     public readonly record struct Apart(double Found, double Least, bool Proved)
     {
+        /// <summary>Whether Kerf's measure passed through an approximation it kept past its tolerance
+        /// (<c>geometry.conversion-inexact</c>): then even <see cref="Found"/> is of shapes Kerf moved, not two real points,
+        /// so it is only about the distance, and nothing is proved of how near they come (the least is nought).</summary>
+        public bool Approximated { get; init; }
+
         /// <summary>
         /// Whether the least is at most <paramref name="within"/>, where Kerf proved which; where it didn't (the figure and
         /// the least lie either side of it), <paramref name="unsure"/>'s answer: the caller's own way of deciding, its exact
@@ -555,13 +572,17 @@ public static class Checks
             ? $"Kerf proves a distance to within {Fine(Found - Least)} mm"
             : $"Kerf found them {Fine(Found)} mm apart but couldn't prove there is no nearer place: {Lowest}";
 
-        /// <summary>The least it may be, in words: "the least may be as little as 0.0993 mm", or that they may even touch.</summary>
-        public string Lowest => Least <= 1e-6 ? "they may even touch" : $"the least may be as little as {Fine(Least)} mm";
+        /// <summary>The least it may be, in words: "the least may be as little as 0.0993 mm", or that they may even touch or overlap (a point Kerf couldn't place inside or outside a solid leaves nothing proved).</summary>
+        public string Lowest => Least <= 1e-6 ? "they may even touch or overlap" : $"the least may be as little as {Fine(Least)} mm";
     }
 
     /// <summary>
     /// Kerf's distance read as <see cref="Apart"/>, or null where Kerf failed to measure it. The <c>lower</c> of an unproved
-    /// one is the least it may be; a proved one's, its figure less the allowance.
+    /// one is the least it may be; a proved one's, its figure less the allowance. Where Kerf also kept an approximation past
+    /// its tolerance on the way (<c>geometry.conversion-inexact</c>, which any of its watched operations may give from
+    /// 0.10.0-offline.8), the figure is of shapes moved from the true ones by an amount Kerf doesn't give in the model's
+    /// units (its <c>largest</c> may be a parameter's, is the worst by its ratio to its tolerance, and the approximations of
+    /// both shapes add), so nothing is proved of the least: it is nought, the shapes may even meet (Kerf request 57).
     /// </summary>
     public static Apart? Proof(Kerf.Result<Kerf.Measurement.DistanceResult> measured)
     {
@@ -570,17 +591,23 @@ public static class Checks
             return null;
         }
 
+        double? lower = null;
+        var inexact = false;
         foreach (var diagnostic in measured.Diagnostics)
         {
             if (diagnostic.Code == Kerf.Measurement.MeasureOperations.DistanceUnproven)
             {
                 // Without its lower, nothing is proved but that the least is no less than nought.
-                var lower = diagnostic.TryGetValue("lower", out var l) ? l : 0;
-                return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(lower, distance.Value)), false);
+                lower = System.Math.Min(lower ?? double.PositiveInfinity, diagnostic.TryGetValue("lower", out var l) ? l : 0);
+            }
+            else if (diagnostic.Code == Kerf.Geometry.GeometryOperations.ConversionInexact)
+            {
+                inexact = true;
             }
         }
 
-        return new Apart(distance.Value, System.Math.Max(0, distance.Value - distance.Allowance), true);
+        var least = inexact ? 0 : lower ?? distance.Value - distance.Allowance;
+        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact) { Approximated = inexact };
     }
 
     /// <summary>
@@ -622,8 +649,29 @@ public static class Checks
     /// shorthand raises it (a point it can't place refused as <see cref="Distance"/> refuses it), so the node fails with
     /// Kerf's code and words, never with a figure.
     /// </summary>
-    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Topology.Shape b) =>
-        Proof(Kerf.Measurement.MeasureOperations.Distance(a, b)) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false);
+    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Topology.Shape b)
+    {
+        var measured = Kerf.Measurement.MeasureOperations.Distance(a, b);
+        // <not-exported>
+        measured = Values.KerfSeam.With(measured); // a test's warning, to show a node says it (Swarf alone)
+        // </not-exported>
+        // Any other warning Kerf gives with the distance (an approximation it kept past its tolerance, from Kerf
+        // 0.10.0-offline.8) is kept as the node's, once however often the check measures: only the distance's own proof is
+        // the check's to decide on (it makes the distance unproved too, Proof).
+        if (measured.IsSuccess)
+        {
+            Warned.KeepOnce(System.Linq.Enumerable.Where(measured.Diagnostics, d => d.Code != Kerf.Measurement.MeasureOperations.DistanceUnproven));
+        }
+
+        return Proof(measured) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false);
+    }
+
+    /// <summary>
+    /// Kerf's distance used only where nothing of the node's result hangs on its warnings: a hint something else confirms (a
+    /// taper's loops' nearest, which their offsets then check), or any point Kerf finds on a face to remember it by. Named so
+    /// that it is a choice, not a call that forgets them; its proof is read as <see cref="Proof"/> reads it.
+    /// </summary>
+    public static Kerf.Result<Kerf.Measurement.DistanceResult> Hinted(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Kerf.Measurement.MeasureOperations.Distance(a, b);
 
     /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
     public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.At(point));
