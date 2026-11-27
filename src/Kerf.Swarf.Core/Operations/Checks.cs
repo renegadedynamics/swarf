@@ -73,7 +73,9 @@ public static class Checks
             foreach (var vertex in copy.Vertices())
             {
                 var at = vertex.Center();
-                if (!corners.Contains(Key(at)) && Distance(() => shape.Shape.DistanceTo(at)) > 1e-5)
+                // Only the warning that the pattern adds nothing hangs on it (the volume, unchanged, already says so); a
+                // corner Kerf can't prove on the solid isn't claimed to land, so that warning isn't given on a guess.
+                if (!corners.Contains(Key(at)) && !Near(shape.Shape, at, 1e-5, _ => false))
                 {
                     return false;
                 }
@@ -517,5 +519,121 @@ public static class Checks
             };
         }
     }
+
+    /// <summary>The code of a check that turns on a distance Kerf couldn't prove closely enough to tell which way it goes.</summary>
+    public const string DistanceUndecided = "swarf.distance-undecided";
+
+    /// <summary>
+    /// A distance as Kerf proves it (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): <see cref="Found"/> is how far
+    /// apart two real points of the shapes are, so the least is never more; <see cref="Least"/> is the least it may be.
+    /// Proved, the least is within Kerf's allowance of the figure (the deflection or a thousandth of it, whichever is
+    /// more); unproved (<c>measurement.distance-unproven</c>), Kerf searched a face only so far, and the least may be as low
+    /// as its <c>lower</c>. A check against a figure is sure only where both lie on one side of it.
+    /// </summary>
+    public readonly record struct Apart(double Found, double Least, bool Proved)
+    {
+        /// <summary>
+        /// Whether the least is at most <paramref name="within"/>, where Kerf proved which; where it didn't (the figure and
+        /// the least lie either side of it), <paramref name="unsure"/>'s answer: the caller's own way of deciding, its exact
+        /// test, or what it says it may be. There is no answer without one, so an unproved distance is never read as if it
+        /// were proved one way or the other by default.
+        /// </summary>
+        public bool Within(double within, System.Func<bool> unsure) => Found <= within || (Least <= within && unsure());
+
+        /// <summary>Whether Kerf proved which side of <paramref name="within"/> the least is.</summary>
+        public bool Settles(double within) => Found <= within || Least > within;
+
+        /// <summary>The figure of <paramref name="what"/>, <paramref name="less"/> taken off it, and how closely Kerf proves
+        /// it, in Swarf's words: "Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", or "Kerf found the wall
+        /// 1 mm, but couldn't prove there is no nearer place, and it may be as little as 0.6 mm".</summary>
+        public string Figures(string what, double less = 0) => Proved
+            ? $"Kerf measured {what} as {Fine(System.Math.Max(0, Found - less))} mm, proved only to within {Fine(Found - Least)} mm"
+            : $"Kerf found {what} {Fine(System.Math.Max(0, Found - less))} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
+
+        /// <summary>How the figure stands, in Swarf's words: "proved to within 0.0002 mm", or what Kerf couldn't prove.</summary>
+        public string Said => Proved
+            ? $"Kerf proves a distance to within {Fine(Found - Least)} mm"
+            : $"Kerf found them {Fine(Found)} mm apart but couldn't prove there is no nearer place: {Lowest}";
+
+        /// <summary>The least it may be, in words: "the least may be as little as 0.0993 mm", or that they may even touch.</summary>
+        public string Lowest => Least <= 1e-6 ? "they may even touch" : $"the least may be as little as {Fine(Least)} mm";
+    }
+
+    /// <summary>
+    /// Kerf's distance read as <see cref="Apart"/>, or null where Kerf failed to measure it. The <c>lower</c> of an unproved
+    /// one is the least it may be; a proved one's, its figure less the allowance.
+    /// </summary>
+    public static Apart? Proof(Kerf.Result<Kerf.Measurement.DistanceResult> measured)
+    {
+        if (!measured.TryGetValue(out var distance) || distance.Solutions.Length == 0)
+        {
+            return null;
+        }
+
+        foreach (var diagnostic in measured.Diagnostics)
+        {
+            if (diagnostic.Code == Kerf.Measurement.MeasureOperations.DistanceUnproven)
+            {
+                // Without its lower, nothing is proved but that the least is no less than nought.
+                var lower = diagnostic.TryGetValue("lower", out var l) ? l : 0;
+                return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(lower, distance.Value)), false);
+            }
+        }
+
+        return new Apart(distance.Value, System.Math.Max(0, distance.Value - distance.Allowance), true);
+    }
+
+    /// <summary>
+    /// Whether two shapes come within <paramref name="within"/> of each other, as Kerf proves it, for a check that has no
+    /// safe answer of its own. Where the answer turns on less than Kerf proved (the figure within its allowance of
+    /// <paramref name="within"/>, or a distance it couldn't prove either side of it), the step is refused in Swarf's words,
+    /// saying <paramref name="what"/> was checked ("whether the profile's holes touch"), never taken as near or as apart
+    /// (wrong must be loud). A check with a safe side (a warning it can give, a way round it can take) asks
+    /// <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double, System.Func{Apart, bool})"/> and decides for itself instead: a refusal there would
+    /// fail a part that builds. A point Kerf can't place inside or outside is refused as <see cref="Distance"/> refuses it.
+    /// </summary>
+    public static bool Within(Kerf.Topology.Shape a, Kerf.Topology.Shape b, double within, string what)
+    {
+        var apart = Measured(a, b);
+        return apart.Within(within, () => throw new Refused(DistanceUndecided,
+            $"Kerf couldn't measure a distance closely enough to tell {what}: " +
+            $"{(apart.Proved ? $"it is {Fine(apart.Found)} mm, within {Fine(apart.Found - apart.Least)} mm (as closely as Kerf proves it) of the {Fine(within)} mm that decides it" : $"{apart.Said}, and {Fine(within)} mm decides it")}.",
+            "Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it."));
+    }
+
+    /// <summary>
+    /// Whether two shapes come within <paramref name="within"/> of each other, where Kerf proves which; where it doesn't,
+    /// <paramref name="unsure"/> decides, given what Kerf measured: the caller's exact test where it has one, else the
+    /// outcome it says "may" of (a wall that may be thin). It must be given, so a check can't take a side by default.
+    /// Kerf's failure is raised as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/> raises it.
+    /// </summary>
+    public static bool Near(Kerf.Topology.Shape a, Kerf.Topology.Shape b, double within, System.Func<Apart, bool> unsure)
+    {
+        var apart = Measured(a, b);
+        return apart.Within(within, () => unsure(apart));
+    }
+
+    /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double, System.Func{Apart, bool})"/>.</summary>
+    public static bool Near(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, System.Func<Apart, bool> unsure) =>
+        Near(a, Kerf.Construction.ShapeFactory.At(point), within, unsure);
+
+    /// <summary>
+    /// Kerf's distance between two shapes as <see cref="Apart"/>. Where Kerf fails, its failure is raised as its own
+    /// shorthand raises it (a point it can't place refused as <see cref="Distance"/> refuses it), so the node fails with
+    /// Kerf's code and words, never with a figure.
+    /// </summary>
+    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Topology.Shape b) =>
+        Proof(Kerf.Measurement.MeasureOperations.Distance(a, b)) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false);
+
+    /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
+    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.At(point));
+
+    /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Within(Kerf.Topology.Shape, Kerf.Topology.Shape, double, string)"/>.</summary>
+    public static bool Within(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, string what) => Within(a, Kerf.Construction.ShapeFactory.At(point), within, what);
+
+    /// <summary>A small distance as Swarf says it: three significant figures, at least four places, never nought for one that isn't.</summary>
+    public static string Fine(double mm) =>
+        mm == 0 ? "0" : System.Math.Round(mm, System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15))
+                               .ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture);
     // </exported>
 }

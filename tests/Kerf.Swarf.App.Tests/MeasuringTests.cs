@@ -412,4 +412,29 @@ public sealed class MeasuringTests
         Assert.Empty(m.Readings);
         Assert.Contains("pick again", m.Problem, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_couldnt_prove_says_so_with_the_least_it_may_be()
+    {
+        // A Ø5.8 peg in a Ø6 hole through a plate, tilted by 1e-5 rad: Kerf finds the two 0.0999 apart and can't prove the
+        // least (Kerf 0.10.0-offline.7), which may be as little as 0.0993. The figure is given as found, never as proved.
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotate(Kerf.Modeling.Axis.X, 0.000573);
+        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+        var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
+        Assert.StartsWith("0.0999", nearest.Figures[0].Text, StringComparison.Ordinal);
+        Assert.StartsWith(Measuring.NotProved + "; the nearest may be as little as 0.099", nearest.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_proved_says_nothing_more()
+    {
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
+        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+        Assert.DoesNotContain(m.Readings, r => r.Note?.Contains(Measuring.NotProved, StringComparison.Ordinal) == true);
+        Assert.Equal("0.1 mm", Of(m, Measuring.Nearest));
+    }
 }

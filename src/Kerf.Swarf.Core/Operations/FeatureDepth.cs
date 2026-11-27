@@ -102,7 +102,7 @@ public static class FeatureDepth
         {
             // In the way: the prism touches the face, or holds it (a face inside the prism touches none of its sides).
             if (!Extrude(faces, sign * reach).TryGetValue(out var prism) ||
-                (Checks.Distance(() => prism.Shape.DistanceTo(face)) > Tolerance && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
+                (!Checks.Within(prism.Shape, face, Tolerance, "whether the face is in the extrusion's way") && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
             {
                 continue;
             }
@@ -607,7 +607,7 @@ public static class FeatureDepth
                         continue;
                     }
 
-                    if (GrownFace(m) is { } a && GrownFace(n) is { } b && a.DistanceTo(b) <= Tolerance)
+                    if (GrownFace(m) is { } a && GrownFace(n) is { } b && Checks.Within(a, b, Tolerance, "whether two of the profile's faces, grown by the taper, run into each other"))
                     {
                         return Closes($"{Pair(faces[m], faces[n], faces)} run into each other");
                     }
@@ -641,7 +641,7 @@ public static class FeatureDepth
             {
                 for (var n = m + 1; n < faces.Count; n++)
                 {
-                    if (Near(boxes[m], boxes[n]) && Checks.Distance(() => faces[m].DistanceTo(faces[n])) <= Tolerance)
+                    if (Near(boxes[m], boxes[n]) && Checks.Within(faces[m], faces[n], Tolerance, "whether two of the profile's faces touch"))
                     {
                         return new Fault(Check.Touching, $"{Pair(faces[m], faces[n], faces)} touch in the profile, so leaning out, each grows into the other from the start")
                         {
@@ -661,7 +661,7 @@ public static class FeatureDepth
             {
                 var hole = holes[m].Bounds();
                 var inner = $"a hole of {(faces.Count == 1 ? "the profile" : Name(face, faces))}";
-                if (Near(hole, face.OuterWire().Bounds()) && Checks.Distance(() => holes[m].DistanceTo(face.OuterWire())) <= Tolerance)
+                if (Near(hole, face.OuterWire().Bounds()) && Checks.Within(holes[m], face.OuterWire(), Tolerance, "whether a hole of the profile touches its outer edge"))
                 {
                     return new Fault(Check.Touching, $"{inner} touches its outer edge in the profile, so leaning in, the hole grows through that edge from the start")
                     {
@@ -671,7 +671,7 @@ public static class FeatureDepth
 
                 for (var n = m + 1; n < holes.Count; n++)
                 {
-                    if (Near(hole, holes[n].Bounds()) && Checks.Distance(() => holes[m].DistanceTo(holes[n])) <= Tolerance)
+                    if (Near(hole, holes[n].Bounds()) && Checks.Within(holes[m], holes[n], Tolerance, "whether two of the profile's holes touch"))
                     {
                         return new Fault(Check.Touching, $"two holes of {(faces.Count == 1 ? "the profile" : Name(face, faces))} touch in the profile, so leaning in, each grows into the other from the start")
                         {
@@ -1078,7 +1078,7 @@ public static class FeatureDepth
         {
             for (var n = m + 1; n < solids.Count && !meet; n++)
             {
-                meet = Near(solids[m].Bounds(), solids[n].Bounds()) && Checks.Distance(() => solids[m].DistanceTo(solids[n])) <= Tolerance;
+                meet = Near(solids[m].Bounds(), solids[n].Bounds()) && Checks.Within(solids[m], solids[n], Tolerance, "whether two of the tapered solids meet");
             }
         }
 
@@ -1107,7 +1107,7 @@ public static class FeatureDepth
                             continue;
                         }
 
-                        if (edges[m].DistanceTo(edges[n]) <= Tolerance)
+                        if (Checks.Within(edges[m], edges[n], Tolerance, "whether the tapered sides cross each other"))
                         {
                             return BuiltWrongly("the sides cross each other");
                         }
@@ -1245,12 +1245,12 @@ public static class FeatureDepth
             for (var q = p + 1; q < faces.Count; q++)
             {
                 if (made[p] is not { } a || made[q] is not { } b ||
-                    !a.Any(x => b.Any(y => Near(x.Bounds(), y.Bounds()) && Checks.Distance(() => x.DistanceTo(y)) <= Tolerance)))
+                    !a.Any(x => b.Any(y => Near(x.Bounds(), y.Bounds()) && Checks.Within(x, y, Tolerance, "whether the profile's tapered faces run into each other"))))
                 {
                     continue;
                 }
 
-                if (taper > 0 && Checks.Distance(() => faces[p].DistanceTo(faces[q])) <= Tolerance)
+                if (taper > 0 && Checks.Within(faces[p], faces[q], Tolerance, "whether two of the profile's faces touch"))
                 {
                     continue;
                 }
@@ -1262,7 +1262,7 @@ public static class FeatureDepth
         // Solids of one face meeting, or a face its own call couldn't make where the whole call did (which a deterministic
         // Kerf doesn't give): said, unnamed.
         static bool Within(System.Collections.Generic.IReadOnlyList<Solid> ones) =>
-            ones.Select((x, i) => ones.Skip(i + 1).Any(y => Near(x.Bounds(), y.Bounds()) && Checks.Distance(() => x.DistanceTo(y)) <= Tolerance)).Any(t => t);
+            ones.Select((x, i) => ones.Skip(i + 1).Any(y => Near(x.Bounds(), y.Bounds()) && Checks.Within(x, y, Tolerance, "whether two of the profile's solids run into each other"))).Any(t => t);
         return made.Any(m => m is null || Within(m)) ? BuiltWrongly("two of the profile's solids run into each other") : null;
     }
 
@@ -1728,7 +1728,11 @@ public static class FeatureDepth
                     continue;
                 }
 
-                var half = a.Wire.DistanceTo(b.Wire) / 2;
+                // A hint the offsets then confirm, so what Kerf couldn't prove is no warning of the node's: where it is
+                // unproved, the least it may be, as loops nearer than the figure found would meet sooner.
+                var half = (Checks.Proof(Kerf.Measurement.MeasureOperations.Distance(a.Wire, b.Wire)) is { } apart
+                    ? apart.Proved ? apart.Found : apart.Least
+                    : a.Wire.DistanceTo(b.Wire)) / 2;
                 least = least is { } l ? System.Math.Min(l, half) : half;
             }
         }

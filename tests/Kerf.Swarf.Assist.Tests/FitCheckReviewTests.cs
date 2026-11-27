@@ -14,10 +14,12 @@ namespace Kerf.Swarf.Assist.Tests;
 /// Check fit after its first review (24 November 2026): each case the reviewer found said right when it was wrong, now
 /// said truly. Far from the origin the boxes never clear a pair closer than the least gap; a bolt of another size of the
 /// same pitch is no thread's fit; a bolt's head over its plate is measured though its thread fits; a clamp round a plate
-/// with a trap is no nut in it; an open mesh never says another isn't inside it; a gap of exactly the least gap is quiet,
+/// with a trap is no nut in it; an open mesh never says another isn't inside it; a gap of exactly the least gap is never
+/// closer (and, from Kerf 0.10.0-offline.7, borderline, as Kerf proves a distance to a thousandth of it),
 /// one just under it shows it is under; a tiny volume never reads nought; hiding one of two copies keeps the other; a
 /// mesh in a list beside solids is checked against them; past the bound, one warning.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(42, "Bolts of other sizes in tapped holes, each threaded and checked: up to 42 s a case, 70 s in all, on a loaded machine (27 November 2026).")]
 public sealed class FitCheckReviewTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -128,9 +130,14 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
         var bolt = Join(threaded, up, "bolt");
         var graph = Graph.Of(plate, rod, down, threaded, shank, up, List(hole, bolt)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
         var pair = Assert.Single((await Check(graph)).Pairs);
-        Assert.Equal(FitKind.TooClose, pair.Kind);
+        // From Kerf 0.10.0-offline.7 Kerf proves the shank's distance to the hole's crests no better than that it may touch
+        // (it finds 0.067; the helical crests are searched only so far), so the pair is not checked, never clear, and
+        // still said to be closer than the least gap either way.
+        Assert.Equal(FitKind.Unchecked, pair.Kind);
+        Assert.Equal(FitChecks.Unproven, pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.06, 0.07);
-        Assert.Contains("outside their threads (though their M5 threads go together, 0.1 mm apart on their flanks", pair.Message);
+        Assert.Contains("outside their threads (though their M5 threads go together, at most 0.0999 mm apart on their flanks", pair.Message);
+        Assert.Contains("so whether they touch isn't known; either way they are closer than the 0.2 mm you want between parts.", pair.Message);
     }
 
     [Fact]
@@ -259,14 +266,20 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
     [Theory]
     [InlineData(0, 10.2)]
     [InlineData(3, 13.2)]
-    public async Task A_gap_of_exactly_the_least_gap_is_said_quietly(double first, double second)
+    public async Task A_gap_of_exactly_the_least_gap_is_borderline_never_closer_and_never_clear(double first, double second)
     {
-        // Kerf reads these 0.1999999999999993 mm: the least gap, not closer than it.
+        // Kerf reads these 0.1999999999999993 mm: not closer than the least gap by its figure. But Kerf proves a distance
+        // only to within a thousandth of it (Kerf 0.10.0-offline.7), so the pair may be 0.1998 apart: too near to call clear.
         var a = Box(10, 10, 10, "a");
         var b = Box(10, 10, 10, "b");
         var pair = Assert.Single((await Check(Graph.Of(a, b, List(Moved(a, first, 0, 0, "a_at"), Moved(b, second, 0, 0, "b_at"))))).Pairs);
-        Assert.Equal(FitKind.Apart, pair.Kind);
-        Assert.Contains("are 0.2 mm apart at the nearest.", pair.Message);
+        Assert.Equal(FitKind.Borderline, pair.Kind);
+        Assert.Contains("are 0.2 mm apart at the nearest, and Kerf proves a distance to within 0.0002 mm, so whether they are closer than the 0.2 mm you want between parts is too near to call", pair.Message);
+
+        // 0.0003 further, clear of the allowance, its boxes clear it before Kerf is asked.
+        var clear = await Check(Graph.Of(a, b, List(Moved(a, first, 0, 0, "a_at"), Moved(b, second + 0.0003, 0, 0, "b_at"))));
+        Assert.Empty(clear.Pairs);
+        Assert.Equal(1, clear.Clear);
     }
 
     [Fact]

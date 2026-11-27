@@ -158,6 +158,64 @@ public sealed class ThreadedHoleTests
         Assert.Contains(warned.Warnings, w => w.Code == "swarf.thread-wall");
     }
 
+    // The review of kerf/offline-7: a wall at or just past the least wall (1 mm beyond M5's major radius of 2.6) is within
+    // Kerf's allowance of it (a thousandth of 3.6 mm), so which side it is isn't proved. The wall check only warns, so such a
+    // wall is never the hole refused (each built in offline.6 and failed in offline.7's first round), and never said to be
+    // thin as fact: only a wall Kerf proves under 1 mm is. Where the face is a plane or a cylinder along the axis, its
+    // surface's own distance from the axis settles it exactly, so a wall of 1 mm or more is quiet; elsewhere it would be
+    // said to be what it may be, with Kerf's figure (MayBeThin, below, and DistanceProofTests' Figures).
+    private const string Thin = "The part leaves less than 1 mm round the thread of hole 1";
+
+    private const string MayBeThin = "The part may leave less than 1 mm round the thread of hole 1: Kerf measured the wall as ";
+
+    [Fact]
+    public void A_wall_Kerf_cant_settle_is_said_as_what_it_may_be_with_Kerfs_figure()
+    {
+        // The words a wall gets where neither Kerf nor its surface settles it: 3.6 found, proved to within 0.0036, the major
+        // radius 2.6 taken off.
+        var wall = new Checks.Apart(3.6, 3.6 - 0.0036, true);
+        Assert.Equal("Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", wall.Figures("the wall", 2.6));
+        Assert.StartsWith("The part may leave less than 1 mm", MayBeThin, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(16.4, null)] // wall 1, the least wall exactly: the plate's side, a plane, 3.6 from the axis
+    [InlineData(16.402, Thin)] // wall 0.998, proved thin
+    [InlineData(16.99, Thin)] // wall 0.41
+    [InlineData(16.0, null)] // wall 1.4, proved thick enough
+    public async Task A_thread_by_the_plates_side_at_about_the_least_wall_says_what_Kerf_proves_never_refuses(double x, string? said)
+    {
+        var made = Assert.IsType<PartValue>(await Last(Drilled(5, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"point a ({x}, 0)\nfix a"), ("thread", Choice("M5")))));
+        Wall(made, said);
+    }
+
+    [Theory]
+    [InlineData(7.2, null)] // wall 1: the boss's side, a cylinder on the axis, 3.6 from it
+    [InlineData(7.204, null)] // within Kerf's allowance of the least wall, settled by the cylinder's radius
+    [InlineData(7.207, null)]
+    [InlineData(7.0, Thin)] // wall 0.9
+    [InlineData(7.3, null)] // wall 1.05
+    [InlineData(8.0, null)] // wall 1.4
+    public async Task A_thread_down_a_boss_at_about_the_least_wall_says_what_Kerf_proves_never_refuses(double diameter, string? said)
+    {
+        var boss = Node("part.cylinder", ("diameter", Mm(diameter)), ("height", Mm(10)));
+        var tapped = Node("op.hole", ("at", Vector(0, 0, 10)), ("target", Ref(boss)), ("kind", Choice("threaded")), ("thread", Choice("M5")));
+        Wall(Assert.IsType<PartValue>(await Last(Tabled(Linked(boss, tapped)))), said);
+    }
+
+    // The wall's warning, as it begins, or none.
+    private static void Wall(PartValue made, string? said)
+    {
+        var walls = made.Warnings.Where(w => w.Code == "swarf.thread-wall").ToList();
+        if (said is null)
+        {
+            Assert.Empty(walls);
+            return;
+        }
+
+        Assert.StartsWith(said, Assert.Single(walls).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_blind_thread_deeper_than_its_part_isnt_said_to_have_a_thin_wall()
     {

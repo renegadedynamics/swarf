@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Assist.Tests;
 /// turning the part so and saying it; the command line's <c>print-check</c> and the assistants' <c>print_check</c> saying
 /// the same findings with the same figures; an export of a part with findings saying so, once; a mesh said, not checked.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(101, "A turned mesh measured against the one as drawn: 1 min 41 s alone, 171 s in all, on a loaded machine (26 November 2026).")]
 public sealed class PrintCheckTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("swarf-print-").FullName;

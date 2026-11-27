@@ -612,7 +612,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         {
             try
             {
-                var p = faces ? s.ClosestPoints(s.Bounds().Center()).OnThis : s.As<Edge>().PositionAt(0.5);
+                // Kerf's distance itself, not the shorthand, which would raise its warning of a nearest it couldn't prove
+                // into the node's scope: any point of the face Kerf finds will do to remember it by.
+                var p = !faces ? s.As<Edge>().PositionAt(0.5)
+                    : Kerf.Measurement.MeasureOperations.Distance(s, Kerf.Construction.ShapeFactory.At(s.Bounds().Center())).TryGetValue(out var near) && near.Solutions.Length > 0
+                        ? near.Solutions[0].OnA
+                        : throw new InvalidOperationException("Kerf found no point on the face.");
                 return [p.X, p.Y, p.Z];
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)

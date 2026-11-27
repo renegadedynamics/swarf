@@ -315,7 +315,7 @@ public static class Threads
 
                     var c = face.Center();
                     var depth = -((c.X - frame.Origin.X) * z0.X + (c.Y - frame.Origin.Y) * z0.Y + (c.Z - frame.Origin.Z) * z0.Z);
-                    if (System.Math.Abs(depth - near) < 0.01 && ((Shape)face).DistanceTo(At(frame, 0, 0, -depth)) < 1e-6)
+                    if (System.Math.Abs(depth - near) < 0.01 && Checks.Within(face, At(frame, 0, 0, -depth), 1e-6, "where the hole's floor is"))
                     {
                         found.Add((depth, now));
                         break;
@@ -569,7 +569,7 @@ public static class Threads
                     continue;
                 }
 
-                if (Checks.Distance(() => surface.DistanceTo(At(frame, r, angle, z))) > SurfaceTolerance && !wrong.Contains(what))
+                if (!Checks.Within(surface, At(frame, r, angle, z), SurfaceTolerance, "whether the thread's surface is where its form puts it") && !wrong.Contains(what))
                 {
                     wrong.Add(what);
                 }
@@ -592,12 +592,14 @@ public static class Threads
     /// and those it leaves by, a blind hole deeper than its part's included, are the hole's own ends, not its wall), against
     /// the thread's major radius and the least wall. Faces whose box is further off than that are passed over without
     /// measuring. The holes where a face is nearer. What it can't see: a face the axis passes through that also curves back
-    /// near the thread (the inside of a tube drilled across).
+    /// near the thread (the inside of a tube drilled across). <c>Thin</c> are the holes whose wall Kerf proves thin; <c>May</c>,
+    /// those it can't prove either way, with the wall Kerf measured (beyond the major radius), said as "may".
     /// </summary>
-    public static System.Collections.Generic.List<int> ThinWalls(Part target, System.Collections.Generic.IReadOnlyList<Location> at, double majorRadius,
+    public static (System.Collections.Generic.List<int> Thin, System.Collections.Generic.List<(int Hole, Checks.Apart Wall)> May) ThinWalls(Part target, System.Collections.Generic.IReadOnlyList<Location> at, double majorRadius,
                                                                 System.Collections.Generic.IReadOnlyList<(double From, double To)> spans)
     {
         var thin = new System.Collections.Generic.List<int>();
+        var may = new System.Collections.Generic.List<(int Hole, Checks.Apart Wall)>();
         var far = target.Shape.Bounds().Diagonal + 1;
         var reach = majorRadius + LeastWall;
         for (var n = 0; n < at.Count; n++)
@@ -612,24 +614,95 @@ public static class Threads
             var along = (Shape)Edge.MakeLine(At(frame, 0, 0, from), At(frame, 0, 0, to));
             var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
             var box = along.Bounds();
+            Checks.Apart? unsure = null;
+            void Unsure(Checks.Apart wall) => unsure = unsure is { } was && was.Found <= wall.Found ? was : wall;
             foreach (var face in target.Faces())
             {
                 var b = ((Shape)face).Bounds();
+                // A face Kerf can't prove the axis passes through is measured as a wall, not passed over; but as Kerf
+                // couldn't say whether it is the hole's own end, a wall near it is said only as one that may be thin.
+                var onAxis = false;
                 if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || ((Shape)face).DistanceTo(line) < 1e-6)
+                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6, _ =>
+                    {
+                        onAxis = true;
+                        return false;
+                    }))
                 {
                     continue;
                 }
 
-                if (((Shape)face).DistanceTo(along) < reach - 1e-9)
+                // Only a warning hangs on it, never a refusal. A wall Kerf proves thin is thin. One it can't prove either way
+                // is settled, where the face's surface gives it exactly, by the surface's own distance from the axis (no point
+                // of the face is nearer); else kept, its nearest, to say it may be thin.
+                var near = Checks.Near(face, along, reach - 1e-9, wall =>
+                {
+                    if (!(Clear(face, frame) >= reach - 1e-9))
+                    {
+                        Unsure(wall);
+                    }
+
+                    return false;
+                });
+                if (near && onAxis)
+                {
+                    Unsure(Checks.Measured(face, along));
+                }
+                else if (near)
                 {
                     thin.Add(n + 1);
+                    unsure = null;
                     break;
                 }
             }
+
+            if (unsure is { } found)
+            {
+                may.Add((n + 1, found));
+            }
         }
 
-        return thin;
+        return (thin, may);
+    }
+
+    /// <summary>
+    /// How far a face's surface is from a hole's axis at the least, where that is exact: a plane parallel to the axis, its
+    /// offset; a cylinder whose axis is parallel to it, its radius less the axes' distance apart (or the other way round).
+    /// Every point of the face is at least that far from the axis. Null for any other face.
+    /// </summary>
+    private static double? Clear(Face face, Plane frame)
+    {
+        var z = frame.ZDir;
+        double Dot(double x, double y, double w) => x * z.X + y * z.Y + w * z.Z;
+        if (face.GeomType == GeomType.Plane)
+        {
+            var plane = new Plane(face);
+            var nz = plane.ZDir;
+            if (System.Math.Abs(nz.X * z.X + nz.Y * z.Y + nz.Z * z.Z) > 1e-9)
+            {
+                return null;
+            }
+
+            var (o, q) = (frame.Origin, plane.Origin);
+            return System.Math.Abs((q.X - o.X) * nz.X + (q.Y - o.Y) * nz.Y + (q.Z - o.Z) * nz.Z);
+        }
+
+        if (face.GeomType == GeomType.Cylinder && face.Radius is { } radius && face.AxisOfRotation is { } axis)
+        {
+            var d = axis.Direction;
+            if (System.Math.Abs(System.Math.Abs(Dot(d.X, d.Y, d.Z)) - 1) > 1e-9)
+            {
+                return null;
+            }
+
+            var (o, c) = (frame.Origin, axis.Position);
+            var (dx, dy, dz) = (c.X - o.X, c.Y - o.Y, c.Z - o.Z);
+            var h = Dot(dx, dy, dz);
+            var apart = System.Math.Sqrt(System.Math.Max(0, dx * dx + dy * dy + dz * dz - h * h));
+            return System.Math.Abs(radius - apart);
+        }
+
+        return null;
     }
 
     /// <summary>Threaded holes, as the other Tapped cuts them, what it warns of kept as the exported code keeps warnings
@@ -812,7 +885,9 @@ public static class Threads
             }
 
             // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
-            if (face.GeomType == GeomType.Plane && ((Shape)face).DistanceTo(line) <= 1e-6)
+            // Where Kerf can't prove a face's place against the sleeve, no sleeve: the thread is cut in the part itself.
+            var unplaced = false;
+            if (face.GeomType == GeomType.Plane && Checks.Near(face, line, 1e-6, _ => unplaced = true))
             {
                 var plane = new Plane(face);
                 if (System.Math.Abs(System.Math.Abs(plane.ZDir.ToVector().Dot(axisWay)) - 1) <= 1e-9)
@@ -824,7 +899,7 @@ public static class Threads
                         continue; // below a blind sleeve: the part goes on there
                     }
 
-                    if (z > 1e-6 || face.Edges().Any(e => ((Shape)e).DistanceTo(line) < reach))
+                    if (unplaced || z > 1e-6 || face.Edges().Any(e => Checks.Near(e, line, reach, _ => true)))
                     {
                         return null; // above the start (the tool would cut it), or an end that doesn't go right round
                     }
@@ -834,7 +909,7 @@ public static class Threads
                 }
             }
 
-            if (((Shape)face).DistanceTo(along) < reach)
+            if (Checks.Near(face, along, reach, _ => true))
             {
                 return null; // any other face within the sleeve
             }
@@ -1025,14 +1100,22 @@ public static class Threads
         }
 
         var spans = at.Select((_, n) => (-System.Math.Min(threadDepth ?? (through ? deep[n] : depth), through ? deep[n] : depth) + pitch, -pitch)).ToList();
-        var thin = ThinWalls(target, at, rMajor, spans);
+        var (thin, may) = ThinWalls(target, at, rMajor, spans);
+        var wallTry = $"Move the hole further from the part's side, so its rim has {F(LeastWall)} mm of part beyond the thread's major diameter, " +
+                      $"{F(2 * rMajor)} mm; or choose a smaller Thread.";
         if (thin.Count > 0)
         {
             said.Add(new Finding("swarf.thread-wall",
                 $"The part leaves less than {F(LeastWall)} mm round the thread of {(thin.Count == 1 ? $"hole {thin[0]}" : $"holes {string.Join(", ", thin)}")}: a wall " +
-                "that thin may split when the screw is driven.",
-                $"Move the hole further from the part's side, so its rim has {F(LeastWall)} mm of part beyond the thread's major diameter, " +
-                $"{F(2 * rMajor)} mm; or choose a smaller Thread."));
+                "that thin may split when the screw is driven.", wallTry));
+        }
+
+        // A wall Kerf can't prove either side of the least wall: said as what it may be, with Kerf's own figures.
+        foreach (var (hole, wall) in may)
+        {
+            said.Add(new Finding("swarf.thread-wall",
+                $"The part may leave less than {F(LeastWall)} mm round the thread of hole {hole}: {wall.Figures("the wall", rMajor)}. " +
+                "A wall that thin may split when the screw is driven.", wallTry));
         }
 
         // Where each thread is, for the app's record of it: its frame, its turn and where the screw's form is anchored (one

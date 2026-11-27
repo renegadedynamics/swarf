@@ -589,8 +589,8 @@ public static partial class BuiltIn
             // that share a face or more): said so, as "doesn't touch" would be untrue of them.
             return result.Part.Solids().Count > each && StandApart(result.Part, all, Piece, BoxOf) is { Count: > 0 } standing
                 ? [new Notice(JoinApart, $"{Of([.. standing.Select(f => f.Piece)], count, each)} " +
-                                         (standing.All(f => f.Touches) ? $"{(standing.Count == 1 ? "meets" : "meet")} the solid itself or a copy joined to it only along an edge or at a point, which doesn't join them"
-                                          : standing.Any(f => f.Touches) ? $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it, or meet it only along an edge or at a point"
+                                         (standing.All(f => f.Touches == true) ? $"{(standing.Count == 1 ? "meets" : "meet")} the solid itself or a copy joined to it only along an edge or at a point, which doesn't join them"
+                                          : standing.Any(f => f.Touches != false) ? $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it, or meet it only along an edge or at a point"
                                           : $"{(standing.Count == 1 ? "doesn't" : "don't")} touch the solid itself or a copy joined to it") +
                                          $"{Counting([.. standing.Select(f => f.Piece)], count, each)}: {Which([.. standing.Select(f => f.Piece)], count, each)}, so the result is " +
                                          $"{result.Part.Solids().Count} separate solids.")
@@ -602,7 +602,9 @@ public static partial class BuiltIn
                 : [];
         }
 
-        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Checks.Distance(() => Piece(n, s).DistanceTo(target.Shape)) > Holes.OnFace;
+        // Apart by the boxes or by Kerf's proved distance; where Kerf can't prove it, the caller's exact test decides
+        // (a cut's what it shares with the target, a join's which solid of the result holds the copy).
+        bool Apart(int n, int s, Func<bool> unsure) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || !Checks.Near(Piece(n, s), target.Shape, Holes.OnFace, _ => !unsure());
         var found = new List<Notice>();
         if (choice is "cut" or "intersect")
         {
@@ -615,14 +617,16 @@ public static partial class BuiltIn
                     return true;
                 }
 
-                if (Apart(p.n, p.s))
+                // Touching or crossing, its centre outside, or Kerf unsure whether it reaches: what it shares with the
+                // target says.
+                bool? shares = null;
+                bool Shares()
                 {
-                    return false;
+                    var piece = Piece(p.n, p.s);
+                    return shares ??= !target.Common(piece).TryGetValue(out var shared) || shared.Volume > 1e-9 * Math.Max(1, piece.Volume);
                 }
 
-                // Touching or crossing, its centre outside: what it shares with the target says.
-                var piece = Piece(p.n, p.s);
-                return !target.Common(piece).TryGetValue(out var shared) || shared.Volume > 1e-9 * Math.Max(1, piece.Volume);
+                return !Apart(p.n, p.s, () => !Shares()) && Shares();
             }
 
             var idle = all.Where(p => !Meets(p)).ToList();
@@ -659,7 +663,11 @@ public static partial class BuiltIn
         var after = result.Part;
         if (after.Solids().Count > target.Solids().Count)
         {
-            var apart = all.Where(p => Apart(p.n, p.s)).ToList();
+            // Where Kerf can't prove a copy apart, the result says: apart if no solid of the result holds both it and the
+            // target, found as StandApart finds a piece's solid.
+            var made = after.Solids().ToList();
+            var holders = target.Solids().Select(t => Holder(made, t.Bounds(), t)).ToHashSet();
+            var apart = all.Where(p => Apart(p.n, p.s, () => !holders.Contains(Holder(made, BoxOf(p.n, p.s), Piece(p.n, p.s))))).ToList();
             if (apart.Count > 0)
             {
                 found.Add(new Notice(JoinApart, $"{Of(apart, count, each)} {(apart.Count == 1 ? "doesn't" : "don't")} touch the target" +
@@ -691,22 +699,33 @@ public static partial class BuiltIn
 
     // Which solids of which copies ended up in a solid of the result that holds none of the solid copied: each piece is
     // found in the result's solid whose box holds its box, and, where several boxes do, the one it touches.
-    private static List<((int n, int s) Piece, bool Touches)> StandApart(Part result, List<(int n, int s)> all, Func<int, int, Shape> piece, Func<int, int, BoundingBox> boxOf)
+    private static List<((int n, int s) Piece, bool? Touches)> StandApart(Part result, List<(int n, int s)> all, Func<int, int, Shape> piece, Func<int, int, BoundingBox> boxOf)
     {
         var made = result.Solids().ToList();
-        var boxes = made.Select(m => m.Bounds()).ToList();
-        int Home((int n, int s) p)
+        var homes = all.ToDictionary(p => p, p => Holder(made, boxOf(p.n, p.s), piece(p.n, p.s)));
+        var with = all.Where(p => p.n == 0).Select(p => homes[p]).ToHashSet();
+        // Each apart, and whether it meets what holds the solid at all (along an edge or at a point): null where Kerf can't
+        // prove whether it does, said as "doesn't touch it, or meets it only along an edge or at a point".
+        bool? Touches(Shape p)
         {
-            var box = boxOf(p.n, p.s);
-            var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(boxes[r], Holes.OnFace)).ToList();
-            return holding.Count == 1 ? holding[0]
-                : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => Checks.Distance(() => made[r].DistanceTo(piece(p.n, p.s)))).First();
+            var unsure = false;
+            return with.Any(r => Checks.Near(made[r], p, Holes.OnFace, _ =>
+            {
+                unsure = true;
+                return false;
+            })) ? true : unsure ? null : false;
         }
 
-        var homes = all.ToDictionary(p => p, Home);
-        var with = all.Where(p => p.n == 0).Select(p => homes[p]).ToHashSet();
-        // Each apart, and whether it meets what holds the solid at all (along an edge or at a point).
-        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, with.Any(r => Checks.Distance(() => made[r].DistanceTo(piece(p.n, p.s))) <= Holes.OnFace)))];
+        return [.. all.Where(p => !with.Contains(homes[p])).Select(p => (p, Touches(piece(p.n, p.s))))];
+    }
+
+    // Which solid of a result holds a piece: the one whose box holds its box, and, where several or none do, the nearest by
+    // Kerf's figure (an order, not a check, so a figure it couldn't prove still orders them).
+    private static int Holder(List<Kerf.Topology.Solid> made, BoundingBox box, Shape piece)
+    {
+        var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(made[r].Bounds(), Holes.OnFace)).ToList();
+        return holding.Count == 1 ? holding[0]
+            : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => Checks.Measured(made[r], piece).Found).First();
     }
 
     /// <summary>The warning of some of a pattern's count, cut from its target, that stop inside it having come up through its

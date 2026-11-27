@@ -47,6 +47,9 @@ public static class SketchFaces
 
     /// <summary>How near two curve ends are to be one point, everywhere a sketch's ends meet: the drawing importer's own
     /// (its paths are joined within it).</summary>
+    /// <remarks>Measured as a point's distance to an edge, which Kerf solves on the curve and never leaves unproved
+    /// (its <c>measurement.distance-unproven</c> is of a face searched only so far); so this file needs no proof of it, and
+    /// names nothing more than it did.</remarks>
     public const double Meets = 1e-6;
 
     // How near ends Kerf's MakeRegions joins by itself: each vertex's tolerance, 1e-7 for curves Kerf makes.

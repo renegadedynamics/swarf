@@ -506,7 +506,10 @@ public static class NutTraps
     /// thick, measured on the opening's own box; a closed hollow (an inner shell, or air with no opening) has none. Where the
     /// only openings that might take it aren't plain rectangles or circles, their box overstates them, and that is said.
     /// </summary>
-    private sealed class WayIn(Part target)
+    /// <remarks><paramref name="measure"/> is how a point's distance to a face is measured: Kerf's, by
+    /// <see cref="Checks.Measured(Kerf.Topology.Shape, Point3D)"/>, but for a test of what is said where Kerf can't prove it,
+    /// which no real part has been found to reach.</remarks>
+    internal sealed class WayIn(Part target, System.Func<Kerf.Topology.Shape, Point3D, Checks.Apart>? measure = null)
     {
         public const int Open = 0, Closed = 1, Unsure = 2;
 
@@ -521,7 +524,9 @@ public static class NutTraps
         public (int Way, double Widest) Past(Point3D exit, Vector3D direction, double corners, double thick)
         {
             _hollow ??= HollowFaces(target);
-            if (_hollow.Any(f => ((Shape)f).DistanceTo(exit) < 1e-4))
+            // A way out Kerf proves on a hollow's face is closed; one it can't prove either way goes on to the air's own
+            // analysis below (the box less the part, classified), which says Open, Closed or Unsure.
+            if (_hollow.Any(f => (measure ?? Checks.Measured)(f, exit).Within(1e-4, () => false)))
             {
                 return (Closed, 0);
             }
@@ -660,7 +665,7 @@ public static class NutTraps
         var point = At(frame, 0, 0, -depth);
         foreach (var face in target.Faces())
         {
-            if (face.GeomType != GeomType.Plane || ((Shape)face).DistanceTo(point) > 1e-4)
+            if (face.GeomType != GeomType.Plane || !Checks.Within(face, point, 1e-4, "which face is the nut trap's floor"))
             {
                 continue;
             }
@@ -947,7 +952,7 @@ public static class NutTraps
                 continue;
             }
 
-            if (Checks.Distance(() => surface.DistanceTo(At(frame, r, a, middle))) > SurfaceTolerance)
+            if (!Checks.Within(surface, At(frame, r, a, middle), SurfaceTolerance, "whether the nut trap's flats are where its form puts them"))
             {
                 Wrong("its flats");
             }
@@ -959,7 +964,7 @@ public static class NutTraps
         foreach (var (end, outwards) in entry == FromFace ? new[] { (ends.Bottom, -1.0) } : entry == FromFar ? new[] { (ends.Top, 1.0) }
                      : new[] { (ends.Bottom, -1.0), (ends.Top, 1.0) })
         {
-            if (Checks.Decided(q => before.IsInside(q), At(frame, between, away, end + outwards * 0.05)) && Checks.Distance(() => surface.DistanceTo(At(frame, between, away, end))) > SurfaceTolerance)
+            if (Checks.Decided(q => before.IsInside(q), At(frame, between, away, end + outwards * 0.05)) && !Checks.Within(surface, At(frame, between, away, end), SurfaceTolerance, "whether the nut trap's depth is where its form puts it"))
             {
                 Wrong("its depth");
             }
