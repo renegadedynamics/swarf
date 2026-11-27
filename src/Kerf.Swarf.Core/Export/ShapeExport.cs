@@ -434,7 +434,7 @@ public static class ShapeExport
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var data = Written(format, meshes, settings, cancellationToken);
+        var data = Written(format, meshes, settings, notes, cancellationToken);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
 
@@ -606,7 +606,7 @@ public static class ShapeExport
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var data = Written(format, meshes, settings, cancellationToken);
+        var data = Written(format, meshes, settings, notes, cancellationToken);
         return new ShapeFile(data, target.Node, notes)
         {
             Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. meshes.Select(m => m.Name)], Turned = target.Turned,
@@ -650,7 +650,8 @@ public static class ShapeExport
     // triangles in one list, under Swarf's header; a 3MF of an object and a build item for each body, named where it has a
     // name, standing where its points are, its Application Swarf's mark. Each point is written in single precision, as each
     // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here: the meshes are made already.
-    private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, CancellationToken cancellationToken)
+    // Kerf's warnings on a file it wrote are said with the export's own, never dropped.
+    private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, List<Notice> notes, CancellationToken cancellationToken)
     {
         // Kerf's writers take a file's mesh (Kerf 0.10.0's TriangleMesh): the checked mesh's triangles on its shared points,
         // as they were written before.
@@ -669,6 +670,7 @@ public static class ShapeExport
             };
         }
 
+        notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
         return stream.ToArray();
     }
 

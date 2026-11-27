@@ -172,8 +172,9 @@ public static class BodyMeshes
     internal const string Measured = "measured";
 
     /// <summary>
-    /// The name of the value asked of Kerf (see the PR's request) saying that face is proven past the tolerance: 1 where its
-    /// measured point is, 0 where only the bound is past. Until Kerf carries it, no mesh is said to be further on its figures.
+    /// The name of the value Kerf carries (from 0.10.0-offline.8, its decision 11301) saying that face is proven past the
+    /// tolerance: 1 where a point of its mesh is proven further off than the tolerance, 0 where only the bound couldn't
+    /// confirm it within. A warning without it (Kerf before offline.8) is never said to be further on its figures.
     /// </summary>
     internal const string Proven = "proven";
 
@@ -191,16 +192,20 @@ public static class BodyMeshes
 
     /// <summary>The same for a mesh made to <paramref name="tolerance"/> (said, as "0.01 mm"), not an export's: the print
     /// checks' and the fit check's meshes, which measure on it.</summary>
-    public static string OffTolerance(Kerf.Diagnostic d, string called, string tolerance)
+    public static string OffTolerance(Kerf.Diagnostic d, string called, string tolerance) =>
+        OffTolerance(name => d.Values.Where(v => v.Name == name).Select(v => (double?)v.Value).FirstOrDefault(), called, tolerance);
+
+    /// <summary>The same from the warning's values by name, where only they are kept (a node's notice, said by
+    /// <see cref="Values.Explain"/>).</summary>
+    public static string OffTolerance(Func<string, double?> value, string called, string tolerance)
     {
-        double? Value(string name) => d.Values.Where(v => v.Name == name).Select(v => (double?)v.Value).FirstOrDefault();
-        if (Value(Bound) is not { } bound || !double.IsFinite(bound))
+        if (value(Bound) is not { } bound || !double.IsFinite(bound))
         {
             return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}.";
         }
 
-        var measured = Value(Measured) is { } m && double.IsFinite(m) && m > 0 ? m : (double?)null;
-        if (Value(Proven) is > 0.5 && measured is { } past)
+        var measured = value(Measured) is { } m && double.IsFinite(m) && m > 0 ? m : (double?)null;
+        if (value(Proven) is > 0.5 && measured is { } past)
         {
             return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}: " +
                    $"a point of the mesh is at least {Figure(past, up: false)} off it, and none is more than {Figure(Math.Max(bound, past), up: true)} off.";
@@ -211,8 +216,9 @@ public static class BodyMeshes
                $" can bound the mesh only to within {Figure(bound, up: true)} of it.";
     }
 
-    // A distance in millimetres to four significant figures, rounded the way that keeps what is said true.
-    private static string Figure(double x, bool up)
+    /// <summary>A distance in millimetres to four significant figures, rounded the way that keeps what is said true: what
+    /// is at least so, down; a bound, up.</summary>
+    internal static string Figure(double x, bool up)
     {
         if (!(x > 0))
         {

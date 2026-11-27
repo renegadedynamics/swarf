@@ -413,9 +413,35 @@ public static class Explain
         new([], ["measurement.distance-unproven"], c =>
             ($"Kerf couldn't prove a distance it measured making the {c.Noun} is the least: it found " +
              (c.Value("measurement.distance-unproven", "found") is { } found ? $"{Operations.Checks.Fine(found)} mm" : "a figure") +
-             (c.Value("measurement.distance-unproven", "lower") is { } lower ? $", and the least may be as little as {Operations.Checks.Fine(lower)} mm" : ", and the least may be less") +
+             // A lower of nought (from Kerf 0.10.0-offline.8, its decision 11302, also where it couldn't place a point
+             // near a solid's boundary inside or outside) leaves nothing proved: the shapes may even meet.
+             (c.Value("measurement.distance-unproven", "lower") is { } lower
+                  ? lower <= 1e-6 ? ", and they may even touch or overlap" : $", and the least may be as little as {Operations.Checks.Fine(lower)} mm"
+                  : ", and the least may be less") +
              ", so what was chosen by that distance (a selector's nearest step, say) may not be what is nearest.",
              "Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it.")),
+        // An approximation Kerf kept further from what it stands for than its tolerance, with no exact form to fall back on
+        // (Kerf 0.10.0-offline.8, its decisions 11303 and 11306): `largest` a bound on how far it may be off, proved, and
+        // `tolerance` what was asked; with no `largest`, Kerf couldn't prove any bound. A fillet's or chamfer's is the filling
+        // of a corner where several edges meet (OCCT's constrained filling, measured against the edges it meets).
+        new(["op.fillet", "op.chamfer"], ["geometry.conversion-inexact"], c =>
+            (c.Value("geometry.conversion-inexact", "largest") is { } off
+                ? $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, is up to {Export.BodyMeshes.Figure(off, up: true)} from the edges it meets, " +
+                  $"past their tolerance of {Tolerance(c, "geometry.conversion-inexact")}: Kerf kept it, as there is no exact form."
+                : $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, couldn't be confirmed within {Tolerance(c, "geometry.conversion-inexact")} of the edges it meets: " +
+                  "Kerf couldn't prove how far it strays, and kept it.",
+             "Look over the corners where three or more rounded edges meet before printing; one radius along all of them, in one node, fills the corner most simply.")),
+        new([], ["geometry.conversion-inexact"], c =>
+            (c.Value("geometry.conversion-inexact", "largest") is { } off
+                ? $"Kerf kept an approximation in the {c.Noun} further from the true shape than its tolerance: up to {Export.BodyMeshes.Figure(off, up: true)} off, against {Tolerance(c, "geometry.conversion-inexact")}, " +
+                  "as there is no exact form for it."
+                : $"Kerf kept an approximation in the {c.Noun} that couldn't be confirmed within its tolerance of {Tolerance(c, "geometry.conversion-inexact")}: Kerf couldn't prove how far it strays from the true shape.",
+             "Look over the result where curves or surfaces were converted (offset curves, swept surfaces, imported shapes); a slightly different size may need no approximation.")),
+        // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
+        // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
+        new([], ["meshing.deflection-exceeded"], c =>
+            (Export.BodyMeshes.OffTolerance(name => c.Value("meshing.deflection-exceeded", name), $"the {c.Noun}", Tolerance(c, "meshing.deflection-exceeded")),
+             "Check the result in a slicer before printing; a slightly different tolerance may mesh it within.")),
         new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
         new([], ["exchange.*"], _ => ("Part of the file couldn't be written or read.", null)),
     ];
@@ -500,6 +526,10 @@ public static class Explain
         var notices = Notices(operation, display, inputs, said.Warnings);
         return ReferenceEquals(notices, said.Warnings) ? said : said with { Warnings = notices };
     }
+
+    // The tolerance a warning of Kerf's was judged against (its value `tolerance`), as a length; or, without one, in words.
+    private static string Tolerance(Case c, string code) =>
+        c.Value(code, "tolerance") is { } t && double.IsFinite(t) ? Operations.FeatureDepth.Millimetres(t) : "the tolerance asked";
 
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {

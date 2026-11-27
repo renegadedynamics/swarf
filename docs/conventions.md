@@ -1233,6 +1233,17 @@ holes. A planar offset Kerf made only near its distance (`offset.approximate`) i
 an extrusion, that Kerf checked the taper against such an offset. A shell's failure claims no cause it can't know:
 besides walls too thick for the solid, its advice names faces that meet nearly tangent, where Kerf's offset can fail
 though the walls fit.
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's decisions 11301 to 11307 and 3216):
+**an approximation Kerf kept past its tolerance** (`geometry.conversion-inexact`, any operation, a STEP's writing
+included) is said with its proved bound, cut up, and the tolerance ("Kerf kept an approximation in the sweep further from
+the true shape than its tolerance: up to 0.0001235 mm off, against 0.0000001 mm"), or, with no `largest`, as one that
+"couldn't be confirmed within its tolerance"; on a fillet or a chamfer, as part of its surface (such as a corner's
+filling where several edges meet) that far from the edges it meets. A node's mesh warning (`meshing.deflection-exceeded`)
+is said as an export's is (C27), "is" off only where Kerf says `proven`. A distance whose least Kerf proves is nought
+(its `lower` 0: from offline.8 also where it couldn't place a point near a solid's boundary) is said as one where the
+shapes "may even touch or overlap", never only "touch". A taper refused at a corner (`modeling.taper-corner-unmet`)
+has a row of its own, for any way in beside Swarf's own judge (C22's taper). The STL and 3MF writers' warnings are kept
+on the export, as the STEP writer's were: none of Kerf's warnings is dropped on the way to the maker.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
@@ -3644,7 +3655,11 @@ the choices are there for those who want them.
   numbers (offline.5) the words are as before. *Changed* (*proposed*, 26 November 2026, `kerf/offline-6`): on Kerf
   0.10.0-offline.6, which carries no `proven` yet (a queued request), every such warning is said "may be", which is
   true whether or not Kerf proved the point; and **the print checks' and the fit check's meshes say it too**, in the
-  same words, among what wasn't checked (`Unchecked`), as the checks measure that mesh.
+  same words, among what wasn't checked (`Unchecked`), as the checks measure that mesh. *Changed* (*proposed*, 27
+  November 2026, `kerf/offline-8`): Kerf 0.10.0-offline.8 carries `proven` (its decision 11301), so a mesh Kerf proves
+  past the tolerance is said "are meshed further … at least *measured*, none more than *largest*" (the bump extruded at
+  0.001 mm, the duct's check mesh at 0.01 mm), and one it only can't confirm "may be"; a node's mesh warning is said the
+  same way (C9). An STL's or a 3MF's writer's warnings are kept on the export.
 - **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the

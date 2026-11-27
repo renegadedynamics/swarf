@@ -363,7 +363,9 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var (nodes, loft) = PrintCheckTests.Duct();
         var report = await Check(Graph.Of([.. nodes, List(mesh, Moved(loft, 25.05, 5, 0, "duct_moved"))]), gap: 20);
         var said = Assert.Single(report.Unchecked, u => u.Code == "swarf.fit-mesh-off-tolerance");
-        Assert.StartsWith("Some of duct_moved's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it.",
+        // Kerf 0.10.0-offline.8 proves a point of the duct's mesh past the tolerance (its value `proven`, decision 11301), so
+        // it "is" off, with the least it is off and the most.
+        Assert.StartsWith("Some of duct_moved's faces are meshed further off the true surface than the tolerance of 0.01 mm: a point of the mesh is at least ",
                           said.Said, StringComparison.Ordinal);
         Assert.EndsWith("Its gap to a mesh is measured on that mesh, so it is no closer than that.", said.Said, StringComparison.Ordinal);
     }

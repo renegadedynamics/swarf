@@ -290,14 +290,13 @@ public sealed class MeshExportTests
     }
 
     [Fact]
-    public void A_mesh_Kerf_cant_confirm_within_its_tolerance_is_said_may_be_with_both_figures()
+    public void A_mesh_Kerf_cant_confirm_within_its_tolerance_may_be_off_and_one_it_proves_past_is_off()
     {
         // End to end, through Kerf's own measure (Kerf 0.10.0-offline.6, its decisions 10209 and 10210). A cubic whose knot
         // spans are 0.01 long, a bump in a straight edge, lofted to a gentler one 10 mm above (the review's bump loft, closed
         // into a solid): at 0.001 mm Kerf's bound on the mesh is past the tolerance, though no point it measured is, so it
-        // "may be" further. The same bump extruded: Kerf finds a point past it, and says it "is" further; Swarf can't yet
-        // tell that from a point measured from its foot only (a value asked of Kerf, `proven`), so it says "may be" there
-        // too, with both figures, which is true either way.
+        // "may be" further. The same bump extruded: Kerf finds a point past it and proves it (its value `proven`, from Kerf
+        // 0.10.0-offline.8, its decision 11301), so Swarf says it "is" further, with the least it is off and the most.
         static Kerf.Topology.Edge Bump(double z, double width, double height) => Kerf.Topology.Edge.MakeBSpline(
             [P(-10, 0, z), P(-5, 0, z), P(-width, 0, z), P(0, height, z), P(width, 0, z), P(5, 0, z), P(10, 0, z)], [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2], 3);
         static Kerf.Topology.Wire Closed(Kerf.Topology.Edge bump, double z) => Kerf.Topology.Wire.Make([
@@ -314,8 +313,8 @@ public sealed class MeshExportTests
 
         var extruded = Kerf.Modeling.Operations.Extrude([Kerf.Topology.Face.Make(Closed(Bump(0, 0.05, 3), 0))], 5).Value;
         var past = Assert.Single(ShapeExport.Write(extruded, new("n"), "The bump", ShapeFormat.Stl, fine, Token).Warnings, w => w.Code == "swarf.mesh-off-tolerance");
-        Assert.Equal("Some of the bump's faces may be meshed further off the true surface than the tolerance of 0.001 mm: Kerf couldn't confirm they're within it. " +
-                     "The furthest point of the mesh it measured is 0.007258 mm off it, but it can bound the mesh only to within 0.007298 mm of it.", past.Message);
+        Assert.Equal("Some of the bump's faces are meshed further off the true surface than the tolerance of 0.001 mm: " +
+                     "a point of the mesh is at least 0.007258 mm off it, and none is more than 0.007298 mm off.", past.Message);
         Assert.Contains("is further", past.Detail, StringComparison.Ordinal);
     }
 
