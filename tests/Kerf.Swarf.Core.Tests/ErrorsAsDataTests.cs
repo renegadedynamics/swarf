@@ -72,12 +72,14 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
-    public void A_shell_of_a_taper_whose_faces_meet_nearly_tangent_fails_saying_so_without_blaming_the_walls()
+    public void A_shell_of_a_taper_whose_faces_meet_nearly_tangent_is_exact_and_a_failed_shell_still_names_that_cause()
     {
         // Kerf 0.10.0-offline.6's decision 3214: a line meeting an arc of radius 10 whose tangent turns from it by a
-        // thousandth of a radian, tapered 5° over 4 mm, has exact sides, a plane and a cone, which Kerf's offset can't shell
-        // 0.5 mm in, though its earlier lofted sides shelled. The walls fit (the profile is 10 mm across), so the words
-        // mustn't say only that they're too thick.
+        // thousandth of a radian, tapered 5° over 4 mm, has exact sides, a plane and a cone, which Kerf's offset couldn't
+        // shell 0.5 mm in (result.invalid), though its earlier lofted sides shelled. From offline.9 (K3f, its decisions 3221
+        // to 3223) a taper's shell is its own sides moved by the thickness, so this one builds, holding the volume Kerf
+        // worked by hand, 180.59661 mm³ (Kerf's changelog; the kernel's offset with the intersection join gave 180.59408).
+        // This changes a saved model's result: such a shell was an error and is now a solid.
         const double theta = 1e-3;
         static Kerf.Geometry.Point3D P(double x, double y) => new(x, y, 0);
         Kerf.Geometry.Point3D On(double a) => P(-10 * Math.Sin(theta) + 10 * Math.Sin(a + theta), 10 * Math.Cos(theta) - 10 * Math.Cos(a + theta));
@@ -90,10 +92,14 @@ public sealed class ErrorsAsDataTests
         var top = tapered.Value.Faces().Where(f => f.GeomType == Kerf.Modeling.GeomType.Plane).MaxBy(f => f.Center().Z)!;
         var shelled = Kerf.Modeling.Operations.Offset(tapered.Value, -0.5, new Kerf.Modeling.Operations.OffsetOptions { Openings = [top] });
         TestContext.Current.TestOutputHelper?.WriteLine(shelled.IsSuccess ? $"shelled {shelled.Value.Volume}" : $"{shelled.Error!.Code}: {shelled.Error.Message}");
-        Assert.False(shelled.IsSuccess);
+        Assert.True(shelled.IsSuccess);
+        Assert.True(shelled.Value.IsValid);
+        Assert.Equal(180.59661, shelled.Value.Volume, 1e-5);
 
+        // Kerf's offset of any other solid can still fail where two faces meet nearly tangent, so a shell that fails is
+        // still said without blaming the walls alone: the walls may well fit.
         var inputs = new Operations.Inputs(new Dictionary<string, Value> { ["openings"] = new FacesValue([top], tapered.Value), ["thickness"] = new NumberValue(0.5, Dimension.Length) });
-        var said = Explain.Error("op.shell", "Shell", inputs, ErrorValue.From(shelled));
+        var said = Explain.Error("op.shell", "Shell", inputs, ErrorValue.From(Diagnostic.Error(new DiagnosticCode("result.invalid"), "Kerf's words.")));
         Assert.Equal("The shell couldn't be made with walls 0.5 mm thick.", said.Message);
         Assert.EndsWith("Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.",
                         said.Try, StringComparison.Ordinal);

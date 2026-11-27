@@ -86,6 +86,33 @@ public sealed class ShellTests
         Assert.Equal(outer - inner, shelled.Volume, 1e-6 * outer);
     }
 
+    // From Kerf 0.10.0-offline.9 a taper's shell whose other side would cross itself is refused as a taper is
+    // (modeling.taper-changes-shape), with the most thickness that keeps its shape as its limit. Kerf carries the inside
+    // on past the narrow end, so a hole or a side meets sooner than at the top. A square plate 20 across with a Ø14 hole,
+    // tapered 5° over 10: walls of 1 mm cross, and Kerf's limit is 0.6227 mm. A 20 mm square tapered 10° shelled 9 mm:
+    // its inside loses its sides, Kerf's limit 8.1116 mm. Said in a shell's words with what to try, never Kerf's general
+    // "couldn't build" (offline.9 said that until this rule).
+    [Theory]
+    [InlineData("ring", 5.0, 1.0, "0.6227 mm", "0.62 mm")]
+    [InlineData("square", 10.0, 9.0, "8.111 mm", "8.11 mm")]
+    public async Task A_tapered_extrude_too_thin_for_its_shell_is_an_error_in_a_shells_words(string outline, double taper, double t, string most, string fits)
+    {
+        Node[] nodes =
+        [
+            outline == "ring" ? Sketch(Sketching.Starters.Rectangle(20, 20) + "\ncircle hole (0, 0) 7\nfix hole") : Rect(20, 20),
+            Node("op.extrude", ("profile", Up), ("distance", Mm(10)), ("taper", Deg(taper)), ("result", Choice("new"))),
+            Node("op.shell", ("openings", TopOf("select.faces", Up)), ("thickness", Mm(t)), ("side", Choice("inside"))),
+        ];
+        Assert.IsType<PartValue>(await Last(nodes[..2]));
+        var error = Assert.IsType<ErrorValue>(await Last(nodes));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{error.Code}: {error.Message} | {error.Try} | {error.Detail}");
+        Assert.Equal("modeling.taper-changes-shape", error.Code);
+        Assert.Equal($"The shell couldn't be made with walls {t:0} mm thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
+                     $"would cross itself (a side shrinks away, or a hole meets the outline), so the thickest walls that keep its shape are just under {most}.", error.Message);
+        Assert.Equal($"Make the walls {fits} thick or less.", error.Try);
+        Assert.False(string.IsNullOrWhiteSpace(error.Detail));
+    }
+
     [Fact]
     public async Task It_exports_as_Kerfs_Offset_and_gives_the_graphs_result()
     {
