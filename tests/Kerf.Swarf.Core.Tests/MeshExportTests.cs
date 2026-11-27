@@ -276,16 +276,16 @@ public sealed class MeshExportTests
 
         Assert.Equal("Some of lid's faces are meshed further off the true surface than the tolerance of 0.01 mm.", Said());
         Assert.Equal("Some of lid's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it. " +
-                     "The furthest point of the mesh it measured is 0.009991 mm off it, but it can bound the mesh only to within 0.01007 mm of it.",
+                     "The furthest point of the mesh it measured is 0.009991 mm off it, and Kerf bounds the mesh at about 0.01007 mm.",
                      Said(("largest", 0.0100612), ("measured", 0.00999192), ("tolerance", 0.01)));
         Assert.Equal("Some of lid's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it. " +
-                     "It can bound the mesh only to within 0.0106 mm of it.",
+                     "Kerf bounds the mesh at about 0.0106 mm.",
                      Said(("largest", 0.0106), ("measured", 0), ("tolerance", 0.01)));
         // Measured past the tolerance but not said proven (one measured only from its foot isn't): still "may be".
         Assert.StartsWith("Some of lid's faces may be meshed further", Said(("largest", 0.0107), ("measured", 0.0103), ("tolerance", 0.01)), StringComparison.Ordinal);
         Assert.StartsWith("Some of lid's faces may be meshed further", Said(("largest", 0.0107), ("measured", 0.0103), ("tolerance", 0.01), ("proven", 0)), StringComparison.Ordinal);
         Assert.Equal("Some of lid's faces are meshed further off the true surface than the tolerance of 0.01 mm: " +
-                     "a point of the mesh is at least 0.01036 mm off it, and none is more than 0.01062 mm off.",
+                     "a point of the mesh is at least 0.01036 mm off it, and Kerf bounds it at about 0.01062 mm.",
                      Said(("largest", 0.0106101), ("measured", 0.0103699), ("tolerance", 0.01), ("proven", 1)));
     }
 
@@ -308,13 +308,13 @@ public sealed class MeshExportTests
         var lofted = ShapeExport.Write(loft, new("n"), "The bump", ShapeFormat.Stl, fine, Token);
         var off = Assert.Single(lofted.Warnings, w => w.Code == "swarf.mesh-off-tolerance");
         Assert.Equal("Some of the bump's faces may be meshed further off the true surface than the tolerance of 0.001 mm: Kerf couldn't confirm they're within it. " +
-                     "The furthest point of the mesh it measured is 0.0001666 mm off it, but it can bound the mesh only to within 0.009655 mm of it.", off.Message);
+                     "The furthest point of the mesh it measured is 0.0001666 mm off it, and Kerf bounds the mesh at about 0.009655 mm.", off.Message);
         Assert.Contains("may be further", off.Detail, StringComparison.Ordinal); // Kerf's own words, the detail
 
         var extruded = Kerf.Modeling.Operations.Extrude([Kerf.Topology.Face.Make(Closed(Bump(0, 0.05, 3), 0))], 5).Value;
         var past = Assert.Single(ShapeExport.Write(extruded, new("n"), "The bump", ShapeFormat.Stl, fine, Token).Warnings, w => w.Code == "swarf.mesh-off-tolerance");
         Assert.Equal("Some of the bump's faces are meshed further off the true surface than the tolerance of 0.001 mm: " +
-                     "a point of the mesh is at least 0.007258 mm off it, and none is more than 0.007298 mm off.", past.Message);
+                     "a point of the mesh is at least 0.007258 mm off it, and Kerf bounds it at about 0.007298 mm.", past.Message);
         Assert.Contains("is further", past.Detail, StringComparison.Ordinal);
     }
 

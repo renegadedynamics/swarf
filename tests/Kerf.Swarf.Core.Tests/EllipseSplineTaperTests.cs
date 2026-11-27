@@ -379,7 +379,7 @@ public sealed class EllipseSplineTaperTests
         Assert.Equal("swarf.taper-corner-unmet", refused.Code);
         Assert.StartsWith("A taper of 1° over a Distance of 1 mm can't be made: at a sharp corner of the 2nd face from the left, of ", refused.Said, StringComparison.Ordinal);
         Assert.Contains(" where a curve meets another side, the two sides part 0.0586 mm along: the taper opens the corner out", refused.Said, StringComparison.Ordinal);
-        Assert.Contains("Beside a curve, a sharp corner parts almost at once.", refused.Said, StringComparison.Ordinal);
+        Assert.Contains("Beside a side curved as tightly as this, a sharp corner parts almost at once.", refused.Said, StringComparison.Ordinal);
         Assert.DoesNotContain("600", refused.Said, StringComparison.Ordinal); // the rectangle's area, never named
         Assert.Contains("at the corner at (", refused.Detail ?? "", StringComparison.Ordinal); // Kerf's words give its place
         Assert.StartsWith("Make the Distance at most 0.05 mm, or the taper smaller; or round that corner in the sketch", refused.Try, StringComparison.Ordinal);
@@ -625,6 +625,8 @@ public sealed class EllipseSplineTaperTests
             Assert.Contains($"at a sharp corner of the profile where a curve meets another side, the two sides part {along} mm along", refused.Message, StringComparison.Ordinal);
             Assert.StartsWith($"Make the Distance at most {most} mm, or the taper smaller;", refused.Try, StringComparison.Ordinal);
             Assert.Contains("of face 0's", refused.Detail ?? "", StringComparison.Ordinal); // Kerf's words, the detail, name its place
+            // "Almost at once" only where the sides part within a tenth of a millimetre: the 4, not the p or the y.
+            Assert.Equal(letter == "4", refused.Message.Contains("parts almost at once", StringComparison.Ordinal));
         }
 
         var y = Node("sketch.text", ("text", new Literal(new TextValue("y"))), ("size", Mm(10)));

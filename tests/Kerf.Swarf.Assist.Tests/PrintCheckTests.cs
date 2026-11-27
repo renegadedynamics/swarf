@@ -675,7 +675,7 @@ public sealed class PrintCheckTests : IDisposable
         // Kerf 0.10.0-offline.8 proves a point of the duct's mesh past it (its value `proven`, decision 11301): "is" off.
         var said = Assert.Single(report.Unchecked, u => u.Contains("are meshed further off", StringComparison.Ordinal));
         // Named as the checks name the part's body elsewhere.
-        Assert.Matches(@"^Some of .+'s faces are meshed further off the true surface than the tolerance of 0\.01 mm: a point of the mesh is at least [0-9.]+ mm off it, and none is more than [0-9.]+ mm off\. ", said);
+        Assert.Matches(@"^Some of .+'s faces are meshed further off the true surface than the tolerance of 0\.01 mm: a point of the mesh is at least [0-9.]+ mm off it, and Kerf bounds it at about [0-9.]+ mm\. ", said);
         Assert.EndsWith("The checks measure that mesh, so overhangs and walls there are no closer than it.", said, StringComparison.Ordinal);
         Assert.Contains($"WARNING {said} (swarf.print-unchecked)", PrintChecks.Text(report, id => id.Value), StringComparison.Ordinal);
 

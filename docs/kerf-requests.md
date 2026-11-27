@@ -103,6 +103,39 @@ changed in Swarf:*
 
 ## Open
 
+### 54. `meshing.deflection-exceeded` says whether its `largest` is proved
+
+- **What:** a value `bound-proven` on the warning, 1 where `largest` is a proved bound on every face's mesh and 0 where
+  it is sampled (from a surface's curvature, as on an offset surface).
+- **Why:** Swarf says the most a mesh is off only as "Kerf bounds it at about …", as it can't tell a proved bound from a
+  sampled one. With the value it could say "no point is more than … off" where that is proved, and keep "about" for the
+  rest.
+- **Example:** a solid with an offset face meshed at 0.001 mm, whose warning carries `largest` from the curvature sample:
+  `bound-proven` 0; a B-spline face proved by its pieces: 1.
+- *Raised 27 November 2026 (`kerf/offline-8`, round 2).*
+
+### 55. A tapered extrusion's own figures on success: its volume worked out from the outline, and its far end's area
+
+- **What:** on a tapered `Extrude` that succeeds, the volume Kerf works out from the traced outline (the area at each
+  distance, integrated) and the far end's area as values (or a small record beside the result), each face's apart.
+- **Why:** Swarf's guard checks a taper's volume against the profile's own in the plane, and can't offset a letter
+  there, so it warns `swarf.taper-unchecked` on most tapered text. Kerf's trace already has both figures. Swarf would
+  compare its solid's volume with them, which still catches an assembly fault (a face left out, a hole not cut) that
+  Kerf's checks of the sides don't.
+- **Example:** Liberation Sans's A at 10 mm, `Extrude(a, 1, new ExtrudeOptions { Taper = 1 })`: built, 13.964 mm³;
+  Swarf's guard says it couldn't check it.
+- *Raised 27 November 2026 (`kerf/offline-8`, round 2).*
+
+### 56. A kind on `geometry.conversion-inexact`
+
+- **What:** a value (say `kind`) saying which approximation was kept: a fillet's corner filling, an offset curve's
+  B-spline, a surface conversion, a swept surface, a STEP's writing.
+- **Why:** Swarf words a fillet's or a chamfer's warning as its corner filling "such as" one, as it can't tell the
+  filling from another approximation in the same operation. It would name the filling only where it is one.
+- **Example:** a box with three edges meeting at a corner, filleted 2 mm together, where the filling is past its
+  edges' tolerance: `kind` "corner-filling".
+- *Raised 27 November 2026 (`kerf/offline-8`, round 2).*
+
 ### 53. `modeling.taper-corner-unmet` carries its corner's point
 
 - **What:** the refusal's corner as values (`x`, `y`, `z`, the point in the model's coordinates that its words give), or

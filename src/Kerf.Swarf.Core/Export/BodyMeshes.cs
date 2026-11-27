@@ -198,12 +198,14 @@ public static class BodyMeshes
         if (value(Proven) is > 0.5 && measured is { } past)
         {
             return $"Some of {called}'s faces are meshed further off the true surface than the tolerance of {tolerance}: " +
-                   $"a point of the mesh is at least {Figure(past, up: false)} off it, and none is more than {Figure(Math.Max(bound, past), up: true)} off.";
+                   $"a point of the mesh is at least {Figure(past, up: false)} off it, and Kerf bounds it at about {Figure(Math.Max(bound, past), up: true)}.";
         }
 
+        // Kerf's `largest` is its bound on the mesh, proved on most surfaces but sampled from curvature on some (an offset
+        // surface), so it is said as "about", never as a most no point passes (a value asked of Kerf, request 54).
         return $"Some of {called}'s faces may be meshed further off the true surface than the tolerance of {tolerance}: Kerf couldn't confirm they're within it. " +
-               (measured is { } furthest ? $"The furthest point of the mesh it measured is {Figure(furthest, up: false)} off it, but it" : "It") +
-               $" can bound the mesh only to within {Figure(bound, up: true)} of it.";
+               (measured is { } furthest ? $"The furthest point of the mesh it measured is {Figure(furthest, up: false)} off it, and Kerf" : "Kerf") +
+               $" bounds the mesh at about {Figure(bound, up: true)}.";
     }
 
     /// <summary>A distance in millimetres to four significant figures, rounded the way that keeps what is said true: what

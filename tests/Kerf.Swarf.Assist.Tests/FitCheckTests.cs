@@ -286,8 +286,12 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.False(pair.Note, pair.Message);
         Assert.Equal(FitKind.Unchecked, pair.Kind);
         Assert.Equal(FitChecks.Unproven, pair.Code);
-        Assert.Equal("Tapped and bolt: their M8 threads go together, but couldn't be checked to the end: Kerf found their flanks 0.0999 mm apart and couldn't prove " +
-                     "there is no nearer place, so whether the threads touch isn't known.", pair.Message);
+        // In step: the fit is the allowances' by construction, and what's unproved is said as Kerf's limit for threads of
+        // this size (it can't yet prove distances between helical faces; Kerf 0.10.0-offline.8 is the same).
+        Assert.Equal("Tapped and bolt: their M8 threads go together, in step, so their flanks are the fit their allowances leave by construction " +
+                     "(0.4 mm on the diameter between them), and Kerf found them 0.0999 mm apart; but Kerf can't yet prove a distance between the helical faces of " +
+                     "threads of this size, so it couldn't rule out a nearer place, and whether the threads touch isn't proved. This is Kerf's limit, not a fault in the model.",
+                     pair.Message);
     }
 
     [Fact]

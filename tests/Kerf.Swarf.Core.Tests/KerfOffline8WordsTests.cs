@@ -57,7 +57,7 @@ public sealed class KerfOffline8WordsTests
         static Diagnostic Mesh(double proven) => Diagnostic.Warning(Kerf.Meshing.Mesher.DeflectionExceeded, "Kerf's words.")
             .WithValue("largest", 0.0106101).WithValue("measured", 0.0103699).WithValue("tolerance", 0.01).WithValue("proven", proven);
         Assert.Equal("Some of the loft's faces are meshed further off the true surface than the tolerance of 0.01 mm: " +
-                     "a point of the mesh is at least 0.01036 mm off it, and none is more than 0.01062 mm off.", Said("op.loft", "Loft", Mesh(1)).Message);
+                     "a point of the mesh is at least 0.01036 mm off it, and Kerf bounds it at about 0.01062 mm.", Said("op.loft", "Loft", Mesh(1)).Message);
         Assert.StartsWith("Some of the loft's faces may be meshed further off the true surface than the tolerance of 0.01 mm: Kerf couldn't confirm they're within it.",
                           Said("op.loft", "Loft", Mesh(0)).Message, StringComparison.Ordinal);
     }
@@ -77,7 +77,7 @@ public sealed class KerfOffline8WordsTests
         var said = Explain.Error("op.extrude", "Extrude", null, refused);
         Assert.StartsWith("The taper opens out a sharp corner of the profile where a curve meets another side", said.Message, StringComparison.Ordinal);
         Assert.Contains("curve away from each other 0.0586 mm along", said.Message, StringComparison.Ordinal);
-        Assert.Contains("Beside a curve, a sharp corner parts almost at once.", said.Message, StringComparison.Ordinal);
+        Assert.Contains("Beside a side curved as tightly as this, a sharp corner parts almost at once.", said.Message, StringComparison.Ordinal);
         Assert.Equal("Kerf's words, naming the corner.", said.Detail);
     }
 }

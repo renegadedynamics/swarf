@@ -404,6 +404,10 @@ public static class FeatureDepth
 
     private static readonly Fault CantOffset = new(Check.CantOffset, "the profile can't be offset");
 
+    /// <summary>How far along, in millimetres, a corner's sides part for that to be "almost at once" (Kerf's 4 of
+    /// Liberation Sans at 1°: 0.0586): a tenth of a millimetre, under any extrusion a maker means.</summary>
+    internal const double Soon = 0.1;
+
     private static Fault Closes(string said) => new(Check.Closes, said);
 
     private static Fault ChangesShape(string said) => new(Check.ChangesShape, said);
@@ -1569,13 +1573,14 @@ public static class FeatureDepth
             {
                 // Beside a curve that bends tightly at its end (a font's letters: a radius of a hundredth of a millimetre), the
                 // sides part almost at once, a few microns along, so a shorter extrusion is offered only where it is a real
-                // length; rounding the corner in the sketch removes the cause. (Kerf's own rounded corner kind isn't in this
-                // Kerf, so it isn't offered.)
+                // length, and "almost at once" is said only where they part within Soon; rounding the corner in the sketch
+                // removes the cause. (Kerf's own rounded corner kind isn't in this Kerf, so it isn't offered.)
                 var parts = double.IsFinite(fault.Bound) ? fault.Bound : double.NaN;
                 // The Distance advised is confirmed by building it, as every advised figure is: Kerf refuses at the first
                 // corner it meets, and another (of another face, or further round) may part sooner, so each nearer parting
                 // is taken in turn until one builds; a figure not confirmed is left out.
                 var shortest = double.IsFinite(parts) && !through ? Down(parts * (both ? 2 : 1)) : 0;
+                double? soonest = null;
                 for (var n = 0; shortest > 0; n++)
                 {
                     var tried = shortest;
@@ -1585,7 +1590,14 @@ public static class FeatureDepth
                         break;
                     }
 
-                    shortest = n < 8 && again is { Check: Check.KerfCornerUnmet } sooner && Down(sooner.Bound * (both ? 2 : 1)) is var next && next < shortest ? next : 0;
+                    if (n < 8 && again is { Check: Check.KerfCornerUnmet } sooner && Down(sooner.Bound * (both ? 2 : 1)) is var next && next < shortest)
+                    {
+                        (shortest, soonest) = (next, sooner.Bound);
+                    }
+                    else
+                    {
+                        shortest = 0;
+                    }
                 }
 
                 return new Refused("swarf.taper-corner-unmet",
@@ -1593,8 +1605,10 @@ public static class FeatureDepth
                     (double.IsFinite(parts) ? $" {Checks.Fine(parts)} mm along{(both ? " each side" : "")}" : "") +
                     ": the taper opens the corner out, so each side is carried on past its end along its own curve (a line along itself, an arc round its circle, " +
                     "a free-form curve round the circle it bends by there), and these curve away from each other, so past there the taper has no sharp corner. " +
-                    "Beside a curve, a sharp corner parts almost at once. Kerf's words below give the corner's place.",
-                    (shortest > 0 && !through ? $"Make the Distance at most {F(shortest)} mm, or the taper smaller; or " : "Make the taper smaller; or ") +
+                    (parts <= Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") + "Kerf's words below give the corner's place.",
+                    (shortest > 0 && !through
+                        ? $"Make the Distance at most {F(shortest)} mm{(soonest is { } other ? $" (another corner parts sooner, {Checks.Fine(other)} mm along{(both ? " each side" : "")})" : "")}, or the taper smaller; or "
+                        : "Make the taper smaller; or ") +
                     "round that corner in the sketch (a fillet there), so no sharp corner meets the curve; or extrude it straight, with a Taper of 0°.");
             }
 

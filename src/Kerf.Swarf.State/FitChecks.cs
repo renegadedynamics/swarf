@@ -681,7 +681,7 @@ public static class FitChecks
         {
             return new FitPair(a, b, FitKind.Borderline, "swarf.fit-borderline",
                                $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {Checks.Fine(d - least)} mm, so {what} is too near to call: " +
-                               $"they may be as little as {Checks.Fine(least)} mm apart. Move them apart a little (0.01 mm will do) to be sure of the gap.")
+                               $"they may be as little as {Under(least, d < line ? d : gap)} mm apart. Move them apart a little (0.01 mm will do) to be sure of the gap.")
             {
                 Distance = d, Nearest = near,
             };
@@ -736,10 +736,18 @@ public static class FitChecks
         flanks ??= apart;
         if (flanks is { Proved: false } loose && loose.Least <= Meeting)
         {
-            return new FitPair(a, b, FitKind.Unchecked, Unproven,
-                               $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together{(thread.InStep ? ", but" : " but aren't in step (one is moved along the axis by other than whole pitches), and")} " +
-                               $"couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart " +
-                               "and couldn't prove there is no nearer place, so whether the threads touch isn't known.")
+            // In step, the flanks are the allowances' fit by construction, and what is unproved is Kerf's limit: it can't yet
+            // prove a distance between helical faces (B-splines it searches; its decision 11305, "Not changed"), which for
+            // the coarse threads (M8, M10, M12) leaves no least at all. Said so plainly, and still a warning, as Kerf hasn't
+            // shown they don't touch. Out of step there is no construction to stand on.
+            return new FitPair(a, b, FitKind.Unchecked, Unproven, thread.InStep
+                ? $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, in step, so their flanks are the fit their allowances leave by construction " +
+                  $"({Mm(thread.Allowances)} mm on the diameter between them), and Kerf found them {Checks.Fine(loose.Found)} mm apart; but Kerf can't yet prove a distance " +
+                  $"between the helical faces of threads of this size, so it couldn't rule out a nearer place, and whether the threads touch isn't proved. " +
+                  "This is Kerf's limit, not a fault in the model."
+                : $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together but aren't in step (one is moved along the axis by other than whole pitches), and " +
+                  $"couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart " +
+                  "and couldn't prove there is no nearer place, so whether the threads touch isn't known.")
             {
                 Distance = loose.Found, Nearest = near,
             };
@@ -1187,6 +1195,24 @@ public static class FitChecks
     {
         var v = Math.Abs(value);
         return Figure(v >= 10 ? Math.Round(value, 1) : v >= 1 ? Math.Round(value, 2) : v >= 0.01 ? Math.Round(value, 3) : Significant(value));
+    }
+
+    /// <summary>The least a pair may be apart, under the line it is too near (the least gap, or a figure found), with as
+    /// many places as it takes to tell it from that line.</summary>
+    public static string Under(double value, double gap)
+    {
+        // As many places as it takes for the figure to read under the line, then cut down there, so "as little as" never
+        // says more than Kerf proved: 0.1999998 against 0.2, not "0.2".
+        for (var places = 4; places <= 12; places++)
+        {
+            if (Math.Round(value, places) < gap)
+            {
+                var scale = Math.Pow(10, places);
+                return Figure(Math.Floor(value * scale) / scale);
+            }
+        }
+
+        return Checks.Fine(value);
     }
 
     /// <summary>A gap closer than the least gap, with as many places as show it is closer: 0.1999, never 0.2.</summary>

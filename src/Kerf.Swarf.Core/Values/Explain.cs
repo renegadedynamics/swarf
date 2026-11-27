@@ -271,7 +271,9 @@ public static class Explain
         new(["op.extrude"], ["modeling.taper-corner-unmet"], c =>
             ("The taper opens out a sharp corner of the profile where a curve meets another side, and the two sides, carried on past their ends along their own curves, " +
              $"curve away from each other{(c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is { } parts ? $" {Operations.Checks.Fine(parts)} mm along" : "")}, " +
-             "so past there the taper has no sharp corner. Beside a curve, a sharp corner parts almost at once. Kerf's words below give the corner's place.",
+             "so past there the taper has no sharp corner. " +
+             (c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is <= Operations.FeatureDepth.Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") +
+             "Kerf's words below give the corner's place.",
              "Make the Distance shorter or the Taper smaller; or round that corner in the sketch, so no sharp corner meets the curve.")),
         new(["op.extrude"], ["modeling.taper-not-offset", "modeling.taper-inexact"], _ =>
             ("Kerf can't taper this profile and be sure it is right.", "Extrude it straight, with a Taper of 0°, or taper a profile of lines and arcs.")),

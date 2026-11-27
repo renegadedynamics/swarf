@@ -3670,7 +3670,9 @@ the choices are there for those who want them.
   November 2026, `kerf/offline-8`): Kerf 0.10.0-offline.8 carries `proven` (its decision 11301), so a mesh Kerf proves
   past the tolerance is said "are meshed further … at least *measured*, none more than *largest*" (the bump extruded at
   0.001 mm, the duct's check mesh at 0.01 mm), and one it only can't confirm "may be"; a node's mesh warning is said the
-  same way (C9). An STL's or a 3MF's writer's warnings are kept on the export.
+  same way (C9). An STL's or a 3MF's writer's warnings are kept on the export. Kerf's `largest` is said as "Kerf bounds it
+  at about …", never as a most no point passes, as it is sampled on some surfaces (an offset's; request 54 asks Kerf to
+  say which), and every other warning of a check's mesh is said beside the checks (C9's entry point).
 - **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the
@@ -4634,7 +4636,11 @@ share 1e-7 mm³, under the overlap's least, and touch "sharing only 0.0000001 mm
 never "with nothing shared", which is said only where Kerf's intersection shares nothing. A pair Kerf couldn't prove apart
 at all "may even touch or overlap". A check mesh Kerf proves past its tolerance (`proven`) is said to be off, "a point of
 the mesh is at least …", where offline.7 could say only "may be". Threads are unchanged (C9: Kerf proves no least of their
-helical flanks).
+helical flanks); *changed* in round 2: a pair of coarse threads in step whose flanks Kerf can't prove apart at all (M8,
+M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flanks are the allowances' fit by
+construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the
+model. A borderline pair's least is said with as many places as tell it from the line ("as little as 0.1999999 mm"),
+cut down, never rounded up to the gap.
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
@@ -6448,13 +6454,15 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   **Kerf follows a taper's outline exactly**, carrying a side past a sharp corner along its end's circle of curvature
   (rule C), so most of a font's letters build (the capitals at 1° over 1 mm, the A among them, refused before as
   `swarf.taper-not-built`; Swarf's guard can't offset a letter in the plane, so it says `swarf.taper-unchecked`, a
-  warning), and Kerf's blob, lofted and warned at 20° and refused at 50° before, is ruled clean. **A corner whose sides
+  warning, kept as the guard catches assembly faults Kerf's checks of the sides can't; request 55 asks Kerf for the
+  figures its trace already has), and Kerf's blob, lofted and warned at 20° and refused at 50° before, is ruled clean. **A corner whose sides
   part** (`modeling.taper-corner-unmet`, with `bound` and `face`) is `swarf.taper-corner-unmet`: "at a sharp corner of
   the profile (or of the face named, from Kerf's `face`) where a curve meets another side, the two sides part 0.0586 mm
-  along: … Beside a curve, a sharp corner parts almost at once"; Kerf's words, the detail, give the corner's point, which
+  along: …", with "Beside a side curved as tightly as this, a sharp corner parts almost at once" only where they part
+  within a tenth of a millimetre (`FeatureDepth.Soon`: the 4, not the y at 0.6484); Kerf's words, the detail, give the corner's point, which
   no value carries yet (docs/kerf-requests.md, 53). What to try is a Distance at most the bound, confirmed by building it
   (a nearer corner that parts sooner, of another face, is taken in turn, and a figure that doesn't build isn't offered:
-  "p4y", refused at the p, 0.1708 mm along, is advised 0.05 mm, as its 4 parts sooner), a smaller taper, or the corner rounded in the sketch; Kerf's own rounded corner kind,
+  "p4y", refused at the p, 0.1708 mm along, is advised "at most 0.05 mm (another corner parts sooner, 0.0586 mm along)"), a smaller taper, or the corner rounded in the sketch; Kerf's own rounded corner kind,
   which is to come before 1.0, isn't in this Kerf and isn't offered. **Kerf couldn't follow the outline** (a
   `modeling.taper-not-offset` with no bound, where it can't solve a corner's crossing or a free-form side comes to a stop)
   is said as Kerf's fault, not the taper's size, with no figure offered; faces Kerf can't taper however slightly are named
