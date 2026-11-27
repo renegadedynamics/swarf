@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using Kerf.Booleans;
 using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Modeling;
@@ -10,6 +9,7 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Checks = Kerf.Swarf.Core.Operations.Checks;
 using Distances = Kerf.Swarf.Core.Operations.Distances;
+using Intersections = Kerf.Swarf.Core.Operations.Intersections;
 using Shape = Kerf.Topology.Shape;
 
 namespace Kerf.Swarf.State;
@@ -554,7 +554,27 @@ public static class FitChecks
         }
 
         booleans++;
-        var common = BooleanOperations.Common([sa], [sb], null, null, cancellationToken);
+        // Kerf's intersection through its entry point (Intersections.Common, as Distances.Between is for a distance): its
+        // warnings said among what wasn't checked, for the pair, and one that leaves it in doubt decides nothing.
+        var intersected = Intersect(sa, sb, nameA, nameB, "intersection", missed, cancellationToken);
+        var common = intersected.Result;
+        // Measured through an approximation, nought shows no two real points that close: without an intersection to stand
+        // on, not even that they meet is known (Gap says so).
+        if (apart.Approximated && (intersected.Doubtful || common.IsFailure))
+        {
+            return Gap(a, b, nameA, nameB, apart, (pa, pb), gap, "");
+        }
+
+        if (intersected.Doubtful && common.IsSuccess)
+        {
+            return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-unchecked",
+                               $"{Cap(nameA)} and {nameB} meet, but couldn't be checked further: Kerf intersected them only with a warning that leaves the intersection in " +
+                               "doubt (said with what wasn't checked), so whether they overlap or only touch isn't known.")
+            {
+                Distance = 0, Nearest = (pa, pb),
+            };
+        }
+
         if (!common.TryGetValue(out var shared))
         {
             // A tapped part and its bolt whose intersection Kerf refused: said by the thread, never clear, never an overlap.
@@ -597,16 +617,26 @@ public static class FitChecks
             };
         }
 
+        // Kerf's figure passed through an approximation it kept past its tolerance: nought by it shows no two real points
+        // that close, so that they touch isn't known, and is said as the gap is (Gap), never as touching.
+        if (apart.Approximated)
+        {
+            return Gap(a, b, nameA, nameB, apart, (pa, pb), gap, "");
+        }
+
         // Touching: where faces lie on one another, their area; else they meet along an edge or at a point. What Kerf's
         // intersection shares under the overlap's least is said with its figure, never as nothing: from Kerf
         // 0.10.0-offline.8 (its decision 11302) shapes overlapping by under 0.001 read nought apart, so they come here.
         var none = volume > 0 ? $"sharing only {Volume(volume)}, too little to count as an overlap" : "with nothing shared";
-        var (area, contact, lines, whole, refused) = Contact(sa, sb, mostBooleans, ref booleans, cancellationToken);
+        var (area, contact, lines, whole, refused, doubtful) = Contact(sa, sb, nameA, nameB, missed, mostBooleans, ref booleans, cancellationToken);
         return new FitPair(a, b, FitKind.Touching, "swarf.fit-touching",
                            (area > 1e-9 ? $"{Cap(nameA)} and {nameB} touch, face to face over {(whole ? "" : "at least ")}{AreaSaid(area)}, {none}"
                             : whole ? $"{Cap(nameA)} and {nameB} touch, along an edge or at a point (no face lies on another), {none}"
                             // Faces Kerf couldn't intersect: whether they lie on each other isn't known, and isn't guessed.
                             : refused ? $"{Cap(nameA)} and {nameB} touch, {none} (whether face to face isn't known: Kerf couldn't intersect some of their faces lying in one plane)"
+                            // Faces Kerf intersected only with a warning that leaves it in doubt: not taken as not lying on each other.
+                            : doubtful ? $"{Cap(nameA)} and {nameB} touch, {none} (whether face to face isn't known: Kerf intersected some of their faces lying in one plane " +
+                                         "only with a warning that leaves it in doubt, said with what wasn't checked)"
                             // The bound reached before the faces were looked at: where they touch isn't known, and isn't guessed.
                             : $"{Cap(nameA)} and {nameB} touch, {none} (whether face to face wasn't looked at: the check's bound was reached)") +
                            $": printed together, they would fuse there. To print them together as separate parts, leave at least {Mm(gap)} mm between them.")
@@ -621,6 +651,19 @@ public static class FitChecks
     private static Distances.Taken Measure(Shape a, Shape b, string nameA, string nameB, List<FitLine> missed, CancellationToken cancellationToken)
     {
         var taken = Distances.Between(a, b, new DistanceOptions { Parallel = true }, cancellationToken);
+        foreach (var n in taken.Said)
+        {
+            Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Message}");
+        }
+
+        return taken;
+    }
+
+    // Kerf's intersection of two of the pair's shapes (Intersections.Common, the one way Swarf takes one outside a node): its
+    // warnings said among what wasn't checked, for the pair, each once.
+    private static Intersections.Taken Intersect(Shape a, Shape b, string nameA, string nameB, string noun, List<FitLine> missed, CancellationToken cancellationToken)
+    {
+        var taken = Intersections.Common(a, b, noun, cancellationToken);
         foreach (var n in taken.Said)
         {
             Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Message}");
@@ -974,15 +1017,17 @@ public static class FitChecks
 
     // The faces of two solids lying on one another (flat, facing each other, in one plane), the area they share, the box
     // round it and its edges; at most 32 pairs of faces, each an intersection counted against the bound. Not whole where the
-    // bound was reached, or where Kerf refused a pair's intersection (Refused): an area left out is never said as none.
-    private static (double Area, Bounds? Box, IReadOnlyList<Vector3> Lines, bool Whole, bool Refused) Contact(Shape a, Shape b, int mostBooleans, ref int booleans, CancellationToken cancellationToken)
+    // bound was reached, where Kerf refused a pair's intersection (Refused), or where it intersected one only with a warning
+    // that leaves it in doubt (Doubtful, its area not counted): an area left out is never said as none.
+    private static (double Area, Bounds? Box, IReadOnlyList<Vector3> Lines, bool Whole, bool Refused, bool Doubtful) Contact(Shape a, Shape b, string nameA, string nameB,
+        List<FitLine> missed, int mostBooleans, ref int booleans, CancellationToken cancellationToken)
     {
         var (fa, fb) = (a.Faces().Where(f => f.IsPlanar is not null).ToList(), b.Faces().Where(f => f.IsPlanar is not null).ToList());
         var area = 0.0;
         Bounds? box = null;
         var lines = new List<Vector3>();
         var tried = 0;
-        var refused = false;
+        var (refused, doubtful) = (false, false);
         foreach (var f in fa)
         {
             var (nf, cf) = (f.NormalAt(), f.Center());
@@ -1009,13 +1054,15 @@ public static class FitChecks
 
                 if (tried++ >= 32 || booleans >= mostBooleans)
                 {
-                    return (area, box, lines, false, refused);
+                    return (area, box, lines, false, refused, doubtful);
                 }
 
                 booleans++;
-                var shared = BooleanOperations.Common([(Shape)f], [(Shape)g], null, null, cancellationToken);
+                var intersected = Intersect(f, g, nameA, nameB, "intersection of their faces", missed, cancellationToken);
+                var shared = intersected.Result;
                 refused |= shared.IsFailure;
-                if (shared.TryGetValue(out var on) && !on.Shape.IsEmpty)
+                doubtful |= intersected.Doubtful;
+                if (!intersected.Doubtful && shared.TryGetValue(out var on) && !on.Shape.IsEmpty)
                 {
                     var faceArea = on.Shape.Faces().Sum(x => x.Area);
                     if (faceArea > 1e-9)
@@ -1030,7 +1077,7 @@ public static class FitChecks
             }
         }
 
-        return (area, box, lines, !refused, refused);
+        return (area, box, lines, !refused && !doubtful, refused, doubtful);
     }
 
     // Why Kerf couldn't measure or intersect, where it is that a point couldn't be placed (Kerf 0.10.0, decision 9502): it

@@ -464,7 +464,9 @@ public static class Measuring
         var nearest = apart.Found;
         var (pa, pb) = (found.Solutions[0].OnA, found.Solutions[0].OnB);
         double? least = apart.Proved ? null : apart.Least;
-        var two = TwoReadings(a, b, settings, title, nearest, pa, pb);
+        // The view's line between the two points Kerf found carries the nearest figure, said as the reading is: "about" where
+        // Kerf measured through an approximation, "at most" where it couldn't prove the nearest.
+        var two = TwoReadings(a, b, settings, title, nearest, pa, pb, apart.Approximated ? "about" : apart.Proved ? null : "at most");
         // Kerf's other warnings on the distance (an approximation kept past its tolerance), said beside the figures, which
         // they leave unproved.
         var warned = new List<string>();
@@ -476,9 +478,12 @@ public static class Measuring
         return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated);
     }
 
-    private static Measurement TwoReadings(Thing a, Thing b, Settings settings, string title, double nearest, Point3D pa, Point3D pb)
+    private static Measurement TwoReadings(Thing a, Thing b, Settings settings, string title, double nearest, Point3D pa, Point3D pb, string? qualified)
     {
         string L(double mm) => Length(settings, mm);
+        // The nearest figure where it labels the line between Kerf's two found points (every other figure here is of the
+        // picks' own geometry: a corner's vertex, an edge's line, a face's plane, a hole's axis).
+        var nearestLabel = qualified is null ? L(nearest) : $"{qualified} {L(nearest)}";
         var near = (V.Of(pa), V.Of(pb));
         Reading NearestReading(string? note = null) => new(Nearest, L(nearest), note ?? "between the closest points");
 
@@ -566,7 +571,7 @@ public static class Measuring
                 var between = Math.Abs(Math.PI / 2 - Angle(s.Direction, f.Normal));
                 return new Measurement(title, [new(AngleBetween, Degrees(between), "between the edge and the face"), NearestReading()], $"{Degrees(between)}")
                 {
-                    Mark = Line(near.Item1, near.Item2, L(nearest)) with { Lines = nearest < Tiny ? [] : [new MeasureLine(near.Item1.F, near.Item2.F)] },
+                    Mark = Line(near.Item1, near.Item2, nearestLabel) with { Lines = nearest < Tiny ? [] : [new MeasureLine(near.Item1.F, near.Item2.F)] },
                 };
             }
 
@@ -577,7 +582,7 @@ public static class Measuring
                 var apart = (foot - r.Centre).Length;
                 if (apart < Tiny)
                 {
-                    return OneAxis(title, r, q, nearest, near, settings);
+                    return OneAxis(title, r, q, nearest, nearestLabel, near, settings);
                 }
 
                 return Readings(title, [new(CentreToCentre, L(apart), "between the axes"), NearestReading("between the rims")], $"{L(apart)} centre to centre",
@@ -590,7 +595,7 @@ public static class Measuring
                 angle = Math.Min(angle, Math.PI - angle);
                 return new Measurement(title, [new(AngleBetween, Degrees(angle), "between the axes"), NearestReading()], $"{Degrees(angle)} between the axes")
                 {
-                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, L(nearest)),
+                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, nearestLabel),
                 };
             }
 
@@ -621,7 +626,7 @@ public static class Measuring
             default:
                 return new Measurement(title, [NearestReading()], $"{L(nearest)} nearest")
                 {
-                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, L(nearest)),
+                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, nearestLabel),
                 };
         }
     }
@@ -636,13 +641,13 @@ public static class Measuring
     /// in the pair no distance along the axis is given, only that they share it, their diameters and the nearest
     /// distance, which is the shapes' own.
     /// </summary>
-    private static Measurement OneAxis(string title, Round r, Round q, double nearest, (V, V) near, Settings settings)
+    private static Measurement OneAxis(string title, Round r, Round q, double nearest, string nearestLabel, (V, V) near, Settings settings)
     {
         string L(double mm) => Length(settings, mm);
         var diameters = new Reading("Diameters", [new Figure(L(2 * r.Radius)), new Figure(L(2 * q.Radius), "and")]);
         var nearestReading = new Reading(Nearest, L(nearest), nearest < Tiny ? "they touch" : "between the closest points");
         MeasureMark? nearestLine = nearest < Tiny ? null
-            : new MeasureMark(L(nearest), ((near.Item1 + near.Item2) / 2).F, default) { Lines = [new MeasureLine(near.Item1.F, near.Item2.F)], Points = [near.Item1.F, near.Item2.F] };
+            : new MeasureMark(nearestLabel, ((near.Item1 + near.Item2) / 2).F, default) { Lines = [new MeasureLine(near.Item1.F, near.Item2.F)], Points = [near.Item1.F, near.Item2.F] };
         if (!r.IsFace && !q.IsFace)
         {
             var apart = Math.Abs((q.Centre - r.Centre).Dot(r.Axis.Unit));

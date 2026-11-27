@@ -454,6 +454,42 @@ public sealed class MeasuringTests
             Assert.Equal(Measuring.Approximate, nearest.Note);
             Assert.DoesNotContain("at most", m.Headline, StringComparison.Ordinal);
             Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
+            // Every figure taken from the two points Kerf found is "about": the reading, and the label on the view's line
+            // between them.
+            Assert.Equal("about 0.1 mm", m.Mark!.Label);
+            Assert.All(m.Readings.Where(r => r.Figures.Any(f => f.Text == nearest.Figures[0].Text)), r => Assert.Equal(Measuring.Approximate, r.Note));
+        }
+
+        // Plain, the line's label is the figure alone.
+        Assert.Equal("0.1 mm", Measuring.Picks(part, [hole, peg], Mm, "parts").Mark!.Label);
+    }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_couldnt_prove_labels_its_line_at_most()
+    {
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotate(Kerf.Modeling.Axis.X, 0.000573);
+        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+        Assert.StartsWith("at most 0.0999", m.Mark!.Label, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_corners_figures_are_their_own_points_not_kerfs_found_ones()
+    {
+        // Two corners' straight distance and its figures along each axis are of the corners' own vertices, which no
+        // approximation moves, so they stay plain; the distance's warning is still said beside them.
+        var a = Corner(Block, p => Near(p.X, -20) && Near(p.Y, -15) && Near(p.Z, -10));
+        var b = Corner(Block, p => Near(p.X, 20) && Near(p.Y, 15) && Near(p.Z, 10));
+        var plain = Measuring.Picks(Block, [a, b], Mm, "the block");
+        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
+        {
+            var m = Measuring.Picks(Block, [a, b], Mm, "the block");
+            static string Said(Reading r) => $"{r.Label}: {string.Join(", ", r.Figures.Select(f => $"{f.Prefix} {f.Text}"))} ({r.Note})";
+            Assert.Equal(plain.Readings.Select(Said), m.Readings.Select(Said));
+            Assert.Contains(m.Readings, r => r.Label == "Along each axis");
+            Assert.Equal(plain.Headline, m.Headline);
+            Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
         }
     }
 }

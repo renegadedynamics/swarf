@@ -4,11 +4,30 @@ namespace Kerf.Swarf.Core.Values;
 /// A test's way to give every Kerf distance and mesh Swarf takes (<see cref="Operations.Distances.Between"/>,
 /// <see cref="Export.SolidMesh.Of"/>) a warning Kerf rarely gives, so each path is shown to say it: a warning Kerf can raise
 /// on any watched result (its <c>geometry.conversion-inexact</c>), which no ordinary case meets. Scoped to the calling flow,
-/// so tests running together don't see each other's; nothing is added outside one.
+/// so tests running together don't see each other's; nothing is added outside one. A Boolean's
+/// (<see cref="Operations.Intersections.Common"/>) is forced on its own (<see cref="Booleans"/>), so a test can warn the
+/// intersection alone and leave the distance that led to it plain.
 /// </summary>
 internal static class KerfSeam
 {
     private static readonly AsyncLocal<IReadOnlyList<Diagnostic>?> Extra = new();
+
+    private static readonly AsyncLocal<(Func<Kerf.Topology.Shape, Kerf.Topology.Shape, bool>? Which, IReadOnlyList<Diagnostic> Warnings)?> OnBooleans = new();
+
+    /// <summary>Adds <paramref name="warnings"/> to every successful intersection taken through its entry point, or to those
+    /// of the shapes <paramref name="which"/> picks, until disposed.</summary>
+    internal static IDisposable Booleans(Func<Kerf.Topology.Shape, Kerf.Topology.Shape, bool>? which, params Diagnostic[] warnings)
+    {
+        var before = OnBooleans.Value;
+        OnBooleans.Value = (which, warnings);
+        return new Restore(() => OnBooleans.Value = before);
+    }
+
+    /// <summary>The intersection of <paramref name="a"/> and <paramref name="b"/> with any warnings the seam adds to it.</summary>
+    internal static Result<T> WithBoolean<T>(Result<T> result, Kerf.Topology.Shape a, Kerf.Topology.Shape b) =>
+        OnBooleans.Value is { } seam && (seam.Which?.Invoke(a, b) ?? true) && result.TryGetValue(out var value)
+            ? Result<T>.Success(value, [.. result.Diagnostics, .. seam.Warnings])
+            : result;
 
     /// <summary>Adds <paramref name="warnings"/> to every successful result taken through the entry points until disposed.</summary>
     internal static IDisposable Adding(params Diagnostic[] warnings)

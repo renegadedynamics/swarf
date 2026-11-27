@@ -53,10 +53,14 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// <summary>
     /// A shape's triangles as Kerf's shorthand gives them (its own tolerance for the shape), for code that reads figures
     /// off them (an imported face's triangles, a point inside a drawing's face). The shorthand raises its warnings into
-    /// Kerf's capture scopes, every one open on the flow, so within a node they are the node's already
-    /// (<see cref="KerfWarnings.Around"/>'s scope), and passed on again they would be said twice; outside one they are
-    /// captured here and kept as <see cref="Warned.KeepOnce"/> keeps them. The view's display meshes, which measure
-    /// nothing, use Kerf's shorthand directly.
+    /// Kerf's capture scopes, every one open on the flow, so within a node's work they are the node's already
+    /// (<see cref="KerfWarnings.Around"/>'s scope), and passed on again they would be said twice; and so within work outside a
+    /// node that gathers them to say (<see cref="KerfWarnings.Gathered{T}"/>: Make editable, the one such caller). With no
+    /// scope open at all there is no one to say them to: they are captured here and given to <see cref="Warned.KeepOnce"/>,
+    /// which keeps them only within an exported Build's <see cref="Warned.Said"/> (and so, in Swarf, only in a test that
+    /// begins one). One Swarf caller is there: the C# export writing a drawing's regions, which works out again which the
+    /// node keeps, as the node did, so the same warnings are the node's, said on its value and in the export's header. The
+    /// view's display meshes, which measure nothing, use Kerf's shorthand directly.
     /// </summary>
     public static Kerf.Modeling.ShapeMesh Triangulated(Shape shape)
     {

@@ -565,12 +565,16 @@ public static class Checks
         /// 1 mm, but couldn't prove there is no nearer place, and it may be as little as 0.6 mm".</summary>
         public string Figures(string what, double less = 0) => Proved
             ? $"Kerf measured {what} as {Fine(System.Math.Max(0, Found - less))} mm, proved only to within {Fine(Found - Least)} mm"
-            : $"Kerf found {what} {Fine(System.Math.Max(0, Found - less))} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
+            : $"Kerf found {what} {About}{Fine(System.Math.Max(0, Found - less))} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
 
         /// <summary>How the figure stands, in Swarf's words: "proved to within 0.0002 mm", or what Kerf couldn't prove.</summary>
         public string Said => Proved
             ? $"Kerf proves a distance to within {Fine(Found - Least)} mm"
-            : $"Kerf found them {Fine(Found)} mm apart but couldn't prove there is no nearer place: {Lowest}";
+            : $"Kerf found them {About}{Fine(Found)} mm apart but couldn't prove there is no nearer place: {Lowest}";
+
+        /// <summary>"about " where the figure was measured through an approximation (<see cref="Approximated"/>), so is of
+        /// shapes Kerf moved; nothing otherwise.</summary>
+        public string About => Approximated ? "about " : "";
 
         /// <summary>The least it may be, in words: "the least may be as little as 0.0993 mm", or that they may even touch or overlap (a point Kerf couldn't place inside or outside a solid leaves nothing proved).</summary>
         public string Lowest => Least <= 1e-6 ? "they may even touch or overlap" : $"the least may be as little as {Fine(Least)} mm";

@@ -129,7 +129,13 @@ public static class EditableDrawing
 
     /// <summary>A drawing made a sketch: the sketch node (its id, name and plane the import's), what it holds, and what the
     /// import left out of the file (text, images, by kind and count), which the sketch hasn't either.</summary>
-    public sealed record Made(Node Sketch, Tally Tally, IReadOnlyDictionary<string, int> LeftOut);
+    public sealed record Made(Node Sketch, Tally Tally, IReadOnlyDictionary<string, int> LeftOut)
+    {
+        /// <summary>What Kerf warned of in making and checking it (its faces, the sketch's solve, the points inside its faces
+        /// that keep them), in Swarf's words, for the maker to be told with what it became: never dropped, as this work is
+        /// no node's.</summary>
+        public IReadOnlyList<Notice> Warnings { get; init; } = [];
+    }
 
     // ----- The curves, as the sketch will hold them
 
@@ -185,6 +191,24 @@ public static class EditableDrawing
     /// </summary>
     public static (Made? Made, ErrorValue? Refused) Of(Node import, DrawingData drawing, string name, DrawingSketch.FacesFrom facesFrom,
         CancellationToken cancellationToken = default)
+    {
+        // This work is no node's, so what Kerf warns in it is gathered here (KerfWarnings.Gathered, as a node's work is) and
+        // said with the answer, on the sketch made or on the refusal.
+        var ((made, refused), warnings) = KerfWarnings.Gathered(() => Making(import, drawing, name, facesFrom, cancellationToken));
+        var said = Said(warnings);
+        return said.Count == 0 ? (made, refused)
+            : made is not null ? (made with { Warnings = said }, refused)
+            : (made, refused is null ? null : refused with { Warnings = [.. refused.Warnings, .. said] });
+    }
+
+    /// <summary>Kerf's warnings in Swarf's words, for the sketch made of the drawing, each said once.</summary>
+    private static IReadOnlyList<Notice> Said(IReadOnlyList<Diagnostic> warnings) =>
+        Explain.Notices("make-editable", null, null,
+                        [.. Notice.Of(warnings).GroupBy(n => (n.Code, n.Detail)).Select(g => g.First() with { Count = g.Sum(n => n.Count) })],
+                        noun: "sketch made of the drawing");
+
+    private static (Made? Made, ErrorValue? Refused) Making(Node import, DrawingData drawing, string name, DrawingSketch.FacesFrom facesFrom,
+        CancellationToken cancellationToken)
     {
         // Counted before Kerf makes any of the drawing's faces, so a drawing of thousands of curves is refused at once.
         var planned = DrawingSketch.Plan(drawing, name, cancellationToken, facesFrom);

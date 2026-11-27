@@ -105,7 +105,7 @@ public static class Editable
         if (answer.Made is not { } made)
         {
             var refused = answer.Refused ?? new ErrorValue(EditableDrawing.DiffersCode, "It couldn't be made editable.");
-            return s with { Refusal = $"{refused.Message}{(refused.Try is { } t ? " " + t : "")} ({refused.Code})" };
+            return s with { Refusal = $"{refused.Message}{(refused.Try is { } t ? " " + t : "")} ({refused.Code}){Warnings(refused.Warnings)}" };
         }
 
         var after = s.Graph.Replace(made.Sketch);
@@ -198,8 +198,13 @@ public static class Editable
             : others.Count == 0
                 ? $"{follows}: the document no longer reads it from {file.Path}, and the file itself is left where it is."
                 : $"{follows}; the document still reads it from {file.Path} for {string.Join(", ", others)}.");
-        return string.Join(" ", words);
+        return string.Join(" ", words) + Warnings(made.Warnings);
     }
+
+    // What Kerf warned of in the work (EditableDrawing gathers it, as this work is no node's), said after the rest, each with
+    // its code, never dropped.
+    private static string Warnings(IReadOnlyList<Notice> warnings) =>
+        warnings.Count == 0 ? "" : " Kerf warned while making it: " + string.Join(" ", warnings.Select(w => $"{w.Message}{(w.Try is { } t ? " " + t : "")} ({w.Code})"));
 
     // Whether two nodes keep one file: the same content kept in the document, or the same path.
     private static bool Same(FileValue a, FileValue b) =>
