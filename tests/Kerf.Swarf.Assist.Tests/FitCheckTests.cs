@@ -18,6 +18,7 @@ namespace Kerf.Swarf.Assist.Tests;
 /// a tapped hole, each 0.2 mm in allowance, meets it nowhere, its flanks 0.1 mm off (the 0.2 mm radial shift between the
 /// forms times the sine of the flank's 30°); a nut 0.1 mm off every face of its trap's pocket, 0.1 mm.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(36, "Bolts in tapped holes, each threaded and checked: up to 36 s a case, 71 s in all, on a loaded machine (27 November 2026).")]
 public sealed class FitCheckTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -256,6 +257,12 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var pair = Assert.Single((await Check(graph)).Pairs);
         Assert.InRange(pair.Distance!.Value, flanks - 0.0005, flanks + 0.0005);
         Assert.Equal(inStep, pair.Message.Contains("by construction", StringComparison.Ordinal));
+        // Out of step is a warning, never a quiet note, though Kerf proves the flanks apart (27 November 2026).
+        Assert.Equal(inStep, pair.Note);
+        if (!inStep && pair.Kind != FitKind.Unchecked)
+        {
+            Assert.Equal((FitKind.OutOfStep, "swarf.fit-thread-out-of-step"), (pair.Kind, pair.Code));
+        }
         Assert.Equal(!inStep, pair.Message.Contains("aren't in step", StringComparison.Ordinal));
         Assert.DoesNotContain("to the last place", pair.Message, StringComparison.Ordinal);
     }

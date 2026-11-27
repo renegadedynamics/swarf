@@ -29,6 +29,10 @@ public enum FitKind
     /// the pair is isn't known, so it is warned, never said as clear.</summary>
     Borderline,
 
+    /// <summary>A bolt in a tapped hole of its size but out of step with it (moved along the axis by other than whole
+    /// pitches): usually a placement slip, its flanks nearer than the allowances leave, which printed together may fuse.</summary>
+    OutOfStep,
+
     /// <summary>A gap that is a thread's or a nut trap's own fit, from its allowance: said, not warned.</summary>
     Fit,
 
@@ -158,9 +162,15 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
             // of a pair a tenth apart.
             var threads = Pairs.Count(p => p.Code == "swarf.fit-thread");
             var nuts = Pairs.Count(p => p.Code == "swarf.fit-trap");
+            var outOfStep = Pairs.Count(p => p.Kind == FitKind.OutOfStep);
             if (threads > 0)
             {
                 parts.Add(threads == 1 ? "1 thread in its hole" : $"{threads} threads in their holes");
+            }
+
+            if (outOfStep > 0)
+            {
+                parts.Add(outOfStep == 1 ? "1 thread out of step with its hole" : $"{outOfStep} threads out of step with their holes");
             }
 
             if (nuts > 0)
@@ -433,8 +443,9 @@ public static class FitChecks
         FitKind.Touching => 2,
         FitKind.TooClose => 3,
         FitKind.Borderline => 4,
-        FitKind.Fit => 5,
-        _ => 6,
+        FitKind.OutOfStep => 5,
+        FitKind.Fit => 6,
+        _ => 7,
     };
 
     // The node checked, how it is named, and its items: as an export takes them, or a mesh node's alone.
@@ -711,11 +722,15 @@ public static class FitChecks
               $"({Mm(thread.Allowances)} mm on the diameter between them)"
             : $"their {thread.Size} threads go together but aren't in step (one is moved along the axis by other than whole pitches), {figure} on their flanks at the nearest" +
               $"{(f.Proved ? "" : $" (Kerf proves at least {Checks.Fine(f.Least)} mm)")}: nearer than the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)";
+        // Out of step, a bolt is usually placed by a slip, and its flanks are nearer than the allowances leave: a warning,
+        // not a quiet note, though Kerf proves them apart (decided by the directing session, 27 November 2026; the owner
+        // may reverse it).
+        var (kind, code) = thread.InStep ? (FitKind.Fit, "swarf.fit-thread") : (FitKind.OutOfStep, "swarf.fit-thread-out-of-step");
         var said = $"Not measured: from the faces lying wholly within the thread (within {Mm(thread.Major)} mm of its axis, along it and a pitch beyond) to the other part's " +
                    $"other faces, which can hide a place nearer than the least gap only within {Mm(margin)} mm of the thread.";
         if (restA.Count == 0 || restB.Count == 0)
         {
-            return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread", $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
+            return new FitPair(a, b, kind, code, $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
             {
                 Distance = f.Found, Nearest = near,
             };
@@ -740,7 +755,7 @@ public static class FitChecks
             return judged;
         }
 
-        return new FitPair(a, b, FitKind.Fit, "swarf.fit-thread",
+        return new FitPair(a, b, kind, code,
                            $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(outside.Found)} mm apart at the nearest{(outside.Proved ? "" : $" (at least {Checks.Fine(outside.Least)} mm, as Kerf proves it)")}. {said}")
         {
             Distance = f.Found, Nearest = near,
@@ -766,8 +781,6 @@ public static class FitChecks
                 Distance = apart.Found, Nearest = near,
             };
 
-    /// <summary>A tapped hole's thread and a bolt's that go together: one size, one helix; the hole's axis and the span both
-    /// fill along it.</summary>
     /// <summary>A tapped hole's thread and a bolt's that go together; <c>InStep</c> where they are one helix, so the bolt's
     /// crest lies where the hole's form puts it (a bolt moved along the axis by other than whole pitches isn't).</summary>
     private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch, bool InStep)

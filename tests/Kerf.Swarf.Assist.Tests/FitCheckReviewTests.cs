@@ -19,6 +19,7 @@ namespace Kerf.Swarf.Assist.Tests;
 /// one just under it shows it is under; a tiny volume never reads nought; hiding one of two copies keeps the other; a
 /// mesh in a list beside solids is checked against them; past the bound, one warning.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(42, "Bolts of other sizes in tapped holes, each threaded and checked: up to 42 s a case, 70 s in all, on a loaded machine (27 November 2026).")]
 public sealed class FitCheckReviewTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
