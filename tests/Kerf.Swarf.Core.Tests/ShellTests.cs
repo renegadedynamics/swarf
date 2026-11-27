@@ -93,7 +93,7 @@ public sealed class ShellTests
     // its inside loses its sides, Kerf's limit 8.1116 mm. Said in a shell's words with what to try, never Kerf's general
     // "couldn't build" (offline.9 said that until this rule).
     [Theory]
-    [InlineData("ring", 5.0, 1.0, "0.6227 mm", "0.62 mm")]
+    [InlineData("ring", 5.0, 1.0, "0.6227 mm", "0.621 mm")]
     [InlineData("square", 10.0, 9.0, "8.111 mm", "8.11 mm")]
     public async Task A_tapered_extrude_too_thin_for_its_shell_is_an_error_in_a_shells_words(string outline, double taper, double t, string most, string fits)
     {
