@@ -441,8 +441,9 @@ public static class Measuring
     {
         var title = $"{Capital(a.Name)} and {b.Name} of {of}";
         // Kerf's distance with its proof: a failure is raised as Kerf's shorthand raises it, said as Kerf couldn't measure it.
-        var result = Kerf.Measurement.MeasureOperations.Distance(a.Shape, b.Shape);
-        if (Core.Operations.Checks.Proof(result) is not { } apart || !result.TryGetValue(out var found))
+        var taken = Core.Operations.Distances.Between(a.Shape, b.Shape);
+        var result = taken.Result;
+        if (taken.Apart is not { } apart || !result.TryGetValue(out var found))
         {
             // Kerf's failure as its shorthand raises it, said as Kerf couldn't measure this; and if it somehow gives a
             // figure the second time, still none is shown that Kerf failed to give.
@@ -453,7 +454,16 @@ public static class Measuring
         var nearest = apart.Found;
         var (pa, pb) = (found.Solutions[0].OnA, found.Solutions[0].OnB);
         double? least = apart.Proved ? null : apart.Least;
-        return (TwoReadings(a, b, settings, title, nearest, pa, pb), least);
+        var two = TwoReadings(a, b, settings, title, nearest, pa, pb);
+        // Kerf's other warnings on the distance (an approximation kept past its tolerance), said beside the figures, which
+        // they leave unproved.
+        var notes = two.Note is { } note ? new List<string> { note } : [];
+        foreach (var said in taken.Said)
+        {
+            notes.Add(said.Message);
+        }
+
+        return (notes.Count == 0 ? two : two with { Note = string.Join(" ", notes) }, least);
     }
 
     private static Measurement TwoReadings(Thing a, Thing b, Settings settings, string title, double nearest, Point3D pa, Point3D pb)

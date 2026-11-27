@@ -37,7 +37,7 @@ public static class Explain
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["op.scale"] = "scale", ["curve.helix"] = "helix", ["sketch.text"] = "text",
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
-        ["export"] = "export",
+        ["export"] = "export", ["measure"] = "measurement",
     };
 
     /// <summary>What an operation makes, as "Kerf couldn't build this …" says it.</summary>
@@ -494,14 +494,15 @@ public static class Explain
     }
 
     /// <summary>Warnings said for the operation they came from, as <see cref="Error"/> says an error.</summary>
-    public static IReadOnlyList<Notice> Notices(string operation, string? display, Operations.Inputs? inputs, IReadOnlyList<Notice> notices)
+    public static IReadOnlyList<Notice> Notices(string operation, string? display, Operations.Inputs? inputs, IReadOnlyList<Notice> notices, string? noun = null)
     {
         if (notices.Count == 0)
         {
             return notices;
         }
 
-        var noun = Noun(operation, display);
+        // A noun given is used as it is (a body's mesh: "mesh of the M5 bolt"), never lower-cased as a display name is.
+        noun ??= Noun(operation, display);
         return
         [
             .. notices.Select(n =>

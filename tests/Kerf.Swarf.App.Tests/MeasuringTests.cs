@@ -437,4 +437,21 @@ public sealed class MeasuringTests
         Assert.DoesNotContain(m.Readings, r => r.Note?.Contains(Measuring.NotProved, StringComparison.Ordinal) == true);
         Assert.Equal("0.1 mm", Of(m, Measuring.Nearest));
     }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_warned_inexact_is_unproved_and_says_the_warning()
+    {
+        // Kerf 0.10.0-offline.8 may keep an approximation past its tolerance in any watched result, its distance among them
+        // (forced here, as no ordinary case meets it): the figure is then not proved the nearest, and the warning is said.
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
+        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
+        {
+            var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+            var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
+            Assert.StartsWith(Measuring.NotProved, nearest.Note, StringComparison.Ordinal);
+            Assert.Contains("Kerf kept an approximation in the measurement", m.Note, StringComparison.Ordinal);
+        }
+    }
 }

@@ -130,9 +130,10 @@ public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
     /// <summary>The bodies whose mesh isn't closed, so their walls couldn't be measured, by item and body.</summary>
     public IReadOnlyList<(int Item, int Body)> NotClosed { get; init; } = [];
 
-    /// <summary>Each item whose check mesh Kerf warned may be further off the true surface than the tolerance, with the
-    /// warning: what was measured on it is no closer than that.</summary>
-    public IReadOnlyList<(int Item, Kerf.Diagnostic Warning)> OffTolerance { get; init; } = [];
+    /// <summary>Each item's check mesh's warnings from Kerf, every one (a face further off the true surface than the
+    /// tolerance, points it couldn't share, faces it couldn't mesh, any other), to be said beside the checks, which
+    /// measure that mesh.</summary>
+    public IReadOnlyList<(int Item, SolidMesh.Meshed Mesh)> MeshWarnings { get; init; } = [];
 
     /// <summary>How many points were measured for thin walls, and how many of them couldn't be read (a ray leaving along a
     /// face, or never leaving).</summary>
@@ -412,7 +413,7 @@ public static class PrintGeometry
         var found = new PrintFound(regions)
         {
             OnBed = onBed, SmallHoles = smallHoles, FirstLayer = firstLayer, Size = max - min, BedCentre = bedCentre, Threads = threadsFound,
-            OffTolerance = [.. meshes.Select((m, i) => (Item: i, m.Mesh.OffTolerance)).Where(m => m.OffTolerance is not null).Select(m => (m.Item, m.OffTolerance!))],
+            MeshWarnings = [.. meshes.Select((m, i) => (Item: i, m.Mesh.Taken)).Where(m => m.Taken.Warnings.Count > 0)],
         };
         return walls ? Walls(meshes, [.. items.Select(i => i.Shape)], limits, found, bed, d, progress, cancellationToken, bands) : found;
     }
@@ -858,7 +859,7 @@ internal sealed class CheckMesh
 
     /// <summary>Kerf's warning that some of the faces may be meshed further off the true surface than
     /// <see cref="PrintGeometry.MeshTolerance"/>, if it gave one.</summary>
-    public Kerf.Diagnostic? OffTolerance { get; private init; }
+    public SolidMesh.Meshed Taken { get; private init; } = null!;
 
     public static CheckMesh Of(ModelShape shape, CancellationToken cancellationToken)
     {
@@ -869,7 +870,8 @@ internal sealed class CheckMesh
         };
         // As drawn, and moved by its placement, as the export's mesh is (SolidMesh): a part turned and moved is closed
         // wherever it is as drawn.
-        var meshed = SolidMesh.Of(shape.Shape, options, normals: true, cancellationToken: cancellationToken);
+        var taken = SolidMesh.Of(shape.Shape, options, normals: true, cancellationToken: cancellationToken);
+        var meshed = taken.Result;
         if (!meshed.TryGetValue(out var mesh))
         {
             throw meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge)
@@ -887,10 +889,8 @@ internal sealed class CheckMesh
             runs.Add((f, (first, count)));
         }
 
-        // Kerf's warning that some faces may be meshed further off than the tolerance (from Kerf 0.10.0-offline.6 every
-        // surface is measured, its decisions 10201 and 10209): the checks measure this mesh, so it is said beside them.
-        var off = meshed.Diagnostics.FirstOrDefault(d => d.Severity == Kerf.Severity.Warning && d.Code == Mesher.DeflectionExceeded);
-        return new CheckMesh { Positions = mesh.Positions, Triangles = mesh.Triangles, FaceOf = faceOf, _normals = mesh.Normals, Faces = runs, OffTolerance = off };
+        // Kerf's warnings of the mesh, every one, kept with it: the checks measure this mesh, so they are said beside them.
+        return new CheckMesh { Positions = mesh.Positions, Triangles = mesh.Triangles, FaceOf = faceOf, _normals = mesh.Normals, Faces = runs, Taken = taken };
     }
 
     public Vector3 Point(int vertex) => new(Positions[3 * vertex], Positions[3 * vertex + 1], Positions[3 * vertex + 2]);

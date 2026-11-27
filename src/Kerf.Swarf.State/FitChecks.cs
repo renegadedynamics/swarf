@@ -9,6 +9,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Checks = Kerf.Swarf.Core.Operations.Checks;
+using Distances = Kerf.Swarf.Core.Operations.Distances;
 using Shape = Kerf.Topology.Shape;
 
 namespace Kerf.Swarf.State;
@@ -231,7 +232,7 @@ public static class FitChecks
     public const long MostMeshWork = 20_000_000;
 
     /// <summary>A distance at most this, in millimetres, is nought: the bodies meet (touch or overlap).</summary>
-    public const double Meeting = 1e-6;
+    public const double Meeting = Checks.AtTheLine;
 
     /// <summary>What the check never covers, said in the panel and the tools.</summary>
     public const string NotCovered = "Not checked: whether parts can be put together (a path in for each), how they move, and what a printer does to sizes " +
@@ -382,7 +383,7 @@ public static class FitChecks
                 FitPair pair;
                 try
                 {
-                    pair = Exact(a, b, Name(a), Name(b), sa, sb, first.Threads, second.Threads, first.Traps, second.Traps, gap, mostBooleans, ref booleans, ref distances, cancellationToken);
+                    pair = Exact(a, b, Name(a), Name(b), sa, sb, first.Threads, second.Threads, first.Traps, second.Traps, gap, mostBooleans, ref booleans, ref distances, missed, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -509,10 +510,11 @@ public static class FitChecks
     // One pair of solids, exactly: Kerf's distance first; where it is nought, Kerf's intersection says overlap or touch.
     private static FitPair Exact(int a, int b, string nameA, string nameB, Shape sa, Shape sb, IReadOnlyList<ThreadMark> threadsA, IReadOnlyList<ThreadMark> threadsB,
                                  IReadOnlyList<(NutPlace Place, string Name)> trapsA, IReadOnlyList<(NutPlace Place, string Name)> trapsB, double gap, int mostBooleans, ref int booleans,
-                                 ref int distances, CancellationToken cancellationToken)
+                                 ref int distances, List<FitLine> missed, CancellationToken cancellationToken)
     {
-        var measured = sa.Distance(sb, new DistanceOptions { Parallel = true }, cancellationToken);
-        if (Checks.Proof(measured) is not { } apart || !measured.TryGetValue(out var distance))
+        var taken = Measure(sa, sb, nameA, nameB, missed, cancellationToken);
+        var measured = taken.Result;
+        if (taken.Apart is not { } apart || !measured.TryGetValue(out var distance))
         {
             return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-unchecked",
                                $"{Cap(nameA)} and {nameB} couldn't be checked: Kerf couldn't measure the distance between them{Undecided(measured.Diagnostics)}, so whether they overlap isn't known.");
@@ -529,7 +531,7 @@ public static class FitChecks
             // in the thread. Only the thread is judged by its allowance; the rest of the pair is measured against the least gap.
             if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } thread && thread.Holds(onA) && thread.Holds(onB))
             {
-                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, apart, (pa, pb), onA, onB, gap, ref distances, cancellationToken);
+                return ThreadFit(a, b, nameA, nameB, sa, sb, thread, apart, (pa, pb), onA, onB, gap, ref distances, missed, cancellationToken);
             }
 
             // A nut in its trap: the other body is the trap's nut by its size and form, and both nearest points are in the pocket.
@@ -613,6 +615,32 @@ public static class FitChecks
         };
     }
 
+    // Kerf's distance between two of the pair's shapes (Distances.Between, the one way Swarf takes one): its other warnings
+    // (an approximation Kerf kept past its tolerance, which also leaves the distance unproved) said among what wasn't
+    // checked, for the pair, each once.
+    private static Distances.Taken Measure(Shape a, Shape b, string nameA, string nameB, List<FitLine> missed, CancellationToken cancellationToken)
+    {
+        var taken = Distances.Between(a, b, new DistanceOptions { Parallel = true }, cancellationToken);
+        foreach (var n in taken.Said)
+        {
+            Note(missed, n.Code, $"{Cap(nameA)} and {nameB}: {n.Message}");
+        }
+
+        return taken;
+    }
+
+    // A line of what wasn't checked, once however often it is met.
+    private static void Note(List<FitLine> missed, string code, string said)
+    {
+        lock (missed)
+        {
+            if (!missed.Any(m => m.Said == said))
+            {
+                missed.Add(new FitLine(code, said));
+            }
+        }
+    }
+
     /// <summary>The code of a pair whose distance Kerf couldn't prove either side of the least gap, or of touching.</summary>
     public const string Unproven = "swarf.fit-unproven";
 
@@ -670,7 +698,7 @@ public static class FitChecks
     // A thread in its tapped hole: the thread is the allowance's fit; the rest of the two (a bolt's head over the plate, say)
     // is measured on its own, the faces wholly within the thread left out, and warned against the least gap as any pair.
     private static FitPair ThreadFit(int a, int b, string nameA, string nameB, Shape sa, Shape sb, ThreadPair thread, Checks.Apart apart, (Vector3, Vector3) near,
-                                     Kerf.Geometry.Point3D onA, Kerf.Geometry.Point3D onB, double gap, ref int distances, CancellationToken cancellationToken)
+                                     Kerf.Geometry.Point3D onA, Kerf.Geometry.Point3D onB, double gap, ref int distances, List<FitLine> missed, CancellationToken cancellationToken)
     {
         // A face is the thread's where every point of it found lies within the thread's region: no farther from the axis than
         // the larger major radius, along it within the threads' span and a pitch beyond. Those faces are judged as the
@@ -699,7 +727,7 @@ public static class FitChecks
             else
             {
                 distances++;
-                flanks = Checks.Proof(ta.Distance(tb, new DistanceOptions { Parallel = true }, cancellationToken));
+                flanks = Measure(ta, tb, nameA, nameB, missed, cancellationToken).Apart;
             }
         }
 
@@ -742,8 +770,9 @@ public static class FitChecks
         }
 
         distances++;
-        var rest = Kerf.Topology.Compound.Create(restA).Distance(Kerf.Topology.Compound.Create(restB), new DistanceOptions { Parallel = true }, cancellationToken);
-        if (Checks.Proof(rest) is not { } outside || !rest.TryGetValue(out var other))
+        var restTaken = Measure(Kerf.Topology.Compound.Create(restA), Kerf.Topology.Compound.Create(restB), nameA, nameB, missed, cancellationToken);
+        var rest = restTaken.Result;
+        if (restTaken.Apart is not { } outside || !rest.TryGetValue(out var other))
         {
             return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-rest-unchecked",
                                $"{Cap(nameA)} and {nameB}: {fit}; but the rest of them couldn't be checked: Kerf couldn't measure the distance between their faces outside the thread.")
@@ -1085,19 +1114,19 @@ public static class FitChecks
     private static FitMesh MeshOf(Shape solid, string name, List<FitLine> missed, CancellationToken cancellationToken)
     {
         var options = new MeshOptions { LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, Relative = false, Parallel = true, MaxTriangles = PrintGeometry.MaxTriangles };
-        var meshed = SolidMesh.Of(solid, options, cancellationToken: cancellationToken);
-        if (!meshed.TryGetValue(out var mesh))
+        var taken = SolidMesh.Of(solid, options, cancellationToken: cancellationToken);
+        if (!taken.Result.TryGetValue(out var mesh))
         {
             throw new FitCheckException("Kerf couldn't mesh a solid to check it against a mesh.", "swarf.fit-not-meshed");
         }
 
-        if (meshed.Diagnostics.FirstOrDefault(d => d.Severity == Kerf.Severity.Warning && d.Code == Mesher.DeflectionExceeded) is { } off)
+        // Every warning of Kerf's on the mesh, in the export's words (SolidMesh.Said): its gap to a mesh is measured on it.
+        foreach (var n in taken.Said(name, $"{NumberValue.Format(PrintGeometry.MeshTolerance)} mm"))
         {
-            var said = $"{BodyMeshes.OffTolerance(off, name, $"{NumberValue.Format(PrintGeometry.MeshTolerance)} mm")} Its gap to a mesh is measured on that mesh, so it is no closer than that.";
-            if (!missed.Any(m => m.Said == said))
-            {
-                missed.Add(new FitLine("swarf.fit-mesh-off-tolerance", said));
-            }
+            var said = n.Code == "swarf.mesh-off-tolerance"
+                ? $"{n.Message} Its gap to a mesh is measured on that mesh, so it is no closer than that."
+                : $"{n.Message} Its gap to a mesh is measured on that mesh.";
+            Note(missed, n.Code == "swarf.mesh-off-tolerance" ? "swarf.fit-mesh-off-tolerance" : n.Code, said);
         }
 
         return FitMesh.Of(mesh.Positions, mesh.Triangles, closed: true);

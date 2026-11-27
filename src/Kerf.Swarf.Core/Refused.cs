@@ -90,6 +90,13 @@ public static class Warned
     }
 
     /// <summary>
+    /// As <see cref="Keep"/>, but each warning kept once however often it is met (a check that measures the same distance
+    /// again): what is already said with the same code and words isn't said again. Swarf's own value keeps each once already.
+    /// </summary>
+    public static void KeepOnce(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> diagnostics) =>
+        Keep(System.Linq.Enumerable.Where(diagnostics, warning => s_said is null || !System.Linq.Enumerable.Any(s_said, w => w.Code == warning.Code.Value && w.Said == warning.Message)));
+
+    /// <summary>
     /// Work tried only to find something out, its answer used but what it built thrown away (a figure to advise, confirmed
     /// by building it): what Kerf warns in it isn't about what the code goes on to give, so <see cref="Kept"/> keeps none.
     /// The work must be done, all of it, on this thread before it returns.

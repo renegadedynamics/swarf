@@ -573,7 +573,10 @@ public static class Checks
 
     /// <summary>
     /// Kerf's distance read as <see cref="Apart"/>, or null where Kerf failed to measure it. The <c>lower</c> of an unproved
-    /// one is the least it may be; a proved one's, its figure less the allowance.
+    /// one is the least it may be; a proved one's, its figure less the allowance. Where Kerf also kept an approximation past
+    /// its tolerance on the way (<c>geometry.conversion-inexact</c>, which any of its watched operations may give from
+    /// 0.10.0-offline.8), the figure is of shapes up to that far from the true ones, so it is unproved, its least lowered by
+    /// the bound, or nought where Kerf couldn't bound it: never read as proved.
     /// </summary>
     public static Apart? Proof(Kerf.Result<Kerf.Measurement.DistanceResult> measured)
     {
@@ -582,17 +585,23 @@ public static class Checks
             return null;
         }
 
+        double? lower = null;
+        var off = 0.0;
         foreach (var diagnostic in measured.Diagnostics)
         {
             if (diagnostic.Code == Kerf.Measurement.MeasureOperations.DistanceUnproven)
             {
                 // Without its lower, nothing is proved but that the least is no less than nought.
-                var lower = diagnostic.TryGetValue("lower", out var l) ? l : 0;
-                return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(lower, distance.Value)), false);
+                lower = System.Math.Min(lower ?? double.PositiveInfinity, diagnostic.TryGetValue("lower", out var l) ? l : 0);
+            }
+            else if (diagnostic.Code == Kerf.Geometry.GeometryOperations.ConversionInexact)
+            {
+                off = System.Math.Max(off, diagnostic.TryGetValue("largest", out var largest) && double.IsFinite(largest) ? largest : double.PositiveInfinity);
             }
         }
 
-        return new Apart(distance.Value, System.Math.Max(0, distance.Value - distance.Allowance), true);
+        var least = (lower ?? distance.Value - distance.Allowance) - off;
+        return new Apart(distance.Value, double.IsFinite(least) ? System.Math.Max(0, System.Math.Min(least, distance.Value)) : 0, lower is null && off == 0);
     }
 
     /// <summary>
@@ -638,14 +647,22 @@ public static class Checks
     {
         var measured = Kerf.Measurement.MeasureOperations.Distance(a, b);
         // Any other warning Kerf gives with the distance (an approximation it kept past its tolerance, from Kerf
-        // 0.10.0-offline.8) is kept as the node's: only the distance's own proof is the check's to decide on.
+        // 0.10.0-offline.8) is kept as the node's, once however often the check measures: only the distance's own proof is
+        // the check's to decide on (it makes the distance unproved too, Proof).
         if (measured.IsSuccess)
         {
-            Warned.Keep(System.Linq.Enumerable.Where(measured.Diagnostics, d => d.Code != Kerf.Measurement.MeasureOperations.DistanceUnproven));
+            Warned.KeepOnce(System.Linq.Enumerable.Where(measured.Diagnostics, d => d.Code != Kerf.Measurement.MeasureOperations.DistanceUnproven));
         }
 
         return Proof(measured) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false);
     }
+
+    /// <summary>
+    /// Kerf's distance used only where nothing of the node's result hangs on its warnings: a hint something else confirms (a
+    /// taper's loops' nearest, which their offsets then check), or any point Kerf finds on a face to remember it by. Named so
+    /// that it is a choice, not a call that forgets them; its proof is read as <see cref="Proof"/> reads it.
+    /// </summary>
+    public static Kerf.Result<Kerf.Measurement.DistanceResult> Hinted(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Kerf.Measurement.MeasureOperations.Distance(a, b);
 
     /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
     public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.At(point));

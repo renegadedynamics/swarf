@@ -1794,7 +1794,7 @@ public static class FeatureDepth
 
                 // A hint the offsets then confirm, so what Kerf couldn't prove is no warning of the node's: where it is
                 // unproved, the least it may be, as loops nearer than the figure found would meet sooner.
-                var half = (Checks.Proof(Kerf.Measurement.MeasureOperations.Distance(a.Wire, b.Wire)) is { } apart
+                var half = (Checks.Proof(Checks.Hinted(a.Wire, b.Wire)) is { } apart
                     ? apart.Proved ? apart.Found : apart.Least
                     : a.Wire.DistanceTo(b.Wire)) / 2;
                 least = least is { } l ? System.Math.Min(l, half) : half;

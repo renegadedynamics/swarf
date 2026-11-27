@@ -525,7 +525,7 @@ public static class ShapeExport
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     progress?.Report(new ExportProgress(made.Count + 1, total, target.Meshes[m].Name));
-                    made.Add(BodyMeshes.Imported(target.Meshes[m], theirs[m], Called(target.Meshes[m]), settings, cancellationToken));
+                    made.Add(BodyMeshes.Imported(target.Meshes[m], theirs[m], Called(target.Meshes[m]), settings, said, cancellationToken));
                 }
 
                 if (i < those.Count)

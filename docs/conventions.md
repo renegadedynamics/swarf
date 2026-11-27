@@ -1243,7 +1243,18 @@ is said as an export's is (C27), "is" off only where Kerf says `proven`. A dista
 (its `lower` 0: from offline.8 also where it couldn't place a point near a solid's boundary) is said as one where the
 shapes "may even touch or overlap", never only "touch". A taper refused at a corner (`modeling.taper-corner-unmet`)
 has a row of its own, for any way in beside Swarf's own judge (C22's taper). The STL and 3MF writers' warnings are kept
-on the export, as the STEP writer's were: none of Kerf's warnings is dropped on the way to the maker.
+on the export, as the STEP writer's were. *Changed* (round 2 of its review, 27 November 2026): **every Kerf distance
+and mesh Swarf takes goes through one entry point**, which gives the value with every warning, each said:
+`Distances.Between` for Check fit, Measuring and an STL's meeting bodies (its warnings said among what wasn't checked,
+beside the figures, or with the export's); `Checks.Measured` for a node's own checks, which the exported code shares,
+keeping each warning once (`Warned.KeepOnce`); `SolidMesh.Of` for every mesh an export writes or a check measures,
+whose `Said` words each warning (a face off its tolerance, points unshared, faces not meshed, and any other through
+`Explain`, for "the mesh of" the body). A distance used only as a hint something else confirms, or for any point on a
+face, is `Checks.Hinted`, named so. A source test fails on any other call of Kerf's distance or mesh, and each path is
+shown saying a warning forced on it (`KerfSeam`). `Checks.Proof` reads a distance Kerf warned `conversion-inexact` as
+unproved, its least lowered by `largest` or nought without one, so Check fit can't call such a pair clear. With that, none
+of Kerf's warnings on a result Swarf takes is dropped on the way to the maker. (The view's display meshes are Kerf's
+shorthands, whose warnings go to Kerf's capture scope, not to a result; they measure nothing.)
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
