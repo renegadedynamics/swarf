@@ -51,6 +51,41 @@ public sealed class ShellTests
         Assert.IsType<ErrorValue>(value);
     }
 
+    // A tapered Extrude shelled inwards, open at the top. From Kerf 0.10.0-offline.9 (K3f, its decisions 3221 to 3223) a
+    // taper's shell is exact: its inside walls are the taper's own sides moved in by the thickness, so the inside's section
+    // at height z is the outline drawn in by z·tan θ and then by t / cos θ more (a side leaning θ, moved t square to itself,
+    // is moved t / cos θ across), from the floor at z = t to the open top. The volumes in closed form: a square's section is
+    // (w − 2(z·tan θ + c))², a disc's π(r − z·tan θ − c)².
+    [Theory]
+    [InlineData("square", 5.0)]
+    [InlineData("square", 10.0)]
+    [InlineData("disc", 5.0)]
+    public async Task A_tapered_extrude_shells_to_the_exact_volume_of_its_walls(string outline, double taper)
+    {
+        const double size = 20, height = 10, t = 1;
+        var tan = Math.Tan(taper * Math.PI / 180);
+        var c = t / Math.Cos(taper * Math.PI / 180);
+        // ∫ (a − b·z)² dz from z0 to z1, in closed form.
+        static double Squared(double a, double b, double z0, double z1) =>
+            (Math.Pow(a - b * z0, 3) - Math.Pow(a - b * z1, 3)) / (3 * b);
+        var (outer, inner) = outline == "square"
+            ? (Squared(size, 2 * tan, 0, height), Squared(size - 2 * c, 2 * tan, t, height))
+            : (Math.PI * Squared(size / 2, tan, 0, height), Math.PI * Squared(size / 2 - c, tan, t, height));
+        Node[] nodes =
+        [
+            outline == "square" ? Rect(size, size) : Disc(size / 2),
+            Node("op.extrude", ("profile", Up), ("distance", Mm(height)), ("taper", Deg(taper)), ("result", Choice("new"))),
+            Node("op.shell", ("openings", TopOf("select.faces", Up)), ("thickness", Mm(t)), ("side", Choice("inside"))),
+        ];
+        var tapered = Assert.IsType<PartValue>(await Last(nodes[..2])).Part;
+        Assert.Equal(outer, tapered.Volume, 1e-6 * outer);
+        var shelled = Assert.IsType<PartValue>(await Last(nodes)).Part;
+        TestContext.Current.TestOutputHelper?.WriteLine($"{outline} {taper}°: {shelled.Volume:R} against {outer - inner:R}, " +
+                                                        $"{shelled.Shape.Faces().Count()} faces, {shelled.Shape.Edges().Count()} edges");
+        Assert.True(shelled.IsValid);
+        Assert.Equal(outer - inner, shelled.Volume, 1e-6 * outer);
+    }
+
     [Fact]
     public async Task It_exports_as_Kerfs_Offset_and_gives_the_graphs_result()
     {
