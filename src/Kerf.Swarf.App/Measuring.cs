@@ -40,6 +40,10 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input).</summary>
     public string? Note { get; init; }
 
+    /// <summary>Kerf's warnings on what was measured (an approximation it kept past its tolerance in a distance), in
+    /// Swarf's words: shown as warnings, apart from the note.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
     /// <summary>Whether it's still being worked out (off the UI thread): said, with no number and nothing drawn, until
     /// it is. <see cref="Problem"/> says so in words.</summary>
     public bool Pending { get; init; }
@@ -457,13 +461,13 @@ public static class Measuring
         var two = TwoReadings(a, b, settings, title, nearest, pa, pb);
         // Kerf's other warnings on the distance (an approximation kept past its tolerance), said beside the figures, which
         // they leave unproved.
-        var notes = two.Note is { } note ? new List<string> { note } : [];
+        var warned = new List<string>();
         foreach (var said in taken.Said)
         {
-            notes.Add(said.Message);
+            warned.Add(said.Message);
         }
 
-        return (notes.Count == 0 ? two : two with { Note = string.Join(" ", notes) }, least);
+        return (warned.Count == 0 ? two : two with { Warnings = warned }, least);
     }
 
     private static Measurement TwoReadings(Thing a, Thing b, Settings settings, string title, double nearest, Point3D pa, Point3D pb)

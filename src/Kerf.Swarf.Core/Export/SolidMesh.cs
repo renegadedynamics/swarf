@@ -50,6 +50,20 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
                             CancellationToken cancellationToken = default) =>
         new(KerfSeam.With(solid.Mesh(options, progress, cancellationToken).Map(mesh => OnPoints(mesh, normals))));
 
+    /// <summary>
+    /// A shape's triangles as Kerf's shorthand gives them (its own tolerance for the shape), for code that reads figures
+    /// off them (an imported face's triangles, a point inside a drawing's face): every warning Kerf raised making them is
+    /// kept as the node's (<see cref="Warned.KeepOnce"/>), never left to fall where no one reads it. The view's display
+    /// meshes, which measure nothing, use Kerf's shorthand directly.
+    /// </summary>
+    public static Kerf.Modeling.ShapeMesh Triangulated(Shape shape)
+    {
+        using var raised = Kerf.Modeling.Warnings.Capture();
+        var mesh = shape.Triangulate();
+        Warned.KeepOnce([.. raised.Diagnostics, .. KerfSeam.Added]);
+        return mesh;
+    }
+
     // What to try for any warning of a mesh.
     private const string LookAtIt = "Look at the mesh in a slicer before printing; a slightly different tolerance may mesh it.";
 

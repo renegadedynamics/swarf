@@ -451,7 +451,7 @@ public sealed class MeasuringTests
             var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
             var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
             Assert.StartsWith(Measuring.NotProved, nearest.Note, StringComparison.Ordinal);
-            Assert.Contains("Kerf kept an approximation in the measurement", m.Note, StringComparison.Ordinal);
+            Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
         }
     }
 }

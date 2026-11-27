@@ -720,7 +720,12 @@ public static class FitChecks
             var (ta, tb) = ((Shape)Kerf.Topology.Compound.Create(withinA), (Shape)Kerf.Topology.Compound.Create(withinB));
             // On the flanks only where Kerf proves both points are; else (or where it can't prove it) measured between
             // the flanks alone, which is exact.
-            if (Checks.Near(ta, onA, 1e-6, _ => false) && Checks.Near(tb, onB, 1e-6, _ => false))
+            // Whether Kerf proves a point is on a shape (within touching), through Distances.Between so its warnings are
+            // said: where it can't prove it, or couldn't measure, not on it.
+            bool OnIt(Shape shape, Kerf.Geometry.Point3D point) =>
+                Measure(shape, Kerf.Construction.ShapeFactory.At(point), nameA, nameB, missed, cancellationToken).Apart is { } on && on.Within(Meeting, () => false);
+
+            if (OnIt(ta, onA) && OnIt(tb, onB))
             {
                 flanks = apart;
             }

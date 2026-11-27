@@ -387,7 +387,7 @@ public static class MeshImport
     /// an STL this changes nothing, and the program does the same to the face it reads).</summary>
     public static Triangles Of(Face face)
     {
-        var shown = face.Triangulate();
+        var shown = Kerf.Swarf.Core.Export.SolidMesh.Triangulated((Kerf.Topology.Shape)face);
         var count = shown.NodeCount;
         var positions = new double[count * 3];
         var corners = new int[shown.TriangleCount * 3];

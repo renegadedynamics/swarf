@@ -103,6 +103,19 @@ changed in Swarf:*
 
 ## Open
 
+### 57. `geometry.conversion-inexact` on a distance carries a bound in the model's units
+
+- **What:** where a distance (or any result whose figures are lengths) meets `geometry.conversion-inexact`, a value giving
+  how far, in the model's units, each shape was moved by the approximations kept, summed over them (say `moved`); or,
+  at least, a marker saying when `largest` is in a curve's or surface's parameters rather than the model's units.
+- **Why:** `largest` is the worst approximation by its ratio to its own tolerance, may be a parameter-space deviation
+  (BSplineRestriction against its 2D tolerance, Geom2dConvert's offset curves), and the approximations of both shapes
+  add, so Swarf can't take it off the least a distance proves. It therefore reads any such distance as proving nothing
+  ("may even touch or overlap"), and says `largest` with no unit. With a bound in millimetres it could keep the least.
+- **Example:** two boxes 0.2 apart whose distance passes a healing that keeps an offset curve 0.0005 past its tolerance:
+  today `largest` 0.0005, unit unknown; wanted `moved` ≤ 0.0005 mm on one shape, so the least is at least 0.1995.
+- *Raised 27 November 2026 (`kerf/offline-8`, round 3).*
+
 ### 54. `meshing.deflection-exceeded` says whether its `largest` is proved
 
 - **What:** a value `bound-proven` on the warning, 1 where `largest` is a proved bound on every face's mesh and 0 where

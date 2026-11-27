@@ -575,8 +575,9 @@ public static class Checks
     /// Kerf's distance read as <see cref="Apart"/>, or null where Kerf failed to measure it. The <c>lower</c> of an unproved
     /// one is the least it may be; a proved one's, its figure less the allowance. Where Kerf also kept an approximation past
     /// its tolerance on the way (<c>geometry.conversion-inexact</c>, which any of its watched operations may give from
-    /// 0.10.0-offline.8), the figure is of shapes up to that far from the true ones, so it is unproved, its least lowered by
-    /// the bound, or nought where Kerf couldn't bound it: never read as proved.
+    /// 0.10.0-offline.8), the figure is of shapes moved from the true ones by an amount Kerf doesn't give in the model's
+    /// units (its <c>largest</c> may be a parameter's, is the worst by its ratio to its tolerance, and the approximations of
+    /// both shapes add), so nothing is proved of the least: it is nought, the shapes may even meet (Kerf request 57).
     /// </summary>
     public static Apart? Proof(Kerf.Result<Kerf.Measurement.DistanceResult> measured)
     {
@@ -586,7 +587,7 @@ public static class Checks
         }
 
         double? lower = null;
-        var off = 0.0;
+        var inexact = false;
         foreach (var diagnostic in measured.Diagnostics)
         {
             if (diagnostic.Code == Kerf.Measurement.MeasureOperations.DistanceUnproven)
@@ -596,12 +597,12 @@ public static class Checks
             }
             else if (diagnostic.Code == Kerf.Geometry.GeometryOperations.ConversionInexact)
             {
-                off = System.Math.Max(off, diagnostic.TryGetValue("largest", out var largest) && double.IsFinite(largest) ? largest : double.PositiveInfinity);
+                inexact = true;
             }
         }
 
-        var least = (lower ?? distance.Value - distance.Allowance) - off;
-        return new Apart(distance.Value, double.IsFinite(least) ? System.Math.Max(0, System.Math.Min(least, distance.Value)) : 0, lower is null && off == 0);
+        var least = inexact ? 0 : lower ?? distance.Value - distance.Allowance;
+        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact);
     }
 
     /// <summary>
@@ -646,6 +647,9 @@ public static class Checks
     public static Apart Measured(Kerf.Topology.Shape a, Kerf.Topology.Shape b)
     {
         var measured = Kerf.Measurement.MeasureOperations.Distance(a, b);
+        // <not-exported>
+        measured = Values.KerfSeam.With(measured); // a test's warning, to show a node says it (Swarf alone)
+        // </not-exported>
         // Any other warning Kerf gives with the distance (an approximation it kept past its tolerance, from Kerf
         // 0.10.0-offline.8) is kept as the node's, once however often the check measures: only the distance's own proof is
         // the check's to decide on (it makes the distance unproved too, Proof).

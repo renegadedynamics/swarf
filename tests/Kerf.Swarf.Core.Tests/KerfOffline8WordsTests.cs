@@ -25,9 +25,11 @@ public sealed class KerfOffline8WordsTests
     public void An_approximation_kept_past_its_tolerance_gives_the_largest_figure_and_the_tolerance()
     {
         var said = Said("op.sweep", "Sweep", Inexact(0.000123401, 1e-7));
-        // The bound is cut up, never down, so the figure said is never less than Kerf proved it may be.
-        Assert.Equal("Kerf kept an approximation in the sweep further from the true shape than its tolerance: up to 0.0001235 mm off, against 0.0000001 mm, " +
-                     "as there is no exact form for it.", said.Message);
+        // The figure is cut up, never down, and given with no unit: Kerf's `largest` is its approximation's own measure,
+        // which may be in a surface's parameters, not millimetres (Kerf request 57).
+        Assert.Equal("Kerf kept an approximation in the sweep further from the true shape than its tolerance of 0.0000001: Kerf's approximation was off by up to 0.0001235 " +
+                     "(by its own measure, which may not be in millimetres), and there is no exact form for it.", said.Message);
+        Assert.DoesNotContain(" mm", said.Message, StringComparison.Ordinal);
         Assert.Equal("Kerf's words.", said.Detail);
         Assert.NotNull(said.Try);
     }
@@ -36,17 +38,17 @@ public sealed class KerfOffline8WordsTests
     public void An_approximation_Kerf_couldnt_bound_is_said_as_not_confirmed()
     {
         var said = Said("export", "Export", Inexact(null, 1e-4));
-        Assert.Equal("Kerf kept an approximation in the export that couldn't be confirmed within its tolerance of 0.0001 mm: Kerf couldn't prove how far it strays from the true shape.", said.Message);
+        Assert.Equal("Kerf kept an approximation in the export that couldn't be confirmed within its tolerance of 0.0001: Kerf couldn't prove how far it strays from the true shape.", said.Message);
     }
 
     [Fact]
     public void A_fillets_corner_filling_past_its_edges_tolerance_is_said_as_the_fillets()
     {
         var past = Said("op.fillet", "Fillet", Inexact(0.0021, 1e-7));
-        Assert.StartsWith("Part of the fillet's surface, such as its filling of a corner where several edges meet, is up to 0.0021 mm from the edges it meets, past their tolerance of 0.0000001 mm",
-                          past.Message, StringComparison.Ordinal);
+        Assert.Equal("Part of the fillet's surface, such as its filling of a corner where several edges meet, was kept past its tolerance of 0.0000001: " +
+                     "Kerf's approximation was off by up to 0.0021 (by its own measure, which may not be in millimetres), and there is no exact form.", past.Message);
         var unconfirmed = Said("op.chamfer", "Chamfer", Inexact(null, 1e-7));
-        Assert.StartsWith("Part of the chamfer's surface, such as its filling of a corner where several edges meet, couldn't be confirmed within 0.0000001 mm of the edges it meets",
+        Assert.StartsWith("Part of the chamfer's surface, such as its filling of a corner where several edges meet, couldn't be confirmed within its tolerance of 0.0000001",
                           unconfirmed.Message, StringComparison.Ordinal);
         Assert.Contains("three or more rounded edges meet", unconfirmed.Try, StringComparison.Ordinal);
     }

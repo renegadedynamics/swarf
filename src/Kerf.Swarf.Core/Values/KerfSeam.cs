@@ -6,17 +6,21 @@ namespace Kerf.Swarf.Core.Values;
 /// on any watched result (its <c>geometry.conversion-inexact</c>), which no ordinary case meets. Scoped to the calling flow,
 /// so tests running together don't see each other's; nothing is added outside one.
 /// </summary>
-public static class KerfSeam
+internal static class KerfSeam
 {
     private static readonly AsyncLocal<IReadOnlyList<Diagnostic>?> Extra = new();
 
     /// <summary>Adds <paramref name="warnings"/> to every successful result taken through the entry points until disposed.</summary>
-    public static IDisposable Adding(params Diagnostic[] warnings)
+    internal static IDisposable Adding(params Diagnostic[] warnings)
     {
         var before = Extra.Value;
         Extra.Value = [.. before ?? [], .. warnings];
         return new Restore(() => Extra.Value = before);
     }
+
+    /// <summary>The warnings the seam adds, for an entry point that has no result to add them to (none outside a test's
+    /// scope).</summary>
+    internal static IReadOnlyList<Diagnostic> Added => Extra.Value ?? [];
 
     /// <summary>The result with any warnings the seam adds (none outside a test's scope).</summary>
     internal static Result<T> With<T>(Result<T> result) =>

@@ -66,6 +66,12 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(Wrapped(note, Tokens.Muted, "Measure.note"));
             }
 
+            // Kerf's warnings on what was measured, styled as warnings, as a problem is.
+            for (var i = 0; i < m.Warnings.Count; i++)
+            {
+                _panel.Children.Add(Wrapped(m.Warnings[i], Tokens.Warning, $"Measure.warning.{i}"));
+            }
+
             // Offered whenever M would pin it: what's picked, or with nothing picked the node's overall size.
             if (m.Problem is null && _measures.CurrentOf is { } of)
             {

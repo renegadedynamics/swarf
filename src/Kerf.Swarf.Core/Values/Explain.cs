@@ -428,16 +428,18 @@ public static class Explain
         // of a corner where several edges meet (OCCT's constrained filling, measured against the edges it meets).
         new(["op.fillet", "op.chamfer"], ["geometry.conversion-inexact"], c =>
             (c.Value("geometry.conversion-inexact", "largest") is { } off
-                ? $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, is up to {Export.BodyMeshes.Figure(off, up: true)} from the edges it meets, " +
-                  $"past their tolerance of {Tolerance(c, "geometry.conversion-inexact")}: Kerf kept it, as there is no exact form."
-                : $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, couldn't be confirmed within {Tolerance(c, "geometry.conversion-inexact")} of the edges it meets: " +
+                ? $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, was kept past its tolerance of {Plain(c, "tolerance")}: " +
+                  $"Kerf's approximation was off by up to {Plain(off)} (by its own measure, which may not be in millimetres), and there is no exact form."
+                : $"Part of the {c.Noun}'s surface, such as its filling of a corner where several edges meet, couldn't be confirmed within its tolerance of {Plain(c, "tolerance")}: " +
                   "Kerf couldn't prove how far it strays, and kept it.",
              "Look over the corners where three or more rounded edges meet before printing; one radius along all of them, in one node, fills the corner most simply.")),
+        // Kerf's `largest` is its approximation's worst deviation by its own measure, which may be in a surface's
+        // parameters, not millimetres (Kerf request 57), so it is said as a figure with no unit.
         new([], ["geometry.conversion-inexact"], c =>
             (c.Value("geometry.conversion-inexact", "largest") is { } off
-                ? $"Kerf kept an approximation in the {c.Noun} further from the true shape than its tolerance: up to {Export.BodyMeshes.Figure(off, up: true)} off, against {Tolerance(c, "geometry.conversion-inexact")}, " +
-                  "as there is no exact form for it."
-                : $"Kerf kept an approximation in the {c.Noun} that couldn't be confirmed within its tolerance of {Tolerance(c, "geometry.conversion-inexact")}: Kerf couldn't prove how far it strays from the true shape.",
+                ? $"Kerf kept an approximation in the {c.Noun} further from the true shape than its tolerance of {Plain(c, "tolerance")}: Kerf's approximation was off by up to " +
+                  $"{Plain(off)} (by its own measure, which may not be in millimetres), and there is no exact form for it."
+                : $"Kerf kept an approximation in the {c.Noun} that couldn't be confirmed within its tolerance of {Plain(c, "tolerance")}: Kerf couldn't prove how far it strays from the true shape.",
              "Look over the result where curves or surfaces were converted (offset curves, swept surfaces, imported shapes); a slightly different size may need no approximation.")),
         // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
         // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
@@ -529,6 +531,13 @@ public static class Explain
         var notices = Notices(operation, display, inputs, said.Warnings);
         return ReferenceEquals(notices, said.Warnings) ? said : said with { Warnings = notices };
     }
+
+    // A figure of Kerf's whose unit isn't known (an approximation's own measure), rounded up to four significant figures.
+    private static string Plain(double x) => Export.BodyMeshes.Figure(x, up: true)[..^3];
+
+    // The value of conversion-inexact by that name, as Plain says it; or, without one, in words.
+    private static string Plain(Case c, string name) =>
+        c.Value("geometry.conversion-inexact", name) is { } t && double.IsFinite(t) ? Plain(t) : "the tolerance asked";
 
     // The tolerance a warning of Kerf's was judged against (its value `tolerance`), as a length; or, without one, in words.
     private static string Tolerance(Case c, string code) =>

@@ -1235,8 +1235,7 @@ besides walls too thick for the solid, its advice names faces that meet nearly t
 though the walls fit.
 *Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's decisions 11301 to 11307 and 3216):
 **an approximation Kerf kept past its tolerance** (`geometry.conversion-inexact`, any operation, a STEP's writing
-included) is said with its proved bound, cut up, and the tolerance ("Kerf kept an approximation in the sweep further from
-the true shape than its tolerance: up to 0.0001235 mm off, against 0.0000001 mm"), or, with no `largest`, as one that
+included) is said with its proved bound, cut up, and the tolerance (*changed* in round 3: with no unit, below), or, with no `largest`, as one that
 "couldn't be confirmed within its tolerance"; on a fillet or a chamfer, as part of its surface (such as a corner's
 filling where several edges meet) that far from the edges it meets. A node's mesh warning (`meshing.deflection-exceeded`)
 is said as an export's is (C27), "is" off only where Kerf says `proven`. A distance whose least Kerf proves is nought
@@ -1252,9 +1251,22 @@ whose `Said` words each warning (a face off its tolerance, points unshared, face
 `Explain`, for "the mesh of" the body). A distance used only as a hint something else confirms, or for any point on a
 face, is `Checks.Hinted`, named so. A source test fails on any other call of Kerf's distance or mesh, and each path is
 shown saying a warning forced on it (`KerfSeam`). `Checks.Proof` reads a distance Kerf warned `conversion-inexact` as
-unproved, its least lowered by `largest` or nought without one, so Check fit can't call such a pair clear. With that, none
-of Kerf's warnings on a result Swarf takes is dropped on the way to the maker. (The view's display meshes are Kerf's
-shorthands, whose warnings go to Kerf's capture scope, not to a result; they measure nothing.)
+unproved, so Check fit can't call such a pair clear. With that, none of Kerf's warnings on a result Swarf takes is
+dropped on the way to the maker. (The view's display meshes are Kerf's shorthands, whose warnings go to Kerf's capture
+scope, not to a result; they measure nothing.)
+*Changed* (round 3, 27 November 2026): **a distance Kerf warned `conversion-inexact` proves no least at all** (nought:
+the shapes "may even touch or overlap"). Kerf's `largest` is the worst approximation by its ratio to its tolerance, may be
+in a curve's or a surface's parameters, and both shapes' approximations add, so it is no bound in millimetres to take off
+the least (Kerf request 57); and `Explain` says it with no unit, "Kerf's approximation was off by up to 0.001 (by its own
+measure, which may not be in millimetres)". The source test matches Kerf's names themselves across lines (its distance
+whatever its options, a mesh of a shape or the mesher's, the measurement class or a `using static` of it, the shorthands'
+triangles, the renderer's meshing), against a list of the files allowed each and why (the entry points; the view's and an
+assistant's pictures, which draw and measure nothing; a sketch face's interior point, which is confirmed before use), and
+fails on a listed allowance no longer needed. Triangles whose figures are read (an imported mesh's, a drawing face's
+interior point) are `SolidMesh.Triangulated`, keeping Kerf's warnings as the node's. A node's distance is forced too, in
+Swarf alone (a not-exported line in `Checks.Measured`): a threaded hole says it, once. Check fit's flank test and the hole
+command's spots, outside any node, take `Distances.Between`; a spot whose distance Kerf warned of isn't offered.
+Measuring shows Kerf's warnings on a distance as warnings, apart from its note.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so

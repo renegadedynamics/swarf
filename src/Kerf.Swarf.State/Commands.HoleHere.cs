@@ -104,7 +104,10 @@ public static partial class Commands
             var point = new Kerf.Geometry.Point3D(at.X, at.Y, at.Z);
             try
             {
-                return f.IsInside(point, 1e-6) && f.Edges().All(e => !Checks.Near(e, point, 1e-4, _ => true));
+                // Through Distances.Between, as no node holds this command's warnings: a spot whose distance to an edge Kerf
+                // couldn't measure, or gave a warning with (an approximation kept past its tolerance), isn't offered.
+                return f.IsInside(point, 1e-6) && f.Edges().All(e =>
+                    Distances.Between(e, Kerf.Construction.ShapeFactory.At(point)) is { Apart: { } apart, Said.Count: 0 } && !apart.Within(1e-4, () => true));
             }
             catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
             {
