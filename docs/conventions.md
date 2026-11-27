@@ -293,8 +293,11 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.8`** (27 November 2026,
-  `kerf/offline-8`), Kerf's `integration/offline` at 0cc1dc904, which adds to offline.7 cheaper history that Trace reads
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.9`** (27 November 2026,
+  `kerf/offline-9`), Kerf's `integration/offline` at 43afe6d47, which adds to offline.8 exact shells of tapered extrusions
+  and a check of every other shell (K3f), rounded taper corners and `Edge.Degenerate` (K-19, which Swarf doesn't offer
+  yet), and proved distances between a thread's helical faces (K-29: C9's and C30's *Changed* of 27 November,
+  `kerf/offline-9`); offline.8 (27 November 2026, `kerf/offline-8`, Kerf at 0cc1dc904) added to offline.7 cheaper history that Trace reads
   after a transformation (K7c), tapers followed exactly with rule C at sharp corners (K3e), and its loud batch (a mesh's
   `proven`, inner overlaps under 0.001 at nought, an honest `DistanceResult.Allowance`, approximations kept past their
   tolerance said as `geometry.conversion-inexact`, an undecided classification, a fillet's corner filling measured: C9's
@@ -1367,6 +1370,25 @@ wall of exactly 1 mm by a plane or a cylinder is quiet by Kerf's proof alone, be
 Kerf still proves no least there ("Not changed", its decision 11305), so an M5 bolt's flanks are as offline.7 said them,
 "at most 0.0999 mm … by construction". Shapes overlapping by under 0.001 are now nought apart, inner (decision 11302):
 the checks that read nought as meeting (Check fit, an STL's bodies) go on to Kerf's intersection, as for any meeting.
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9, its decisions 11401 to 11405):
+**a thread's helical faces are proved too.** Kerf recognises a thread's flanks, crests and roots as ruled helicoids of one
+screw (by a proof that they lie within 1e-6 of the exact form) and proves the least between two such threads, and between
+one and the coaxial cylinders, circles and planes that meet it, in closed form at each angle between them: a bolt in its
+tapped hole, M3 to M12, coarse and fine, in step or out, either hand, to 2e-7, and to about 5e-6 where the least lies on a
+chamfered tip's section edges. An M5 bolt's flanks in its hole are 0.0998678 apart, proved, and a reduced shank 0.067
+from the hole's crests is proved too close where it was not checked. **Kerf's proved figure is the truth; Swarf's hand
+figure is not.** The hand figure for a thread's flanks, δz/√(1 + tan² 30° + (P/2πr)²), takes them for planes at one
+radius and is first order: within about 5e-6 of Kerf's (0.099865 against 0.0998678 at M5), and 0.1 without the lead's
+term. No check computes it, and the tests compare with Kerf's figures. Where Kerf still only searches (threads whose axes
+or pitches differ, which Check fit still takes as going together within 1e-4 mm, 4.5e-5 rad and 1e-6 mm; tapers; flanks
+that aren't ruled), it is proved only to a search's share or not at all, and said so with the cause (C30).
+In the same move, **a tapered Extrude's shell is exact** (K3f, decisions 3221 to 3225): its inside is the taper's own sides
+moved in by the walls. The shell of a line meeting an arc at a thousandth of a radian, tapered 5° and shelled 0.5 mm,
+which Kerf's offset refused, now builds (180.59661 mm³); square and disc tapers shelled 1 mm hold their closed-form
+volumes, as they did on offline.8. A taper's shell whose inside would cross itself is refused as the taper is
+(`modeling.taper-changes-shape`, with the thickest walls that keep its shape as its limit), and Shell says so in its own
+words, "the solid is a taper, and its inside … would cross itself …, so the thickest walls that keep its shape are just
+under 0.6227 mm", with what to try, where it said only "Kerf couldn't build this shell".
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -4690,6 +4712,17 @@ M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flan
 construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the
 model. A borderline pair's least is said with as many places as tell it from the line ("as little as 0.1999999 mm"),
 cut down, never rounded up to the gap.
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C9):
+**a thread's fit is settled by Kerf's proof.** A bolt in step in its tapped hole, M3 to M12, is the threads' fit, a quiet
+note, with Kerf's figure and no word of a limit: "their M8 threads go together, 0.0999 mm apart on their flanks at the
+nearest: the fit their allowances leave (0.4 mm on the diameter between them)". The figure is said to four places
+(`Checks.Fine`), never rounded to the 0.1 the allowances give by hand. "By construction" is gone: in step, Kerf proves
+the fit; where it doesn't, the threads aren't one screw to Kerf, which is no construction to stand on. A pair Kerf
+couldn't prove (searched only) says "at most", the least Kerf proves, and why: its axes are so far apart or out of line,
+or its pitches differ by so much (`ThreadPair.Aside`, `Aslant`, `PitchApart`), or, where Swarf sees no such difference,
+that Kerf didn't find the faces to be one screw's. Flanks Kerf can't prove apart at all are still warned
+(`swarf.fit-unproven`) with that cause, never as "Kerf's limit for threads of this size". A thread's rest outside the
+thread is proved as any pair, so a reduced shank by the hole's crests is too close, not "not checked".
 *Changed* (round 4 of its review, 27 November 2026): **at a least gap of nought, a pair is clear only where the least
 Kerf proves is over nought**: the line is then under nought, and a least of nought (an unproved distance whose lower is
 nought, as where Kerf can't place a point by a solid's boundary, or one measured through an approximation) passed it, so a
