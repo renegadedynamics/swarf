@@ -5,8 +5,8 @@ namespace Kerf.Swarf.Core.Values;
 /// <see cref="Export.SolidMesh.Of"/>) a warning Kerf rarely gives, so each path is shown to say it: a warning Kerf can raise
 /// on any watched result (its <c>geometry.conversion-inexact</c>), which no ordinary case meets. Scoped to the calling flow,
 /// so tests running together don't see each other's; nothing is added outside one. A Boolean's
-/// (<see cref="Operations.Intersections.Common"/>) is forced on its own (<see cref="Booleans"/>), so a test can warn the
-/// intersection alone and leave the distance that led to it plain.
+/// (<see cref="Operations.Intersections.Common"/>, and a node's question, <see cref="Operations.Checks.Ask"/>) is forced on
+/// its own (<see cref="Booleans"/>), so a test can warn the intersection alone and leave the distance that led to it plain.
 /// </summary>
 internal static class KerfSeam
 {

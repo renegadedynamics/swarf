@@ -45,7 +45,9 @@ public static class KerfWarnings
     /// <summary>Runs <paramref name="work"/>, keeping the warnings Kerf raised in it on what it gives.</summary>
     public static Value Around(Func<Value> work)
     {
-        var (value, warnings) = Gathered(work);
+        // A node's work within another's (a sketch's solve in its node) gives its value outwards, and the outer scope's
+        // warnings, raised in both, are the same warnings as the value's (With tells them by their words), so said once.
+        var (value, warnings) = Gather(work);
         return With(value, warnings);
     }
 
@@ -55,6 +57,18 @@ public static class KerfWarnings
     /// on with (<see cref="Warned.Kept"/>), but a probe's, for the caller to say.
     /// </summary>
     public static (T Value, IReadOnlyList<Kerf.Diagnostic> Warnings) Gathered<T>(Func<T> work)
+    {
+        // Within a node's work (or other gathering), Kerf's scope there captures what the shorthands raise here too, and
+        // the node would say them as well as this caller: twice. The caller's are given as nobody's else, so refused here.
+        if (Current.Value is not null)
+        {
+            throw new InvalidOperationException("KerfWarnings.Gathered is for work outside a node's: within one, what Kerf raises is the node's, and would be said twice.");
+        }
+
+        return Gather(work);
+    }
+
+    private static (T Value, IReadOnlyList<Kerf.Diagnostic> Warnings) Gather<T>(Func<T> work)
     {
         var outer = Current.Value;
         var scope = new Scope(Kerf.Modeling.Warnings.Capture());

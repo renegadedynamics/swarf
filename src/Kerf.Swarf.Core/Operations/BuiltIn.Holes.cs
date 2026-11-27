@@ -666,9 +666,18 @@ public static partial class BuiltIn
         // The tool above its start plane, in the tool's own frame: a box from the plane up, wider than the tool.
         var reach = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) + 1;
         var upper = new Box(2 * reach, 2 * reach, box.Max.Z + 1, align: new Alignment(Align.Center, Align.Center, Align.Min));
-        if (!hole.Common(upper).TryGetValue(out var risen) || risen.Volume < 1e-12)
+        // Each Boolean here only answers a question (Checks.Ask): where Kerf leaves its answer in doubt, the hole is taken
+        // to cut behind, unmeasured, and said so (a warning too many is better than one missed).
+        var rising = Checks.Ask(hole.Common(upper), hole.Shape, upper.Shape);
+        Part? risen = null;
+        if (!rising.Doubtful)
         {
-            return null;
+            if (!rising.Result.TryGetValue(out var above) || above.Volume < 1e-12)
+            {
+                return null;
+            }
+
+            risen = above;
         }
 
         // The mouth: the tool's widest radius, a little more, and long enough to reach through anything the face does
@@ -679,10 +688,24 @@ public static partial class BuiltIn
         var faces = target.Faces();
         var holes = new List<int>();
         var regions = new List<Part>();
+        var unmeasured = new List<int>();
         for (var n = 0; n < locations.Count; n++)
         {
+            if (risen is null)
+            {
+                unmeasured.Add(n + 1);
+                continue;
+            }
+
             var placed = locations[n] * risen;
-            if (!target.Common(placed).TryGetValue(out var behind) || behind.Volume <= 1e-9)
+            var found = Checks.Ask(target.Common(placed), target.Shape, placed.Shape);
+            if (found.Doubtful)
+            {
+                unmeasured.Add(n + 1);
+                continue;
+            }
+
+            if (!found.Result.TryGetValue(out var behind) || behind.Volume <= 1e-9)
             {
                 continue;
             }
@@ -696,19 +719,30 @@ public static partial class BuiltIn
             }
         }
 
-        if (holes.Count == 0)
+        if (holes.Count == 0 && unmeasured.Count == 0)
         {
             return null;
         }
 
-        // Two holes side by side may reach behind into the same material: it was taken away once, and is counted once.
-        var removed = regions.Count == 1 ? regions[0].Volume
-            : regions[0].Add(regions.Skip(1).Select(r => r.Shape)).TryGetValue(out var all) ? all.Volume
-            : regions.Sum(r => r.Volume);
-        var which = holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
-        return new Notice(HoleCutsBehind,
-            $"{which} also cut{(holes.Count == 1 ? "s" : "")} away {NumberValue.Format(removed)} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: " +
-            (why ?? "this Swarf cuts a hole both ways from where it starts. A later Swarf will cut one way, only into the solid."))
+        static string Which(List<int> holes) => holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
+        why ??= "this Swarf cuts a hole both ways from where it starts. A later Swarf will cut one way, only into the solid.";
+        const string unmeasuredSaid = "Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (said with this node's).";
+        string said;
+        if (holes.Count == 0)
+        {
+            said = $"{Which(unmeasured)} may also cut away material behind the face {(unmeasured.Count == 1 ? "it starts" : "they start")} on: {why} {unmeasuredSaid}";
+        }
+        else
+        {
+            // Two holes side by side may reach behind into the same material: it was taken away once, and is counted once;
+            // where their union is in doubt, the sum is said as the most it can be.
+            var all = regions.Count == 1 ? regions[0] : Checks.Ask(regions[0].Add(regions.Skip(1).Select(r => r.Shape)), regions[0].Shape, regions[1].Shape).Sure;
+            var removed = all is null ? $"up to {NumberValue.Format(regions.Sum(r => r.Volume))}" : NumberValue.Format(all.Volume);
+            said = $"{Which(holes)} also cut{(holes.Count == 1 ? "s" : "")} away {removed} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: {why}" +
+                   (unmeasured.Count == 0 ? "" : $" {Which(unmeasured)} may cut away material there too: {unmeasuredSaid}");
+        }
+
+        return new Notice(HoleCutsBehind, said)
         {
             Try = "Look at what is behind the hole's start in the view. If that cut is wrong, drill from the other side, or make the hole " +
                   "with a Cylinder and a Cut.",
@@ -725,7 +759,8 @@ public static partial class BuiltIn
             var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
             var down = new Plane(start).ZDir * -length;
             var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
-            return under.Count > 0 && behind.Subtract(under).TryGetValue(out var left) ? left : behind;
+            // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out.
+            return under.Count > 0 ? Checks.Ask(behind.Subtract(under), behind.Shape, under[0]).Sure ?? behind : behind;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)
         {

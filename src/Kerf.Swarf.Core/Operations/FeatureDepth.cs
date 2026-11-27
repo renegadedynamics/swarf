@@ -159,9 +159,13 @@ public static class FeatureDepth
     /// judged by the target's own material in line with the profile (within its prism, both ways), not by a box. It goes
     /// the way the material is, as far as its far end and 1 mm more; where there is material on both sides of the sketch,
     /// the way the sketch faces, along its normal, and says so (<paramref name="both"/>, with how deep the other side
-    /// is). Null where none of the target is in line.
+    /// is). Null where none of the target is in line. The material in line is a Boolean the node only asks a question of
+    /// (<see cref="Checks.Ask"/>): where Kerf leaves it in doubt (<paramref name="doubted"/>), the way and the depth found
+    /// are taken and said to be unsure (<see cref="ThroughUnsure"/>), as there is no safe side to take of which way the
+    /// material lies; where it leaves nothing in line or fails, Through is refused (<see cref="ThroughUnjudged"/>), never
+    /// said to miss.
     /// </summary>
-    public static double? ThroughDistance(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, out bool both, out double behind)
+    public static double? ThroughDistance(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, out bool both, out double behind, out bool doubted)
     {
         var normal = OneWay(faces, "go through the target");
         var start = faces[0].Center();
@@ -169,7 +173,17 @@ public static class FeatureDepth
         var reach = box.Diagonal + (box.Center() - start).Magnitude + 1;
         (both, behind) = (false, 0);
         var line = Extrude(faces, reach, new ExtrudeOptions { Both = true }).Value;
-        if (!target.Common(line).TryGetValue(out var inLine) || inLine.Solids().Count == 0 || inLine.Volume <= Tolerance)
+        var asked = Checks.Ask(target.Common(line), target.Shape, line.Shape);
+        doubted = asked.Doubtful;
+        var inLine = asked.Result.TryGetValue(out var shared) && shared.Solids().Count > 0 && shared.Volume > Tolerance ? shared : null;
+        if (doubted && inLine is null)
+        {
+            throw new Refused(ThroughUnjudged,
+                "Swarf couldn't judge how far and which way Through goes: Kerf's Boolean that finds the target's material in line with the profile failed or gave a warning that leaves it in doubt.",
+                "Choose One way and give the distance, which needs no judging.");
+        }
+
+        if (inLine is null)
         {
             return null;
         }
@@ -185,6 +199,17 @@ public static class FeatureDepth
         return ahead > Tolerance ? ahead + 1 : -(back + 1);
     }
 
+    /// <summary>The refusal of a Through whose material in line Kerf left in doubt and found none of, or couldn't find.</summary>
+    public const string ThroughUnjudged = "swarf.through-unjudged";
+
+    /// <summary>The warning of a Through whose way and depth were judged from a Boolean Kerf left in doubt.</summary>
+    public const string ThroughUnsure = "swarf.through-unsure";
+
+    /// <summary>What <see cref="ThroughUnsure"/> says.</summary>
+    public const string ThroughUnsureSaid =
+        "Through judged which way and how far to go from Kerf's Boolean that finds the target's material in line with the profile, and Kerf gave it a warning that " +
+        "leaves it in doubt (said with the node's): check in the view that the cut goes right through, the way meant.";
+
     /// <summary>The Extrude through the target, as the node makes it (a cut or an intersection only).</summary>
     public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect)
     {
@@ -194,9 +219,14 @@ public static class FeatureDepth
                 "Choose Cut (or Intersect) for the Result; or, for a new solid or a join, choose One way and give the distance, or Up to a face.");
         }
 
-        var distance = ThroughDistance(target, faces, out _, out _)
+        var distance = ThroughDistance(target, faces, out _, out _, out var doubted)
                        ?? throw new Refused("swarf.through-misses", "None of the target lies in line with the profile, either way, so going through it cuts nothing.",
                            "Move the sketch so the target lies across its path, or check the Target.");
+        if (doubted)
+        {
+            Warned.Add(ThroughUnsure, ThroughUnsureSaid);
+        }
+
         // The taper is judged over the material really in line; the 1 mm past it, which only makes sure the cut leaves
         // no skin, is shortened in the plane alone (no build) where the outline wouldn't keep its shape that far.
         var sign = System.Math.Sign(distance);
@@ -218,9 +248,14 @@ public static class FeatureDepth
             return Through(target, faces, taper, cutOrIntersect);
         }
 
-        var distance = ThroughDistance(target, faces, out _, out _)
+        var distance = ThroughDistance(target, faces, out _, out _, out var doubted)
                        ?? throw new Refused("swarf.through-misses", "None of the target lies in line with the profile, either way, so going through it cuts nothing.",
                            "Move the sketch so the target lies across its path, or check the Target.");
+        if (doubted)
+        {
+            Warned.Add(ThroughUnsure, ThroughUnsureSaid);
+        }
+
         var depth = System.Math.Abs(distance) - 1;
         return Tapered(faces, System.Math.Sign(distance) * ThroughLength(faces, depth, taper), false, taper, out warning, inLine: depth);
     }
