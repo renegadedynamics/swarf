@@ -21,7 +21,8 @@ public static class KerfWarnings
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
-    /// <summary>Whether this flow is in a node's work, whose scope captures what Kerf raises.</summary>
+    /// <summary>Whether this flow is in a node's work, or other work that gathers Kerf's warnings to say
+    /// (<see cref="Gathered{T}"/>), whose scope captures what Kerf raises.</summary>
     internal static bool InNode => Current.Value is not null;
 
     // Swarf's code gives the warnings of the Kerf results it goes on with to Warned.Kept, which passes them here: set
@@ -44,10 +45,21 @@ public static class KerfWarnings
     /// <summary>Runs <paramref name="work"/>, keeping the warnings Kerf raised in it on what it gives.</summary>
     public static Value Around(Func<Value> work)
     {
+        var (value, warnings) = Gathered(work);
+        return With(value, warnings);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> as a node's work is run (<see cref="Around"/>), for work outside a node that must say
+    /// what Kerf warned in it (Make editable): what it gives, and every warning Kerf raised in it or gave on a result it went
+    /// on with (<see cref="Warned.Kept"/>), but a probe's, for the caller to say.
+    /// </summary>
+    public static (T Value, IReadOnlyList<Kerf.Diagnostic> Warnings) Gathered<T>(Func<T> work)
+    {
         var outer = Current.Value;
         var scope = new Scope(Kerf.Modeling.Warnings.Capture());
         Current.Value = scope;
-        Value value;
+        T value;
         IReadOnlyList<Kerf.Diagnostic> raised;
         try
         {
@@ -66,7 +78,7 @@ public static class KerfWarnings
             kept = [.. scope.Kept];
         }
 
-        return With(value, [.. raised.Where((_, i) => !scope.Probed.Any(p => i >= p.From && i < p.To)), .. kept]);
+        return (value, [.. raised.Where((_, i) => !scope.Probed.Any(p => i >= p.From && i < p.To)), .. kept]);
     }
 
     /// <summary>

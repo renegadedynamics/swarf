@@ -30,12 +30,12 @@ public sealed class KerfEntryPointTests
 
     private static readonly Part B = new Box(10, 10, 10).Translate(new Vector3D(10.2, 0, 0));
 
-    // Kerf's names for a distance or a mesh, matched across lines (whatever the receiver, the options' name, or their
-    // absence): its measurement class (a call, or brought in by a using static), a shape's Distance(…), a shape's or the
-    // mesher's Mesh(…), the shorthands' Triangulate and Tessellate, and the drawing renderer's ToScene and Render, which
-    // mesh inside. Vector2 and Vector3's own Distance are geometry of Swarf's floats, and a sketch's Distance(id, …) its
-    // constraint, not a measurement, and BodyMeshes.Mesh and ViewCube.Mesh are Swarf's own (an export's body through
-    // SolidMesh.Of, the viewer's cube): those are read past by the pattern itself.
+    // Kerf's names for a distance, a mesh or a Boolean, matched across lines (whatever the receiver, the options' name, or
+    // their absence): its measurement class (a call, or brought in by a using static), a shape's Distance(…), a shape's or
+    // the mesher's Mesh(…), the shorthands' Triangulate and Tessellate, the drawing renderer's ToScene and Render, which mesh
+    // inside, and the Booleans' class. Vector2 and Vector3's own Distance are geometry of Swarf's floats, and a sketch's
+    // Distance(id, …) its constraint, not a measurement, and BodyMeshes.Mesh and ViewCube.Mesh are Swarf's own (an export's
+    // body through SolidMesh.Of, the viewer's cube): those are read past by the pattern itself.
     private static readonly (string Name, Regex Call)[] KerfCalls =
     [
         ("measurement", new Regex(@"\bMeasureOperations\s*\.\s*Distance\b|using\s+static\s+Kerf\.(Measurement|Meshing)\b")),
@@ -43,26 +43,36 @@ public sealed class KerfEntryPointTests
         ("mesh", new Regex(@"(?<!\b(BodyMeshes|ViewCube))\.\s*Mesh\s*\(|\bMesher\s*\.\s*(Mesh|Triangulate)\b")),
         ("triangles", new Regex(@"\.\s*(Triangulate|TriangulateTree|Tessellate)\s*\(")),
         ("render", new Regex(@"\bToScene\s*\(|\bRenderer\s*\.\s*Render\s*\(")),
+        ("boolean", new Regex(@"\bBooleanOperations\s*\.|using\s+static\s+Kerf\.Booleans\b")),
     ];
 
-    // Where each is allowed, file by file, and why. Anything else fails the test.
-    private static readonly Dictionary<(string File, string Name), string> Allowed = new()
+    // A Boolean by a shape's or a part's own name for it (Kerf's Common, Cut, Fuse and Section of a shape, Kerf.Modeling's
+    // Common and Subtract of a part), outside Swarf's core: there no node keeps its warnings, so every one must go through
+    // the entry point. Within the core a node's Booleans keep theirs on the node (Warned.Kept), and are left to it; a join
+    // (Add) can't be told by its name from a list's, and isn't caught. The view's own section (Model.Section) and the entry point
+    // itself (Intersections.Common) are Swarf's.
+    private static readonly Regex OutsideBoolean = new(@"(?<!\b(Model|Intersections))\.\s*(Common|Cut|Fuse|Section|Subtract)\s*\(");
+
+    // Where each is allowed, file by file, how many times, and why: a new call in an allowed file changes the count, and
+    // fails the test as a call anywhere else does.
+    private static readonly Dictionary<(string File, string Name), (int Count, string Why)> Allowed = new()
     {
-        [("Distances.cs", "distance")] = "the entry point for Swarf's checks outside a node",
-        [("Checks.cs", "measurement")] = "Checks.Measured, a node's entry point that the exported code shares, and Checks.Hinted, named for the hint and the remembered point",
-        [("Checks.cs", "distance")] = "Checks.Distance, the refusal of a point Kerf can't place, called by Checks.Measured only where Kerf's result failed",
-        [("SolidMesh.cs", "mesh")] = "the entry point for every mesh an export writes or a check measures",
-        [("SolidMesh.cs", "triangles")] = "SolidMesh.Triangulated, the entry point for triangles whose figures are read",
-        [("SketchFaces.cs", "triangles")] = "exported code, a sketch's planar face's triangles for a point inside it, each confirmed by Good before it is used",
-        [("SceneItem.cs", "triangles")] = "the view's display mesh: drawn, never measured",
-        [("ModelView.cs", "triangles")] = "the view's display meshes: drawn, never measured",
-        [("ModelView.Context.cs", "triangles")] = "the view's display mesh of another body: drawn, never measured",
-        [("Pictures.cs", "mesh")] = "an assistant's picture: drawn, never measured",
-        [("Pictures.cs", "render")] = "an assistant's picture: drawn, never measured",
+        [("Distances.cs", "distance")] = (1, "the entry point for Swarf's checks outside a node"),
+        [("Checks.cs", "measurement")] = (2, "Checks.Measured, a node's entry point that the exported code shares, and Checks.Hinted, named for the hint and the remembered point"),
+        [("Checks.cs", "distance")] = (2, "the two calls of the measurement class above, which the shape's pattern reads too"),
+        [("SolidMesh.cs", "mesh")] = (1, "the entry point for every mesh an export writes or a check measures"),
+        [("SolidMesh.cs", "triangles")] = (2, "SolidMesh.Triangulated, the entry point for triangles whose figures are read"),
+        [("SketchFaces.cs", "triangles")] = (1, "exported code, a sketch's planar face's triangles for a point inside it, each confirmed by Good before it is used"),
+        [("SceneItem.cs", "triangles")] = (1, "the view's display mesh: drawn, never measured"),
+        [("ModelView.cs", "triangles")] = (5, "the view's display meshes (the shown body, a tool, another body, a dragged sketch's faces): drawn, never measured"),
+        [("ModelView.Context.cs", "triangles")] = (1, "the view's display mesh of another body: drawn, never measured"),
+        [("Pictures.cs", "mesh")] = (1, "an assistant's picture: drawn, never measured"),
+        [("Pictures.cs", "render")] = (1, "an assistant's picture: drawn, never measured"),
+        [("Intersections.cs", "boolean")] = (5, "the entry point for Swarf's intersections outside a node"),
     };
 
     [Fact]
-    public void No_source_takes_a_distance_or_a_mesh_from_Kerf_but_through_its_entry_point()
+    public void No_source_takes_a_distance_a_mesh_or_a_Boolean_from_Kerf_but_through_its_entry_point()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "Kerf.Swarf.Core")))
@@ -72,7 +82,8 @@ public sealed class KerfEntryPointTests
 
         Assert.NotNull(root);
         var problems = new List<string>();
-        var seen = new HashSet<(string, string)>();
+        var seen = new Dictionary<(string, string), int>();
+        var core = Path.Combine(root.FullName, "src", "Kerf.Swarf.Core") + Path.DirectorySeparatorChar;
         foreach (var path in Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories))
         {
             var sep = Path.DirectorySeparatorChar;
@@ -85,13 +96,19 @@ public sealed class KerfEntryPointTests
             // Comments and the words of strings and characters left out (a message may name a call), an interpolated
             // string's holes kept (they are code), the rest read whole, so a call split over lines is still one.
             var text = Code(File.ReadAllText(path));
-            foreach (var (name, call) in KerfCalls)
+            var calls = KerfCalls.AsEnumerable();
+            if (!Path.GetFullPath(path).StartsWith(core, StringComparison.Ordinal))
+            {
+                calls = calls.Append(("boolean", OutsideBoolean));
+            }
+
+            foreach (var (name, call) in calls)
             {
                 foreach (Match m in call.Matches(text))
                 {
                     if (Allowed.ContainsKey((file, name)))
                     {
-                        seen.Add((file, name));
+                        seen[(file, name)] = seen.GetValueOrDefault((file, name)) + 1;
                         continue;
                     }
 
@@ -101,9 +118,12 @@ public sealed class KerfEntryPointTests
             }
         }
 
-        Assert.True(problems.Count == 0, "Kerf's distance or mesh taken outside its entry point:\n" + string.Join("\n", problems));
-        // Every allowance is still needed, so the list can't keep a reason for a call that has gone.
-        Assert.Equal(Allowed.Keys.Order().ToList(), seen.Order().ToList());
+        Assert.True(problems.Count == 0, "Kerf's distance, mesh or Boolean taken outside its entry point:\n" + string.Join("\n", problems));
+        // Every allowance is still needed, and holds as many calls as it says: a call added to an allowed file, or one gone
+        // from it, fails here, so the list can neither hide a new call nor keep a reason for one that has gone.
+        var allowed = Allowed.OrderBy(a => a.Key).Select(a => $"{a.Key.File} {a.Key.Name}: {a.Value.Count}").ToList();
+        var found = seen.OrderBy(a => a.Key).Select(a => $"{a.Key.Item1} {a.Key.Item2}: {a.Value}").ToList();
+        Assert.True(allowed.SequenceEqual(found), "The allowances and the calls found differ:\nallowed:\n" + string.Join("\n", allowed) + "\nfound:\n" + string.Join("\n", found));
     }
 
     /// <summary>
@@ -165,11 +185,11 @@ public sealed class KerfEntryPointTests
             }
 
             var start = i;
-            var interpolated = false;
+            var dollars = 0;
             var verbatim = false;
             while (i < s.Length && (s[i] == '$' || s[i] == '@'))
             {
-                interpolated |= s[i] == '$';
+                dollars += s[i] == '$' ? 1 : 0;
                 verbatim |= s[i] == '@';
                 i++;
             }
@@ -181,7 +201,7 @@ public sealed class KerfEntryPointTests
                     Blank(s[k], code);
                 }
 
-                Literal(s, ref i, code, interpolated, verbatim);
+                Literal(s, ref i, code, dollars, verbatim);
                 continue;
             }
 
@@ -205,9 +225,13 @@ public sealed class KerfEntryPointTests
         }
     }
 
-    // A string literal from its opening quote: its words blanked; an interpolated one's holes scanned as code.
-    private static void Literal(string s, ref int i, System.Text.StringBuilder code, bool interpolated, bool verbatim)
+    // A string literal from its opening quote: its words blanked; an interpolated one's holes scanned as code. A raw one
+    // with n dollars opens and closes a hole at exactly n braces, and fewer are its words ($$"""{x} {{a.Distance(b)}}""":
+    // the first is text, the second a hole); the last n of a longer run open the hole. Any other interpolated string opens
+    // a hole at one brace, and two are a brace in its words.
+    private static void Literal(string s, ref int i, System.Text.StringBuilder code, int dollars, bool verbatim)
     {
+        var interpolated = dollars > 0;
         var quotes = 0;
         while (i + quotes < s.Length && s[i + quotes] == '"')
         {
@@ -256,17 +280,33 @@ public sealed class KerfEntryPointTests
 
             if (interpolated && c == '{')
             {
-                if (i + 1 < s.Length && s[i + 1] == '{')
+                var run = 0;
+                while (i + run < s.Length && s[i + run] == '{')
+                {
+                    run++;
+                }
+
+                // How many of the run are words, and how many open the hole (none where the run is too short).
+                var (text, opens) = raw ? (run < dollars ? (run, 0) : (run - dollars, dollars)) : (run - run % 2, run % 2);
+                for (var k = 0; k < text; k++)
                 {
                     Blank(s[i++], code);
-                    Blank(s[i++], code);
+                }
+
+                if (opens == 0)
+                {
                     continue;
                 }
 
-                code.Append(' ');
-                i++;
+                for (var k = 0; k < opens; k++)
+                {
+                    code.Append(' ');
+                    i++;
+                }
+
                 Scan(s, ref i, code, inHole: true);
-                if (i < s.Length)
+                // The hole closes at its first brace at depth nought; a raw one's takes as many as opened it.
+                for (var k = 0; k < (raw ? dollars : 1) && i < s.Length && s[i] == '}'; k++)
                 {
                     code.Append(' ');
                     i++;
@@ -307,6 +347,13 @@ public sealed class KerfEntryPointTests
         [
             "var said = $\"{a.Distance(b).Value}\";", "var said = $\"at {x} and {a.Distance(b, \"q\")} too\";", "var q = '\"'; var d = a.Distance(b);",
             "var said = $@\"{{not a hole}} {s.Mesh()}\";", "var d = \"\"\"\n  raw \"text\"\n  \"\"\"; var m = s.Mesh();",
+            // A raw string's dollars say how many braces make a hole: two in $$"""…""", where one is its words. The second
+            // review's escapes: a hole of two braces read as words, and a lone brace read as a hole that hid what followed.
+            "var s = $$\"\"\"x {{a.Distance(b)}} y\"\"\";", "var s = $$\"\"\"open { brace\"\"\"; var d = a.Distance(b);",
+            "var s = $$\"\"\"{x} {{{a.Distance(b)}}}\"\"\";", "var s = $$\"\"\"shut } brace\"\"\"; var d = a.Distance(b);",
+            "var s = $\"\"\"{s.Mesh()}\"\"\";", "var s = $$$\"\"\"{{x}} {{{s.Mesh()}}}\"\"\";", "var s = $\"{{{a.Distance(b)}}}\";",
+            "var s = $$\"\"\"\n  {{ new { X = 1 }.X }} \n  \"\"\"; var d = a.Distance(b);",
+            "using static Kerf.Booleans.BooleanOperations;", "var c = BooleanOperations\n  .Common([a], [b]);",
         ];
         foreach (var source in hidden)
         {
@@ -314,7 +361,11 @@ public sealed class KerfEntryPointTests
         }
 
         // And a call named only in a string's words, or a comment, is no call.
-        string[] words = ["var said = \"use a.Distance(b) here\";", "// s.Mesh(o) was here", "var said = $\"Mesh(o) {x}\";", "/* a.Distance(b) */"];
+        string[] words =
+        [
+            "var said = \"use a.Distance(b) here\";", "// s.Mesh(o) was here", "var said = $\"Mesh(o) {x}\";", "/* a.Distance(b) */",
+            "var s = $$\"\"\"{a.Distance(b)} is words\"\"\";", "var s = $\"{{a.Distance(b)}}\";", "var s = $$$\"\"\"{{a.Distance(b)}}\"\"\";",
+        ];
         foreach (var source in words)
         {
             Assert.False(KerfCalls.Any(c => c.Call.IsMatch(Code(source))), source);
@@ -326,6 +377,14 @@ public sealed class KerfEntryPointTests
         {
             Assert.False(KerfCalls.Any(c => c.Call.IsMatch(Code(source))), source);
         }
+
+        // Outside Swarf's core, a Boolean by a shape's or a part's name for it; never the view's own section.
+        foreach (var source in (string[])["var c = sa.Common(sb);", "var c = part\n  .Subtract(tool);", "var f = a.Fuse(b);", "var k = a.Cut(b);", "var e = a.Section(b);"])
+        {
+            Assert.Matches(OutsideBoolean, Code(source));
+        }
+
+        Assert.DoesNotMatch(OutsideBoolean, Code("() => Model.Section(SectionAxis.X)"));
     }
 
     [Fact]
@@ -454,7 +513,28 @@ public sealed class KerfEntryPointTests
             var file = ShapeExport.Write(target, ShapeFormat.Stl, ExportSettings.Default, cancellationToken: Token);
             Assert.Equal(2, file.Warnings.Count(w => w.Message.StartsWith("Kerf kept an approximation in the mesh of ", StringComparison.Ordinal)));
             Assert.Single(file.Warnings, w => w.Message.StartsWith("Kerf kept an approximation in the measurement ", StringComparison.Ordinal));
-            Assert.Contains(file.Warnings, w => w.Code == "swarf.export-stl-bodies-meet");
+            // Measured through the approximation, even a figure of nought is of shapes Kerf moved: whether they meet isn't
+            // settled, and the figure is only "about" (Apart.Approximated), never "Kerf found them 0 mm apart".
+            Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-stl-bodies-meet");
+            var unsettled = Assert.Single(file.Warnings, w => w.Code == "swarf.export-stl-meeting-unchecked");
+            Assert.Contains("a and b, found about 0 mm apart, and may touch", unsettled.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void An_stls_bodies_measured_through_an_approximation_are_only_about_so_far_apart()
+    {
+        // Two cubes 0.3 apart, nearer than the mesh's tolerance and a hair (their boxes meet), so Kerf's distance decides
+        // whether they meet: through the approximation, the figure is "about" and nothing is proved of the least.
+        var near = new Part([A.Shape, new Box(10, 10, 10).Translate(new Vector3D(10.003, 0, 0)).Shape]);
+        var target = new ExportTarget(new("n"), "The cubes", near, [new("a", near.Solids()[0]), new("b", near.Solids()[1])]);
+        Assert.DoesNotContain(ShapeExport.Write(target, ShapeFormat.Stl, ExportSettings.Default, cancellationToken: Token).Warnings,
+                              w => w.Code is "swarf.export-stl-meeting-unchecked" or "swarf.export-stl-bodies-meet");
+        using (KerfSeam.Adding(Inexact(0.002)))
+        {
+            var file = ShapeExport.Write(target, ShapeFormat.Stl, ExportSettings.Default, cancellationToken: Token);
+            var unsettled = Assert.Single(file.Warnings, w => w.Code == "swarf.export-stl-meeting-unchecked");
+            Assert.Contains("a and b, found about 0.003 mm apart, and may touch", unsettled.Message, StringComparison.Ordinal);
         }
     }
 }

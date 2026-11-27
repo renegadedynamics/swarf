@@ -128,4 +128,114 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
             Assert.Contains(". So it is fixed where you clicked", spot.Follows, StringComparison.Ordinal);
         }
     }
+
+    // Two 10 mm cubes, the second moved along X: overlapping under 10, touching face to face at 10.
+    private async Task<AppState> Cubes(double x)
+    {
+        var b = Box("b");
+        var list = Op(Flow.List, "parts").WithBlocks(Block.Of("items", [Box("a"), Op("op.move", "b_at", ("shape", new NodeReference(b.Id)), ("by", Literals.Vector(x, 0, 0)))]));
+        return await Worked(Graph.Of(b, list));
+    }
+
+    private static bool OfFaces(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => a.TryAs<Kerf.Topology.Face>(out _);
+
+    [Fact]
+    public async Task An_intersection_Kerf_warned_inexact_decides_no_overlap_and_is_said()
+    {
+        // Cubes overlapping by 1 mm are an overlap; with the intersection's warning, its volume is in doubt, so the pair is
+        // said not checked, never an overlap or a touch decided by it, and the warning is said among what wasn't checked.
+        var state = await Cubes(9);
+        Assert.Equal(FitKind.Overlap, Assert.Single(FitChecks.Run(state, 0.2, cancellationToken: Token).Pairs).Kind);
+        using (KerfSeam.Booleans(null, Inexact()))
+        {
+            var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
+            output.WriteLine(FitChecks.Text(report, id => id.Value));
+            var pair = Assert.Single(report.Pairs);
+            Assert.Equal(FitKind.Unchecked, pair.Kind);
+            Assert.Equal("swarf.fit-unchecked", pair.Code);
+            Assert.Contains("Kerf intersected them only with a warning that leaves the intersection in doubt", pair.Message, StringComparison.Ordinal);
+            Assert.Contains(report.Unchecked, u => u.Code == "geometry.conversion-inexact" &&
+                                                   u.Said.StartsWith("A and b_at: Kerf kept an approximation in the intersection further", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task Faces_whose_intersection_Kerf_warned_inexact_are_never_said_not_to_lie_on_each_other()
+    {
+        // Cubes face to face touch over 100 mm². With the faces' intersections warned (the solids' plain), the pair still
+        // touches, but whether face to face isn't known: never "along an edge or at a point", and no area claimed.
+        var state = await Cubes(10);
+        var plain = Assert.Single(FitChecks.Run(state, 0.2, cancellationToken: Token).Pairs);
+        Assert.Equal(FitKind.Touching, plain.Kind);
+        Assert.Contains("face to face over 100 mm²", plain.Message, StringComparison.Ordinal);
+        using (KerfSeam.Booleans(OfFaces, Inexact()))
+        {
+            var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
+            output.WriteLine(FitChecks.Text(report, id => id.Value));
+            var pair = Assert.Single(report.Pairs);
+            Assert.Equal(FitKind.Touching, pair.Kind);
+            Assert.Contains("whether face to face isn't known: Kerf intersected some of their faces lying in one plane only with a warning", pair.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("along an edge or at a point", pair.Message, StringComparison.Ordinal);
+            Assert.Null(pair.Contact);
+            Assert.Contains(report.Unchecked, u => u.Code == "geometry.conversion-inexact" &&
+                                                   u.Said.StartsWith("A and b_at: Kerf kept an approximation in the intersection of their faces", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task An_intersection_Kerf_made_again_and_checked_decides_and_says_so()
+    {
+        // A Boolean Kerf proved wrong at first and made again with a fuzzy value is Kerf's checked answer: it decides, and
+        // the warning is said with what wasn't checked, never dropped.
+        var state = await Cubes(10);
+        using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue, "Kerf's words: fuzzy.")))
+        {
+            var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
+            var pair = Assert.Single(report.Pairs);
+            Assert.Equal(FitKind.Touching, pair.Kind);
+            Assert.Contains("face to face over 100 mm²", pair.Message, StringComparison.Ordinal);
+            Assert.Contains(report.Unchecked, u => u.Code == "boolean.fuzzy-value" &&
+                                                   u.Said.StartsWith("A and b_at: Kerf's first try at the intersection came out wrong", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task A_pair_Kerf_found_touching_only_through_an_approximation_is_never_said_to_touch()
+    {
+        // Face to face, Kerf's distance is nought; measured through an approximation, nought shows no two real points that
+        // close, so the pair isn't said to touch (nor, as it shares nothing, to overlap): only about so far, unchecked.
+        var state = await Cubes(10);
+        using (KerfSeam.Adding(Inexact()))
+        {
+            var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
+            output.WriteLine(FitChecks.Text(report, id => id.Value));
+            var pair = Assert.Single(report.Pairs);
+            Assert.Equal(FitKind.Unchecked, pair.Kind);
+            Assert.Equal(FitChecks.Unproven, pair.Code);
+            Assert.Contains("Kerf found them about 0 mm apart, but measured them through an approximation", pair.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Make_editable_says_what_Kerf_warned_in_its_work()
+    {
+        // Two outlined squares crossing: their faces are the regions Kerf makes of both, each kept by a point inside it read
+        // off its triangles (SolidMesh.Triangulated), no node's work. What Kerf warns there is said with what it became.
+        var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">" +
+                  "<rect x=\"10\" y=\"10\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"black\"/>" +
+                  "<rect x=\"20\" y=\"20\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"black\"/></svg>";
+        var import = Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(Kerf.Swarf.Core.Imports.ImportFiles.Embedded("two.svg", System.Text.Encoding.UTF8.GetBytes(svg)))))
+                         .WithName("drawing");
+        var state = await Worked(Graph.Of(import)) is var w ? w with { Selected = import.Id } : null!;
+        Assert.DoesNotContain("Kerf warned", Editable.Make(state, Token).Told!.Said, StringComparison.Ordinal);
+        using (KerfSeam.Adding(Inexact()))
+        {
+            var made = Editable.Make(state, Token);
+            Assert.Null(made.Refusal);
+            Assert.Contains("Kerf warned while making it: Kerf kept an approximation in the sketch made of the drawing further from the true shape", made.Told!.Said,
+                            StringComparison.Ordinal);
+            Assert.Contains("(geometry.conversion-inexact)", made.Told.Said, StringComparison.Ordinal);
+        }
+    }
 }
+

@@ -1276,6 +1276,34 @@ says "about", with nothing claimed of the nearest. In a node, `SolidMesh.Triangu
 and characters' words blanked but an interpolated string's holes kept as code, so `$"{a.Distance(b)}"` is caught and
 `'"'` opens no string. A hole command's centre passed over for Kerf's warning says so, with the warning, where the spot
 is said.
+*Changed* (*proposed*, 27 November 2026, `fix/ko8-follow-ups`): **Check fit's intersections go through an entry point
+too**, `Intersections.Common`, which gives Kerf's result with every warning said (among what Check fit couldn't check, for
+the pair) and whether one leaves it in doubt. `boolean.empty-result` is the answer itself (nothing shared), read, not said.
+A Boolean Kerf proved wrong at first, made again and checked (`boolean.fuzzy-value`, `other-way-round`,
+`crossings-apart`) decides, and is said. Any other warning (`geometry.conversion-inexact`, pieces its builders left out,
+one Swarf doesn't know) is said and decides nothing: the solids' intersection makes the pair "couldn't be checked further
+… whether they overlap or only touch isn't known", never an overlap or a touch; a pair of faces' leaves whether the pair
+touches face to face unknown, never "along an edge or at a point", and its area uncounted. A pair Kerf's distance put
+within touching only through an approximation is never said to touch: unless an intersection it may trust shows an
+overlap, it is said as the gap is, "about" so far, unchecked. Wherever an approximated figure is said it is "about": an
+STL's bodies so measured are never said to meet, but not checked ("found about 0.003 mm apart, and may touch"), and
+`Apart`'s own words say it; Measuring's every figure taken from Kerf's two found points (the nearest reading and the label
+on the view's line between them) is "about" (or "at most", unproved), while figures of the picks' own geometry (two
+corners' straight distance and its run along each axis, of their vertices) stay plain beside the warning. Make editable,
+no node's work, gathers what Kerf warns in it (`KerfWarnings.Gathered`, run as a node's work is) and says it with what the
+drawing became, or with its refusal; `SolidMesh.Triangulated` with no scope open at all keeps its warnings only for an
+exported Build's `Warned.Said`; the one Swarf caller there is the C# export writing a drawing's regions, which works out
+again what the node kept, as the node did, so its warnings are the node's, said on its value and in the export's header. The source test now pins **how many** calls each
+allowed file holds, so a new call in an allowed file fails as one anywhere else does; reads a raw string's dollars (with
+n, a hole opens and closes at exactly n braces, and fewer are its words); and catches Kerf's Booleans' class anywhere, and
+a shape's or a part's Common, Cut, Fuse, Section or Subtract outside Swarf's core. **What it doesn't cover**: a join
+(`Add`) by a part's name, which can't be told from a list's; and the Booleans inside Swarf's core. A node's Booleans that
+make its value keep their warnings (`Warned.Kept`), but some a node only asks a question of (whether a hole's tool rises
+above the target, whether a pattern's copy shares anything with it, whether a nut trap's pocket and air meet, a mirror's
+symmetry, a feature's depth, a placement's overlap, two copies' overlap in `Checks`) take Kerf's answer and drop its
+warnings, so such a question may be decided by a Boolean Kerf warned of, quietly. Those are open (to be routed as Check
+fit's are, each deciding what a doubtful answer means), and until then the claim above that no warning is dropped holds
+for distances, meshes and the intersections outside a node, not for those questions.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so

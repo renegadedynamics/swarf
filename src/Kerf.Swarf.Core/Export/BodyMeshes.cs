@@ -301,7 +301,9 @@ public static class BodyMeshes
                 {
                     notMeasured++;
                 }
-                else if (!apart.Settles(Meeting))
+                // Measured through an approximation Kerf kept past its tolerance, even a figure within touching is of
+                // shapes Kerf moved, so whether they meet isn't settled either way.
+                else if (apart.Approximated || !apart.Settles(Meeting))
                 {
                     notProved.Add((i, j, apart));
                 }
@@ -341,7 +343,7 @@ public static class BodyMeshes
             if (notProved.Count > 0)
             {
                 static string Of(Operations.Checks.Apart a) =>
-                    $"found {Operations.Checks.Fine(a.Found)} mm apart, {(a.Least <= Meeting ? "and may touch" : $"and at least {Operations.Checks.Fine(a.Least)} mm")}";
+                    $"found {a.About}{Operations.Checks.Fine(a.Found)} mm apart, {(a.Least <= Meeting ? "and may touch" : $"and at least {Operations.Checks.Fine(a.Least)} mm")}";
                 var named = string.Join("; ", notProved.Take(3).Select(p => $"{names[p.A]} and {names[p.B]}, {Of(p.Apart)}")) +
                             (notProved.Count > 3 ? $"; and {notProved.Count - 3} more" : "");
                 why.Add($"Kerf couldn't prove whether {(notProved.Count == 1 ? "one pair touches" : $"{notProved.Count} pairs touch")} ({named})");
