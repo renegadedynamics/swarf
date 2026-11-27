@@ -547,8 +547,8 @@ public static class Checks
         /// it, in Swarf's words: "Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", or "Kerf found the wall
         /// 1 mm, but couldn't prove there is no nearer place, and it may be as little as 0.6 mm".</summary>
         public string Figures(string what, double less = 0) => Proved
-            ? $"Kerf measured {what} as {Fine(Found - less)} mm, proved only to within {Fine(Found - Least)} mm"
-            : $"Kerf found {what} {Fine(Found - less)} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
+            ? $"Kerf measured {what} as {Fine(System.Math.Max(0, Found - less))} mm, proved only to within {Fine(Found - Least)} mm"
+            : $"Kerf found {what} {Fine(System.Math.Max(0, Found - less))} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
 
         /// <summary>How the figure stands, in Swarf's words: "proved to within 0.0002 mm", or what Kerf couldn't prove.</summary>
         public string Said => Proved

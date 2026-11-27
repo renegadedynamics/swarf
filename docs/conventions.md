@@ -1257,10 +1257,12 @@ check says what decides**: `Checks.Near` and `Apart.Within` take that decision a
 side by default. It goes to the check's exact test where it has one: a nut trap's way out goes on to the air's own
 analysis (the box less the part, classified: open, closed, or `swarf.nut-way-in` where that can't say); a pattern's copy
 that a cut may miss is judged by what it shares with the target, and one a join may leave apart by which solid of the
-result holds it; a thread's flanks are measured on their own. Otherwise it goes to an outcome said as "may", with Kerf's
-figure and how closely it proves it: "The part may leave less than 1 mm round the thread of hole 1: Kerf measured the
-wall as 1 mm, proved only to within 0.0036 mm." A wall proved under 1 mm is said to be thin; one proved 1 mm or more
-says nothing. A sleeve whose faces Kerf can't place isn't used (the thread is cut in the part), a thread's mark whose
+result holds it; a thread's flanks are measured on their own; a thread's wall, where its face is a plane or a cylinder
+along the axis, by that surface's own distance from the axis, which no point of the face is nearer than. Otherwise it
+goes to an outcome said as "may", with Kerf's figure and how closely it proves it: "The part may leave less than 1 mm
+round the thread of hole 1: Kerf measured the wall as 1 mm, proved only to within 0.0036 mm." A wall proved under 1 mm
+is said to be thin; one proved 1 mm or more says nothing; one by a face Kerf couldn't prove the axis passes through is
+never said to be thin, only that it may be. A sleeve whose faces Kerf can't place isn't used (the thread is cut in the part), a thread's mark whose
 station may be gone is kept, a hole command's spot that may be by an edge isn't offered, and a copy that may only meet
 a joined solid is said not to touch it "or meet it only along an edge or at a point". Only a check with no outcome of its
 own (an Extrude up to a face and a taper's faces touching, a thread's and a nut trap's surface and floor) asks
@@ -4564,7 +4566,10 @@ and may be as little as … (Kerf couldn't prove there is no nearer place)". A t
 can't prove apart at all may touch, and are warned (`swarf.fit-unproven`), never a muted note. Where Kerf proved them
 apart but not their least, the note gives the figure as "at most"; the fit is the allowances' "by construction" only for
 threads in step (one helix: the bolt's crest where the hole's form puts it), and otherwise, and for a nut, the note says
-the least Kerf proves. A thread out of step is said to be nearer than its allowances' fit. A thread's rest outside the
+the least Kerf proves. A thread out of step is said to be nearer than its allowances' fit, and is a warning
+(`swarf.fit-thread-out-of-step`, `FitKind.OutOfStep`, "1 thread out of step with its hole"), never a note: a bolt drawn
+out of step is usually a placement slip, and flanks 0.03 to 0.06 mm apart may fuse when printed together (the directing
+session's call, 27 November 2026; the owner may reverse it). A thread's rest outside the
 thread is judged as any pair, so a shank Kerf can't prove clear of the hole's crests is not checked, never clear. An
 STL's bodies that Kerf can't prove meet or don't are said as not checked (`swarf.export-stl-meeting-unchecked`), up to
 three pairs by name with what Kerf found and the least it proved. A mesh's gap, measured on its triangles by Swarf's own

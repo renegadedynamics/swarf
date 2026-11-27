@@ -506,7 +506,10 @@ public static class NutTraps
     /// thick, measured on the opening's own box; a closed hollow (an inner shell, or air with no opening) has none. Where the
     /// only openings that might take it aren't plain rectangles or circles, their box overstates them, and that is said.
     /// </summary>
-    private sealed class WayIn(Part target)
+    /// <remarks><paramref name="measure"/> is how a point's distance to a face is measured: Kerf's, by
+    /// <see cref="Checks.Measured(Kerf.Topology.Shape, Point3D)"/>, but for a test of what is said where Kerf can't prove it,
+    /// which no real part has been found to reach.</remarks>
+    internal sealed class WayIn(Part target, System.Func<Kerf.Topology.Shape, Point3D, Checks.Apart>? measure = null)
     {
         public const int Open = 0, Closed = 1, Unsure = 2;
 
@@ -523,7 +526,7 @@ public static class NutTraps
             _hollow ??= HollowFaces(target);
             // A way out Kerf proves on a hollow's face is closed; one it can't prove either way goes on to the air's own
             // analysis below (the box less the part, classified), which says Open, Closed or Unsure.
-            if (_hollow.Any(f => Checks.Near(f, exit, 1e-4, _ => false)))
+            if (_hollow.Any(f => (measure ?? Checks.Measured)(f, exit).Within(1e-4, () => false)))
             {
                 return (Closed, 0);
             }

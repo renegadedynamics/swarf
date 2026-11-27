@@ -615,23 +615,40 @@ public static class Threads
             var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
             var box = along.Bounds();
             Checks.Apart? unsure = null;
+            void Unsure(Checks.Apart wall) => unsure = unsure is { } was && was.Found <= wall.Found ? was : wall;
             foreach (var face in target.Faces())
             {
                 var b = ((Shape)face).Bounds();
+                // A face Kerf can't prove the axis passes through is measured as a wall, not passed over; but as Kerf
+                // couldn't say whether it is the hole's own end, a wall near it is said only as one that may be thin.
+                var onAxis = false;
                 if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                    // A face Kerf can't prove the axis passes through is measured as a wall, not passed over.
-                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6, _ => false))
+                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6, _ =>
+                    {
+                        onAxis = true;
+                        return false;
+                    }))
                 {
                     continue;
                 }
 
-                // Only a warning hangs on it, never a refusal: a wall Kerf proves thin is thin; one it can't prove either
-                // way is kept, its nearest, to say it may be thin.
-                if (Checks.Near(face, along, reach - 1e-9, wall =>
+                // Only a warning hangs on it, never a refusal. A wall Kerf proves thin is thin. One it can't prove either way
+                // is settled, where the face's surface gives it exactly, by the surface's own distance from the axis (no point
+                // of the face is nearer); else kept, its nearest, to say it may be thin.
+                var near = Checks.Near(face, along, reach - 1e-9, wall =>
+                {
+                    if (!(Clear(face, frame) >= reach - 1e-9))
                     {
-                        unsure = unsure is { } was && was.Found <= wall.Found ? was : wall;
-                        return false;
-                    }))
+                        Unsure(wall);
+                    }
+
+                    return false;
+                });
+                if (near && onAxis)
+                {
+                    Unsure(Checks.Measured(face, along));
+                }
+                else if (near)
                 {
                     thin.Add(n + 1);
                     unsure = null;
@@ -646,6 +663,46 @@ public static class Threads
         }
 
         return (thin, may);
+    }
+
+    /// <summary>
+    /// How far a face's surface is from a hole's axis at the least, where that is exact: a plane parallel to the axis, its
+    /// offset; a cylinder whose axis is parallel to it, its radius less the axes' distance apart (or the other way round).
+    /// Every point of the face is at least that far from the axis. Null for any other face.
+    /// </summary>
+    private static double? Clear(Face face, Plane frame)
+    {
+        var z = frame.ZDir;
+        double Dot(double x, double y, double w) => x * z.X + y * z.Y + w * z.Z;
+        if (face.GeomType == GeomType.Plane)
+        {
+            var plane = new Plane(face);
+            var nz = plane.ZDir;
+            if (System.Math.Abs(nz.X * z.X + nz.Y * z.Y + nz.Z * z.Z) > 1e-9)
+            {
+                return null;
+            }
+
+            var (o, q) = (frame.Origin, plane.Origin);
+            return System.Math.Abs((q.X - o.X) * nz.X + (q.Y - o.Y) * nz.Y + (q.Z - o.Z) * nz.Z);
+        }
+
+        if (face.GeomType == GeomType.Cylinder && face.Radius is { } radius && face.AxisOfRotation is { } axis)
+        {
+            var d = axis.Direction;
+            if (System.Math.Abs(System.Math.Abs(Dot(d.X, d.Y, d.Z)) - 1) > 1e-9)
+            {
+                return null;
+            }
+
+            var (o, c) = (frame.Origin, axis.Position);
+            var (dx, dy, dz) = (c.X - o.X, c.Y - o.Y, c.Z - o.Z);
+            var h = Dot(dx, dy, dz);
+            var apart = System.Math.Sqrt(System.Math.Max(0, dx * dx + dy * dy + dz * dz - h * h));
+            return System.Math.Abs(radius - apart);
+        }
+
+        return null;
     }
 
     /// <summary>Threaded holes, as the other Tapped cuts them, what it warns of kept as the exported code keeps warnings

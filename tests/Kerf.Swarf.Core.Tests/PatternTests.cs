@@ -355,6 +355,46 @@ public sealed class PatternTests
         Assert.Empty(value.Warnings);
     }
 
+    // The re-review of kerf/offline-7: a copy Kerf can't prove apart (a gap within its allowance of Holes.OnFace, 1e-5)
+    // is judged by the notice's own exact test, never taken as apart or as meeting by default. A pin of r 1 whose axis is
+    // 6 + g from a target cylinder's of r 5, at 45°, is g from it; at g = 1.00005e-5 Kerf proves it only to 1e-7, so
+    // doesn't settle it; at 1.1e-5 it is proved apart. Either way the pin cuts nothing and doesn't join the target.
+    [Theory]
+    [InlineData(1.00005e-5, false)]
+    [InlineData(1.1e-5, true)]
+    public async Task A_copy_Kerf_cant_prove_apart_is_judged_by_what_it_shares_or_where_the_result_holds_it(double g, bool settles)
+    {
+        var o = (6 + g) / Math.Sqrt(2);
+        Assert.Equal(settles, Checks.Measured(new Cylinder(5, 10).Shape, new Cylinder(1, 10).Translate(new Kerf.Geometry.Vector3D(o, o, 0)).Shape).Settles(Holes.OnFace));
+        var target = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("align", Choice("centre")));
+        var pin = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(10)), ("align", Choice("centre")));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(o, o, 0)));
+        Node Row(string result) => Node("op.pattern-line", ("shape", Up), Dir(-o, -o, 0), Spacing(-o, -o, 0), ("count", Plain(2)), ("result", Choice(result)), ("target", Ref(target)));
+
+        // Cut: the second copy, at the target's middle, cuts; the first cuts nothing, by what it shares with the target.
+        var cut = await Last(target, pin, moved, Row("cut"));
+        Assert.StartsWith("1 of the pattern's 2 cuts nothing: the first, the solid it",
+                          Assert.Single(cut.Warnings, w => w.Code == BuiltIn.CutMissed).Message, StringComparison.Ordinal);
+
+        // Join: the first stands apart, by which solid of the result holds it.
+        var join = await Last(target, pin, moved, Row("join"));
+        Assert.Equal(2, PartOf(join).Solids().Count);
+        Assert.StartsWith("1 of the pattern's 2 doesn't touch the target", Assert.Single(join.Warnings, w => w.Code == BuiltIn.JoinApart).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1.00005e-5, "don't touch the solid itself or a copy joined to it, or meet it only along an edge or at a point")]
+    [InlineData(1.1e-5, "don't touch the solid itself or a copy joined to it (")]
+    public async Task Copies_of_their_own_solid_Kerf_cant_prove_apart_are_said_as_maybe_meeting_it(double g, string said)
+    {
+        // Three r 1 pins 2 + g apart, joined to the solid they copy: the second is g from the first, which Kerf settles
+        // only at the larger g, so at the smaller the words allow that it may meet it along an edge or at a point.
+        var pin = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(4)), ("align", Choice("centre")));
+        var row = await Last(pin, Node("op.pattern-line", ("shape", Up), Dir(2 + g, 0, 0), Spacing(2 + g, 0, 0), ("count", Plain(3)),
+            ("result", Choice("join")), ("target", Ref(pin))));
+        Assert.Contains(said, Assert.Single(row.Warnings, w => w.Code == BuiltIn.JoinApart).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Copies_joined_to_their_own_solid_that_stand_apart_are_said()
     {
