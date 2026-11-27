@@ -329,6 +329,11 @@ public static class FeatureDepth
         // The second guard: what Kerf built isn't the volume the profile describes, with the outline keeping its shape.
         WrongVolume,
 
+        // Kerf found a sharp corner the taper opens out whose two sides, carried on past their ends along their circles of
+        // curvature (rule C), curve away from each other and part along the length (Kerf 0.10.0-offline.8's
+        // modeling.taper-corner-unmet, its decision 3216), with how far along as its bound and the face it is of.
+        KerfCornerUnmet,
+
         // Kerf measured the sides of the loft it tapered the profile by, and refused it (Kerf 0.10.0's
         // modeling.taper-inexact, its decision 3206): further from the taper's sides than the limit, a volume further off
         // than Kerf accepts, or sides it couldn't measure. Kerf's figures are true (its decision 3207), so they are said,
@@ -358,6 +363,11 @@ public static class FeatureDepth
 
         // Kerf's own words, where Kerf refused it: the refusal's detail, never its message.
         public string? KerfWords { get; init; }
+
+        // Where Kerf couldn't build it (NotBuilt) because it couldn't follow the outline as the taper moves it
+        // (modeling.taper-not-offset, from Kerf 0.10.0-offline.8 only that, or a loft fallback's far wire): Kerf's fault, not
+        // the taper's size, so no figure is offered.
+        public bool NotFollowed { get; init; }
 
         // What to try, where the fault says it (Touching).
         public string? Advice { get; init; }
@@ -1027,6 +1037,18 @@ public static class FeatureDepth
                     return new Fault(Check.KerfChangesShape, "the profile's outline changes shape") { Bound = bound, KerfWords = changed.Message };
                 }
 
+                // A sharp corner whose sides part (rule C): its bound and its face are Kerf's values. Kerf's words name the
+                // corner's point, which no value carries, so they are the detail; Swarf names the face.
+                if (extruded.Error is { } unmet && unmet.Code == ModelingDiagnostics.TaperCornerUnmet)
+                {
+                    var k = faces.Count == 1 ? 0 : FaceOf(unmet, faces.Count) ?? -1;
+                    return new Fault(Check.KerfCornerUnmet, "a sharp corner's sides part")
+                    {
+                        Bound = unmet.TryGetValue(global::Kerf.DiagnosticValue.Bound, out var parts) ? parts : double.NaN, KerfWords = unmet.Message,
+                        Lofted = !drafted, Face = faces.Count > 1 && k >= 0 ? Name(faces[k], faces) : null,
+                    };
+                }
+
                 if (extruded.Error is { } whole && whole.Code == ModelingDiagnostics.TaperInexact)
                 {
                     // The face Kerf refused, as its refusal says (-1 where it says none, which Kerf 0.10.0-offline.6 always
@@ -1049,7 +1071,7 @@ public static class FeatureDepth
                     }
                 }
 
-                return NotBuilt with { KerfWords = extruded.Error?.Message };
+                return NotBuilt with { KerfWords = extruded.Error?.Message, NotFollowed = extruded.Error?.Code == ModelingDiagnostics.TaperNotOffset };
             }
 
             approximate.AddRange(extruded.Diagnostics.Where(d => d.Severity == global::Kerf.Severity.Warning && d.Code == ModelingDiagnostics.TaperApproximate));
@@ -1541,6 +1563,48 @@ public static class FeatureDepth
                     $"A taper of {F(taper)}° {over} can't be made: {fault.Said} {F(System.Math.Round(fault.Bound, 2))} mm along{(both ? " each side" : "")}, " +
                     "and past there its sides, carried straight on, would cross each other.",
                     most > 0 && !through ? $"Make the Distance at most {F(most)} mm, or the taper smaller." : "Make the taper smaller or the extrusion shorter.");
+            }
+
+            if (fault.Check == Check.KerfCornerUnmet)
+            {
+                // Beside a curve that bends tightly at its end (a font's letters: a radius of a hundredth of a millimetre), the
+                // sides part almost at once, a few microns along, so a shorter extrusion is offered only where it is a real
+                // length; rounding the corner in the sketch removes the cause. (Kerf's own rounded corner kind isn't in this
+                // Kerf, so it isn't offered.)
+                var parts = double.IsFinite(fault.Bound) ? fault.Bound : double.NaN;
+                // The Distance advised is confirmed by building it, as every advised figure is: Kerf refuses at the first
+                // corner it meets, and another (of another face, or further round) may part sooner, so each nearer parting
+                // is taken in turn until one builds; a figure not confirmed is left out.
+                var shortest = double.IsFinite(parts) && !through ? Down(parts * (both ? 2 : 1)) : 0;
+                for (var n = 0; shortest > 0; n++)
+                {
+                    var tried = shortest;
+                    var again = Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * tried / (both ? 2 : 1), both, taper, out _));
+                    if (again is null)
+                    {
+                        break;
+                    }
+
+                    shortest = n < 8 && again is { Check: Check.KerfCornerUnmet } sooner && Down(sooner.Bound * (both ? 2 : 1)) is var next && next < shortest ? next : 0;
+                }
+
+                return new Refused("swarf.taper-corner-unmet",
+                    $"A taper of {F(taper)}° {over} can't be made: at a sharp corner of {fault.Face ?? "the profile"} where a curve meets another side, the two sides part" +
+                    (double.IsFinite(parts) ? $" {Checks.Fine(parts)} mm along{(both ? " each side" : "")}" : "") +
+                    ": the taper opens the corner out, so each side is carried on past its end along its own curve (a line along itself, an arc round its circle, " +
+                    "a free-form curve round the circle it bends by there), and these curve away from each other, so past there the taper has no sharp corner. " +
+                    "Beside a curve, a sharp corner parts almost at once. Kerf's words below give the corner's place.",
+                    (shortest > 0 && !through ? $"Make the Distance at most {F(shortest)} mm, or the taper smaller; or " : "Make the taper smaller; or ") +
+                    "round that corner in the sketch (a fillet there), so no sharp corner meets the curve; or extrude it straight, with a Taper of 0°.");
+            }
+
+            if (fault is { Check: Check.NotBuilt, NotFollowed: true })
+            {
+                return new Refused("swarf.taper-not-built",
+                    $"A taper of {F(taper)}° {over} can't be made: Kerf couldn't follow the profile's outline as the taper moves it (at a corner whose sides' " +
+                    "crossing it couldn't work out, or a free-form side that comes to a stop). That is a fault of Kerf's, not a change in the taper's shape, so " +
+                    "there is no size Swarf can say would build; Kerf's words below say where.",
+                    "Try a slightly different taper or Distance, Swarf checking each; or extrude it straight, with a Taper of 0°.");
             }
 
             if (fault.Check == Check.WrongVolume)

@@ -6418,7 +6418,21 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   told apart by tapering each face in its own call. Where Kerf's own offset of the outline is only near its distance
   (`offset.approximate`), the guard has no exact area to integrate and says the taper was unchecked
   (`swarf.taper-unchecked`), and Kerf's warning that its taper was checked against such an offset is said in Swarf's
-  words.
+  words. *Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8, its decisions 3216 to 3218):
+  **Kerf follows a taper's outline exactly**, carrying a side past a sharp corner along its end's circle of curvature
+  (rule C), so most of a font's letters build (the capitals at 1° over 1 mm, the A among them, refused before as
+  `swarf.taper-not-built`; Swarf's guard can't offset a letter in the plane, so it says `swarf.taper-unchecked`, a
+  warning), and Kerf's blob, lofted and warned at 20° and refused at 50° before, is ruled clean. **A corner whose sides
+  part** (`modeling.taper-corner-unmet`, with `bound` and `face`) is `swarf.taper-corner-unmet`: "at a sharp corner of
+  the profile (or of the face named, from Kerf's `face`) where a curve meets another side, the two sides part 0.0586 mm
+  along: … Beside a curve, a sharp corner parts almost at once"; Kerf's words, the detail, give the corner's point, which
+  no value carries yet (docs/kerf-requests.md, 53). What to try is a Distance at most the bound, confirmed by building it
+  (a nearer corner that parts sooner, of another face, is taken in turn, and a figure that doesn't build isn't offered:
+  "p4y", refused at the p, 0.1708 mm along, is advised 0.05 mm, as its 4 parts sooner), a smaller taper, or the corner rounded in the sketch; Kerf's own rounded corner kind,
+  which is to come before 1.0, isn't in this Kerf and isn't offered. **Kerf couldn't follow the outline** (a
+  `modeling.taper-not-offset` with no bound, where it can't solve a corner's crossing or a free-form side comes to a stop)
+  is said as Kerf's fault, not the taper's size, with no figure offered; faces Kerf can't taper however slightly are named
+  as before.
 - **One piece of code for the rules** (`FeatureDepth`): what the nodes refuse, the exported C# throws, with the same
   code and words, as the file is embedded and written into the class (as SketchFollow's is).
 - **A Chamfer's Kind**: Equal lengths (as every Chamfer was), Two lengths (Length and Second length) or Length and angle

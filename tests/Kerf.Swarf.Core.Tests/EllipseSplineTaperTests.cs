@@ -366,31 +366,41 @@ public sealed class EllipseSplineTaperTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_refused_face_of_several_is_the_one_Kerf_says_and_its_figures_are_said_as_that_faces_alone(bool blobFirst)
+    public async Task A_corner_Kerf_cant_taper_in_a_profile_of_several_faces_is_said_of_the_face_Kerf_says(bool fourFirst)
     {
         // Kerf tapers each face of a profile apart, refuses at the first it can't, and says which by its value `face` (Kerf
         // 0.10.0-offline.6, its decision 3215), which Swarf reads rather than tapering each face in a call of its own. The
-        // blob leaning out 50° over 4 mm, given first or second beside a rectangle: its loft 0.0776 mm off, past the 0.05 mm
-        // Swarf passes. The blob is named, the 2nd from the left either way, and its figures said as that face's alone.
-        IReadOnlyList<Kerf.Topology.Face> faces = blobFirst ? [KerfBlob(0), LeftOfBlob()] : [LeftOfBlob(), KerfBlob(0)];
-        var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, 4, false, -50));
-        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
-        Assert.Contains("so it lofted them to its outline offset at the far end, and the loft of the 2nd face from the left, of 457.09 mm² at (2.0988, -1.5338, 0) " +
-                        "strays from the taper's sides by up to 0.0776 mm (0.00937 mm on average), more than the 0.05 mm Swarf accepts.", refused.Said, StringComparison.Ordinal);
-        Assert.EndsWith("That face's tapered solid holds 2708.061 mm³, where its taper holds 2710.398 mm³ (0.0862% less than the taper's): " +
-                        "the figures are that face's alone, not the profile's.", refused.Said, StringComparison.Ordinal);
-        Assert.DoesNotContain("The solid Kerf built", refused.Said, StringComparison.Ordinal);
+        // letter 4 at 1° over 1 mm, given first or second beside a rectangle to its left: at the sharp corner of its hole where
+        // a line meets a Bézier that curves tightly away, the sides part 0.0586 mm along (Kerf 0.10.0-offline.8's
+        // modeling.taper-corner-unmet, its decision 3216). The 4 is named, the 2nd from the left either way.
+        var four = await Letter("4");
+        IReadOnlyList<Kerf.Topology.Face> faces = fourFirst ? [four, LeftOfBlob()] : [LeftOfBlob(), four];
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, 1, false, 1));
+        Assert.Equal("swarf.taper-corner-unmet", refused.Code);
+        Assert.StartsWith("A taper of 1° over a Distance of 1 mm can't be made: at a sharp corner of the 2nd face from the left, of ", refused.Said, StringComparison.Ordinal);
+        Assert.Contains(" where a curve meets another side, the two sides part 0.0586 mm along: the taper opens the corner out", refused.Said, StringComparison.Ordinal);
+        Assert.Contains("Beside a curve, a sharp corner parts almost at once.", refused.Said, StringComparison.Ordinal);
         Assert.DoesNotContain("600", refused.Said, StringComparison.Ordinal); // the rectangle's area, never named
+        Assert.Contains("at the corner at (", refused.Detail ?? "", StringComparison.Ordinal); // Kerf's words give its place
+        Assert.StartsWith("Make the Distance at most 0.05 mm, or the taper smaller; or round that corner in the sketch", refused.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain("rounded corner", refused.Try, StringComparison.Ordinal); // Kerf's corner kind isn't in this Kerf
+        // What it advises builds.
+        Assert.True(FeatureDepth.Tapered(faces, 0.05, false, 1).Volume > 0);
 
-        // Symmetric, Kerf tapers each side apart, so the figures are one side's: said so, for one face and of several.
-        var oneSide = Assert.Throws<Refused>(() => FeatureDepth.Tapered([KerfBlob(0)], 4, true, -50));
-        TestContext.Current.TestOutputHelper?.WriteLine(oneSide.Said);
-        Assert.Contains("on one side of the profile holds ", oneSide.Said, StringComparison.Ordinal);
-        Assert.EndsWith("the figures are that side's alone.", oneSide.Said, StringComparison.Ordinal);
-        var sides = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, 4, true, -50));
-        TestContext.Current.TestOutputHelper?.WriteLine(sides.Said);
-        Assert.Contains("the loft of the 2nd face from the left, of 457.09 mm² at (", sides.Said, StringComparison.Ordinal);
-        Assert.Contains("That face's tapered solid on one side of the profile holds ", sides.Said, StringComparison.Ordinal);
+        // The blob leaning out 50° over 4 mm beside the rectangle, refused before as its loft strayed 0.0776 mm, is ruled now
+        // (offline.8, its decisions 3216 and 3217), clean, at the volume Kerf builds.
+        IReadOnlyList<Kerf.Topology.Face> blob = fourFirst ? [KerfBlob(0), LeftOfBlob()] : [LeftOfBlob(), KerfBlob(0)];
+        Core.Warned.Begin();
+        var made = FeatureDepth.Tapered(blob, 4, false, -50);
+        Assert.Empty(Core.Warned.Said);
+        Assert.Equal(Kerf.Modeling.Operations.Extrude(blob, 4, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = -50 }).Value.Volume, made.Volume, 9);
+    }
+
+    // A letter's face, as Swarf's Text gives it at 10 mm.
+    private static async Task<Kerf.Topology.Face> Letter(string letter)
+    {
+        var text = Node("sketch.text", ("text", new Literal(new TextValue(letter))), ("size", Mm(10)));
+        return Assert.Single(Assert.IsType<SketchValue>(await Last(text)).Sketch.Faces());
     }
 
     // The blob drawn inside a 60 mm square plate: the sketch's two faces, the plate with the blob's hole and the blob filling
@@ -534,8 +544,10 @@ public sealed class EllipseSplineTaperTests
     {
         // The guard allows the sum of Kerf's bounds on each loft it accepted (FeatureDepth.TaperAllowance), so it doesn't
         // refuse what Kerf accepts, and far less than a small face's taper, so a solid with one left out would be refused.
-        // Kerf's blob leaning out 20° over 4 mm, which Kerf lofts (its side's offset folds, so it can't be ruled) and warns
-        // of, beside a rectangle or another blob, tapered by Kerf itself. (Offline.6 rules the letters this tested exactly.)
+        // Kerf's blob leaning out 20° over 4 mm, beside a rectangle or another blob, tapered by Kerf itself: Kerf lofted it and
+        // warned until 0.10.0-offline.8 rules it (its decisions 3216 and 3218: the fold guard had its sign the wrong way
+        // round), clean. Kerf now lofts nothing it has met, so the warning a loft gives is made here as Kerf words it (its
+        // largest, mean and wire, and the face it is of) and given to the guard.
         IReadOnlyList<Kerf.Topology.Face> faces = drawn switch
         {
             "blob, rectangle" => [KerfBlob(0), LeftOfBlob()],
@@ -544,25 +556,25 @@ public sealed class EllipseSplineTaperTests
         };
         var options = new Kerf.Modeling.Operations.ExtrudeOptions { Taper = -20, TaperDeviationLimit = FeatureDepth.TaperLimit };
         var made = Kerf.Modeling.Operations.Extrude(faces, 4, options);
-        var approximate = made.Diagnostics.Where(d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate).ToList();
-        Assert.NotEmpty(approximate);
-        // Each face's warnings as the judge has them, by the face Kerf says each is of (Kerf 0.10.0-offline.6's `face`), are
-        // those of that face tapered alone, which is how Swarf knew them before.
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate);
+        var blob = faces[0].Area < faces[^1].Area ? 0 : faces.Count - 1; // the blob, or the first of two
+        List<Kerf.Diagnostic> approximate = [Kerf.Diagnostic.Warning(Kerf.Modeling.ModelingDiagnostics.TaperApproximate, "Kerf's words.")
+            .WithValue("largest", 0.0079).WithValue("mean", 0.002).WithValue("wire", 0).WithValue(FeatureDepth.FaceValue, blob)];
+        // Each face's warnings as the judge has them, by the face Kerf says each is of (Kerf 0.10.0-offline.6's `face`).
         var byFace = FeatureDepth.ByFace(approximate, faces.Count);
         for (var k = 0; k < faces.Count; k++)
         {
-            var own = Kerf.Modeling.Operations.Extrude([faces[k]], 4, options).Diagnostics.Where(d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate).ToList();
-            static string Figures(Kerf.Diagnostic d) => string.Join(" ", d.Values.Where(v => v.Name != FeatureDepth.FaceValue).Select(v => FormattableString.Invariant($"{v.Name}={v.Value:R}")));
-            Assert.Equal(own.Select(Figures), byFace[k].Select(Figures));
-            Assert.All(byFace[k], d => Assert.True(d.TryGetValue(FeatureDepth.FaceValue, out var f) && f == k));
+            Assert.Equal(k == blob ? 1 : 0, byFace[k].Count);
         }
 
         var allowance = FeatureDepth.TaperAllowance(faces, 4, false, -20, byFace);
         var smallest = faces.Min(f => f.Area);
         Assert.True(allowance > 0);
         Assert.True(allowance < 0.1 * smallest, $"{allowance} against a face of {smallest} mm², 4 mm tall");
-        // And Swarf's judge builds what Kerf built, its warnings kept.
+        // And Swarf's judge builds what Kerf built, with nothing to warn of.
+        Core.Warned.Begin();
         Assert.Equal(made.Value.Volume, FeatureDepth.Tapered(faces, 4, false, -20).Volume, 9);
+        Assert.Empty(Core.Warned.Said);
         TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant($"{drawn}: allows {allowance} mm³ of {made.Value.Volume}"));
     }
 
@@ -595,12 +607,28 @@ public sealed class EllipseSplineTaperTests
     }
 
     [Fact]
-    public async Task Text_Kerf_cant_taper_is_advised_a_profile_Kerf_drafts_named_truly()
+    public async Task Text_Kerf_cant_taper_is_said_by_its_corner_and_the_rest_tapers()
     {
+        // Kerf 0.10.0-offline.8 follows a letter's outline exactly (its decisions 3216 and 3217): the A, refused before as
+        // Kerf couldn't offset it, is built. Swarf's own guard still can't offset it in the plane to check the volume, and
+        // says so: a warning, never a quiet solid. The 4, the p and the y at 1° over 1 mm are refused at a sharp corner where
+        // a line meets a Bézier that curves tightly away, each with how far along its sides part; the y at 0.5° parts past
+        // its far end, so it is built.
         var a = Node("sketch.text", ("text", new Literal(new TextValue("A"))), ("size", Mm(10)));
-        var refused = Assert.IsType<ErrorValue>(await Last(a, Tapered(a, 1, 1)));
-        Assert.Equal("swarf.taper-not-built", refused.Code);
-        Assert.Equal("Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts exactly.", refused.Try);
+        var made = Assert.IsType<PartValue>(await Last(a, Tapered(a, 1, 1)));
+        Assert.Equal(BuiltIn.TaperUnchecked, Assert.Single(made.Warnings).Code);
+        foreach (var (letter, along, most) in new[] { ("4", "0.0586", "0.05"), ("p", "0.1708", "0.17"), ("y", "0.6484", "0.64") })
+        {
+            var text = Node("sketch.text", ("text", new Literal(new TextValue(letter))), ("size", Mm(10)));
+            var refused = Assert.IsType<ErrorValue>(await Last(text, Tapered(text, 1, 1)));
+            Assert.Equal("swarf.taper-corner-unmet", refused.Code);
+            Assert.Contains($"at a sharp corner of the profile where a curve meets another side, the two sides part {along} mm along", refused.Message, StringComparison.Ordinal);
+            Assert.StartsWith($"Make the Distance at most {most} mm, or the taper smaller;", refused.Try, StringComparison.Ordinal);
+            Assert.Contains("of face 0's", refused.Detail ?? "", StringComparison.Ordinal); // Kerf's words, the detail, name its place
+        }
+
+        var y = Node("sketch.text", ("text", new Literal(new TextValue("y"))), ("size", Mm(10)));
+        Assert.IsType<PartValue>(await Last(y, Tapered(y, 1, 0.5)));
     }
 
     [Theory]

@@ -103,6 +103,18 @@ changed in Swarf:*
 
 ## Open
 
+### 53. `modeling.taper-corner-unmet` carries its corner's point
+
+- **What:** the refusal's corner as values (`x`, `y`, `z`, the point in the model's coordinates that its words give), or
+  the profile's vertex there as one of its shapes, beside `bound` and `face`.
+- **Why:** Swarf reads Kerf's codes and named values, never its sentences, so it can name the face and how far along the
+  sides part, but not which corner: a letter has many sharp corners beside a curve, and the maker has to find the one in
+  Kerf's words, the detail. With the point Swarf would name the corner and mark it in the view, as it marks a fillet's
+  edges.
+- **Example:** Liberation Sans's 4 at 10 mm, `Extrude(four, 1, new ExtrudeOptions { Taper = 1 })`: refused at
+  (0.690918, 2.58545, 0) of face 0's hole, `bound` 0.0586, `face` 0; the point is in the message only.
+- *Raised 27 November 2026 (`kerf/offline-8`, adopting Kerf 0.10.0-offline.8).*
+
 ### 50. A text STL with a vertex line Kerf can't read is read in part, and called a success (a bug)
 
 - **What:** `Stl.Read` of text STL fails (`exchange.malformed`, naming the line) where a `vertex` line holds a word that
