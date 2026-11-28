@@ -1359,11 +1359,14 @@ kind's record only to word a refusal, in a trial, in the node and the exported c
 kept file's program, with each choice of each node in turn, and the sweep's models, Swarf's helpers in them included; a call
 that gives a `Kerf.Result` and is Kerf's (not the Result type's own factories), or a helper's that gives one on as it is
 (followed through its returns), must go to `Warned.Kept` or `Checks.Ask`, be given back by its method, be tried
-(`Warned.Trying`: inside the trial, a result used up there is the trial's; one the trial gives back, inside what it gives,
-or puts in a variable from outside is followed from the Trying call as any result is), or be a local whose result or its `Diagnostics` go to those (or `Warned.Keep`, `Warned.KeepOnce`) in its
+(`Warned.Trying`: **a trial gives back no result**, as what every Trying gives may hold no Kerf result and no shape, as
+itself, a tuple, an array, a collection or a type of the program's own with one in it, nor be `object` or `dynamic`, so a
+result used up within the trial is the trial's; one given from inside it to anything declared outside its lambda (a method,
+a constructor, a list, a variable) but what keeps its warnings is dropped; the one allowance is a derived sketch's first
+solve, with why), or be a local whose result or its `Diagnostics` go to those (or `Warned.Keep`, `Warned.KeepOnce`) in its
 member, or a helper's parameter that goes there (such a helper keeps what it is given, judged by the parameter an argument is
 given to, by its name where it is named, never its place); a method that gives one, taken as a delegate (`Select(a.Add)`), is
-found too, as what it gives can't be followed (allowed by name only for a derived sketch's first solve, tried); anything else, a bare `.Value`,
+found too, as what it gives can't be followed; anything else, a bare `.Value`,
 `TryGetValue` or `IsSuccess` among them, fails, but four sketch solves carried out of their method in a record and kept where
 the exported code takes them (`SketchDerived.Value`, `SketchFollow.Solve`), listed with why; as does a result kept twice (a
 helper that keeps one, kept again by its caller). And operations' programs are run with a warning forced on every Kerf

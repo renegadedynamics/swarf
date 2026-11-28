@@ -20,8 +20,11 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
     // nodes run too.
     private static readonly string[] NodeFolders = ["Operations", "Sketching", "Evaluation", "Selection", "Imports", "Values"];
 
-    // Where an unkept join is allowed, by its member, how many times, and why; none now.
-    private static readonly Dictionary<string, (int Count, string Why)> Allowed = new(StringComparer.Ordinal);
+    // Where an unkept join, or a trial that gives back a result, is allowed, by its member, how many times, and why.
+    private static readonly Dictionary<string, (int Count, string Why)> Allowed = new(StringComparer.Ordinal)
+    {
+        ["SketchDerived.FirstSolve"] = (1, "a derived sketch's first solve, tried as the node's is: SketchDerived.Solve gives it back only where it failed, and else solves again"),
+    };
 
     // Swarf's core compiled from its source, with the usings the project has implicitly, against what the test process
     // loads but Swarf's own assemblies (the source is the core here).
@@ -143,7 +146,14 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
                     public static Part NamedKept(Part a, Part b) => K(keep: a.Add(b), drop: default!);
                     public static Part TrialEscape(Part a, Part b) => Warned.Trying(() => a.Add(b)).Value;
                     public static Part Captured(Part a, Part b) { Result<Part> r = default!; Warned.Trying(() => r = a.Add(b)); return r.Value; }
-                    public static Part TrialUsedUp(Part a, Part b) => Warned.Trying(() => a.Add(b).Value);
+                    public static Part TrialGivesAPart(Part a, Part b) => Warned.Trying(() => a.Add(b).Value);
+                    public static double TrialUsedUp(Part a, Part b) => Warned.Trying(() => a.Add(b).Value.Volume);
+                    public sealed record Holder(Result<Part> R);
+                    public static Part InTuple(Part a, Part b) => Warned.Trying(() => (a.Add(b), 1)).Item1.Value;
+                    public static Part InArray(Part a, Part b) => Warned.Trying(() => new[] { a.Add(b) })[0].Value;
+                    public static Part InHolder(Part a, Part b) => Warned.Trying(() => new Holder(a.Add(b))).R.Value;
+                    public static Part InList(Part a, Part b) { var l = new System.Collections.Generic.List<Result<Part>>(); Warned.Trying(() => { l.Add(a.Add(b)); return 0; }); return l[0].Value; }
+                    public static object AsObject(Part a, Part b) => Warned.Trying<object>(() => a.Add(b));
                     public static object Grouped(Part a) { System.Func<System.Collections.Generic.IEnumerable<Kerf.Topology.IShape>, Result<Part>> f = a.Add; return f; }
                 }
             }
@@ -155,7 +165,10 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
         var sites = KeptResults.Find(compilation, KeptResults.Rules.Joins, [tree]);
         // A named argument is judged by its parameter, not its place; a trial that gives a result, or a variable from outside
         // it that takes one, carries it out unkept; a join used as a delegate can't be followed.
-        Assert.Equal(["Node.Bare", "Node.Captured", "Node.Grouped", "Node.Held", "Node.Named", "Node.PassedDropped", "Node.Tested", "Node.TrialEscape"],
-                     sites.Select(s => s.Member).Order(StringComparer.Ordinal));
+        // A trial gives back nothing that may hold a result or a shape (a result, a part, a tuple, an array or a type with one in
+        // it, an object), and a
+        // result given from inside it to a list from outside leaves it unkept.
+        Assert.Equal(["Node.AsObject", "Node.Bare", "Node.Captured", "Node.Grouped", "Node.Held", "Node.InArray", "Node.InHolder", "Node.InList", "Node.InTuple", "Node.Named",
+                      "Node.PassedDropped", "Node.Tested", "Node.TrialEscape", "Node.TrialGivesAPart"], sites.Select(s => s.Member).Distinct().Order(StringComparer.Ordinal));
     }
 }

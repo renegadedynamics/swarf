@@ -147,7 +147,19 @@ internal static class KeptResults
             }
         }
 
-        // Kept twice: a result kept by a method of the program's own        // Kept twice: a result kept by a method of the program's own that gives it back kept (so isn't passing it on), kept
+        // A trial gives back no result (C10): what Warned.Trying gives may hold no Kerf result and no shape, as a type, a tuple,
+        // an array, a collection or a type of the program's own with one in it, nor be object or dynamic, which could; so
+        // nothing a trial makes leaves it but what it found out. A result used up within it is then the trial's.
+        foreach (var (tree, model, call, method) in calls)
+        {
+            if (method is { Name: "Trying", ContainingType.Name: "Warned", TypeArguments: [var given] } && Unsafe(given, own, []))
+            {
+                sites.Add(new Site(tree, MemberOf(call), Short(call), $"a trial gives back what may hold a Kerf result or a shape ({given.ToDisplayString()})",
+                    call.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+            }
+        }
+
+        // Kept twice: a result kept by a method of the program's own that gives it back kept (so isn't passing it on), kept
         // again where it is called.
         foreach (var (tree, model, call, method) in rules.Twice ? calls : [])
         {
@@ -221,9 +233,10 @@ internal static class KeptResults
     };
 
     // What becomes of a call's result: kept, given back by its method (which is named), or dropped. Within work given to
-    // Warned.Trying, a result used up there (its value read, its success asked) is the trial's, kept as nobody's; one that
-    // leaves the trial (the trial gives back what holds a Kerf result, or it is put in a variable from outside) is followed
-    // from the Trying call, as any result is.
+    // Warned.Trying, which gives back nothing that may hold a result (checked at each Trying), a result used up there (its
+    // value read, its success asked, given back from the trial's own lambdas) is the trial's, kept as nobody's; one given to
+    // anything declared outside the trial's lambda (a method, a constructor, a variable or a list from outside), but what
+    // keeps its warnings, leaves the trial unkept, and is dropped.
     private static Fate How(InvocationExpressionSyntax call, SemanticModel model, out IMethodSymbol? returner)
     {
         returner = null;
@@ -243,13 +256,13 @@ internal static class KeptResults
                 case SwitchExpressionArmSyntax arm when arm.Expression == e:
                     e = arm.Parent!;
                     continue;
-                case ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax outer } } argument:
-                    if (model.GetSymbolInfo(outer).Symbol is IMethodSymbol m && Place(argument, model) is { } place && Keeps(m, place))
+                case ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax } list } argument:
+                    if (list.Parent is InvocationExpressionSyntax outer && model.GetSymbolInfo(outer).Symbol is IMethodSymbol m && Place(argument, model) is { } place && Keeps(m, place))
                     {
                         return Fate.Kept;
                     }
 
-                    return trial is not null ? Fate.Kept : Fate.Dropped;
+                    return trial is { } given && Within(model.GetSymbolInfo(list.Parent!).Symbol, given.Lambda) ? Fate.Kept : Fate.Dropped;
                 case ReturnStatementSyntax or ArrowExpressionClauseSyntax or AnonymousFunctionExpressionSyntax:
                     if (parent is AnonymousFunctionExpressionSyntax lambda && lambda.ExpressionBody != e)
                     {
@@ -257,23 +270,17 @@ internal static class KeptResults
                     }
 
                     var (method, lambdaOf) = Enclosing(parent, model);
-                    if (method is not null)
+                    if (method is not null && (trial is null || !Within(method, trial.Value.Lambda)))
                     {
                         returner = method;
                         return Fate.Returned;
                     }
 
-                    // Given back by a lambda: inside a trial, the trial's own work, followed from the Trying call where what
-                    // it gives holds a Kerf result, else used up there; outside one, work whose result can't be followed.
-                    if (trial is { } t)
+                    // Given back by a lambda: within a trial, its own work, which gives back nothing that may hold it; outside
+                    // one, work whose result can't be followed.
+                    if (trial is not null)
                     {
-                        if (!Holds(t.Type))
-                        {
-                            return Fate.Kept;
-                        }
-
-                        e = t.Call;
-                        continue;
+                        return Fate.Kept;
                     }
 
                     return lambdaOf is null ? Fate.Dropped : Fate.Returned;
@@ -285,31 +292,99 @@ internal static class KeptResults
                     }
 
                     var later = Later(local, member, model, out returner);
-                    if (later == Fate.Dropped && trial is not null)
+                    if (trial is { } within && later != Fate.Kept)
                     {
-                        return Fate.Kept; // used up within the trial
-                    }
-
-                    if (later == Fate.Returned && returner is null && trial is { } held)
-                    {
-                        if (!Holds(held.Type))
-                        {
-                            return Fate.Kept;
-                        }
-
-                        e = held.Call;
-                        continue;
+                        // Within the trial: used up there, unless it is given to something from outside.
+                        return Escapes(local, member, within.Lambda, model) ? Fate.Dropped : Fate.Kept;
                     }
 
                     return later;
                 case AssignmentExpressionSyntax assignment when assignment.Right == e:
                     // Put in a variable: one declared outside the trial carries the result out of it, unkept.
                     var target = model.GetSymbolInfo(assignment.Left).Symbol;
-                    var inside = trial is { } tr && target?.DeclaringSyntaxReferences.Any(r => tr.Lambda.Span.Contains(r.Span)) == true;
-                    return inside ? Fate.Kept : Fate.Dropped;
+                    return trial is { } tr && Within(target, tr.Lambda) ? Fate.Kept : Fate.Dropped;
                 default:
                     return trial is not null ? Fate.Kept : Fate.Dropped;
             }
+        }
+    }
+
+    // Whether a symbol is declared within a trial's lambda (a local, a local function, a lambda's parameter there).
+    private static bool Within(ISymbol? symbol, AnonymousFunctionExpressionSyntax lambda) =>
+        symbol?.DeclaringSyntaxReferences.Any(r => r.SyntaxTree == lambda.SyntaxTree && lambda.Span.Contains(r.Span)) == true;
+
+    // Whether a local of a trial's holding a result gives it to anything declared outside the trial's lambda (but what
+    // keeps its warnings), or is put in a variable from outside.
+    private static bool Escapes(ILocalSymbol local, SyntaxNode member, AnonymousFunctionExpressionSyntax lambda, SemanticModel model)
+    {
+        foreach (var use in member.DescendantNodes().OfType<IdentifierNameSyntax>())
+        {
+            if (use.Identifier.Text != local.Name || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, local))
+            {
+                continue;
+            }
+
+            SyntaxNode e = use;
+            while (e.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax or PostfixUnaryExpressionSyntax)
+            {
+                e = e.Parent;
+            }
+
+            if (e.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: { } callee } list } argument)
+            {
+                var symbol = model.GetSymbolInfo(callee).Symbol;
+                var kept = callee is InvocationExpressionSyntax && symbol is IMethodSymbol m && Place(argument, model) is { } place && Keeps(m, place);
+                if (!kept && !Within(symbol, lambda))
+                {
+                    return true;
+                }
+            }
+
+            if (e.Parent is AssignmentExpressionSyntax assignment && assignment.Right == e && !Within(model.GetSymbolInfo(assignment.Left).Symbol, lambda))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether what a trial gives back may hold a Kerf result or a shape: one, or a type, tuple, array or collection with
+    // one in it (its type arguments, and the fields and properties of the program's own types), or object or dynamic. A
+    // type parameter (a generic helper handing its work on) is judged where the helper is called, not here.
+    private static bool Unsafe(ITypeSymbol type, IAssemblySymbol own, HashSet<ITypeSymbol> seen)
+    {
+        if (!seen.Add(type))
+        {
+            return false;
+        }
+
+        if (type.SpecialType == SpecialType.System_Object || type.TypeKind == TypeKind.Dynamic || IsResult(type) || IsShape(type))
+        {
+            return true;
+        }
+
+        return type switch
+        {
+            IArrayTypeSymbol array => Unsafe(array.ElementType, own, seen),
+            INamedTypeSymbol named => named.TypeArguments.Any(t => Unsafe(t, own, seen)) ||
+                                      SymbolEqualityComparer.Default.Equals(named.ContainingAssembly, own) &&
+                                      named.GetMembers().Any(m => m is IFieldSymbol { IsStatic: false } f && Unsafe(f.Type, own, seen) ||
+                                                                  m is IPropertySymbol { IsStatic: false } p && Unsafe(p.Type, own, seen)),
+            _ => false,
+        };
+    }
+
+    // A shape of Kerf's: one that is an IShape, or a ModelShape (a part, a sketch), or holds a shape's record.
+    private static bool IsShape(ITypeSymbol type) =>
+        type.AllInterfaces.Any(i => i is { Name: "IShape", ContainingNamespace.Name: "Topology" }) ||
+        Bases(type).Any(b => b is { Name: "Shape" or "ModelShape", ContainingNamespace: { } ns } && ns.ToDisplayString().StartsWith("Kerf", StringComparison.Ordinal));
+
+    private static IEnumerable<ITypeSymbol> Bases(ITypeSymbol type)
+    {
+        for (var b = (ITypeSymbol?)type; b is not null; b = b.BaseType)
+        {
+            yield return b;
         }
     }
 

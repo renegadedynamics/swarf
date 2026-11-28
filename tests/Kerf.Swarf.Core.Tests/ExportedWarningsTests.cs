@@ -80,6 +80,9 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     // says it, and why; each must still be found, so none outlives its reason.
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
     {
+        ["SketchDerived.FirstSolve: a trial gives back what may hold a Kerf result or a shape (Kerf.Result<Kerf.Sketching.SketchSolution>): Warned.Trying(() => sketch.Solve())"] =
+            "a derived sketch's first solve, tried as the node's is: SketchDerived.Solve gives it back only where it failed (a failure's warnings are its " +
+            "error's), and else solves the sketch again, the last solve's warnings the sketch's (SketchDerived.Value)",
         ["SketchDerived.Solve: its warnings aren't kept: held(stage).Solve()"] =
             "the last solve, carried out in Solving.Result and kept by SketchDerived.Value, the exported code's one taker of it (the node says its solution's issues)",
         ["SketchFollow.Follow: its warnings aren't kept: sketch.Solve()"] =
@@ -91,12 +94,7 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     };
 
     // The same, wherever in a program the site is (a step of the model's, or of a function's method): by why and the call.
-    private static readonly Dictionary<string, string> AllowedAnywhere = new(StringComparer.Ordinal)
-    {
-        ["used as a delegate, so what it gives can't be followed: SketchDerived.FirstSolve"] =
-            "a derived sketch's first solve, tried (Warned.Trying) as the node's is: SketchDerived.Solve gives it back only where it failed (a failure's " +
-            "warnings are its error's), and else solves the sketch again, the last solve's warnings the sketch's (SketchDerived.Value)",
-    };
+    private static readonly Dictionary<string, string> AllowedAnywhere = new(StringComparer.Ordinal);
 
     [Fact]
     public async Task Every_Kerf_result_an_exported_program_takes_keeps_its_warnings()

@@ -124,6 +124,27 @@ public sealed class BooleansInNodesTests
     }
 
     [Fact]
+    public async Task Copies_whose_join_Kerf_left_in_doubt_may_add_nothing_said_under_a_code_of_their_own()
+    {
+        // PatternTests' bosses sunk a Step of 2 into a 10 mm plate: the last 3 lie wholly inside it, said as adding nothing.
+        // Warned, whether they do isn't known: said under its own code (swarf.join-unsure), never as the certain
+        // swarf.join-nothing, which would claim what Kerf left in doubt.
+        var thick = Box(40, 20, 10);
+        var boss = Box(4, 4, 4);
+        var high = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 4)));
+        Node Row() => Node("op.pattern-line", ("shape", Ref(high)), Dir(10, 0, -2), Spacing(10, 0, -2), ("count", Plain(4)), ("result", Choice("join")), ("target", Ref(thick)));
+        Assert.Contains((await Last(thick, boss, high, Row())).Warnings, w => w.Code == BuiltIn.JoinNothing);
+        using (Warning())
+        {
+            var value = await Last(thick, boss, high, Row());
+            var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.JoinMayAddNothing);
+            Assert.Contains("may add nothing", said.Message, StringComparison.Ordinal);
+            Assert.Contains("as the join Kerf uses to tell failed or gave a warning that leaves it in doubt", said.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.JoinNothing);
+        }
+    }
+
+    [Fact]
     public async Task Nut_traps_whose_meeting_Kerf_left_in_doubt_may_run_into_one_another_said()
     {
         // Two M3 traps 5 apart along X and 4.5 along Y: their boxes meet (corners 6.58 across along X, flats 5.7 along Y),
