@@ -293,8 +293,11 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.9`** (27 November 2026,
-  `kerf/offline-9`), Kerf's `integration/offline` at 43afe6d47, which adds to offline.8 exact shells of tapered extrusions
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.10`** (28 November 2026,
+  `kerf/offline-10`), Kerf's `integration/offline` at f8b46d212, which adds to offline.9 what each new face, edge and vertex
+  was derived from (K-26, `FacesDerivedFrom` and its kin, which Swarf doesn't use yet), a record of its own for `Loft`, and
+  the owner's rule B for shells, by which an outward shell's rim is the shell's (C14's *Changed* of 28 November,
+  `kerf/offline-10`); offline.9 (27 November 2026, `kerf/offline-9`, Kerf at 43afe6d47) added to offline.8 exact shells of tapered extrusions
   and a check of every other shell (K3f), rounded taper corners and `Edge.Degenerate` (K-19, which Swarf doesn't offer
   yet), and proved distances between a thread's helical faces (K-29: C10's and C30's *Changed* of 27 November,
   `kerf/offline-9`); offline.8 (27 November 2026, `kerf/offline-8`, Kerf at 0cc1dc904) added to offline.7 cheaper history that Trace reads
@@ -2423,6 +2426,13 @@ written inline in an argument.
   loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)`, the maker in
   whatever form the selector's shape takes (`.MadeBy(@feature.drilled)`, `.MadeBy(input(shape))`), never a value (C21).
   A step made nothing by what happened (none of what its record calls made is its own), never by a warning's code.
+  *Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, Kerf 0.10.0-offline.10, its decision 32715): **an outward
+  Shell made the rim round each opening too**, which Kerf now records as generated from the opening (it lies beside it,
+  the owner's exception to rule B), so `.MadeBy(@hollow)` of an outward shell's faces gives the rim as well (a 60 × 40 ×
+  10 plate shelled 2 mm out, its top open: 18 faces where offline.9 gave 17; its 36 edges are unchanged). An inward
+  shell, and every other operation Swarf offers, gives what it gave: Loft's new record changes nothing here, as a loft of
+  sketches made a new solid and is all its own, and joined to a part it gives the same faces and edges as before. A file saved on offline.9 with
+  such a selector warns on opening (`swarf.selection-changed`, "now selects 18 faces instead of 17"), never quietly.
 
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
   same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to

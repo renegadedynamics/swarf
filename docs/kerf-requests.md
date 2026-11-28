@@ -101,6 +101,24 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.10
+
+*28 November 2026, for the offline period only (C5): Kerf's `integration/offline` at f8b46d212, which adds to offline.9
+what each new face, edge and vertex was derived from (K-26, decision 32716: `FacesDerivedFrom`, `EdgesDerivedFrom`,
+`VerticesDerivedFrom`, `ParentsOf`, `DerivationKind`, and the failures `modeling.derivation-unrecorded` and
+`modeling.derivation-ambiguous`), the owner's rule B for shells (decision 32715), a record of its own for `Loft` and a
+lineage for `MakeFace` and `MakeRegions` (decision 32719). Swarf compiled unchanged: `Extrude`, `Revolve` and `Thicken`
+now take an `IShape`, and `Loft` an `IEnumerable<IShape>`, which Swarf's calls and its exported code reach as before (a
+list of kernel shapes goes to `Loft<T>`). Swarf asks nothing of the derivation links yet. What changed in Swarf:*
+
+- *An outward Shell's rim round each opening is now the shell's (generated from the opening, where offline.9 had it
+  modified from it), so `.MadeBy(@hollow)` of an outward shell's faces gives it too: 18 faces where offline.9 gave 17 on
+  a plate shelled 2 mm out (`MadeByTests`). A file saved on offline.9 with such a selector warns
+  `swarf.selection-changed` when opened, never quietly (C14). No kept file shells outwards.*
+- *Nothing else Swarf reads of Kerf's record changed: made-by on an inward shell, a loft (new or joined), a revolve
+  (part or whole turn), a sweep, a thickening, a straight or tapered extrusion (new, joined or cut) and a revolve cut
+  gives the same faces and edges on offline.9 and offline.10 (probed), and every kept file gives its recorded results.*
+
 ## Taking Kerf 0.10.0-offline.9
 
 *27 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 43afe6d47, which adds to offline.8
