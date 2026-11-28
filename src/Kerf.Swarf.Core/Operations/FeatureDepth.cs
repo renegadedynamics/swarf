@@ -101,7 +101,9 @@ public static class FeatureDepth
         foreach (var sign in into ? new[] { -1.0, 1.0 } : new[] { 1.0, -1.0 })
         {
             // In the way: the prism touches the face, or holds it (a face inside the prism touches none of its sides).
-            if (!Extrude(faces, sign * reach).TryGetValue(out var prism) ||
+            // The prism a piece of which is the node's value: its warnings kept with that piece, where it is given.
+            var extruded = Extrude(faces, sign * reach);
+            if (!extruded.TryGetValue(out var prism) ||
                 (!Checks.Within(prism.Shape, face, Tolerance, "whether the face is in the extrusion's way") && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
             {
                 continue;
@@ -144,6 +146,7 @@ public static class FeatureDepth
 
             if (kept.Count > 0 && closed && System.Math.Abs(held - area) <= 1e-6 * System.Math.Max(1, area))
             {
+                Warned.Keep(extruded.Diagnostics);
                 return new Part(new ShapeList<Shape>(kept).Solids());
             }
         }
@@ -172,9 +175,11 @@ public static class FeatureDepth
         var box = target.Shape.Bounds();
         var reach = box.Diagonal + (box.Center() - start).Magnitude + 1;
         (both, behind) = (false, 0);
-        var line = Extrude(faces, reach, new ExtrudeOptions { Both = true }).Value;
+        // The prism in line with the profile, both ways, is part of the question too: its warnings kept once, and one leaves
+        // the answer in doubt as the Boolean's does.
+        var line = Checks.Ask(Extrude(faces, reach, new ExtrudeOptions { Both = true }), out var lineDoubted).Value;
         var asked = Checks.Ask(target.Common(line), target.Shape, line.Shape);
-        doubted = asked.Doubtful;
+        doubted = asked.Doubtful || lineDoubted;
         var inLine = asked.Result.TryGetValue(out var shared) && shared.Solids().Count > 0 && shared.Volume > Tolerance ? shared : null;
         if (doubted && inLine is null)
         {
@@ -213,15 +218,36 @@ public static class FeatureDepth
     /// <summary>The Extrude through the target, as the node makes it (a cut or an intersection only).</summary>
     public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect)
     {
+        var part = Through(target, faces, taper, cutOrIntersect, out var warning, out _);
+        if (warning is not null)
+        {
+            Warned.Add("swarf.taper-unchecked", warning);
+        }
+
+        return part;
+    }
+
+    /// <summary>How Through judged the target's material in line: the distance it goes (signed, as <see cref="ThroughDistance"/>
+    /// gives it), whether there is material on both sides and how deep the other side is, and whether Kerf left it in doubt.</summary>
+    public sealed record ThroughJudged(double Distance, bool Both, double Behind, bool Doubted);
+
+    /// <summary>The Extrude through the target, the warning of a taper whose volume couldn't be checked, if any, and how the
+    /// material in line was judged, worked out once (the node says what it found from it: asking again would ask Kerf's
+    /// Boolean again, and say its warning twice).</summary>
+    public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect, out string? warning,
+                               out ThroughJudged judged)
+    {
+        warning = null;
         if (!cutOrIntersect)
         {
             throw new Refused("swarf.through-needs-a-cut", "Through cuts right through the target, so it works only for a cut or an intersection: a new solid or a join has nothing to go through.",
                 "Choose Cut (or Intersect) for the Result; or, for a new solid or a join, choose One way and give the distance, or Up to a face.");
         }
 
-        var distance = ThroughDistance(target, faces, out _, out _, out var doubted)
+        var distance = ThroughDistance(target, faces, out var both, out var behind, out var doubted)
                        ?? throw new Refused("swarf.through-misses", "None of the target lies in line with the profile, either way, so going through it cuts nothing.",
                            "Move the sketch so the target lies across its path, or check the Target.");
+        judged = new ThroughJudged(distance, both, behind, doubted);
         if (doubted)
         {
             Warned.Add(ThroughUnsure, ThroughUnsureSaid);
@@ -229,35 +255,22 @@ public static class FeatureDepth
 
         // The taper is judged over the material really in line; the 1 mm past it, which only makes sure the cut leaves
         // no skin, is shortened in the plane alone (no build) where the outline wouldn't keep its shape that far.
-        var sign = System.Math.Sign(distance);
-        var depth = System.Math.Abs(distance) - 1;
         if (taper == 0)
         {
-            return Tapered(faces, distance, false, 0);
-        }
-
-        return Tapered(faces, sign * ThroughLength(faces, depth, taper), false, taper, inLine: depth);
-    }
-
-    /// <summary>The Extrude through the target, and the warning of a taper whose volume couldn't be checked, if any.</summary>
-    public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect, out string? warning)
-    {
-        warning = null;
-        if (!cutOrIntersect || taper == 0)
-        {
-            return Through(target, faces, taper, cutOrIntersect);
-        }
-
-        var distance = ThroughDistance(target, faces, out _, out _, out var doubted)
-                       ?? throw new Refused("swarf.through-misses", "None of the target lies in line with the profile, either way, so going through it cuts nothing.",
-                           "Move the sketch so the target lies across its path, or check the Target.");
-        if (doubted)
-        {
-            Warned.Add(ThroughUnsure, ThroughUnsureSaid);
+            return Tapered(faces, distance, false, 0, out warning);
         }
 
         var depth = System.Math.Abs(distance) - 1;
-        return Tapered(faces, System.Math.Sign(distance) * ThroughLength(faces, depth, taper), false, taper, out warning, inLine: depth);
+        // Its length found by the outline's offsets, which the taper's judgement then shares: one scope of doubt for both.
+        Begin();
+        try
+        {
+            return Tapered(faces, System.Math.Sign(distance) * ThroughLength(faces, depth, taper), false, taper, out warning, inLine: depth);
+        }
+        finally
+        {
+            s_judging--;
+        }
     }
 
     /// <summary>
@@ -558,9 +571,9 @@ public static class FeatureDepth
         var amount = taper > 0 ? -by : by;
         var holes = faces.Sum(f => f.InnerWires().Count);
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
-        bool Filled() => holes > 0 && Offset(faces.Select(f => Face.Make(f.OuterWire())), amount, mitred).TryGetValue(out var outline) &&
+        bool Filled() => holes > 0 && Asked(Offset(faces.Select(f => Face.Make(f.OuterWire())), amount, mitred)).TryGetValue(out var outline) &&
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
-        var offsetAll = Offset(faces, amount, mitred);
+        var offsetAll = Asked(Offset(faces, amount, mitred));
         if (!offsetAll.TryGetValue(out var all) || all.Faces().Count == 0)
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
@@ -571,7 +584,7 @@ public static class FeatureDepth
                 return CantOffset;
             }
 
-            if (!Offset(faces, System.Math.Sign(amount) * 1e-3, mitred).TryGetValue(out var hair) || hair.Faces().Count == 0)
+            if (!Asked(Offset(faces, System.Math.Sign(amount) * 1e-3, mitred)).TryGetValue(out var hair) || hair.Faces().Count == 0)
             {
                 switch (straight ? Straight(faces, amount) : null)
                 {
@@ -643,7 +656,7 @@ public static class FeatureDepth
             // Each face's box grown by the lean rules out nearly every pair before anything exact is asked.
             var boxes = faces.Select(f => f.Bounds()).ToList();
             System.Collections.Generic.List<Shape?> grown = [.. faces.Select(_ => (Shape?)null)];
-            Shape? GrownFace(int k) => grown[k] ??= Offset((Shape)faces[k], by, mitred).TryGetValue(out var one) ? one.Shape : null;
+            Shape? GrownFace(int k) => grown[k] ??= Asked(Offset((Shape)faces[k], by, mitred)).TryGetValue(out var one) ? one.Shape : null;
             var reach = 2 * by * 1.5 + Tolerance; // a mitred corner reaches further than the lean, and both faces grow
             for (var m = 0; m < faces.Count; m++)
             {
@@ -676,6 +689,45 @@ public static class FeatureDepth
     /// side offset to). Its area is then no figure to check a volume to a part in 10⁵ by.
     /// </summary>
     private static bool Approximate<T>(global::Kerf.Result<T> offset) => offset.Diagnostics.Any(d => d.Code.Value == "offset.approximate");
+
+    /// <summary>
+    /// An offset of the outline the judge of a taper only asks a question of (whether it keeps its shape, how much area it
+    /// has, where it changes): a question (<see cref="Checks.Ask{T}(global::Kerf.Result{T}, out bool, string[])"/>), its
+    /// warnings kept as the node's once, but <c>offset.approximate</c>, which the guard reads itself (<see cref="Approximate"/>).
+    /// One Kerf made and warned of leaves the judgement in doubt, outside a trial: there is no safe side to take of a shape,
+    /// so the judge goes on as it would, and what it decides is said to be unsure (<see cref="Unsure"/>): a taper it accepts
+    /// as unchecked, never as checked; one it refuses with the doubt beside the reason. A failure is an answer the judge
+    /// reads (it can't be offset), as before.
+    /// </summary>
+    private static global::Kerf.Result<T> Asked<T>(global::Kerf.Result<T> offset)
+    {
+        var asked = Checks.Ask(offset, out var doubtful, "offset.approximate");
+        if (doubtful && asked.IsSuccess && !Warned.InTrial)
+        {
+            s_unsure = true;
+        }
+
+        return asked;
+    }
+
+    // Whether an offset the judge asked of, since the outermost of Tapered and Through began on this thread, left it in
+    // doubt; and how deep in them it is, so only the outermost begins afresh (Through finds its length, then tapers).
+    [System.ThreadStatic]
+    private static bool s_unsure;
+
+    [System.ThreadStatic]
+    private static int s_judging;
+
+    /// <summary>What a taper's warning says where an offset the judge asked of was one Kerf warned of.</summary>
+    private const string UnsureSaid =
+        "Swarf couldn't be sure this taper keeps the profile's shape: an offset of the profile it was judged by is one Kerf warned of (said with the node's).";
+
+    /// <summary>A refusal with the doubt beside its reason, where an offset the judge asked of was one Kerf warned of.</summary>
+    private static Refused Unsure(Refused refused) => !s_unsure ? refused
+        : new Refused(refused.Code, refused.Said + " An offset of the profile this was judged by is one Kerf warned of (said with the node's), so it may not be so.", refused.Try)
+        {
+            Detail = refused.Detail,
+        };
 
     // Loops of the profile that touch already, which the taper moves into each other from the start, as a fault; null where
     // none do. Leaning out, two faces (a plate drawn round an island, two squares side by side) grow into each other;
@@ -768,7 +820,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var offset = Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection });
+        var offset = Asked(Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }));
         return !offset.TryGetValue(out _) && Straight(faces, taper > 0 ? -by : by) is (Kept.Yes, var area) ? area : offset.Value.Faces().Sum(f => f.Area);
     }
 
@@ -998,7 +1050,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var made = Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection });
+        var made = Asked(Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }));
         approximate = made.IsSuccess && Approximate(made);
         return !approximate && made.TryGetValue(out var offset) && offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
     }
@@ -1346,7 +1398,7 @@ public static class FeatureDepth
     {
         try
         {
-            return Offset(Face.Make(wire), by, mitred).TryGetValue(out var grown) && grown.Faces().Count > 0
+            return Asked(Offset(Face.Make(wire), by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
                 ? System.Math.Abs(grown.Faces().Sum(f => f.Area)) : null;
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
@@ -1531,7 +1583,8 @@ public static class FeatureDepth
             // </not-exported>
             try
             {
-                return !Extrude([f], distance, new ExtrudeOptions { Both = both, Taper = lean }).TryGetValue(out _);
+                // Tried only to name the faces a refusal is of (Warned.Trying): what Kerf warns in it isn't the node's.
+                return !Warned.Trying(() => Extrude([f], distance, new ExtrudeOptions { Both = both, Taper = lean }).IsSuccess);
             }
             catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
             {
@@ -1701,7 +1754,7 @@ public static class FeatureDepth
         // Where an edge shrinks to nothing or a gap closes: the shortest edge just before.
         var place = "";
         if (outline.Check == Check.ChangesShape && fits > 0 &&
-            Offset(faces, taper > 0 ? -fits : fits, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var before))
+            Asked(Offset(faces, taper > 0 ? -fits : fits, new OffsetOptions { Kind = Kind.Intersection })).TryGetValue(out var before))
         {
             var shortest = before.Edges().OrderBy(e => e.Length).First().Center();
             place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)})";
@@ -1876,7 +1929,35 @@ public static class FeatureDepth
             return Warned.Kept(Extrude(faces, distance, new ExtrudeOptions { Both = both })).Value;
         }
 
-        return Judge(faces, distance, both, taper, out var made, out warning) is { } fault ? throw Refusal(faces, distance, both, taper, fault, inLine) : made;
+        Begin();
+        try
+        {
+            if (Judge(faces, distance, both, taper, out var made, out warning) is { } fault)
+            {
+                throw Unsure(Refusal(faces, distance, both, taper, fault, inLine));
+            }
+
+            // Accepted by a judgement an offset Kerf warned of left in doubt: given, and said to be unchecked.
+            if (s_unsure)
+            {
+                warning = warning is null ? UnsureSaid : warning + " " + UnsureSaid;
+            }
+
+            return made;
+        }
+        finally
+        {
+            s_judging--;
+        }
+    }
+
+    // The outermost of Tapered and Through begins the judgement's doubt afresh; one within it (Through's taper) keeps it.
+    private static void Begin()
+    {
+        if (s_judging++ == 0)
+        {
+            s_unsure = false;
+        }
     }
 
     /// <summary>
@@ -1892,8 +1973,10 @@ public static class FeatureDepth
             return made;
         }
 
-        bool Works(double l, double s) => (angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face)).TryGetValue(out _);
-        bool Pair(double l, double s) => Chamfer(solid, edges, l, s, null, face).TryGetValue(out _);
+        // Each figure is tried, and what is built thrown away (Warned.Trying): what Kerf warns in a trial isn't the node's, and
+        // each figure advised is one a trial built.
+        bool Works(double l, double s) => Warned.Trying(() => (angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face)).IsSuccess);
+        bool Pair(double l, double s) => Warned.Trying(() => Chamfer(solid, edges, l, s, null, face).IsSuccess);
         double Most(System.Func<double, bool> fits, double from, double to)
         {
             var (good, bad) = (from, to);
@@ -1925,7 +2008,7 @@ public static class FeatureDepth
             if (angle is { } given)
             {
                 var most = Down(System.Math.Atan(fits / length) * 180 / System.Math.PI);
-                while (most > 0 && !Chamfer(solid, edges, length, null, most, face).TryGetValue(out _))
+                while (most > 0 && !Warned.Trying(() => Chamfer(solid, edges, length, null, most, face).IsSuccess))
                 {
                     most -= 0.01;
                 }

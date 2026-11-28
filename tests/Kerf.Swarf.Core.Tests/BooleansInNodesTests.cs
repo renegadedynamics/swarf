@@ -101,6 +101,29 @@ public sealed class BooleansInNodesTests
     }
 
     [Fact]
+    public async Task A_hole_whose_sliver_Kerf_left_in_doubt_says_the_whole_as_the_most_it_cut()
+    {
+        // HoleTests' cross hole beside a shoulder: into a Ø20 shaft's side, so its start face is curved and the sliver
+        // under it is taken off what is behind (6.72 mm³ left). Warned on that subtraction alone (the Boolean of what is
+        // behind, a few mm³, less the sliver), the sliver isn't taken off: the whole is counted, more than was cut, so the
+        // figure is said as the most it can be, never as exact.
+        var shaft = Node("part.cylinder", ("diameter", Mm(20)), ("height", Mm(20)));
+        var body = Node("part.cylinder", ("diameter", Mm(30)), ("height", Mm(10)));
+        var raised = Node("op.move", ("shape", Ref(body)), ("by", Vector(0, 0, 20)));
+        var joined = Node("op.join", ("target", Ref(shaft)), ("tool", Ref(raised)));
+        var hole = Node("op.hole", ("at", Vector(10, 0, 19)), ("target", Ref(joined)));
+        var plain = Assert.Single((await Last(shaft, body, raised, joined, hole)).Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+        Assert.StartsWith("Hole 1 also cuts away 6.7", plain.Message, StringComparison.Ordinal);
+        using (KerfSeam.Booleans((a, _) => new Part(a).Volume < 100, Inexact()))
+        {
+            var value = await Last(shaft, body, raised, joined, hole);
+            var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+            Assert.StartsWith("Hole 1 also cuts away up to ", said.Message, StringComparison.Ordinal);
+            KeptOnce(value);
+        }
+    }
+
+    [Fact]
     public async Task Nut_traps_whose_meeting_Kerf_left_in_doubt_may_run_into_one_another_said()
     {
         // Two M3 traps 5 apart along X and 4.5 along Y: their boxes meet (corners 6.58 across along X, flats 5.7 along Y),
@@ -230,7 +253,8 @@ public sealed class BooleansInNodesTests
             Assert.Equal(32000 - 2000, PartOf(value).Volume, 6);
             var said = Assert.Single(value.Warnings, w => w.Code == FeatureDepth.ThroughUnsure);
             Assert.Equal(FeatureDepth.ThroughUnsureSaid, said.Message);
-            Assert.Single(value.Warnings, w => w.Code == "geometry.conversion-inexact");
+            // Kerf's warning once, and met once: the material in line is judged once, never asked again for what to say.
+            Assert.Equal(1, Assert.Single(value.Warnings, w => w.Code == "geometry.conversion-inexact").Count);
         }
     }
 

@@ -163,6 +163,11 @@ public static class Holes
     /// </summary>
     public const string ExportedCode = """
 
+            /// <summary>A hole's tool cut from the target at each place (Swarf's Hole node), the tool made once as the node makes it:
+            /// what Kerf warns of the cut kept (Warned.Said), as the node keeps it.</summary>
+            private static Part Drilled(Part target, Location[] at, Part tool) =>
+                Warned.Kept(target.Subtract(at.Select(l => (Shape)(l * tool).Shape))).Value;
+
             /// <summary>Where a hole goes at each point (Swarf's Hole node): a sketch's points, a point, or a list of points; on
             /// the face of the solid the point is on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
             private static Location[] HoleLocations(Part shape, object at)

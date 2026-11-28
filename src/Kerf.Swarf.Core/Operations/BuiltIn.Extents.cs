@@ -167,12 +167,17 @@ public static partial class BuiltIn
     /// </summary>
     private static Value ThroughTarget(Inputs i, IReadOnlyList<Face> faces, double taper)
     {
-        var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i), out var doubt);
+        // How the material in line was judged comes back with the cut, worked out once: judging it again would ask Kerf's
+        // Boolean again, and say its warning twice.
+        var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i), out var doubt,
+            out var judged);
         var result = Unchecked(Combined(i, "extrusion", made), doubt);
-        if (result is ErrorValue || FeatureDepth.ThroughDistance(i.Part("target"), faces, out var both, out var behind, out var doubted) is not { } ahead)
+        if (result is ErrorValue)
         {
             return result;
         }
+
+        var (ahead, both, behind, doubted) = judged;
 
         // Judged from a Boolean Kerf left in doubt: there is no safe side to take of which way the material lies, so the cut
         // is made as judged, and said to be unsure.
@@ -254,7 +259,7 @@ public static partial class BuiltIn
         var given = e.Literal("distance") is NumberValue { Number: not 0 } ? e["distance"] : $"Checks.NotZero({e["distance"]})";
         var distance = symmetric ? Halved(given) : Into(e) ? Negated(given) : given;
         return straight
-            ? Combined(e, "extrusion", $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value")
+            ? Combined(e, "extrusion", $"Warned.Kept(Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")})).Value")
             : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
     }
 }

@@ -41,6 +41,9 @@ public static class Warned
     [System.ThreadStatic]
     private static int s_trialDepth;
 
+    /// <summary>Whether this thread's work is a trial (<see cref="Trying"/>), whose warnings and doubts aren't the node's.</summary>
+    public static bool InTrial => s_trialDepth > 0;
+
     /// <summary>What was warned of in the last Build on this thread, in order.</summary>
     public static System.Collections.Generic.IReadOnlyList<Warning> Said => s_said ?? [];
 
