@@ -4779,6 +4779,21 @@ nought, as where Kerf can't place a point by a solid's boundary, or one measured
 pair that may even touch was a quiet "proved they are at least 0 mm apart" and the summary said nothing touches. Such a
 pair is now not checked, "whether they touch isn't known". This predates offline.8 for any unproved distance with a lower
 of nought.
+*Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, recording on purpose what offline.9 built): **a thread pair in
+step that Kerf only searches, and whose least it proves above nought, is a quiet note** (`FitKind.Fit`,
+`swarf.fit-thread`), not a warning, said with the words that tell it was only searched. A bolt 5e-5 mm aside of its
+hole's axis, or turned 0.0005° out of line (`FitCheckTests`,
+`A_bolt_a_little_off_its_holes_axis_is_said_with_the_cause_where_Kerf_only_searches_it`), is "their M5 threads go
+together, at most 0.0998 mm apart on their flanks at the nearest (Kerf proves at least 0.0493 mm, but couldn't prove there
+is no nearer place: Kerf proves a thread's distance only where both turn about one axis with one pitch, and their axes are
+0.00005 mm apart, so it could only search them): the fit their allowances leave". That is acceptable because what is
+unproved can't make the parts interfere: the least Kerf proves is above nought (a pair whose proved least is nought or
+less is warned, `swarf.fit-unproven`, above), so the threads are proved not to touch; the figure is Kerf's, two real points
+of the flanks, so the fit is no looser than said; and Swarf takes threads as going together only within 1e-4 mm and
+4.5e-5 rad of one axis and 1e-6 mm of one pitch, so the true nearest can differ from the in-step fit Kerf proves (0.0998678
+at M5) by no more than that shift. What is weak is only Kerf's search: its proved least is about half the figure there
+(0.0493 to 0.0496 mm, measured on offline.10), far wider than a thousandth, and the words give it, so nothing searched is
+said as proved. A pair out of step stays a warning (`swarf.fit-thread-out-of-step`) whatever Kerf proves.
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
