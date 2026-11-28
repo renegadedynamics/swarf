@@ -229,14 +229,16 @@ public static class Checks
             return System.Math.Min(gap, 360 - gap);
         }
 
-        // Whether the solid and its copy moved by a step share more than a hair of it: a Boolean that fails proves nothing,
-        // so is taken as overlapping, which keeps a step said to clear one that truly does. Each step is worked once.
+        // Whether the solid and its copy moved by a step share more than a hair of it: a Boolean that fails, or one Kerf
+        // leaves in doubt, proves nothing, so is taken as overlapping, which keeps a step said to clear one that truly does. Each step is worked once.
         private bool Overlaps(Part shape, double step)
         {
             var key = System.Math.Round(step, 9);
             if (!_overlaps.TryGetValue(key, out var overlaps))
             {
-                overlaps = !shape.Common(_move(shape, key).Shape).TryGetValue(out var shared) || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
+                // Where Kerf's answer is in doubt (Ask), as where it fails: overlapping.
+                var moved = _move(shape, key).Shape;
+                overlaps = Ask(shape.Common(moved), shape.Shape, moved).Sure is not { } shared || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
                 _overlaps[key] = overlaps;
             }
 
@@ -387,14 +389,31 @@ public static class Checks
                          .Concat(copies.SelectMany((c, k) => c.Solids().Select(s => (N: k + 1, S: (Kerf.Topology.Shape)s))))
                          .Select(x => (x.N, x.S, B: x.S.Bounds())).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
         var crossing = new System.Collections.Generic.SortedSet<(int, int)>();
+        // Pairs of copies whose Boolean Kerf left in doubt (Ask): never taken as apart, said as pairs that may overlap.
+        var doubted = new System.Collections.Generic.SortedSet<(int, int)>();
         var own = false;
         for (var a = 0; a < items.Count; a++)
         {
             for (var b = a + 1; b < items.Count && items[b].B.Min.X <= items[a].B.Max.X - hair; b++)
             {
                 var (p, q) = (items[a], items[b]);
-                if (!Across(p.B.Min.Y, p.B.Max.Y, q.B.Min.Y, q.B.Max.Y) || !Across(p.B.Min.Z, p.B.Max.Z, q.B.Min.Z, q.B.Max.Z) ||
-                    !new Part(p.S).Common(q.S).TryGetValue(out var shared) || shared.Volume <= 1e-6 * System.Math.Min(p.S.Volume, q.S.Volume))
+                if (!Across(p.B.Min.Y, p.B.Max.Y, q.B.Min.Y, q.B.Max.Y) || !Across(p.B.Min.Z, p.B.Max.Z, q.B.Min.Z, q.B.Max.Z))
+                {
+                    continue;
+                }
+
+                var asked = Ask(new Part(p.S).Common(q.S), p.S, q.S);
+                if (asked.Doubtful)
+                {
+                    if (p.N != q.N)
+                    {
+                        doubted.Add((System.Math.Min(p.N, q.N) + 1, System.Math.Max(p.N, q.N) + 1));
+                    }
+
+                    continue;
+                }
+
+                if (!asked.Result.TryGetValue(out var shared) || shared.Volume <= 1e-6 * System.Math.Min(p.S.Volume, q.S.Volume))
                 {
                     continue;
                 }
@@ -410,18 +429,27 @@ public static class Checks
             }
         }
 
-        if (crossing.Count == 0)
-        {
-            return own ? null : new Overlapping("Some of the pattern's copies overlap each other, so they are joined where they meet.", null, crossing);
-        }
-
         static string Named(System.Collections.Generic.IReadOnlyCollection<(int, int)> pairs) =>
             string.Join(", ", pairs.Take(3).Select(p => $"{p.Item1} and {p.Item2}")) +
             (pairs.Count > 3 ? $", and {pairs.Count - 3} more {(pairs.Count == 4 ? "pair" : "pairs")}" : "");
+        // What was found, with the pairs Kerf left in doubt said beside it: never dropped, never counted as overlapping.
+        const string whyDoubted = ", as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt.";
+        Overlapping? Doubted(Overlapping? found) =>
+            doubted.Count == 0 ? found
+            : found is null ? new Overlapping($"Some of the pattern's copies may overlap each other: whether numbers {Named(doubted)} (counting the solid itself as number 1) do " +
+                                              $"isn't known{whyDoubted}", null, crossing)
+            : found.Pairs.Count == 0
+                ? found with { Said = $"{found.Said} Which of them do isn't known, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt for numbers " +
+                                      $"{Named(doubted)} (counting the solid itself as number 1)." }
+                : found with { Said = $"{found.Said} Whether numbers {Named(doubted)} overlap too isn't known{whyDoubted}" };
+        if (crossing.Count == 0)
+        {
+            return Doubted(own ? null : new Overlapping("Some of the pattern's copies overlap each other, so they are joined where they meet.", null, crossing));
+        }
         const string counting = " (counting the solid itself as number 1), so they are joined where they meet.";
         if (spread is null)
         {
-            return new Overlapping($"The pattern's copies overlap each other: numbers {Named(crossing)}{counting}", null, crossing);
+            return Doubted(new Overlapping($"The pattern's copies overlap each other: numbers {Named(crossing)}{counting}", null, crossing));
         }
 
         // A step that stands them apart: the one found for neighbours, where every pair of the copies laid out at it stands
@@ -440,7 +468,7 @@ public static class Checks
         var said = crossing.Where(p => Depth(p) is not { } d || System.Math.Abs(d) > hair).ToList();
         if (said.Count == 0)
         {
-            return null;
+            return Doubted(null);
         }
 
         var groups = said.GroupBy(p => Depth(p) is { } d && d > hair ? System.Math.Round(d, 4) : (double?)null).OrderByDescending(g => g.Key ?? double.MaxValue).ToList();
@@ -452,8 +480,8 @@ public static class Checks
         }
 
         var way = groups.Any(g => g.Key is not null) ? $" {spread.Way}" : "";
-        return new Overlapping($"The pattern's copies overlap each other: {string.Join("; ", parts)}{way}{counting}", clear, crossing,
-                               clear is null && found is not null);
+        return Doubted(new Overlapping($"The pattern's copies overlap each other: {string.Join("; ", parts)}{way}{counting}", clear, crossing,
+                                       clear is null && found is not null));
     }
 
     /// <summary>The Draft's refusal of no angle.</summary>
@@ -676,6 +704,59 @@ public static class Checks
     /// that it is a choice, not a call that forgets them; its proof is read as <see cref="Proof"/> reads it.
     /// </summary>
     public static Kerf.Result<Kerf.Measurement.DistanceResult> Hinted(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Kerf.Measurement.MeasureOperations.Distance(a, b);
+
+    /// <summary>
+    /// What a Boolean gave that a node only asks a question of, never making its value of it (whether two copies overlap,
+    /// what a hole's tool reaches behind its face, whether a nut trap's pocket and its air meet): Kerf's result, and
+    /// whether the answer is in doubt (<see cref="Doubts"/>, or Kerf gave none), so the node takes the safe side and says
+    /// so rather than decide by it quietly.
+    /// </summary>
+    public sealed record Asked(Kerf.Result<Part> Result, bool Doubtful)
+    {
+        /// <summary>What Kerf gave, where it gave it with nothing to leave it in doubt; else null, the caller's safe side.</summary>
+        public Part? Sure => !Doubtful && Result.TryGetValue(out var part) ? part : null;
+    }
+
+    /// <summary>
+    /// A Boolean a node asks a question of (<see cref="Asked"/>), between <paramref name="a"/> and <paramref name="b"/>
+    /// (the first of a list): its warnings kept as the node's, once however often it asks (<see cref="Warned.KeepOnce"/>;
+    /// in the exported code, in <c>Warned.Said</c>), but <c>boolean.empty-result</c>, which is the answer itself; and
+    /// whether the answer may be wrong, so the caller takes the safe side and says so. The one way a node asks one.
+    /// </summary>
+    public static Asked Ask(Kerf.Result<Part> result, Kerf.Topology.Shape a, Kerf.Topology.Shape b)
+    {
+        // <not-exported>
+        result = Values.KerfSeam.WithBoolean(result, a, b); // a test's warning, to show each question takes the safe side (Swarf alone)
+        // </not-exported>
+        if (!result.IsSuccess)
+        {
+            return new Asked(result, true);
+        }
+
+        var warnings = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(result.Diagnostics,
+            d => d.Severity == Kerf.Severity.Warning && d.Code.Value != EmptyResult));
+        Warned.KeepOnce(warnings);
+        return new Asked(result, Doubts(warnings));
+    }
+
+    // Kerf's codes for a Boolean's answer that is nothing shared, and for one proved wrong at first and made again, exactly
+    // (the other way round, or each crossing near a vertex given its own), and checked.
+    private const string EmptyResult = "boolean.empty-result";
+
+    private static readonly string[] MadeAgainExactly = ["boolean.other-way-round", "boolean.crossings-apart"];
+
+    /// <summary>
+    /// Whether any of Kerf's warnings on a Boolean leaves its answer in doubt: any but its empty result (the answer) and a
+    /// Boolean made again exactly and checked (<c>boolean.other-way-round</c>, <c>boolean.crossings-apart</c>). One made
+    /// again with a fuzzy value (<c>boolean.fuzzy-value</c>) is in doubt: within that value Kerf joins what nearly meets, so
+    /// an overlap thinner than it may come out a touch, and a gap as thin a touch too; Kerf names the value only in its
+    /// words (up to a thousand times the shapes' tolerance), so Swarf can't tell how thin. An approximation kept past its
+    /// tolerance, pieces a builder left out, and any warning Swarf doesn't know are in doubt too. Check fit's intersections
+    /// and a node's questions alike.
+    /// </summary>
+    public static bool Doubts(System.Collections.Generic.IEnumerable<Kerf.Diagnostic> warnings) =>
+        System.Linq.Enumerable.Any(warnings, d => d.Severity == Kerf.Severity.Warning && d.Code.Value != EmptyResult &&
+                                                  System.Array.IndexOf(MadeAgainExactly, d.Code.Value) < 0);
 
     /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
     public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.At(point));

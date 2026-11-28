@@ -638,19 +638,19 @@ public static partial class BuiltIn
             /// <summary>Kerf's regions of some curves, those at the places given (what a drawing paints, as Swarf worked it out).</summary>
             private static Shape DrawingRegions(Edge[] curves, int[] kept)
             {
-                var faces = MakeRegions(curves.Select(e => (IShape)e)).Value.Faces();
+                var faces = Warned.Kept(MakeRegions(curves.Select(e => (IShape)e))).Value.Faces();
                 return new Sketch(kept.Select(k => (Shape)faces[k])).Shape;
             }
 
             /// <summary>Faces united into one (shapes of a drawing that overlap or touch), in pairs, then pairs of those, so each
-            /// union stays small.</summary>
+            /// union stays small; what Kerf warns of each union kept, as the node keeps it.</summary>
             private static Shape DrawingUnited(Shape[] faces)
             {
                 var level = faces.Select(f => new Sketch(new[] { f })).ToList();
                 while (level.Count > 1)
                 {
                     level = Enumerable.Range(0, (level.Count + 1) / 2)
-                        .Select(i => 2 * i + 1 < level.Count ? level[2 * i].Add(level[2 * i + 1]).Value : level[2 * i]).ToList();
+                        .Select(i => 2 * i + 1 < level.Count ? Warned.Kept(level[2 * i].Add(level[2 * i + 1])).Value : level[2 * i]).ToList();
                 }
 
                 return level[0].Shape;

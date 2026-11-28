@@ -453,7 +453,7 @@ public static class NutTraps
             where?.Add((at[n], angle, top, bottom, layers == 0 ? 0 : layerTop, layerTop + step * layers));
         }
 
-        Overlapping(at, nut, corner, entry, pockets);
+        Overlapping(at, nut, corner, entry, pockets, said);
         WarnAbout(target, ways, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
         var made = Warned.Kept(target.Subtract(tools));
         var other = entry == FromSide ? "Slot direction" : "Turn";
@@ -544,8 +544,10 @@ public static class NutTraps
                 var size = box.Max - box.Min;
                 var whole = new Location(box.Centre - Point3D.Origin) *
                             new Part(new Box(size.X, size.Y, size.Z).Shape);
-                var made = whole.Subtract(new[] { target.Shape });
-                _air = made.TryGetValue(out var air) ? [.. air.Solids().Select(x => new Part((Shape)x))] : null;
+                // A Boolean that only answers a question (Checks.Ask): where Kerf leaves the air in doubt, it is as if it
+                // had failed, and the way out is Unsure, said.
+                var made = Checks.Ask(whole.Subtract(new[] { target.Shape }), whole.Shape, target.Shape);
+                _air = made.Sure is { } air ? [.. air.Solids().Select(x => new Part((Shape)x))] : null;
                 _failed = _air is null;
             }
 
@@ -613,11 +615,15 @@ public static class NutTraps
     /// <summary>
     /// Whether any trap's pocket or slot runs into another's, measured, never guessed from where they start: two nuts can't
     /// share a place, and a slot through another's pocket leaves neither nut held. Refused, naming which runs into which.
+    /// Where Kerf's Boolean leaves whether they meet in doubt (<see cref="Checks.Ask"/>), it is said that they may, as a
+    /// finding: the trap is cut, never quietly taken as clear.
     /// </summary>
     private static void Overlapping(System.Collections.Generic.IReadOnlyList<Location> at, string nut, double corner, string entry,
-                                    System.Collections.Generic.IReadOnlyList<(Shape Pocket, Shape? Slot)> pockets)
+                                    System.Collections.Generic.IReadOnlyList<(Shape Pocket, Shape? Slot)> pockets,
+                                    System.Collections.Generic.List<Finding> said)
     {
-        static bool Meet(Shape a, Shape b)
+        // Whether they meet: null where Kerf's answer is in doubt.
+        static bool? Meet(Shape a, Shape b)
         {
             var (p, q) = (a.Bounds(), b.Bounds());
             if (p.Min.X > q.Max.X || q.Min.X > p.Max.X || p.Min.Y > q.Max.Y || q.Min.Y > p.Max.Y || p.Min.Z > q.Max.Z || q.Min.Z > p.Max.Z)
@@ -625,8 +631,11 @@ public static class NutTraps
                 return false;
             }
 
-            return new Part(a).Common(b).TryGetValue(out var both) && both.Volume > 1e-6;
+            var both = Checks.Ask(new Part(a).Common(b), a, b);
+            return both.Doubtful ? null : both.Result.TryGetValue(out var shared) && shared.Volume > 1e-6;
         }
+
+        var unsure = new System.Collections.Generic.List<string>();
 
         for (var i = 0; i < at.Count; i++)
         {
@@ -634,22 +643,59 @@ public static class NutTraps
             {
                 var (pi, si) = pockets[i];
                 var (pj, sj) = pockets[j];
-                var what =
-                    Meet(pi, pj) ? $"The pockets of holes {i + 1} and {j + 1} run into one another"
-                    : si is { } a && Meet(a, pj) ? $"The slot of hole {i + 1} runs into the pocket of hole {j + 1}"
-                    : sj is { } b && Meet(b, pi) ? $"The slot of hole {j + 1} runs into the pocket of hole {i + 1}"
-                    : si is { } c && sj is { } d && Meet(c, d) ? $"The slots of holes {i + 1} and {j + 1} run into one another"
-                    : null;
-                if (what is not null)
+                // Each way two traps may meet, in turn: the first that surely does refuses; those Kerf left in doubt are said.
+                var ways = new System.Collections.Generic.List<(Shape A, Shape B, string Said, string Unsure)>
                 {
-                    throw new Refused("swarf.nut-overlap", $"{what}: two {nut}s can't both go in and be held.",
-                        entry == FromSide
-                            ? "Move the holes apart, or turn the slots by Slot direction so none runs through another's pocket or slot; or choose a smaller Nut."
-                            : $"Move them at least {Least(2 * corner + LeastWall)} mm apart, so there is {F(LeastWall)} mm of part between, or choose a smaller Nut.");
+                    (pi, pj, $"The pockets of holes {i + 1} and {j + 1} run into one another", $"the pockets of holes {i + 1} and {j + 1}"),
+                };
+                if (si is { } a)
+                {
+                    ways.Add((a, pj, $"The slot of hole {i + 1} runs into the pocket of hole {j + 1}", $"the slot of hole {i + 1} and the pocket of hole {j + 1}"));
+                }
+
+                if (sj is { } b)
+                {
+                    ways.Add((b, pi, $"The slot of hole {j + 1} runs into the pocket of hole {i + 1}", $"the slot of hole {j + 1} and the pocket of hole {i + 1}"));
+                }
+
+                if (si is { } c && sj is { } d)
+                {
+                    ways.Add((c, d, $"The slots of holes {i + 1} and {j + 1} run into one another", $"the slots of holes {i + 1} and {j + 1}"));
+                }
+
+                foreach (var way in ways)
+                {
+                    var meet = Meet(way.A, way.B);
+                    if (meet == true)
+                    {
+                        throw new Refused("swarf.nut-overlap", $"{way.Said}: two {nut}s can't both go in and be held.", StandApart(entry, corner));
+                    }
+
+                    if (meet is null)
+                    {
+                        unsure.Add(way.Unsure);
+                    }
                 }
             }
         }
+
+        if (unsure.Count > 0)
+        {
+            said.Add(new Finding(OverlapUnsure,
+                $"Swarf couldn't tell whether {string.Join(", ", unsure.Take(unsure.Count - 1))}{(unsure.Count > 1 ? " and " : "")}{unsure[unsure.Count - 1]} run into one another: " +
+                $"Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt. If they do, two {nut}s can't both go in and be held.",
+                "Look at the traps in the view; " + char.ToLowerInvariant(StandApart(entry, corner)[0]) + StandApart(entry, corner).Substring(1)));
+        }
     }
+
+    /// <summary>The warning of nut traps whose pockets or slots may run into one another, where Kerf's answer is in doubt.</summary>
+    public const string OverlapUnsure = "swarf.nut-overlap-unsure";
+
+    // How to stand two traps apart.
+    private static string StandApart(string entry, double corner) =>
+        entry == FromSide
+            ? "Move the holes apart, or turn the slots by Slot direction so none runs through another's pocket or slot; or choose a smaller Nut."
+            : $"Move them at least {Least(2 * corner + LeastWall)} mm apart, so there is {F(LeastWall)} mm of part between, or choose a smaller Nut.";
 
     // Whether the part's face where the axis crosses at a depth (0, the start) is flat and square to the hole: where it
     // isn't, the pocket's tool reaches past it by the pocket's corner, and the nut won't sit square.

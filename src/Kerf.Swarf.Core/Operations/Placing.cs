@@ -388,12 +388,15 @@ public static class Placing
     }
 
     /// <summary>What the placed part shares with the other, in words, where it is more than a hair: a lid inside its box
-    /// is a real mistake, and touching is right. Null where they only touch, or the shared part can't be worked out.</summary>
+    /// is a real mistake, and touching is right. Null where they only touch. Where Kerf's Boolean fails or leaves the shared
+    /// part in doubt (<see cref="Checks.Ask"/>), that they may overlap is said, never that they only touch.</summary>
     public static string? Overlap(Part placed, Part target)
     {
-        if (!placed.Common(target).TryGetValue(out var shared))
+        var asked = Checks.Ask(placed.Common(target), placed.Shape, target.Shape);
+        if (asked.Sure is not { } shared)
         {
-            return null;
+            return "Whether the placed part goes into the part it is placed against isn't known: Kerf's Boolean that finds what they share failed or gave a warning " +
+                   "that leaves it in doubt, so they may overlap.";
         }
 
         var volume = shared.Volume;

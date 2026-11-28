@@ -1715,11 +1715,14 @@ public static partial class DrawingSketch
         _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A drawing's face of a kind Swarf can't write."),
     };
 
-    // Kerf's regions, the kept ones by their places, worked out now as the node works them out.
+    // Kerf's regions, the kept ones by their places, worked out now as the node works them out: its warnings kept as the
+    // node's are (they are the node's, said on its value and in the export's header), and a failure the export's, never a
+    // drawing written with none of its regions.
     private static string RegionsCode(RegionsOf r, Planned plan)
     {
-        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)));
-        var kept = made.TryGetValue(out var sketch) ? Kept(sketch, r, plan) : [];
+        var made = Warned.Kept(Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf))));
+        var kept = made.TryGetValue(out var sketch) ? Kept(sketch, r, plan)
+            : throw new Export.ExportException(Export.ExportException.Unwritten, "Kerf couldn't work out a drawing's regions again to write them, as the node did.");
         return $"DrawingRegions(new Edge[] {{ {string.Join(", ", r.Loops.SelectMany(i => plan.Loops[i]).Select(EdgeCode))} }}, new[] {{ {string.Join(", ", kept)} }})";
     }
 

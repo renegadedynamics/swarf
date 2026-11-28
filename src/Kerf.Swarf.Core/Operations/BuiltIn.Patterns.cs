@@ -37,7 +37,25 @@ public static partial class BuiltIn
             var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
             var mirrored = Kerf.Modeling.Operations.Mirror(shape, plane);
             var result = Combined(i, "mirror", mirrored);
-            return result is PartValue && OntoItself(shape, mirrored)
+            var onto = result is PartValue ? OntoItself(shape, mirrored) : false;
+            if (onto is null)
+            {
+                // Kerf left in doubt whether the mirror fills the solid's own space: that it may is said, never decided.
+                return result with
+                {
+                    Warnings =
+                    [
+                        .. result.Warnings,
+                        new Notice(MirrorSame, $"The mirror may be the solid itself: it has the solid's volume and box, and whether it fills the same space as the solid isn't known, " +
+                                               "as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (said with the node's).")
+                        {
+                            Try = MirrorSameTry,
+                        },
+                    ],
+                };
+            }
+
+            return onto == true
                 ? result with
                 {
                     // That the mirror is the solid itself is the news; that joining it to itself added nothing follows.
@@ -47,8 +65,7 @@ public static partial class BuiltIn
                         new Notice(MirrorSame, $"The mirror is the solid itself: the plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, cuts it into " +
                                                "two halves that mirror each other, so mirroring changes nothing.")
                         {
-                            Try = "Mirror about the solid's side: pick that face in the view as the plane, or move the plane there " +
-                                  "(YZ + 5 mm, for a box 10 mm long centred over the origin). Half a part, mirrored about its edge, becomes the whole.",
+                            Try = MirrorSameTry,
                         },
                     ],
                 }
@@ -62,12 +79,25 @@ public static partial class BuiltIn
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>
     public const string MirrorSame = "swarf.mirror-same";
 
-    // Whether a mirrored copy fills the same space as the solid: what they share is the whole of both. A Boolean that
-    // fails here proves nothing, so says nothing.
-    private static bool OntoItself(Part shape, Part mirrored)
+    private const string MirrorSameTry = "Mirror about the solid's side: pick that face in the view as the plane, or move the plane there " +
+                                         "(YZ + 5 mm, for a box 10 mm long centred over the origin). Half a part, mirrored about its edge, becomes the whole.";
+
+    // Whether a mirrored copy fills the same space as the solid: what they share is the whole of both. Null where it has
+    // the solid's volume and Kerf's Boolean that would tell fails or is in doubt (Checks.Ask): that it may is then said.
+    private static bool? OntoItself(Part shape, Part mirrored)
     {
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
-        return Same(mirrored.Volume, shape.Volume) && shape.Common(mirrored).TryGetValue(out var shared) && Same(shared.Volume, shape.Volume);
+        // A copy that fills the same space has the same box: one that doesn't is told without a Boolean.
+        var (a, b) = (shape.Shape.Bounds(optimal: true), mirrored.Shape.Bounds(optimal: true));
+        var size = Math.Max(1, a.Diagonal);
+        static bool Near(Point3D p, Point3D q, double size) => (p - q).Magnitude <= 1e-5 * size;
+        if (!Same(mirrored.Volume, shape.Volume) || !Near(a.Min, b.Min, size) || !Near(a.Max, b.Max, size))
+        {
+            return false;
+        }
+
+        var asked = Checks.Ask(shape.Common(mirrored), shape.Shape, mirrored.Shape);
+        return asked.Sure is { } shared ? Same(shared.Volume, shape.Volume) : null;
     }
 
     private static Operation PatternLine() => new()
@@ -610,6 +640,8 @@ public static partial class BuiltIn
         {
             var centres = solids.Select(s => s.Center()).ToList();
             var held = solids.Select((s, k) => Checks.Decided(q => s.IsInside(q), centres[k])).ToList();
+            // Copies whose Boolean with the target Kerf left in doubt (Checks.Ask): taken as meeting it, and said to be unsure.
+            var doubted = new List<(int n, int s)>();
             bool Meets((int n, int s) p)
             {
                 if (held[p.s] && Checks.Decided(q => target.IsInside(q), Moved(p.n, centres[p.s])))
@@ -620,13 +652,28 @@ public static partial class BuiltIn
                 // Touching or crossing, its centre outside, or Kerf unsure whether it reaches: what it shares with the
                 // target says.
                 bool? shares = null;
+                var doubt = false;
                 bool Shares()
                 {
+                    if (shares is { } known)
+                    {
+                        return known;
+                    }
+
                     var piece = Piece(p.n, p.s);
-                    return shares ??= !target.Common(piece).TryGetValue(out var shared) || shared.Volume > 1e-9 * Math.Max(1, piece.Volume);
+                    var asked = Checks.Ask(target.Common(piece), target.Shape, piece);
+                    doubt = asked.Doubtful;
+                    shares = asked.Sure is not { } shared || shared.Volume > 1e-9 * Math.Max(1, piece.Volume);
+                    return shares.Value;
                 }
 
-                return !Apart(p.n, p.s, () => !Shares()) && Shares();
+                var meets = !Apart(p.n, p.s, () => !Shares()) && Shares();
+                if (doubt)
+                {
+                    doubted.Add(p);
+                }
+
+                return meets;
             }
 
             var idle = all.Where(p => !Meets(p)).ToList();
@@ -637,6 +684,15 @@ public static partial class BuiltIn
                     ? $"{Of(idle, count, each)} {(one ? "cuts" : "cut")} nothing{Counting(idle, count, each)}: {Which(idle, count, each)}, clear of the target."
                     : $"{Of(idle, count, each)} {(one ? "shares" : "share")} nothing with the target, so {(one ? "adds" : "add")} nothing to what is kept" +
                       $"{Counting(idle, count, each)}: {Which(idle, count, each)}.") { Try = fit });
+            }
+
+            if (doubted.Count > 0)
+            {
+                var one = doubted.Count == 1;
+                found.Add(new Notice(choice == "cut" ? CutMissed : IntersectMissed,
+                    $"{Of(doubted, count, each)} may {(choice == "cut" ? "cut nothing" : "share nothing with the target")}{Counting(doubted, count, each)}: " +
+                    $"{Which(doubted, count, each)}. Whether {(one ? "it reaches" : "they reach")} the target isn't known, as Kerf's Boolean that finds it failed or gave a " +
+                    "warning that leaves it in doubt (said with the node's).") { Try = fit });
             }
 
             // Pins that went through a plate, which is then made thicker, stop inside it and cut blind holes up from below

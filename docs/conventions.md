@@ -1304,6 +1304,46 @@ symmetry, a feature's depth, a placement's overlap, two copies' overlap in `Chec
 warnings, so such a question may be decided by a Boolean Kerf warned of, quietly. Those are open (to be routed as Check
 fit's are, each deciding what a doubtful answer means), and until then the claim above that no warning is dropped holds
 for distances, meshes and the intersections outside a node, not for those questions.
+*Changed* (*proposed*, 27 November 2026, `fix/booleans-in-nodes-are-loud`): **a Boolean a node only asks a question of
+goes through one entry point too**, `Checks.Ask` (in the code the exported program shares), which keeps Kerf's warnings
+as the node's, once however often it asks (`Warned.KeepOnce`; in the exported program, in `Warned.Said`), but
+`boolean.empty-result`, which is the answer; and says whether the answer is in doubt: Kerf failed, or gave a warning by
+the rule Check fit's intersections share (`Checks.Doubts`). A doubtful answer never decides quietly: each question takes
+its safe side and says so, or refuses.
+
+| Where | The question | A doubtful answer |
+|---|---|---|
+| A hole's tool behind its face (Hole, its thread and nut trap) | how much the tool rises above its start, what of the target is there, the sliver the start face's own, two holes' union | the hole may cut behind: said ("Hole 1 may also cut away material behind the face it starts on … Swarf couldn't measure it"); a sliver in doubt isn't taken off (the whole counted); a union in doubt gives "up to" the sum |
+| A nut trap's way in | the air round the part (the box less the part) | as if Kerf had failed: the way out is unsure, said (`swarf.nut-way-in`) |
+| Two nut traps | whether a pocket or slot runs into another's | a sure meeting refuses as before; one in doubt is said, `swarf.nut-overlap-unsure`, never taken as clear |
+| A pattern's copies (`Checks.Overlap`) | whether two copies overlap | the pair is never taken as apart: said as "may overlap", or beside what was found ("whether numbers 2 and 3 overlap too isn't known"; where only the joined volume says some do, "which of them do isn't known") |
+| A step that clears copies (`Checks.Spread`) | whether a copy moved by a step overlaps | taken as overlapping, as a failure was, so no step is said to clear that isn't proved to |
+| A Mirror | whether the mirror fills the solid's own space | where it has the solid's volume and box, "may be the solid itself", said; a box that differs needs no Boolean |
+| A pattern that cuts or intersects | whether a copy reaches the target | taken as reaching it (the result is kept), and said: "may cut nothing … whether it reaches the target isn't known" (a failure, quiet before, too) |
+| Place against | whether the placed part goes into the other | said that they may overlap, never that they only touch (a failure, quiet before, too) |
+| An Extrude Through | which way the target's material lies and how far | no side is safe: the cut is made as judged and said unsure, `swarf.through-unsure`; where Kerf leaves nothing in line or fails, refused, `swarf.through-unjudged`, never "misses" |
+| An import's drawing, in the exported program | each union of its faces, and its regions | kept (`Warned.Kept`), as the node keeps them; the C# export working the regions out again keeps them, and its failure is the export's error, never a drawing written with none |
+
+**`boolean.fuzzy-value` is now in doubt, in Check fit too.** Made again with a fuzzy value (ten times the shapes'
+tolerance, then a thousand times, up to a hundred-thousandth of their size), Kerf joins what lies within it, so an overlap
+thinner than it may come out a touch and a gap as thin a touch too; Kerf's check of the result allows a margin of the
+same kind, and Kerf names the value only in its words, so Swarf can't bound the blur. So a pair Kerf intersected with a
+fuzzy value is "couldn't be checked further", never a touch or an overlap decided by it. Made again exactly (the other way
+round, or with crossings apart) and checked, Kerf's answer still decides. **The source test** now runs, outside the code
+that runs as a node's work (Swarf's core but its `Operations`, `Sketching`, `Evaluation` and `Selection`: so the export,
+the imports' readers, the files and the values too), the Booleans by a shape's or a part's name, Kerf.Modeling's
+`Operations.Split` and `Operations.Intersect`, and the holes' and a shell's cuts (`CutHole`, `CutCounterBoreHole`,
+`CutCounterSinkHole`, `CutSheet`) however called, and a Split, Intersect or Section called bare in a file with a
+`using static Kerf.Modeling.Operations`; and inside a node's work, a Boolean by a shape's or a part's name whose whole
+receiver isn't the first argument of `Warned.Kept`, `Checks.Ask` or `Results.From` (or an arm of a switch that is),
+counted per file with why (the Join, Cut and Intersect nodes' own `Apply`, whose caller keeps it). **What it doesn't
+cover**: a join (`Add`) by a part's name, still; a Boolean's result put in a variable and kept later (it is counted,
+not read through); Kerf.Modeling's operations that aren't Booleans (`MakeRegions`, `Draft`, a fillet, which are a
+node's value or kept by hand); and the code the exported program is written as, which is text to the test. **Gathering**
+(`KerfWarnings.Gathered`, Make editable's) is refused within a node's work, where both of Kerf's capture scopes would take
+what a shorthand raises and say it twice; a node's work within another's (a sketch's solve) gathers as before, its value
+carrying its warnings out, where the outer node tells them by their words. With that, the claim above holds for a
+node's questions too.
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so

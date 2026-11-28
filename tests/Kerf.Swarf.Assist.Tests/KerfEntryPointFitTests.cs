@@ -183,19 +183,41 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task An_intersection_Kerf_made_again_and_checked_decides_and_says_so()
+    public async Task An_intersection_Kerf_made_again_exactly_and_checked_decides_and_says_so()
     {
-        // A Boolean Kerf proved wrong at first and made again with a fuzzy value is Kerf's checked answer: it decides, and
-        // the warning is said with what wasn't checked, never dropped.
+        // A Boolean Kerf proved wrong at first and made again exactly (its solids the other way round) is Kerf's checked
+        // answer: it decides, and the warning is said with what wasn't checked, never dropped.
         var state = await Cubes(10);
-        using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue, "Kerf's words: fuzzy.")))
+        using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanOperations.BuiltOtherWayRound, "Kerf's words: other way round.")))
         {
             var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
             var pair = Assert.Single(report.Pairs);
             Assert.Equal(FitKind.Touching, pair.Kind);
             Assert.Contains("face to face over 100 mm²", pair.Message, StringComparison.Ordinal);
-            Assert.Contains(report.Unchecked, u => u.Code == "boolean.fuzzy-value" &&
+            Assert.Contains(report.Unchecked, u => u.Code == "boolean.other-way-round" &&
                                                    u.Said.StartsWith("A and b_at: Kerf's first try at the intersection came out wrong", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task An_intersection_Kerf_made_again_with_a_fuzzy_value_decides_no_touch_and_is_said()
+    {
+        // Made again with a fuzzy value, Kerf joins what lies within it: an overlap thinner than it may come out a touch (and
+        // a gap as thin), and Kerf names the value only in its words. So the cubes face to face aren't said to touch, nor
+        // the overlapping ones to overlap: whether they overlap or only touch isn't known, and the warning is said.
+        foreach (var at in (double[])[10, 9])
+        {
+            var state = await Cubes(at);
+            using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue, "Kerf's words: fuzzy.")))
+            {
+                var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
+                output.WriteLine(FitChecks.Text(report, id => id.Value));
+                var pair = Assert.Single(report.Pairs);
+                Assert.Equal(FitKind.Unchecked, pair.Kind);
+                Assert.Contains("Kerf intersected them only with a warning that leaves the intersection in doubt", pair.Message, StringComparison.Ordinal);
+                Assert.Contains(report.Unchecked, u => u.Code == "boolean.fuzzy-value" &&
+                                                       u.Said.StartsWith("A and b_at: Kerf's first try at the intersection came out wrong", StringComparison.Ordinal));
+            }
         }
     }
 

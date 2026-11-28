@@ -169,7 +169,22 @@ public static partial class BuiltIn
     {
         var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i), out var doubt);
         var result = Unchecked(Combined(i, "extrusion", made), doubt);
-        if (result is ErrorValue || FeatureDepth.ThroughDistance(i.Part("target"), faces, out var both, out var behind) is not { } ahead || !both)
+        if (result is ErrorValue || FeatureDepth.ThroughDistance(i.Part("target"), faces, out var both, out var behind, out var doubted) is not { } ahead)
+        {
+            return result;
+        }
+
+        // Judged from a Boolean Kerf left in doubt: there is no safe side to take of which way the material lies, so the cut
+        // is made as judged, and said to be unsure.
+        if (doubted)
+        {
+            result = result with
+            {
+                Warnings = [.. result.Warnings, new Notice(FeatureDepth.ThroughUnsure, FeatureDepth.ThroughUnsureSaid) { Try = "Or choose One way and give the distance, which needs no judging." }],
+            };
+        }
+
+        if (!both)
         {
             return result;
         }
