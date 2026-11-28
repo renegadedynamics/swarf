@@ -714,7 +714,7 @@ public static class FitChecks
             return new FitPair(a, b, FitKind.TooClose, "swarf.fit-too-close",
                                (apart.Proved
                                    ? $"{Cap(nameA)} and {nameB} are {Closer(d, gap)} mm apart at the nearest{where}: "
-                                   : $"{Cap(nameA)} and {nameB} are at most {Checks.Fine(d)} mm apart at the nearest{where}, and may be as little as {Checks.Fine(least)} mm apart " +
+                                   : $"{Cap(nameA)} and {nameB} are at most {AtMost(d)} mm apart at the nearest{where}, and may be as little as {AtLeast(least)} mm apart " +
                                      "(Kerf couldn't prove there is no nearer place): ") +
                                $"closer than the {Mm(gap)} mm you want between parts, so printed together they may fuse there.")
             {
@@ -728,7 +728,7 @@ public static class FitChecks
         {
             return new FitPair(a, b, FitKind.Apart, "swarf.fit-gap",
                                $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}" +
-                               $"{(apart.Proved ? "" : $" (Kerf couldn't prove there is no nearer place, but proved they are at least {Checks.Fine(least)} mm apart)")}.")
+                               $"{(apart.Proved ? "" : $" (Kerf couldn't prove there is no nearer place, but proved they are at least {AtLeast(least)} mm apart)")}.")
             {
                 Distance = d, Nearest = near,
             };
@@ -746,7 +746,7 @@ public static class FitChecks
 
         return new FitPair(a, b, FitKind.Unchecked, Unproven,
                            $"{Cap(nameA)} and {nameB} couldn't be checked to the end{where}: Kerf found them {Checks.Fine(d)} mm apart, but couldn't prove there is no nearer place, and " +
-                           $"{(least <= Meeting ? "they may even touch or overlap" : $"they may be as little as {Checks.Fine(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Mm(gap)} mm you want between parts" : "")}.")
+                           $"{(least <= Meeting ? "they may even touch or overlap" : $"they may be as little as {AtLeast(least)} mm apart")}, so {what} isn't known{(d < line ? $"; either way they are closer than the {Mm(gap)} mm you want between parts" : "")}.")
         {
             Distance = d, Nearest = near,
         };
@@ -814,17 +814,36 @@ public static class FitChecks
             };
         }
 
+        // A pair in step that Kerf only searched is the threads' fit, a quiet note, only where the least Kerf proves meets the
+        // least gap that applies to the fit: the maker's least gap where the flanks' figure is at or over it (the maker wants
+        // them that far apart, and only Kerf's proof may say they are), touching where the figure is under it (a thread's
+        // fit is under the least gap by its allowances, by design, and the case above warns of touching). Otherwise "they
+        // go together" would rest on Swarf's argument that the pair lies within its tolerances of one screw, not on a proof.
+        if (thread.InStep && flanks is { Proved: false } searched && searched.Found >= gap - AtTheGap && searched.Least < gap - AtTheGap)
+        {
+            return new FitPair(a, b, FitKind.Unchecked, Unproven,
+                $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, in step, at most {AtMost(searched.Found)} mm apart on their flanks at the nearest, " +
+                $"but couldn't be checked to the end: Kerf proves them only at least {AtLeast(searched.Least)} mm apart, under the {Mm(gap)} mm you want between parts, " +
+                $"and couldn't prove there is no nearer place, so whether they are closer than that isn't known. {NotOneScrew(thread)}.")
+            {
+                Distance = searched.Found, Nearest = near,
+            };
+        }
+
         // The flanks' figure is Kerf's, proved: from offline.9 even where its least was reached all along a helix. It is said
         // to four places (Checks.Fine), never rounded to the 0.1 the allowances give by hand: that figure, δz/√(1 + tan² 30° +
         // (P/2πr)²), takes the flanks for planes at one radius and is first order, and Kerf's exact least lies within
         // about 5e-6 of it (M5 in step 0.0998678 against the hand's 0.099865, its decision 11401). A least Kerf proves
         // only to a search's share (a pair it couldn't take as one screw) is said beside the figure where it shows.
         var f = flanks.Value;
+        // A bound is said rounded its own way (AtMost up, AtLeast down), so "at most" is never under the figure and "at least"
+        // never over what Kerf proved; a proved figure is said to its nearest, and its least only where that reads otherwise
+        // (0.0998717 proved to 2e-7 is "0.0999 mm apart", with no "at least 0.0998" beside it).
         var shown = Checks.Fine(f.Found);
-        var figure = f.Proved ? $"{shown} mm apart" : $"at most {shown} mm apart";
+        var figure = f.Proved ? $"{shown} mm apart" : $"at most {AtMost(f.Found)} mm apart";
         var least = f.Proved
-            ? Checks.Fine(f.Least) == shown ? "" : $" (Kerf proves at least {Checks.Fine(f.Least)} mm)"
-            : $" (Kerf proves at least {Checks.Fine(f.Least)} mm, but couldn't prove there is no nearer place: {NotOneScrew(thread)})";
+            ? Checks.Fine(f.Least) == shown ? "" : $" (Kerf proves at least {AtLeast(f.Least)} mm)"
+            : $" (Kerf proves at least {AtLeast(f.Least)} mm, but couldn't prove there is no nearer place: {NotOneScrew(thread)})";
         var fit = thread.InStep
             ? $"their {thread.Size} threads go together, {figure} on their flanks at the nearest{least}: the fit their allowances leave " +
               $"({Mm(thread.Allowances)} mm on the diameter between them)"
@@ -865,7 +884,7 @@ public static class FitChecks
         }
 
         return new FitPair(a, b, kind, code,
-                           $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(outside.Found)} mm apart at the nearest{(outside.Proved ? "" : $" (at least {Checks.Fine(outside.Least)} mm, as Kerf proves it)")}. {said}")
+                           $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(outside.Found)} mm apart at the nearest{(outside.Proved ? "" : $" (at least {AtLeast(outside.Least)} mm, as Kerf proves it)")}. {said}")
         {
             Distance = f.Found, Nearest = near,
         };
@@ -884,8 +903,8 @@ public static class FitChecks
             // The nut's place in its pocket isn't checked to the trap's allowance (only that it is the trap's nut, near its
             // axis), so a figure Kerf couldn't prove is said with the least it does prove, never "by construction".
             : new(a, b, FitKind.Fit, "swarf.fit-trap",
-                  $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {Checks.Fine(apart.Found)}")} mm from its pocket at the nearest" +
-                  $"{(apart.Proved ? "" : $" (Kerf proves at least {Checks.Fine(apart.Least)} mm)")}: the fit the trap's Allowance leaves.")
+                  $"{Cap(nut)} sits in the nut trap of {holder}, {(apart.Proved ? Mm(apart.Found) : $"at most {AtMost(apart.Found)}")} mm from its pocket at the nearest" +
+                  $"{(apart.Proved ? "" : $" (Kerf proves at least {AtLeast(apart.Least)} mm)")}: the fit the trap's Allowance leaves.")
             {
                 Distance = apart.Found, Nearest = near,
             };
@@ -1322,6 +1341,36 @@ public static class FitChecks
         }
 
         return Checks.Fine(value);
+    }
+
+    /// <summary>A figure said as a most ("at most"), at the places <see cref="Checks.Fine"/> gives it but rounded up, so the
+    /// bound said is never under the figure: 0.0998427 is "at most 0.0999", never "0.0998".</summary>
+    public static string AtMost(double mm) => Directed(mm, up: true);
+
+    /// <summary>A figure said as a least ("at least", "as little as"), at the places <see cref="Checks.Fine"/> gives it but
+    /// rounded down, so the bound said is never over what Kerf proved: 0.0496 is "at least 0.0496", 0.04938 "0.0493".</summary>
+    public static string AtLeast(double mm) => Directed(mm, up: false);
+
+    private static string Directed(double mm, bool up)
+    {
+        if (mm == 0 || !double.IsFinite(mm))
+        {
+            return Checks.Fine(mm);
+        }
+
+        // Checks.Fine's places: four, or more for a figure under a hundredth, so the two say a figure alike but for its last place.
+        var places = Math.Clamp(Math.Max(4, 2 - (int)Math.Floor(Math.Log10(Math.Abs(mm)))), 0, 15);
+        var scale = Math.Pow(10, places);
+        var nearest = Math.Round(mm * scale) / scale;
+        // A figure already on the places (0.1) is said as it is; otherwise the next place up or down, and, where the
+        // division lands a hair on the wrong side, one place further, so the direction always holds.
+        var said = nearest == mm ? nearest : (up ? Math.Ceiling(mm * scale) : Math.Floor(mm * scale)) / scale;
+        if (up ? said < mm : said > mm)
+        {
+            said += (up ? 1 : -1) / scale;
+        }
+
+        return said.ToString("0.###############", CultureInfo.InvariantCulture);
     }
 
     /// <summary>A gap closer than the least gap, with as many places as show it is closer: 0.1999, never 0.2.</summary>
