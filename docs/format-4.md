@@ -506,7 +506,7 @@ take the selector alone.
   `elements` as a further part and changes nothing here.
 
 - **C# export.** Where the exporter can follow a selector to its shape (an inline selector, a selector node, a named
-  reference: nearly every graph), it writes Kerf's call as now: `Fillet(plate, plate.Edges()…, 6).Value`. Where a
+  reference: nearly every graph), it writes Kerf's call as now: `Warned.Kept(Fillet(plate, plate.Edges()…, 6)).Value` (its warnings kept, C10, 28 November 2026). Where a
   selection arrives through a function's input, a list or a branch, it is carried as a tuple,
   `(Part Of, ShapeList<Edge> Items)`.
 

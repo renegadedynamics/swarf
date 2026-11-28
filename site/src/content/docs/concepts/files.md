@@ -156,11 +156,12 @@ method; the graph's parameters are the method's arguments, with their values as 
 double width = 40.0;
 Part basePlate = new Box(width, 20.0, 10.0);
 ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();
-Part rounded = Fillet(basePlate, topEdges, 2.0).Value;
+Part rounded = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;
 ```
 
 Kerf's `Fillet` takes the solid and its edges; the graph's Fillet takes only the edges, which know their solid, and
-the export writes that solid for it. Where a selection passes through a function, a list, a group, a branch of an If
+the export writes that solid for it. `Warned.Kept` keeps what Kerf warns of the fillet, as Swarf shows it on the node: a
+program's warnings, Swarf's own checks' and Kerf's, are in `Model.Warned.Said` once it has run. Where a selection passes through a function, a list, a group, a branch of an If
 or a loop, the code carries the solid with it, as a pair, `(ModelShape Of, ShapeList<Edge> Items)`.
 
 Numbers are in millimetres and degrees, as Kerf takes them, whatever unit you typed: a length typed as `2 in` is written

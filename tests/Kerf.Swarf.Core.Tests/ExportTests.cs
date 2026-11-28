@@ -297,7 +297,7 @@ public sealed class ExportTests
         Assert.Contains("double width = 40.0;", code);
         Assert.Contains("Part basePlate = new Box(Checks.Number(width, \"Length\", moreThan: 0, unit: \" mm\"), 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
         Assert.Contains("ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();", code);
-        Assert.Contains("Part @class = Fillet(basePlate, topEdges, 2.0).Value;", code);
+        Assert.Contains("Part @class = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;", code);
         Assert.Contains("return @class;", code);
     }
 

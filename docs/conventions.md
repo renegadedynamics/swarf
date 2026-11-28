@@ -5715,7 +5715,7 @@ Pattern take the same choice when they arrive. Union, Cut and their "all" forms 
 - **Files:** a row from before C22 has no result, which means a new solid, as it always did, so no migration is
   needed and the operations' versions are unchanged.
 - **Export:** the feature's Kerf call combined with the target's, as the row combines them, by the row's own checks
-  (C9, 22 November 2026): `Booleans.Cut(box1, Extrude(…, -4.0).Value, made: "extrusion")`.
+  (C9, 22 November 2026): `Booleans.Cut(box1, Warned.Kept(Extrude(…, -4.0)).Value, made: "extrusion")` (the keep from 28 November 2026, C10).
 - **Holes** (release 0.1.0, B11) always cut, so they have no Result; their solid is filled in the same way, from the
   face their points' sketch is placed on (`Parameter.FilledFromSketch`). Each hole goes into the face of the solid its
   point lies on, along that face's normal, so no direction is chosen: a point off the solid, or on an edge between
