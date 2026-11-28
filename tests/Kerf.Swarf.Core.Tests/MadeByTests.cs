@@ -327,6 +327,53 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.Equal(18, Assert.IsType<FacesValue>(results[saved.Id]).Count);
     }
 
+    // A 20 mm square less a Ø8 disc, placed at 0 and 10 mm up and lofted: a square tube with a round bore.
+    private static Node[] HollowLoft()
+    {
+        var square = Rect(20, 20).Named("square");
+        var disc = Disc(4).Named("disc");
+        var ring = Node("op.cut", ("target", Ref(square)), ("tool", Ref(disc))).Named("ring");
+        Node At(double height) => Node("sketch.place", ("sketch", Ref(ring)), ("plane", PlaneOf("XY", height)));
+        var sections = Node("value.list").WithBlocks(Block.Of("items", [At(0), At(10)])).Named("sections");
+        return [square, disc, ring, sections, Node("op.loft", ("sections", Ref(sections))).Named("tube")];
+    }
+
+    // The bore: the one face of the tube lying wholly within the disc's 4 mm of its axis and running its length (an end is
+    // flat, and reaches out to the square's corners).
+    private static bool Bore(Face f) =>
+        ((Kerf.Topology.Shape)f).Bounds() is var box && box.Max.X - box.Min.X < 8.01 && box.Max.Y - box.Min.Y < 8.01 && box.Max.Z - box.Min.Z > 9.99;
+
+    [Fact]
+    public async Task A_loft_of_sections_with_holes_made_all_of_itself_where_offline_9_gave_only_its_bore()
+    {
+        // Kerf 0.10.0-offline.9 recorded such a loft as made only of its bore (1 face, 3 edges): quietly wrong, as the loft
+        // made a new solid of sketches. From offline.10 (its decision 32719) a loft of faces with holes keeps a record from
+        // nothing it had, and Swarf's rule for a new solid gives all of it: the four sides, the bore and both ends.
+        var nodes = HollowLoft();
+        var tube = nodes[^1];
+        var faces = Assert.IsType<FacesValue>(await Selected([.. nodes, Selecting(MadeBy(Selects.Faces, tube, tube))]));
+        Assert.Equal(7, faces.Count);
+        Assert.Single(faces.Faces, Bore);
+        Assert.Equal(15, (await Selected([.. nodes, Selecting(MadeBy(Selects.Edges, tube, tube))])).Count);
+    }
+
+    [Fact]
+    public async Task A_saved_selector_made_by_a_loft_with_holes_that_offline_9_answered_with_its_bore_warns()
+    {
+        // A file saved on offline.9 remembers the bore alone; on offline.10 the same rule gives the loft's 7 faces, and the
+        // node says so (C14, D6), never quietly.
+        var nodes = HollowLoft();
+        var tube = nodes[^1];
+        var part = Assert.IsType<PartValue>(await Last(Graph.Of(nodes))).Part;
+        var then = Expectation.Of(part.Faces().Where(Bore).ToShapeList(), part);
+        Assert.Equal(1, then.Count);
+        var saved = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(tube), SelectorSteps.Of([new MadeByStep(Ref(tube))]), then)));
+        var results = await Run(Graph.Of([.. nodes, saved]));
+        var warned = Assert.Single(results[saved.Id].Warnings, w => w.Code == Expectation.SelectionChanged);
+        output.WriteLine(warned.Message);
+        Assert.Equal(7, Assert.IsType<FacesValue>(results[saved.Id]).Count);
+    }
+
     [Fact]
     public async Task A_cut_with_a_list_of_tools_is_said_as_Kerf_s_record_is_of_its_last()
     {

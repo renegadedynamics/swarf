@@ -112,12 +112,18 @@ now take an `IShape`, and `Loft` an `IEnumerable<IShape>`, which Swarf's calls a
 list of kernel shapes goes to `Loft<T>`). Swarf asks nothing of the derivation links yet. What changed in Swarf:*
 
 - *An outward Shell's rim round each opening is now the shell's (generated from the opening, where offline.9 had it
-  modified from it), so `.MadeBy(@hollow)` of an outward shell's faces gives it too: 18 faces where offline.9 gave 17 on
-  a plate shelled 2 mm out (`MadeByTests`). A file saved on offline.9 with such a selector warns
+  modified from it), so `.MadeBy(@hollow)` of an outward shell's faces gives it too, one face more for each opening: 18 faces
+  where offline.9 gave 17 on a plate shelled 2 mm out, its top open (`MadeByTests`). A file saved on offline.9 with such a selector warns
   `swarf.selection-changed` when opened, never quietly (C14). No kept file shells outwards.*
-- *Nothing else Swarf reads of Kerf's record changed: made-by on an inward shell, a loft (new or joined), a revolve
-  (part or whole turn), a sweep, a thickening, a straight or tapered extrusion (new, joined or cut) and a revolve cut
-  gives the same faces and edges on offline.9 and offline.10 (probed), and every kept file gives its recorded results.*
+- *A Loft of sections with holes made all of itself, where offline.9 recorded it as made only of its bore (a 20 mm
+  square less a Ø8 disc, lofted 10 mm: 1 face and 3 edges, quietly wrong, as the loft made a new solid of sketches). From
+  offline.10 its record starts from nothing it had (decision 32719), and `.MadeBy(@tube)` gives all of it, 7 faces and 15
+  edges (`MadeByTests`). A selector saved on offline.9 warns `swarf.selection-changed` (C14). Found by the review's
+  probe, which this lane's had missed: it lofted only sections without holes.*
+- *Nothing else Swarf reads of Kerf's record changed: made-by on an inward shell, a loft of sections without holes (new
+  or joined), a revolve (part or whole turn), a sweep, a thickening, a straight or tapered extrusion (new, joined or cut)
+  and a revolve cut gives the same faces and edges on offline.9 and offline.10 (probed), and every kept file gives its
+  recorded results.*
 
 ## Taking Kerf 0.10.0-offline.9
 

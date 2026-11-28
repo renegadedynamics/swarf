@@ -2428,11 +2428,15 @@ written inline in an argument.
   A step made nothing by what happened (none of what its record calls made is its own), never by a warning's code.
   *Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, Kerf 0.10.0-offline.10, its decision 32715): **an outward
   Shell made the rim round each opening too**, which Kerf now records as generated from the opening (it lies beside it,
-  the owner's exception to rule B), so `.MadeBy(@hollow)` of an outward shell's faces gives the rim as well (a 60 × 40 ×
-  10 plate shelled 2 mm out, its top open: 18 faces where offline.9 gave 17; its 36 edges are unchanged). An inward
-  shell, and every other operation Swarf offers, gives what it gave: Loft's new record changes nothing here, as a loft of
-  sketches made a new solid and is all its own, and joined to a part it gives the same faces and edges as before. A file saved on offline.9 with
-  such a selector warns on opening (`swarf.selection-changed`, "now selects 18 faces instead of 17"), never quietly.
+  the owner's exception to rule B), so `.MadeBy(@hollow)` of an outward shell's faces gives the rim as well: one face more
+  for each opening (a 60 × 40 × 10 plate shelled 2 mm out, its top open: 18 faces where offline.9 gave 17; with two
+  openings, two more, 8 to 10 in the review's probe; the edges are unchanged, 36 on the plate). **And a Loft of sections
+  with holes made all of itself**: offline.9 recorded it as made only of its bore (a 20 mm square less a Ø8 disc, lofted
+  10 mm: 1 face and 3 edges), which was quietly wrong, as the loft made a new solid of sketches; offline.10 keeps its
+  record from nothing it had (decision 32719), so Swarf's rule for a new solid gives all of it, 7 faces and 15 edges. An
+  inward shell, a loft of sections without holes (new, or joined to a part), and every other operation Swarf offers give
+  what they gave. A file saved on offline.9 with either selector warns on opening (`swarf.selection-changed`, "now selects
+  18 faces instead of 17", or 7 instead of 1), never quietly.
 
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
   same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to
