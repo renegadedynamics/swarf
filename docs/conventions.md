@@ -293,17 +293,20 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.9`** (27 November 2026,
-  `kerf/offline-9`), Kerf's `integration/offline` at 43afe6d47, which adds to offline.8 exact shells of tapered extrusions
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.10`** (28 November 2026,
+  `kerf/offline-10`), Kerf's `integration/offline` at f8b46d212, which adds to offline.9 what each new face, edge and vertex
+  was derived from (K-26, `FacesDerivedFrom` and its kin, which Swarf doesn't use yet), a record of its own for `Loft`, and
+  the owner's rule B for shells, by which an outward shell's rim is the shell's (C14's *Changed* of 28 November,
+  `kerf/offline-10`); offline.9 (27 November 2026, `kerf/offline-9`, Kerf at 43afe6d47) added to offline.8 exact shells of tapered extrusions
   and a check of every other shell (K3f), rounded taper corners and `Edge.Degenerate` (K-19, which Swarf doesn't offer
-  yet), and proved distances between a thread's helical faces (K-29: C9's and C30's *Changed* of 27 November,
+  yet), and proved distances between a thread's helical faces (K-29: C10's and C30's *Changed* of 27 November,
   `kerf/offline-9`); offline.8 (27 November 2026, `kerf/offline-8`, Kerf at 0cc1dc904) added to offline.7 cheaper history that Trace reads
   after a transformation (K7c), tapers followed exactly with rule C at sharp corners (K3e), and its loud batch (a mesh's
   `proven`, inner overlaps under 0.001 at nought, an honest `DistanceResult.Allowance`, approximations kept past their
-  tolerance said as `geometry.conversion-inexact`, an undecided classification, a fillet's corner filling measured: C9's
+  tolerance said as `geometry.conversion-inexact`, an undecided classification, a fillet's corner filling measured: C10's
   and C30's *Changed* of 27 November); offline.7 (26 November 2026, `kerf/offline-7`, Kerf at d3cd51256) added to
   offline.6 the proved distances
-  (`fix/distance-to`, `fix/distance-pairs`: C9's *Changed* of 26 November) and the controlled loft, which Swarf doesn't
+  (`fix/distance-to`, `fix/distance-pairs`: C10's *Changed* of 26 November) and the controlled loft, which Swarf doesn't
   use yet; offline.3 (24 November 2026, `chore/kerf-0.10-offline-3`, Kerf at 947933aa8) carried K1a (closed meshes and
   the mesh writers) and K2 (the classifier's proved crossings, `Containment.Unknown`). **No build that needs this folder is shipped,
   tagged or released.** **When GitHub is back, undo it in one change,** once Kerf 0.10.0 (or whatever version carries
@@ -2423,6 +2426,17 @@ written inline in an argument.
   loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)`, the maker in
   whatever form the selector's shape takes (`.MadeBy(@feature.drilled)`, `.MadeBy(input(shape))`), never a value (C21).
   A step made nothing by what happened (none of what its record calls made is its own), never by a warning's code.
+  *Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, Kerf 0.10.0-offline.10, its decision 32715): **an outward
+  Shell made the rim round each opening too**, which Kerf now records as generated from the opening (it lies beside it,
+  the owner's exception to rule B), so `.MadeBy(@hollow)` of an outward shell's faces gives the rim as well: one face more
+  for each opening (a 60 × 40 × 10 plate shelled 2 mm out, its top open: 18 faces where offline.9 gave 17; with two
+  openings, two more, 8 to 10 in the review's probe; the edges are unchanged, 36 on the plate). **And a Loft of sections
+  with holes made all of itself**: offline.9 recorded it as made only of its bore (a 20 mm square less a Ø8 disc, lofted
+  10 mm: 1 face and 3 edges), which was quietly wrong, as the loft made a new solid of sketches; offline.10 keeps its
+  record from nothing it had (decision 32719), so Swarf's rule for a new solid gives all of it, 7 faces and 15 edges. An
+  inward shell, a loft of sections without holes (new, or joined to a part), and every other operation Swarf offers give
+  what they gave. A file saved on offline.9 with either selector warns on opening (`swarf.selection-changed`, "now selects
+  18 faces instead of 17", or 7 instead of 1), never quietly.
 
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
   same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to
@@ -3781,9 +3795,9 @@ the choices are there for those who want them.
   November 2026, `kerf/offline-8`): Kerf 0.10.0-offline.8 carries `proven` (its decision 11301), so a mesh Kerf proves
   past the tolerance is said "are meshed further … at least *measured*, none more than *largest*" (the bump extruded at
   0.001 mm, the duct's check mesh at 0.01 mm), and one it only can't confirm "may be"; a node's mesh warning is said the
-  same way (C9). An STL's or a 3MF's writer's warnings are kept on the export. Kerf's `largest` is said as "Kerf bounds it
+  same way (C10). An STL's or a 3MF's writer's warnings are kept on the export. Kerf's `largest` is said as "Kerf bounds it
   at about …", never as a most no point passes, as it is sampled on some surfaces (an offset's; request 54 asks Kerf to
-  say which), and every other warning of a check's mesh is said beside the checks (C9's entry point).
+  say which), and every other warning of a check's mesh is said beside the checks (C10's entry point).
 - **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the
@@ -4712,7 +4726,7 @@ truly, with a test from the reviewer's case.
   changed.
 
 *Changed* (*proposed*, 26 November 2026, `kerf/offline-7`, Kerf 0.10.0-offline.7): **a pair is judged by what Kerf
-proves of its distance** (C9's `Checks.Proof`): closer than the least gap where Kerf's figure is (two real points are
+proves of its distance** (C10's `Checks.Proof`): closer than the least gap where Kerf's figure is (two real points are
 that close), clear only where even the least Kerf proves is not. Between, the pair is too near the line to call, and
 warned: **borderline** (`swarf.fit-borderline`, `FitKind.Borderline`) where Kerf proved the figure to within its
 allowance (a thousandth of it), saying the allowance and the least it may be; **not checked** (`swarf.fit-unproven`)
@@ -4733,7 +4747,7 @@ STL's bodies that Kerf can't prove meet or don't are said as not checked (`swarf
 three pairs by name with what Kerf found and the least it proved. A mesh's gap, measured on its triangles by Swarf's own
 geometry, is exact for them, as before. The summary counts borderline pairs: "1 pair is too near the line to call".
 
-*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C9): **a gap of
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C10): **a gap of
 exactly the least gap is quiet again, decided by Kerf's proof.** A pair is too close where Kerf's figure is under the least
 gap by more than a millionth (`FitChecks.AtTheGap` is now `Checks.AtTheLine`, 1e-6 mm, where it was 1e-9), clear where the
 least Kerf proves is no more than that under it, and borderline only between. With closed forms proved to 1e-7, two
@@ -4746,13 +4760,13 @@ and go to Kerf's intersection: two cubes 0.0005 into each other share 0.05 mm³,
 share 1e-7 mm³, under the overlap's least, and touch "sharing only 0.0000001 mm³, too little to count as an overlap",
 never "with nothing shared", which is said only where Kerf's intersection shares nothing. A pair Kerf couldn't prove apart
 at all "may even touch or overlap". A check mesh Kerf proves past its tolerance (`proven`) is said to be off, "a point of
-the mesh is at least …", where offline.7 could say only "may be". Threads are unchanged (C9: Kerf proves no least of their
+the mesh is at least …", where offline.7 could say only "may be". Threads are unchanged (C10: Kerf proves no least of their
 helical flanks); *changed* in round 2: a pair of coarse threads in step whose flanks Kerf can't prove apart at all (M8,
 M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flanks are the allowances' fit by
 construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the
 model. A borderline pair's least is said with as many places as tell it from the line ("as little as 0.1999999 mm"),
 cut down, never rounded up to the gap.
-*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C9):
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C10):
 **a thread's fit is settled by Kerf's proof.** A bolt in step in its tapped hole, M3 to M12, is the threads' fit, a quiet
 note, with Kerf's figure and no word of a limit: "their M8 threads go together, 0.0999 mm apart on their flanks at the
 nearest: the fit their allowances leave (0.4 mm on the diameter between them)". The figure is said to four places
@@ -4769,6 +4783,34 @@ nought, as where Kerf can't place a point by a solid's boundary, or one measured
 pair that may even touch was a quiet "proved they are at least 0 mm apart" and the summary said nothing touches. Such a
 pair is now not checked, "whether they touch isn't known". This predates offline.8 for any unproved distance with a lower
 of nought.
+*Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, recording on purpose what offline.9 built, kept by the
+owner's decision 3): **a thread pair in step that Kerf only searches is a quiet note** (`FitKind.Fit`,
+`swarf.fit-thread`) **only where the least Kerf proves meets the least gap that applies to the fit**, said with the words
+that tell it was only searched; **otherwise it is warned**, `swarf.fit-unproven` (`FitKind.Unchecked`), so "they go
+together" never rests on an argument alone. The least gap that applies is the maker's where the flanks' figure is at or
+over it (the maker then wants them that far apart, and only Kerf's proof may say they are), and touching where the
+figure is under it, as a thread's fit is by its allowances (a pair Kerf can't prove apart at all is warned already,
+above). A bolt 5e-5 mm aside of its hole's axis, or turned 0.0005° out of line, checked with the least gap of 0.2 mm
+(`FitCheckTests`, `A_bolt_a_little_off_its_holes_axis_is_said_with_the_cause_where_Kerf_only_searches_it`), is "their M5
+threads go together, at most 0.0999 mm apart on their flanks at the nearest (Kerf proves at least 0.0492 mm, but couldn't
+prove there is no nearer place: Kerf proves a thread's distance only where both turn about one axis with one pitch, and
+their axes are 0.00005 mm apart, so it could only search them): the fit their allowances leave"; with a least gap of 0.06
+mm, under the figure and over the 0.049 Kerf proves, it is warned (`A_searched_bolt_whose_proved_least_is_under_the_least_gap_its_flanks_meet_is_warned_never_said_to_go_together`).
+**A bound is said rounded its own way** (`FitChecks.AtMost` up, `AtLeast` down, at `Checks.Fine`'s places, as `Under`
+already cuts down): "at most" is never under Kerf's figure, "at least" and "as little as" never over what it proved, so a
+measured 0.0998427 is "at most 0.0999", where it read "at most 0.0998", which was false; this holds for every pair, a nut
+trap's and a thread's rest outside the thread too.
+**The off-axis figure isn't yet proved.** The note is acceptable as it stands because the least Kerf proves is above
+nought and meets the least gap, so the parts are proved not to interfere; and the figure is two real points of the
+flanks, so the fit is no looser than said. How much nearer the true least may be than the in-step fit Kerf proves
+(0.0998678 at M5) rests only on Swarf's tolerances for going together: about 0.5 · (1e-4 + L · 4.5e-5) + 0.87 · (1e-4 + N
+· 1e-6) mm, for an engagement L mm long over N turns, where 0.5 (sin 30°) carries the axes' offset across them (up to
+1e-4 mm, and the tilt, up to 4.5e-5 rad, times the length) onto a flank, and 0.87 (cos 30°) carries a shift along the axis
+(up to the 1e-4 mm within which Swarf takes a pair as in step, and the pitches' difference, up to 1e-6 mm a turn) onto it.
+Kerf's search alone proves about half the figure (0.0492 to 0.0495 mm on offline.10, said rounded down), far wider than a thousandth. A later
+lane is to prove it: Kerf proves the pair exactly aligned (one screw), and Swarf takes off that bound for the offset and
+the tilt times the length. Until then the words say it was only searched and give Kerf's least. A pair out of step stays
+a warning (`swarf.fit-thread-out-of-step`) whatever Kerf proves.
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a

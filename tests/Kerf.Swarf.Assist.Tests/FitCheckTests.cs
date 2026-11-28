@@ -316,15 +316,8 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         Assert.DoesNotContain("by construction", pair.Message, StringComparison.Ordinal);
     }
 
-    // Where Kerf doesn't take the two as one screw, it searches them as before, and the fit is said with the cause. Swarf
-    // takes threads as going together with axes up to 1e-4 mm apart, and up to 4.5e-5 rad out of line; Kerf's screw takes
-    // one axis. A bolt 5e-5 mm aside of its hole's axis, and one turned 0.0005° (8.7e-6 rad) about X, which also moves its
-    // axis 4.4e-5 mm aside where it starts, 5 mm below the X axis. Kerf proves them apart (at least 0.049 mm, measured), so the
-    // fit is still a note, but "at most", with the least and why it is no closer.
-    [Theory]
-    [InlineData(5e-5, 0.0, "their axes are 0.00005 mm apart, so it could only search them")]
-    [InlineData(0.0, 0.0005, "their axes are 0.0000506 mm apart and 0.0005° out of line, so it could only search them")]
-    public async Task A_bolt_a_little_off_its_holes_axis_is_said_with_the_cause_where_Kerf_only_searches_it(double aside, double tilt, string cause)
+    // An M5 bolt in its tapped hole, moved aside of the hole's axis or turned about X by a hair.
+    private static Graph OffAxis(double aside, double tilt)
     {
         var plate = Box(20, 20, 10, "plate");
         var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
@@ -337,14 +330,59 @@ public sealed class FitCheckTests(ITestOutputHelper output)
             ? Moved(bolt, aside, 0, 0, "bolt_at")
             : Node.Create("op.rotate", Registry.Default.Find("op.rotate")!.Version, ("shape", new NodeReference(bolt.Id)), ("axis", new Literal(AxisValue.Named("X")!)),
                           ("angle", new Literal(new NumberValue(tilt, Dimension.Angle)))).WithName("bolt_at");
-        var graph = Graph.Of(plate, rod, lowered, bolt, List(hole, placed)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
-        var pair = Assert.Single((await Check(graph)).Pairs);
+        return Graph.Of(plate, rod, lowered, bolt, List(hole, placed)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+    }
+
+    // Where Kerf doesn't take the two as one screw, it searches them as before, and the fit is said with the cause. Swarf
+    // takes threads as going together with axes up to 1e-4 mm apart, and up to 4.5e-5 rad out of line; Kerf's screw takes
+    // one axis. A bolt 5e-5 mm aside of its hole's axis, and one turned 0.0005° (8.7e-6 rad) about X, which also moves its
+    // axis 4.4e-5 mm aside where it starts, 5 mm below the X axis. Kerf proves them apart (at least 0.049 mm, measured), over
+    // the touching line that applies to a thread's fit under the least gap of 0.2 mm, so the fit is still a note, but "at
+    // most", rounded up (0.0998427 is "at most 0.0999", never "0.0998"), with the least rounded down and why it is no closer.
+    [Theory]
+    [InlineData(5e-5, 0.0, "their axes are 0.00005 mm apart, so it could only search them")]
+    [InlineData(0.0, 0.0005, "their axes are 0.0000506 mm apart and 0.0005° out of line, so it could only search them")]
+    public async Task A_bolt_a_little_off_its_holes_axis_is_said_with_the_cause_where_Kerf_only_searches_it(double aside, double tilt, string cause)
+    {
+        var pair = Assert.Single((await Check(OffAxis(aside, tilt))).Pairs);
         output.WriteLine($"{pair.Kind} {pair.Code} {pair.Distance:R}");
         output.WriteLine(pair.Message);
         Assert.Equal((FitKind.Fit, "swarf.fit-thread"), (pair.Kind, pair.Code));
-        Assert.StartsWith("Tapped and bolt_at: their M5 threads go together, at most 0.099", pair.Message, StringComparison.Ordinal);
+        Assert.InRange(pair.Distance!.Value, 0.0998, 0.0999);
+        Assert.StartsWith("Tapped and bolt_at: their M5 threads go together, at most 0.0999 mm apart on their flanks", pair.Message, StringComparison.Ordinal);
+        Assert.Matches(@"Kerf proves at least 0\.049\d mm, but couldn't prove", pair.Message);
         Assert.Contains("but couldn't prove there is no nearer place: Kerf proves a thread's distance only where both turn about one axis with one pitch, and ", pair.Message, StringComparison.Ordinal);
         Assert.Contains(cause, pair.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_searched_bolt_whose_proved_least_is_under_the_least_gap_its_flanks_meet_is_warned_never_said_to_go_together()
+    {
+        // With a least gap of 0.06 mm, under the flanks' 0.0998, the maker wants them at least that far apart; Kerf, only
+        // searching the pair 5e-5 mm aside, proves no more than 0.049. Saying they go together would rest on Swarf's argument
+        // that the pair is within its tolerances of one screw, not on a proof: warned, swarf.fit-unproven, with both figures.
+        var pair = Assert.Single((await Check(OffAxis(5e-5, 0), gap: 0.06)).Pairs);
+        output.WriteLine(pair.Message);
+        Assert.Equal((FitKind.Unchecked, FitChecks.Unproven), (pair.Kind, pair.Code));
+        Assert.StartsWith("Tapped and bolt_at: their M5 threads go together, in step, at most 0.0999 mm apart on their flanks at the nearest, but couldn't be checked to the end: " +
+                          "Kerf proves them only at least 0.049", pair.Message, StringComparison.Ordinal);
+        Assert.Contains("mm apart, under the 0.06 mm you want between parts", pair.Message, StringComparison.Ordinal);
+        Assert.Contains("their axes are 0.00005 mm apart, so it could only search them", pair.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.0998427, "0.0999", "0.0998")]
+    [InlineData(0.0496, "0.0496", "0.0496")]
+    [InlineData(0.04938, "0.0494", "0.0493")]
+    [InlineData(0.1, "0.1", "0.1")]
+    [InlineData(0.00123456, "0.00124", "0.00123")]
+    [InlineData(12.34567, "12.3457", "12.3456")]
+    public void A_bound_is_rounded_its_own_way_at_most_up_and_at_least_down(double figure, string most, string least)
+    {
+        Assert.Equal(most, FitChecks.AtMost(figure));
+        Assert.Equal(least, FitChecks.AtLeast(figure));
+        Assert.True(double.Parse(FitChecks.AtMost(figure), System.Globalization.CultureInfo.InvariantCulture) >= figure);
+        Assert.True(double.Parse(FitChecks.AtLeast(figure), System.Globalization.CultureInfo.InvariantCulture) <= figure);
     }
 
     [Fact]

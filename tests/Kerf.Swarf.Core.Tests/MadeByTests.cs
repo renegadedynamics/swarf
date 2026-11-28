@@ -278,14 +278,100 @@ public sealed class MadeByTests(ITestOutputHelper output)
     {
         // Kerf 0.10.0-offline.5 keeps a shell's record (its decision 32710; it kept none). The made-by step reads it as it
         // reads any (Select.Last): what the shell brought, its five inside faces, the four walls and the floor 2 mm in; the
-        // plate's outside faces are the plate's. (Kerf's own made-by credits the inside to the plate, by its offset rule:
-        // which a maker means waits on the owner's ruling, and the step is left as it was built.)
+        // plate's outside faces are the plate's. (From offline.10 Kerf's own made-by agrees, by the owner's rule B, its
+        // decision 32715: FacesMadeBy(shell) gives the same five, where it credited them to the plate.)
         var plate = Plate();
         var hollow = Node("op.shell", ("openings", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2))).Named("hollow");
         var inside = Assert.IsType<FacesValue>(await Selected(plate, hollow, Selecting(MadeBy(Selects.Faces, hollow, hollow))));
         Assert.Equal(5, inside.Count);
         Assert.Single(inside.Faces, f => Math.Abs(f.Center().Z + 3) < 1e-6); // the floor, 2 mm above the plate's bottom at -5
         Assert.Equal(4, inside.Faces.Count(f => Math.Abs(Math.Abs(f.Center().X) - 28) < 1e-6 || Math.Abs(Math.Abs(f.Center().Y) - 18) < 1e-6));
+    }
+
+    // An outward shell of the plate, its top open: the walls go 2 mm out from its faces.
+    private static (Node Plate, Node Shell) Outward()
+    {
+        var plate = Plate();
+        return (plate, Node("op.shell", ("openings", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2)), ("side", Choice("outside"))).Named("hollow"));
+    }
+
+    // The rim round the opening: the one flat face at the plate's top (5), between the kept walls and the outer ones.
+    private static bool Rim(Face f) => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6;
+
+    [Fact]
+    public async Task An_outward_shell_made_its_outer_walls_its_rounds_and_the_rim_round_its_opening()
+    {
+        // From Kerf 0.10.0-offline.10 (its decision 32715, the owner's exception to rule B for outward shells) the rim round
+        // an opening, which lies beside the opening rather than being it trimmed, is generated from it and so the shell's:
+        // 18 faces, where offline.9 gave the 17 without the rim. The edges are the same 36 either way.
+        var (plate, hollow) = Outward();
+        var faces = Assert.IsType<FacesValue>(await Selected(plate, hollow, Selecting(MadeBy(Selects.Faces, hollow, hollow))));
+        Assert.Equal(18, faces.Count);
+        Assert.Single(faces.Faces, Rim);
+        Assert.Equal(36, (await Selected(plate, hollow, Selecting(MadeBy(Selects.Edges, hollow, hollow)))).Count);
+    }
+
+    [Fact]
+    public async Task A_saved_selector_made_by_an_outward_shell_that_offline_9_answered_warns_that_its_selection_changed()
+    {
+        // A file saved on offline.9 remembers the 17 faces its made-by step gave then (C14, D6). On offline.10 the rim is the
+        // shell's too, so the same rule gives 18: never quietly, the node warns that what it selects isn't what it did.
+        var (plate, hollow) = Outward();
+        var shell = Assert.IsType<PartValue>(await Last(Graph.Of(plate, hollow))).Part;
+        var then = Expectation.Of(shell.Faces(Kerf.Modeling.Select.Last).Value.Where(f => !Rim(f)).ToShapeList(), shell);
+        Assert.Equal(17, then.Count);
+        var saved = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(hollow), SelectorSteps.Of([new MadeByStep(Ref(hollow))]), then)));
+        var results = await Run(Graph.Of(plate, hollow, saved));
+        var warned = Assert.Single(results[saved.Id].Warnings, w => w.Code == Expectation.SelectionChanged);
+        output.WriteLine(warned.Message);
+        Assert.Equal(18, Assert.IsType<FacesValue>(results[saved.Id]).Count);
+    }
+
+    // A 20 mm square less a Ø8 disc, placed at 0 and 10 mm up and lofted: a square tube with a round bore.
+    private static Node[] HollowLoft()
+    {
+        var square = Rect(20, 20).Named("square");
+        var disc = Disc(4).Named("disc");
+        var ring = Node("op.cut", ("target", Ref(square)), ("tool", Ref(disc))).Named("ring");
+        Node At(double height) => Node("sketch.place", ("sketch", Ref(ring)), ("plane", PlaneOf("XY", height)));
+        var sections = Node("value.list").WithBlocks(Block.Of("items", [At(0), At(10)])).Named("sections");
+        return [square, disc, ring, sections, Node("op.loft", ("sections", Ref(sections))).Named("tube")];
+    }
+
+    // The bore: the one face of the tube lying wholly within the disc's 4 mm of its axis and running its length (an end is
+    // flat, and reaches out to the square's corners).
+    private static bool Bore(Face f) =>
+        ((Kerf.Topology.Shape)f).Bounds() is var box && box.Max.X - box.Min.X < 8.01 && box.Max.Y - box.Min.Y < 8.01 && box.Max.Z - box.Min.Z > 9.99;
+
+    [Fact]
+    public async Task A_loft_of_sections_with_holes_made_all_of_itself_where_offline_9_gave_only_its_bore()
+    {
+        // Kerf 0.10.0-offline.9 recorded such a loft as made only of its bore (1 face, 3 edges): quietly wrong, as the loft
+        // made a new solid of sketches. From offline.10 (its decision 32719) a loft of faces with holes keeps a record from
+        // nothing it had, and Swarf's rule for a new solid gives all of it: the four sides, the bore and both ends.
+        var nodes = HollowLoft();
+        var tube = nodes[^1];
+        var faces = Assert.IsType<FacesValue>(await Selected([.. nodes, Selecting(MadeBy(Selects.Faces, tube, tube))]));
+        Assert.Equal(7, faces.Count);
+        Assert.Single(faces.Faces, Bore);
+        Assert.Equal(15, (await Selected([.. nodes, Selecting(MadeBy(Selects.Edges, tube, tube))])).Count);
+    }
+
+    [Fact]
+    public async Task A_saved_selector_made_by_a_loft_with_holes_that_offline_9_answered_with_its_bore_warns()
+    {
+        // A file saved on offline.9 remembers the bore alone; on offline.10 the same rule gives the loft's 7 faces, and the
+        // node says so (C14, D6), never quietly.
+        var nodes = HollowLoft();
+        var tube = nodes[^1];
+        var part = Assert.IsType<PartValue>(await Last(Graph.Of(nodes))).Part;
+        var then = Expectation.Of(part.Faces().Where(Bore).ToShapeList(), part);
+        Assert.Equal(1, then.Count);
+        var saved = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(tube), SelectorSteps.Of([new MadeByStep(Ref(tube))]), then)));
+        var results = await Run(Graph.Of([.. nodes, saved]));
+        var warned = Assert.Single(results[saved.Id].Warnings, w => w.Code == Expectation.SelectionChanged);
+        output.WriteLine(warned.Message);
+        Assert.Equal(7, Assert.IsType<FacesValue>(results[saved.Id]).Count);
     }
 
     [Fact]

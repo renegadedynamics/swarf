@@ -101,6 +101,30 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.10
+
+*28 November 2026, for the offline period only (C5): Kerf's `integration/offline` at f8b46d212, which adds to offline.9
+what each new face, edge and vertex was derived from (K-26, decision 32716: `FacesDerivedFrom`, `EdgesDerivedFrom`,
+`VerticesDerivedFrom`, `ParentsOf`, `DerivationKind`, and the failures `modeling.derivation-unrecorded` and
+`modeling.derivation-ambiguous`), the owner's rule B for shells (decision 32715), a record of its own for `Loft` and a
+lineage for `MakeFace` and `MakeRegions` (decision 32719). Swarf compiled unchanged: `Extrude`, `Revolve` and `Thicken`
+now take an `IShape`, and `Loft` an `IEnumerable<IShape>`, which Swarf's calls and its exported code reach as before (a
+list of kernel shapes goes to `Loft<T>`). Swarf asks nothing of the derivation links yet. What changed in Swarf:*
+
+- *An outward Shell's rim round each opening is now the shell's (generated from the opening, where offline.9 had it
+  modified from it), so `.MadeBy(@hollow)` of an outward shell's faces gives it too, one face more for each opening: 18 faces
+  where offline.9 gave 17 on a plate shelled 2 mm out, its top open (`MadeByTests`). A file saved on offline.9 with such a selector warns
+  `swarf.selection-changed` when opened, never quietly (C14). No kept file shells outwards.*
+- *A Loft of sections with holes made all of itself, where offline.9 recorded it as made only of its bore (a 20 mm
+  square less a Ø8 disc, lofted 10 mm: 1 face and 3 edges, quietly wrong, as the loft made a new solid of sketches). From
+  offline.10 its record starts from nothing it had (decision 32719), and `.MadeBy(@tube)` gives all of it, 7 faces and 15
+  edges (`MadeByTests`). A selector saved on offline.9 warns `swarf.selection-changed` (C14). Found by the review's
+  probe, which this lane's had missed: it lofted only sections without holes.*
+- *Nothing else Swarf reads of Kerf's record changed: made-by on an inward shell, a loft of sections without holes (new
+  or joined), a revolve (part or whole turn), a sweep, a thickening, a straight or tapered extrusion (new, joined or cut)
+  and a revolve cut gives the same faces and edges on offline.9 and offline.10 (probed), and every kept file gives its
+  recorded results.*
+
 ## Taking Kerf 0.10.0-offline.9
 
 *27 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 43afe6d47, which adds to offline.8
@@ -113,14 +137,14 @@ S-19's). What changed in Swarf:*
 - *What the review of `kerf/offline-7` and `kerf/offline-8` asked of Kerf's distances between threads (Check fit said "at
   most 0.0999 mm … by construction" at M3 to M6, and couldn't check M8 to M12 to the end, `swarf.fit-unproven`) is
   answered, unreleased: a bolt in step in its tapped hole is proved to 2e-7, about 5e-6 with a chamfered tip, and Check
-  fit settles the fit by that proof (C9, C30). A pair Kerf only searches (axes or pitches a little apart) is said with
+  fit settles the fit by that proof (C10, C30). A pair Kerf only searches (axes or pitches a little apart) is said with
   that cause.*
 - *A tapered Extrude shelled inwards is exact: Swarf's square and disc tapers of 5° and 10°, shelled 1 mm, hold their
   volumes in closed form within a part in a million (`ShellTests`), as they did on offline.8, with the same faces and
   edges. The taper of decision 3214 (a line meeting an arc at 1e-3 rad, 5° over 4, shelled 0.5 mm in), which Kerf's
   offset refused, now builds, 180.59661 mm³: a saved model with such a shell gives a solid where it gave an error. A
   taper's shell whose inside would cross itself is refused `modeling.taper-changes-shape` with its limit, said in Shell's
-  words (C9). No kept file shells a taper, and every kept file gives its recorded results.*
+  words (C10). No kept file shells a taper, and every kept file gives its recorded results.*
 - *Request 57 is not answered: `geometry.conversion-inexact` still carries no bound in the model's units, so a distance
   measured through such an approximation still proves nothing of its least.*
 
