@@ -1353,12 +1353,17 @@ selector's record of what a node made), and the hole's cut keeps its own (`HoleP
 node makes it). A program that keeps one carries `Warned` and begins
 afresh in each Build (it did only where a check of Swarf's warned), and its header says so. The node keeps a hole's tool's
 warnings too, and a Made by selector's record's, which it had dropped; and a pattern's join of a copy with its target, which
-only asks whether the copy adds anything, goes through `Checks.Ask`: one in doubt "may add nothing", said, never passed over. **A net reads the exported code by type** (`KeptResults`, compiled with Roslyn): every
+only asks whether the copy adds anything, goes through `Checks.Ask`: one in doubt "may add nothing", said under a code of its
+own (`swarf.join-unsure`), never passed over nor said as the certain `swarf.join-nothing`. A Made by selector reads the other
+kind's record only to word a refusal, in a trial, in the node and the exported code alike. **A net reads the exported code by type** (`KeptResults`, compiled with Roslyn): every
 kept file's program, with each choice of each node in turn, and the sweep's models, Swarf's helpers in them included; a call
 that gives a `Kerf.Result` and is Kerf's (not the Result type's own factories), or a helper's that gives one on as it is
 (followed through its returns), must go to `Warned.Kept` or `Checks.Ask`, be given back by its method, be tried
-(`Warned.Trying`), or be a local whose result or its `Diagnostics` go to those (or `Warned.Keep`, `Warned.KeepOnce`) in its
-member, or a helper's parameter that goes there (such a helper keeps what it is given); anything else, a bare `.Value`,
+(`Warned.Trying`: inside the trial, a result used up there is the trial's; one the trial gives back, inside what it gives,
+or puts in a variable from outside is followed from the Trying call as any result is), or be a local whose result or its `Diagnostics` go to those (or `Warned.Keep`, `Warned.KeepOnce`) in its
+member, or a helper's parameter that goes there (such a helper keeps what it is given, judged by the parameter an argument is
+given to, by its name where it is named, never its place); a method that gives one, taken as a delegate (`Select(a.Add)`), is
+found too, as what it gives can't be followed (allowed by name only for a derived sketch's first solve, tried); anything else, a bare `.Value`,
 `TryGetValue` or `IsSuccess` among them, fails, but four sketch solves carried out of their method in a record and kept where
 the exported code takes them (`SketchDerived.Value`, `SketchFollow.Solve`), listed with why; as does a result kept twice (a
 helper that keeps one, kept again by its caller). And operations' programs are run with a warning forced on every Kerf
@@ -1366,21 +1371,28 @@ result their own steps take, each of which must be said in `Warned.Said`. **Feat
 
 | Where | Kind | What a warning does |
 |---|---|---|
-| A taper's outline offsets: whether it keeps its shape (the whole outline, a hair, the holes filled, each face grown), its area along the length (the guard's), a wire's grown area (the allowance), where it changes shape, and Through's length | a question (`Checks.Ask` of any result, `offset.approximate` read by the guard as before) | kept as the node's once; one Kerf made and warned of leaves the judgement in doubt, outside a trial. No side is safe of a shape, so the judge goes on as it would, and says what it decided is unsure: a taper it gives is said unchecked (`swarf.taper-unchecked`, "Swarf couldn't be sure this taper keeps the profile's shape"), one it refuses has "so it may not be so" beside its reason. The outermost of Tapered and Through holds the doubt, so a tapered Through's length and its taper share it |
+| A taper's outline offsets: whether it keeps its shape (the whole outline, a hair, the holes filled, each face grown), its area along the length (the guard's), a wire's grown area (the allowance), and Through's length; and each face tapered alone, to tell whose solids meet (`EachFace`, a trial before: whether they meet decides a refusal) | a question (`Checks.Ask` of any result). `offset.approximate` is read, not doubt, only where the guard reads it (the whole outline's far area, the lofted area); anywhere else it is doubt like any other warning. Each face's own `modeling.taper-approximate` is read, as the whole call's is | kept as the node's once; one Kerf made and warned of leaves the judgement in doubt, outside a trial. No side is safe of a shape, so the judge goes on as it would, and says what it decided is unsure: a taper it gives is said unchecked (`swarf.taper-unchecked`, "Swarf couldn't be sure this taper keeps the profile's shape: Kerf gave a warning with an offset of the profile it was judged by"), one it refuses has "so this may be wrong" beside its reason. The outermost of Tapered and Through holds the doubt, so a tapered Through's length and its taper share it |
 | Through's prism in line with the profile | a question, part of the Boolean's | kept once; in doubt as a doubtful Boolean there is (`swarf.through-unsure`, or refused, `swarf.through-unjudged`). The material in line is judged once, and the node says what it found from that judgement (it asked the Boolean again, and counted its warning twice) |
-| Up to a face's prism | the value: a piece of it is the node's | kept with the piece that is given (`Warned.Keep`), not with a prism tried the other way and passed over |
-| A chamfer's figures that fit (each length, the angle), a refused taper's faces Kerf can't taper, its advised figures | trials (`Warned.Trying`) | not the node's; every figure advised is one a trial built |
-| A sketch's first solve, before its pattern's or offset's copies are added | a stage the sketch is solved again from | its issues are the final solve's to say; the final solve's are kept (`SketchDerived.Value`, `SketchFollow.Solve`) |
+| Up to a face's prism, each way, and its split by the face (Kerf.Modeling's `Operations.Split`, which gives a result, where the shape's `Split` gave none) | a question: which way the face is and where the extrusion ends decide the value, and a piece of the split is it | kept once; `modeling.not-split` (the face doesn't reach the solid) is the answer, read; any other leaves the way in doubt, said (`swarf.up-to-unsure`), never a quiet turn the other way |
+| A chamfer's figures that fit (each length, the angle); a refused taper's words and advice (where it changes shape, the faces Kerf can't taper, the figures that build) | trials (`Warned.Trying`) | not the node's, nor a doubt of the judgement, made before them; every figure advised is one a trial built |
+| A sketch's first solve, before its pattern's or offset's copies are added, following its model edges or not | a stage the sketch is solved again from: its positions are used, and its issues the last solve's to say, as the node says them | tried in the exported code as in the node (`SketchDerived.FirstSolve`, or following's solve in `Warned.Trying`; following's troubles still refuse); the last solve's kept (`SketchDerived.Value`, `SketchFollow.Solve`) |
 
 **A join in a node's work is caught by type too** (`NodeJoinsTests`): Swarf's core is compiled from its source in the test,
-and every call of Kerf's `Add` that gives a `Kerf.Result` in the folders that run as a node's work must go to `Warned.Kept`,
+and every call of Kerf's `Add` that gives a `Kerf.Result` in the folders that run as a node's work (`Operations`,
+`Sketching`, `Evaluation`, `Selection`, `Imports` and `Values`) must go to `Warned.Kept`,
 `Checks.Ask` or `Results.From`, be given back, or be tried; an `Add` that can't be bound fails, as whether it is a join
 can't be told. The text net now reads Kerf.Modeling's Boolean operations (`Operations.Split`, `Operations.Intersect`, the
 holes' cuts, `CutSheet`, and those called bare) in a node's work as it reads a shape's, kept or counted. **What it doesn't
 cover**: the App's, the Scene's and the heads' own code (only Swarf's core is compiled); in Swarf's core, any Kerf result in
 a node's work that isn't a join or a Boolean (a fillet whose value isn't the node's, a solve) is still read only where the
-exported program runs it; a local kept later is read as far as its member, not along every path; and the forced run
-forces only the model's own steps, Swarf's helpers being forced by their own tests (`KerfSeam`).
+exported program runs it; a local kept later is read as far as its member, not along every path; a result carried in a
+record or a field (a `Solving`, a `Followed`) isn't followed; a lambda given as a delegate other than a trial's is found
+only where it gives a result back; and the forced run forces only the model's own steps, Swarf's helpers being forced by
+their own tests (`KerfSeam`). **Kerf drops some warnings itself**: a shape's `Split` and `Intersect` (and a face's) throw
+on failure and drop the kernel Boolean's warnings (`Failures.Get`), and Kerf.Modeling's `Operations.Split` carries only its
+own `modeling.not-split`, its inner Boolean's dropped the same way; Swarf uses the result form where there is one (Up to a
+face), and a hole's sliver (a face's `Intersect`) and a nut trap's stretches along a line (a shape's `Intersect` with an
+edge) have none (Kerf request).
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so

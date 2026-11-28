@@ -837,7 +837,8 @@ public sealed partial class Drawing
             // Solved without its derived geometry, then with it worked out from that solve, as the app solves it (C20).
             // The first solve is a stage the sketch is solved again from (SketchDerived.FirstSolve, tried): the last solve's warnings
             // are the sketch's, kept by SketchDerived.Value.
-            var first = following ? $"s => SketchFollow.Solve(s, {was})" : "SketchDerived.FirstSolve";
+            // Following's first solve is a stage too, as the node's is (its troubles still thrown, as following's are).
+            var first = following ? $"s => Warned.Trying(() => SketchFollow.Solve(s, {was}))" : "SketchDerived.FirstSolve";
             return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {first},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}))";
         }
 

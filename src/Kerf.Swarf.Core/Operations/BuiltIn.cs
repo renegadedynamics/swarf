@@ -210,6 +210,10 @@ public static partial class BuiltIn
     /// wholly inside what it is joined to; or of an empty list.</summary>
     public const string JoinNothing = "swarf.join-nothing";
 
+    /// <summary>The warning of copies of a pattern joined to its target that may add nothing: the join Kerf uses to tell
+    /// failed or gave a warning that leaves it in doubt, so it isn't said that they do (<see cref="JoinNothing"/>).</summary>
+    public const string JoinMayAddNothing = "swarf.join-unsure";
+
     /// <summary>The warning of an intersection that changes nothing: its tool, or an item of its list, holds all of what
     /// it is intersected with.</summary>
     public const string IntersectNothing = "swarf.intersect-nothing";

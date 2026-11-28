@@ -42,8 +42,8 @@ public sealed class FeatureDepthQuestionsTests
             var made = Assert.IsType<PartValue>(await Last(square, Tapered(square, 10, 5)));
             Assert.Equal(plain.Part.Volume, made.Part.Volume, 9);
             var said = Assert.Single(made.Warnings, w => w.Code == BuiltIn.TaperUnchecked);
-            Assert.Equal("Swarf couldn't be sure this taper keeps the profile's shape: an offset of the profile it was judged by is one Kerf warned of (said with the node's).",
-                         said.Message);
+            Assert.Equal("Swarf couldn't be sure this taper keeps the profile's shape: Kerf gave a warning with an offset of the profile it was judged by (Kerf's " +
+                         "warning is shown with this node's).", said.Message);
             Assert.Single(made.Warnings, w => w.Code == "geometry.conversion-inexact");
         }
     }
@@ -52,17 +52,18 @@ public sealed class FeatureDepthQuestionsTests
     public async Task A_taper_refused_by_offsets_Kerf_warned_of_says_the_doubt_beside_the_reason()
     {
         // The square at 30° over 20 mm closes (each side moves 11.5 mm of its 5): refused, by the outline's offsets. Warned,
-        // the refusal stands, as nothing is shown as right, and says that it may not be so.
+        // the refusal stands, as nothing is shown as right, and says that it may be wrong.
         var square = Rect(10, 10);
         var plain = Assert.IsType<ErrorValue>(await Last(square, Tapered(square, 20, 30)));
         Assert.Equal("swarf.taper-closes", plain.Code);
-        Assert.DoesNotContain("may not be so", plain.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("may be wrong", plain.Message, StringComparison.Ordinal);
         using (KerfSeam.Questions(Inexact()))
         {
             var refused = Assert.IsType<ErrorValue>(await Last(square, Tapered(square, 20, 30)));
             Assert.Equal("swarf.taper-closes", refused.Code);
             Assert.StartsWith(plain.Message, refused.Message, StringComparison.Ordinal);
-            Assert.EndsWith(" An offset of the profile this was judged by is one Kerf warned of (said with the node's), so it may not be so.", refused.Message, StringComparison.Ordinal);
+            Assert.EndsWith(" Kerf gave a warning with an offset of the profile this was judged by (Kerf's warning is shown with this node's), so this may be wrong.",
+                            refused.Message, StringComparison.Ordinal);
         }
     }
 
@@ -98,8 +99,29 @@ public sealed class FeatureDepthQuestionsTests
         {
             var value = await Last(box, square, through);
             Assert.IsType<PartValue>(value);
-            Assert.Contains("an offset of the profile it was judged by is one Kerf warned of", Assert.Single(value.Warnings, w => w.Code == BuiltIn.TaperUnchecked).Message,
+            Assert.Contains("Kerf gave a warning with an offset of the profile it was judged by", Assert.Single(value.Warnings, w => w.Code == BuiltIn.TaperUnchecked).Message,
                             StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task An_up_to_a_face_judged_by_a_prism_Kerf_warned_of_goes_as_judged_and_says_so()
+    {
+        // A 10 × 6 pocket from the middle of a 16 mm block down to its bottom face: which way the face is, and where the
+        // extrusion ends on it, are judged from Kerf's prism and its split by the face, so a warning on them is no quiet turn
+        // the other way: the pocket is cut as judged, said to be unsure, and Kerf's warning is the node's.
+        var block = Box(40, 30, 16);
+        var square = Rect(10, 6).WithArgument("plane", PlaneOf("XY", 8));
+        var pocket = Node("op.extrude", ("profile", Ref(square)), ("extent", Choice("up-to-face")),
+            ("face", Select("select.faces", Ref(block), ".GroupBy(Axis.Z).First()")), ("result", Choice("cut")), ("target", Ref(block)));
+        var plain = Assert.IsType<PartValue>(await Last(block, square, pocket));
+        Assert.DoesNotContain(plain.Warnings, w => w.Code == FeatureDepth.UpToUnsure);
+        using (KerfSeam.Questions(Inexact()))
+        {
+            var value = Assert.IsType<PartValue>(await Last(block, square, pocket));
+            Assert.Equal(plain.Part.Volume, value.Part.Volume, 9);
+            Assert.Equal(FeatureDepth.UpToUnsureSaid, Assert.Single(value.Warnings, w => w.Code == FeatureDepth.UpToUnsure).Message);
+            Assert.Single(value.Warnings, w => w.Code == "geometry.conversion-inexact");
         }
     }
 

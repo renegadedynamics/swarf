@@ -94,7 +94,7 @@ public sealed class BooleansInNodesTests
             var value = await Last(outer, inner, raised, channel, hole);
             var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
             Assert.StartsWith("Hole 1 may also cut away material behind the face it starts on: this Swarf cuts a hole both ways", said.Message, StringComparison.Ordinal);
-            Assert.EndsWith("Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (said with this node's).",
+            Assert.EndsWith("Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (Kerf's warning is shown with this node's).",
                             said.Message, StringComparison.Ordinal);
             KeptOnce(value);
         }

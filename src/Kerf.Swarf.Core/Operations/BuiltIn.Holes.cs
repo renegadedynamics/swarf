@@ -731,7 +731,7 @@ public static partial class BuiltIn
 
         static string Which(List<int> holes) => holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
         why ??= "this Swarf cuts a hole both ways from where it starts. A later Swarf will cut one way, only into the solid.";
-        const string unmeasuredSaid = "Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (said with this node's).";
+        const string unmeasuredSaid = "Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (Kerf's warning is shown with this node's).";
         string said;
         if (holes.Count == 0)
         {

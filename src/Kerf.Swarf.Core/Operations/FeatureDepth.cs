@@ -70,6 +70,27 @@ public static class FeatureDepth
     /// </summary>
     public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper)
     {
+        var part = UpTo(faces, face, into, taper, out var doubted);
+        if (doubted)
+        {
+            Warned.Add(UpToUnsure, UpToUnsureSaid);
+        }
+
+        return part;
+    }
+
+    /// <summary>The warning of an Up to a face whose way was judged from a prism or a split Kerf warned of.</summary>
+    public const string UpToUnsure = "swarf.up-to-unsure";
+
+    /// <summary>What <see cref="UpToUnsure"/> says.</summary>
+    public const string UpToUnsureSaid =
+        "Up to a face judged which way the face is, and where the extrusion ends on it, from a prism or a split that Kerf gave a warning with, so it may be wrong " +
+        "(Kerf's warning is shown with this node's): check in the view that it goes the way meant, and ends on the face.";
+
+    /// <summary>The same, and whether a prism or a split it judged by was one Kerf warned of (<see cref="UpToUnsure"/>).</summary>
+    public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper, out bool doubted)
+    {
+        doubted = false;
         if (taper != 0)
         {
             throw new Refused("swarf.taper-up-to-face", $"A taper can't go up to a face: Kerf extrudes up to a face only straight, so the taper of {F(taper)}° would be left out.",
@@ -100,9 +121,12 @@ public static class FeatureDepth
         var touched = false;
         foreach (var sign in into ? new[] { -1.0, 1.0 } : new[] { 1.0, -1.0 })
         {
-            // In the way: the prism touches the face, or holds it (a face inside the prism touches none of its sides).
-            // The prism a piece of which is the node's value: its warnings kept with that piece, where it is given.
-            var extruded = Extrude(faces, sign * reach);
+            // In the way: the prism touches the face, or holds it (a face inside the prism touches none of its sides). The
+            // prism and its split are questions (Checks.Ask) as well as what a piece of the value is made of: what Kerf gives
+            // decides which way the extrusion goes, so its warnings are kept once, and one that leaves the answer in doubt is
+            // said (UpToUnsure), never a quiet turn the other way.
+            var extruded = Checks.Ask(Extrude(faces, sign * reach), out var prismDoubted);
+            doubted |= prismDoubted && extruded.IsSuccess;
             if (!extruded.TryGetValue(out var prism) ||
                 (!Checks.Within(prism.Shape, face, Tolerance, "whether the face is in the extrusion's way") && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
             {
@@ -110,15 +134,16 @@ public static class FeatureDepth
             }
 
             touched = true;
-            ShapeList<Shape> pieces;
-            try
-            {
-                pieces = prism.Shape.Split(face.AsShape(), Keep.All);
-            }
-            catch (System.Exception e) when (e is System.ArgumentException or System.InvalidOperationException)
+            // Kerf.Modeling's split by the face, which gives its result and warnings (the shape's own drops them): a face that
+            // doesn't reach the prism's solid is the answer (modeling.not-split), read by what the pieces close off.
+            var split = Checks.Ask(Kerf.Modeling.Operations.Split(prism.Shape, face, Keep.All), out var splitDoubted, Kerf.Modeling.ModelingDiagnostics.NotSplit.Value);
+            doubted |= splitDoubted && split.IsSuccess;
+            if (!split.TryGetValue(out var parts))
             {
                 continue;
             }
+
+            System.Collections.Generic.IReadOnlyList<Shape> pieces = [.. parts.Solids().Select(x => (Shape)x)];
 
             // The pieces holding the profile: each has a face in a profile face's plane, facing along it.
             var way = sign * normal;
@@ -146,7 +171,6 @@ public static class FeatureDepth
 
             if (kept.Count > 0 && closed && System.Math.Abs(held - area) <= 1e-6 * System.Math.Max(1, area))
             {
-                Warned.Keep(extruded.Diagnostics);
                 return new Part(new ShapeList<Shape>(kept).Solids());
             }
         }
@@ -213,7 +237,7 @@ public static class FeatureDepth
     /// <summary>What <see cref="ThroughUnsure"/> says.</summary>
     public const string ThroughUnsureSaid =
         "Through judged which way and how far to go from Kerf's Boolean that finds the target's material in line with the profile, and Kerf gave it a warning that " +
-        "leaves it in doubt (said with the node's): check in the view that the cut goes right through, the way meant.";
+        "leaves it in doubt (Kerf's warning is shown with this node's): check in the view that the cut goes right through, the way meant.";
 
     /// <summary>The Extrude through the target, as the node makes it (a cut or an intersection only).</summary>
     public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect)
@@ -573,7 +597,8 @@ public static class FeatureDepth
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
         bool Filled() => holes > 0 && Asked(Offset(faces.Select(f => Face.Make(f.OuterWire())), amount, mitred)).TryGetValue(out var outline) &&
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
-        var offsetAll = Asked(Offset(faces, amount, mitred));
+        // Its far area is the guard's only where Kerf's offset is exact (Approximate, read below): offset.approximate is read.
+        var offsetAll = Asked(Offset(faces, amount, mitred), "offset.approximate");
         if (!offsetAll.TryGetValue(out var all) || all.Faces().Count == 0)
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
@@ -691,17 +716,18 @@ public static class FeatureDepth
     private static bool Approximate<T>(global::Kerf.Result<T> offset) => offset.Diagnostics.Any(d => d.Code.Value == "offset.approximate");
 
     /// <summary>
-    /// An offset of the outline the judge of a taper only asks a question of (whether it keeps its shape, how much area it
-    /// has, where it changes): a question (<see cref="Checks.Ask{T}(global::Kerf.Result{T}, out bool, string[])"/>), its
-    /// warnings kept as the node's once, but <c>offset.approximate</c>, which the guard reads itself (<see cref="Approximate"/>).
-    /// One Kerf made and warned of leaves the judgement in doubt, outside a trial: there is no safe side to take of a shape,
-    /// so the judge goes on as it would, and what it decides is said to be unsure (<see cref="Unsure"/>): a taper it accepts
-    /// as unchecked, never as checked; one it refuses with the doubt beside the reason. A failure is an answer the judge
-    /// reads (it can't be offset), as before.
+    /// A result the judge of a taper only asks a question of (an offset of the outline: whether it keeps its shape, how much
+    /// area it has, where it changes; each face tapered alone, to tell whose solids meet): a question
+    /// (<see cref="Checks.Ask{T}(global::Kerf.Result{T}, out bool, string[])"/>), its warnings kept as the node's once, but those
+    /// of <paramref name="read"/>, which the caller reads itself (an offset's <c>offset.approximate</c> where the guard reads
+    /// it, <see cref="Approximate"/>; elsewhere it is doubt like any other). One Kerf made and warned of leaves the judgement in
+    /// doubt, outside a trial: there is no safe side to take of a shape, so the judge goes on as it would, and what it decides
+    /// is said to be unsure (<see cref="Unsure"/>): a taper it accepts as unchecked, never as checked; one it refuses with the
+    /// doubt beside the reason. A failure is an answer the judge reads (it can't be offset), as before.
     /// </summary>
-    private static global::Kerf.Result<T> Asked<T>(global::Kerf.Result<T> offset)
+    private static global::Kerf.Result<T> Asked<T>(global::Kerf.Result<T> result, params string[] read)
     {
-        var asked = Checks.Ask(offset, out var doubtful, "offset.approximate");
+        var asked = Checks.Ask(result, out var doubtful, read);
         if (doubtful && asked.IsSuccess && !Warned.InTrial)
         {
             s_unsure = true;
@@ -720,11 +746,12 @@ public static class FeatureDepth
 
     /// <summary>What a taper's warning says where an offset the judge asked of was one Kerf warned of.</summary>
     private const string UnsureSaid =
-        "Swarf couldn't be sure this taper keeps the profile's shape: an offset of the profile it was judged by is one Kerf warned of (said with the node's).";
+        "Swarf couldn't be sure this taper keeps the profile's shape: Kerf gave a warning with an offset of the profile it was judged by (Kerf's warning is shown " +
+        "with this node's).";
 
     /// <summary>A refusal with the doubt beside its reason, where an offset the judge asked of was one Kerf warned of.</summary>
     private static Refused Unsure(Refused refused) => !s_unsure ? refused
-        : new Refused(refused.Code, refused.Said + " An offset of the profile this was judged by is one Kerf warned of (said with the node's), so it may not be so.", refused.Try)
+        : new Refused(refused.Code, refused.Said + " Kerf gave a warning with an offset of the profile this was judged by (Kerf's warning is shown with this node's), so this may be wrong.", refused.Try)
         {
             Detail = refused.Detail,
         };
@@ -1050,7 +1077,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var made = Asked(Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }));
+        var made = Asked(Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }), "offset.approximate");
         approximate = made.IsSuccess && Approximate(made);
         return !approximate && made.TryGetValue(out var offset) && offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
     }
@@ -1338,10 +1365,11 @@ public static class FeatureDepth
         : [.. System.Linq.Enumerable.Range(0, faces).Select(k => (System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic>)[.. approximate.Where(w => FaceOf(w, faces) is not { } f || f == k)])];
 
     // Each face tapered in a call of its own, in order, as Kerf tapers them: what each made is that face's, which is how
-    // solids that meet are told apart. Tried only to find out (Warned.Trying): the whole call's result is the node's, and
-    // its warnings were kept with it.
+    // solids that meet are told apart. A question (Asked), not a trial: whether the faces' solids meet decides a refusal. Its
+    // loft's own approximation (modeling.taper-approximate), the whole call's too and read by the guard there, is read;
+    // any other warning leaves the judgement in doubt, said.
     private static System.Collections.Generic.List<global::Kerf.Result<Part>> EachFace(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, ExtrudeOptions options) =>
-        Warned.Trying(() => faces.Select(f => Extrude([f], distance, options)).ToList());
+        [.. faces.Select(f => Asked(Extrude([f], distance, options), ModelingDiagnostics.TaperApproximate.Value))];
 
     // Where some of a tapered profile's solids meet: the faces whose own solids meet, unless, leaning in, they touch in the
     // profile already (they part as they go). Null where none is a fault.
@@ -1934,7 +1962,9 @@ public static class FeatureDepth
         {
             if (Judge(faces, distance, both, taper, out var made, out warning) is { } fault)
             {
-                throw Unsure(Refusal(faces, distance, both, taper, fault, inLine));
+                // The refusal's words and advice are worked out by trying (Warned.Trying): what Kerf warns of there isn't the
+                // node's, nor a doubt of the judgement, which was made above.
+                throw Unsure(Warned.Trying(() => Refusal(faces, distance, both, taper, fault, inLine)));
             }
 
             // Accepted by a judgement an offset Kerf warned of left in doubt: given, and said to be unchecked.

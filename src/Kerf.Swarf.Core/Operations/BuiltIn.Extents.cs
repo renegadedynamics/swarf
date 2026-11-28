@@ -233,7 +233,13 @@ public static partial class BuiltIn
             };
         }
 
-        return Combined(i, "extrusion", FeatureDepth.UpTo(faces, chosen.Faces[0], Into(i), taper));
+        var made = FeatureDepth.UpTo(faces, chosen.Faces[0], Into(i), taper, out var doubted);
+        var result = Combined(i, "extrusion", made);
+        // Judged from a prism or a split Kerf left in doubt: made as judged, and said to be unsure.
+        return !doubted || result is ErrorValue ? result : result with
+        {
+            Warnings = [.. result.Warnings, new Notice(FeatureDepth.UpToUnsure, FeatureDepth.UpToUnsureSaid) { Try = "Or choose One way and give the distance, which needs no judging." }],
+        };
     }
 
     /// <summary>The Extrude as C#: Kerf's own call for a straight one, as it always was; up to a face, through and a taper
