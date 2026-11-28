@@ -16,8 +16,9 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // The folders of Swarf's core whose code runs as a node's work (as the text net names them).
-    private static readonly string[] NodeFolders = ["Operations", "Sketching", "Evaluation", "Selection"];
+    // The folders of Swarf's core whose code runs as a node's work: the text net's, and the imports' and the values', which
+    // nodes run too.
+    private static readonly string[] NodeFolders = ["Operations", "Sketching", "Evaluation", "Selection", "Imports", "Values"];
 
     // Where an unkept join is allowed, by its member, how many times, and why; none now.
     private static readonly Dictionary<string, (int Count, string Why)> Allowed = new(StringComparer.Ordinal);
@@ -117,7 +118,8 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
     public void The_join_net_catches_a_join_left_unkept_and_passes_one_kept()
     {
         // A small source of Swarf's shape: a node's join kept, given back and kept by its caller, made the node's value, and
-        // tried; and the ways round it, a join read bare, tested, or held and dropped.
+        // tried; and the ways round it, a join read bare, tested, held and dropped, given to the wrong parameter by name,
+        // carried out of a trial, or taken as a delegate.
         const string source = """
             using Kerf; using Kerf.Modeling;
             namespace Kerf.Swarf.Core { public static class Warned { public static Result<T> Kept<T>(Result<T> r) => r; public static T Trying<T>(System.Func<T> w) => w(); } }
@@ -136,6 +138,13 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
                     public static Part Held(Part a, Part b) { var j = a.Add(b); return j.Value; }
                     public static Part PassedDropped(Part a, Part b) => Passed(a, b).Value;
                     public static void List(System.Collections.Generic.List<int> l) => l.Add(1);
+                    private static Part K(Result<Part> keep, Result<Part> drop) => Warned.Kept(keep).Value;
+                    public static Part Named(Part a, Part b) => K(drop: a.Add(b), keep: a.Add(a));
+                    public static Part NamedKept(Part a, Part b) => K(keep: a.Add(b), drop: default!);
+                    public static Part TrialEscape(Part a, Part b) => Warned.Trying(() => a.Add(b)).Value;
+                    public static Part Captured(Part a, Part b) { Result<Part> r = default!; Warned.Trying(() => r = a.Add(b)); return r.Value; }
+                    public static Part TrialUsedUp(Part a, Part b) => Warned.Trying(() => a.Add(b).Value);
+                    public static object Grouped(Part a) { System.Func<System.Collections.Generic.IEnumerable<Kerf.Topology.IShape>, Result<Part>> f = a.Add; return f; }
                 }
             }
             """;
@@ -144,6 +153,9 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         Assert.Empty(compilation.GetDiagnostics(Token).Where(d => d.Severity == DiagnosticSeverity.Error));
         var sites = KeptResults.Find(compilation, KeptResults.Rules.Joins, [tree]);
-        Assert.Equal(["Node.Bare", "Node.Held", "Node.PassedDropped", "Node.Tested"], sites.Select(s => s.Member).Order(StringComparer.Ordinal));
+        // A named argument is judged by its parameter, not its place; a trial that gives a result, or a variable from outside
+        // it that takes one, carries it out unkept; a join used as a delegate can't be followed.
+        Assert.Equal(["Node.Bare", "Node.Captured", "Node.Grouped", "Node.Held", "Node.Named", "Node.PassedDropped", "Node.Tested", "Node.TrialEscape"],
+                     sites.Select(s => s.Member).Order(StringComparer.Ordinal));
     }
 }

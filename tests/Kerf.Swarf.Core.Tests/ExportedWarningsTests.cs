@@ -90,6 +90,14 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };
 
+    // The same, wherever in a program the site is (a step of the model's, or of a function's method): by why and the call.
+    private static readonly Dictionary<string, string> AllowedAnywhere = new(StringComparer.Ordinal)
+    {
+        ["used as a delegate, so what it gives can't be followed: SketchDerived.FirstSolve"] =
+            "a derived sketch's first solve, tried (Warned.Trying) as the node's is: SketchDerived.Solve gives it back only where it failed (a failure's " +
+            "warnings are its error's), and else solves the sketch again, the last solve's warnings the sketch's (SketchDerived.Value)",
+    };
+
     [Fact]
     public async Task Every_Kerf_result_an_exported_program_takes_keeps_its_warnings()
     {
@@ -103,8 +111,9 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
         var sites = KeptResults.Find(compilation);
         // A helper Swarf writes into every program that uses it is said once, with the programs it is in; a step of the model's
         // own, with the first program it is in.
-        var gone = Allowed.Keys.Where(k => sites.All(s => s.ToString() != k)).ToList();
-        var said = sites.Where(s => !Allowed.ContainsKey(s.ToString())).GroupBy(s => s.ToString()).Select(g =>
+        static string Anywhere(KeptResults.Site s) => $"{s.Why}: {s.Call}";
+        var gone = Allowed.Keys.Where(k => sites.All(s => s.ToString() != k)).Concat(AllowedAnywhere.Keys.Where(k => sites.All(s => Anywhere(s) != k))).ToList();
+        var said = sites.Where(s => !Allowed.ContainsKey(s.ToString()) && !AllowedAnywhere.ContainsKey(Anywhere(s))).GroupBy(s => s.ToString()).Select(g =>
         {
             var labels = g.Select(s => programs[trees.IndexOf(s.Tree)].Label).Distinct().ToList();
             return $"{g.Key}\n    in {labels[0]}{(labels.Count > 1 ? $" and {labels.Count - 1} more" : "")}";

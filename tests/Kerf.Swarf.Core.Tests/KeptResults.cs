@@ -126,7 +126,28 @@ internal static class KeptResults
             }
         }
 
-        // Kept twice: a result kept by a method of the program's own that gives it back kept (so isn't passing it on), kept
+        // A method that gives a result used as a delegate (a method group: Select(a.Add), Func<…> f = a.Add): what it gives
+        // can't be followed, so it is found as unkept, unless allowed by name by the caller.
+        foreach (var (tree, model) in trees)
+        {
+            foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+            {
+                SyntaxNode whole = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;
+                if (whole.Parent is InvocationExpressionSyntax invoked && invoked.Expression == whole || whole.Parent is MemberAccessExpressionSyntax outerAccess && outerAccess.Expression == whole ||
+                    whole.Ancestors().OfType<InvocationExpressionSyntax>().Any(i => i.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" }))
+                {
+                    continue;
+                }
+
+                var symbol = model.GetSymbolInfo(whole).Symbol ?? model.GetSymbolInfo(whole).CandidateSymbols.FirstOrDefault();
+                if (symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } group && Gives(group, own, passing))
+                {
+                    sites.Add(new Site(tree, MemberOf(whole), whole.ToString(), "used as a delegate, so what it gives can't be followed", whole.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+                }
+            }
+        }
+
+        // Kept twice: a result kept by a method of the program's own        // Kept twice: a result kept by a method of the program's own that gives it back kept (so isn't passing it on), kept
         // again where it is called.
         foreach (var (tree, model, call, method) in rules.Twice ? calls : [])
         {
@@ -135,7 +156,8 @@ internal static class KeptResults
                 continue;
             }
 
-            foreach (var inner in Arms(call.ArgumentList.Arguments[0].Expression).OfType<InvocationExpressionSyntax>())
+            var first = call.ArgumentList.Arguments.FirstOrDefault(a => Place(a, model) == 0);
+            foreach (var inner in first is null ? [] : Arms(first.Expression).OfType<InvocationExpressionSyntax>())
             {
                 if (model.GetSymbolInfo(inner).Symbol is IMethodSymbol m && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, own) && IsResult(m.ReturnType) &&
                     !passing.Contains(m.OriginalDefinition) && !IsKeeper(m))
@@ -156,12 +178,12 @@ internal static class KeptResults
     }
 
     // Whether a method gives a Kerf result that must be kept: Kerf's own (but the Result type's factories), or the program's
-    // own that passes one on.
+    // own that passes one on (as it is, or inside what it gives: a list of them, from a trial).
     private static bool Gives(IMethodSymbol method, IAssemblySymbol own, HashSet<IMethodSymbol> passing) =>
-        IsResult(method.ReturnType) && !IsKeeper(method) && !IsChoice(method) &&
+        !IsKeeper(method) && !IsChoice(method) &&
         (SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, own)
-            ? passing.Contains(method.OriginalDefinition)
-            : IsKerfs(method.ContainingAssembly) && !IsResult(method.ContainingType) && Reading.Kerfs(method));
+            ? method.ReturnType is { SpecialType: not SpecialType.System_Void } returned && Holds(returned) && passing.Contains(method.OriginalDefinition)
+            : IsResult(method.ReturnType) && IsKerfs(method.ContainingAssembly) && !IsResult(method.ContainingType) && Reading.Kerfs(method));
 
     // The rules being read by (one reading at a time: the tests that read call Find in turn, each in its own test).
     [ThreadStatic]
@@ -198,22 +220,21 @@ internal static class KeptResults
         _ => [e],
     };
 
-    // What becomes of a call's result: kept, given back by its method (which is named), or dropped.
+    // What becomes of a call's result: kept, given back by its method (which is named), or dropped. Within work given to
+    // Warned.Trying, a result used up there (its value read, its success asked) is the trial's, kept as nobody's; one that
+    // leaves the trial (the trial gives back what holds a Kerf result, or it is put in a variable from outside) is followed
+    // from the Trying call, as any result is.
     private static Fate How(InvocationExpressionSyntax call, SemanticModel model, out IMethodSymbol? returner)
     {
         returner = null;
-        if (InTrial(call, model))
-        {
-            return Fate.Kept;
-        }
-
         SyntaxNode e = call;
         while (true)
         {
+            var trial = Trial(e, model);
             var parent = e.Parent;
             switch (parent)
             {
-                case ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression }:
+                case ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.SuppressNullableWarningExpression } or CastExpressionSyntax:
                     e = parent;
                     continue;
                 case ConditionalExpressionSyntax c when c.Condition != e:
@@ -222,45 +243,121 @@ internal static class KeptResults
                 case SwitchExpressionArmSyntax arm when arm.Expression == e:
                     e = arm.Parent!;
                     continue;
-                case ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax outer } list } argument:
-                    return model.GetSymbolInfo(outer).Symbol is IMethodSymbol m && Keeps(m, list.Arguments.IndexOf(argument)) ? Fate.Kept : Fate.Dropped;
-                case ReturnStatementSyntax or ArrowExpressionClauseSyntax:
-                    returner = Enclosing(parent, model);
-                    return Fate.Returned;
-                case AnonymousFunctionExpressionSyntax lambda when lambda.ExpressionBody == e:
-                    // A lambda's value: given back by work that isn't a method of the program's (a trial was caught above).
-                    return Fate.Returned;
+                case ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax outer } } argument:
+                    if (model.GetSymbolInfo(outer).Symbol is IMethodSymbol m && Place(argument, model) is { } place && Keeps(m, place))
+                    {
+                        return Fate.Kept;
+                    }
+
+                    return trial is not null ? Fate.Kept : Fate.Dropped;
+                case ReturnStatementSyntax or ArrowExpressionClauseSyntax or AnonymousFunctionExpressionSyntax:
+                    if (parent is AnonymousFunctionExpressionSyntax lambda && lambda.ExpressionBody != e)
+                    {
+                        return trial is not null ? Fate.Kept : Fate.Dropped;
+                    }
+
+                    var (method, lambdaOf) = Enclosing(parent, model);
+                    if (method is not null)
+                    {
+                        returner = method;
+                        return Fate.Returned;
+                    }
+
+                    // Given back by a lambda: inside a trial, the trial's own work, followed from the Trying call where what
+                    // it gives holds a Kerf result, else used up there; outside one, work whose result can't be followed.
+                    if (trial is { } t)
+                    {
+                        if (!Holds(t.Type))
+                        {
+                            return Fate.Kept;
+                        }
+
+                        e = t.Call;
+                        continue;
+                    }
+
+                    return lambdaOf is null ? Fate.Dropped : Fate.Returned;
                 case EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declarator }:
-                    var member = declarator.Ancestors().FirstOrDefault(a => a is MemberDeclarationSyntax or LocalFunctionStatementSyntax);
-                    return model.GetDeclaredSymbol(declarator) is ILocalSymbol local && member is not null ? Later(local, member, model, out returner) : Fate.Dropped;
+                    var member = declarator.Ancestors().FirstOrDefault(a => a is MemberDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax);
+                    if (model.GetDeclaredSymbol(declarator) is not ILocalSymbol local || member is null)
+                    {
+                        return Fate.Dropped;
+                    }
+
+                    var later = Later(local, member, model, out returner);
+                    if (later == Fate.Dropped && trial is not null)
+                    {
+                        return Fate.Kept; // used up within the trial
+                    }
+
+                    if (later == Fate.Returned && returner is null && trial is { } held)
+                    {
+                        if (!Holds(held.Type))
+                        {
+                            return Fate.Kept;
+                        }
+
+                        e = held.Call;
+                        continue;
+                    }
+
+                    return later;
+                case AssignmentExpressionSyntax assignment when assignment.Right == e:
+                    // Put in a variable: one declared outside the trial carries the result out of it, unkept.
+                    var target = model.GetSymbolInfo(assignment.Left).Symbol;
+                    var inside = trial is { } tr && target?.DeclaringSyntaxReferences.Any(r => tr.Lambda.Span.Contains(r.Span)) == true;
+                    return inside ? Fate.Kept : Fate.Dropped;
                 default:
-                    return Fate.Dropped;
+                    return trial is not null ? Fate.Kept : Fate.Dropped;
             }
         }
     }
 
-    // The method or local function whose return this is; null for a lambda's.
-    private static IMethodSymbol? Enclosing(SyntaxNode node, SemanticModel model)
+    // The place of the parameter an argument is given to: by its name where it is named, never its position alone.
+    private static int? Place(ArgumentSyntax argument, SemanticModel model) =>
+        model.GetOperation(argument) is Microsoft.CodeAnalysis.Operations.IArgumentOperation { Parameter: { } parameter } ? parameter.Ordinal : null;
+
+    // The method or local function whose return this is; else the lambda's, with no method.
+    private static (IMethodSymbol? Method, AnonymousFunctionExpressionSyntax? Lambda) Enclosing(SyntaxNode node, SemanticModel model)
     {
-        foreach (var up in node.Ancestors())
+        foreach (var up in node.AncestorsAndSelf())
         {
             switch (up)
             {
-                case AnonymousFunctionExpressionSyntax:
-                    return null;
+                case AnonymousFunctionExpressionSyntax lambda:
+                    return (null, lambda);
                 case LocalFunctionStatementSyntax or MethodDeclarationSyntax:
-                    return model.GetDeclaredSymbol(up) as IMethodSymbol;
+                    return (model.GetDeclaredSymbol(up) as IMethodSymbol, null);
+            }
+        }
+
+        return (null, null);
+    }
+
+    // The nearest work given to Warned.Trying that holds the node: the lambda, the Trying call, and what it gives.
+    private static (AnonymousFunctionExpressionSyntax Lambda, InvocationExpressionSyntax Call, ITypeSymbol? Type)? Trial(SyntaxNode node, SemanticModel model)
+    {
+        foreach (var lambda in node.AncestorsAndSelf().OfType<AnonymousFunctionExpressionSyntax>())
+        {
+            if (lambda.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax trying } } &&
+                model.GetSymbolInfo(trying).Symbol is IMethodSymbol { Name: "Trying", ContainingType.Name: "Warned" })
+            {
+                return (lambda, trying, model.GetTypeInfo(trying).Type);
             }
         }
 
         return null;
     }
 
-    // Whether the call is in work given to Warned.Trying.
-    private static bool InTrial(SyntaxNode call, SemanticModel model) =>
-        call.Ancestors().OfType<AnonymousFunctionExpressionSyntax>().Any(l =>
-            l.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax trying } } &&
-            model.GetSymbolInfo(trying).Symbol is IMethodSymbol { Name: "Trying", ContainingType.Name: "Warned" });
+    // Whether a type is or holds a Kerf result (a list of them, a tuple with one), so a trial giving it gives a result.
+    private static bool Holds(ITypeSymbol? type) => type switch
+    {
+        null => true,
+        _ when IsResult(type) => true,
+        IArrayTypeSymbol array => Holds(array.ElementType),
+        INamedTypeSymbol named => named.TypeArguments.Any(Holds),
+        _ => false,
+    };
 
     // What becomes of a result a local or a parameter holds, within its member: kept where it, or its Diagnostics, goes to
     // what keeps its warnings (anywhere in the member: read only as far as that, not along every path); else given back where
@@ -276,10 +373,10 @@ internal static class KeptResults
                 continue;
             }
 
-            // The result itself, or its Diagnostics, within an argument of a keeper.
+            // The result itself, or its Diagnostics, within an argument of a keeper, by the parameter it is given to.
             var argument = use.Ancestors().OfType<ArgumentSyntax>().FirstOrDefault(a =>
-                a.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax keeper } list && model.GetSymbolInfo(keeper).Symbol is IMethodSymbol k &&
-                (Keeps(k, list.Arguments.IndexOf(a)) || Reading.KeepsLater(k)));
+                a.Parent is ArgumentListSyntax { Parent: InvocationExpressionSyntax keeper } && model.GetSymbolInfo(keeper).Symbol is IMethodSymbol k &&
+                (Place(a, model) is { } place && Keeps(k, place) || Reading.KeepsLater(k)));
             if (argument is not null && (Arms(argument.Expression).Contains(use) ||
                                          use.Parent is MemberAccessExpressionSyntax { Name.Identifier.Text: "Diagnostics" } access && access.Expression == use))
             {
@@ -291,7 +388,7 @@ internal static class KeptResults
                 c.Parent is ReturnStatementSyntax or ArrowExpressionClauseSyntax)
             {
                 returned = true;
-                returner = Enclosing(use, model);
+                returner = Enclosing(use, model).Method;
             }
         }
 
