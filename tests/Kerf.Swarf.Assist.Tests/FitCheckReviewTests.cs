@@ -130,14 +130,16 @@ public sealed class FitCheckReviewTests(ITestOutputHelper output)
         var bolt = Join(threaded, up, "bolt");
         var graph = Graph.Of(plate, rod, down, threaded, shank, up, List(hole, bolt)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
         var pair = Assert.Single((await Check(graph)).Pairs);
-        // From Kerf 0.10.0-offline.7 Kerf proves the shank's distance to the hole's crests no better than that it may touch
-        // (it finds 0.067; the helical crests are searched only so far), so the pair is not checked, never clear, and
-        // still said to be closer than the least gap either way.
-        Assert.Equal(FitKind.Unchecked, pair.Kind);
-        Assert.Equal(FitChecks.Unproven, pair.Code);
+        // From Kerf 0.10.0-offline.9 the shank's distance to the hole's crests is proved (its decision 11401: a coaxial
+        // cylinder against a thread's helicoids is one of the screw's strips), so the pair is too close, plainly. Offline.7
+        // and .8 proved no least there (the crests were searched only so far), and the pair was not checked, "whether they
+        // touch isn't known", though closer than the least gap either way.
+        Assert.Equal(FitKind.TooClose, pair.Kind);
+        Assert.Equal("swarf.fit-too-close", pair.Code);
         Assert.InRange(pair.Distance!.Value, 0.06, 0.07);
-        Assert.Contains("outside their threads (though their M5 threads go together, at most 0.0999 mm apart on their flanks", pair.Message);
-        Assert.Contains("so whether they touch isn't known; either way they are closer than the 0.2 mm you want between parts.", pair.Message);
+        Assert.Contains("are 0.067 mm apart at the nearest outside their threads (though their M5 threads go together, 0.0999 mm apart on their flanks at the nearest: " +
+                        "the fit their allowances leave (0.4 mm on the diameter between them)): closer than the 0.2 mm you want between parts", pair.Message);
+        Assert.DoesNotContain("isn't known", pair.Message, StringComparison.Ordinal);
     }
 
     [Fact]

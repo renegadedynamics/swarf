@@ -15,8 +15,8 @@ namespace Kerf.Swarf.Assist.Tests;
 /// Check fit (23 November 2026): whether the bodies of a multi-part design overlap, touch or come closer than the least gap
 /// wanted, from Kerf's exact solids, said the same by the panel, the command line and the assistants. Figures worked by
 /// hand: two 10 mm cubes 5 mm into each other share 500 mm³; a lid placed on a box touches it over its own 480 mm²; a bolt in
-/// a tapped hole, each 0.2 mm in allowance, meets it nowhere, its flanks 0.1 mm off (the 0.2 mm radial shift between the
-/// forms times the sine of the flank's 30°); a nut 0.1 mm off every face of its trap's pocket, 0.1 mm.
+/// a tapped hole, each 0.2 mm in allowance, meets it nowhere, its flanks about 0.1 mm off (the 0.2 mm radial shift between
+/// the forms times the sine of the flank's 30°, to first order: Kerf proves 0.0998678 at M5, the truth tested); a nut 0.1 mm off every face of its trap's pocket, 0.1 mm.
 /// </summary>
 [Kerf.Swarf.Tests.RunsLong(36, "Bolts in tapped holes, each threaded and checked: up to 36 s a case, 71 s in all, on a loaded machine (27 November 2026).")]
 public sealed class FitCheckTests(ITestOutputHelper output)
@@ -213,8 +213,7 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     public async Task A_bolt_in_a_tapped_hole_of_its_size_is_its_threads_fit_about_a_tenth_on_the_flanks_never_an_overlap()
     {
         // An M5 hole through a 10 mm plate, and an M5 bolt through it on the same axis, each with Swarf's 0.2 mm allowance: one
-        // helix on one axis, so the flanks lie 0.2 × sin 30° = 0.1 mm apart (Kerf's exact distance, 0.0999 mm on the ruled
-        // faces between helices).
+        // helix on one axis, so the flanks lie about 0.2 × sin 30° = 0.1 mm apart.
         var plate = Box(20, 20, 10, "plate");
         var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
             ("kind", Choice("threaded")), ("thread", Choice("M5"))).WithName("tapped");
@@ -225,27 +224,36 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var graph = Graph.Of(plate, rod, lowered, List(hole, bolt)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
         var report = await Check(graph);
         var pair = Assert.Single(report.Pairs);
+        output.WriteLine(pair.Distance!.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(FitKind.Fit, pair.Kind);
         Assert.Equal("swarf.fit-thread", pair.Code);
-        Assert.InRange(pair.Distance!.Value, 0.098, 0.1005);
-        // Kerf (0.10.0-offline.7) finds the flanks 0.0999 apart and can't prove the least of the helical faces, though it
-        // proves them apart: in step, the fit is the allowances' by construction. Offline.8 is the same: its honest
-        // allowance (decision 11305) proves closed forms to 1e-7, but a thread's helical faces are B-splines it searches,
-        // and the search there still proves no least ("Not changed", in that decision).
-        Assert.Contains("Tapped and bolt: their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest: the fit their allowances leave by construction " +
+        // Kerf 0.10.0-offline.9 proves the flanks' least to 2e-7 (its decision 11401): 0.0998678 for Swarf's M5, which Kerf's
+        // own reference, worked out from the thread form alone, gives too. That is the truth here. The hand figure,
+        // δz/√(1 + tan² 30° + (P/2πr)²) with δz = 0.2 tan 30°, takes the flanks for planes at one radius and is first order:
+        // 0.099865 at the radius where the least is, 2.8e-6 under Kerf's, and 0.1 without the lead's term. Offline.7 and .8
+        // proved no least of the helical faces, so this said "at most 0.0999 mm … by construction".
+        Assert.Equal(KerfM5InStep, pair.Distance.Value, 1e-6);
+        Assert.Contains("Tapped and bolt: their M5 threads go together, 0.0999 mm apart on their flanks at the nearest: the fit their allowances leave " +
                         "(0.4 mm on the diameter between them).", pair.Message);
+        Assert.DoesNotContain("by construction", pair.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("at most", pair.Message, StringComparison.Ordinal);
         Assert.Equal("1 thread in its hole; nothing overlaps", report.Counted);
         Assert.Equal(0, report.Work.Booleans); // no intersection: the distance said they don't meet
     }
 
+    /// <summary>Kerf's proved least between an M5 bolt's flanks and its tapped hole's, in step (Kerf 0.10.0-offline.9, its
+    /// decision 11401, proved to 2e-7).</summary>
+    private const double KerfM5InStep = 0.0998678;
+
     // The re-review of kerf/offline-7: the allowances' fit is the flanks' only where the threads are in step. An M5 bolt in
     // its hole moved along the axis: in step its flanks are the allowances' 0.0999 apart; moved 0.04 and 0.08 (out of step
-    // with a pitch of 0.8), one side's flanks come nearer, 0.0654 and 0.0307 by the reviewer's own measure, and the fit is
-    // never said to be "by construction".
+    // with a pitch of 0.8), one side's flanks come nearer. The figures are Kerf's, proved to 2e-7 from offline.9 (its decision
+    // 11401: 0.06527 and 0.03068 at M5). The reviewer's hand figures, 0.0654 and 0.0307, left out the lead's term (with it,
+    // 0.0653 and 0.0307), and are first order either way, so they are not what is tested.
     [Theory]
-    [InlineData(0.0, 0.0999, true)]
-    [InlineData(0.04, 0.0654, false)]
-    [InlineData(0.08, 0.0307, false)]
+    [InlineData(0.0, KerfM5InStep, true)]
+    [InlineData(0.04, 0.06527, false)]
+    [InlineData(0.08, 0.03068, false)]
     public async Task A_bolt_moved_along_its_tapped_hole_is_said_in_step_only_where_it_is(double dz, double flanks, bool inStep)
     {
         var plate = Box(20, 20, 10, "plate");
@@ -257,41 +265,86 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var bolt = Node.Create("op.thread", 1, ("face", face), ("thread", Choice("M5")), ("chamfer", new Literal(new BooleanValue(false)))).WithName("bolt");
         var graph = Graph.Of(plate, rod, lowered, bolt, List(hole, Moved(bolt, 0, 0, dz, "bolt_at"))).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
         var pair = Assert.Single((await Check(graph)).Pairs);
-        Assert.InRange(pair.Distance!.Value, flanks - 0.0005, flanks + 0.0005);
-        Assert.Equal(inStep, pair.Message.Contains("by construction", StringComparison.Ordinal));
+        output.WriteLine(pair.Distance!.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        // Kerf's figures given to five places, so within 1e-5; proved, so never "at most".
+        Assert.Equal(flanks, pair.Distance!.Value, 1e-5);
+        Assert.DoesNotContain("at most", pair.Message, StringComparison.Ordinal);
+        Assert.Equal(inStep, pair.Message.Contains(": the fit their allowances leave (", StringComparison.Ordinal));
         // Out of step is a warning, never a quiet note, though Kerf proves the flanks apart (27 November 2026).
         Assert.Equal(inStep, pair.Note);
-        if (!inStep && pair.Kind != FitKind.Unchecked)
-        {
-            Assert.Equal((FitKind.OutOfStep, "swarf.fit-thread-out-of-step"), (pair.Kind, pair.Code));
-        }
+        Assert.Equal(inStep ? (FitKind.Fit, "swarf.fit-thread") : (FitKind.OutOfStep, "swarf.fit-thread-out-of-step"), (pair.Kind, pair.Code));
         Assert.Equal(!inStep, pair.Message.Contains("aren't in step", StringComparison.Ordinal));
         Assert.DoesNotContain("to the last place", pair.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task An_M8_bolt_whose_flanks_Kerf_cant_prove_apart_is_warned_never_a_quiet_fit()
+    // M8 to M12: Kerf 0.10.0-offline.8 found the flanks 0.0999 apart but proved no least above nought (the review of
+    // kerf/offline-7), so the pair was warned as Kerf's limit for helical faces. Offline.9 proves them (its decision 11401),
+    // so they are the threads' fit, a quiet note, settled by Kerf's proof and with no word of a limit. Kerf's M8 figure for
+    // Swarf's construction is 0.0998717; M12 is the largest of Swarf's coarse rows Kerf measured. A bolt with its chamfered
+    // tip (Swarf's default) is proved too, to about 5e-6: the least may lie on the Boolean's section edges at the chamfer,
+    // which Kerf proves lie up to 4.6e-6 off the flank they are on.
+    [Theory]
+    [InlineData("M8", 8.0, false, 0.0998717)]
+    [InlineData("M12", 12.0, false, double.NaN)]
+    [InlineData("M8", 8.0, true, double.NaN)]
+    public async Task A_coarse_bolt_in_step_is_proved_its_threads_fit_by_Kerf(string size, double diameter, bool chamfer, double kerf)
     {
-        // As the M5 above, M8: Kerf finds the flanks 0.0999 apart but proves no least above nought (the review of
-        // kerf/offline-7), so they may touch: a warning, not a muted note; the threads' fit is still named.
-        var plate = Box(20, 20, 10, "plate");
+        var plate = Box(24, 24, 10, "plate");
         var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
-            ("kind", Choice("threaded")), ("thread", Choice("M8"))).WithName("tapped");
-        var rod = Node.Create("part.cylinder", 1, ("diameter", Mm(8)), ("height", Mm(20))).WithName("rod");
+            ("kind", Choice("threaded")), ("thread", Choice(size))).WithName("tapped");
+        var rod = Node.Create("part.cylinder", 1, ("diameter", Mm(diameter)), ("height", Mm(20))).WithName("rod");
         var lowered = Moved(rod, 0, 0, -5, "lowered");
         var face = new Selector(Selects.Faces, new NodeReference(lowered.Id), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null);
-        var bolt = Node.Create("op.thread", 1, ("face", face), ("thread", Choice("M8")), ("chamfer", new Literal(new BooleanValue(false)))).WithName("bolt");
-        var graph = Graph.Of(plate, rod, lowered, List(hole, bolt)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M8")!);
+        var bolt = Node.Create("op.thread", 1, ("face", face), ("thread", Choice(size)), ("chamfer", new Literal(new BooleanValue(chamfer)))).WithName("bolt");
+        var graph = Graph.Of(plate, rod, lowered, List(hole, bolt)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, size)!);
         var pair = Assert.Single((await Check(graph)).Pairs);
-        Assert.False(pair.Note, pair.Message);
-        Assert.Equal(FitKind.Unchecked, pair.Kind);
-        Assert.Equal(FitChecks.Unproven, pair.Code);
-        // In step: the fit is the allowances' by construction, and what's unproved is said as Kerf's limit for threads of
-        // this size (it can't yet prove distances between helical faces; Kerf 0.10.0-offline.8 is the same).
-        Assert.Equal("Tapped and bolt: their M8 threads go together, in step, so their flanks are the fit their allowances leave by construction " +
-                     "(0.4 mm on the diameter between them), and Kerf found them 0.0999 mm apart; but Kerf can't yet prove a distance between the helical faces of " +
-                     "threads of this size, so it couldn't rule out a nearer place, and whether the threads touch isn't proved. This is Kerf's limit, not a fault in the model.",
-                     pair.Message);
+        output.WriteLine(pair.Distance!.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(pair.Note, pair.Message);
+        Assert.Equal((FitKind.Fit, "swarf.fit-thread"), (pair.Kind, pair.Code));
+        if (!double.IsNaN(kerf))
+        {
+            Assert.Equal(kerf, pair.Distance.Value, 1e-6);
+        }
+
+        Assert.StartsWith($"Tapped and bolt: their {size} threads go together, 0.0999 mm apart on their flanks at the nearest: the fit their allowances leave " +
+                          "(0.4 mm on the diameter between them).", pair.Message, StringComparison.Ordinal);
+        // No word of what Kerf can't prove of the threads (the chamfered bolt's rest outside the thread, its tip's cone,
+        // is searched, and its least said: that is the rest's, not the thread's).
+        Assert.DoesNotContain("can't", pair.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("couldn't", pair.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Kerf's limit", pair.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("by construction", pair.Message, StringComparison.Ordinal);
+    }
+
+    // Where Kerf doesn't take the two as one screw, it searches them as before, and the fit is said with the cause. Swarf
+    // takes threads as going together with axes up to 1e-4 mm apart, and up to 4.5e-5 rad out of line; Kerf's screw takes
+    // one axis. A bolt 5e-5 mm aside of its hole's axis, and one turned 0.0005° (8.7e-6 rad) about X, which also moves its
+    // axis 4.4e-5 mm aside where it starts, 5 mm below the X axis. Kerf proves them apart (at least 0.049 mm, measured), so the
+    // fit is still a note, but "at most", with the least and why it is no closer.
+    [Theory]
+    [InlineData(5e-5, 0.0, "their axes are 0.00005 mm apart, so it could only search them")]
+    [InlineData(0.0, 0.0005, "their axes are 0.0000506 mm apart and 0.0005° out of line, so it could only search them")]
+    public async Task A_bolt_a_little_off_its_holes_axis_is_said_with_the_cause_where_Kerf_only_searches_it(double aside, double tilt, string cause)
+    {
+        var plate = Box(20, 20, 10, "plate");
+        var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
+            ("kind", Choice("threaded")), ("thread", Choice("M5"))).WithName("tapped");
+        var rod = Node.Create("part.cylinder", 1, ("diameter", Mm(5)), ("height", Mm(20))).WithName("rod");
+        var lowered = Moved(rod, 0, 0, -5, "lowered");
+        var face = new Selector(Selects.Faces, new NodeReference(lowered.Id), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null);
+        var bolt = Node.Create("op.thread", 1, ("face", face), ("thread", Choice("M5")), ("chamfer", new Literal(new BooleanValue(false)))).WithName("bolt");
+        var placed = tilt == 0
+            ? Moved(bolt, aside, 0, 0, "bolt_at")
+            : Node.Create("op.rotate", Registry.Default.Find("op.rotate")!.Version, ("shape", new NodeReference(bolt.Id)), ("axis", new Literal(AxisValue.Named("X")!)),
+                          ("angle", new Literal(new NumberValue(tilt, Dimension.Angle)))).WithName("bolt_at");
+        var graph = Graph.Of(plate, rod, lowered, bolt, List(hole, placed)).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
+        var pair = Assert.Single((await Check(graph)).Pairs);
+        output.WriteLine($"{pair.Kind} {pair.Code} {pair.Distance:R}");
+        output.WriteLine(pair.Message);
+        Assert.Equal((FitKind.Fit, "swarf.fit-thread"), (pair.Kind, pair.Code));
+        Assert.StartsWith("Tapped and bolt_at: their M5 threads go together, at most 0.099", pair.Message, StringComparison.Ordinal);
+        Assert.Contains("but couldn't prove there is no nearer place: Kerf proves a thread's distance only where both turn about one axis with one pitch, and ", pair.Message, StringComparison.Ordinal);
+        Assert.Contains(cause, pair.Message, StringComparison.Ordinal);
     }
 
     [Fact]

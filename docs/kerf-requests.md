@@ -101,6 +101,29 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.9
+
+*27 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 43afe6d47, which adds to offline.8
+exact shells of tapered extrusions and a check of every other shell (K3f, its decisions 3221 to 3225), rounded taper
+corners (K-19, `TaperCorners.Rounded` and `Edge.Degenerate`, decision 3226) and proved distances between a thread's
+helical faces (K-29, decisions 11401 to 11405). Swarf compiled unchanged: `Solid.ExtrudeTaper`'s two new optional
+parameters break only callers compiled against the old signature, and Swarf asks no rounded corners (that is lane
+S-19's). What changed in Swarf:*
+
+- *What the review of `kerf/offline-7` and `kerf/offline-8` asked of Kerf's distances between threads (Check fit said "at
+  most 0.0999 mm … by construction" at M3 to M6, and couldn't check M8 to M12 to the end, `swarf.fit-unproven`) is
+  answered, unreleased: a bolt in step in its tapped hole is proved to 2e-7, about 5e-6 with a chamfered tip, and Check
+  fit settles the fit by that proof (C9, C30). A pair Kerf only searches (axes or pitches a little apart) is said with
+  that cause.*
+- *A tapered Extrude shelled inwards is exact: Swarf's square and disc tapers of 5° and 10°, shelled 1 mm, hold their
+  volumes in closed form within a part in a million (`ShellTests`), as they did on offline.8, with the same faces and
+  edges. The taper of decision 3214 (a line meeting an arc at 1e-3 rad, 5° over 4, shelled 0.5 mm in), which Kerf's
+  offset refused, now builds, 180.59661 mm³: a saved model with such a shell gives a solid where it gave an error. A
+  taper's shell whose inside would cross itself is refused `modeling.taper-changes-shape` with its limit, said in Shell's
+  words (C9). No kept file shells a taper, and every kept file gives its recorded results.*
+- *Request 57 is not answered: `geometry.conversion-inexact` still carries no bound in the model's units, so a distance
+  measured through such an approximation still proves nothing of its least.*
+
 ## Open
 
 ### 57. `geometry.conversion-inexact` on a distance carries a bound in the model's units

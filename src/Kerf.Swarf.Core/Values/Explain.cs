@@ -158,6 +158,18 @@ public static class Explain
                        $"Make the walls {Clear(bound)} mm thick or less, clear of where those faces meet; if it still fails, another pair of faces comes closer first.")
                     : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet.",
                        "Make the walls thinner: they must fit inside the solid's thinnest part.")),
+        // A taper's shell whose other side would cross itself (Kerf 0.10.0-offline.9, its decisions 3221 to 3223): Kerf
+        // shells a tapered extrusion exactly, its inside the taper's own sides moved in by the thickness, and refuses one
+        // whose inside would lose a side or have a hole meet its outline, as the taper itself is refused, with the most
+        // thickness that keeps its shape as its limit. Kerf's words, which say which, are the detail.
+        new(["op.shell"], ["modeling.taper-changes-shape", "modeling.taper-corner-unmet"], c =>
+            (c.Value("modeling.taper-changes-shape", DiagnosticValue.Limit) ?? c.Value("modeling.taper-corner-unmet", DiagnosticValue.Limit)) is { } most
+                ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
+                   $"would cross itself (a side shrinks away, or a hole meets the outline), so the thickest walls that keep its shape are just under {Limit(most)}.",
+                   $"Make the walls {Fits(most)} thick or less.")
+                : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
+                   "would cross itself (a side shrinks away, or a hole meets the outline).",
+                   "Make the walls thinner, or the taper smaller.")),
         // An offset that left a face's own out (Kerf 0.10.0): the result came back, wrong, and is refused.
         new(["op.shell", "op.thicken"], ["offset.face-left-out"], c =>
             ($"The {c.Noun} with {(c.Operation == "op.shell" ? $"walls {c.Mm("thickness")} thick" : $"a thickness of {c.Mm("thickness")}")} came out wrong: " +
@@ -167,8 +179,9 @@ public static class Explain
                  : "Thicken by less, or thicken the faces apart from the feature next to them.")),
         // Kerf's offset says no cause here, so none is claimed as certain: walls too thick for the solid are the usual one,
         // but Kerf's offset also fails where two faces meet nearly tangent (its decision 3214: a taper's exact sides, a plane
-        // and a cone meeting at a thousandth of a radian, shelled 0.5 mm in, fail where its earlier lofted sides shelled),
-        // where the walls may well fit.
+        // and a cone meeting at a thousandth of a radian, shelled 0.5 mm in, failed where its earlier lofted sides shelled),
+        // where the walls may well fit. From Kerf 0.10.0-offline.9 a taper is shelled exactly, its sides moved (decisions
+        // 3221 to 3223), and that one builds; any other solid is still shelled by Kerf's offset, which can still fail so.
         new(["op.shell"], ["result.invalid", "modeling.offset-failed", "offset.*"], c =>
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
              "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +

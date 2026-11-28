@@ -798,37 +798,38 @@ public static class FitChecks
         flanks ??= apart;
         if (flanks is { Proved: false } loose && loose.Least <= Meeting)
         {
-            // In step, the flanks are the allowances' fit by construction, and what is unproved is Kerf's limit: it can't yet
-            // prove a distance between helical faces (B-splines it searches; its decision 11305, "Not changed"), which for
-            // the coarse threads (M8, M10, M12) leaves no least at all. Said so plainly, and still a warning, as Kerf hasn't
-            // shown they don't touch. Out of step there is no construction to stand on.
+            // Kerf proves a thread's distance where both threads' faces are ruled helicoids of one screw (Kerf 0.10.0-offline.9,
+            // its decision 11401: a bolt in its hole, M3 to M12, coarse and fine, in step or not, either hand, to 2e-7, and to
+            // about 5e-6 with a chamfered tip), so a pair it can't prove apart at all isn't one screw to Kerf: said with
+            // the cause, and still a warning, as Kerf hasn't shown they don't touch.
             return new FitPair(a, b, FitKind.Unchecked, Unproven, loose.Approximated
                 ? $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together{(thread.InStep ? ", in step" : " but aren't in step")}, but couldn't be checked to the end: " +
                   $"Kerf found their flanks about {Checks.Fine(loose.Found)} mm apart through an approximation it kept past its tolerance, so it proved nothing of how near " +
                   "they come, and whether the threads touch isn't known."
-                : thread.InStep
-                ? $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, in step, so their flanks are the fit their allowances leave by construction " +
-                  $"({Mm(thread.Allowances)} mm on the diameter between them), and Kerf found them {Checks.Fine(loose.Found)} mm apart; but Kerf can't yet prove a distance " +
-                  $"between the helical faces of threads of this size, so it couldn't rule out a nearer place, and whether the threads touch isn't proved. " +
-                  "This is Kerf's limit, not a fault in the model."
-                : $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together but aren't in step (one is moved along the axis by other than whole pitches), and " +
-                  $"couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart " +
-                  "and couldn't prove there is no nearer place, so whether the threads touch isn't known.")
+                : $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together{(thread.InStep ? ", in step" : " but aren't in step (one is moved along the axis by other than whole pitches)")}, " +
+                  $"but couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart and couldn't prove there is no nearer place, " +
+                  $"so whether the threads touch isn't known. {NotOneScrew(thread)}.")
             {
                 Distance = loose.Found, Nearest = near,
             };
         }
 
-        // The fit is the allowances' only where the threads are in step (one helix): then a flanks' figure Kerf couldn't
-        // prove the least is the allowances' by construction. Out of step, the flanks are nearer than the allowances leave,
-        // and a figure Kerf couldn't prove is said with the least it does prove.
+        // The flanks' figure is Kerf's, proved: from offline.9 even where its least was reached all along a helix. It is said
+        // to four places (Checks.Fine), never rounded to the 0.1 the allowances give by hand: that figure, δz/√(1 + tan² 30° +
+        // (P/2πr)²), takes the flanks for planes at one radius and is first order, and Kerf's exact least lies within
+        // about 5e-6 of it (M5 in step 0.0998678 against the hand's 0.099865, its decision 11401). A least Kerf proves
+        // only to a search's share (a pair it couldn't take as one screw) is said beside the figure where it shows.
         var f = flanks.Value;
-        var figure = f.Proved ? $"{Mm(f.Found)} mm apart" : $"at most {Checks.Fine(f.Found)} mm apart";
+        var shown = Checks.Fine(f.Found);
+        var figure = f.Proved ? $"{shown} mm apart" : $"at most {shown} mm apart";
+        var least = f.Proved
+            ? Checks.Fine(f.Least) == shown ? "" : $" (Kerf proves at least {Checks.Fine(f.Least)} mm)"
+            : $" (Kerf proves at least {Checks.Fine(f.Least)} mm, but couldn't prove there is no nearer place: {NotOneScrew(thread)})";
         var fit = thread.InStep
-            ? $"their {thread.Size} threads go together, {figure} on their flanks at the nearest: the fit their allowances leave{(f.Proved ? "" : " by construction")} " +
+            ? $"their {thread.Size} threads go together, {figure} on their flanks at the nearest{least}: the fit their allowances leave " +
               $"({Mm(thread.Allowances)} mm on the diameter between them)"
             : $"their {thread.Size} threads go together but aren't in step (one is moved along the axis by other than whole pitches), {figure} on their flanks at the nearest" +
-              $"{(f.Proved ? "" : $" (Kerf proves at least {Checks.Fine(f.Least)} mm)")}: nearer than the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)";
+              $"{least}: nearer than the fit their allowances leave ({Mm(thread.Allowances)} mm on the diameter between them)";
         // Out of step, a bolt is usually placed by a slip, and its flanks are nearer than the allowances leave: a warning,
         // not a quiet note, though Kerf proves them apart (decided by the directing session, 27 November 2026; the owner
         // may reverse it).
@@ -889,9 +890,45 @@ public static class FitChecks
                 Distance = apart.Found, Nearest = near,
             };
 
+    // Why Kerf didn't prove a thread pair's distance, as far as Swarf can tell it: Kerf proves it only where both threads turn
+    // about one axis with one pitch (its decision 11401), and Swarf takes threads as going together a little short of that
+    // (axes within 1e-4 mm of each other and 4.5e-5 rad of one line, pitches within 1e-6 mm). Where Swarf sees no such
+    // difference, the cause is Kerf's, and said as such, not guessed.
+    private static string NotOneScrew(ThreadPair thread)
+    {
+        var axes = new List<string>();
+        if (thread.Aside > 1e-9)
+        {
+            axes.Add($"{Checks.Fine(thread.Aside)} mm apart");
+        }
+
+        if (thread.Aslant > 1e-12)
+        {
+            axes.Add($"{Checks.Fine(thread.Aslant * 180 / Math.PI)}° out of line");
+        }
+
+        var off = new List<string>();
+        if (axes.Count > 0)
+        {
+            off.Add($"their axes are {string.Join(" and ", axes)}");
+        }
+
+        if (thread.PitchApart > 1e-12)
+        {
+            off.Add($"their pitches differ by {Checks.Fine(thread.PitchApart)} mm");
+        }
+
+        return off.Count > 0
+            ? $"Kerf proves a thread's distance only where both turn about one axis with one pitch, and {string.Join(" and ", off)}, so it could only search them"
+            : "Kerf proves a thread's distance where it finds both threads' faces are the helical faces of one screw, and it didn't find these so, so it could only search them";
+    }
+
     /// <summary>A tapped hole's thread and a bolt's that go together; <c>InStep</c> where they are one helix, so the bolt's
-    /// crest lies where the hole's form puts it (a bolt moved along the axis by other than whole pitches isn't).</summary>
-    private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch, bool InStep)
+    /// crest lies where the hole's form puts it (a bolt moved along the axis by other than whole pitches isn't).
+    /// <c>Aside</c>, <c>Aslant</c> and <c>PitchApart</c> are how far the two are from one screw (their axes apart in
+    /// millimetres and out of line in radians, their pitches' difference), within what Swarf takes as going together.</summary>
+    private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch, bool InStep,
+                                     double Aside, double Aslant, double PitchApart)
     {
         private (double R, double H) Of(Kerf.Geometry.Point3D at)
         {
@@ -960,7 +997,9 @@ public static class FitChecks
                 var phi = Math.Atan2(Dot(p.Across, across), Dot(p.Across, q.Across));
                 var crest = along + way * (m.LeftHanded ? -1 : 1) * phi / (2 * Math.PI) * q.Pitch;
                 var inStep = Math.Abs(crest - p.Pitch * Math.Round(crest / p.Pitch)) <= 1e-4;
-                return new ThreadPair(m.Size, 2 * major, p, Math.Min(lo, boltLo), Math.Max(hi, boltHi), p.Major, Math.Min(p.Minor, q.Minor), p.Pitch, inStep);
+                var cross = (p.Axis.Y * q.Axis.Z - p.Axis.Z * q.Axis.Y, p.Axis.Z * q.Axis.X - p.Axis.X * q.Axis.Z, p.Axis.X * q.Axis.Y - p.Axis.Y * q.Axis.X);
+                return new ThreadPair(m.Size, 2 * major, p, Math.Min(lo, boltLo), Math.Max(hi, boltHi), p.Major, Math.Min(p.Minor, q.Minor), p.Pitch, inStep,
+                                      Math.Sqrt(Dot(off, off)), Math.Asin(Math.Min(1, Math.Sqrt(Dot(cross, cross)))), Math.Abs(p.Pitch - q.Pitch));
             }
         }
 
