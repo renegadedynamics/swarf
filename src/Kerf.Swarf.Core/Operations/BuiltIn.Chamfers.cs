@@ -77,10 +77,10 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Chamfered(i, solid)),
         Export = e => (e.Literal("kind") as ChoiceValue)?.Choice switch
         {
-            TwoLengths => $"FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\"), {e["length"]}, {e["second"]}, null).Value",
-            LengthAndAngle => $"FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\"), {e["length"]}, " +
-                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]}).Value",
-            _ => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}).Value",
+            TwoLengths => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\"), {e["length"]}, {e["second"]}, null)).Value",
+            LengthAndAngle => $"Warned.Kept(FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\"), {e["length"]}, " +
+                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]})).Value",
+            _ => $"Warned.Kept(Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]})).Value",
         },
     };
 

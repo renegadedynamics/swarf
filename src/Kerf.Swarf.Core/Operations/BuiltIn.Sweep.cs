@@ -126,7 +126,7 @@ public static partial class BuiltIn
                 ? e["sketch"]
                 : $"({path}.LocationAt(0, frameMethod: {frenet} ? FrameMethod.Frenet : FrameMethod.Corrected) * {e["sketch"]})";
             var corners = TransitionOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "transformed");
-            return Combined(e, "sweep", $"Sweep({sketch}, {path}, new SweepOptions {{ IsFrenet = {frenet}, Transition = Transition.{corners} }}).Value");
+            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new SweepOptions {{ IsFrenet = {frenet}, Transition = Transition.{corners} }})).Value");
         },
     };
 

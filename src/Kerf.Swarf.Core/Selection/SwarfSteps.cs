@@ -360,8 +360,9 @@ public static class SwarfSteps
 
     // Kerf's record of what the operation made (Kerf 0.10.0 gives it as a result): it fails only where there is no record
     // (modeling.no-history), which Problem refuses first; met anyway, it is the same refusal, never "made nothing".
+    // Its warnings are the selection's, kept as the node's (Warned.Kept), as the exported code keeps them.
     private static ShapeList<T> Last<T>(Result<ShapeList<T>> made) where T : IShape =>
-        made.TryGetValue(out var list) ? list
+        Warned.Kept(made).TryGetValue(out var list) ? list
         : throw Unrecorded("Swarf can't say what the node made: Kerf keeps no record of what that operation makes.", "Choose another rule for them.");
 
     /// <summary>
@@ -723,10 +724,10 @@ public static class SwarfSteps
             /// <summary>The edges an operation made, by Kerf's record: what it brought in or created; everything, where what it
             /// was given held no solid (an extrusion of a sketch). None is an error, as in the graph. Kerf's record fails only
             /// where there is none, which Maker refuses first, so its Value is there.</summary>
-            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), made.Edges(Select.Last).Value, made.Faces(Select.Last).Value.Count);
+            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), Warned.Kept(made.Edges(Select.Last)).Value, Warned.Kept(made.Faces(Select.Last)).Value.Count);
 
             /// <summary>The faces an operation made, by the same rule.</summary>
-            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), made.Faces(Select.Last).Value, made.Edges(Select.Last).Value.Count);
+            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), Warned.Kept(made.Faces(Select.Last)).Value, Warned.Kept(made.Edges(Select.Last)).Value.Count);
 
             private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, int otherLast) where T : IShape
             {

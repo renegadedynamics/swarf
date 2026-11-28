@@ -371,7 +371,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("edges", carriesOn: "edges"),
         Evaluate = i => OfSolid(i.Edges("edges"), "A fillet rounds",
             solid => Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius")))),
-        Export = e => $"Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]}).Value",
+        Export = e => $"Warned.Kept(Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})).Value",
     };
 
     // Chamfer: BuiltIn.Chamfers.cs (one length, two lengths, or a length and an angle).
@@ -410,8 +410,8 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
             solid => Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
                 new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] }))),
-        Export = e => $"Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
-                      $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
+        Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+                      $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
     };
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked

@@ -1,0 +1,149 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// A join in a node's work keeps its warnings (C10). By its name a join can't be told from a list's <c>Add</c>, so the text
+/// net (<see cref="KerfEntryPointTests"/>) can't catch one; read by type it can: Swarf's core is compiled from its source
+/// here, and every call of Kerf's <c>Add</c> that gives a <c>Kerf.Result</c> in the folders whose code runs as a node's work
+/// must go to what keeps its warnings (<c>Warned.Kept</c>, <c>Checks.Ask</c>, <c>Results.From</c>), be given back by its
+/// method (whose callers are then read the same way), or be tried (<c>Warned.Trying</c>), by <see cref="KeptResults"/>.
+/// </summary>
+public sealed class NodeJoinsTests(ITestOutputHelper output)
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // The folders of Swarf's core whose code runs as a node's work (as the text net names them).
+    private static readonly string[] NodeFolders = ["Operations", "Sketching", "Evaluation", "Selection"];
+
+    // Where an unkept join is allowed, by its member, how many times, and why; none now.
+    private static readonly Dictionary<string, (int Count, string Why)> Allowed = new(StringComparer.Ordinal);
+
+    // Swarf's core compiled from its source, with the usings the project has implicitly, against what the test process
+    // loads but Swarf's own assemblies (the source is the core here).
+    private static (CSharpCompilation Compilation, List<SyntaxTree> Read) Core()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "Kerf.Swarf.Core")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var core = Path.Combine(root.FullName, "src", "Kerf.Swarf.Core");
+        var options = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new List<SyntaxTree>();
+        var read = new List<SyntaxTree>();
+        var sep = Path.DirectorySeparatorChar;
+        foreach (var path in Directory.EnumerateFiles(core, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var relative = Path.GetRelativePath(core, path);
+            if (relative.StartsWith($"obj{sep}", StringComparison.Ordinal) || relative.StartsWith($"bin{sep}", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path);
+            trees.Add(tree);
+            if (NodeFolders.Any(f => relative.StartsWith(f + sep, StringComparison.Ordinal)))
+            {
+                read.Add(tree);
+            }
+        }
+
+        trees.Add(CSharpSyntaxTree.ParseText(
+            "global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; global using System.Net.Http; " +
+            "global using System.Threading; global using System.Threading.Tasks;", options));
+        var references = ExportSweep.References.Value.Where(r => Path.GetFileName(r.Display) is { } name && !name.StartsWith("Kerf.Swarf.", StringComparison.Ordinal)).ToList();
+        var compilation = CSharpCompilation.Create("Kerf.Swarf.Core", trees, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
+        return (compilation, read);
+    }
+
+    [Fact]
+    public void Every_join_in_a_nodes_work_keeps_its_warnings()
+    {
+        var (compilation, read) = Core();
+        // Every Add in the code read is bound, so none is passed over as unknown: a call Roslyn can't bind (the source
+        // generators' parts are missing here) is one whose join can't be told, and fails.
+        var unbound = new List<string>();
+        var joins = 0;
+        foreach (var tree in read)
+        {
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var call in tree.GetRoot(Token).DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                var name = call.Expression switch
+                {
+                    MemberAccessExpressionSyntax m => m.Name.Identifier.Text,
+                    IdentifierNameSyntax i => i.Identifier.Text,
+                    _ => null,
+                };
+                if (name != "Add")
+                {
+                    continue;
+                }
+
+                var info = model.GetSymbolInfo(call, Token);
+                if (info.Symbol is IMethodSymbol bound)
+                {
+                    joins += bound.ContainingAssembly?.Name?.StartsWith("Kerf", StringComparison.Ordinal) == true && !bound.ContainingAssembly.Name.StartsWith("Kerf.Swarf", StringComparison.Ordinal) ? 1 : 0;
+                    continue;
+                }
+
+                unbound.Add($"{Path.GetFileName(tree.FilePath)}:{call.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: {call}");
+            }
+        }
+
+        output.WriteLine($"{read.Count} files read, {joins} of Kerf's Adds.");
+        Assert.True(unbound.Count == 0, "Adds that can't be bound, so whether each is a join can't be told:\n" + string.Join("\n", unbound));
+        // The net reads joins at all: Swarf's core has a good many.
+        Assert.True(joins >= 10, $"Only {joins} of Kerf's Adds were found.");
+
+        var sites = KeptResults.Find(compilation, KeptResults.Rules.Joins, read);
+        var counted = sites.GroupBy(s => s.Member).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var problems = sites.Where(s => !Allowed.ContainsKey(s.Member))
+            .Select(s => $"{Path.GetFileName(s.Tree.FilePath)}: {s}").ToList();
+        Assert.True(problems.Count == 0, "Joins in a node's work whose warnings aren't kept:\n" + string.Join("\n", problems));
+        var allowed = Allowed.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}: {a.Value.Count}").ToList();
+        var found = counted.Where(c => Allowed.ContainsKey(c.Key)).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}: {c.Value}").ToList();
+        Assert.True(allowed.SequenceEqual(found), "The allowances and the joins found differ:\nallowed:\n" + string.Join("\n", allowed) + "\nfound:\n" + string.Join("\n", found));
+    }
+
+    [Fact]
+    public void The_join_net_catches_a_join_left_unkept_and_passes_one_kept()
+    {
+        // A small source of Swarf's shape: a node's join kept, given back and kept by its caller, made the node's value, and
+        // tried; and the ways round it, a join read bare, tested, or held and dropped.
+        const string source = """
+            using Kerf; using Kerf.Modeling;
+            namespace Kerf.Swarf.Core { public static class Warned { public static Result<T> Kept<T>(Result<T> r) => r; public static T Trying<T>(System.Func<T> w) => w(); } }
+            namespace Kerf.Swarf.Core.Operations
+            {
+                public static class Results { public static object From(Result<Part> r) => r; }
+                public static class Node
+                {
+                    public static Part Kept(Part a, Part b) => Warned.Kept(a.Add(b)).Value;
+                    private static Result<Part> Passed(Part a, Part b) => a.Add(b);
+                    public static Part PassedKept(Part a, Part b) => Warned.Kept(Passed(a, b)).Value;
+                    public static object Value(Part a, Part b) => Results.From(a.Add(b));
+                    public static bool Tried(Part a, Part b) => Warned.Trying(() => a.Add(b).IsSuccess);
+                    public static Part Bare(Part a, Part b) => a.Add(b).Value;
+                    public static bool Tested(Part a, Part b) => a.Add(b).TryGetValue(out _);
+                    public static Part Held(Part a, Part b) { var j = a.Add(b); return j.Value; }
+                    public static Part PassedDropped(Part a, Part b) => Passed(a, b).Value;
+                    public static void List(System.Collections.Generic.List<int> l) => l.Add(1);
+                }
+            }
+            """;
+        var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest), cancellationToken: Token);
+        var compilation = CSharpCompilation.Create("Kerf.Swarf.Core", [tree], ExportSweep.References.Value.Where(r => !Path.GetFileName(r.Display)!.StartsWith("Kerf.Swarf.", StringComparison.Ordinal)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.Empty(compilation.GetDiagnostics(Token).Where(d => d.Severity == DiagnosticSeverity.Error));
+        var sites = KeptResults.Find(compilation, KeptResults.Rules.Joins, [tree]);
+        Assert.Equal(["Node.Bare", "Node.Held", "Node.PassedDropped", "Node.Tested"], sites.Select(s => s.Member).Order(StringComparer.Ordinal));
+    }
+}

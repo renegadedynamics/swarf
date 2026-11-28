@@ -738,12 +738,26 @@ public static partial class BuiltIn
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         if (after.Volume - target.Volume < count * shape.Volume * (1 - 1e-9))
         {
-            var inside = all.Where(p => BoxOf(p.n, p.s).Within(box, Holes.OnFace) &&
-                                        target.Add(Piece(p.n, p.s)).TryGetValue(out var with) && Same(with.Volume, target.Volume)).ToList();
+            // Each copy's join with the target only answers whether it adds anything (Checks.Ask): where Kerf leaves that in
+            // doubt, the copy may add nothing, and is said so, never passed over.
+            var asked = all.Where(p => BoxOf(p.n, p.s).Within(box, Holes.OnFace))
+                .Select(p => (Piece: p, Asked: Checks.Ask(target.Add(Piece(p.n, p.s)), target.Shape, Piece(p.n, p.s)))).ToList();
+            var inside = asked.Where(a => a.Asked.Sure is { } with && Same(with.Volume, target.Volume)).Select(a => a.Piece).ToList();
+            var unsure = asked.Where(a => a.Asked.Doubtful).Select(a => a.Piece).ToList();
             if (inside.Count > 0)
             {
                 found.Add(new Notice(JoinNothing, $"{Of(inside, count, each)} add{(inside.Count == 1 ? "s" : "")} nothing{Counting(inside, count, each)}: " +
                                                   $"{Which(inside, count, each)}, wholly inside the target.")
+                {
+                    Try = fit,
+                });
+            }
+
+            if (unsure.Count > 0)
+            {
+                found.Add(new Notice(JoinNothing, $"{Of(unsure, count, each)} may add nothing{Counting(unsure, count, each)}: {Which(unsure, count, each)}: whether " +
+                                                  $"{(unsure.Count == 1 ? "it lies" : "they lie")} wholly inside the target isn't known, as Kerf's join that tells failed or gave a " +
+                                                  "warning that leaves it in doubt (said with this node's).")
                 {
                     Try = fit,
                 });

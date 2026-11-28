@@ -716,8 +716,8 @@ public sealed partial class Drawing
     /// closed loops (SketchFaces, written into the program), as the node keeps them.</param>
     public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null, bool everyClosedPath = false) =>
         everyClosedPath
-            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(MakeRegions({Edges("s")}).Value, {NamedEdges("s")})))({CSharpSolved(node, indent, reference, was)})"
-            : $"MakeRegions({Edges(CSharpSolved(node, indent, reference, was))}).Value";
+            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(Warned.Kept(MakeRegions({Edges("s")})).Value, {NamedEdges("s")})))({CSharpSolved(node, indent, reference, was)})"
+            : $"Warned.Kept(MakeRegions({Edges(CSharpSolved(node, indent, reference, was))})).Value";
 
     /// <summary>
     /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
@@ -737,8 +737,8 @@ public sealed partial class Drawing
         return Profile.Count == 0 || Profile.All(loose.Contains)
             ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
             : everyClosedPath
-                ? $"new Sketch(SketchFaces.Nested(MakeRegions({Edges(solved)}).Value, {NamedEdges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
-                : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
+                ? $"new Sketch(SketchFaces.Nested(Warned.Kept(MakeRegions({Edges(solved)})).Value, {NamedEdges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
+                : $"new Sketch(Warned.Kept(MakeRegions({Edges(solved)})).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is
@@ -835,12 +835,15 @@ public sealed partial class Drawing
         if (rules.Count > 0)
         {
             // Solved without its derived geometry, then with it worked out from that solve, as the app solves it (C20).
-            var first = following ? $"s => SketchFollow.Solve(s, {was})" : "s => s.Solve()";
+            // The first solve is a stage the sketch is solved again from (SketchDerived.FirstSolve, tried): the last solve's warnings
+            // are the sketch's, kept by SketchDerived.Value.
+            var first = following ? $"s => SketchFollow.Solve(s, {was})" : "SketchDerived.FirstSolve";
             return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {first},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}))";
         }
 
+        // The solve's warnings kept, as the node keeps them (its solution's issues, which are the result's).
         return !following
-            ? code.Append('\n').Append(indent).Append("    .Solve().Value").ToString()
+            ? code.Insert(0, "Warned.Kept(").Append('\n').Append(indent).Append("    .Solve()).Value").ToString()
             : $"SketchFollow.Solve({code}, {was})";
     }
 

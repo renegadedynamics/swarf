@@ -297,10 +297,10 @@ build.
   `kerf/offline-8`), Kerf's `integration/offline` at 0cc1dc904, which adds to offline.7 cheaper history that Trace reads
   after a transformation (K7c), tapers followed exactly with rule C at sharp corners (K3e), and its loud batch (a mesh's
   `proven`, inner overlaps under 0.001 at nought, an honest `DistanceResult.Allowance`, approximations kept past their
-  tolerance said as `geometry.conversion-inexact`, an undecided classification, a fillet's corner filling measured: C9's
+  tolerance said as `geometry.conversion-inexact`, an undecided classification, a fillet's corner filling measured: C10's
   and C30's *Changed* of 27 November); offline.7 (26 November 2026, `kerf/offline-7`, Kerf at d3cd51256) added to
   offline.6 the proved distances
-  (`fix/distance-to`, `fix/distance-pairs`: C9's *Changed* of 26 November) and the controlled loft, which Swarf doesn't
+  (`fix/distance-to`, `fix/distance-pairs`: C10's *Changed* of 26 November) and the controlled loft, which Swarf doesn't
   use yet; offline.3 (24 November 2026, `chore/kerf-0.10-offline-3`, Kerf at 947933aa8) carried K1a (closed meshes and
   the mesh writers) and K2 (the classifier's proved crossings, `Containment.Unknown`). **No build that needs this folder is shipped,
   tagged or released.** **When GitHub is back, undo it in one change,** once Kerf 0.10.0 (or whatever version carries
@@ -1344,6 +1344,43 @@ node's value or kept by hand); and the code the exported program is written as, 
 what a shorthand raises and say it twice; a node's work within another's (a sketch's solve) gathers as before, its value
 carrying its warnings out, where the outer node tells them by their words. With that, the claim above holds for a
 node's questions too.
+
+*Changed* (*proposed*, 28 November 2026, `fix/exported-code-keeps-warnings`): **the exported program keeps every Kerf
+warning on a result it takes**, as the node says it: each generator writes `Warned.Kept(…).Value` round a Kerf operation
+whose value it goes on with (a fillet, a chamfer of each kind, a shell's and an offset's, a split, a thickening, a sweep, an
+extrusion, a loft, a revolution, a text's, a sketch's regions and solve, a hole's tool, an imported STEP's and mesh's, a
+selector's record of what a node made), and the hole's cut keeps its own (`HolePlaces.Drilled`, its tool made once as the
+node makes it). A program that keeps one carries `Warned` and begins
+afresh in each Build (it did only where a check of Swarf's warned), and its header says so. The node keeps a hole's tool's
+warnings too, and a Made by selector's record's, which it had dropped; and a pattern's join of a copy with its target, which
+only asks whether the copy adds anything, goes through `Checks.Ask`: one in doubt "may add nothing", said, never passed over. **A net reads the exported code by type** (`KeptResults`, compiled with Roslyn): every
+kept file's program, with each choice of each node in turn, and the sweep's models, Swarf's helpers in them included; a call
+that gives a `Kerf.Result` and is Kerf's (not the Result type's own factories), or a helper's that gives one on as it is
+(followed through its returns), must go to `Warned.Kept` or `Checks.Ask`, be given back by its method, be tried
+(`Warned.Trying`), or be a local whose result or its `Diagnostics` go to those (or `Warned.Keep`, `Warned.KeepOnce`) in its
+member, or a helper's parameter that goes there (such a helper keeps what it is given); anything else, a bare `.Value`,
+`TryGetValue` or `IsSuccess` among them, fails, but four sketch solves carried out of their method in a record and kept where
+the exported code takes them (`SketchDerived.Value`, `SketchFollow.Solve`), listed with why; as does a result kept twice (a
+helper that keeps one, kept again by its caller). And operations' programs are run with a warning forced on every Kerf
+result their own steps take, each of which must be said in `Warned.Said`. **Feature depth's results, each decided**:
+
+| Where | Kind | What a warning does |
+|---|---|---|
+| A taper's outline offsets: whether it keeps its shape (the whole outline, a hair, the holes filled, each face grown), its area along the length (the guard's), a wire's grown area (the allowance), where it changes shape, and Through's length | a question (`Checks.Ask` of any result, `offset.approximate` read by the guard as before) | kept as the node's once; one Kerf made and warned of leaves the judgement in doubt, outside a trial. No side is safe of a shape, so the judge goes on as it would, and says what it decided is unsure: a taper it gives is said unchecked (`swarf.taper-unchecked`, "Swarf couldn't be sure this taper keeps the profile's shape"), one it refuses has "so it may not be so" beside its reason. The outermost of Tapered and Through holds the doubt, so a tapered Through's length and its taper share it |
+| Through's prism in line with the profile | a question, part of the Boolean's | kept once; in doubt as a doubtful Boolean there is (`swarf.through-unsure`, or refused, `swarf.through-unjudged`). The material in line is judged once, and the node says what it found from that judgement (it asked the Boolean again, and counted its warning twice) |
+| Up to a face's prism | the value: a piece of it is the node's | kept with the piece that is given (`Warned.Keep`), not with a prism tried the other way and passed over |
+| A chamfer's figures that fit (each length, the angle), a refused taper's faces Kerf can't taper, its advised figures | trials (`Warned.Trying`) | not the node's; every figure advised is one a trial built |
+| A sketch's first solve, before its pattern's or offset's copies are added | a stage the sketch is solved again from | its issues are the final solve's to say; the final solve's are kept (`SketchDerived.Value`, `SketchFollow.Solve`) |
+
+**A join in a node's work is caught by type too** (`NodeJoinsTests`): Swarf's core is compiled from its source in the test,
+and every call of Kerf's `Add` that gives a `Kerf.Result` in the folders that run as a node's work must go to `Warned.Kept`,
+`Checks.Ask` or `Results.From`, be given back, or be tried; an `Add` that can't be bound fails, as whether it is a join
+can't be told. The text net now reads Kerf.Modeling's Boolean operations (`Operations.Split`, `Operations.Intersect`, the
+holes' cuts, `CutSheet`, and those called bare) in a node's work as it reads a shape's, kept or counted. **What it doesn't
+cover**: the App's, the Scene's and the heads' own code (only Swarf's core is compiled); in Swarf's core, any Kerf result in
+a node's work that isn't a join or a Boolean (a fillet whose value isn't the node's, a solve) is still read only where the
+exported program runs it; a local kept later is read as far as its member, not along every path; and the forced run
+forces only the model's own steps, Swarf's helpers being forced by their own tests (`KerfSeam`).
 
 *Changed* (*proposed*, 24 November 2026, `chore/kerf-0.10-offline-3`, Kerf 0.10.0-offline.3 answering request 43):
 **a point Kerf can't place inside or outside is never taken as outside.** Kerf's classifier now says so
@@ -3759,9 +3796,9 @@ the choices are there for those who want them.
   November 2026, `kerf/offline-8`): Kerf 0.10.0-offline.8 carries `proven` (its decision 11301), so a mesh Kerf proves
   past the tolerance is said "are meshed further … at least *measured*, none more than *largest*" (the bump extruded at
   0.001 mm, the duct's check mesh at 0.01 mm), and one it only can't confirm "may be"; a node's mesh warning is said the
-  same way (C9). An STL's or a 3MF's writer's warnings are kept on the export. Kerf's `largest` is said as "Kerf bounds it
+  same way (C10). An STL's or a 3MF's writer's warnings are kept on the export. Kerf's `largest` is said as "Kerf bounds it
   at about …", never as a most no point passes, as it is sampled on some surfaces (an offset's; request 54 asks Kerf to
-  say which), and every other warning of a check's mesh is said beside the checks (C9's entry point).
+  say which), and every other warning of a check's mesh is said beside the checks (C10's entry point).
 - **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the
@@ -4690,7 +4727,7 @@ truly, with a test from the reviewer's case.
   changed.
 
 *Changed* (*proposed*, 26 November 2026, `kerf/offline-7`, Kerf 0.10.0-offline.7): **a pair is judged by what Kerf
-proves of its distance** (C9's `Checks.Proof`): closer than the least gap where Kerf's figure is (two real points are
+proves of its distance** (C10's `Checks.Proof`): closer than the least gap where Kerf's figure is (two real points are
 that close), clear only where even the least Kerf proves is not. Between, the pair is too near the line to call, and
 warned: **borderline** (`swarf.fit-borderline`, `FitKind.Borderline`) where Kerf proved the figure to within its
 allowance (a thousandth of it), saying the allowance and the least it may be; **not checked** (`swarf.fit-unproven`)
@@ -4711,7 +4748,7 @@ STL's bodies that Kerf can't prove meet or don't are said as not checked (`swarf
 three pairs by name with what Kerf found and the least it proved. A mesh's gap, measured on its triangles by Swarf's own
 geometry, is exact for them, as before. The summary counts borderline pairs: "1 pair is too near the line to call".
 
-*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C9): **a gap of
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C10): **a gap of
 exactly the least gap is quiet again, decided by Kerf's proof.** A pair is too close where Kerf's figure is under the least
 gap by more than a millionth (`FitChecks.AtTheGap` is now `Checks.AtTheLine`, 1e-6 mm, where it was 1e-9), clear where the
 least Kerf proves is no more than that under it, and borderline only between. With closed forms proved to 1e-7, two
@@ -4724,7 +4761,7 @@ and go to Kerf's intersection: two cubes 0.0005 into each other share 0.05 mm³,
 share 1e-7 mm³, under the overlap's least, and touch "sharing only 0.0000001 mm³, too little to count as an overlap",
 never "with nothing shared", which is said only where Kerf's intersection shares nothing. A pair Kerf couldn't prove apart
 at all "may even touch or overlap". A check mesh Kerf proves past its tolerance (`proven`) is said to be off, "a point of
-the mesh is at least …", where offline.7 could say only "may be". Threads are unchanged (C9: Kerf proves no least of their
+the mesh is at least …", where offline.7 could say only "may be". Threads are unchanged (C10: Kerf proves no least of their
 helical flanks); *changed* in round 2: a pair of coarse threads in step whose flanks Kerf can't prove apart at all (M8,
 M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flanks are the allowances' fit by
 construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the

@@ -121,6 +121,7 @@ public static class SketchDerived
             Made.AddOrUpdate(final, derived.Shapes);
         }
 
+        // The first solve was a stage the sketch is solved again from: what Kerf said of it, the second solve says of the whole.
         return new Solving(last, derived.Shapes, null, derived.Said, 2);
     }
 
@@ -318,6 +319,11 @@ public static class SketchDerived
         return solution.Edges(true).Where(e => kept.Contains(e.Id)).Select(e => (Kerf.Topology.IShape)e.Edge);
     }
 
+    /// <summary>The exported code's first solve of a sketch with derived geometry, before its copies are added: a stage the
+    /// sketch is solved again from (<see cref="Solve"/>), so tried (<see cref="Warned.Trying"/>), as the last solve's
+    /// warnings are the whole sketch's (<see cref="Value"/>), as the node says its last solution's issues.</summary>
+    public static Kerf.Result<SketchSolution> FirstSolve(ConstrainedSketch sketch) => Warned.Trying(() => sketch.Solve());
+
     /// <summary>The solution of a sketch solved with its derived geometry; where a rule couldn't be followed, or the solve
     /// failed, an exception saying why, as the app's error does.</summary>
     public static SketchSolution Value(Solving solving)
@@ -333,7 +339,8 @@ public static class SketchDerived
             Warned.Add(said.Code, said.Words + ".");
         }
 
-        return solving.Result.Value;
+        // The last solve's warnings are the sketch's, kept as the node keeps its solution's issues.
+        return Warned.Kept(solving.Result).Value;
     }
 
     /// <summary>The sketch's derived geometry, worked out from where <paramref name="solution"/> has what it copies.</summary>

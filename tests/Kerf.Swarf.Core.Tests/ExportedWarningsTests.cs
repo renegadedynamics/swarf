@@ -1,0 +1,208 @@
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The exported program keeps every warning Kerf gives on a result it takes (C10), as the app says them on the node: read by
+/// type over every kept file's program, each with every choice of every node in turn (so each kind of a chamfer, a hole, a
+/// result's combining is written), and the sweep's own models (<see cref="KeptResults"/>); and shown by running programs
+/// with a warning forced on every Kerf result their own steps take, each of which the program must say.
+/// </summary>
+[Kerf.Swarf.Tests.RunsLong(100, "Every kept file exported with each choice of each node, 825 programs, compiled and read by type: 1 min 40 s on a loaded machine (28 November 2026).")]
+public sealed class ExportedWarningsTests(ITestOutputHelper output)
+{
+    // The programs: every kept file as it is and with each choice of each of its nodes in turn, and the sweep's models,
+    // each once by its text.
+    // Made once for both tests: exporting them all takes most of a minute.
+    private static readonly Lazy<Task<List<(string Label, string Code)>>> Made = new(Make);
+
+    private static Task<List<(string Label, string Code)>> Programs() => Made.Value;
+
+    private static async Task<List<(string Label, string Code)>> Make()
+    {
+        var root = ExportSweep.Root();
+        var graphs = new List<(string Label, Graph Graph)>();
+        foreach (var file in ExportSweep.KeptFiles(root))
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), CancellationToken.None));
+            graphs.Add((file, graph));
+            foreach (var node in graph.AllNodes())
+            {
+                if (Registry.Default.Find(node.Operation) is not { } operation)
+                {
+                    continue;
+                }
+
+                foreach (var parameter in operation.Parameters.Where(p => p.Choices is { Count: > 1 }))
+                {
+                    var now = (node.Arguments.GetValueOrDefault(parameter.Name) as Literal)?.Value as ChoiceValue;
+                    foreach (var option in parameter.Choices!.Where(o => o.Key != now?.Choice))
+                    {
+                        graphs.Add(($"{file}, {node.Name ?? node.Operation} {parameter.Name} = {option.Key}",
+                                    graph.Replace(node.WithArgument(parameter.Name, new Literal(new ChoiceValue(option.Key))))));
+                    }
+                }
+            }
+        }
+
+        graphs.AddRange(SweepModels.All());
+        var programs = new List<(string, string)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (label, graph) in graphs)
+        {
+            string code;
+            try
+            {
+                code = CSharpExport.Export(graph);
+            }
+            catch (ExportException)
+            {
+                continue;
+            }
+
+            if (seen.Add(code))
+            {
+                programs.Add((label, code));
+            }
+        }
+
+        return programs;
+    }
+
+    // Where a result is kept further off than the net reads (a record carries it out of its method), by the site as the net
+    // says it, and why; each must still be found, so none outlives its reason.
+    private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
+    {
+        ["SketchDerived.Solve: its warnings aren't kept: held(stage).Solve()"] =
+            "the last solve, carried out in Solving.Result and kept by SketchDerived.Value, the exported code's one taker of it (the node says its solution's issues)",
+        ["SketchFollow.Follow: its warnings aren't kept: sketch.Solve()"] =
+            "following's solve of the sketch as it is: given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve, else a step superseded",
+        ["SketchFollow.Follow: its warnings aren't kept: Placed(sketch, null, paths, 0, _ => null).Solve()"] =
+            "following's measuring of the drawing as stored, the start of its search, which the solve it ends on supersedes",
+        ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
+            "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
+    };
+
+    [Fact]
+    public async Task Every_Kerf_result_an_exported_program_takes_keeps_its_warnings()
+    {
+        var programs = await Programs();
+        var compilation = ExportSweep.Compiled([.. programs.Select(p => p.Code)], out var trees, out var broken);
+        foreach (var (at, why) in broken)
+        {
+            output.WriteLine($"Doesn't compile, so not read: {programs[at].Label}: {why}");
+        }
+
+        var sites = KeptResults.Find(compilation);
+        // A helper Swarf writes into every program that uses it is said once, with the programs it is in; a step of the model's
+        // own, with the first program it is in.
+        var gone = Allowed.Keys.Where(k => sites.All(s => s.ToString() != k)).ToList();
+        var said = sites.Where(s => !Allowed.ContainsKey(s.ToString())).GroupBy(s => s.ToString()).Select(g =>
+        {
+            var labels = g.Select(s => programs[trees.IndexOf(s.Tree)].Label).Distinct().ToList();
+            return $"{g.Key}\n    in {labels[0]}{(labels.Count > 1 ? $" and {labels.Count - 1} more" : "")}";
+        }).Order(StringComparer.Ordinal).ToList();
+        output.WriteLine($"{programs.Count} programs read.");
+        Assert.True(programs.Count > 300, $"Only {programs.Count} programs were read.");
+        Assert.True(said.Count == 0, $"{said.Count} Kerf results an exported program takes without keeping their warnings:\n{string.Join("\n", said)}");
+        Assert.True(gone.Count == 0, $"Allowances no longer needed: take them off:\n{string.Join("\n", gone)}");
+    }
+
+    /// <summary>
+    /// Every operation's kept file (but those that cut a thread, which take minutes, and the problems, which refuse), with
+    /// each choice of its nodes in turn, run with a warning forced on every Kerf result the model's own steps take: each one
+    /// that Kerf made must be said in <c>Warned.Said</c>, by its own words, so a step that drops it is shown.
+    /// </summary>
+    [Fact]
+    public async Task Exported_programs_say_a_warning_forced_on_each_Kerf_result_their_steps_take()
+    {
+        var root = ExportSweep.Root();
+        var programs = (await Programs()).Where(p => p.Label.StartsWith("operations/", StringComparison.Ordinal) &&
+                                                    !ExportSweep.Threaded(root, p.Label.Split(", ")[0])).ToList();
+        var compilation = ExportSweep.Compiled([.. programs.Select(p => p.Code)], out var trees, out var broken);
+        var forcedCode = new List<string>();
+        var labels = new List<string>();
+        var sites = 0;
+        for (var i = 0; i < programs.Count; i++)
+        {
+            if (broken.ContainsKey(i))
+            {
+                continue;
+            }
+
+            var (code, count) = Forced(trees[i], compilation.GetSemanticModel(trees[i]), i);
+            if (count == 0)
+            {
+                continue;
+            }
+
+            sites += count;
+            forcedCode.Add(code);
+            labels.Add(programs[i].Label);
+        }
+
+        var forced = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        AppContext.SetData(ForcedKey, forced);
+        var words = new List<IReadOnlyList<string>>();
+        try
+        {
+            // A program that doesn't compile is a fault of the rewriting, so none may.
+            var built = ExportSweep.Build(forcedCode, null, words: words);
+            var broke = built.Select((b, i) => (b, i)).Where(x => x.b is InvalidProgramException).Select(x => $"{labels[x.i]}: {((Exception)x.b!).Message}").ToList();
+            Assert.True(broke.Count == 0, $"Forced programs that don't compile:\n{string.Join("\n", broke.Take(5))}");
+        }
+        finally
+        {
+            AppContext.SetData(ForcedKey, null);
+        }
+
+        // Each forced site Kerf made a result at, by its program and its place: said by that program, in its own words.
+        var made = forced.Select(f => f.Split(':')).Select(f => (Program: int.Parse(f[0]["Sweep".Length..], System.Globalization.CultureInfo.InvariantCulture), Site: f[1])).Distinct().ToList();
+        var unsaid = made.Where(m => !words[m.Program].Contains($"geometry.conversion-inexact: {Words(m.Site)}"))
+            .Select(m => $"{labels[m.Program]}: {Words(m.Site)}, not said").Distinct().ToList();
+        output.WriteLine($"{forcedCode.Count} programs run, {sites} Kerf results forced, {made.Count} made as they ran.");
+        Assert.True(made.Count >= 40, $"Only {made.Count} forced results were made.");
+        Assert.True(unsaid.Count == 0, $"{unsaid.Count} forced warnings an exported program didn't say:\n{string.Join("\n", unsaid)}");
+    }
+
+    private const string ForcedKey = "swarf.sweep.forced";
+
+    private static string Words(string site) => $"forced at {site}";
+
+    // The program with every call of Kerf's that gives a result, in the model's own methods (not Swarf's helpers, which
+    // the tests of Swarf's own code force), given a warning as it is made: wrapped in SweepForced, which says the site was
+    // made (to ForcedKey) and adds geometry.conversion-inexact with its place as Kerf's words. The program's text without its
+    // namespace, and how many sites.
+    private static (string Code, int Count) Forced(SyntaxTree tree, SemanticModel model, int program)
+    {
+        var root = tree.GetRoot();
+        var modelClass = root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>().First(c => c.Identifier.Text == "Model");
+        var calls = modelClass.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>()
+            .Where(c => c.Ancestors().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>().First() == modelClass)
+            .Where(c => model.GetSymbolInfo(c).Symbol is IMethodSymbol m && m.ReturnType is INamedTypeSymbol { Name: "Result", ContainingNamespace.Name: "Kerf" } &&
+                        m.ContainingAssembly.Name.StartsWith("Kerf", StringComparison.Ordinal) && m.ContainingType.Name != "Result")
+            .ToList();
+        var site = 0;
+        var rewritten = root.ReplaceNodes(calls, (original, call) => SyntaxFactory.ParseExpression($"SweepForced({call}, {++site})").WithTriviaFrom(call));
+        var helper = SyntaxFactory.ParseMemberDeclaration(
+            "private static Kerf.Result<T> SweepForced<T>(Kerf.Result<T> made, int site) => !made.TryGetValue(out var value) ? made : " +
+            $"Kerf.Result<T>.Success(value, System.Collections.Immutable.ImmutableArray.ToImmutableArray(System.Linq.Enumerable.Append(made.Diagnostics, Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, " +
+            $"SweepMade(\"forced at \" + site)))));")!;
+        var made = SyntaxFactory.ParseMemberDeclaration(
+            $"private static string SweepMade(string words) {{ ((System.Collections.Concurrent.ConcurrentQueue<string>)System.AppContext.GetData(\"{ForcedKey}\")!).Enqueue(typeof(Model).Namespace + \":\" + words[\"forced at \".Length..]); return words; }}")!;
+        var withHelper = rewritten.ReplaceNode(rewritten.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>().First(c => c.Identifier.Text == "Model"),
+            rewritten.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>().First(c => c.Identifier.Text == "Model").AddMembers(helper, made));
+        var text = withHelper.ToFullString();
+        var head = $"namespace Sweep{program}\n{{\npublic static class Model";
+        text = text.Replace(head, "public static class Model", StringComparison.Ordinal);
+        text = text[..text.LastIndexOf("\n}\n", StringComparison.Ordinal)] + "\n";
+        return (text, site);
+    }
+}
