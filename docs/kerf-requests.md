@@ -113,14 +113,14 @@ S-19's). What changed in Swarf:*
 - *What the review of `kerf/offline-7` and `kerf/offline-8` asked of Kerf's distances between threads (Check fit said "at
   most 0.0999 mm … by construction" at M3 to M6, and couldn't check M8 to M12 to the end, `swarf.fit-unproven`) is
   answered, unreleased: a bolt in step in its tapped hole is proved to 2e-7, about 5e-6 with a chamfered tip, and Check
-  fit settles the fit by that proof (C9, C30). A pair Kerf only searches (axes or pitches a little apart) is said with
+  fit settles the fit by that proof (C10, C30). A pair Kerf only searches (axes or pitches a little apart) is said with
   that cause.*
 - *A tapered Extrude shelled inwards is exact: Swarf's square and disc tapers of 5° and 10°, shelled 1 mm, hold their
   volumes in closed form within a part in a million (`ShellTests`), as they did on offline.8, with the same faces and
   edges. The taper of decision 3214 (a line meeting an arc at 1e-3 rad, 5° over 4, shelled 0.5 mm in), which Kerf's
   offset refused, now builds, 180.59661 mm³: a saved model with such a shell gives a solid where it gave an error. A
   taper's shell whose inside would cross itself is refused `modeling.taper-changes-shape` with its limit, said in Shell's
-  words (C9). No kept file shells a taper, and every kept file gives its recorded results.*
+  words (C10). No kept file shells a taper, and every kept file gives its recorded results.*
 - *Request 57 is not answered: `geometry.conversion-inexact` still carries no bound in the model's units, so a distance
   measured through such an approximation still proves nothing of its least.*
 

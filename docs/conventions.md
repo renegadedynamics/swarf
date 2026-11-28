@@ -296,7 +296,7 @@ build.
   names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.9`** (27 November 2026,
   `kerf/offline-9`), Kerf's `integration/offline` at 43afe6d47, which adds to offline.8 exact shells of tapered extrusions
   and a check of every other shell (K3f), rounded taper corners and `Edge.Degenerate` (K-19, which Swarf doesn't offer
-  yet), and proved distances between a thread's helical faces (K-29: C9's and C30's *Changed* of 27 November,
+  yet), and proved distances between a thread's helical faces (K-29: C10's and C30's *Changed* of 27 November,
   `kerf/offline-9`); offline.8 (27 November 2026, `kerf/offline-8`, Kerf at 0cc1dc904) added to offline.7 cheaper history that Trace reads
   after a transformation (K7c), tapers followed exactly with rule C at sharp corners (K3e), and its loud batch (a mesh's
   `proven`, inner overlaps under 0.001 at nought, an honest `DistanceResult.Allowance`, approximations kept past their
@@ -4752,7 +4752,7 @@ M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flan
 construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the
 model. A borderline pair's least is said with as many places as tell it from the line ("as little as 0.1999999 mm"),
 cut down, never rounded up to the gap.
-*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C9):
+*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C10):
 **a thread's fit is settled by Kerf's proof.** A bolt in step in its tapped hole, M3 to M12, is the threads' fit, a quiet
 note, with Kerf's figure and no word of a limit: "their M8 threads go together, 0.0999 mm apart on their flanks at the
 nearest: the fit their allowances leave (0.4 mm on the diameter between them)". The figure is said to four places
