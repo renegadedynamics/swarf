@@ -371,12 +371,11 @@ public sealed partial class MainView
     /// and each body said as it is meshed. The store is never held: the maker goes on editing, and the export is of the
     /// graph as it was. Null where it was refused or cancelled, which is said. Its Cancel, and what it says, are shown at
     /// once, never behind a message waiting to be dismissed (see BannerMessage): a warning about what was just written
-    /// mustn't wait behind something else.
+    /// mustn't wait behind something else. Cancel is shown before the export waits for the results it is of, and cancels
+    /// that wait too: while a long evaluation ran, the export was begun but showed nothing, and couldn't be cancelled.
     /// </summary>
     private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden, bool asDrawn = false)
     {
-        await Store.Idle;
-        var s = Store.State;
         using var cancel = new CancellationTokenSource();
         var shown = $"Exporting as {ShapeExport.TypeName(format)}…";
         ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true);
@@ -395,6 +394,8 @@ public sealed partial class MainView
         });
         try
         {
+            await Store.Idle.WaitAsync(cancel.Token);
+            var s = Store.State;
             // The print checks' findings where the panel has them for this very state; an export never runs them itself.
             var report = Model.Print.Stale ? null : Model.Print.Report;
             var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token,

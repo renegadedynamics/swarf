@@ -27,9 +27,9 @@ public sealed class BannerNowUiTests
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
     // A plate, its top rounded by a suppressed fillet, the fillet selected: exported as STL, it warns that a step is off.
-    private static async Task<(Window Window, MainView View)> Suppressed()
+    private static async Task<(Window Window, MainView View)> Suppressed(Core.Evaluation.Evaluator? evaluator = null)
     {
-        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post(), evaluator: evaluator), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -80,6 +80,47 @@ public sealed class BannerNowUiTests
         Assert.True(cancel.IsEffectivelyEnabled);
         Assert.Contains(Unrelated, view.Waiting);
         await export;
+        await Settle(window, view);
+        Assert.Contains(Unrelated, view.Waiting);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_export_begun_while_the_model_is_worked_out_shows_its_Cancel_at_once_and_Cancel_ends_the_wait()
+    {
+        // An export waits for the results it is of. It once showed nothing while it waited, so with an error shown the
+        // maker saw no sign of the export and had no Cancel until the model was worked out (and a test that looked for
+        // Cancel at once failed whenever the store hadn't settled). The evaluator's work is held behind a gate the test
+        // opens, so the model stays being worked out for as long as the test looks.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        gate.SetResult();
+        Core.Evaluation.Scheduler held = async (work, token) =>
+        {
+            await Volatile.Read(ref gate).Task.WaitAsync(token).ConfigureAwait(false);
+            return await Task.Run(work, token).ConfigureAwait(false);
+        };
+        var (window, view) = await Suppressed(new Core.Evaluation.Evaluator(scheduler: held));
+        view.ShowMessage(Unrelated);
+        await Settle(window, view);
+        Volatile.Write(ref gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var plate = Tree.AllNodes(view.Store.State.Graph).Single(n => n.Name == "plate").Id;
+        view.Store.Dispatch(s => Commands.SetArgument(s, plate, "height", Mm(25)));
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(view.Store.Idle.IsCompleted);
+
+        var export = view.ExportShapeAsync(ShapeFormat.Stl);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(export.IsCompleted);
+        Assert.Contains("Exporting as STL", Banners(view), StringComparison.Ordinal);
+        Assert.Contains(Unrelated, view.Waiting);
+        Find<Button>(view, "ExportCancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await export;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("The export was cancelled; nothing was written.", Banners(view));
+        Assert.Null(((FakeFiles)view.Files).Exported);
+        Assert.False(view.Store.Idle.IsCompleted); // the model is still being worked out: the wait, not the work, ended
+
+        gate.SetResult();
         await Settle(window, view);
         Assert.Contains(Unrelated, view.Waiting);
         window.Close();
