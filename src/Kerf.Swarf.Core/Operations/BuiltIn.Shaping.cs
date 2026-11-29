@@ -129,7 +129,7 @@ public static partial class BuiltIn
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, "thickening", $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == EachSide ? "true" : "false")} }}).Value");
+            return Combined(e, "thickening", $"Warned.Kept(Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == EachSide ? "true" : "false")} }})).Value");
         },
     };
 
@@ -201,7 +201,7 @@ public static partial class BuiltIn
                 }
                 : new PartValue(part) { Warnings = kerf };
         },
-        Export = e => $"Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")}).Value",
+        Export = e => $"Warned.Kept(Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})).Value",
     };
 
     /// <summary>The warning of a split whose plane doesn't cross the solid, so the whole of it comes back.</summary>

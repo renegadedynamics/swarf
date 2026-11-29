@@ -360,8 +360,9 @@ public static class SwarfSteps
 
     // Kerf's record of what the operation made (Kerf 0.10.0 gives it as a result): it fails only where there is no record
     // (modeling.no-history), which Problem refuses first; met anyway, it is the same refusal, never "made nothing".
+    // Its warnings are the selection's, kept as the node's (Warned.Kept), as the exported code keeps them.
     private static ShapeList<T> Last<T>(Result<ShapeList<T>> made) where T : IShape =>
-        made.TryGetValue(out var list) ? list
+        Warned.Kept(made).TryGetValue(out var list) ? list
         : throw Unrecorded("Swarf can't say what the node made: Kerf keeps no record of what that operation makes.", "Choose another rule for them.");
 
     /// <summary>
@@ -445,7 +446,8 @@ public static class SwarfSteps
 
         // Nothing brought, and every face and edge a rebuilt one of the solid it was given: a mirror, made as a new
         // solid, records its copy so. Which of them it "made" is all or none, and the record can't say which a maker means.
-        if (record is { Brought.Count: 0, Before.Count: > 0 } && Last(model.Faces(Select.Last)).Count == 0 && Last(model.Edges(Select.Last)).Count == 0)
+        // Both records read only to word this refusal (tried: their warnings aren't a result's), as the exported code reads them.
+        if (record is { Brought.Count: 0, Before.Count: > 0 } && Warned.Trying(() => Last(model.Faces(Select.Last)).Count == 0 && Last(model.Edges(Select.Last)).Count == 0))
         {
             return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records every face and edge of its result as one of the solid it was given, " +
                               "rebuilt where it went, so the record can't tell what it made from what it was given.",
@@ -723,12 +725,13 @@ public static class SwarfSteps
             /// <summary>The edges an operation made, by Kerf's record: what it brought in or created; everything, where what it
             /// was given held no solid (an extrusion of a sketch). None is an error, as in the graph. Kerf's record fails only
             /// where there is none, which Maker refuses first, so its Value is there.</summary>
-            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), made.Edges(Select.Last).Value, made.Faces(Select.Last).Value.Count);
+            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), Warned.Kept(made.Edges(Select.Last)).Value, () => Warned.Trying(() => made.Faces(Select.Last).Value.Count));
 
             /// <summary>The faces an operation made, by the same rule.</summary>
-            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), made.Faces(Select.Last).Value, made.Edges(Select.Last).Value.Count);
+            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), Warned.Kept(made.Faces(Select.Last)).Value, () => Warned.Trying(() => made.Edges(Select.Last).Value.Count));
 
-            private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, int otherLast) where T : IShape
+            // The other kind's record is read only to word a refusal, as the node reads it (tried: its warnings aren't a result's).
+            private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, System.Func<int> otherLast) where T : IShape
             {
                 var record = made.History!;
                 var result = record.Brought.Count == 0 && record.Before.Count > 0 && record.Before.All(b => b.Solids().Count == 0) && made.Solids().Count > 0 ? all : last;
@@ -739,7 +742,7 @@ public static class SwarfSteps
                 }
 
                 return result.Count > 0 ? result
-                    : record.Brought.Count == 0 && record.Before.Count > 0 && otherLast == 0
+                    : record.Brought.Count == 0 && record.Before.Count > 0 && otherLast() == 0
                         ? throw new Refused("swarf.made-by-unrecorded", "Swarf can't say what it made: Kerf records its result as the solid it was given, rebuilt where it went.")
                         : throw new Refused("swarf.made-by-nothing", "It made none: everything of its result was there before it.");
             }

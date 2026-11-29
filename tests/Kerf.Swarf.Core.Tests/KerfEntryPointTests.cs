@@ -49,7 +49,7 @@ public sealed class KerfEntryPointTests
     // A Boolean by a shape's or a part's own name for it (Kerf's Common, Cut, Fuse and Section of a shape, Kerf.Modeling's
     // Common and Subtract of a part), by Kerf.Modeling's operations (Split, Intersect, the holes' cuts, a shell's CutSheet),
     // outside the code that runs as a node's work: there no node keeps its warnings, so every one must go through the entry
-    // point or be counted here. A join (Add) can't be told by its name from a list's, and isn't caught. The view's own
+    // point or be counted here. A join (Add) can't be told by its name from a list's, so is read by type instead (NodeJoinsTests). The view's own
     // section (Model.Section) and the entry point itself (Intersections.Common) are Swarf's.
     private static readonly Regex OutsideBoolean =
         new(@"(?<!\b(Model|Intersections))\.\s*(Common|Cut|Fuse|Section|Subtract)\s*\(|\bOperations\s*\.\s*(Split|Intersect)\s*\(|\b(CutHole|CutCounterBoreHole|CutCounterSinkHole|CutSheet)\s*\(");
@@ -64,6 +64,10 @@ public sealed class KerfEntryPointTests
     // keeps its warnings for the node, the call's whole receiver the first argument of Warned.Kept (a result the node goes
     // on with), Checks.Ask (one it only asks a question of) or Results.From (the node's value); any other is counted below.
     private static readonly Regex NodeBoolean = new(@"(?<!\b(Model|Intersections|BooleanOperations))\.\s*(Common|Cut|Fuse|Section|Subtract)\s*\(");
+
+    // Kerf.Modeling's operations that are Booleans (Split and Intersect by the class, the holes' cuts and a shell's however
+    // called) inside a node's work: kept as a shape's Boolean is (S-21's review: only the shape's names were read there).
+    private static readonly Regex NodeOperation = new(@"\bOperations\s*\.\s*(Split|Intersect)\s*\(|\b(CutHole|CutCounterBoreHole|CutCounterSinkHole|CutSheet)\s*\(");
 
     private static readonly Regex Keeping = new(@"(\bWarned\s*\.\s*Kept|\bChecks\s*\.\s*Ask|(?<![\w.])Ask|\bResults\s*\.\s*From)\s*\(\s*$");
 
@@ -86,6 +90,7 @@ public sealed class KerfEntryPointTests
         [("Pictures.cs", "mesh")] = (1, "an assistant's picture: drawn, never measured"),
         [("Pictures.cs", "render")] = (1, "an assistant's picture: drawn, never measured"),
         [("Intersections.cs", "boolean")] = (2, "the entry point for Swarf's intersections outside a node: its call, and Kerf's code for an empty result"),
+        [("BuiltIn.Shaping.cs", "unkept")] = (1, "Split, the node's value, its warnings said on it by hand (Notice.Of), but modeling.not-split where Swarf says its own"),
         [("BuiltIn.Merged.cs", "unkept")] = (2, "Apply, the Join, Cut or Intersect node's own Boolean of one tool, whose one caller keeps it (Warned.Kept)"),
     };
 
@@ -118,18 +123,20 @@ public sealed class KerfEntryPointTests
             var calls = KerfCalls.AsEnumerable();
             var full = Path.GetFullPath(path);
             var inNode = nodes.Any(n => full.StartsWith(n, StringComparison.Ordinal));
-            calls = inNode ? calls.Append(("unkept", NodeBoolean)) : calls.Append(("boolean", OutsideBoolean));
+            calls = inNode ? calls.Append(("unkept", NodeBoolean)).Append(("unkept", NodeOperation)) : calls.Append(("boolean", OutsideBoolean));
             if (UsingOperations.IsMatch(text))
             {
-                calls = calls.Append(("operations", BareBoolean));
+                // Called bare: in a node, kept or counted as any Boolean there is.
+                calls = calls.Append((inNode ? "unkept" : "operations", BareBoolean));
             }
 
             foreach (var (name, call) in calls)
             {
                 foreach (Match m in call.Matches(text))
                 {
-                    // In a node, a Boolean whose result goes straight to what keeps its warnings is kept.
-                    if (name == "unkept" && Kept(text, m.Index))
+                    // In a node, a Boolean whose result goes straight to what keeps its warnings is kept: read back from the dot
+                    // before its name, or where it is called bare, from its name.
+                    if (name == "unkept" && Kept(text, Anchor(m)))
                     {
                         continue;
                     }
@@ -152,6 +159,16 @@ public sealed class KerfEntryPointTests
         var allowed = Allowed.OrderBy(a => a.Key).Select(a => $"{a.Key.File} {a.Key.Name}: {a.Value.Count}").ToList();
         var found = seen.OrderBy(a => a.Key).Select(a => $"{a.Key.Item1} {a.Key.Item2}: {a.Value}").ToList();
         Assert.True(allowed.SequenceEqual(found), "The allowances and the calls found differ:\nallowed:\n" + string.Join("\n", allowed) + "\nfound:\n" + string.Join("\n", found));
+    }
+
+    // Where a match's call is read back from: the dot before the operation's name (Operations.Split, a.Subtract), or the
+    // name itself where it is called bare (CutHole), whose receiver, if any, Before reads back over.
+    private static int Anchor(Match m)
+    {
+        var name = Regex.Match(m.Value, @"(\w+)\s*\($");
+        var at = m.Index + name.Index;
+        var dot = m.Value.LastIndexOf('.', name.Index > 0 ? name.Index - 1 : 0);
+        return dot >= 0 && m.Value[(dot + 1)..name.Index].Trim().Length == 0 ? m.Index + dot : at;
     }
 
     /// <summary>
@@ -530,6 +547,31 @@ public sealed class KerfEntryPointTests
         {
             var code = Code(source);
             Assert.Contains(NodeBoolean.Matches(code), m => !Kept(code, m.Index));
+        }
+
+        // And Kerf.Modeling's operations that are Booleans, by the class or however called, the same way in a node.
+        string[] operationsKept =
+        [
+            "var s = Warned.Kept(Kerf.Modeling.Operations.Split(p, plane, Keep.All)).Value;", "var h = Warned.Kept(CutHole(part, at, 3, null));",
+            "var h = Results.From(Operations\n  .Intersect(a, b));", "var c = Checks.Ask(Operations.CutSheet(shell, tools), a, b);",
+        ];
+        foreach (var source in operationsKept)
+        {
+            var code = Code(source);
+            var found = NodeOperation.Matches(code);
+            Assert.NotEmpty(found);
+            Assert.All(found, m => Assert.True(Kept(code, Anchor(m)), source));
+        }
+
+        string[] operationsUnkept =
+        [
+            "var s = Kerf.Modeling.Operations.Split(p, plane, Keep.All).Value;", "if (CutHole(part, at, 3, null).TryGetValue(out var h)) { }",
+            "var c = Operations.CutCounterSinkHole(part, at, 3, 6);", "var c = Warned.Kept(a).Value.CutSheet(tools);",
+        ];
+        foreach (var source in operationsUnkept)
+        {
+            var code = Code(source);
+            Assert.Contains(NodeOperation.Matches(code), m => !Kept(code, Anchor(m)));
         }
     }
 

@@ -29,6 +29,22 @@ internal static class KerfSeam
             ? Result<T>.Success(value, [.. result.Diagnostics, .. seam.Warnings])
             : result;
 
+    private static readonly AsyncLocal<IReadOnlyList<Diagnostic>?> OnQuestions = new();
+
+    /// <summary>Adds <paramref name="warnings"/> to every successful result a node asks a question of other than a Boolean's
+    /// (<see cref="Operations.Checks.Ask{T}(Result{T}, out bool, string[])"/>: a taper's offsets, Through's prism), until
+    /// disposed.</summary>
+    internal static IDisposable Questions(params Diagnostic[] warnings)
+    {
+        var before = OnQuestions.Value;
+        OnQuestions.Value = warnings;
+        return new Restore(() => OnQuestions.Value = before);
+    }
+
+    /// <summary>The question's result with any warnings the seam adds to it.</summary>
+    internal static Result<T> WithQuestion<T>(Result<T> result) =>
+        OnQuestions.Value is { Count: > 0 } seam && result.TryGetValue(out var value) ? Result<T>.Success(value, [.. result.Diagnostics, .. seam]) : result;
+
     /// <summary>Adds <paramref name="warnings"/> to every successful result taken through the entry points until disposed.</summary>
     internal static IDisposable Adding(params Diagnostic[] warnings)
     {

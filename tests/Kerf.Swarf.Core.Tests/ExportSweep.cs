@@ -161,17 +161,43 @@ internal static partial class ExportSweep
 
     // What the programs are compiled against, every assembly the test process can load: read once, as reading them for
     // each build churned about 500 MB of memory a build.
-    private static readonly Lazy<MetadataReference[]> References = new(() =>
+    internal static readonly Lazy<MetadataReference[]> References = new(() =>
         [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p))]);
+
+    /// <summary>The programs compiled together, each in a namespace of its own as <see cref="Build(IReadOnlyList{string})"/>
+    /// compiles them, but unmarked and not run, for what reads their code by type (<see cref="KeptResults"/>). One that
+    /// doesn't compile is taken out, its place in <paramref name="broken"/> with why.</summary>
+    public static CSharpCompilation Compiled(IReadOnlyList<string> programs, out List<SyntaxTree> trees, out Dictionary<int, string> broken)
+    {
+        List<SyntaxTree> parsed = [.. programs.Select((code, i) => CSharpSyntaxTree.ParseText(Namespaced(code, i), new CSharpParseOptions(LanguageVersion.Latest)))];
+        trees = parsed;
+        var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", parsed, References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        broken = [];
+        foreach (var error in compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+        {
+            var at = parsed.IndexOf(error.Location.SourceTree!);
+            if (at < 0)
+            {
+                throw new InvalidOperationException("The programs don't compile, and no one program is to blame: " + error);
+            }
+
+            broken.TryAdd(at, error.GetMessage(CultureInfo.InvariantCulture));
+        }
+
+        return compilation.RemoveSyntaxTrees(broken.Keys.Select(k => parsed[k]));
+    }
+
+    /// <summary>A program in a namespace of its own, <c>Sweep</c> and its place, as the sweep compiles it.</summary>
+    public static string Namespaced(string code, int i) =>
+        code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n";
 
     /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warned.Said</c>, C9); each
     /// Build given the arguments named (<paramref name="arguments"/>, by program), the rest its defaults.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null,
                                       List<string>? strays = null, List<IReadOnlyList<string>>? words = null)
     {
-        var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(
-            code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
-            new CSharpParseOptions(LanguageVersion.Latest)))).ToList();
+        var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(Namespaced(code, i), new CSharpParseOptions(LanguageVersion.Latest)))).ToList();
         var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         // Code that doesn't compile is that program's answer, a fault of its own: taken out, and the rest compiled again.

@@ -739,6 +739,31 @@ public static class Checks
         return new Asked(result, Doubts(warnings));
     }
 
+    /// <summary>
+    /// Any other result of Kerf's a node only asks a question of (an offset of a taper's outline, the prism that finds what
+    /// is in line with a profile), as <see cref="Ask(Kerf.Result{Part}, Kerf.Topology.Shape, Kerf.Topology.Shape)"/> asks a
+    /// Boolean: its warnings kept as the node's, once however often it asks, but those of <paramref name="read"/>, which the
+    /// caller reads and says itself (an offset's <c>offset.approximate</c>, which a taper's guard reads); and whether it is in
+    /// doubt (<paramref name="doubtful"/>): Kerf failed, or gave any other warning. The caller takes its safe side and says so.
+    /// </summary>
+    public static Kerf.Result<T> Ask<T>(Kerf.Result<T> result, out bool doubtful, params string[] read)
+    {
+        // <not-exported>
+        result = Values.KerfSeam.WithQuestion(result); // a test's warning, to show each question takes the safe side (Swarf alone)
+        // </not-exported>
+        if (!result.IsSuccess)
+        {
+            doubtful = true;
+            return result;
+        }
+
+        var warnings = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(result.Diagnostics,
+            d => d.Severity == Kerf.Severity.Warning && System.Array.IndexOf(read, d.Code.Value) < 0));
+        Warned.KeepOnce(warnings);
+        doubtful = warnings.Count > 0;
+        return result;
+    }
+
     // Kerf's codes for a Boolean's answer that is nothing shared, and for one proved wrong at first and made again, exactly
     // (the other way round, or each crossing near a vertex given its own), and checked.
     private const string EmptyResult = "boolean.empty-result";

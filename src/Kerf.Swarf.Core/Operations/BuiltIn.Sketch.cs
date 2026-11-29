@@ -133,9 +133,9 @@ public static partial class BuiltIn
             // face whose selection changed, a plane node's own) are the text's too, as a Sketch's are.
             return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
         },
-        Export = e => OnPlane(e, $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
+        Export = e => OnPlane(e, $"Warned.Kept(MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
                                  $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
-                                 $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)})).Value"),
+                                 $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)}))).Value"),
     };
 
     /// <summary>
@@ -276,10 +276,10 @@ public static partial class BuiltIn
         },
         // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
-        Export = e => $"MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
+        Export = e => $"Warned.Kept(MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
                       "System.Collections.IEnumerable l => l.Cast<object>().SelectMany(item => item switch { ImmutableList<Curve> o => o.Cast<IShape>(), " +
                       "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
-                      "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") }).Value",
+                      "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") })).Value",
     };
 
     // The one plane a sketch, or a list of sketches, lies on (D10): the first's, where every one is on it; none where any
@@ -349,7 +349,7 @@ public static partial class BuiltIn
             // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
             return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
         },
-        Export = e => $"(Sketch)Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]}).Value",
+        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]})).Value",
     };
 
     /// <summary>
@@ -443,7 +443,7 @@ public static partial class BuiltIn
             return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, ((BooleanValue)i["ruled"]).Boolean));
         },
         // Kerf's Loft: its failure is Kerf's, in the code as in the graph.
-        Export = e => Combined(e, "loft", $"Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value"),
+        Export = e => Combined(e, "loft", $"Warned.Kept(Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]})).Value"),
     };
 
     private static Operation Revolve() => new()
@@ -475,7 +475,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
                         OffThePlane(i, Turned(i, Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
-        Export = e => Combined(e, "revolution", $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
+        Export = e => Combined(e, "revolution", $"Warned.Kept(Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]})).Value"),
     };
 
     /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>

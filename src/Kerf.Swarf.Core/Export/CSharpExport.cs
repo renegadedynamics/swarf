@@ -98,7 +98,9 @@ public static class CSharpExport
         code.Append(helpers);
         code.AppendLine("}");
         var text = code.ToString();
-        var keeps = text.Contains("Warned.Add(", StringComparison.Ordinal);
+        // Whatever keeps a warning (Swarf's checks' Warned.Add, Kerf's warnings on a result through Warned.Kept), it is kept
+        // only within a Build, so the program carries Warned exactly where it keeps one.
+        var keeps = text.Contains("public static class Warned", StringComparison.Ordinal);
         var head = text.IndexOf("using System;", StringComparison.Ordinal);
         text = text.Insert(head, writer.Warned(results, keeps, (build + methods).Contains("Edges()", StringComparison.Ordinal) || (build + methods).Contains("Faces()", StringComparison.Ordinal)));
         // Where the code keeps warnings, each Build keeps its own: it begins afresh.
@@ -371,7 +373,7 @@ public static class CSharpExport
     private static readonly IReadOnlyDictionary<string, string[]> Entries = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["Attempts"] = ["Try"],
-        ["HolePlaces"] = ["HoleLocations", "ThroughDepth"],
+        ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
         ["Imported"] = ["ImportedStep", "MeshSolid", "Mended", "DrawingRegions", "DrawingUnited"],
@@ -537,8 +539,8 @@ public static class CSharpExport
             var s = new StringBuilder();
             if (keeps)
             {
-                s.AppendLine("// What Swarf would warn of that this program checks as it runs is kept in Model.Warned.Said, each warning's code and");
-                s.AppendLine("// words (the checks are at the end of the file); it checks no other warning.");
+                s.AppendLine("// What Swarf would warn of that this program checks as it runs, and every warning Kerf gives on what it makes, is kept");
+                s.AppendLine("// in Model.Warned.Said, each warning's code and words (the checks are at the end of the file); it checks no other warning.");
             }
 
             if (Remembered.Count > 0)

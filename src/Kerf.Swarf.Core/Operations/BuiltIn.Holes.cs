@@ -358,12 +358,13 @@ public static partial class BuiltIn
             return noShoulder;
         }
 
-        var made = kind switch
+        // The tool's own warnings are the node's, as the cut's are (C10): Kerf gives them on its result alone.
+        var made = Warned.Kept(kind switch
         {
             "counterbored" => Kerf.Modeling.Operations.MakeCounterBoreHole(size.Radius, size.HeadRadius, size.BoreDepth, depth),
             "countersunk" => Kerf.Modeling.Operations.MakeCounterSinkHole(size.Radius, size.HeadRadius, depth, size.Angle),
             _ => Kerf.Modeling.Operations.MakeHole(size.Radius, depth),
-        };
+        });
         if (!made.TryGetValue(out var hole))
         {
             return ErrorValue.From(made);
@@ -689,6 +690,8 @@ public static partial class BuiltIn
         var holes = new List<int>();
         var regions = new List<Part>();
         var unmeasured = new List<int>();
+        // Whether a region was counted whole, its sliver not taken off, so the figure said is the most it can be.
+        var atMost = false;
         for (var n = 0; n < locations.Count; n++)
         {
             if (risen is null)
@@ -711,11 +714,13 @@ public static partial class BuiltIn
             }
 
             var starts = faces.Where(f => Checks.Decided(q => f.IsInside(q, Holes.OnFace), points[n])).ToList();
-            var region = starts.All(f => f.GeomType == GeomType.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length);
+            var whole = false;
+            var region = starts.All(f => f.GeomType == GeomType.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length, out whole);
             if (region.Volume > 1e-9)
             {
                 holes.Add(n + 1);
                 regions.Add(region);
+                atMost |= whole;
             }
         }
 
@@ -726,7 +731,7 @@ public static partial class BuiltIn
 
         static string Which(List<int> holes) => holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
         why ??= "this Swarf cuts a hole both ways from where it starts. A later Swarf will cut one way, only into the solid.";
-        const string unmeasuredSaid = "Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (said with this node's).";
+        const string unmeasuredSaid = "Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (Kerf's warning is shown with this node's).";
         string said;
         if (holes.Count == 0)
         {
@@ -736,8 +741,12 @@ public static partial class BuiltIn
         {
             // Two holes side by side may reach behind into the same material: it was taken away once, and is counted once;
             // where their union is in doubt, the sum is said as the most it can be.
+            // A region whose start face's sliver couldn't be taken off is counted whole, which is more than was cut behind: the
+            // figure is then the most it can be too.
             var all = regions.Count == 1 ? regions[0] : Checks.Ask(regions[0].Add(regions.Skip(1).Select(r => r.Shape)), regions[0].Shape, regions[1].Shape).Sure;
-            var removed = all is null ? $"up to {NumberValue.Format(regions.Sum(r => r.Volume))}" : NumberValue.Format(all.Volume);
+            var removed = all is null ? $"up to {NumberValue.Format(regions.Sum(r => r.Volume))}"
+                : atMost ? $"up to {NumberValue.Format(all.Volume)}"
+                : NumberValue.Format(all.Volume);
             said = $"{Which(holes)} also cut{(holes.Count == 1 ? "s" : "")} away {removed} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: {why}" +
                    (unmeasured.Count == 0 ? "" : $" {Which(unmeasured)} may cut away material there too: {unmeasuredSaid}");
         }
@@ -751,16 +760,27 @@ public static partial class BuiltIn
 
     // What was cut behind a hole's start, less what lies under the start face's own surface inside its mouth: the face's
     // patch within the mouth, swept down along the hole's axis into the part, is the hole's own to cut. Everything, where
-    // that can't be worked out.
-    private static Part WithoutSliver(Part behind, IReadOnlyList<Face> starts, Location start, double radius, double length)
+    // that can't be worked out, or where Kerf's answer is in doubt, which is more than was cut: then whole is true, so the
+    // figure is said as the most it can be.
+    private static Part WithoutSliver(Part behind, IReadOnlyList<Face> starts, Location start, double radius, double length, out bool whole)
     {
+        whole = true;
         try
         {
             var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
             var down = new Plane(start).ZDir * -length;
             var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
-            // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out.
-            return under.Count > 0 ? Checks.Ask(behind.Subtract(under), behind.Shape, under[0]).Sure ?? behind : behind;
+            // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out. With no patch of the
+            // start face inside the mouth, there is no sliver to take off, and what is behind is exact.
+            if (under.Count == 0)
+            {
+                whole = false;
+                return behind;
+            }
+
+            var less = Checks.Ask(behind.Subtract(under), behind.Shape, under[0]).Sure;
+            whole = less is null;
+            return less ?? behind;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)
         {
@@ -1071,7 +1091,7 @@ public static partial class BuiltIn
         {
             var insert = (ChoiceValue)e.Literal("insert")!;
             var row = insert.Row ?? throw new InvalidOperationException($"The insert {insert.Choice} reached the export without its row.");
-            return $"{e["target"]}.Subtract({places}.Select(l => (Shape)(l * MakeHole({Results.CSharp(row.Number("diameter") / 2)} /* {row.Key} insert */, {depth}).Value).Shape)).Value";
+            return $"Drilled({e["target"]}, {places}, Warned.Kept(MakeHole({Results.CSharp(row.Number("diameter") / 2)} /* {row.Key} insert */, {depth})).Value)";
         }
 
         var size = (ChoiceValue)e.Literal("size")!;
@@ -1089,10 +1109,11 @@ public static partial class BuiltIn
 
         var hole = kind switch
         {
-            "counterbored" => $"MakeCounterBoreHole({radius}, {head}, {bore}, {depth}).Value",
-            "countersunk" => $"MakeCounterSinkHole({radius}, {head}, {depth}, {angle}).Value",
-            _ => $"MakeHole({radius}, {depth}).Value",
+            "counterbored" => $"MakeCounterBoreHole({radius}, {head}, {bore}, {depth})",
+            "countersunk" => $"MakeCounterSinkHole({radius}, {head}, {depth}, {angle})",
+            _ => $"MakeHole({radius}, {depth})",
         };
-        return $"{e["target"]}.Subtract(HoleLocations({e["target"]}, {e["at"]}).Select(l => (Shape)(l * {hole}).Shape)).Value";
+        // The tool made once and its warnings kept, as the node makes and keeps it, then cut at every place.
+        return $"Drilled({e["target"]}, HoleLocations({e["target"]}, {e["at"]}), Warned.Kept({hole}).Value)";
     }
 }

@@ -1206,7 +1206,8 @@ public static class SketchFollow
     {
         var followed = Follow(sketch, was);
         var said = followed.Stopped is { } stopped ? [stopped, .. followed.Troubles] : followed.Troubles;
-        return said.Length == 0 ? followed.Solved.Value
+        // The solve's warnings kept, as the node keeps its solution's issues.
+        return said.Length == 0 ? Warned.Kept(followed.Solved).Value
             // The first's code is the refusal's; any more are said after it, each with its own.
             : throw new Refused(said[0].Code, string.Join(" ", System.Linq.Enumerable.Select(said, (f, n) => n == 0 ? $"{f.Words}." : $"{f.Words} ({f.Code}).")));
     }

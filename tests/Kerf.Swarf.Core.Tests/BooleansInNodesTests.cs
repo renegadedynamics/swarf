@@ -94,9 +94,53 @@ public sealed class BooleansInNodesTests
             var value = await Last(outer, inner, raised, channel, hole);
             var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
             Assert.StartsWith("Hole 1 may also cut away material behind the face it starts on: this Swarf cuts a hole both ways", said.Message, StringComparison.Ordinal);
-            Assert.EndsWith("Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (said with this node's).",
+            Assert.EndsWith("Swarf couldn't measure it, as Kerf's Boolean that finds it failed or gave a warning that leaves it in doubt (Kerf's warning is shown with this node's).",
                             said.Message, StringComparison.Ordinal);
             KeptOnce(value);
+        }
+    }
+
+    [Fact]
+    public async Task A_hole_whose_sliver_Kerf_left_in_doubt_says_the_whole_as_the_most_it_cut()
+    {
+        // HoleTests' cross hole beside a shoulder: into a Ø20 shaft's side, so its start face is curved and the sliver
+        // under it is taken off what is behind (6.72 mm³ left). Warned on that subtraction alone (the Boolean of what is
+        // behind, a few mm³, less the sliver), the sliver isn't taken off: the whole is counted, more than was cut, so the
+        // figure is said as the most it can be, never as exact.
+        var shaft = Node("part.cylinder", ("diameter", Mm(20)), ("height", Mm(20)));
+        var body = Node("part.cylinder", ("diameter", Mm(30)), ("height", Mm(10)));
+        var raised = Node("op.move", ("shape", Ref(body)), ("by", Vector(0, 0, 20)));
+        var joined = Node("op.join", ("target", Ref(shaft)), ("tool", Ref(raised)));
+        var hole = Node("op.hole", ("at", Vector(10, 0, 19)), ("target", Ref(joined)));
+        var plain = Assert.Single((await Last(shaft, body, raised, joined, hole)).Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+        Assert.StartsWith("Hole 1 also cuts away 6.7", plain.Message, StringComparison.Ordinal);
+        using (KerfSeam.Booleans((a, _) => new Part(a).Volume < 100, Inexact()))
+        {
+            var value = await Last(shaft, body, raised, joined, hole);
+            var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+            Assert.StartsWith("Hole 1 also cuts away up to ", said.Message, StringComparison.Ordinal);
+            KeptOnce(value);
+        }
+    }
+
+    [Fact]
+    public async Task Copies_whose_join_Kerf_left_in_doubt_may_add_nothing_said_under_a_code_of_their_own()
+    {
+        // PatternTests' bosses sunk a Step of 2 into a 10 mm plate: the last 3 lie wholly inside it, said as adding nothing.
+        // Warned, whether they do isn't known: said under its own code (swarf.join-unsure), never as the certain
+        // swarf.join-nothing, which would claim what Kerf left in doubt.
+        var thick = Box(40, 20, 10);
+        var boss = Box(4, 4, 4);
+        var high = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 4)));
+        Node Row() => Node("op.pattern-line", ("shape", Ref(high)), Dir(10, 0, -2), Spacing(10, 0, -2), ("count", Plain(4)), ("result", Choice("join")), ("target", Ref(thick)));
+        Assert.Contains((await Last(thick, boss, high, Row())).Warnings, w => w.Code == BuiltIn.JoinNothing);
+        using (Warning())
+        {
+            var value = await Last(thick, boss, high, Row());
+            var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.JoinMayAddNothing);
+            Assert.Contains("may add nothing", said.Message, StringComparison.Ordinal);
+            Assert.Contains("as the join Kerf uses to tell failed or gave a warning that leaves it in doubt", said.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.JoinNothing);
         }
     }
 
@@ -230,7 +274,8 @@ public sealed class BooleansInNodesTests
             Assert.Equal(32000 - 2000, PartOf(value).Volume, 6);
             var said = Assert.Single(value.Warnings, w => w.Code == FeatureDepth.ThroughUnsure);
             Assert.Equal(FeatureDepth.ThroughUnsureSaid, said.Message);
-            Assert.Single(value.Warnings, w => w.Code == "geometry.conversion-inexact");
+            // Kerf's warning once, and met once: the material in line is judged once, never asked again for what to say.
+            Assert.Equal(1, Assert.Single(value.Warnings, w => w.Code == "geometry.conversion-inexact").Count);
         }
     }
 
