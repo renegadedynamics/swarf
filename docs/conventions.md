@@ -293,8 +293,21 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.10`** (28 November 2026,
-  `kerf/offline-10`), Kerf's `integration/offline` at f8b46d212, which adds to offline.9 what each new face, edge and vertex
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.11`** (29 November 2026,
+  `kerf/offline-11`), Kerf's `integration/offline` at 3151c8d4a, which adds to offline.10 sub-shapes listed once each by
+  `IsSame` (K-32, its decision 11501: `Edges()`, `Faces()` and their kin listed by a 31-bit random hash alone, so about one
+  pair in 2³¹ quietly lost one, as when a kept file once counted 18 edges where it has 19; request 58, pinned by
+  `ListingTests`), a certified least in its proof of a thread's helical faces (K-30, decisions 11403 and 11406: at most
+  about 5e-12 of the coefficients' sum below the exact least, where it was up to 2.6e-9), and parallel loops that no
+  longer keep their caller's inputs alive. Probed against offline.10, nothing Swarf shows changed: on 80 models (every
+  operation Swarf offers, new, joined and cut) the faces, edges and vertices come out alike in count, order, orientation
+  and place, with the same volumes, made-by and selections; and Check fit's 42 cases (bolts in their tapped holes M3 to
+  M12, coarse and fine, chamfered or not, in step, out of step and off the axis; pegs in holes, cubes and a cone; nut traps
+  M3 to M12) give the same kinds, codes and words, and Kerf's figures, allowances and least bounds to the last bit. K-30's
+  certified least moves Kerf's proof by under 2.6e-9, well inside the allowance it is read from, which is at least 2e-7
+  (twice the model's tolerance, Kerf's decision 11402), so no proved figure changes; a searched pair's least is the
+  search's, not the screw's. offline.10 (28 November 2026,
+  `kerf/offline-10`, Kerf at f8b46d212) added to offline.9 what each new face, edge and vertex
   was derived from (K-26, `FacesDerivedFrom` and its kin, which Swarf doesn't use yet), a record of its own for `Loft`, and
   the owner's rule B for shells, by which an outward shell's rim is the shell's (C14's *Changed* of 28 November,
   `kerf/offline-10`); offline.9 (27 November 2026, `kerf/offline-9`, Kerf at 43afe6d47) added to offline.8 exact shells of tapered extrusions
