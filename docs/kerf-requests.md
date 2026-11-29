@@ -101,6 +101,23 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.11
+
+*29 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 3151c8d4a, which adds to offline.10
+sub-shapes listed once each by `IsSame` (K-32, decision 11501, request 58), a certified least between a thread's helical
+faces (K-30: decisions 11403 and 11406; at most about 5e-12 of the coefficients' sum below the exact least, where it was
+up to 2.6e-9), and parallel loops that let go of their caller's execution context, so an operation's inputs aren't kept
+alive after it. `ShapeKinds.StdHash` is gone; Swarf never called it. Swarf compiled unchanged. What changed in Swarf:*
+
+- *Nothing it shows. Probed against offline.10: 80 models' faces, edges and vertices (count, order, orientation, place),
+  volumes, made-by and selections are the same, and Check fit's 42 cases (thread fits M3 to M12 in step, out of step and
+  off the axis; plain fits; nut traps) give the same words and Kerf's figures to the last bit, since the change in K-30's
+  proof is far inside the 2e-7 allowance the figures are proved to.*
+- *Request 58 is answered: with two sub-shapes forced to one hash, Kerf lists every edge, face and vertex, and a fillet
+  of all a box's edges rounds all twelve (`ListingTests`; on offline.10, 11 edges, 5 faces, 7 vertices and 23 faces
+  after the fillet). The guard `fix/edge-count-varies` proposed (`Listings`, `swarf.kerf-listing-merged`) isn't taken.*
+- *No open request is closed by K-30: what Swarf asked of a thread's distances was answered in offline.9.*
+
 ## Taking Kerf 0.10.0-offline.10
 
 *28 November 2026, for the offline period only (C5): Kerf's `integration/offline` at f8b46d212, which adds to offline.9
@@ -922,6 +939,25 @@ What follows is the history.
 - *Raised 23 November 2026 (phase 3, Import: 3MF).*
 
 ## Done
+
+### 58. A shape's sub-shapes listed once each by identity, never by a hash alone (a bug)
+
+*Answered, unreleased, in Kerf 0.10.0-offline.11* (taken 29 November 2026, `kerf/offline-11`; its decision 11501):
+`Edges()`, `Faces()`, `Vertices()`, `Wires()`, `Shells()` and `Solids()` list each sub-shape once by `IsSame`, the hash
+only finding the candidates, in the same order and orientation as before. `ListingTests` pins it: with two edges, two
+faces and two vertices of a box given one hash, Kerf lists all 12, 6 and 8, and Swarf's evaluation of the part rounds
+all 12 edges (26 faces); on offline.10 the same test lists 11 edges (and, with faces or vertices forced instead, 5 faces
+or 7 vertices).
+
+- **What:** list a shape's sub-shapes by `IsSame`, not by `ShapeKinds.StdHash` alone.
+- **Why:** a TShape's hash is 31 bits drawn at random, so two different sub-shapes share one about once in 2³¹ pairs,
+  and the second was quietly left out of the list, differently each run: FileCompatibilityTests once counted
+  step-plate-filleted's node 2 as 18 edges, where it has 19, and a selection, fillet or chamfer taken from such a list
+  misses what was dropped. Wrong must be loud; this was quiet, and Swarf could only guard it by counting again.
+- **Example** (Kerf 0.10.0-offline.10): a box whose first two edges are given one `TShape._hash` by reflection:
+  `AllEdges()` gives 12, `Edges()` 11.
+- *Raised 28 November 2026 (`fix/edge-count-varies`, not merged: its guard, `Listings` and
+  `swarf.kerf-listing-merged`, isn't needed now).*
 
 ### 11. Thickening a curved face inwards past its centre gives a wrong solid, quietly (a bug)
 
