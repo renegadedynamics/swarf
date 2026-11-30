@@ -14,9 +14,10 @@ namespace Kerf.Swarf.Core.Values;
 /// <remarks>
 /// Kerf's codes are read, never its sentences, and the numbers it carries by name (<c>Diagnostic.Values</c>, from Kerf
 /// 0.10.0: request 14): a fillet's most that fits (<c>limit</c>), a shell's walls past which none can fit (<c>bound</c>).
-/// A number Kerf doesn't carry stays in its words, the detail. A limit is said as "just under" it, and what to try as the
-/// hundredth at or below it less Kerf's thousandth, which Kerf says builds; a bound is said only as what can't work, never
-/// as what fits, as Kerf's diagnostics.md asks.
+/// A number Kerf doesn't carry stays in its words, the detail. A limit is said as what fits under it, cut down so that all
+/// under the figure fits ("a radius under 4.995 mm fits"), and what to try as the hundredth at or below it less Kerf's
+/// thousandth, which Kerf says builds; a bound is said only as what can't work, never as what fits, rounded up so that
+/// nothing over the figure fits, as Kerf's diagnostics.md asks.
 /// </remarks>
 public static class Explain
 {
@@ -131,7 +132,7 @@ public static class Explain
         // A fillet or chamfer too large for its edges: Kerf names them.
         new(["op.fillet", "op.chamfer"], ["fillet.too-large"], c =>
             c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
-                ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: the largest that fits is just under {Limit(most)}.",
+                ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: a {(c.Operation == "op.fillet" ? "radius" : "length")} under {Under(most)} fits.",
                    $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {Fits(most)} or less.")
                 : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
                    $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.")),
@@ -146,7 +147,7 @@ public static class Explain
         // where Kerf proved it, else a bound past which none can be, and less may still fail.
         new(["op.shell"], ["offset.faces-meet"], c =>
             c.Value("offset.faces-meet", DiagnosticValue.Limit) is { } most
-                ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so the thickest walls that fit are just under {Limit(most)}.",
+                ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls thinner than {Under(most)} fit.",
                    $"Make the walls {Fits(most)} thick or less.")
                 : c.Value("offset.faces-meet", DiagnosticValue.Bound) is { } bound
                     // Kerf's bound is where the two faces meet, and walls a little under it fail too (on the box of the
@@ -154,7 +155,7 @@ public static class Explain
                     // coming too close, with the gap it leaves, not as past it.
                     ? (c.Number("thickness") is { } t && Math.Abs(t) < bound
                           ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} would come too close to make, {Shown(2 * (bound - Math.Abs(t)))} mm apart (they meet at walls of {Shown(bound)} mm)."
-                          : $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls of {Shown(bound)} mm or more can't fit.",
+                          : $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet, so walls of {Over(bound)} or more can't fit.",
                        $"Make the walls {Clear(bound)} mm thick or less, clear of where those faces meet; if it still fails, another pair of faces comes closer first.")
                     : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet.",
                        "Make the walls thinner: they must fit inside the solid's thinnest part.")),
@@ -165,7 +166,7 @@ public static class Explain
         new(["op.shell"], ["modeling.taper-changes-shape", "modeling.taper-corner-unmet"], c =>
             (c.Value("modeling.taper-changes-shape", DiagnosticValue.Limit) ?? c.Value("modeling.taper-corner-unmet", DiagnosticValue.Limit)) is { } most
                 ? ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
-                   $"would cross itself (a side shrinks away, or a hole meets the outline), so the thickest walls that keep its shape are just under {Limit(most)}.",
+                   $"would cross itself (a side shrinks away, or a hole meets the outline), so walls thinner than {Under(most)} keep its shape.",
                    $"Make the walls {Fits(most)} thick or less.")
                 : ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
                    "would cross itself (a side shrinks away, or a hole meets the outline).",
@@ -192,10 +193,10 @@ public static class Explain
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
             c.Value("offset.too-large", DiagnosticValue.Limit) is { } most
                 ? c.Count("faces") == 1
-                    ? ($"The face couldn't be thickened by {c.Mm("thickness")}: a curved face can't be thickened past the centre it curves about, so the largest that fits is just under {Limit(most)}.",
+                    ? ($"The face couldn't be thickened by {c.Mm("thickness")}: a curved face can't be thickened past the centre it curves about, so a thickness under {Under(most)} fits.",
                        $"Thicken by {Fits(most)} or less.")
-                    : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened past the centre it curves about, so it takes no more than just under {Limit(most)}.",
-                       $"Thicken by less: {Faces(c.Where, "that face")} takes no more than just under {Limit(most)}, and another face may take less; or thicken {Faces(c.Where, "that face")} in a node of its own.")
+                    : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened past the centre it curves about, so it takes no more than {Over(most)}.",
+                       $"Thicken by less: {Faces(c.Where, "that face")} takes no more than {Over(most)}, and another face may take less; or thicken {Faces(c.Where, "that face")} in a node of its own.")
                 : ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
                    "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
@@ -276,7 +277,7 @@ public static class Explain
 
         // A taper Kerf can't build right (Kerf 0.10.0, its decisions 3201 to 3205): refused rather than a wrong solid.
         new(["op.extrude"], ["modeling.taper-changes-shape"], c =>
-            ($"The taper changes the profile's shape before the extrusion's end{(c.Value("modeling.taper-changes-shape", DiagnosticValue.Bound) is { } bound ? $": past {Limit(bound)} its sides would meet or turn over" : "")}.",
+            ($"The taper changes the profile's shape before the extrusion's end{(c.Value("modeling.taper-changes-shape", DiagnosticValue.Bound) is { } bound ? $": past {Over(bound)} its sides would meet or turn over" : "")}.",
              "Make the Distance shorter or the Taper smaller.")),
         // A sharp corner the taper opens out whose sides, carried on along their circles of curvature, part (Kerf
         // 0.10.0-offline.8, its decision 3216): its bound is how far along. Kerf's words name the corner's point, which no
@@ -823,34 +824,48 @@ public static class Explain
 
     private static string Mm(double x) => $"{NumberValue.Format(Math.Round(x, 2))} mm";
 
-    // A limit of Kerf's, said "just under" it: a thousandth under it builds, none beyond it can, and at it exactly may not.
-    // Rounded down, to three places or four significant figures, so it is never said above itself.
-    private static string Limit(double limit) => $"{Shown(limit)} mm";
+    // A limit of Kerf's, the most that fits (a thousandth under it builds, none beyond it can, and at it exactly may
+    // not), said as what fits under it: cut down, never rounded up past it, to three places or four significant figures,
+    // so every size under the figure said is under the limit. To its nearest (or cut down through a rounding to six places
+    // first, as it was), a limit of 2.3459999997 read 2.346, and 2.34599999985, under that, doesn't fit. And the words say
+    // that what is under the figure fits, never that the largest is just under it: a limit cut down lies over its figure
+    // (4.9955 over "4.995"), so "the largest that fits is just under 4.995 mm" was false.
+    private static string Under(double limit) => $"{Cut(limit, 3, 4, up: false)} mm";
+
+    // A bound past which nothing fits (or Kerf's limit, where nothing over it fits), said as the figure nothing over which
+    // fits: rounded up, never cut down under it, so that "past it" and "no more than it" are true of the figure said.
+    private static string Over(double bound) => $"{Cut(bound, 3, 4, up: true)} mm";
 
     // What fits under a limit of Kerf's: a thousandth under it, which Kerf says builds (half the limit, where that is
-    // nothing), rounded down to two places or three significant figures, so it is never zero and never past the limit.
-    private static string Fits(double limit) => $"{NumberValue.Format(Down(limit > 2e-3 ? limit - 1e-3 : limit / 2, 2, 3))} mm";
+    // nothing), cut down to two places or three significant figures, so it is never zero, never past the limit, and
+    // under the figure Under says.
+    private static string Fits(double limit) => $"{Cut(limit > 2e-3 ? limit - 1e-3 : limit / 2, 2, 3, up: false)} mm";
 
-    // A bound said as a number: rounded down, as a limit is.
-    private static string Shown(double x) => NumberValue.Format(Down(x, 3, 4));
+    // A figure with no side to be safe on (how far apart two faces would come, where they meet): to its nearest, so twice
+    // 15 less 14.99, 0.0199999999999996 in doubles, is "0.02".
+    private static string Shown(double x) => Cut(x, 3, 4, up: null);
 
     // A thickness clear of where two faces meet (Kerf's bound): walls a little under it fail too, so half a percent
-    // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), rounded down to a place or two significant
+    // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), cut down to a place or two significant
     // figures, so it is never zero.
     private static string Clear(double bound) =>
-        NumberValue.Format(Down(bound > 0.1 ? bound - Math.Max(0.05, bound * 0.005) : bound / 2, 1, 2));
+        Cut(bound > 0.1 ? bound - Math.Max(0.05, bound * 0.005) : bound / 2, 1, 2, up: false);
 
-    // x rounded down to at least the given places, or to the given significant figures where that is finer.
-    private static double Down(double x, int places, int figures)
+    // x at least the given places, or the given significant figures where that is finer, rounded up or cut down by the
+    // one strict rule (Checks.Rounded), or with no way given to its nearest. Strictly, a figure goes to the next place
+    // however near it is, so it is never on the wrong side of x but for the last few units of the double, which nothing
+    // can tell apart. Written to those places, not through NumberValue.Format, whose four places would round a figure of
+    // five to its nearest (0.01049 read 0.0105).
+    private static string Cut(double x, int places, int figures, bool? up)
     {
         if (x <= 0)
         {
-            return 0;
+            return "0";
         }
 
-        var decimals = Math.Max(places, figures - 1 - (int)Math.Floor(Math.Log10(x)));
-        var scale = Math.Pow(10, decimals);
-        return Math.Floor(Math.Round(x * scale, 6)) / scale;
+        var decimals = Math.Clamp(Math.Max(places, figures - 1 - (int)Math.Floor(Math.Log10(x))), 0, 15);
+        var said = up is { } way ? Operations.Checks.Rounded(x, decimals, way) : Math.Round(x, decimals);
+        return said.ToString("0." + new string('#', Math.Max(1, decimals)), CultureInfo.InvariantCulture);
     }
 
     // The faces a failure names, in words: "face 7", "faces 2 and 5", or what to say where Kerf named none Swarf can number.

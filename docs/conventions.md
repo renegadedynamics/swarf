@@ -1243,8 +1243,16 @@ list taken a tool at a time, the shared code the exported program runs too) is g
 for the node (and, in the exported program, in `Warned.Said`); a failure's, a probe's and a trial's (`Warned.Trying`) aren't kept.
 And from Kerf 0.10.0 (request 14), a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
 that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
-from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
-builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces
+from Kerf's words. A limit is said as what fits under a figure cut down from it ("a radius under 4.995 mm fits", of a
+limit of 4.9955), so that every size under the figure fits; never "the largest that fits is just under" it, which a
+figure cut down makes false, nor to its nearest, which can say a figure over the limit (*changed*, 30 November 2026,
+`fix/fit-faster-and-limits`: a limit of 2.3459999997 read "just under 2.346", over it, as the old rounding cut down only
+after rounding to six places first; now every figure is cut down or rounded up by `Checks.Rounded`'s strict rule, at three
+places or four significant figures). A bound, or a limit said as what can't be passed ("it takes no more than", of one
+of several faces' thickening; "walls of 2.346 mm or more can't fit"; a taper's "past 2.346 mm its sides would meet"), is
+rounded up, so nothing over the figure fits. Explain's words are in millimetres whatever the document's unit. What to
+try is a thousandth under the limit (Kerf says that builds), cut down to two places or three significant figures and
+never zero, so always under the figure said. A shell's bound is where two faces
 meet, and walls a little under it fail too (on the kept box, 14.98 of 15 fails and 14.97 builds), so what to try is clear
 of it (half a percent or 0.05 mm under); a thickness under the bound is said as the faces coming too close to make, with
 the gap it leaves (twice the bound less the thickness), not as past it. A thickening's limit is the face Kerf names, so a
