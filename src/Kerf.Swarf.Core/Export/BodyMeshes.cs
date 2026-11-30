@@ -343,7 +343,7 @@ public static class BodyMeshes
             if (notProved.Count > 0)
             {
                 static string Of(Operations.Checks.Apart a) =>
-                    $"found {a.About}{Operations.Checks.Fine(a.Found)} mm apart, {(a.Least <= Meeting ? "and may touch" : $"and at least {Operations.Checks.Fine(a.Least)} mm")}";
+                    $"found {a.About}{Operations.Checks.Fine(a.Found)} mm apart, {(a.Least <= Meeting ? "and may touch" : $"and at least {Operations.Checks.AtLeast(a.Least)} mm")}";
                 var named = string.Join("; ", notProved.Take(3).Select(p => $"{names[p.A]} and {names[p.B]}, {Of(p.Apart)}")) +
                             (notProved.Count > 3 ? $"; and {notProved.Count - 3} more" : "");
                 why.Add($"Kerf couldn't prove whether {(notProved.Count == 1 ? "one pair touches" : $"{notProved.Count} pairs touch")} ({named})");

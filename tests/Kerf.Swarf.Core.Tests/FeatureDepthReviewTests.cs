@@ -734,9 +734,10 @@ public sealed class FeatureDepthReviewTests
         var refused = ErrorOf(await Last(curly, Distance(curly, 1, 1)));
         Assert.Equal("swarf.taper-corner-unmet", refused.Code);
         Assert.Contains("of the 1st face from the left, of ", refused.Message, StringComparison.Ordinal);
-        // The p parts 0.1708 along, but its 4 parts sooner (0.0586), so the Distance advised is the one that builds.
-        Assert.Contains("the two sides part 0.1708 mm along", refused.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Make the Distance at most 0.05 mm (another corner parts sooner, 0.0586 mm along), or the taper smaller;", refused.Try, StringComparison.Ordinal);
+        // The p parts 0.170752 along, but its 4 parts sooner (0.0585741), so the Distance advised is the one that builds;
+        // each figure is said cut down.
+        Assert.Contains("the two sides part 0.1707 mm along", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Make the Distance at most 0.05 mm (another corner parts sooner, 0.0585 mm along), or the taper smaller;", refused.Try, StringComparison.Ordinal);
         var most = double.Parse(refused.Try!["Make the Distance at most ".Length..refused.Try!.IndexOf(" mm", StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture);
         Assert.IsType<PartValue>(await Last(curly, Distance(curly, most, 1)));
         var hi = Node("sketch.text", ("text", new Literal(new TextValue("Hi"))), ("size", Mm(10)));

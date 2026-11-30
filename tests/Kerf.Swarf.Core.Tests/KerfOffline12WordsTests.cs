@@ -31,9 +31,10 @@ public sealed class KerfOffline12WordsTests
         foreach (var code in new[] { Kerf.Construction.Sweeps.SweepMissesSection, ModelingDiagnostics.SweepWarning })
         {
             var said = Said("op.sweep", "Sweep", Misses(code, 0.000123401, 1e-4, 3));
-            // The figure is a sampled one, cut up as a bound is, never down.
-            Assert.Equal("The sweep passes up to 0.0001235 mm from its section 3, further than its tolerance of 0.0001 mm, so it doesn't pass through that section as drawn; " +
-                         "Kerf kept it as made.", said.Message);
+            // The figure is the furthest Kerf found where it sampled, cut up, and said as no bound: between the samples the
+            // sweep may stray further.
+            Assert.Equal("The sweep passes as far as 0.0001235 mm from its section 3 where Kerf sampled it (it may stray further between the samples), " +
+                         "further than its tolerance of 0.0001 mm, so it doesn't pass through that section as drawn; Kerf kept it as made.", said.Message);
             Assert.Equal("Kerf's words.", said.Detail);
             Assert.Equal(code.Value, said.Code);
             Assert.NotNull(said.Try);
@@ -88,8 +89,29 @@ public sealed class KerfOffline12WordsTests
                                                    new Kerf.Construction.SweepOptions { Tolerance = 1e-8 }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         var said = Said("op.sweep", "Sweep", Assert.Single(swept.Diagnostics, d => d.Code == Kerf.Construction.Sweeps.SweepMissesSection));
-        Assert.StartsWith("The sweep passes up to ", said.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The sweep passes as far as ", said.Message, StringComparison.Ordinal);
+        Assert.Contains("where Kerf sampled it (it may stray further between the samples)", said.Message, StringComparison.Ordinal);
         Assert.Contains(", further than its tolerance of 0.00000001 mm", said.Message, StringComparison.Ordinal);
-        Assert.Matches("from its section [1-5],", said.Message);
+        Assert.Matches("from its section [1-5] where Kerf sampled it", said.Message);
+    }
+
+    [Fact]
+    public void A_bound_is_said_rounded_to_its_safe_side_never_to_the_nearest()
+    {
+        // Kerf 0.10.0-offline.12 adds the edges' gaps to an allowance: two cubes 0.2 apart are proved to within 1.00004e-7,
+        // which said to the nearest is "0.0000001", less than Kerf proved. An allowance is said rounded up, a least cut down.
+        var cubes = new Core.Operations.Checks.Apart(0.2, 0.2 - 1.00004e-7, true);
+        Assert.Equal("Kerf proves a distance to within 0.000000101 mm", cubes.Said);
+        Assert.DoesNotContain("0.0000001 mm", cubes.Said, StringComparison.Ordinal);
+        Assert.Equal("0.000000101", Core.Operations.Checks.AtMost(1.00004e-7));
+        // A least of 0.049251 to the nearest is 0.0493, more than it may be; cut down it is 0.0492.
+        Assert.Equal("0.0492", Core.Operations.Checks.AtLeast(0.049251));
+        Assert.Equal("the least may be as little as 0.0492 mm", new Core.Operations.Checks.Apart(0.05, 0.049251, false).Lowest);
+        var warning = Diagnostic.Warning(Kerf.Measurement.MeasureOperations.DistanceUnproven, "Kerf's words.").WithValue("found", 0.05).WithValue("lower", 0.049251);
+        Assert.Contains("the least may be as little as 0.0492 mm", Said("op.pattern-line", "Pattern", warning).Message, StringComparison.Ordinal);
+        // A figure on the places is said as it is, either way, even a hair off them from the subtraction that made it.
+        Assert.Equal("0.0036", Core.Operations.Checks.AtMost(3.6 - 3.5964));
+        Assert.Equal("0.2", Core.Operations.Checks.AtMost(0.2));
+        Assert.Equal("0.2", Core.Operations.Checks.AtLeast(0.2));
     }
 }

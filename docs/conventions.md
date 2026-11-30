@@ -307,14 +307,22 @@ build.
   come out alike in count, order, orientation and place, with the same volumes and areas to the last bit, made-by and
   selections; and Check fit's 42 cases give the same kinds, codes, figures and unproved leasts to the last bit, with only
   Kerf's allowances moving (C30's *Changed* of 30 November): narrower where a search now proves its floor (a nut in its
-  trap, 1e-4 to 1.05e-7; a cone by a cube, 0.0002 to 0.000199, the one message that changes), a little wider where Kerf
-  adds a proved edge gap (threads in their holes, 2e-7 to up to 7e-7 at M12). offline.11 (29 November 2026,
+  trap, 1e-4 to 1.05e-7; a cone by a cube, 0.0002 to 0.000199, the one message Kerf's change alone moves), a little wider where Kerf
+  adds a proved edge gap (threads in their holes, 2e-7 to up to 7e-7 at M12). Swarf now says each allowance rounded up and each least cut
+  down (C30's *Changed* of 30 November), so the cubes' 1.00004e-7 is said 0.000000101 where it was 0.0000001. offline.11 (29 November 2026,
   `kerf/offline-11`, Kerf at 3151c8d4a) added to offline.10 sub-shapes listed once each by
   `IsSame` (K-32, its decision 11501: `Edges()`, `Faces()` and their kin listed by a 31-bit random hash alone, so about one
   pair in 2³¹ quietly lost one, as when a kept file once counted 18 edges where it has 19; request 58, pinned by
   `ListingTests`), a certified least in its proof of a thread's helical faces (K-30, decisions 11403 and 11406: at most
   about 5e-12 of the coefficients' sum below the exact least, where it was up to 2.6e-9), and parallel loops that no
-  longer keep their caller's inputs alive; probed against offline.10, nothing Swarf shows changed. offline.10 (28 November 2026,offline.10 (28 November 2026,
+  longer keep their caller's inputs alive. Probed against offline.10, nothing Swarf shows changed: on 80 models (every
+  operation Swarf offers, new, joined and cut) the faces, edges and vertices come out alike in count, order, orientation
+  and place, with the same volumes, made-by and selections; and Check fit's 42 cases (bolts in their tapped holes M3 to
+  M12, coarse and fine, chamfered or not, in step, out of step and off the axis; pegs in holes, cubes and a cone; nut traps
+  M3 to M12) give the same kinds, codes and words, and Kerf's figures, allowances and least bounds to the last bit. K-30's
+  certified least moves Kerf's proof by under 2.6e-9, well inside the allowance it is read from, which is at least 2e-7
+  (twice the model's tolerance, Kerf's decision 11402), so no proved figure changes; a searched pair's least is the
+  search's, not the screw's. offline.10 (28 November 2026,
   `kerf/offline-10`, Kerf at f8b46d212) added to offline.9 what each new face, edge and vertex
   was derived from (K-26, `FacesDerivedFrom` and its kin, which Swarf doesn't use yet), a record of its own for `Loft`, and
   the owner's rule B for shells, by which an outward shell's rim is the shell's (C14's *Changed* of 28 November,
@@ -1509,8 +1517,10 @@ under 0.6227 mm", with what to try, where it said only "Kerf couldn't build this
 **a sweep that misses one of its sections is said so.** Kerf now measures a sweep through two or more sections against
 them and, where it passes further from one than its tolerance, keeps it and warns `construction.sweep-misses-section`
 (`largest`, `tolerance`, `section`), which Kerf.Modeling's `Sweep` gives as `modeling.sweep-warning` with the same
-values. `Explain` says it, for any operation, "The sweep passes up to 0.0001235 mm from its section 3, further than its
-tolerance of 0.0001 mm, so it doesn't pass through that section as drawn; Kerf kept it as made", the figure cut up, and,
+values. `Explain` says it, for any operation, "The sweep passes as far as 0.0001235 mm from its section 3 where Kerf
+sampled it (it may stray further between the samples), further than its tolerance of 0.0001 mm, so it doesn't pass
+through that section as drawn; Kerf kept it as made", the figure cut up. `largest` is the furthest of Kerf's samples, no
+bound on the sweep: it may pass further between them, so the words say where it was measured and never "up to"; and,
 under the kernel's code with no `largest`, that Kerf couldn't measure it against its sections. Kerf.Modeling gives every
 warning raised in a sweep under its one code, keeping no trace of the kernel's (request 59), so under that code only the
 three values together are said as a miss; anything else is said plainly, "Kerf warns about this sweep", with Kerf's
@@ -4908,13 +4918,24 @@ pocket by construction, is proved to 1.05e-7 where it was the share, 1e-4 (the w
 change); the cone's rim beside a cube to 0.000199 (0.000198787) where it was 0.0002, as a search along a core against a
 cone bounds only to first order, so it is still borderline at 0.2, now "within 0.000199 mm … as little as 0.1998 mm"
 where it said 0.0002 and 0.1997 (the truth is 0.2). A pair Kerf proved apart in closed form adds the gaps it proves between its faces' edges and their
-pcurves (11601): two cubes to 1.00004e-7, a peg in its hole to 1.05e-7, and threads in their holes by their Boolean's
+pcurves (11601): two cubes to 1.00004e-7, a peg in its hole to 1.05e-7 (Kerf's bare figure, `Distances.Between` on the
+two parts; the bodies Check fit judges are proved to within 2e-7, and its borderline message at 0.10000095 says
+"within 0.0000002 mm"), and threads in their holes by their Boolean's
 section edges, M3 2.53e-7, M4 4.22e-7, M6 2.28e-7, M8 2.93e-7, M8x1 2.84e-7, M10 3.09e-7 and M12 7.0e-7 where each
 was 2e-7 (M5, M5x0.5 and their chamfered and out-of-step pairs unchanged), so each least is up to 5e-7 lower, which
 Check fit's four places don't show. **The off-axis bolt's note stands as it was:** search-credit credits a floor only to
 a pair whose search proved it (11905), so a pair Kerf couldn't prove keeps its `lower`: M5 5e-5 aside 0.0492510 and
 turned 0.0005° 0.0495876, as on offline.10 and offline.11, and M8 aside and M12 turned still nought (`swarf.fit-unproven`).
 No pair moved from proved to unproved, or back.
+*Changed* (*proposed*, 30 November 2026, `kerf/offline-12`): **every bound is said on its safe side.** With the share,
+an allowance was a round figure; now it is any number, and said to its nearest it could be said under what Kerf proved
+(the cubes' 1.00004e-7 was "within 0.0000001 mm"). An allowance, or anything said as "at most" or "within", is said
+through `Checks.AtMost`, rounded up at `Fine`'s places ("0.000000101"); a least, or anything said as "at least" or "as
+little as", through `Checks.AtLeast`, cut down (a least of 0.049251 is "0.0492"; a taper corner Kerf bounds at
+0.0585741 "parts 0.0585 mm along"). `Fine`, to the nearest, is kept for figures with no safe side, such as a distance
+between two real points. A figure on the places but for a billionth of itself (3.6 − 3.5964) is said as it is: that is
+the subtraction's noise, not Kerf's proof. Check fit's `AtMost` and `AtLeast` are these, so the two can't drift apart
+(`KerfOffline12WordsTests`).
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
@@ -6731,12 +6752,12 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   warning, kept as the guard catches assembly faults Kerf's checks of the sides can't; request 55 asks Kerf for the
   figures its trace already has), and Kerf's blob, lofted and warned at 20° and refused at 50° before, is ruled clean. **A corner whose sides
   part** (`modeling.taper-corner-unmet`, with `bound` and `face`) is `swarf.taper-corner-unmet`: "at a sharp corner of
-  the profile (or of the face named, from Kerf's `face`) where a curve meets another side, the two sides part 0.0586 mm
-  along: …", with "Beside a side curved as tightly as this, a sharp corner parts almost at once" only where they part
+  the profile (or of the face named, from Kerf's `face`) where a curve meets another side, the two sides part 0.0585 mm
+  along: …" (Kerf's bound, 0.0585741, cut down, C30), with "Beside a side curved as tightly as this, a sharp corner parts almost at once" only where they part
   within a tenth of a millimetre (`FeatureDepth.Soon`: the 4, not the y at 0.6484); Kerf's words, the detail, give the corner's point, which
   no value carries yet (docs/kerf-requests.md, 53). What to try is a Distance at most the bound, confirmed by building it
   (a nearer corner that parts sooner, of another face, is taken in turn, and a figure that doesn't build isn't offered:
-  "p4y", refused at the p, 0.1708 mm along, is advised "at most 0.05 mm (another corner parts sooner, 0.0586 mm along)"), a smaller taper, or the corner rounded in the sketch; Kerf's own rounded corner kind,
+  "p4y", refused at the p, 0.1707 mm along, is advised "at most 0.05 mm (another corner parts sooner, 0.0585 mm along)"), a smaller taper, or the corner rounded in the sketch; Kerf's own rounded corner kind,
   which is to come before 1.0, isn't in this Kerf and isn't offered. **Kerf couldn't follow the outline** (a
   `modeling.taper-not-offset` with no bound, where it can't solve a corner's crossing or a free-form side comes to a stop)
   is said as Kerf's fault, not the taper's size, with no figure offered; faces Kerf can't taper however slightly are named

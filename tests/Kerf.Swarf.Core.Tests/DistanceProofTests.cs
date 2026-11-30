@@ -42,7 +42,9 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.Equal(0.2, apart.Found, 9);
         // The truth is 0.2 exactly: the least proved is under it, and within 1e-7 and the edges' proved gaps (4e-12) of it.
         Assert.InRange(apart.Least, 0.2 - 1.0001e-7, 0.2 - 1e-7);
-        Assert.Equal("Kerf proves a distance to within 0.0000001 mm", apart.Said);
+        // The allowance is 1.00004e-7 (the edges' gaps added, Kerf 0.10.0-offline.12), said rounded up: never "0.0000001",
+        // which would claim more than Kerf proved.
+        Assert.Equal("Kerf proves a distance to within 0.000000101 mm", apart.Said);
 
         // Searched, a cone against a face it faces is proved only to about a thousandth of the figure: the least proved is
         // under the truth, 0.2, by 0.000198787.
@@ -50,6 +52,8 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.True(searched.Proved);
         Assert.Equal(0.2, searched.Found, 9);
         Assert.Equal(0.2 - 0.000198787, searched.Least, 9);
+        Assert.True(searched.Least < 0.2);
+        // The allowance is 0.000198787, said rounded up.
         Assert.Equal("Kerf proves a distance to within 0.000199 mm", searched.Said);
     }
 

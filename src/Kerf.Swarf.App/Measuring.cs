@@ -99,6 +99,17 @@ public static class Measuring
 
     internal static string Length(Settings settings, double mm) => Number(settings, mm) + settings.Length.Written;
 
+    /// <summary>A least Kerf proves, as <see cref="Length"/> says a length but rounded down at its last place, so "as little
+    /// as" never says more than Kerf proved: 0.09930911 mm is "0.0993 mm", never "0.0994 mm".</summary>
+    internal static string LeastLength(Settings settings, double mm)
+    {
+        var places = PlacesOf(settings);
+        var value = settings.Length.FromValue(mm);
+        var nearest = Math.Round(value, places);
+        var down = nearest <= value ? nearest : nearest - Math.Pow(10, -places);
+        return (down == 0 ? 0 : down).ToString("0.######", CultureInfo.InvariantCulture) + settings.Length.Written;
+    }
+
     // Areas and volumes to two places: nobody types one back into a size, and four places of a volume is noise. In an
     // inch document a square inch is 645 mm², so two places still tell a few square millimetres apart.
     internal static string Area(Settings settings, double mm2) =>
@@ -438,7 +449,7 @@ public static class Measuring
         // The nearest distance is said as found, never as proved: each reading of it says so, with the least it may be, and
         // a headline made of it says "at most". Measured through an approximation Kerf kept past its tolerance, the figure
         // is of shapes Kerf moved, not two real points, so it is only "about", and nothing is proved of the nearest.
-        var note = approximated ? Approximate : $"{NotProved}; the nearest may be as little as {Length(settings, least)}";
+        var note = approximated ? Approximate : $"{NotProved}; the nearest may be as little as {LeastLength(settings, least)}";
         return measured with
         {
             Readings = [.. measured.Readings.Select(r => r.Label == Nearest ? r with { Note = note } : r)],

@@ -78,7 +78,8 @@ public sealed class KerfOffline8WordsTests
         var refused = ErrorValue.From([Diagnostic.Error(Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet, "Kerf's words, naming the corner.").WithValue(DiagnosticValue.Bound, 0.0585741)]);
         var said = Explain.Error("op.extrude", "Extrude", null, refused);
         Assert.StartsWith("The taper opens out a sharp corner of the profile where a curve meets another side", said.Message, StringComparison.Ordinal);
-        Assert.Contains("curve away from each other 0.0586 mm along", said.Message, StringComparison.Ordinal);
+        // The bound is 0.0585741, said cut down: the sides part no sooner than that.
+        Assert.Contains("curve away from each other 0.0585 mm along", said.Message, StringComparison.Ordinal);
         Assert.Contains("Beside a side curved as tightly as this, a sharp corner parts almost at once.", said.Message, StringComparison.Ordinal);
         Assert.Equal("Kerf's words, naming the corner.", said.Detail);
     }

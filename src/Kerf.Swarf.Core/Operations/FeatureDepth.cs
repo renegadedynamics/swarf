@@ -1718,12 +1718,12 @@ public static class FeatureDepth
 
                 return new Refused("swarf.taper-corner-unmet",
                     $"A taper of {F(taper)}° {over} can't be made: at a sharp corner of {fault.Face ?? "the profile"} where a curve meets another side, the two sides part" +
-                    (double.IsFinite(parts) ? $" {Checks.Fine(parts)} mm along{(both ? " each side" : "")}" : "") +
+                    (double.IsFinite(parts) ? $" {Checks.AtLeast(parts)} mm along{(both ? " each side" : "")}" : "") +
                     ": the taper opens the corner out, so each side is carried on past its end along its own curve (a line along itself, an arc round its circle, " +
                     "a free-form curve round the circle it bends by there), and these curve away from each other, so past there the taper has no sharp corner. " +
                     (parts <= Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") + "Kerf's words below give the corner's place.",
                     (shortest > 0 && !through
-                        ? $"Make the Distance at most {F(shortest)} mm{(soonest is { } other ? $" (another corner parts sooner, {Checks.Fine(other)} mm along{(both ? " each side" : "")})" : "")}, or the taper smaller; or "
+                        ? $"Make the Distance at most {F(shortest)} mm{(soonest is { } other ? $" (another corner parts sooner, {Checks.AtLeast(other)} mm along{(both ? " each side" : "")})" : "")}, or the taper smaller; or "
                         : "Make the taper smaller; or ") +
                     "round that corner in the sketch (a fillet there), so no sharp corner meets the curve; or extrude it straight, with a Taper of 0°.");
             }

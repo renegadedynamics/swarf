@@ -737,7 +737,7 @@ public static class FitChecks
         if (apart.Proved)
         {
             return new FitPair(a, b, FitKind.Borderline, "swarf.fit-borderline",
-                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {Checks.Fine(d - least)} mm, so {what} is too near to call: " +
+                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {AtMost(d - least)} mm, so {what} is too near to call: " +
                                $"they may be as little as {Under(least, d < line ? d : gap)} mm apart. Move them apart a little (0.01 mm will do) to be sure of the gap.")
             {
                 Distance = d, Nearest = near,
@@ -1340,38 +1340,15 @@ public static class FitChecks
             }
         }
 
-        return Checks.Fine(value);
+        // Past twelve places the figure is said as a least, cut down, never rounded up to the line.
+        return AtLeast(value);
     }
 
-    /// <summary>A figure said as a most ("at most"), at the places <see cref="Checks.Fine"/> gives it but rounded up, so the
-    /// bound said is never under the figure: 0.0998427 is "at most 0.0999", never "0.0998".</summary>
-    public static string AtMost(double mm) => Directed(mm, up: true);
+    /// <summary>A figure said as a most, rounded up: <see cref="Checks.AtMost"/>, kept here by name for Check fit's words.</summary>
+    public static string AtMost(double mm) => Checks.AtMost(mm);
 
-    /// <summary>A figure said as a least ("at least", "as little as"), at the places <see cref="Checks.Fine"/> gives it but
-    /// rounded down, so the bound said is never over what Kerf proved: 0.0496 is "at least 0.0496", 0.04938 "0.0493".</summary>
-    public static string AtLeast(double mm) => Directed(mm, up: false);
-
-    private static string Directed(double mm, bool up)
-    {
-        if (mm == 0 || !double.IsFinite(mm))
-        {
-            return Checks.Fine(mm);
-        }
-
-        // Checks.Fine's places: four, or more for a figure under a hundredth, so the two say a figure alike but for its last place.
-        var places = Math.Clamp(Math.Max(4, 2 - (int)Math.Floor(Math.Log10(Math.Abs(mm)))), 0, 15);
-        var scale = Math.Pow(10, places);
-        var nearest = Math.Round(mm * scale) / scale;
-        // A figure already on the places (0.1) is said as it is; otherwise the next place up or down, and, where the
-        // division lands a hair on the wrong side, one place further, so the direction always holds.
-        var said = nearest == mm ? nearest : (up ? Math.Ceiling(mm * scale) : Math.Floor(mm * scale)) / scale;
-        if (up ? said < mm : said > mm)
-        {
-            said += (up ? 1 : -1) / scale;
-        }
-
-        return said.ToString("0.###############", CultureInfo.InvariantCulture);
-    }
+    /// <summary>A figure said as a least, rounded down: <see cref="Checks.AtLeast"/>, kept here by name for Check fit's words.</summary>
+    public static string AtLeast(double mm) => Checks.AtLeast(mm);
 
     /// <summary>A gap closer than the least gap, with as many places as show it is closer: 0.1999, never 0.2.</summary>
     public static string Closer(double value, double gap)
