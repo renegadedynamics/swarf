@@ -116,8 +116,9 @@ public sealed class ErrorsAsDataTests
         var made = Assert.IsType<SketchValue>((await Run(oval, offset))[offset.Id]);
         var said = Assert.Single(made.Warnings);
         Assert.Equal("offset.approximate", said.Code);
+        // Kerf's furthest sampled, 0.000691 and a little (decision 10202), rounded up.
         Assert.Equal("The offset is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place, " +
-                     "which stray from the true offset by up to 0.000691 mm.", said.Message);
+                     "which stray from the true offset as far as 0.000692 mm where Kerf sampled them (they may stray further between the samples).", said.Message);
         Assert.StartsWith("If that is too far for this part", said.Try, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(said.Detail));
 
@@ -125,7 +126,8 @@ public sealed class ErrorsAsDataTests
         var taper = Assert.Single(Explain.Notices("op.extrude", "Extrude", null,
             [Notice.From(Diagnostic.Warning(new DiagnosticCode("offset.approximate"), "Kerf's words.").WithValue("largest", 0.0006912))]));
         Assert.StartsWith("Kerf checked the taper against an offset of the profile's outline that isn't exact", taper.Message, StringComparison.Ordinal);
-        Assert.EndsWith("which stray from the true offset by up to 0.000691 mm.", taper.Message, StringComparison.Ordinal);
+        // Kerf's 0.0006912, the furthest of the points it sampled, rounded up: never said nearer than Kerf found it.
+        Assert.EndsWith("which stray from the true offset as far as 0.000692 mm where Kerf sampled them (they may stray further between the samples).", taper.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -558,8 +560,8 @@ public sealed class ErrorsAsDataTests
             .WithValue("volume-error", -4.45e-7).WithValue("wire", 0);
         var said = Assert.Single(Explain.Notices("op.extrude", "Extrude", null, [Notice.From(approximate)]));
         Assert.Equal(ModelingDiagnostics.TaperApproximate.Value, said.Code);
-        Assert.Equal("The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and the loft of an outer outline strays from the taper's sides by up to " +
-                     "0.0000224 mm (0.000000796 mm on average), within the 0.05 mm Swarf accepts; it holds 0.0000445% less than its taper's volume.", said.Message);
+        Assert.Equal("The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and the loft of an outer outline strays from the taper's sides as far as " +
+                     "0.0000224 mm (0.000000796 mm on average) where Kerf sampled it (it may stray further between the samples), within the 0.05 mm Swarf accepts; it holds 0.0000445% less than its taper's volume.", said.Message);
         Assert.StartsWith("If that is too far for this part", said.Try, StringComparison.Ordinal);
         Assert.Equal("Kerf's words.", said.Detail);
 

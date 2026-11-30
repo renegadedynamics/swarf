@@ -371,14 +371,14 @@ public sealed class EllipseSplineTaperTests
         // Kerf tapers each face of a profile apart, refuses at the first it can't, and says which by its value `face` (Kerf
         // 0.10.0-offline.6, its decision 3215), which Swarf reads rather than tapering each face in a call of its own. The
         // letter 4 at 1° over 1 mm, given first or second beside a rectangle to its left: at the sharp corner of its hole where
-        // a line meets a Bézier that curves tightly away, the sides part 0.0586 mm along (Kerf 0.10.0-offline.8's
+        // a line meets a Bézier that curves tightly away, the sides part 0.0585741 mm along, said cut down to 0.0585 (Kerf 0.10.0-offline.8's
         // modeling.taper-corner-unmet, its decision 3216). The 4 is named, the 2nd from the left either way.
         var four = await Letter("4");
         IReadOnlyList<Kerf.Topology.Face> faces = fourFirst ? [four, LeftOfBlob()] : [LeftOfBlob(), four];
         var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, 1, false, 1));
         Assert.Equal("swarf.taper-corner-unmet", refused.Code);
         Assert.StartsWith("A taper of 1° over a Distance of 1 mm can't be made: at a sharp corner of the 2nd face from the left, of ", refused.Said, StringComparison.Ordinal);
-        Assert.Contains(" where a curve meets another side, the two sides part 0.0586 mm along: the taper opens the corner out", refused.Said, StringComparison.Ordinal);
+        Assert.Contains(" where a curve meets another side, the two sides part 0.0585 mm along: the taper opens the corner out", refused.Said, StringComparison.Ordinal);
         Assert.Contains("Beside a side curved as tightly as this, a sharp corner parts almost at once.", refused.Said, StringComparison.Ordinal);
         Assert.DoesNotContain("600", refused.Said, StringComparison.Ordinal); // the rectangle's area, never named
         Assert.Contains("at the corner at (", refused.Detail ?? "", StringComparison.Ordinal); // Kerf's words give its place
@@ -617,7 +617,8 @@ public sealed class EllipseSplineTaperTests
         var a = Node("sketch.text", ("text", new Literal(new TextValue("A"))), ("size", Mm(10)));
         var made = Assert.IsType<PartValue>(await Last(a, Tapered(a, 1, 1)));
         Assert.Equal(BuiltIn.TaperUnchecked, Assert.Single(made.Warnings).Code);
-        foreach (var (letter, along, most) in new[] { ("4", "0.0586", "0.05"), ("p", "0.1708", "0.17"), ("y", "0.6484", "0.64") })
+        // Kerf's bounds, 0.0585741, 0.170752 and 0.648381, said cut down: the sides part no sooner than said.
+        foreach (var (letter, along, most) in new[] { ("4", "0.0585", "0.05"), ("p", "0.1707", "0.17"), ("y", "0.6483", "0.64") })
         {
             var text = Node("sketch.text", ("text", new Literal(new TextValue(letter))), ("size", Mm(10)));
             var refused = Assert.IsType<ErrorValue>(await Last(text, Tapered(text, 1, 1)));

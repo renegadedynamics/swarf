@@ -97,7 +97,26 @@ public static class Measuring
     internal static string Number(Settings settings, double mm) =>
         Clean(settings.Length.FromValue(mm), PlacesOf(settings)).ToString("0.######", CultureInfo.InvariantCulture);
 
+    // How a found nearest that Kerf couldn't prove is qualified: a bound on the nearest, said rounded up.
+    private const string AtMost = "at most";
+
     internal static string Length(Settings settings, double mm) => Number(settings, mm) + settings.Length.Written;
+
+    /// <summary>A least Kerf proves, as <see cref="Length"/> says a length but cut down at its last place, so "as little
+    /// as" never says more than Kerf proved: 0.09930911 mm is "0.0993 mm", never "0.0994 mm".</summary>
+    internal static string LeastLength(Settings settings, double mm) => Directed(settings, mm, up: false);
+
+    /// <summary>A figure said as "at most", as <see cref="Length"/> says a length but rounded up at its last place, so the
+    /// bound is never said under what it bounds: Kerf's 0.09984265 mm, found but not proved the nearest, is "at most
+    /// 0.0999 mm", never "0.0998 mm".</summary>
+    internal static string MostLength(Settings settings, double mm) => Directed(settings, mm, up: true);
+
+    // Core's rule for a bound (Checks.Rounded), at the document's places in its unit, so Measure and the checks agree.
+    private static string Directed(Settings settings, double mm, bool up)
+    {
+        var said = Core.Operations.Checks.Rounded(settings.Length.FromValue(mm), PlacesOf(settings), up);
+        return (said == 0 ? 0 : said).ToString("0.######", CultureInfo.InvariantCulture) + settings.Length.Written;
+    }
 
     // Areas and volumes to two places: nobody types one back into a size, and four places of a volume is noise. In an
     // inch document a square inch is 645 mm², so two places still tell a few square millimetres apart.
@@ -438,11 +457,11 @@ public static class Measuring
         // The nearest distance is said as found, never as proved: each reading of it says so, with the least it may be, and
         // a headline made of it says "at most". Measured through an approximation Kerf kept past its tolerance, the figure
         // is of shapes Kerf moved, not two real points, so it is only "about", and nothing is proved of the nearest.
-        var note = approximated ? Approximate : $"{NotProved}; the nearest may be as little as {Length(settings, least)}";
+        var note = approximated ? Approximate : $"{NotProved}; the nearest may be as little as {LeastLength(settings, least)}";
         return measured with
         {
             Readings = [.. measured.Readings.Select(r => r.Label == Nearest ? r with { Note = note } : r)],
-            Headline = measured.Headline.EndsWith(" nearest", StringComparison.Ordinal) ? $"{(approximated ? "about" : "at most")} {measured.Headline}" : measured.Headline,
+            Headline = measured.Headline.EndsWith(" nearest", StringComparison.Ordinal) ? $"{(approximated ? "about" : AtMost)} {measured.Headline}" : measured.Headline,
         };
     }
 
@@ -466,7 +485,7 @@ public static class Measuring
         double? least = apart.Proved ? null : apart.Least;
         // The view's line between the two points Kerf found carries the nearest figure, said as the reading is: "about" where
         // Kerf measured through an approximation, "at most" where it couldn't prove the nearest.
-        var two = TwoReadings(a, b, settings, title, nearest, pa, pb, apart.Approximated ? "about" : apart.Proved ? null : "at most");
+        var two = TwoReadings(a, b, settings, title, nearest, pa, pb, apart.Approximated ? "about" : apart.Proved ? null : AtMost);
         // Kerf's other warnings on the distance (an approximation kept past its tolerance), said beside the figures, which
         // they leave unproved.
         var warned = new List<string>();
@@ -483,7 +502,9 @@ public static class Measuring
         string L(double mm) => Length(settings, mm);
         // The nearest figure where it labels the line between Kerf's two found points (every other figure here is of the
         // picks' own geometry: a corner's vertex, an edge's line, a face's plane, a hole's axis).
-        var nearestLabel = qualified is null ? L(nearest) : $"{qualified} {L(nearest)}";
+        // Said "at most", the found figure is a bound on the nearest, so it is rounded up, never down past it.
+        var said = qualified == AtMost ? MostLength(settings, nearest) : L(nearest);
+        var nearestLabel = qualified is null ? said : $"{qualified} {said}";
         var near = (V.Of(pa), V.Of(pb));
         Reading NearestReading(string? note = null) => new(Nearest, L(nearest), note ?? "between the closest points");
 
@@ -624,7 +645,7 @@ public static class Measuring
             }
 
             default:
-                return new Measurement(title, [NearestReading()], $"{L(nearest)} nearest")
+                return new Measurement(title, [NearestReading()], $"{said} nearest")
                 {
                     Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, nearestLabel),
                 };

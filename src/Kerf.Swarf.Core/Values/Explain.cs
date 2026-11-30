@@ -283,7 +283,7 @@ public static class Explain
         // value carries, so they are the detail. Swarf's own taper (FeatureDepth) says it first; this is for any other way in.
         new(["op.extrude"], ["modeling.taper-corner-unmet"], c =>
             ("The taper opens out a sharp corner of the profile where a curve meets another side, and the two sides, carried on past their ends along their own curves, " +
-             $"curve away from each other{(c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is { } parts ? $" {Operations.Checks.Fine(parts)} mm along" : "")}, " +
+             $"curve away from each other{(c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is { } parts ? $" {Operations.Checks.AtLeast(parts)} mm along" : "")}, " +
              "so past there the taper has no sharp corner. " +
              (c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is <= Operations.FeatureDepth.Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") +
              "Kerf's words below give the corner's place.",
@@ -400,26 +400,30 @@ public static class Explain
              "Add a constraint that says which.")),
         // A taper Kerf lofted and built, its sides measured and found further from the taper's than Kerf.Modeling's
         // tolerance, within the limit Swarf passes (Kerf 0.10.0's decision 3206): built, with how far it strays, so the maker
-        // judges whether that is near enough for the part. From 0.10.0-offline.6 Kerf drafts or rules the sides where it can
+        // judges whether that is near enough for the part. Kerf's `largest` is the furthest of the heights and points it
+        // sampled (3206), not a bound, so it is said rounded up as where it was sampled, never "up to"; the mean, no bound,
+        // to the nearest. From 0.10.0-offline.6 Kerf drafts or rules the sides where it can
         // (its decisions 3208 to 3211), well within its tolerance, and lofts only where it can't, so a warning is a loft's.
         new([], ["modeling.taper-approximate"], c =>
-            ($"The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides by up to " +
-             $"{Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", "largest") ?? 0)}" +
+            ($"The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides as far as " +
+             $"{Operations.FeatureDepth.MillimetresAtMost(c.Value("modeling.taper-approximate", "largest") ?? 0)}" +
              (c.Value("modeling.taper-approximate", "mean") is { } mean ? $" ({Operations.FeatureDepth.Millimetres(mean)} on average)" : "") +
+             " where Kerf sampled it (it may stray further between the samples)" +
              $", within the {Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", DiagnosticValue.Limit) ?? Operations.FeatureDepth.TaperLimit)} Swarf accepts" +
              (c.Value("modeling.taper-approximate", "volume-error") is { } error ? $"; it holds {Operations.FeatureDepth.Percent(error)} its taper's volume." : "."),
              "If that is too far for this part, draw the profile with lines and arcs, whose sides Kerf drafts exactly, or extrude it straight, with a Taper of 0°.")),
         // A planar offset Kerf made near its distance, not exactly (Kerf 0.10.0-offline.6, its decision 10202): where a
         // curve that isn't a line or an arc bends more tightly than the distance on the side offset to, a polyline stood in
-        // for it, and the offset is within `largest` of the distance there. A taper says so where its checks were made
+        // for it, and `largest` is the furthest of the quarter points of its edges Kerf sampled (10202), not a bound: said
+        // rounded up as where it was sampled, never "up to". A taper says so where its checks were made
         // against such an offset of its outline (the solid is Kerf's, judged by its own measure, apart).
         new(["op.extrude"], ["offset.approximate"], c =>
             ($"Kerf checked the taper against an offset of the profile's outline that isn't exact: where a curve bends more tightly than the taper moves it, Kerf offset short straight lines in its place" +
-             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
+             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "Look over the tapered sides where the profile's curves are tightest; a smaller Taper or a shorter Distance moves them less.")),
         new([], ["offset.approximate"], c =>
             ($"The {c.Noun} is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place" +
-             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
+             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "If that is too far for this part, offset by less, or draw the tightest curves with a larger radius.")),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
@@ -431,7 +435,7 @@ public static class Explain
              // A lower of nought (from Kerf 0.10.0-offline.8, its decision 11302, also where it couldn't place a point
              // near a solid's boundary inside or outside) leaves nothing proved: the shapes may even meet.
              (c.Value("measurement.distance-unproven", "lower") is { } lower
-                  ? lower <= 1e-6 ? ", and they may even touch or overlap" : $", and the least may be as little as {Operations.Checks.Fine(lower)} mm"
+                  ? lower <= 1e-6 ? ", and they may even touch or overlap" : $", and the least may be as little as {Operations.Checks.AtLeast(lower)} mm"
                   : ", and the least may be less") +
              ", so what was chosen by that distance (a selector's nearest step, say) may not be what is nearest.",
              "Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it.")),
@@ -454,6 +458,14 @@ public static class Explain
                   $"{Plain(off)} (by its own measure, which may not be in millimetres), and there is no exact form for it."
                 : $"Kerf kept an approximation in the {c.Noun} that couldn't be confirmed within its tolerance of {Plain(c, "tolerance")}: Kerf couldn't prove how far it strays from the true shape.",
              "Look over the result where curves or surfaces were converted (offset curves, swept surfaces, imported shapes); a slightly different size may need no approximation.")),
+        // A sweep through two or more sections that passes further from one of them than its tolerance, or that couldn't
+        // be measured against them (Kerf 0.10.0-offline.12, its decision 11801): Kerf keeps the sweep, so it is said with
+        // how far and which section. Kerf.Modeling's Sweep gives every warning raised in it under its own code, with the
+        // values it was raised with, and keeps no other trace of the kernel's code (Kerf request 59), so under that code
+        // only a miss's own values (largest, tolerance and section together) are said as a miss; anything else under it,
+        // an approximation's figures or a sweep Kerf couldn't measure among them, is said plainly, with Kerf's words.
+        // Swarf's Sweep takes one profile, which Kerf doesn't measure; this is for any other way in.
+        new([], ["construction.sweep-misses-section", "modeling.sweep-warning"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
         // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
         new([], ["meshing.deflection-exceeded"], c =>
@@ -555,6 +567,32 @@ public static class Explain
     // The tolerance a warning of Kerf's was judged against (its value `tolerance`), as a length; or, without one, in words.
     private static string Tolerance(Case c, string code) =>
         c.Value(code, "tolerance") is { } t && double.IsFinite(t) ? Operations.FeatureDepth.Millimetres(t) : "the tolerance asked";
+
+    // A sweep's miss of a section (decision 11801): its `largest` is the furthest Kerf found where it sampled the section,
+    // and no bound on the miss, as the sweep may stray further between the samples, which the words say; it is cut up, as
+    // saying it smaller gains nothing. Under the kernel's own code, no `largest` is a sweep Kerf
+    // couldn't measure; under Kerf.Modeling's, only a miss's three values together are known to be one. Null otherwise.
+    private static (string Message, string? Try)? MissesSection(Case c)
+    {
+        const string kernel = "construction.sweep-misses-section";
+        var code = c.Has(kernel) ? kernel : "modeling.sweep-warning";
+        if (c.Value(code, "tolerance") is null || (code != kernel && (c.Value(code, "largest") is null || c.Value(code, "section") is null)))
+        {
+            return null;
+        }
+
+        var tolerance = Tolerance(c, code);
+        if (c.Value(code, "largest") is not { } largest)
+        {
+            return ($"Kerf couldn't measure the {c.Noun} against its sections, so whether it passes within {tolerance} of each isn't known; Kerf kept it as made.",
+                    "Look over the result beside each section before printing.");
+        }
+
+        var section = c.Value(code, "section") is { } n ? $"its section {NumberValue.Format(Math.Round(n))}" : "one of its sections";
+        return ($"The {c.Noun} passes as far as {Export.BodyMeshes.Figure(largest, up: true)} from {section} where Kerf sampled it (it may stray further between the samples), " +
+                $"further than its tolerance of {tolerance}, so it doesn't pass through that section as drawn; Kerf kept it as made.",
+                "Look over the result beside that section before printing; if it is too far for this part, make the sections more alike.");
+    }
 
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {

@@ -109,8 +109,11 @@ public sealed class FitCheckProofTests(ITestOutputHelper output)
     }
 
     // A cone of Ø10 on its base, its rim 0.2 from a cube's face: Kerf searches a cone against a face that faces it, and
-    // proves the distance only to a thousandth of it (0.0002), so a least gap at 0.2 is too near to call. Under it, the
-    // boxes (the cone's touches its rim) clear the pair before Kerf is asked; over it, two real points are closer.
+    // proves the distance only to about a thousandth of it, so a least gap at 0.2 is too near to call. Under it, the
+    // boxes (the cone's touches its rim) clear the pair before Kerf is asked; over it, two real points are closer. From
+    // Kerf 0.10.0-offline.12 the allowance is what its search proved (its decisions 11901 to 11906), 0.000198787 where it
+    // was the share, 0.0002: a search along a core against a cone bounds only to first order, so it stays near the share.
+    // The truth is 0.2 exactly (the rim, radius 5 at x = 5, against the face at x = 5.2), above the least it proves.
     private static Graph ConeBesideCube()
     {
         var cone = Op("part.cone", "cone", ("diameter", Mm(10)), ("tip", Mm(0)), ("height", Mm(10)));
@@ -125,7 +128,8 @@ public sealed class FitCheckProofTests(ITestOutputHelper output)
         Assert.Equal(FitKind.Borderline, pair.Kind);
         Assert.Equal("swarf.fit-borderline", pair.Code);
         Assert.False(pair.Note);
-        Assert.Contains("are 0.2 mm apart at the nearest, and Kerf proves a distance to within 0.0002 mm, so whether they are closer than the 0.2 mm", pair.Message);
+        Assert.Contains("are 0.2 mm apart at the nearest, and Kerf proves a distance to within 0.000199 mm, so whether they are closer than the 0.2 mm", pair.Message);
+        Assert.Contains("they may be as little as 0.1998 mm apart", pair.Message);
         Assert.Equal(FitKind.TooClose, Assert.Single((await Check(ConeBesideCube(), 0.2001)).Pairs).Kind);
         var under = await Check(ConeBesideCube(), 0.1999);
         Assert.Empty(under.Pairs);

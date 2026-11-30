@@ -22,10 +22,10 @@ public sealed class NutTrapWayInTests
     public void A_way_out_Kerf_cant_prove_on_a_hollow_goes_on_to_the_airs_own_analysis()
     {
         // Kerf's figure over the 1e-4 that decides, its least under it: undecided. Not taken as closed.
-        Assert.Equal(NutTraps.WayIn.Open, Past((_, _) => new Checks.Apart(2e-4, 0, false)).Way);
+        Assert.Equal(NutTraps.WayIn.Open, Past((_, _) => new Checks.Apart(2e-4, 0, false, 2e-4)).Way);
 
         // Proved on the hollow's face: closed, as before.
-        Assert.Equal(NutTraps.WayIn.Closed, Past((_, _) => new Checks.Apart(0, 0, true)).Way);
+        Assert.Equal(NutTraps.WayIn.Closed, Past((_, _) => new Checks.Apart(0, 0, true, 0)).Way);
 
         // Kerf's own measure: the way out is 5 from the hollow, and open.
         Assert.Equal(NutTraps.WayIn.Open, Past(null).Way);

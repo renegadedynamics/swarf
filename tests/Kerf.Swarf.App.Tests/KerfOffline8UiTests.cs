@@ -49,7 +49,8 @@ public sealed class KerfOffline8UiTests
 
             var error = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(extrude.Id));
             Assert.Equal("swarf.taper-corner-unmet", error.Code);
-            Assert.Contains("the two sides part 0.0586 mm along", error.Message, StringComparison.Ordinal);
+            // 0.0585741, said cut down.
+            Assert.Contains("the two sides part 0.0585 mm along", error.Message, StringComparison.Ordinal);
             Assert.Contains("at the corner at (", error.Detail ?? "", StringComparison.Ordinal);
 
             view.Model.Problems.IsVisible = true;

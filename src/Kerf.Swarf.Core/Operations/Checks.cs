@@ -568,9 +568,11 @@ public static class Checks
     /// method that settled it proves: 1e-7 (2e-7 against a solid) where every near pair is settled in closed form, up to a
     /// thousandth of the figure where a search proves only that share. Unproved (<c>measurement.distance-unproven</c>), Kerf
     /// searched a face only so far, or couldn't place a point near a solid's boundary, and the least may be as low as its
-    /// <c>lower</c>. A check against a figure is sure only where both lie on one side of it.
+    /// <c>lower</c>. A check against a figure is sure only where both lie on one side of it. <see cref="Allowance"/> is
+    /// Kerf's own, as it gives it: the words say it, never the figure less the least, whose subtraction is noisy at the
+    /// figure's last place (at 100 mm an allowance of 1e-7 comes back 9.9999994e-8) and could be said under what Kerf proved.
     /// </summary>
-    public readonly record struct Apart(double Found, double Least, bool Proved)
+    public readonly record struct Apart(double Found, double Least, bool Proved, double Allowance)
     {
         /// <summary>Whether Kerf's measure passed through an approximation it kept past its tolerance
         /// (<c>geometry.conversion-inexact</c>): then even <see cref="Found"/> is of shapes Kerf moved, not two real points,
@@ -592,12 +594,12 @@ public static class Checks
         /// it, in Swarf's words: "Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", or "Kerf found the wall
         /// 1 mm, but couldn't prove there is no nearer place, and it may be as little as 0.6 mm".</summary>
         public string Figures(string what, double less = 0) => Proved
-            ? $"Kerf measured {what} as {Fine(System.Math.Max(0, Found - less))} mm, proved only to within {Fine(Found - Least)} mm"
-            : $"Kerf found {what} {About}{Fine(System.Math.Max(0, Found - less))} mm, but couldn't prove there is no nearer place, and it may be as little as {Fine(System.Math.Max(0, Least - less))} mm";
+            ? $"Kerf measured {what} as {Fine(System.Math.Max(0, Found - less))} mm, proved only to within {AtMost(Allowance)} mm"
+            : $"Kerf found {what} {About}{Fine(System.Math.Max(0, Found - less))} mm, but couldn't prove there is no nearer place, and it may be as little as {AtLeast(System.Math.Max(0, Least - less))} mm";
 
         /// <summary>How the figure stands, in Swarf's words: "proved to within 0.0002 mm", or what Kerf couldn't prove.</summary>
         public string Said => Proved
-            ? $"Kerf proves a distance to within {Fine(Found - Least)} mm"
+            ? $"Kerf proves a distance to within {AtMost(Allowance)} mm"
             : $"Kerf found them {About}{Fine(Found)} mm apart but couldn't prove there is no nearer place: {Lowest}";
 
         /// <summary>"about " where the figure was measured through an approximation (<see cref="Approximated"/>), so is of
@@ -605,7 +607,7 @@ public static class Checks
         public string About => Approximated ? "about " : "";
 
         /// <summary>The least it may be, in words: "the least may be as little as 0.0993 mm", or that they may even touch or overlap (a point Kerf couldn't place inside or outside a solid leaves nothing proved).</summary>
-        public string Lowest => Least <= 1e-6 ? "they may even touch or overlap" : $"the least may be as little as {Fine(Least)} mm";
+        public string Lowest => Least <= 1e-6 ? "they may even touch or overlap" : $"the least may be as little as {AtLeast(Least)} mm";
     }
 
     /// <summary>
@@ -639,7 +641,7 @@ public static class Checks
         }
 
         var least = inexact ? 0 : lower ?? distance.Value - distance.Allowance;
-        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact) { Approximated = inexact };
+        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact, distance.Allowance) { Approximated = inexact };
     }
 
     /// <summary>
@@ -656,7 +658,7 @@ public static class Checks
         var apart = Measured(a, b);
         return apart.Within(within, () => throw new Refused(DistanceUndecided,
             $"Kerf couldn't measure a distance closely enough to tell {what}: " +
-            $"{(apart.Proved ? $"it is {Fine(apart.Found)} mm, within {Fine(apart.Found - apart.Least)} mm (as closely as Kerf proves it) of the {Fine(within)} mm that decides it" : $"{apart.Said}, and {Fine(within)} mm decides it")}.",
+            $"{(apart.Proved ? $"it is {Fine(apart.Found)} mm, within {AtMost(apart.Allowance)} mm (as closely as Kerf proves it) of the {Fine(within)} mm that decides it" : $"{apart.Said}, and {Fine(within)} mm decides it")}.",
             "Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it."));
     }
 
@@ -695,7 +697,7 @@ public static class Checks
             Warned.KeepOnce(System.Linq.Enumerable.Where(measured.Diagnostics, d => d.Code != Kerf.Measurement.MeasureOperations.DistanceUnproven));
         }
 
-        return Proof(measured) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false);
+        return Proof(measured) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false, double.NaN);
     }
 
     /// <summary>
@@ -789,9 +791,57 @@ public static class Checks
     /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Within(Kerf.Topology.Shape, Kerf.Topology.Shape, double, string)"/>.</summary>
     public static bool Within(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, string what) => Within(a, Kerf.Construction.ShapeFactory.At(point), within, what);
 
-    /// <summary>A small distance as Swarf says it: three significant figures, at least four places, never nought for one that isn't.</summary>
+    /// <summary>
+    /// A small distance as Swarf says it: three significant figures, at least four places, never nought for one that isn't,
+    /// rounded to the nearest. Only for a figure with no safe side, such as a distance Kerf found between two real points.
+    /// A bound has a safe side and is never said with this: an allowance, or anything said as "at most" or "within", goes
+    /// through <see cref="AtMost"/>; a least, or anything said as "at least" or "as little as", through <see cref="AtLeast"/>.
+    /// </summary>
     public static string Fine(double mm) =>
         mm == 0 ? "0" : System.Math.Round(mm, System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15))
                                .ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>A bound said as a most ("at most", "within", an allowance), at the places <see cref="Fine"/> gives it but
+    /// rounded up, so it is never said under what it bounds: 0.0998427 is "0.0999", and an allowance of 1.00004e-7 is
+    /// "0.000000101", never "0.0000001".</summary>
+    public static string AtMost(double mm) => Directed(mm, up: true);
+
+    /// <summary>A bound said as a least ("at least", "as little as"), at the places <see cref="Fine"/> gives it but rounded
+    /// down, so it is never said over what Kerf proved: 0.0496 is "0.0496", 0.04938 "0.0493", 0.049251 "0.0492".</summary>
+    public static string AtLeast(double mm) => Directed(mm, up: false);
+
+    private static string Directed(double mm, bool up)
+    {
+        if (mm == 0 || !double.IsFinite(mm))
+        {
+            return Fine(mm);
+        }
+
+        // Fine's places: four, or more for a figure under a hundredth, so the two say a figure alike but for its last place.
+        var places = System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15);
+        return Rounded(mm, places, up).ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// A figure at <paramref name="places"/> places, rounded up or cut down, so a bound said is never on the wrong side of
+    /// what it bounds. A figure on the places but for four units in the last place of the double it is scaled to is said as
+    /// it is: 3.6 × 0.001 is 0.0036000000000000003 in doubles, and nothing finer than that can be told apart. Anything
+    /// further off goes to the next place up or down, however near: 99.9999999 cut down is 99.9999, never 100.
+    /// </summary>
+    public static double Rounded(double value, int places, bool up)
+    {
+        var scale = System.Math.Pow(10, places);
+        var scaled = value * scale;
+        var whole = System.Math.Round(scaled);
+        var size = System.Math.Abs(scaled);
+        if (System.Math.Abs(scaled - whole) <= 4 * (System.Math.BitIncrement(size) - size))
+        {
+            return whole / scale;
+        }
+
+        var said = (up ? System.Math.Ceiling(scaled) : System.Math.Floor(scaled)) / scale;
+        // Where the division lands a hair on the wrong side, one place further, so the direction always holds.
+        return up ? (said < value ? said + 1 / scale : said) : (said > value ? said - 1 / scale : said);
+    }
     // </exported>
 }
