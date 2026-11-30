@@ -6,4 +6,8 @@
     <ProjectReference Include="..\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
     <ProjectReference Include="..\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Check fit's thread proof is decided by pure steps (FitChecks.Bounded, Judged, Flanks), each tested on its own. -->
+    <InternalsVisibleTo Include="Kerf.Swarf.Assist.Tests" />
+  </ItemGroup>
 </Project>

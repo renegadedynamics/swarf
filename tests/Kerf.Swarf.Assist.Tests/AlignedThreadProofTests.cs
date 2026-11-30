@@ -66,10 +66,10 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
     // or, turned 0.0005° (8.7e-6 rad) about the plate's foot, about 10.7 mm × 8.7e-6 at the hole's top corners. Never over
     // Kerf's found figure, which is two real points' distance; within 1.1e-4 of it.
     [Theory]
-    [InlineData("M5", 5.0, 5e-5, 0.0, 0.0998176081, "0.0998", "0.0000501", "their axes are 0.00005 mm apart")]
-    [InlineData("M5", 5.0, 0.0, 0.0005, 0.0997741830, "0.0997", "0.0000935", "their axes are 0.0000506 mm apart and 0.0005° out of line")]
-    [InlineData("M8", 8.0, 5e-5, 0.0, 0.0998215043, "0.0998", "0.0000501", "their axes are 0.00005 mm apart")]
-    [InlineData("M12", 12.0, 0.0, 0.0005, 0.0997802741, "0.0997", "0.000109", "their axes are 0.0000589 mm apart and 0.0005° out of line")]
+    [InlineData("M5", 5.0, 5e-5, 0.0, 0.0998175522, "0.0998", "0.0000501", "their axes are 0.00005 mm apart")]
+    [InlineData("M5", 5.0, 0.0, 0.0005, 0.0997741271, "0.0997", "0.0000935", "their axes are 0.0000506 mm apart and 0.0005° out of line")]
+    [InlineData("M8", 8.0, 5e-5, 0.0, 0.0998214420, "0.0998", "0.0000501", "their axes are 0.00005 mm apart")]
+    [InlineData("M12", 12.0, 0.0, 0.0005, 0.0997800614, "0.0997", "0.000109", "their axes are 0.0000589 mm apart and 0.0005° out of line")]
     public async Task A_bolt_a_hair_off_its_holes_axis_is_proved_through_the_aligned_pair(string size, double major, double aside, double tilt, double least, string said,
                                                                                          string travel, string cause)
     {
@@ -198,5 +198,128 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
         // box's middle.
         var far = FitChecks.Travel(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, -10), new Direction3D(1, 0, 0)), theta), lo, hi);
         Assert.InRange(far, 2 * Math.Sin(theta / 2) * Math.Sqrt(3 * 3 + 20 * 20), 2 * Math.Sin(theta / 2) * Math.Sqrt(3 * 3 + 20 * 20) * (1 + 1e-6));
+    }
+    // ----- Each step decided on its own: how the proof falls back, and what is said (FitChecks.Moving, Bounded, Judged,
+    // Flanks). Kerf proves every aligned pair the fit suite can make, so the ways it falls back are fed here by hand.
+
+    private static readonly System.Numerics.Vector3 Origin = default;
+
+    // An M5 thread pair as Fitting makes it: the hole's thread on the Z axis from 0 to 10, the bolt's 5e-5 aside.
+    private static FitChecks.ThreadPair Pair(bool inStep = true, (double, double, double)? across = null)
+    {
+        var hole = new ThreadPlace((0, 0, 0), (0, 0, 1), (1, 0, 0), 0, 10, 0.8, 2.6, 2.1, true);
+        var bolt = new ThreadPlace((5e-5, 0, -5), (0, 0, 1), across ?? (1, 0, 0), 0, 20, 0.8, 2.4, 1.9, false);
+        return new FitChecks.ThreadPair("M5", 0.4, hole, -5, 15, 2.6, 1.9, 0.8, inStep, 5e-5, 0, 0, bolt, HoleIsA: true);
+    }
+
+    private static readonly Checks.Apart Searched = new(0.0998427, 0.049251, false, 0.0505);
+
+    private static FitChecks.FlanksSaid Said(FitChecks.Aligned? through, double gap = 0.2, Checks.Apart? flanks = null, bool inStep = true) =>
+        FitChecks.Flanks(0, 1, "tapped", "bolt_at", Pair(inStep), flanks ?? Searched, through, gap, (Origin, Origin));
+
+    [Fact]
+    public void The_move_carries_the_bolts_axis_onto_the_holes_and_none_is_made_from_an_across_along_the_axis()
+    {
+        var t = FitChecks.Moving(Pair())!.Value;
+        var on = t * new Point3D(5e-5, 0, 3);
+        Assert.Equal(0, on.X, 1e-15);
+        Assert.Equal(0, on.Y, 1e-15);
+        Assert.InRange(FitChecks.Travel(t, new Point3D(-3, -3, 0), new Point3D(3, 3, 10)), 5e-5, 5e-5 + 2e-12);
+        Assert.Null(FitChecks.Moving(Pair(across: (0, 0, 1))));
+    }
+
+    [Fact]
+    public void The_moved_pair_proves_nothing_where_Kerf_didnt_prove_it_or_a_box_wont_bound_it_or_the_travel_takes_it_all()
+    {
+        var t = Transform3D.Translation(new Vector3D(-5e-5, 0, 0));
+        var hole = new BoundingBox(new Point3D(-3, -3, 0), new Point3D(3, 3, 10));
+        var bolt = new BoundingBox(new Point3D(-2.5, -2.5, -5), new Point3D(2.5, 2.5, 15));
+        var proved = new Checks.Apart(0.0998676, 0.0998675, true, 1.4e-7);
+        Assert.Equal(0.0998675 - 5e-5, FitChecks.Bounded(t, proved, false, hole, bolt).Least!.Value, 1e-11);
+
+        Assert.Equal(FitChecks.NotAligned.Unproved, FitChecks.Bounded(t, null, false, hole, bolt).Why);
+        Assert.Equal(FitChecks.NotAligned.Unproved, FitChecks.Bounded(t, Searched, false, hole, bolt).Why);
+        Assert.Equal(FitChecks.NotAligned.Unproved, FitChecks.Bounded(t, proved with { Approximated = true }, false, hole, bolt).Why);
+        Assert.Equal(FitChecks.NotAligned.Unproved, FitChecks.Bounded(t, proved, true, hole, bolt).Why);
+        Assert.Equal(FitChecks.NotAligned.Unbounded, FitChecks.Bounded(t, proved, false, BoundingBox.Empty, bolt).Why);
+        Assert.Equal(FitChecks.NotAligned.Unbounded, FitChecks.Bounded(t, proved, false, hole, new BoundingBox(new Point3D(50, 50, 50), new Point3D(60, 60, 60))).Why);
+        var all = FitChecks.Bounded(Transform3D.Translation(new Vector3D(-0.2, 0, 0)), proved, false, hole, bolt);
+        Assert.Null(all.Least);
+        // The travel, 0.2 and the bound's slack (a part in 10⁹), said rounded up: "0.2001".
+        Assert.Equal("and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.2001 mm, which proves nothing", all.Why);
+    }
+
+    [Fact]
+    public void The_least_proved_is_used_only_over_Kerfs_own_and_over_Kerfs_figure_it_is_a_contradiction()
+    {
+        var good = new FitChecks.Aligned(0.0998676, 5.01e-5, 0.0998175, null);
+        Assert.Equal(0.0998175, FitChecks.Judged(good, Searched).Least);
+        var noMore = FitChecks.Judged(good with { Least = 0.04 }, Searched);
+        Assert.Null(noMore.Least);
+        Assert.False(noMore.Contradicted);
+        Assert.Equal("and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.0000501 mm, which proves no more", noMore.Why);
+        var over = FitChecks.Judged(good with { Least = 0.0998500 }, Searched);
+        Assert.True(over.Contradicted);
+        Assert.Null(over.Least);
+        Assert.Equal(0.09985, over.Claimed);
+    }
+
+    // A proof shown wrong is loud: warned, never the fit, whatever the least gap.
+    [Theory]
+    [InlineData(0.2)]
+    [InlineData(0.06)]
+    public void A_proof_through_the_aligned_pair_over_Kerfs_figure_is_warned_never_a_note(double gap)
+    {
+        var said = Said(FitChecks.Judged(new FitChecks.Aligned(0.0998676, 1e-8, 0.09985, null), Searched), gap);
+        var pair = Assert.IsType<FitPair>(said.Warned);
+        Assert.Equal((FitKind.Unchecked, FitChecks.Unproven), (pair.Kind, pair.Code));
+        Assert.Null(pair.Least);
+        Assert.Equal("Tapped and bolt_at: their M5 threads go together, in step, but couldn't be checked to the end: Kerf found two points of their flanks 0.0998427 mm apart, " +
+                     "but the proof through the aligned pair said they are at least 0.09985 mm apart, more than that, so a proof is wrong (Kerf's or Swarf's) and isn't used: " +
+                     "how near the threads come isn't known. Kerf proves a thread's distance only where both turn about one axis with one pitch, and their axes are 0.00005 mm apart, " +
+                     "so it could only search them.", pair.Message);
+    }
+
+    // Each way the aligned pair falls back is said after the cause, and the pair is said as Kerf searched it.
+    [Theory]
+    [InlineData("unmoved", "and Swarf couldn't move the bolt onto the hole's axis to prove it that way")]
+    [InlineData("unproved", "and Kerf couldn't prove the pair moved onto one axis either")]
+    [InlineData("unbounded", "and Swarf couldn't bound how far the move takes the bolt")]
+    [InlineData("nothing", "and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.2001 mm, which proves nothing")]
+    [InlineData("nomore", "and moved onto one axis, Kerf proves them at least 0.0998 mm apart, but the move takes the bolt up to 0.0000501 mm, which proves no more")]
+    public void Each_way_the_aligned_pair_falls_back_is_said_and_the_pair_said_as_searched(string how, string why)
+    {
+        var through = how switch
+        {
+            "unmoved" => new FitChecks.Aligned(0, 0, null, FitChecks.NotAligned.Unmoved),
+            "unproved" => new FitChecks.Aligned(0, 0, null, FitChecks.NotAligned.Unproved),
+            "unbounded" => new FitChecks.Aligned(0.0998676, 0, null, FitChecks.NotAligned.Unbounded),
+            "nothing" => FitChecks.Bounded(Transform3D.Translation(new Vector3D(-0.2, 0, 0)), new Checks.Apart(0.0998676, 0.0998675, true, 1.4e-7), false,
+                                           new BoundingBox(new Point3D(-3, -3, 0), new Point3D(3, 3, 10)), new BoundingBox(new Point3D(-2.5, -2.5, -5), new Point3D(2.5, 2.5, 15))),
+            _ => FitChecks.Judged(new FitChecks.Aligned(0.0998676, 5.01e-5, 0.04, null), Searched),
+        };
+        Assert.Equal(why, through.Why);
+        var searchedWords = "Kerf proves a thread's distance only where both turn about one axis with one pitch, and their axes are 0.00005 mm apart, so it could only search them";
+
+        // Under the least gap, as a fit is: the fit, with Kerf's least and why it is no more.
+        var fit = Said(through);
+        Assert.Null(fit.Warned);
+        Assert.Equal((FitKind.Fit, "swarf.fit-thread"), (fit.Kind, fit.Code));
+        Assert.Equal(0.049251, fit.Least);
+        Assert.Equal($"their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest (Kerf proves at least 0.0492 mm, but couldn't prove there is no nearer place: " +
+                     $"{searchedWords} ({why})): the fit their allowances leave (0.4 mm on the diameter between them)", fit.Fit);
+
+        // A least gap between Kerf's least and its figure: the in-step pair Kerf only searched is warned.
+        var between = Assert.IsType<FitPair>(Said(through, gap: 0.06).Warned);
+        Assert.Equal((FitKind.Unchecked, FitChecks.Unproven), (between.Kind, between.Code));
+        Assert.Equal("Tapped and bolt_at: their M5 threads go together, in step, at most 0.0999 mm apart on their flanks at the nearest, but couldn't be checked to the end: " +
+                     "Kerf proves them only at least 0.0492 mm apart, under the 0.06 mm you want between parts, and couldn't prove there is no nearer place, so whether they are " +
+                     $"closer than that isn't known. {searchedWords} ({why}).", between.Message);
+
+        // Flanks Kerf can't prove apart at all: warned that they may touch.
+        var touching = Assert.IsType<FitPair>(Said(through, flanks: new Checks.Apart(0.0998466, 0, false, 0.0998466)).Warned);
+        Assert.Equal((FitKind.Unchecked, FitChecks.Unproven), (touching.Kind, touching.Code));
+        Assert.Equal("Tapped and bolt_at: their M5 threads go together, in step, but couldn't be checked to the end: Kerf found their flanks 0.0998 mm apart and couldn't prove " +
+                     $"there is no nearer place, so whether the threads touch isn't known. {searchedWords} ({why}).", touching.Message);
     }
 }
