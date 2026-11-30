@@ -471,7 +471,29 @@ public sealed class MeasuringTests
         var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
         var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
-        Assert.StartsWith("at most 0.0999", m.Mark!.Label, StringComparison.Ordinal);
+        // Kerf finds the faces a hair over 0.0999 apart: "0.0999 mm" to the nearest, the reading as found; said "at most",
+        // a bound, it is rounded up, so "0.1 mm", never "0.0999 mm", which would be under what Kerf found.
+        Assert.Equal("0.0999 mm", Of(m, Measuring.Nearest));
+        Assert.Equal("at most 0.1 mm", m.Mark!.Label);
+    }
+
+    [Fact]
+    public void A_bound_measure_says_is_rounded_to_its_safe_side_in_either_unit()
+    {
+        // Check fit's M5 bolt 5e-5 mm aside: Kerf finds it 0.09984265097576354 mm off and can't prove the nearest, so the
+        // figure is a most. To the nearest it is 0.0998, under what Kerf found; "at most" rounds it up, "as little as" down.
+        const double found = 0.09984265097576354;
+        Assert.Equal("0.0998 mm", Measuring.Length(Mm, found));
+        Assert.Equal("0.0999 mm", Measuring.MostLength(Mm, found));
+        Assert.Equal("0.0998 mm", Measuring.LeastLength(Mm, found));
+        // In inches, 0.0039308130 in, at six places.
+        Assert.Equal("0.003931" + Inch.Length.Written, Measuring.MostLength(Inch, found));
+        Assert.Equal("0.00393" + Inch.Length.Written, Measuring.LeastLength(Inch, found));
+        // Core's rule: never across the next place, however near; a figure on the places is said as it is.
+        Assert.Equal("0.1001 mm", Measuring.MostLength(Mm, 0.1 + 1e-12));
+        Assert.Equal("0.0999 mm", Measuring.LeastLength(Mm, 0.1 - 1e-10));
+        Assert.Equal("0.1 mm", Measuring.MostLength(Mm, 0.1));
+        Assert.Equal("0.1 mm", Measuring.LeastLength(Mm, 0.1));
     }
 
     [Fact]

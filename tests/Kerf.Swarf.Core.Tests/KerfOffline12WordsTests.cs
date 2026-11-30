@@ -100,17 +100,29 @@ public sealed class KerfOffline12WordsTests
     {
         // Kerf 0.10.0-offline.12 adds the edges' gaps to an allowance: two cubes 0.2 apart are proved to within 1.00004e-7,
         // which said to the nearest is "0.0000001", less than Kerf proved. An allowance is said rounded up, a least cut down.
-        var cubes = new Core.Operations.Checks.Apart(0.2, 0.2 - 1.00004e-7, true);
+        var cubes = new Core.Operations.Checks.Apart(0.2, 0.2 - 1.00004e-7, true, 1.00004e-7);
         Assert.Equal("Kerf proves a distance to within 0.000000101 mm", cubes.Said);
         Assert.DoesNotContain("0.0000001 mm", cubes.Said, StringComparison.Ordinal);
         Assert.Equal("0.000000101", Core.Operations.Checks.AtMost(1.00004e-7));
         // A least of 0.049251 to the nearest is 0.0493, more than it may be; cut down it is 0.0492.
         Assert.Equal("0.0492", Core.Operations.Checks.AtLeast(0.049251));
-        Assert.Equal("the least may be as little as 0.0492 mm", new Core.Operations.Checks.Apart(0.05, 0.049251, false).Lowest);
+        Assert.Equal("the least may be as little as 0.0492 mm", new Core.Operations.Checks.Apart(0.05, 0.049251, false, 5e-5).Lowest);
         var warning = Diagnostic.Warning(Kerf.Measurement.MeasureOperations.DistanceUnproven, "Kerf's words.").WithValue("found", 0.05).WithValue("lower", 0.049251);
         Assert.Contains("the least may be as little as 0.0492 mm", Said("op.pattern-line", "Pattern", warning).Message, StringComparison.Ordinal);
-        // A figure on the places is said as it is, either way, even a hair off them from the subtraction that made it.
-        Assert.Equal("0.0036", Core.Operations.Checks.AtMost(3.6 - 3.5964));
+        // Kerf's allowance is said, never the figure less the least: at 100 mm an allowance of 1e-7 comes back from the
+        // subtraction as 9.9999994e-8, under what Kerf proved.
+        Assert.True(100 - (100 - 1e-7) < 1e-7);
+        Assert.Equal("Kerf proves a distance to within 0.0000001 mm", new Core.Operations.Checks.Apart(100, 100 - 1e-7, true, 1e-7).Said);
+        Assert.Equal("Kerf measured the wall as 1 mm, proved only to within 0.0000001 mm", new Core.Operations.Checks.Apart(100, 100 - 1e-7, true, 1e-7).Figures("the wall", 99));
+        // However near the next place, a bound never rounds across it: no slack but the double's own last units.
+        Assert.Equal("99.9999", Core.Operations.Checks.AtLeast(100 - 1e-7));
+        Assert.Equal("149.9999", Core.Operations.Checks.AtLeast(149.99999986));
+        Assert.Equal("0.0999", Core.Operations.Checks.AtLeast(0.1 - 1e-10));
+        Assert.Equal("0.000000201", Core.Operations.Checks.AtMost(2e-7 * (1 + 5e-10)));
+        Assert.Equal("0.1001", Core.Operations.Checks.AtMost(0.1 + 1e-12));
+        // A figure on the places but for the double's last units is said as it is: 3.6 × 0.001 is 0.0036000000000000003.
+        Assert.Equal("0.0036", Core.Operations.Checks.AtMost(3.6 * 0.001));
+        Assert.Equal("0.0036", Core.Operations.Checks.AtLeast(3.6 * 0.001));
         Assert.Equal("0.2", Core.Operations.Checks.AtMost(0.2));
         Assert.Equal("0.2", Core.Operations.Checks.AtLeast(0.2));
     }

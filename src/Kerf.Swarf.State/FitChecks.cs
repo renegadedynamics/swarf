@@ -737,7 +737,7 @@ public static class FitChecks
         if (apart.Proved)
         {
             return new FitPair(a, b, FitKind.Borderline, "swarf.fit-borderline",
-                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {AtMost(d - least)} mm, so {what} is too near to call: " +
+                               $"{Cap(nameA)} and {nameB} are {Mm(d)} mm apart at the nearest{where}, and Kerf proves a distance to within {AtMost(apart.Allowance)} mm, so {what} is too near to call: " +
                                $"they may be as little as {Under(least, d < line ? d : gap)} mm apart. Move them apart a little (0.01 mm will do) to be sure of the gap.")
             {
                 Distance = d, Nearest = near,
@@ -1241,7 +1241,7 @@ public static class FitChecks
         }
 
         // Measured on the triangles by Swarf's own geometry, exactly for them: nothing more to prove.
-        return Gap(a, b, nameA, nameB, new Checks.Apart(found.Distance, found.Distance, true), near, gap, on) with { OnMeshes = true };
+        return Gap(a, b, nameA, nameB, new Checks.Apart(found.Distance, found.Distance, true, 0), near, gap, on) with { OnMeshes = true };
     }
 
     // A solid meshed to be checked against a mesh, at the print checks' fine tolerance. Kerf's warning that some faces may

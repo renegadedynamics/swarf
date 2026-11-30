@@ -218,8 +218,8 @@ public static class BodyMeshes
         }
 
         var places = Math.Clamp(3 - (int)Math.Floor(Math.Log10(x)), 0, 15);
-        var scale = Math.Pow(10, places);
-        var cut = (up ? Math.Ceiling(x * scale * (1 - 1e-12)) : Math.Floor(x * scale * (1 + 1e-12))) / scale;
+        // Checks' rule for a bound: strict but for the double's own last units, so no slack carries it across.
+        var cut = Operations.Checks.Rounded(x, places, up);
         return cut.ToString("0." + new string('#', Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture) + " mm";
     }
 
