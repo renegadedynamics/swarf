@@ -264,11 +264,12 @@ public sealed class ImportTests
         Assert.Equal(1000, value.Part.Volume, 6);
         var said = Assert.Single(value.Warnings, w => w.Code == "swarf.import-step-piece-too-short");
         Assert.Equal("Some edges of sliver.step are pieces of a circle or other closed curve too short for Kerf to tell from the whole curve. " +
-                     "Kerf kept them as the file gives them, but a cut, fillet or other operation that meets one may take it for the whole curve, or fail.", said.Message);
+                     "Kerf kept them as the file gives them; where one is on a solid imported, a cut, fillet or other operation that meets it may take it for the whole curve, or fail.", said.Message);
         Assert.StartsWith("Look over the result", said.Try, StringComparison.Ordinal);
         // Kerf's words count the edges and name them by the file's numbers.
         Assert.Contains("1 edge of the STEP data (#100040)", said.Detail, StringComparison.Ordinal);
-        // The sliver, a face of no solid, is left out and said, as any is.
+        // The sliver, a face of no solid, is left out and said, as any is; Kerf's words name the edge by the file's number, not
+        // by a shape, so the warning says "where one is on a solid imported", true here, where it isn't, and where it is.
         Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-left-out");
 
         // Ten times longer, it is resolved, and nothing is said of it.
@@ -297,10 +298,65 @@ public sealed class ImportTests
         Assert.Equal(GeomType.Line, line.GeomType);
         Assert.Equal(5e-5, line.Length, 12);
 
-        // Any other way to such a piece is said in Swarf's words, with Kerf's beneath.
-        var said = Explain.Error(Flow.Sketch, "Sketch", null, ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("construction.piece-too-short"), "Kerf's words.")));
-        Assert.Equal("A curve of the sketch is a piece of a circle or other closed curve too short for Kerf to tell from the whole curve, so Kerf refused it rather than make the whole curve.", said.Message);
-        Assert.StartsWith("Find the tiny arc", said.Try, StringComparison.Ordinal);
+        // Should a sketch or an import come to such a piece some other way, it is said as a curve drawn too short; any other
+        // operation's, as an edge it made, never with advice to draw a line.
+        var piece = ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("construction.piece-too-short"), "Kerf's words."));
+        var sketched = Explain.Error(Flow.Sketch, "Sketch", null, piece);
+        Assert.Equal("A curve of the sketch is a piece of a circle or other closed curve too short for Kerf to tell from the whole curve, so Kerf refused it rather than make the whole curve.", sketched.Message);
+        Assert.StartsWith("Find the tiny arc", sketched.Try, StringComparison.Ordinal);
+        Assert.StartsWith("A curve of the import drawing is", Explain.Error(BuiltIn.ImportDrawingId, "Import drawing", null, piece).Message, StringComparison.Ordinal);
+        var filleted = Explain.Error("op.fillet", "Fillet", null, piece);
+        Assert.Equal("Making the fillet, Kerf came to a piece of a circle or other closed curve too short to tell from the whole curve, so it refused it rather than make the whole curve.", filleted.Message);
+        Assert.Equal("Change a size of the fillet a little (0.01 mm will do), so that no edge it makes is that short a piece of a curve.", filleted.Try);
+        Assert.DoesNotContain("line", filleted.Try, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.01, 9e-9)]
+    [InlineData(0.01, 1e-8)]
+    [InlineData(0.01, 1.1e-8)]
+    [InlineData(1.0, 9e-9)]
+    [InlineData(1.0, 1e-8)]
+    [InlineData(1.0, 1.1e-8)]
+    [InlineData(1000.0, 9e-9)]
+    [InlineData(1000.0, 1e-8)]
+    [InlineData(1000.0, 1.1e-8)]
+    public async Task A_drawings_arc_either_side_of_the_chord_threshold_is_read_without_error(double radius, double span)
+    {
+        // Under 1e-8 rad an arc is read as its chord, as Kerf refuses one under 1e-9 and Swarf's degrees can carry a span
+        // just over that just under it (the review's 3 of 957 spans, such as 3.14 to 3.140000001); over it, an arc. Never an
+        // error, never a whole circle; a chord of no length is dropped and said as left out.
+        var entity = FormattableString.Invariant($"0\r\nARC\r\n10\r\n500\r\n20\r\n0\r\n40\r\n{radius:R}\r\n50\r\n179.908747671078\r\n51\r\n{179.908747671078 + span * 180 / Math.PI:R}\r\n");
+        var value = await Imported(BuiltIn.ImportDrawingId, "edge.dxf", Encoding.UTF8.GetBytes(Dxf(4, Square + entity)));
+        var sketch = Assert.IsType<SketchValue>(value);
+        TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
+            $"r {radius} span {span}: edges {string.Join(" ", sketch.Sketch.Edges().Select(e => $"{e.GeomType}:{e.Length:R}"))} | {string.Join(" | ", sketch.Warnings.Select(w => w.Code + ": " + w.Message))}"));
+        Assert.Equal(4, sketch.Sketch.Area, 9);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle && e.Length > 2 * Math.PI * radius * 0.5);
+        // The arc's place: 3.14 rad round its centre at (500, 0), far from the square at the origin.
+        var at = (X: 500 + radius * Math.Cos(3.14), Y: radius * Math.Sin(3.14));
+        var arc = sketch.Sketch.Edges().Where(e => Math.Abs(e.Center().X - at.X) < 1e-3 && Math.Abs(e.Center().Y - at.Y) < 1e-3).ToList();
+        if (span < 1e-8 * 0.99)
+        {
+            // Its chord: at a kilometre 9e-6 long, a line, the path nearly closed and said so; shorter than the 1e-6 a path
+            // closes by, dropped and said as left out, never vanishing unsaid.
+            Assert.DoesNotContain(arc, e => e.GeomType == GeomType.Circle);
+            if (radius * span < DrawingSketch.Closes)
+            {
+                Assert.Contains("circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeomType.Line).Length, 9);
+            }
+        }
+        else if (span > 1e-8 * 1.01 && radius * span > DrawingSketch.Closes)
+        {
+            Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeomType.Circle).Length, 9);
+        }
+
+        // Whatever came of it, something is said unless the arc is in the sketch.
+        Assert.True(arc.Count > 0 || sketch.Warnings.Count > 0, "the arc vanished unsaid");
     }
 
     [Fact]

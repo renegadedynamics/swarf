@@ -447,7 +447,7 @@ public static partial class DrawingSketch
 
             if (!path.Filled && outlinesAreLines)
             {
-                construction.Add([.. Joined(path.Pieces, path.Closed)]);
+                construction.Add([.. Joined(path.Pieces, path.Closed, drawing)]);
                 continue;
             }
 
@@ -464,7 +464,7 @@ public static partial class DrawingSketch
                 gaps.Add(gap);
             }
 
-            var pieces = Joined(path.Pieces, isClosed).ToList();
+            var pieces = Joined(path.Pieces, isClosed, drawing).ToList();
             if (pieces.Count == 0)
             {
                 continue;
@@ -1854,10 +1854,30 @@ public static partial class DrawingSketch
     };
 
     // The pieces of a path, closed where it is: a piece of no length dropped, and where its last end isn't its first start,
-    // a closing line added (never the last line bent to the start, which would lose its corner).
-    private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed)
+    // a closing line added (never the last line bent to the start, which would lose its corner). An arc too short for Kerf,
+    // read as its chord, whose chord is shorter than a gap that closes a path (Closes) is dropped and counted as left out, as
+    // an arc of no size is: it changes nothing a path's ends join by, and alone it would close on itself, enclosing nothing,
+    // and vanish unsaid.
+    private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed, DrawingData drawing)
     {
-        var kept = pieces.Select(Resolvable).Where(p => !(p is LinePiece && (p.End - p.Start).Length < 1e-9)).ToList();
+        var kept = new List<Piece>();
+        foreach (var piece in pieces)
+        {
+            var resolved = Resolvable(piece);
+            if (piece is ConicPiece && resolved is LinePiece && (resolved.End - resolved.Start).Length < Closes)
+            {
+                drawing.Leave("circles and arcs of no size");
+                continue;
+            }
+
+            if (resolved is LinePiece && (resolved.End - resolved.Start).Length < 1e-9)
+            {
+                continue;
+            }
+
+            kept.Add(resolved);
+        }
+
         foreach (var piece in kept)
         {
             yield return piece;
@@ -1873,16 +1893,18 @@ public static partial class DrawingSketch
         }
     }
 
-    /// <summary>The span of an arc's angle under which Kerf can't tell it from its whole curve (Kerf's
-    /// <c>Tolerances.Parametric</c>, decision 12001).</summary>
-    private const double ShortestArc = 1e-9;
+    /// <summary>The span of an arc's angle under which it is read as its chord: ten times the 1e-9 under which Kerf can't
+    /// tell it from its whole curve (its <c>Tolerances.Parametric</c>, decision 12001). Swarf hands Kerf an arc's angles in
+    /// degrees, and the round trip can leave a span just over 1e-9 just under it (3.14 to 3.140000001 rad), which Kerf
+    /// refuses; at 1e-8 the chord is still within r·θ²/8 of the arc, 1.25e-11 mm at a kilometre.</summary>
+    private const double ShortestArc = 1e-8;
 
     /// <summary>
-    /// A piece Kerf can build: an arc spanning less of its angle than Kerf resolves, as its chord. From Kerf
+    /// A piece Kerf can build: an arc spanning less of its angle than <see cref="ShortestArc"/>, as its chord. From Kerf
     /// 0.10.0-offline.13 (its decision 12001) such an arc is refused, <c>construction.piece-too-short</c>, which failed the
     /// whole drawing; before, Kerf made it the whole circle, unsaid, so a DXF arc of 1e-11° came in 4π long at a radius of 2.
-    /// The chord is the arc to within r·θ²/8, under 1e-12 mm even at the largest radius Swarf reads (<see cref="Far"/>), so
-    /// nothing is lost that a drawing can show.
+    /// The chord is the arc to within r·θ²/8, 1.25e-11 mm even at the largest radius Swarf reads (<see cref="Far"/>), so
+    /// nothing is lost that a drawing can show. One whose chord is shorter than <see cref="Closes"/> is dropped and said as left out (<c>Joined</c>).
     /// </summary>
     private static Piece Resolvable(Piece piece) =>
         piece is ConicPiece { Whole: false } c && c.To - c.From < ShortestArc ? new LinePiece(c.Start, c.End) : piece;
