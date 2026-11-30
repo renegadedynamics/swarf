@@ -68,6 +68,10 @@ public sealed record FitPair(int A, int B, FitKind Kind, string Code, string Mes
     /// <summary>The nearest points, on A and on B, where measured.</summary>
     public (Vector3 A, Vector3 B)? Nearest { get; init; }
 
+    /// <summary>The least a thread's flanks are proved apart (Kerf's, or proved through the aligned pair where that is more),
+    /// where it is a thread's fit; <see cref="Distance"/> is the figure of two real points, so the truth lies between.</summary>
+    public double? Least { get; init; }
+
     /// <summary>The volume they share, where they overlap and it was measured (never on meshes).</summary>
     public double? Volume { get; init; }
 
@@ -529,7 +533,7 @@ public static class FitChecks
         {
             // A thread's own fit: an inside thread of one and an outside thread of the other of one size, both nearest points
             // in the thread. Only the thread is judged by its allowance; the rest of the pair is measured against the least gap.
-            if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } thread && thread.Holds(onA) && thread.Holds(onB))
+            if ((Fitting(threadsA, threadsB, holeIsA: true) ?? Fitting(threadsB, threadsA, holeIsA: false)) is { } thread && thread.Holds(onA) && thread.Holds(onB))
             {
                 return ThreadFit(a, b, nameA, nameB, sa, sb, thread, apart, (pa, pb), onA, onB, gap, ref distances, missed, cancellationToken);
             }
@@ -580,7 +584,7 @@ public static class FitChecks
             // A tapped part and its bolt whose intersection Kerf refused: said by the thread, never clear, never an overlap.
             // (Kerf 0.10.0 places a point in a thread's groove rightly, request 43, so a sound pair intersects; one it can't
             // place fails, and is said as such.)
-            if ((Fitting(threadsA, threadsB) ?? Fitting(threadsB, threadsA)) is { } meeting)
+            if ((Fitting(threadsA, threadsB, holeIsA: true) ?? Fitting(threadsB, threadsA, holeIsA: false)) is { } meeting)
             {
                 return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-thread-unchecked",
                                    $"{Cap(nameA)} and {nameB} meet, and their {meeting.Size} threads go together, but couldn't be checked further: Kerf couldn't intersect " +
@@ -772,9 +776,12 @@ public static class FitChecks
         // those faces alone (a shank nearer the hole's crests than the flanks are to each other).
         var d = apart.Found;
         Checks.Apart? flanks = null;
+        // The shapes the flanks' figure is of, hole's first: the threads' own faces where there are both, else the two bodies.
+        var (holeShape, boltShape) = thread.HoleIsA ? (sa, sb) : (sb, sa);
         if (withinA.Count > 0 && withinB.Count > 0)
         {
             var (ta, tb) = ((Shape)Kerf.Topology.Compound.Create(withinA), (Shape)Kerf.Topology.Compound.Create(withinB));
+            (holeShape, boltShape) = thread.HoleIsA ? (ta, tb) : (tb, ta);
             // On the flanks only where Kerf proves both points are; else (or where it can't prove it) measured between
             // the flanks alone, which is exact.
             // Whether Kerf proves a point is on a shape (within touching), through Distances.Between so its warnings are
@@ -794,9 +801,27 @@ public static class FitChecks
         }
 
         // Where the flanks couldn't be measured alone, the pair's own distance stands for them: its nearest points are on
-        // the thread. Flanks Kerf can't prove apart at all may touch: warned, never a note.
+        // the thread.
         flanks ??= apart;
-        if (flanks is { Proved: false } loose && loose.Least <= Meeting)
+
+        // A pair a hair off one axis, which Kerf could only search, is proved through the aligned pair: Kerf proves the bolt
+        // moved onto the hole's axis, and the least of the pair as it is is no less than that less how far the move takes
+        // any point of the bolt that matters (Through), on the shapes the flanks' figure is of. Where that can't be
+        // proved, the pair is said as Kerf searched it, with why. It costs one more of Kerf's distances, proved in closed
+        // form (4 to 8 s for M5 to M12 on the owner's Mac, loaded), and only for a pair off the axis.
+        Aligned? through = null;
+        if (flanks is { Proved: false, Approximated: false } searchedOnly && (thread.Aside > 0 || thread.Aslant > 0))
+        {
+            distances++;
+            through = Judged(Through(thread, holeShape, boltShape, cancellationToken), searchedOnly);
+        }
+
+        var proved = through?.Least;
+        // Why the aligned pair didn't prove it, where it was tried, said after the cause.
+        var unaligned = through is { Least: null, Why: { } why } ? $" ({why})" : "";
+
+        // Flanks Kerf can't prove apart at all may touch: warned, never a note.
+        if (flanks is { Proved: false } loose && loose.Least <= Meeting && proved is null)
         {
             // Kerf proves a thread's distance where both threads' faces are ruled helicoids of one screw (Kerf 0.10.0-offline.9,
             // its decision 11401: a bolt in its hole, M3 to M12, coarse and fine, in step or not, either hand, to 2e-7, and to
@@ -808,25 +833,29 @@ public static class FitChecks
                   "they come, and whether the threads touch isn't known."
                 : $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together{(thread.InStep ? ", in step" : " but aren't in step (one is moved along the axis by other than whole pitches)")}, " +
                   $"but couldn't be checked to the end: Kerf found their flanks {Checks.Fine(loose.Found)} mm apart and couldn't prove there is no nearer place, " +
-                  $"so whether the threads touch isn't known. {NotOneScrew(thread)}.")
+                  $"so whether the threads touch isn't known. {NotOneScrew(thread)}{unaligned}.")
             {
                 Distance = loose.Found, Nearest = near,
             };
         }
 
-        // A pair in step that Kerf only searched is the threads' fit, a quiet note, only where the least Kerf proves meets the
+        // A pair in step that Kerf only searched is the threads' fit, a quiet note, only where the least proved meets the
         // least gap that applies to the fit: the maker's least gap where the flanks' figure is at or over it (the maker wants
-        // them that far apart, and only Kerf's proof may say they are), touching where the figure is under it (a thread's
-        // fit is under the least gap by its allowances, by design, and the case above warns of touching). Otherwise "they
-        // go together" would rest on Swarf's argument that the pair lies within its tolerances of one screw, not on a proof.
-        if (thread.InStep && flanks is { Proved: false } searched && searched.Found >= gap - AtTheGap && searched.Least < gap - AtTheGap)
+        // them that far apart, and only a proof may say they are), touching where the figure is under it (a thread's fit is
+        // under the least gap by its allowances, by design, and the case above warns of touching). Otherwise "they go
+        // together" would rest on Swarf's argument that the pair lies within its tolerances of one screw, not on a proof.
+        // The least proved is Kerf's, or the aligned pair's where that is higher.
+        if (thread.InStep && flanks is { Proved: false } searched && searched.Found >= gap - AtTheGap && (proved ?? searched.Least) < gap - AtTheGap)
         {
             return new FitPair(a, b, FitKind.Unchecked, Unproven,
                 $"{Cap(nameA)} and {nameB}: their {thread.Size} threads go together, in step, at most {AtMost(searched.Found)} mm apart on their flanks at the nearest, " +
-                $"but couldn't be checked to the end: Kerf proves them only at least {AtLeast(searched.Least)} mm apart, under the {Mm(gap)} mm you want between parts, " +
-                $"and couldn't prove there is no nearer place, so whether they are closer than that isn't known. {NotOneScrew(thread)}.")
+                (proved is { } p
+                    ? $"but couldn't be checked to the end: they are proved only at least {AtLeast(p)} mm apart, through the aligned pair ({ThroughWords(thread, through!.Value)}), " +
+                      $"under the {Mm(gap)} mm you want between parts, so whether they are closer than that isn't known."
+                    : $"but couldn't be checked to the end: Kerf proves them only at least {AtLeast(searched.Least)} mm apart, under the {Mm(gap)} mm you want between parts, " +
+                      $"and couldn't prove there is no nearer place, so whether they are closer than that isn't known. {NotOneScrew(thread)}{unaligned}."))
             {
-                Distance = searched.Found, Nearest = near,
+                Distance = searched.Found, Nearest = near, Least = proved ?? searched.Least,
             };
         }
 
@@ -834,7 +863,8 @@ public static class FitChecks
         // to four places (Checks.Fine), never rounded to the 0.1 the allowances give by hand: that figure, δz/√(1 + tan² 30° +
         // (P/2πr)²), takes the flanks for planes at one radius and is first order, and Kerf's exact least lies within
         // about 5e-6 of it (M5 in step 0.0998678 against the hand's 0.099865, its decision 11401). A least Kerf proves
-        // only to a search's share (a pair it couldn't take as one screw) is said beside the figure where it shows.
+        // only to a search's share (a pair it couldn't take as one screw) is said beside the figure where it shows; a least
+        // proved through the aligned pair is said as such.
         var f = flanks.Value;
         // A bound is said rounded its own way (AtMost up, AtLeast down), so "at most" is never under the figure and "at least"
         // never over what Kerf proved; a proved figure is said to its nearest, and its least only where that reads otherwise
@@ -843,7 +873,9 @@ public static class FitChecks
         var figure = f.Proved ? $"{shown} mm apart" : $"at most {AtMost(f.Found)} mm apart";
         var least = f.Proved
             ? Checks.Fine(f.Least) == shown ? "" : $" (Kerf proves at least {AtLeast(f.Least)} mm)"
-            : $" (Kerf proves at least {AtLeast(f.Least)} mm, but couldn't prove there is no nearer place: {NotOneScrew(thread)})";
+            : proved is { } atLeast
+                ? $" and at least {AtLeast(atLeast)} mm, proved through the aligned pair ({ThroughWords(thread, through!.Value)})"
+                : $" (Kerf proves at least {AtLeast(f.Least)} mm, but couldn't prove there is no nearer place: {NotOneScrew(thread)}{unaligned})";
         var fit = thread.InStep
             ? $"their {thread.Size} threads go together, {figure} on their flanks at the nearest{least}: the fit their allowances leave " +
               $"({Mm(thread.Allowances)} mm on the diameter between them)"
@@ -859,7 +891,7 @@ public static class FitChecks
         {
             return new FitPair(a, b, kind, code, $"{Cap(nameA)} and {nameB}: {fit}. Nothing else of {(restA.Count == 0 ? nameA : nameB)} but its thread comes near. {said}")
             {
-                Distance = f.Found, Nearest = near,
+                Distance = f.Found, Nearest = near, Least = proved ?? f.Least,
             };
         }
 
@@ -886,7 +918,7 @@ public static class FitChecks
         return new FitPair(a, b, kind, code,
                            $"{Cap(nameA)} and {nameB}: {fit}. Outside the thread they are {Mm(outside.Found)} mm apart at the nearest{(outside.Proved ? "" : $" (at least {AtLeast(outside.Least)} mm, as Kerf proves it)")}. {said}")
         {
-            Distance = f.Found, Nearest = near,
+            Distance = f.Found, Nearest = near, Least = proved ?? f.Least,
         };
     }
 
@@ -913,7 +945,12 @@ public static class FitChecks
     // about one axis with one pitch (its decision 11401), and Swarf takes threads as going together a little short of that
     // (axes within 1e-4 mm of each other and 4.5e-5 rad of one line, pitches within 1e-6 mm). Where Swarf sees no such
     // difference, the cause is Kerf's, and said as such, not guessed.
-    private static string NotOneScrew(ThreadPair thread)
+    private static string NotOneScrew(ThreadPair thread) => Off(thread) is { } off
+        ? $"Kerf proves a thread's distance only where both turn about one axis with one pitch, and {off}, so it could only search them"
+        : "Kerf proves a thread's distance where it finds both threads' faces are the helical faces of one screw, and it didn't find these so, so it could only search them";
+
+    // How far a thread pair is from one screw, in words ("their axes are 0.00005 mm apart"); null where Swarf sees nothing.
+    private static string? Off(ThreadPair thread)
     {
         var axes = new List<string>();
         if (thread.Aside > 1e-9)
@@ -937,17 +974,139 @@ public static class FitChecks
             off.Add($"their pitches differ by {Checks.Fine(thread.PitchApart)} mm");
         }
 
-        return off.Count > 0
-            ? $"Kerf proves a thread's distance only where both turn about one axis with one pitch, and {string.Join(" and ", off)}, so it could only search them"
-            : "Kerf proves a thread's distance where it finds both threads' faces are the helical faces of one screw, and it didn't find these so, so it could only search them";
+        return off.Count > 0 ? string.Join(" and ", off) : null;
+    }
+
+    /// <summary>
+    /// A thread pair's least proved through the aligned pair, or why it couldn't be: <c>Moved</c> is the least Kerf proves
+    /// of the pair with the bolt moved onto the hole's axis, <c>Travel</c> the most the move takes any point of the bolt that
+    /// matters, and <c>Least</c> the first less the second (null where it isn't proved, <c>Why</c> then saying why).
+    /// </summary>
+    private readonly record struct Aligned(double Moved, double Travel, double? Least, string? Why);
+
+    // What the aligned pair proved, in words, after "proved through the aligned pair (".
+    private static string ThroughWords(ThreadPair thread, Aligned aligned) =>
+        $"{Off(thread) ?? "their axes are a hair apart"}, so Kerf could only search them as they are; moved onto one axis, it proves them at least " +
+        $"{AtLeast(aligned.Moved)} mm apart, and no point of the bolt near the hole moves more than {AtMost(aligned.Travel)} mm to get there";
+
+    /// <summary>
+    /// The least of a thread pair a hair off one axis, proved through the aligned pair (C30). Kerf proves a thread's distance
+    /// only where both turn about one axis (its decision 11401), and searches a pair a hair off it, proving about half the
+    /// figure or nothing. So the bolt's shape <paramref name="bolt"/> is moved by a rigid motion T that carries its thread's
+    /// axis onto the hole's (its frame at the engagement's middle onto the hole's axis, its axis along the hole's), Kerf
+    /// proves the moved pair's least L', and the pair as it is is at least L' − D apart, where D is the most T moves any
+    /// point of the bolt that matters:
+    /// <list type="bullet">
+    /// <item>For a point b of the bolt and h of the hole, |h − b| ≥ |h − T b| − |T b − b| ≥ L' − |T b − b|, by the triangle
+    /// inequality alone (T needn't even be exactly rigid: D is measured on the transform Kerf applies).</item>
+    /// <item>Only points within L' of the hole's box matter: a point of the bolt outside the hole's box grown by L' is more
+    /// than L' from every point of the hole already. So D is taken over the bolt's box cut by the hole's box grown by L'
+    /// (Kerf's loose boxes, which hold their shapes, as the boxes that clear a pair are taken).</item>
+    /// <item>|T b − b| is the length of an affine function of b, so convex, and its most over a box is at a corner: D is the
+    /// most over the eight corners, with no assumption of where the tilt's pivot is. It is rounded up a part in 10⁹ and
+    /// by 1e-12 mm, far over the rounding of the corners' arithmetic.</item>
+    /// </list>
+    /// Wrong must be loud: nothing is proved where Kerf didn't prove the aligned pair (searched it, or warned of anything),
+    /// where a box is empty or unbounded, or where L' − D isn't over nought, over Kerf's own least, and no more than the
+    /// figure Kerf found of two real points (a proof over that would be wrong somewhere, and isn't used).
+    /// </summary>
+    private static Aligned Through(ThreadPair thread, Shape hole, Shape bolt, CancellationToken cancellationToken)
+    {
+        var (p, q) = (thread.Hole, thread.Bolt);
+        static Kerf.Geometry.Point3D P((double X, double Y, double Z) v) => new(v.X, v.Y, v.Z);
+        static (double X, double Y, double Z) At((double X, double Y, double Z) o, (double X, double Y, double Z) d, double t) => (o.X + d.X * t, o.Y + d.Y * t, o.Z + d.Z * t);
+        static (double X, double Y, double Z) Less((double X, double Y, double Z) a, (double X, double Y, double Z) b) => (a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+
+        // The bolt's axis at the hole's engagement's middle, and the point of the hole's axis nearest it.
+        var middle = At(p.Origin, p.Axis, (p.From + p.To) / 2);
+        var pivot = At(q.Origin, q.Axis, Dot(Less(middle, q.Origin), q.Axis));
+        var onto = At(p.Origin, p.Axis, Dot(Less(pivot, p.Origin), p.Axis));
+        // The bolt's axis carried onto the hole's, its way round kept; its Across turned square to it.
+        var way = Dot(p.Axis, q.Axis) >= 0 ? 1.0 : -1.0;
+        var axis = (way * p.Axis.X, way * p.Axis.Y, way * p.Axis.Z);
+        var across = At(q.Across, axis, -Dot(q.Across, axis));
+        if (Math.Sqrt(Dot(across, across)) < 0.5)
+        {
+            return new Aligned(0, 0, null, "and Swarf couldn't move the bolt onto the hole's axis to prove it that way");
+        }
+
+        var t = Kerf.Geometry.Transform3D.Displacement(
+            new Kerf.Geometry.CoordinateSystem(P(pivot), new Kerf.Geometry.Direction3D(q.Axis.X, q.Axis.Y, q.Axis.Z), new Kerf.Geometry.Direction3D(q.Across.X, q.Across.Y, q.Across.Z)),
+            new Kerf.Geometry.CoordinateSystem(P(onto), new Kerf.Geometry.Direction3D(axis.Item1, axis.Item2, axis.Item3), new Kerf.Geometry.Direction3D(across.X, across.Y, across.Z)));
+        var moved = bolt.Moved(new Kerf.Topology.Placement(t));
+
+        var taken = Distances.Between(hole, moved, new DistanceOptions { Parallel = true }, cancellationToken);
+        if (taken.Apart is not { Proved: true, Approximated: false } aligned || taken.Said.Count > 0)
+        {
+            return new Aligned(0, 0, null, "and Kerf couldn't prove the pair moved onto one axis either");
+        }
+
+        // The bolt's box cut by the hole's grown by the aligned least: only there can a point of the bolt come nearer.
+        var (boxHole, boxBolt) = (hole.Bounds(optimal: false), bolt.Bounds(optimal: false));
+        if (boxHole.IsEmpty || boxBolt.IsEmpty || boxHole.IsInfinite || boxBolt.IsInfinite)
+        {
+            return new Aligned(aligned.Least, 0, null, "and Swarf couldn't bound how far the move takes the bolt");
+        }
+
+        var grown = boxHole.Enlarged(aligned.Least);
+        var (lo, hi) = (new Kerf.Geometry.Point3D(Math.Max(grown.Min.X, boxBolt.Min.X), Math.Max(grown.Min.Y, boxBolt.Min.Y), Math.Max(grown.Min.Z, boxBolt.Min.Z)),
+                        new Kerf.Geometry.Point3D(Math.Min(grown.Max.X, boxBolt.Max.X), Math.Min(grown.Max.Y, boxBolt.Max.Y), Math.Min(grown.Max.Z, boxBolt.Max.Z)));
+        if (!(lo.X <= hi.X && lo.Y <= hi.Y && lo.Z <= hi.Z))
+        {
+            return new Aligned(aligned.Least, 0, null, "and Swarf couldn't bound how far the move takes the bolt");
+        }
+
+        var travel = Travel(t, lo, hi);
+        var least = aligned.Least - travel;
+        return double.IsFinite(least) && least > Meeting
+            ? new Aligned(aligned.Least, travel, least, null)
+            : new Aligned(aligned.Least, travel, null, $"and moved onto one axis, Kerf proves them at least {AtLeast(aligned.Least)} mm apart, but the move takes the bolt up to {AtMost(travel)} mm, which proves nothing");
+    }
+
+    // The aligned pair's least judged against what Kerf found of the pair as it is: used only where it is over Kerf's own
+    // least (else nothing is gained), and never where it is over Kerf's figure, which is two real points' distance (a proof
+    // over that is wrong somewhere, and is said not used, never shown).
+    private static Aligned Judged(Aligned aligned, Checks.Apart real) => aligned.Least switch
+    {
+        null => aligned,
+        var least when least <= real.Least => aligned with
+        {
+            Least = null,
+            Why = $"and moved onto one axis, Kerf proves them at least {AtLeast(aligned.Moved)} mm apart, but the move takes the bolt up to {AtMost(aligned.Travel)} mm, which proves no more",
+        },
+        var least when least > real.Found => aligned with { Least = null, Why = "and proving them through the pair moved onto one axis gave more than Kerf found, so it isn't used" },
+        _ => aligned,
+    };
+
+    /// <summary>The most a transform moves any point of the box from <paramref name="lo"/> to <paramref name="hi"/>, rounded
+    /// up: |T b − b| is convex in b (the length of an affine function), so its most over the box is at one of its corners.</summary>
+    public static double Travel(Kerf.Geometry.Transform3D t, Kerf.Geometry.Point3D lo, Kerf.Geometry.Point3D hi)
+    {
+        var most = 0.0;
+        foreach (var x in new[] { lo.X, hi.X })
+        {
+            foreach (var y in new[] { lo.Y, hi.Y })
+            {
+                foreach (var z in new[] { lo.Z, hi.Z })
+                {
+                    var corner = new Kerf.Geometry.Point3D(x, y, z);
+                    var to = t * corner;
+                    var (dx, dy, dz) = (to.X - x, to.Y - y, to.Z - z);
+                    most = Math.Max(most, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+                }
+            }
+        }
+
+        return most * (1 + 1e-9) + 1e-12;
     }
 
     /// <summary>A tapped hole's thread and a bolt's that go together; <c>InStep</c> where they are one helix, so the bolt's
     /// crest lies where the hole's form puts it (a bolt moved along the axis by other than whole pitches isn't).
     /// <c>Aside</c>, <c>Aslant</c> and <c>PitchApart</c> are how far the two are from one screw (their axes apart in
-    /// millimetres and out of line in radians, their pitches' difference), within what Swarf takes as going together.</summary>
+    /// millimetres and out of line in radians, their pitches' difference), within what Swarf takes as going together.
+    /// <c>Bolt</c> is the bolt's thread's place, and <c>HoleIsA</c> whether the hole is the pair's first body.</summary>
     private sealed record ThreadPair(string Size, double Allowances, ThreadPlace Hole, double Lo, double Hi, double Major, double Minor, double Pitch, bool InStep,
-                                     double Aside, double Aslant, double PitchApart)
+                                     double Aside, double Aslant, double PitchApart, ThreadPlace Bolt, bool HoleIsA)
     {
         private (double R, double H) Of(Kerf.Geometry.Point3D at)
         {
@@ -983,7 +1142,7 @@ public static class FitChecks
     // A tapped hole's thread of one body and a bolt's of the other that go together: one hand, one pitch, one axis line, one
     // size (by name, never a size typed in, and by their forms: the hole's no smaller on both diameters, by the same), spans
     // that meet. A bolt of another size of the same pitch is no thread's fit, and is measured as any pair.
-    private static ThreadPair? Fitting(IReadOnlyList<ThreadMark> mine, IReadOnlyList<ThreadMark> theirs)
+    private static ThreadPair? Fitting(IReadOnlyList<ThreadMark> mine, IReadOnlyList<ThreadMark> theirs, bool holeIsA)
     {
         foreach (var m in mine.Where(t => t.Place.Inside))
         {
@@ -1018,7 +1177,7 @@ public static class FitChecks
                 var inStep = Math.Abs(crest - p.Pitch * Math.Round(crest / p.Pitch)) <= 1e-4;
                 var cross = (p.Axis.Y * q.Axis.Z - p.Axis.Z * q.Axis.Y, p.Axis.Z * q.Axis.X - p.Axis.X * q.Axis.Z, p.Axis.X * q.Axis.Y - p.Axis.Y * q.Axis.X);
                 return new ThreadPair(m.Size, 2 * major, p, Math.Min(lo, boltLo), Math.Max(hi, boltHi), p.Major, Math.Min(p.Minor, q.Minor), p.Pitch, inStep,
-                                      Math.Sqrt(Dot(off, off)), Math.Asin(Math.Min(1, Math.Sqrt(Dot(cross, cross)))), Math.Abs(p.Pitch - q.Pitch));
+                                      Math.Sqrt(Dot(off, off)), Math.Asin(Math.Min(1, Math.Sqrt(Dot(cross, cross)))), Math.Abs(p.Pitch - q.Pitch), q, holeIsA);
             }
         }
 

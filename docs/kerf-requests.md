@@ -124,7 +124,7 @@ changed in Swarf:*
 - *No open request is closed. Request 27's Mirror recorded as a copy made is unchanged in what Swarf reads: a Mirror's
   and a pattern's `Select.Last`, trace and made-by come out as before. Search-credit doesn't reach a pair Kerf couldn't
   prove: an M5 bolt 5e-5 mm aside of its hole still proves only 0.0492, and M8 aside and M12 turned 0.0005° nought, so C30's
-  note on the off-axis bolt stands.*
+  note on the off-axis bolt stood, until Swarf proved it through the aligned pair (C30's *Changed* of 30 November).*
 
 ## Taking Kerf 0.10.0-offline.11
 
