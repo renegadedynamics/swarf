@@ -23,9 +23,10 @@ namespace Kerf.Swarf.Core.Tests;
 /// draws them in Swarf: a spline of four control points (a cubic Bézier), closed by lines along the rim, the axis and the
 /// floor, turned about the sketch's vertical.
 /// </summary>
-// The leaning bowl's cases take about 30 s each in a loaded run: Kerf's shell of it alone 5.5 to 8 s (its size check
-// refining the inside's control hull), its volume integrated finely 6 to 8 s, and Swarf's evaluation beside it.
-[Kerf.Swarf.Tests.RunsLong(35, "the leaning bowl's shell, about 30 s a case loaded: Kerf's shell 5.5 to 8 s alone, and its volume integrated to 1e-10")]
+// The leaning bowl's cases take up to 49.3 s each in a loaded full run: Kerf's shell of it alone 5.5 to 8 s (its size
+// check refining the inside's control hull), Swarf's check of its volume (OffsetChecks) and the test's own integration to
+// 1e-10 some seconds more each.
+[Kerf.Swarf.Tests.RunsLong(50, "the leaning bowl's shell, 49.3 s at most in a full run: Kerf's shell 5.5 to 8 s alone, its volume checked and integrated to 1e-10")]
 public sealed class RevolvedSplineShellTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -132,6 +133,52 @@ public sealed class RevolvedSplineShellTests
         Assert.False(string.IsNullOrWhiteSpace(refused.Detail));
     }
 
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2)]
+    public async Task A_bowl_shelled_outside_is_built_and_said_to_be_approximate_at_its_rim_and_in_the_volume_shown(double t)
+    {
+        // Kerf extends the outside wall's offset of the spline up to the open rim by an approximation (at 2 mm the rim is a
+        // B-spline 0.003 mm out of round), and its usual measure of the volume (1e-6) can be well out on such a solid: the
+        // leaning bowl at 0.5 mm reads 7115.37 mm³ where it is 7126.21 (0.15% low), and at 2 mm 29478.07 where it is
+        // 29478.36 measured to 1e-10. Both are said (OffsetChecks): the shell is built, warned at its rim, and its volume
+        // given finer where the two measures differ.
+        var (value, _) = await Shelled(Leaning, false, t, "outside");
+        Say(value);
+        var made = Assert.IsType<PartValue>(value);
+        Assert.True(made.Part.IsValid);
+        Assert.Single(made.Part.Solids());
+        var rim = Assert.Single(made.Warnings, w => w.Code == Operations.OffsetChecks.RimApproximate);
+        Assert.StartsWith("The shell is built, but its outside walls over the solid's free-form faces", rim.Message, StringComparison.Ordinal);
+
+        // By Pappus, worked apart from Kerf: the bowl's side offset outwards, joined to the floor moved down by an arc about
+        // the foot, and carried on along the side's tangent at the rim up to the rim's plane, as Kerf extends it.
+        var expected = Outside(new Meridian(Leaning), t);
+        var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
+            $"outside {t}: shown {made.Part.Volume:R}, to 1e-10 {finer:R}, independent {expected:R}, relative {(finer - expected) / expected:E2}"));
+        // Within 5e-6: Kerf's extension is its own approximation of the tangent carried on (2 mm: 4.2e-6 under).
+        Assert.InRange(finer, expected * (1 - 5e-6), expected * (1 + 5e-6));
+
+        // The volume shown is Kerf's usual measure, further out than that, and said so with the finer figure.
+        Assert.True(Math.Abs(made.Part.Volume - finer) > 1e-6 * finer);
+        var volume = Assert.Single(made.Warnings, w => w.Code == Operations.OffsetChecks.VolumeOff);
+        Assert.Contains($"its volume as shown, {NumberValue.Format(made.Part.Volume)} mm³, isn't confirmed: measured more finely it is ", volume.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Take the volume as ", volume.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_bowl_too_thick_to_shell_outside_is_told_to_turn_round_its_hollows_not_to_fit_inside()
+    {
+        // At 5 mm outside Kerf's offset fails; what to try is an outward wall's, never "fit inside the solid's thinnest part".
+        var (value, _) = await Shelled(Leaning, false, 5, "outside");
+        Say(value);
+        var refused = Assert.IsType<ErrorValue>(value);
+        Assert.Equal("The shell couldn't be made with walls 5 mm thick.", refused.Message);
+        Assert.StartsWith("Make the walls thinner: outside, they must turn round the solid's hollows and inside corners", refused.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain("thinnest part", refused.Try, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_shell_Kerf_refuses_for_reaching_past_its_input_is_said_as_a_shell_that_couldnt_be_made_with_Kerfs_words_beneath()
     {
@@ -172,6 +219,8 @@ public sealed class RevolvedSplineShellTests
     // from where it crosses the rim's plane to where it crosses the floor moved up by t (closed at the floor; the corner is
     // convex there, so the two meet) or the floor's plane (open at both ends). The level rims and floors and the axis add
     // nothing.
+    private static double Outside(Meridian side, double t) => side.Outside(t);
+
     private static double Shell(Meridian side, double t, bool bothEnds)
     {
         double low = side.WhereZ(t, bothEnds ? 0 : t), high = side.WhereZ(t, Height);
@@ -227,6 +276,35 @@ public sealed class RevolvedSplineShellTests
             }
 
             return sum;
+        }
+
+        /// <summary>
+        /// The bowl shelled t outside, open at its rim, by Pappus: up the arc of radius t about the foot from straight down to the
+        /// side's outward normal there, the side's offset by t outwards, and on along the side's tangent at its end to the rim's
+        /// plane (as Kerf extends the offset); then back down the side. The level floor, moved down, and the rim add nothing.
+        /// </summary>
+        public double Outside(double t)
+        {
+            var foot = At(0, 0);
+            var start = Offset(0, -t).At;
+            var to = Math.Atan2(start.Z - foot.Z, start.R - foot.R);
+            double arc = 0;
+            const int steps = 400;
+            for (var k = 0; k < steps; k++)
+            {
+                // Simpson's rule over each step, exact enough for a polynomial in cos a of degree 3.
+                double a0 = -Math.PI / 2 + (to + Math.PI / 2) * k / steps, a1 = -Math.PI / 2 + (to + Math.PI / 2) * (k + 1) / steps;
+                double F(double a) => (foot.R + t * Math.Cos(a)) * (foot.R + t * Math.Cos(a)) * t * Math.Cos(a);
+                arc += (a1 - a0) / 6 * (F(a0) + 4 * F((a0 + a1) / 2) + F(a1));
+            }
+
+            var end = Offset(1, -t).At;
+            var tangent = At(1, 1);
+            var length = Math.Sqrt(tangent.R * tangent.R + tangent.Z * tangent.Z);
+            var (dr, dz) = (tangent.R / length, tangent.Z / length);
+            var along = (Height - end.Z) / dz;
+            var extension = dz * (Math.Pow(end.R + along * dr, 3) - Math.Pow(end.R, 3)) / (3 * dr);
+            return Math.PI * (arc + R2dZ(-t, 0, 1) + extension - R2dZ(0, 0, 1));
         }
 
         /// <summary>Where the offset by d crosses the height z, by bisection (each side here rises throughout).</summary>

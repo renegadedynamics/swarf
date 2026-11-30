@@ -411,9 +411,13 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("openings", carriesOn: "openings"),
+        // Checked as Kerf's offsets of curved faces can be quietly off: an outward wall over a free-form face, where Kerf
+        // extends it to the opening, and the volume measured on offset faces (OffsetChecks).
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
-            solid => Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] }))),
+            solid => OffsetChecks.Volume(OffsetChecks.Rim(
+                Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
+                    new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+                solid, i.Faces("openings").Faces, i.Choice("side") == "outside"), "shell")),
         Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
     };
