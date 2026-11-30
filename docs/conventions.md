@@ -1549,7 +1549,26 @@ input's box and more"), said "The shell couldn't be made with walls 2 mm thick".
 control hull, refined until it fits (K-34), so Shell builds Kerf's own bowls drawn in Swarf, a four-point spline closed
 by lines and revolved: leaning out, open at the rim, and waisted, open at both ends, at 0.5, 2 and 5 mm inside, each
 within 1.6e-9 of the volume by Pappus on its wall's section and its inside the thickness from the side to 1e-6, both worked
-apart from Kerf (`RevolvedSplineShellTests`); Shell outside and Kerf's Hollow build too, not yet checked against a figure of Swarf's own. **This changes a saved model's result:**
+apart from Kerf (`RevolvedSplineShellTests`). Shell outside builds too, and was found quietly wrong in two ways (the review of
+512ea9f6), now said: Kerf extends the outside wall's offset of the spline up to the open rim by an approximation (the
+leaning bowl at 2 mm: its rim a B-spline 0.003 mm out of round, the wall right away from it), and Kerf.Modeling's `Volume`,
+integrated to 1e-6, read the bowl at 0.5 mm 7115.37 mm³ where it is 7126.21 (0.15% low; 7126.2127 integrated to 1e-10,
+7126.2145 by Pappus with the side's tangent carried on to the rim, worked apart from Kerf). So an outward shell whose walls
+include a free-form face (a B-spline, Bézier or turned spline) warns `swarf.shell-rim-approximate`, "The shell is built,
+but its outside walls over the solid's free-form faces … are approximate where they meet the open faces …"; and **every
+Shell's and Thicken's solid with a face on an offset surface has its volume checked** (`OffsetChecks.Volume`): Kerf's
+measure at its usual precision against one at 1e-10, warning `swarf.volume-unconfirmed` with both figures where they differ
+by more than a part in a million, "The shell is built, but its volume as shown, 7115.3737 mm³, isn't confirmed: measured
+more finely it is 7126.2127 mm³, 0.15% more …". 1e-8 isn't fine enough: it agrees with the default there (to 5e-8). The
+check is chosen over a warning on outward shells alone because it catches the siblings: a spline Loft shelled *inside* reads
+1867.2848 mm³ at 1e-6 and 1867.2997 at 1e-10 (8e-6 low), and is warned. It costs nothing on a solid with no offset face
+(threads, fillets, shells of planes, cylinders, cones, spheres and tori, whose offsets are of the same kinds), a few
+hundred milliseconds on a small spline shell, and on the leaning bowl shelled inside 2 mm about 8 s on a loaded machine
+(the default 2.5 s again and 1e-10 in 5.9 s), half its evaluation: the price of a volume that isn't quietly 0.15% out.
+Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
+round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
+turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
+measure and extend such offsets right (request 60). **This changes a saved model's result:**
 such a shell was an error and is now a solid. Walls too thick for the bowl are still refused, now with their own causes
 (`offset.face-left-out`, `modeling.offset-failed`) where the size check refused them first. The size check's own refusal
 is still `result.invalid`, in new words ("it reaches past its input's box grown by" the allowance), with no value, so it
@@ -1557,12 +1576,16 @@ reads as before, "The shell couldn't be made with walls … thick", Kerf's words
 proved enclosure reaches past its input, so a shell it refuses is wrong, never merely loose. A piece of a circle, ellipse
 or closed spline spanning less than 1e-9 of its parameter (`construction.piece-too-short`) was made the whole curve,
 unsaid, and is now refused: a DXF arc from 10° to 10.00000000001° came in as a whole circle 4π long beside its square, and
-on offline.13 failed the whole drawing, so a drawing's arc that short is read as its chord (within r·θ²/8 of it, under
-1e-12 mm at the 1 km Swarf reads). A STEP file's edge that short is kept as the file gives it, with a warning in Swarf's
-words, `swarf.import-step-piece-too-short`, "… a cut, fillet or other operation that meets one may take it for the whole
-curve, or fail" (Kerf's words, which count and name the edges, beneath); and `Explain` says the code for any other way in,
-"A curve of the sketch is a piece of a circle or other closed curve too short for Kerf to tell from the whole curve, so
-Kerf refused it rather than make the whole curve" (`ImportTests`).
+on offline.13 failed the whole drawing, so a drawing's arc spanning under 1e-8 rad is read as its chord (within r·θ²/8 of
+it, 1.25e-11 mm at the 1 km Swarf reads; 1e-8, not Kerf's 1e-9, as Swarf hands Kerf degrees and the round trip left 3 of
+957 spans just over 1e-9 refused, such as 3.14 to 3.140000001), and a chord shorter than the 1e-6 a path closes by is
+dropped and said with the arcs of no size, never vanishing unsaid. A STEP file's edge that short is kept as the file gives it, with a warning in Swarf's
+words, `swarf.import-step-piece-too-short`, "… where one is on a solid imported, a cut, fillet or other operation that
+meets it may take it for the whole curve, or fail", so worded as Kerf names the edges by the file's numbers, not by shape
+(Kerf's words beneath); and `Explain` says the code, which no known way in reaches (a sketch's arc that short is refused
+first, `sketching.degenerate`), for a sketch or an import as "A curve of the sketch is a piece of a circle or other closed
+curve too short …", and for any other operation as an edge it made, "Change a size … a little", never "draw a line"
+(`ImportTests`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -5052,8 +5075,9 @@ Bézier surface (on 99 models, every operation Swarf offers, both boxes come out
 above stands on offline.13: D is 0.0000501 aside, 0.0000935, 0.0000998 and 0.000109 turned, and each proved least as
 it was. Optimal boxes (`Bounds()`, which Print face and the assistants' sizes read) are unchanged on all 99, as Kerf says, but
 for one kind of face Swarf rarely makes: an offset of a ruled B-spline or Bézier surface (a shell of a ruled Loft of
-splines, say) is no longer boxed by its edges (12405), which it bulges past. Kerf's two open gaps (12403, a trimmed face's
-optimal box cut back to its edges; 12406, extreme weights) are left to K-40b.
+splines, say) is no longer boxed by its edges alone (12405), but its optimal box can still fall short through 12403
+(Kerf's own case is still 0.167 short). Kerf's two open gaps (12403, a trimmed face's optimal box cut back to its edges;
+12406, extreme weights) are left to K-40b.
 
 ## The viewer
 
