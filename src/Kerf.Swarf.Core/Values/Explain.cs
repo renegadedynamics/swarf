@@ -454,6 +454,14 @@ public static class Explain
                   $"{Plain(off)} (by its own measure, which may not be in millimetres), and there is no exact form for it."
                 : $"Kerf kept an approximation in the {c.Noun} that couldn't be confirmed within its tolerance of {Plain(c, "tolerance")}: Kerf couldn't prove how far it strays from the true shape.",
              "Look over the result where curves or surfaces were converted (offset curves, swept surfaces, imported shapes); a slightly different size may need no approximation.")),
+        // A sweep through two or more sections that passes further from one of them than its tolerance, or that couldn't
+        // be measured against them (Kerf 0.10.0-offline.12, its decision 11801): Kerf keeps the sweep, so it is said with
+        // how far and which section. Kerf.Modeling's Sweep gives every warning raised in it under its own code, with the
+        // values it was raised with, and keeps no other trace of the kernel's code (Kerf request 59), so under that code
+        // only a miss's own values (largest, tolerance and section together) are said as a miss; anything else under it,
+        // an approximation's figures or a sweep Kerf couldn't measure among them, is said plainly, with Kerf's words.
+        // Swarf's Sweep takes one profile, which Kerf doesn't measure; this is for any other way in.
+        new([], ["construction.sweep-misses-section", "modeling.sweep-warning"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
         // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
         new([], ["meshing.deflection-exceeded"], c =>
@@ -555,6 +563,31 @@ public static class Explain
     // The tolerance a warning of Kerf's was judged against (its value `tolerance`), as a length; or, without one, in words.
     private static string Tolerance(Case c, string code) =>
         c.Value(code, "tolerance") is { } t && double.IsFinite(t) ? Operations.FeatureDepth.Millimetres(t) : "the tolerance asked";
+
+    // A sweep's miss of a section (decision 11801): its `largest` a sampled figure, which can overstate the miss but not
+    // understate it at the samples, so cut up as a bound is. Under the kernel's own code, no `largest` is a sweep Kerf
+    // couldn't measure; under Kerf.Modeling's, only a miss's three values together are known to be one. Null otherwise.
+    private static (string Message, string? Try)? MissesSection(Case c)
+    {
+        const string kernel = "construction.sweep-misses-section";
+        var code = c.Has(kernel) ? kernel : "modeling.sweep-warning";
+        if (c.Value(code, "tolerance") is null || (code != kernel && (c.Value(code, "largest") is null || c.Value(code, "section") is null)))
+        {
+            return null;
+        }
+
+        var tolerance = Tolerance(c, code);
+        if (c.Value(code, "largest") is not { } largest)
+        {
+            return ($"Kerf couldn't measure the {c.Noun} against its sections, so whether it passes within {tolerance} of each isn't known; Kerf kept it as made.",
+                    "Look over the result beside each section before printing.");
+        }
+
+        var section = c.Value(code, "section") is { } n ? $"its section {NumberValue.Format(Math.Round(n))}" : "one of its sections";
+        return ($"The {c.Noun} passes up to {Export.BodyMeshes.Figure(largest, up: true)} from {section}, further than its tolerance of {tolerance}, so it doesn't pass " +
+                "through that section as drawn; Kerf kept it as made.",
+                "Look over the result beside that section before printing; if it is too far for this part, make the sections more alike.");
+    }
 
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {

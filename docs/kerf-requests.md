@@ -118,6 +118,9 @@ changed in Swarf:*
   trap is now proved to 1.05e-7 where it was 1e-4; a cone beside a cube to 0.000199 where it was 0.0002, so its
   borderline message says "within 0.000199 mm … as little as 0.1998 mm"; threads in their holes widen from 2e-7 to as
   much as 7e-7 at M12, by the gaps Kerf proves on their Boolean's section edges (C30's *Changed* of 30 November).*
+- *`construction.sweep-misses-section`, and Kerf.Modeling's `modeling.sweep-warning` carrying it, are said in Swarf's
+  words (C10's *Changed* of 30 November). Kerf.Modeling gives every warning in a sweep under one code, so request 59 asks
+  for the kernel's code beside it.*
 - *No open request is closed. Request 27's Mirror recorded as a copy made is unchanged in what Swarf reads: a Mirror's
   and a pattern's `Select.Last`, trace and made-by come out as before. Search-credit doesn't reach a pair Kerf couldn't
   prove: an M5 bolt 5e-5 mm aside of its hole still proves only 0.0492, and M8 aside and M12 turned 0.0005° nought, so C30's
@@ -188,6 +191,22 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
+
+### 59. A warning Kerf.Modeling gives under its own code keeps the kernel's code
+
+- **What:** where Kerf.Modeling gives a warning raised inside one of its operations under the operation's own code
+  (`Failures.TryWarned`: `Sweep` gives every one as `modeling.sweep-warning`), the kernel's code kept on it too: say a
+  `Diagnostic.Cause` (or `Inner`) holding the code it was raised with.
+- **Why:** Swarf words Kerf's warnings by code and named values, never by Kerf's sentences. Under `modeling.sweep-warning`
+  a sweep that misses a section (`construction.sweep-misses-section`, decision 11801), an approximation kept past its
+  tolerance (`geometry.conversion-inexact`) and a frame Kerf fell back on all arrive as one code. Swarf can tell a miss
+  only by its three values together (`largest`, `tolerance`, `section`); a sweep Kerf couldn't measure against its
+  sections carries `tolerance` alone, as an approximation Kerf couldn't bound does, so Swarf says it plainly, "Kerf warns
+  about this sweep", with Kerf's words beneath, where it has words of its own for both.
+- **Example:** `Operations.Sweep(sections, path, new SweepOptions { Multisection = true })` whose measure throws: today
+  `modeling.sweep-warning` with `tolerance` = 1e-4 and no other trace of `construction.sweep-misses-section`; wanted the
+  same, with the kernel's code beside it.
+- *Raised 30 November 2026 (`kerf/offline-12`).*
 
 ### 57. `geometry.conversion-inexact` on a distance carries a bound in the model's units
 

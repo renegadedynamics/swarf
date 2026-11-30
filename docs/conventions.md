@@ -300,7 +300,7 @@ build.
   `Derivations` are gone, none of which Swarf called), an exact `FullRound` that refuses where no circle touches (K-33,
   decision 11701; Swarf offers no full round), sweeps through several sections that pass through each, by length along
   the path, with `construction.sweep-misses-section` where one doesn't (K-35, decision 11801; Swarf's Sweep takes one
-  profile, which is unchanged), and
+  profile, which is unchanged, and `Explain` says the warning for any other way in: C10's *Changed* of 30 November), and
   every distance search credited with the floor it proves (search-credit, decisions 11901 to 11906). Swarf compiled
   unchanged. Probed against offline.11, on 93 models (the 80 before, and single-profile sweeps along an arc and a spline,
   and copies by a pattern, a Mirror and a move with a fillet, a chamfer or a shell on a copy) the faces, edges and vertices
@@ -1505,6 +1505,21 @@ volumes, as they did on offline.8. A taper's shell whose inside would cross itse
 (`modeling.taper-changes-shape`, with the thickest walls that keep its shape as its limit), and Shell says so in its own
 words, "the solid is a taper, and its inside … would cross itself …, so the thickest walls that keep its shape are just
 under 0.6227 mm", with what to try, where it said only "Kerf couldn't build this shell".
+*Changed* (*proposed*, 30 November 2026, `kerf/offline-12`, Kerf 0.10.0-offline.12, its decisions 11701 and 11801):
+**a sweep that misses one of its sections is said so.** Kerf now measures a sweep through two or more sections against
+them and, where it passes further from one than its tolerance, keeps it and warns `construction.sweep-misses-section`
+(`largest`, `tolerance`, `section`), which Kerf.Modeling's `Sweep` gives as `modeling.sweep-warning` with the same
+values. `Explain` says it, for any operation, "The sweep passes up to 0.0001235 mm from its section 3, further than its
+tolerance of 0.0001 mm, so it doesn't pass through that section as drawn; Kerf kept it as made", the figure cut up, and,
+under the kernel's code with no `largest`, that Kerf couldn't measure it against its sections. Kerf.Modeling gives every
+warning raised in a sweep under its one code, keeping no trace of the kernel's (request 59), so under that code only the
+three values together are said as a miss; anything else is said plainly, "Kerf warns about this sweep", with Kerf's
+words beneath, never dropped (`KerfOffline12WordsTests`, which also takes Kerf's own case of five sections at a
+tolerance of 1e-8 through the words). Swarf's Sweep takes one profile, which Kerf doesn't measure and whose solid is
+unchanged, so no node of Swarf's gives it yet. Kerf's other new refusals reach no maker: a sweep through several
+sections along a guide kept in contact is refused only on a path Kerf's internal code takes, and Swarf offers no full
+round (`Operations.FullRound`, whose refusals are `modeling.no-solution`); were either to come, it reads plainly, with
+Kerf's words, as any code the table doesn't know.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
