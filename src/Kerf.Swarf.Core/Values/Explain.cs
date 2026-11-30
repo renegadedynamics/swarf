@@ -85,12 +85,18 @@ public static class Explain
             }
         }
 
-        public string Mm(string name) => Number(name) is { } x ? $"{NumberValue.Format(Math.Abs(x))} mm" : "this";
+        // Never "0 mm" for a size that isn't nought: one under the four places is said to four significant figures.
+        public string Mm(string name) => Number(name) is { } x ? $"{(NumberValue.Format(Math.Abs(x)) is "0" && x != 0 ? Beside(Math.Abs(x), 0) : NumberValue.Format(Math.Abs(x)))} mm" : "this";
 
         /// <summary>The maker's own figure, as <see cref="Mm"/> says it but with places enough to differ from Kerf's figure
         /// <paramref name="kerf"/> it is said beside: a thickness of 9.9999999 against a limit of 10 is "9.9999999 mm", where
         /// to four places it read "10 mm", the limit itself.</summary>
         public string MmBeside(string name, double kerf) => Number(name) is { } x ? $"{Beside(Math.Abs(x), kerf)} mm" : "this";
+
+        /// <summary>The maker's size that failed and Kerf's bound beside it (<see cref="Ordered"/>); with no size given,
+        /// "this" and the bound alone.</summary>
+        public (string Size, string? Bound) SizeAndBound(string name, double bound) =>
+            Number(name) is { } x ? Ordered(Math.Abs(x), bound) : ("this", Over(bound));
 
         public int Count(string name)
         {
@@ -163,9 +169,11 @@ public static class Explain
                     // coming too close, with the gap it leaves, not as past it.
                     ? (c.Number("thickness") is { } t && Math.Abs(t) < bound
                           ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} would come too close to make, {Shown(2 * (bound - Math.Abs(t)))} mm apart (they meet at walls of {Shown(bound)} mm)."
-                          : Over(bound, c.Number("thickness") is { } given ? Math.Abs(given) : null) is { } over
-                              ? $"The shell couldn't be made with walls {c.MmBeside("thickness", bound)} thick: {Faces(c.Where, "two of its faces")} meet, so walls of {over} or more can't fit."
-                              : $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet.",
+                          : !(bound > 0)
+                              ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: {Faces(c.Where, "two of its faces")} meet."
+                              : c.SizeAndBound("thickness", bound) is var (walls, over)
+                                  ? $"The shell couldn't be made with walls {walls} thick: {Faces(c.Where, "two of its faces")} meet, so walls {(over is null ? "this thick" : $"of {over}")} or more can't fit."
+                                  : "",
                        Clear(bound) is { } clear
                            ? $"Make the walls {clear} mm thick or less, clear of where those faces meet; if it still fails, another pair of faces comes closer first."
                            : "Make the walls thinner: they must fit inside the solid's thinnest part.")
@@ -207,9 +215,9 @@ public static class Explain
                 ? c.Count("faces") == 1
                     ? ($"The face couldn't be thickened by {c.MmBeside("thickness", most)}: a curved face can't be thickened past the centre it curves about, so {Room(most, "thickness", "a {0} under {1} fits")}.",
                        Fits(most) is { } fits ? $"Thicken by {fits} or less." : "Thicken it the other way, away from the centre it curves about.")
-                    : Over(most, c.Number("thickness") is { } given ? Math.Abs(given) : null) is { } over
-                        ? ($"The faces couldn't be thickened by {c.MmBeside("thickness", most)}: {Faces(c.Where, "one of them")} can't be thickened past the centre it curves about, so it takes no more than {over}.",
-                           $"Thicken by less: {Faces(c.Where, "that face")} takes no more than {over}, and another face may take less; or thicken {Faces(c.Where, "that face")} in a node of its own.")
+                    : most > 0 && c.SizeAndBound("thickness", most) is var (by, over)
+                        ? ($"The faces couldn't be thickened by {by}: {Faces(c.Where, "one of them")} can't be thickened past the centre it curves about, so it takes no more than {over ?? "this thickness"}.",
+                           $"Thicken by less: {Faces(c.Where, "that face")} takes no more than {over ?? "this thickness"}, and another face may take less; or thicken {Faces(c.Where, "that face")} in a node of its own.")
                         : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened towards the centre it curves about at all.",
                            $"Thicken {Faces(c.Where, "that face")} the other way, or leave it out.")
                 : ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
@@ -865,26 +873,37 @@ public static class Explain
         limit - Margin(limit) is var room && room > 0 && Cut(room, 3, 4, up: false) is var said && double.Parse(said, CultureInfo.InvariantCulture) > 0 ? $"{said} mm" : null;
 
     // A bound past which nothing fits (or Kerf's limit, where nothing over it fits), said rounded up, never cut down under
-    // it, so "past it" and "no more than it" are true of the figure said. Said beside the maker's own size, which failed
-    // and so is at the bound or over it, with places enough to stay at or under it: walls of 2.3455 against a bound of
-    // 2.3451 read "2.3451 or more can't fit", where at three places it read 2.346, over the walls that failed. Null for a
-    // bound of nought or less.
-    private static string? Over(double bound, double? beside = null)
+    // it, so "past it" and "no more than it" are true of the figure said: three places or four significant figures. Null
+    // for a bound of nought or less.
+    private static string? Over(double bound) =>
+        bound > 0 ? $"{Written(Operations.Checks.Rounded(bound, Places(bound, 3, 4), up: true), Places(bound, 3, 4))} mm" : null;
+
+    // The maker's size that failed and Kerf's bound beside it, each with " mm", so that they read in their order: the
+    // bound rounded up (so true), the size to its nearest, each from its usual places and a place more of both at a time,
+    // up to fifteen significant figures of either, the first at which the bound said is at or under the size said. Walls of 2.3455
+    // against a bound of 2.3451 read "2.3451 mm or more can't fit", where at three places the bound read 2.346, over the
+    // walls that failed. Where no such precision exists (a size a hair over the bound, or the bound itself, which rounded
+    // up reads over it), the bound's figure is null and the caller says the size itself ("walls this thick or more"),
+    // true as the size is at or over the bound. A size under the bound (Kerf refused under its own figure) keeps both.
+    internal static (string Size, string? Bound) Ordered(double size, double bound)
     {
-        if (!(bound > 0))
+        if (!(bound > 0) || size < bound || !double.IsFinite(size))
         {
-            return null;
+            return ($"{Beside(size, bound)} mm", Over(bound));
         }
 
-        var places = Places(bound, 3, 4);
-        if (beside is { } given && given >= bound)
+        // Each from its own usual places, a place more of each at a time, to fifteen significant figures of either.
+        var (fromSize, fromBound) = (SizePlaces(size), Places(bound, 3, 4));
+        for (var more = 0; fromSize + more <= 15 - 1 - Magnitude(size) && fromBound + more <= 15 - 1 - Magnitude(bound); more++)
         {
-            for (; places < 15 && Operations.Checks.Rounded(bound, places, up: true) > given; places++)
+            var (said, over) = (Nearest(size, fromSize + more), Operations.Checks.Rounded(bound, fromBound + more, up: true));
+            if (over <= said)
             {
+                return ($"{Written(said, fromSize + more)} mm", $"{Written(over, fromBound + more)} mm");
             }
         }
 
-        return $"{Written(Operations.Checks.Rounded(bound, places, up: true), places)} mm";
+        return ($"{Beside(size, bound)} mm", null);
     }
 
     // What to try under a limit of Kerf's: a thousandth under it, or half of it where that is more (one rule, with no
@@ -947,20 +966,36 @@ public static class Explain
 
     private static string Written(double x, int places) => x.ToString("0." + new string('#', Math.Max(1, places)), CultureInfo.InvariantCulture);
 
-    // A maker's figure beside Kerf's: to four places as NumberValue.Format says it, or more until the two differ there,
-    // so the maker's 9.9999999 isn't said as the limit's 10.
+    // A maker's figure beside Kerf's: to four places as NumberValue.Format says it, or four significant figures where
+    // that is finer (never "0" for a size that isn't nought: 3.229e-7 is "0.0000003229"), or more, up to fifteen
+    // significant figures, until the two differ there, so the maker's 9.9999999 isn't said as the limit's 10.
     private static string Beside(double x, double kerf)
     {
-        for (var places = 4; places <= 15; places++)
+        if (!(x > 0) || !double.IsFinite(x))
         {
-            if (Math.Round(x, places) != Math.Round(kerf, places))
+            return NumberValue.Format(x);
+        }
+
+        var first = SizePlaces(x);
+        for (var places = first; places <= 15 - 1 - Magnitude(x); places++)
+        {
+            if (Nearest(x, places) != Nearest(kerf, places))
             {
-                return Written(Math.Round(x, places), places);
+                return Written(Nearest(x, places), places);
             }
         }
 
-        return NumberValue.Format(x);
+        return Written(Nearest(x, first), first);
     }
+
+    // A size's places: four, or four significant figures where that is finer.
+    private static int SizePlaces(double x) => Math.Max(4, 4 - 1 - Magnitude(x));
+
+    private static int Magnitude(double x) => (int)Math.Floor(Math.Log10(x));
+
+    // x to its nearest at any number of places (Math.Round takes only nought to fifteen).
+    private static double Nearest(double x, int places) =>
+        places <= 15 && places >= 0 ? Math.Round(x, places) : Math.Round(x * Math.Pow(10, places)) / Math.Pow(10, places);
 
     // The faces a failure names, in words: "face 7", "faces 2 and 5", or what to say where Kerf named none Swarf can number.
     private static string Faces(IReadOnlyList<Place> where, string none)

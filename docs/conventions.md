@@ -1257,13 +1257,20 @@ down from the limit less a millionth of it or 0.00001 mm, whichever is more (ten
 within its margin, is said with no figure ("no radius fits", "no wall over 0.00001 mm fits"), never "under 0 mm". **A
 bound**, or a limit said as what can't be passed ("it takes no more than", of one of several faces' thickening; "walls
 of 2.346 mm or more can't fit"; a taper's "past 2.346 mm its sides would meet"), is rounded up, so nothing over the
-figure fits, and beside the maker's size that failed is said with places enough to stay at or under it (walls of 2.3455
-against a bound of 2.3451: "2.3451 mm or more can't fit", not 2.346). The maker's own size is said with places enough to
-differ from Kerf's figure ("thickened by 9.9999999 mm", not "10 mm"). Explain's words are in millimetres whatever the
+figure fits, and beside the maker's size that failed is said, with the size, a place more of each at a time up to
+fifteen significant figures, until the bound said is at or under the size said (walls of 2.3455 against a bound of
+2.3451: "2.3451 mm or more can't fit", not 2.346); where no such precision exists (the size is the bound, or a hair over
+it), the bound's figure is left out and the size said instead ("walls this thick or more can't fit", "takes no more than
+this thickness"), true as the size is at or over the bound. The maker's own size is said with significant figures
+enough to differ from Kerf's figure ("thickened by 9.9999999 mm", not "10 mm"), and to four significant figures at
+least, so a size is never "0 mm" (3.229e-7 is "0.0000003229 mm"). Explain's words are in millimetres whatever the
 document's unit. What to try is a thousandth under the limit or half of it, whichever is more, cut down to two places or
 three significant figures, strictly under the figure said and never under the margin (else none is offered). A taper's
-refusal says where it fails rounded up to a hundredth from the figure less what it is known to (Kerf's bound to a
-millionth, the search's to its last step), so "past there its sides would cross" is true of the figure said.
+refusal says where it fails at a hundredth at or past the true point: where Swarf's search found it, which lies
+between the last place that held and the first that failed, the hundredth over the last place that held where one
+probe there fails, else the hundredth over the first place found failing (`FeatureDepth.Reached`; so a hole closing at
+4 is "4", not 4.01, and never under the truth); where Kerf found it, its bound less a millionth rounded up, so the figure
+may be under the bound by up to that millionth, Kerf's tolerance, and the words say "as Kerf finds it, to a millionth".
 A shell's bound is where two faces
 meet, and walls a little under it fail too (on the kept box, 14.98 of 15 fails and 14.97 builds), so what to try is clear
 of it (half a percent or 0.05 mm under); a thickness under the bound is said as the faces coming too close to make, with

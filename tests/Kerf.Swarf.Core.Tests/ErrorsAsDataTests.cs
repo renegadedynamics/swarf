@@ -291,6 +291,84 @@ public sealed class ErrorsAsDataTests
         Assert.Equal(9 * 6 * 11, checkedCount);
     }
 
+    // The reviewer's sweep: 20,000 bounds from 1e-7 to 1e5, each beside a size that failed at it, a hair over it (within
+    // 1e-12, 1e-9 or 1e-6 of it), well over it, or tiny. In every message the bound said is at or over the bound, at or
+    // under the size said, and the size said is the size to four significant figures or better; where no precision of
+    // fifteen significant figures can keep that order, the bound's figure is left out and the size itself said ("walls
+    // this thick or more"). No size or bound is ever "0 mm".
+    [Fact]
+    public void A_bound_beside_the_size_that_failed_keeps_its_order_across_a_random_sweep()
+    {
+        var box = new Kerf.Modeling.Box(40, 30, 20);
+        var faces = box.Faces();
+        var two = new FacesValue([.. faces.Take(2)], box);
+        var shapes = new[] { faces[0].AsShape(), faces[1].AsShape() };
+        var random = new Random(30112026);
+        static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var (ordered, dropped) = (0, 0);
+        for (var n = 0; n < 20000; n++)
+        {
+            var bound = Math.Pow(10, -7 + 12 * random.NextDouble());
+            var size = (n % 6) switch
+            {
+                0 => bound,
+                1 => bound * (1 + random.NextDouble() * 1e-12),
+                2 => bound * (1 + random.NextDouble() * 1e-9),
+                3 => bound * (1 + random.NextDouble() * 1e-6),
+                4 => bound * (1 + random.NextDouble()),
+                _ => Math.Max(bound, 1e-7 * (1 + random.NextDouble())),
+            };
+            var walls = new Dictionary<string, Value> { ["openings"] = new FacesValue(faces, box), ["thickness"] = new NumberValue(size, Dimension.Length) };
+            var thicken = new Dictionary<string, Value> { ["faces"] = two, ["thickness"] = new NumberValue(size, Dimension.Length) };
+            var shell = Explain.Error("op.shell", null, new Operations.Inputs(walls),
+                ErrorValue.From(Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "Its own words.").WithValue(DiagnosticValue.Bound, bound).WithShapes(shapes)));
+            var thick = Explain.Error("op.thicken", null, new Operations.Inputs(thicken),
+                ErrorValue.From(Diagnostic.Error(new DiagnosticCode("offset.too-large"), "Its own words.").WithValue(DiagnosticValue.Limit, bound)));
+            foreach (var (message, pattern) in new[]
+                     {
+                         (shell.Message, @"^The shell couldn't be made with walls ([0-9.]+) mm thick: faces 0 and 1 meet, so walls (?:of ([0-9.]+) mm|this thick) or more can't fit\.$"),
+                         (thick.Message, @"^The faces couldn't be thickened by ([0-9.]+) mm: one of them can't be thickened past the centre it curves about, so it takes no more than (?:([0-9.]+) mm|this thickness)\.$"),
+                     })
+            {
+                var match = Regex.Match(message, pattern);
+                Assert.True(match.Success, $"{bound:R} beside {size:R}: {message}");
+                Assert.DoesNotMatch(@"(?<![0-9.])0 mm", message);
+                var said = Number(match.Groups[1].Value);
+                Assert.True(Math.Abs(said - size) <= size * 5e-4, $"{bound:R} beside {size:R}: {message}");
+                if (match.Groups[2].Success)
+                {
+                    var over = Number(match.Groups[2].Value);
+                    Assert.True(over >= bound * (1 - 1e-14) && over <= said, $"{bound:R} beside {size:R}: {message}");
+                    ordered++;
+                }
+                else
+                {
+                    dropped++;
+                }
+            }
+        }
+
+        // Most keep a figure; the bound itself and a size a hair over it often can't.
+        Assert.True(ordered > dropped && dropped > 0, $"{ordered} with the bound's figure, {dropped} without");
+    }
+
+    // The reviewer's three: a size 4e-17 over its bound read "walls 0.0118 mm thick … walls of 0.01180001 mm or more", the
+    // bound over the size; a tiny size read "0 mm"; and a size equal to its bound read a bound under the true one.
+    [Fact]
+    public void The_reviewers_three_bounds_keep_their_order()
+    {
+        var hair = Limits(0.01180001, thickness: 0.011800010000000421).Bound.Message;
+        // Both to eight places, where the bound is on its figure (but for the last units of the double) and the size reads it too.
+        Assert.EndsWith("walls 0.01180001 mm thick: faces 0 and 1 meet, so walls of 0.01180001 mm or more can't fit.", hair, StringComparison.Ordinal);
+        var tiny = Limits(3e-7, thickness: 3.229e-7).Bound.Message;
+        Assert.EndsWith("walls 0.0000003229 mm thick: faces 0 and 1 meet, so walls of 0.0000003 mm or more can't fit.", tiny, StringComparison.Ordinal);
+        var equal = Limits(312.8849268944114, thickness: 312.8849268944114);
+        Assert.EndsWith("walls 312.8849 mm thick: faces 0 and 1 meet, so walls this thick or more can't fit.", equal.Bound.Message, StringComparison.Ordinal);
+        Assert.EndsWith("so it takes no more than this thickness.", equal.Several.Message, StringComparison.Ordinal);
+        // A size under the four places is never "0 mm", in any message that says it.
+        Assert.Contains("walls 0.0000003229 mm thick", Limits(1, thickness: 3.229e-7).Shell.Message, StringComparison.Ordinal);
+    }
+
     private sealed record Said(ErrorValue Fillet, ErrorValue Chamfer, ErrorValue Shell, ErrorValue Taper, ErrorValue One, ErrorValue Several, ErrorValue Bound, ErrorValue Extruded);
 
     // Each message kind for one of Kerf's figures, the node given the thickness it failed at.

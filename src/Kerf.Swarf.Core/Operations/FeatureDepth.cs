@@ -33,13 +33,22 @@ public static class FeatureDepth
     // A figure that fits, rounded down to a hundredth, so the figure said is accepted when typed.
     private static double Down(double x) => System.Math.Floor(x * 100 - 1e-9) / 100;
 
-    // Where a taper fails, said at a hundredth rounded up (Checks.Rounded's strict rule), so "past there its sides would
-    // cross" and "closes … along, where each side has moved" are true of the figure said: to the nearest, a bound of 2.344
-    // read "past 2.34", and a Distance of 2.342, past that figure, builds. Rounded up from the figure less what it is
-    // known to (slack): Kerf's bound to touching's tolerance, the search's limit to the last place it found holding; so a
-    // ring's hole closing at 4 is "4 mm along", not 4.01 for a search's 4.00003, and the figure said is past the truth but
-    // for that slack, far under the hundredth.
-    internal static string Past(double x, double slack) => F(Checks.Rounded(x - slack, 2, up: true));
+    // Where Kerf says a taper's outline changes shape, said at a hundredth rounded up (Checks.Rounded's strict rule) from
+    // its bound less a millionth, Kerf's tolerance, so "past there its sides would cross" is true of the figure said but
+    // for that millionth (said so in the words): to the nearest, a bound of 2.344 read "past 2.34", and a Distance of
+    // 2.342 builds past that; and a bound of 1.0000000002, Kerf's noise on 1, is "1", not 1.01.
+    internal static string Past(double bound) => F(Checks.Rounded(bound - Tolerance, 2, up: true));
+
+    // Where Swarf's search found a taper fails, said as a hundredth at or past the true point, which lies somewhere in
+    // (fits, fails]: the first hundredth at or over the last place that held, where that is proved failing (one probe),
+    // else the hundredth at or over the first place found failing. So a ring's hole closing at 4 is "4", not 4.01 for a
+    // search's 4.00003, and never under the truth: from the last place that held alone, 2.34015 between them read 2.34,
+    // and a Distance of 2.3401 builds.
+    internal static double Reached(double fits, double fails, System.Func<double, bool> failsAt)
+    {
+        var first = Checks.Rounded(fits, 2, up: true);
+        return first >= fails || first > fits && failsAt(first) ? first : Checks.Rounded(fails, 2, up: true);
+    }
 
     /// <summary>The way the faces extrude, each along its plane's normal as Kerf does: one way for them all, or refused.</summary>
     public static Vector3D OneWay(System.Collections.Generic.IReadOnlyList<Face> faces, string doing)
@@ -1688,7 +1697,7 @@ public static class FeatureDepth
                 // Kerf found how far along it changes shape; Swarf's rule in the plane didn't, so the figure is Kerf's.
                 var most = Down(fault.Bound * (both ? 2 : 1));
                 return new Refused("swarf.taper-closes",
-                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said} {Past(fault.Bound, Tolerance)} mm along{(both ? " each side" : "")}, " +
+                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said} {Past(fault.Bound)} mm along{(both ? " each side" : "")} (as Kerf finds it, to a millionth), " +
                     "and past there its sides, carried straight on, would cross each other.",
                     most > 0 && !through ? $"Make the Distance at most {F(most)} mm, or the taper smaller." : "Make the taper smaller or the extrusion shorter.");
             }
@@ -1813,13 +1822,16 @@ public static class FeatureDepth
             advice.Add($"the Distance at most {F(mostDistance)} mm");
         }
 
+        // Where it fails, at or past the true point (Reached): along the extrusion, and how far each side has moved there.
+        var along = Reached(fits / tan, fails / tan, d => Outline(faces, d * tan, taper, start, quick: true) is not null);
+        var reach = Reached(fits, fails, m => Outline(faces, m, taper, start, quick: true) is not null);
         var limit = outline.Check == Check.ChangesShape
             ? " Swarf can't yet taper past where the profile changes shape: Kerf's draft carries each side straight on, and past there it " +
               "builds a solid that crosses itself."
             : "";
         return new Refused("swarf.taper-closes",
-            $"A taper of {F(taper)}° {over} can't be made: {outline.Said}{place} {Past(fails / tan, (fails - fits) / tan)} mm along{(both ? " each side" : "")}, where each side has moved " +
-            $"{Past(fails, fails - fits)} mm.{limit}",
+            $"A taper of {F(taper)}° {over} can't be made: {outline.Said}{place} {F(along)} mm along{(both ? " each side" : "")}, where each side has moved " +
+            $"{F(reach)} mm.{limit}",
             advice.Count == 0 ? "Make the taper smaller or the extrusion shorter." : $"Make {string.Join(", or ", advice)}.");
     }
 
