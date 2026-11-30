@@ -4956,7 +4956,10 @@ little as", through `Checks.AtLeast`, cut down (a least of 0.049251 is "0.0492";
 between two real points. The one rule beneath them, `Checks.Rounded`, is strict: a figure goes to the next place up or
 down however near it is (99.9999999 cut down is 99.9999, never 100), and only one on the places but for four units in
 the last place of the double it is scaled to is said as it is (3.6 × 0.001 is 0.0036000000000000003), as nothing finer
-can be told apart. An allowance is Kerf's own (`Apart.Allowance`, from `DistanceResult.Allowance`), never the figure
+can be told apart. **So a round figure may read one last place conservative,** on purpose: Kerf's own noise in the last
+digits (some 30 units in the last place) meets the strict rule, and a peg made 0.1 off, found at 0.09999999999999958,
+reads "at least 0.0999". Widening the window to take that noise in let figures through on their wrong side, so it is
+kept narrow. An allowance is Kerf's own (`Apart.Allowance`, from `DistanceResult.Allowance`), never the figure
 less the least: that subtraction is noisy at the figure's last place (at 100 mm an allowance of 1e-7 comes back
 9.9999994e-8). Check fit's `AtMost` and `AtLeast` are these, so the two can't drift apart; Measure's "at most" and "as
 little as" (`Measuring.MostLength`, `LeastLength`) use the same rule at the document's places, in either unit, so the
