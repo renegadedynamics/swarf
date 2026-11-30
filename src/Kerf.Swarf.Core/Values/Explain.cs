@@ -270,6 +270,12 @@ public static class Explain
             ($"An outline of the {c.Noun} isn't closed, so it bounds no face.", "Close the outline: each line or arc must end where the next begins.")),
         new([], ["modeling.not-planar"], c =>
             ($"An outline of the {c.Noun} doesn't lie in one plane, so it bounds no flat face.", "Draw the outline in one sketch, on one plane.")),
+        // A piece of a circle, ellipse or closed spline spanning less of it than Kerf resolves (Kerf 0.10.0-offline.13, its
+        // decision 12001): Kerf refuses it, where it made such a piece the whole curve, unsaid. A drawing's arcs that short
+        // are read as their chords (DrawingSketch.Resolvable), so this is for any other way in, such as a sketch's own arc.
+        new([], ["construction.piece-too-short"], c =>
+            ($"A curve of the {c.Noun} is a piece of a circle or other closed curve too short for Kerf to tell from the whole curve, so Kerf refused it rather than make the whole curve.",
+             "Find the tiny arc and draw a line in its place (an arc that short is its chord), or make it a little longer.")),
         new([], ["modeling.face-failed"], c =>
             ($"Kerf couldn't make a face of the {c.Noun}'s outline: it bounds no single face, or doesn't lie on the surface it is made on.",
              "Check the outline closes, doesn't cross itself and lies flat.")),

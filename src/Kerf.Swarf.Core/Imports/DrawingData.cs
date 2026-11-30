@@ -1857,7 +1857,7 @@ public static partial class DrawingSketch
     // a closing line added (never the last line bent to the start, which would lose its corner).
     private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed)
     {
-        var kept = pieces.Where(p => !(p is LinePiece && (p.End - p.Start).Length < 1e-9)).ToList();
+        var kept = pieces.Select(Resolvable).Where(p => !(p is LinePiece && (p.End - p.Start).Length < 1e-9)).ToList();
         foreach (var piece in kept)
         {
             yield return piece;
@@ -1873,8 +1873,22 @@ public static partial class DrawingSketch
         }
     }
 
-    /// <summary>A piece as Kerf's edge, of the same kind.</summary>
-    public static Edge EdgeOf(Piece piece) => piece switch
+    /// <summary>The span of an arc's angle under which Kerf can't tell it from its whole curve (Kerf's
+    /// <c>Tolerances.Parametric</c>, decision 12001).</summary>
+    private const double ShortestArc = 1e-9;
+
+    /// <summary>
+    /// A piece Kerf can build: an arc spanning less of its angle than Kerf resolves, as its chord. From Kerf
+    /// 0.10.0-offline.13 (its decision 12001) such an arc is refused, <c>construction.piece-too-short</c>, which failed the
+    /// whole drawing; before, Kerf made it the whole circle, unsaid, so a DXF arc of 1e-11° came in 4π long at a radius of 2.
+    /// The chord is the arc to within r·θ²/8, under 1e-12 mm even at the largest radius Swarf reads (<see cref="Far"/>), so
+    /// nothing is lost that a drawing can show.
+    /// </summary>
+    private static Piece Resolvable(Piece piece) =>
+        piece is ConicPiece { Whole: false } c && c.To - c.From < ShortestArc ? new LinePiece(c.Start, c.End) : piece;
+
+    /// <summary>A piece as Kerf's edge, of the same kind (an arc too short for Kerf to resolve, as its chord).</summary>
+    public static Edge EdgeOf(Piece piece) => Resolvable(piece) switch
     {
         LinePiece l => Edge.MakeLine(l.From.To3D(), l.To.To3D()),
         BezierPiece b => Edge.MakeBezier([.. b.Points.Select(p => p.To3D())]),
