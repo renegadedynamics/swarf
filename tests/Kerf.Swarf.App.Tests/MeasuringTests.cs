@@ -471,8 +471,15 @@ public sealed class MeasuringTests
         var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
         var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
-        // Kerf finds the faces a hair over 0.0999 apart: "0.0999 mm" to the nearest, the reading as found; said "at most",
-        // a bound, it is rounded up, so "0.1 mm", never "0.0999 mm", which would be under what Kerf found.
+        // The plate is 10 thick about the origin and the peg turned θ = 1.0001e-5 rad about X through it, so the faces are
+        // nearest at the hole's rims, 3 cos θ − 5 sin θ − 2.9 = 0.09994999 apart: half a last place over 0.0999 (and a hair
+        // under 0.09995), which Kerf finds. "0.0999 mm" to the nearest is the reading as found; said "at most", a bound, it
+        // is rounded up, "0.1 mm", never "0.0999 mm", which would be under what Kerf found.
+        var faces = ((ModelShape)part).Faces();
+        var found = Core.Operations.Distances.Between((Shape)faces[hole.Index], (Shape)faces[peg.Index], cancellationToken: TestContext.Current.CancellationToken).Apart!.Value.Found;
+        var theta = 0.000573 * Math.PI / 180;
+        Assert.Equal(3 * Math.Cos(theta) - 5 * Math.Sin(theta) - 2.9, found, 1e-9);
+        Assert.InRange(found, 0.0999, 0.09995);
         Assert.Equal("0.0999 mm", Of(m, Measuring.Nearest));
         Assert.Equal("at most 0.1 mm", m.Mark!.Label);
     }
