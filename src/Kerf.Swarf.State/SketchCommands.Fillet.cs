@@ -228,11 +228,12 @@ public static partial class SketchCommands
         var largest = k.Largest * (1 - 1e-6);
         if (radius <= 0 || radius >= largest)
         {
-            // The largest said cut down, never rounded up past what fits: to its nearest, a radius between the true largest
-            // and the figure said (4.04149 under "4.0415") would read as fitting, and be refused.
+            // What fits is said by a figure cut down, never rounded up past it: to its nearest, a radius between the true
+            // largest and the figure said (4.04149 under "4.0415") would read as fitting, and be refused. And it is said as
+            // what fits under it, not as the largest, which lies a little over the figure (4.04145 over "4.0414").
             var shorter = k.ReachA <= k.ReachB ? k.A : k.B;
             return Refuse(s, m, $"A radius of {settings.ShowLength(radius)} doesn't fit this corner: {shorter} reaches only {settings.ShowLength(Math.Min(k.ReachA, k.ReachB))} " +
-                                $"from it, so the largest that fits is under {settings.ShowLengthUnder(largest)}.");
+                                $"from it, so a radius under {settings.ShowLengthUnder(largest)} fits.");
         }
 
         if (s.Graph.Find(m.Node) is not { } place)

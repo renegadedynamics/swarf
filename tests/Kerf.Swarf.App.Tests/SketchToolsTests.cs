@@ -378,7 +378,7 @@ public sealed class SketchToolsTests
     }
 
     [Fact]
-    public async Task A_fillet_too_big_says_a_largest_under_which_every_radius_fits()
+    public async Task A_fillet_too_big_says_a_figure_under_which_every_radius_fits()
     {
         // A 60° corner whose shorter line reaches 7: the largest radius that fits is 7 tan 30° = 4.04145188 mm, which to its
         // nearest is "4.0415". Said so, 4.04149 reads as under it and is refused; the figure is cut down, "4.0414", and a
@@ -395,7 +395,7 @@ public sealed class SketchToolsTests
         await Type(store, "5", 2, 1);
         var said = store.State.Sketching!.Said!;
         Assert.True(said.Problem, said.Text);
-        var figure = System.Text.RegularExpressions.Regex.Match(said.Text, @"the largest that fits is under ([0-9.]+) mm").Groups[1].Value;
+        var figure = System.Text.RegularExpressions.Regex.Match(said.Text, @"so a radius under ([0-9.]+) mm fits\.").Groups[1].Value;
         Assert.Equal("4.0414", figure);
         Assert.True(double.Parse(figure, System.Globalization.CultureInfo.InvariantCulture) <= 7 * Math.Tan(Math.PI / 6), said.Text);
 
@@ -408,6 +408,16 @@ public sealed class SketchToolsTests
         await Click(again, 0, 0);
         await Type(again, under, 2, 1);
         Assert.DoesNotContain("doesn't fit this corner", again.State.Sketching?.Said?.Text ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_limit_is_said_cut_down_in_inches_too()
+    {
+        // 0.15916 in to its nearest is "0.1592 in", over itself; a limit is said "0.1591 in", as in millimetres.
+        var inches = new Core.Values.Settings(Core.Values.NumberUnit.Inch);
+        Assert.StartsWith("0.1592", inches.ShowLength(25.4 * 0.15916), StringComparison.Ordinal);
+        Assert.StartsWith("0.1591", inches.ShowLengthUnder(25.4 * 0.15916), StringComparison.Ordinal);
+        Assert.StartsWith("4.0414", Core.Values.Settings.Default.ShowLengthUnder(7 * Math.Tan(Math.PI / 6)), StringComparison.Ordinal);
     }
 
     // Each corner clicked with Fillet and its radius typed, one after another: every corner rounded, the sketch as held as
