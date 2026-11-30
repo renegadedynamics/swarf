@@ -502,9 +502,20 @@ public static class Measuring
         string L(double mm) => Length(settings, mm);
         // The nearest figure where it labels the line between Kerf's two found points (every other figure here is of the
         // picks' own geometry: a corner's vertex, an edge's line, a face's plane, a hole's axis).
-        // Said "at most", the found figure is a bound on the nearest, so it is rounded up, never down past it.
+        // Said "at most", the found figure is a bound on the nearest, so it is rounded up, never down past it. Where that reads
+        // otherwise than the Nearest reading beside it (the figure found, to its nearest), the label gives the found figure
+        // too, so one distance isn't shown as two figures with nothing to tie them ("at most 0.1 mm" beside "0.0999 mm"
+        // looked like two measurements): "at most 0.1 mm (found 0.0999 mm)". The reading keeps the figure as found, which is
+        // how far apart two real points are; the line's label is the bound on the nearest, which only a figure rounded up
+        // may say.
         var said = qualified == AtMost ? MostLength(settings, nearest) : L(nearest);
-        var nearestLabel = qualified is null ? said : $"{qualified} {said}";
+        var nearestLabel = qualified switch
+        {
+            null => L(nearest),
+            AtMost when MostLength(settings, nearest) is var most && most != L(nearest) => $"{AtMost} {most} (found {L(nearest)})",
+            AtMost => $"{AtMost} {L(nearest)}",
+            _ => $"{qualified} {L(nearest)}",
+        };
         var near = (V.Of(pa), V.Of(pb));
         Reading NearestReading(string? note = null) => new(Nearest, L(nearest), note ?? "between the closest points");
 
