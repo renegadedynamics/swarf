@@ -101,6 +101,28 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.12
+
+*30 November 2026, for the offline period only (C5): Kerf's `integration/offline` at e188a8175, which adds to offline.11
+allowances that take in the gaps a face's own boundary may leave where its edges are tolerant (K-31, decision 11601),
+every copy answering "derived from" as what it copies placed again (derive-images, decision 32716: `PatternCopies`,
+`CopySource` and a step's `Derivations` are gone), an exact `FullRound` that refuses where no circle touches (K-33,
+decision 11701), multi-section sweeps that pass through each section, warning `construction.sweep-misses-section` where
+one doesn't (K-35, decision 11801), and every distance search credited with the floor it proves (decisions 11901 to
+11906). Swarf compiled unchanged: it never called the removed members, and asks nothing of "derived from" yet. What
+changed in Swarf:*
+
+- *Kerf's allowances, and one message. Probed against offline.11, 93 models' faces, edges and vertices (count, order,
+  orientation, place), volumes, areas, made-by and selections are the same to the last bit, copies with work on them
+  included; Check fit's 42 cases give the same kinds, codes, figures and unproved leasts to the last bit. A nut in its
+  trap is now proved to 1.05e-7 where it was 1e-4; a cone beside a cube to 0.000199 where it was 0.0002, so its
+  borderline message says "within 0.000199 mm … as little as 0.1998 mm"; threads in their holes widen from 2e-7 to as
+  much as 7e-7 at M12, by the gaps Kerf proves on their Boolean's section edges (C30's *Changed* of 30 November).*
+- *No open request is closed. Request 27's Mirror recorded as a copy made is unchanged in what Swarf reads: a Mirror's
+  and a pattern's `Select.Last`, trace and made-by come out as before. Search-credit doesn't reach a pair Kerf couldn't
+  prove: an M5 bolt 5e-5 mm aside of its hole still proves only 0.0492, and M8 aside and M12 turned 0.0005° nought, so C30's
+  note on the off-axis bolt stands.*
+
 ## Taking Kerf 0.10.0-offline.11
 
 *29 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 3151c8d4a, which adds to offline.10

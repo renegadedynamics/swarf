@@ -293,20 +293,28 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.11`** (29 November 2026,
-  `kerf/offline-11`), Kerf's `integration/offline` at 3151c8d4a, which adds to offline.10 sub-shapes listed once each by
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.12`** (30 November 2026,
+  `kerf/offline-12`), Kerf's `integration/offline` at e188a8175, which adds to offline.11 allowances that take in the gaps a
+  face's own boundary may leave where its edges are tolerant (K-31, decision 11601), every kind of copy answering "derived
+  from" alike, as what it copies placed again (derive-images, decision 32716; `PatternCopies`, `CopySource` and a step's
+  `Derivations` are gone, none of which Swarf called), an exact `FullRound` that refuses where no circle touches (K-33,
+  decision 11701; Swarf offers no full round), sweeps through several sections that pass through each, by length along
+  the path, with `construction.sweep-misses-section` where one doesn't (K-35, decision 11801; Swarf's Sweep takes one
+  profile, which is unchanged), and
+  every distance search credited with the floor it proves (search-credit, decisions 11901 to 11906). Swarf compiled
+  unchanged. Probed against offline.11, on 93 models (the 80 before, and single-profile sweeps along an arc and a spline,
+  and copies by a pattern, a Mirror and a move with a fillet, a chamfer or a shell on a copy) the faces, edges and vertices
+  come out alike in count, order, orientation and place, with the same volumes and areas to the last bit, made-by and
+  selections; and Check fit's 42 cases give the same kinds, codes, figures and unproved leasts to the last bit, with only
+  Kerf's allowances moving (C30's *Changed* of 30 November): narrower where a search now proves its floor (a nut in its
+  trap, 1e-4 to 1.05e-7; a cone by a cube, 0.0002 to 0.000199, the one message that changes), a little wider where Kerf
+  adds a proved edge gap (threads in their holes, 2e-7 to up to 7e-7 at M12). offline.11 (29 November 2026,
+  `kerf/offline-11`, Kerf at 3151c8d4a) added to offline.10 sub-shapes listed once each by
   `IsSame` (K-32, its decision 11501: `Edges()`, `Faces()` and their kin listed by a 31-bit random hash alone, so about one
   pair in 2³¹ quietly lost one, as when a kept file once counted 18 edges where it has 19; request 58, pinned by
   `ListingTests`), a certified least in its proof of a thread's helical faces (K-30, decisions 11403 and 11406: at most
   about 5e-12 of the coefficients' sum below the exact least, where it was up to 2.6e-9), and parallel loops that no
-  longer keep their caller's inputs alive. Probed against offline.10, nothing Swarf shows changed: on 80 models (every
-  operation Swarf offers, new, joined and cut) the faces, edges and vertices come out alike in count, order, orientation
-  and place, with the same volumes, made-by and selections; and Check fit's 42 cases (bolts in their tapped holes M3 to
-  M12, coarse and fine, chamfered or not, in step, out of step and off the axis; pegs in holes, cubes and a cone; nut traps
-  M3 to M12) give the same kinds, codes and words, and Kerf's figures, allowances and least bounds to the last bit. K-30's
-  certified least moves Kerf's proof by under 2.6e-9, well inside the allowance it is read from, which is at least 2e-7
-  (twice the model's tolerance, Kerf's decision 11402), so no proved figure changes; a searched pair's least is the
-  search's, not the screw's. offline.10 (28 November 2026,
+  longer keep their caller's inputs alive; probed against offline.10, nothing Swarf shows changed. offline.10 (28 November 2026,offline.10 (28 November 2026,
   `kerf/offline-10`, Kerf at f8b46d212) added to offline.9 what each new face, edge and vertex
   was derived from (K-26, `FacesDerivedFrom` and its kin, which Swarf doesn't use yet), a record of its own for `Loft`, and
   the owner's rule B for shells, by which an outward shell's rim is the shell's (C14's *Changed* of 28 November,
@@ -4818,7 +4826,7 @@ gap by more than a millionth (`FitChecks.AtTheGap` is now `Checks.AtTheLine`, 1e
 least Kerf proves is no more than that under it, and borderline only between. With closed forms proved to 1e-7, two
 cubes made 0.2 apart are "0.2 mm apart at the nearest", quiet, and 0.1999 apart too close; a peg 0.1 off all round is
 quiet at a least gap of 0.1 and too close at 0.1000011. Borderline is left to what Kerf proves only by a search: a cone's
-rim 0.2 from a cube (proved to 0.0002) is borderline at a least gap of 0.2, and under it the boxes clear it; a band 1e-7
+rim 0.2 from a cube (proved to 0.0002; from offline.12 to 0.000199, below) is borderline at a least gap of 0.2, and under it the boxes clear it; a band 1e-7
 wide just past the millionth (a peg at a least gap of 0.10000095) is borderline too, as Kerf's proof is no finer.
 **Shapes overlapping by under 0.001** read nought apart from offline.8 (they read as a gap of their depth before, wrongly)
 and go to Kerf's intersection: two cubes 0.0005 into each other share 0.05 mm³, an overlap; 0.0001 by 0.0001 along an edge
@@ -4872,10 +4880,26 @@ flanks, so the fit is no looser than said. How much nearer the true least may be
 · 1e-6) mm, for an engagement L mm long over N turns, where 0.5 (sin 30°) carries the axes' offset across them (up to
 1e-4 mm, and the tilt, up to 4.5e-5 rad, times the length) onto a flank, and 0.87 (cos 30°) carries a shift along the axis
 (up to the 1e-4 mm within which Swarf takes a pair as in step, and the pitches' difference, up to 1e-6 mm a turn) onto it.
-Kerf's search alone proves about half the figure (0.0492 to 0.0495 mm on offline.10, said rounded down), far wider than a thousandth. A later
+Kerf's search alone proves about half the figure (0.0492 to 0.0495 mm on offline.10, and the same to the last bit on offline.12, said rounded down), far wider than a thousandth. A later
 lane is to prove it: Kerf proves the pair exactly aligned (one screw), and Swarf takes off that bound for the offset and
 the tilt times the length. Until then the words say it was only searched and give Kerf's least. A pair out of step stays
 a warning (`swarf.fit-thread-out-of-step`) whatever Kerf proves.
+*Changed* (*proposed*, 30 November 2026, `kerf/offline-12`, Kerf 0.10.0-offline.12, its decisions 11601 and 11901 to
+11906; nothing Check fit says changes but one message): **Kerf's allowance is what its proof shows, for every pair, and takes
+in the gaps a face's own boundary may leave.** Probed on the 42 cases against offline.11, every kind, code and figure is
+the same to the last bit, and so is every unproved pair's least (`lower`); only the allowances move, each honest against an
+exact figure. A searched pair is credited with the floor its search proved (11901 to 11903): a nut in its trap, 0.1 from its
+pocket by construction, is proved to 1.05e-7 where it was the share, 1e-4 (the words, "0.1 mm from its pocket", don't
+change); the cone's rim beside a cube to 0.000199 (0.000198787) where it was 0.0002, as a search along a core against a
+cone bounds only to first order, so it is still borderline at 0.2, now "within 0.000199 mm … as little as 0.1998 mm"
+where it said 0.0002 and 0.1997 (the truth is 0.2). A pair Kerf proved apart in closed form adds the gaps it proves between its faces' edges and their
+pcurves (11601): two cubes to 1.00004e-7, a peg in its hole to 1.05e-7, and threads in their holes by their Boolean's
+section edges, M3 2.53e-7, M4 4.22e-7, M6 2.28e-7, M8 2.93e-7, M8x1 2.84e-7, M10 3.09e-7 and M12 7.0e-7 where each
+was 2e-7 (M5, M5x0.5 and their chamfered and out-of-step pairs unchanged), so each least is up to 5e-7 lower, which
+Check fit's four places don't show. **The off-axis bolt's note stands as it was:** search-credit credits a floor only to
+a pair whose search proved it (11905), so a pair Kerf couldn't prove keeps its `lower`: M5 5e-5 aside 0.0492510 and
+turned 0.0005° 0.0495876, as on offline.10 and offline.11, and M8 aside and M12 turned still nought (`swarf.fit-unproven`).
+No pair moved from proved to unproved, or back.
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
