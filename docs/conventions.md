@@ -4898,17 +4898,40 @@ mm, under the figure and over the 0.049 Kerf proves, it is warned (`A_searched_b
 already cuts down): "at most" is never under Kerf's figure, "at least" and "as little as" never over what it proved, so a
 measured 0.0998427 is "at most 0.0999", where it read "at most 0.0998", which was false; this holds for every pair, a nut
 trap's and a thread's rest outside the thread too.
-**The off-axis figure isn't yet proved.** The note is acceptable as it stands because the least Kerf proves is above
-nought and meets the least gap, so the parts are proved not to interfere; and the figure is two real points of the
-flanks, so the fit is no looser than said. How much nearer the true least may be than the in-step fit Kerf proves
-(0.0998678 at M5) rests only on Swarf's tolerances for going together: about 0.5 · (1e-4 + L · 4.5e-5) + 0.87 · (1e-4 + N
-· 1e-6) mm, for an engagement L mm long over N turns, where 0.5 (sin 30°) carries the axes' offset across them (up to
-1e-4 mm, and the tilt, up to 4.5e-5 rad, times the length) onto a flank, and 0.87 (cos 30°) carries a shift along the axis
-(up to the 1e-4 mm within which Swarf takes a pair as in step, and the pitches' difference, up to 1e-6 mm a turn) onto it.
-Kerf's search alone proves about half the figure (0.0492 to 0.0495 mm on offline.10, and the same to the last bit on offline.12, said rounded down), far wider than a thousandth. A later
-lane is to prove it: Kerf proves the pair exactly aligned (one screw), and Swarf takes off that bound for the offset and
-the tilt times the length. Until then the words say it was only searched and give Kerf's least. A pair out of step stays
-a warning (`swarf.fit-thread-out-of-step`) whatever Kerf proves.
+**The off-axis figure is proved through the aligned pair** (*changed*, 30 November 2026, below; before, the note rested
+on Swarf's tolerances for going together, and Kerf's search proved about half the figure, 0.0492 to 0.0495 mm at M5, and
+nothing at M8 aside or M12 turned). Kerf proves a thread's distance only where both turn about one axis with one pitch.
+So Check fit (`FitChecks.Through`) moves the bolt by a rigid motion T that carries its thread's axis onto the hole's (its
+place at the middle of the hole's thread onto the hole's axis, its way along it kept), Kerf proves the moved pair's least
+L' (in closed form, as it is one screw: M5 0.0998676, to 2e-7), and the pair as it is is proved at least L' − D apart,
+where D is the most T moves any point of the bolt that matters:
+- **The bound.** For a point b of the bolt and h of the hole, |h − b| ≥ |h − T b| − |T b − b| ≥ L' − |T b − b|, by the
+  triangle inequality alone; so T needn't even be exactly rigid, and D is measured on the transform Kerf applies
+  (`Transform3D`), not on Swarf's figures for it.
+- **Over what.** The shapes are exactly those the flanks' figure is of: the two bodies where it is the pair's own figure
+  (both its nearest points on the thread), the faces lying within the thread where it was measured between them alone.
+  So the least proved is of what the figure is of, and the two can be compared.
+  Only points of the bolt within L' of the hole's box can come nearer: one outside the hole's box grown by L' is more than
+  L' from every point of the hole already. So D is taken over the bolt's box cut by the hole's box grown by L' (Kerf's
+  loose boxes, which hold their shapes, as the boxes that clear a pair are taken): the hole's engaged length and a little
+  more, and the bolt's thread out to its crests.
+- **The pivot.** |T b − b| is the length of an affine function of b, so convex, and its most over a box is at one of its
+  corners: D is the most over the eight (`FitChecks.Travel`), rounded up a part in 10⁹ and by 1e-12 mm. Nothing is
+  assumed of where a tilt's pivot is: a bolt turned about a point far off moves most where it is farthest from it, and
+  the corners show that. D is at most the axes' offset, up to 1e-4 mm, plus the tilt, up to 4.5e-5 rad, times the reach
+  from the pivot.
+- **The plain bound, not the flank's.** The hand's projections onto a flank (0.5, sin 30°, of a move across the axis; 0.87,
+  cos 30°, of one along it) hold for the ideal flank, not the crests, roots and the thread's ends, and aren't used: D is
+  the whole move. So the proved least is under the truth by up to about half of D: the M5 bolt 5e-5 aside is proved
+  0.0998175, and the truth, measured finely, is 0.0998427 (the aligned least less half the aside, to 2e-7).
+- **Wrong is loud.** Nothing is proved through the aligned pair where Kerf didn't prove the moved pair (searched it, or
+  gave any warning with it), a box is empty or unbounded, or L' − D isn't over nought; nothing is gained where it isn't
+  over Kerf's own least of the pair. The pair is then said as Kerf searched it, with why ("and Kerf couldn't prove the
+  pair moved onto one axis either"). Where the least proved would be over Kerf's figure, two real points' distance, a
+  proof has been shown wrong, Kerf's or Swarf's: neither is used, and the pair is warned (`swarf.fit-unproven`, "a proof
+  is wrong (Kerf's or Swarf's) and isn't used"), whatever its least gap. Each of these is decided by a pure step
+  (`FitChecks.Moving`, `Bounded`, `Judged`, `Flanks`), tested on its own. Only a pair Swarf takes as going together is tried; past its tolerances, it is measured
+  as any pair. A pair out of step stays a warning (`swarf.fit-thread-out-of-step`) whatever is proved.
 *Changed* (*proposed*, 30 November 2026, `kerf/offline-12`, Kerf 0.10.0-offline.12, its decisions 11601 and 11901 to
 11906; nothing Check fit says changes but one message): **Kerf's allowance is what its proof shows, for every pair, and takes
 in the gaps a face's own boundary may leave.** Probed on the 42 cases against offline.11, every kind, code and figure is
@@ -4925,7 +4948,8 @@ section edges, M3 2.53e-7, M4 4.22e-7, M6 2.28e-7, M8 2.93e-7, M8x1 2.84e-7, M10
 was 2e-7 (M5, M5x0.5 and their chamfered and out-of-step pairs unchanged), so each least is up to 5e-7 lower, which
 Check fit's four places don't show. **The off-axis bolt's note stands as it was:** search-credit credits a floor only to
 a pair whose search proved it (11905), so a pair Kerf couldn't prove keeps its `lower`: M5 5e-5 aside 0.0492510 and
-turned 0.0005° 0.0495876, as on offline.10 and offline.11, and M8 aside and M12 turned still nought (`swarf.fit-unproven`).
+turned 0.0005° 0.0495876, as on offline.10 and offline.11, and M8 aside and M12 turned still nought (`swarf.fit-unproven`;
+proved through the aligned pair from the *Changed* below).
 No pair moved from proved to unproved, or back.
 *Changed* (*proposed*, 30 November 2026, `kerf/offline-12`): **every bound is said on its safe side.** With the share,
 an allowance was a round figure; now it is any number, and said to its nearest it could be said under what Kerf proved
@@ -4936,7 +4960,10 @@ little as", through `Checks.AtLeast`, cut down (a least of 0.049251 is "0.0492";
 between two real points. The one rule beneath them, `Checks.Rounded`, is strict: a figure goes to the next place up or
 down however near it is (99.9999999 cut down is 99.9999, never 100), and only one on the places but for four units in
 the last place of the double it is scaled to is said as it is (3.6 × 0.001 is 0.0036000000000000003), as nothing finer
-can be told apart. An allowance is Kerf's own (`Apart.Allowance`, from `DistanceResult.Allowance`), never the figure
+can be told apart. **So a round figure may read one last place conservative,** on purpose: Kerf's own noise in the last
+digits (some 30 units in the last place) meets the strict rule, and a peg made 0.1 off, found at 0.09999999999999958,
+reads "at least 0.0999". Widening the window to take that noise in let figures through on their wrong side, so it is
+kept narrow. An allowance is Kerf's own (`Apart.Allowance`, from `DistanceResult.Allowance`), never the figure
 less the least: that subtraction is noisy at the figure's last place (at 100 mm an allowance of 1e-7 comes back
 9.9999994e-8). Check fit's `AtMost` and `AtLeast` are these, so the two can't drift apart; Measure's "at most" and "as
 little as" (`Measuring.MostLength`, `LeastLength`) use the same rule at the document's places, in either unit, so the
@@ -4947,6 +4974,36 @@ and points along each side) and an approximate offset (`offset.approximate`, dec
 edges) are said as a sweep's miss is (C10), rounded up, "as far as … where Kerf sampled it (it may stray further between
 the samples)", never "up to"; a mean is said to its nearest. A hole's removed volume said as "up to" is rounded up
 too (`KerfOffline12WordsTests`, `MeasuringTests`, `ErrorsAsDataTests`, `FeatureDepthReviewTests`).
+*Changed* (*proposed*, 30 November 2026, `feature/aligned-thread-proof`, the owner's ruling): **a bolt a hair off its
+hole's axis is proved through the aligned pair** (above), its least said cut down (`Checks.AtLeast`) with how it was
+proved: "their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest and at least 0.0998 mm,
+proved through the aligned pair (their axes are 0.00005 mm apart, so Kerf could only search them as they are; moved onto
+one axis, it proves them at least 0.0998 mm apart, and no point of the bolt near the hole moves more than 0.0000501 mm to
+get there): the fit their allowances leave (0.4 mm on the diameter between them)". `FitPair.Least` carries the least
+proved. M8 aside and M12 turned, warned before (`swarf.fit-unproven`, "whether the threads touch isn't known"), are the
+threads' fit, a quiet note. A least gap between the least proved and the figure (0.09984 at M5 aside) is warned
+(`swarf.fit-unproven`, "proved only at least 0.0998 mm apart, through the aligned pair"); one of 0.06, which Kerf's
+search alone left warned, is a quiet note. The fit suite's pairs, Kerf 0.10.0-offline.12, a least gap of 0.2 mm, the bolt
+moved 5e-5 mm along X or turned 0.0005° about X through the plate's foot (`AlignedThreadProofTests`):
+
+| Pair | Kerf's figure | Kerf's search proved | Aligned, L' | Travel, D | Proved, L' − D | Said |
+|---|---|---|---|---|---|---|
+| M5 aside | 0.0998427 | 0.0492510 | 0.0998676 | 0.0000501 | 0.0998175 | at least 0.0998 |
+| M5 turned | 0.0998117 | 0.0495876 | 0.0998676 | 0.0000935 | 0.0997741 | at least 0.0997 |
+| M8 aside | 0.0998466 | 0 | 0.0998714 | 0.0000501 | 0.0998214 | at least 0.0998 |
+| M8 turned | 0.0998220 | 0 | 0.0998714 | 0.0000998 | 0.0997716 | at least 0.0997 |
+| M12 aside | 0.0998645 | 0 | 0.0998889 | 0.0000501 | 0.0998388 | at least 0.0998 |
+| M12 turned | 0.0998325 | 0 | 0.0998889 | 0.000109 | 0.0997800 | at least 0.0997 |
+
+Each proved least is under Kerf's figure, by 2.5e-5 to 5.2e-5. The M5 bolt aside is checked against a fine measure of the
+truth of Swarf's own (nearest points of each surface to the other, from starts all round the side it moved to): 0.0998427,
+the aligned least less half the aside to 2e-7, over the 0.0998175 proved by 2.5e-5. Measuring
+the moved pair is one more of Kerf's distances, proved in closed form, and only for a pair off the axis; it is of the two
+bodies where the figure is the pair's own, as here. On the owner's Mac, loaded, the M5 bolt aside and turned take 32 to
+36 s where they took 21, M8 aside and turned 20 to 21 s where they took 13, and M12 aside and turned 15 to 16 s where
+they took 10 (M8 and M12 stopped at their warning before, and now measure the rest outside the thread too); a bolt in
+step is unchanged (17.7 s). Measured beside the checks of where the pair's nearest points lie, it saved nothing, as both
+keep every core busy.
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a

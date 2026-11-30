@@ -377,6 +377,49 @@ public sealed class SketchToolsTests
         Assert.Equal(before, Text(store.State));
     }
 
+    [Fact]
+    public async Task A_fillet_too_big_says_a_figure_under_which_every_radius_fits()
+    {
+        // A 60° corner whose shorter line reaches 7: the largest radius that fits is 7 tan 30° = 4.04145188 mm, which to its
+        // nearest is "4.0415". Said so, 4.04149 reads as under it and is refused; the figure is cut down, "4.0414", and a
+        // radius just under the figure said is never refused as not fitting.
+        const string corner = """
+            line a (0, 0) (7, 0)
+            line b (0, 0) (5, 8.660254037844386)
+            coincident a.start b.start
+            """;
+        var store = await Sketching(corner);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(store, 0, 0);
+        Assert.Equal(["a", "b"], store.State.Sketching!.Chosen);
+        await Type(store, "5", 2, 1);
+        var said = store.State.Sketching!.Said!;
+        Assert.True(said.Problem, said.Text);
+        var figure = System.Text.RegularExpressions.Regex.Match(said.Text, @"so a radius under ([0-9.]+) mm fits\.").Groups[1].Value;
+        Assert.Equal("4.0414", figure);
+        Assert.True(double.Parse(figure, System.Globalization.CultureInfo.InvariantCulture) <= 7 * Math.Tan(Math.PI / 6), said.Text);
+
+        // A radius a hair under the figure said is within what the corner's lines reach: never refused as not fitting.
+        // (So near the limit the line left is a ten-thousandth long, and the sketch may not solve: said as such, a
+        // different refusal, never "doesn't fit".)
+        var under = (double.Parse(figure, System.Globalization.CultureInfo.InvariantCulture) - 0.00001).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var again = await Sketching(corner);
+        again.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
+        await Click(again, 0, 0);
+        await Type(again, under, 2, 1);
+        Assert.DoesNotContain("doesn't fit this corner", again.State.Sketching?.Said?.Text ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_limit_is_said_cut_down_in_inches_too()
+    {
+        // 0.15916 in to its nearest is "0.1592 in", over itself; a limit is said "0.1591 in", as in millimetres.
+        var inches = new Core.Values.Settings(Core.Values.NumberUnit.Inch);
+        Assert.StartsWith("0.1592", inches.ShowLength(25.4 * 0.15916), StringComparison.Ordinal);
+        Assert.StartsWith("0.1591", inches.ShowLengthUnder(25.4 * 0.15916), StringComparison.Ordinal);
+        Assert.StartsWith("4.0414", Core.Values.Settings.Default.ShowLengthUnder(7 * Math.Tan(Math.PI / 6)), StringComparison.Ordinal);
+    }
+
     // Each corner clicked with Fillet and its radius typed, one after another: every corner rounded, the sketch as held as
     // it was (the radii held by their dimensions), nothing held twice and no warning. What each fillet adds at a corner it
     // rounded (a construction point, the line as it was, as construction) doesn't count as a line ending at the next.
