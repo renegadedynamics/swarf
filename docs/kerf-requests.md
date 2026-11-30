@@ -101,6 +101,28 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.13
+
+*30 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 3893948b3, which adds to offline.12
+an offset's size checked against a proved enclosure (K-34, decision 12101), loose boxes that hold what they bound across a
+periodic surface's seam and on a part of a Bézier surface (K-40, decisions 12401 to 12406), a piece of a periodic curve
+too short to resolve refused, never made whole (decision 12001, `construction.piece-too-short`), and a sweep's section
+measure proved where it was sampled (decisions 12201 to 12203). Swarf compiled unchanged. What changed in Swarf:*
+
+- *A solid turned from a spline shells, where Kerf refused it (`result.invalid`, "it reaches 34.02 past its input's box
+  and more"): Kerf's bowls drawn in Swarf, shelled inside, open at the rim or at both ends, build within 1.6e-9 of
+  Pappus and with walls the thickness to 1e-6, both worked apart from Kerf; shelled outside, and hollowed, they build too
+  (not yet checked against a figure of Swarf's own). Walls too thick are refused by their own causes (C10's
+  *Changed* of 30 November, `kerf/offline-13`).*
+- *A piece of a closed curve too short for Kerf to resolve: a drawing's arc is read as its chord (offline.12 made it a
+  whole circle, unsaid; offline.13 failed the drawing); a STEP file's edge is warned in Swarf's words; and the code has a
+  row in `Explain`.*
+- *Nothing else moves. Probed against offline.12, 99 models' faces, edges and vertices, volumes, areas, made-by,
+  selections and both boxes are the same to the last bit; Check fit's 42 cases and the aligned proof's six bolts give
+  the same words and figures to the last bit (C30's *Changed* of 30 November, `kerf/offline-13`).*
+- *No open request is closed and none is new. The size check's refusal carries no value (its allowance is only in its
+  words), which Swarf doesn't need: it says the refusal by its code, as before.*
+
 ## Taking Kerf 0.10.0-offline.12
 
 *30 November 2026, for the offline period only (C5): Kerf's `integration/offline` at e188a8175, which adds to offline.11
