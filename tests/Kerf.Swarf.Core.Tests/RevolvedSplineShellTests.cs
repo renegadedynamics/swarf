@@ -23,6 +23,9 @@ namespace Kerf.Swarf.Core.Tests;
 /// draws them in Swarf: a spline of four control points (a cubic Bézier), closed by lines along the rim, the axis and the
 /// floor, turned about the sketch's vertical.
 /// </summary>
+// The leaning bowl's cases take about 30 s each in a loaded run: Kerf's shell of it alone 5.5 to 8 s (its size check
+// refining the inside's control hull), its volume integrated finely 6 to 8 s, and Swarf's evaluation beside it.
+[Kerf.Swarf.Tests.RunsLong(35, "the leaning bowl's shell, about 30 s a case loaded: Kerf's shell 5.5 to 8 s alone, and its volume integrated to 1e-10")]
 public sealed class RevolvedSplineShellTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
