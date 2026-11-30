@@ -4921,7 +4921,7 @@ where D is the most T moves any point of the bolt that matters:
 - **The plain bound, not the flank's.** The hand's projections onto a flank (0.5, sin 30°, of a move across the axis; 0.87,
   cos 30°, of one along it) hold for the ideal flank, not the crests, roots and the thread's ends, and aren't used: D is
   the whole move. So the proved least is under the truth by up to about half of D: the M5 bolt 5e-5 aside is proved
-  0.0998176, and the truth, measured finely, is 0.0998428 (the aligned least less half the aside, to 2e-7).
+  0.0998176, and the truth, measured finely, is 0.0998427 (the aligned least less half the aside, to 2e-7).
 - **Wrong is loud.** Nothing is proved through the aligned pair where Kerf didn't prove the moved pair (searched it, or
   gave any warning with it), a box is empty or unbounded, or L' − D isn't over nought; nothing is gained where it isn't
   over Kerf's own least of the pair; and where it would be over Kerf's figure, two real points' distance, the proof is
@@ -4992,7 +4992,7 @@ moved 5e-5 mm along X or turned 0.0005° about X through the plate's foot (`Alig
 | M12 turned | 0.0998325 | 0 | 0.0998891 | 0.000109 | 0.0997803 | at least 0.0997 |
 
 Each proved least is under Kerf's figure, by 2.5e-5 to 5.2e-5. The M5 bolt aside is checked against a fine measure of the
-truth of Swarf's own (nearest points of each surface to the other, from starts all round the side it moved to): 0.0998428,
+truth of Swarf's own (nearest points of each surface to the other, from starts all round the side it moved to): 0.0998427,
 the aligned least less half the aside to 2e-7, over the 0.0998176 proved by 2.5e-5. Measuring
 the moved pair is one more of Kerf's distances, proved in closed form, 4 to 8 s, and only for a pair off the axis: on the
 owner's Mac, loaded, the M5 bolt aside and turned take 29 s where they took 21, M8 aside 18 s where it took 13 and M12
