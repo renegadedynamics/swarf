@@ -186,6 +186,12 @@ public sealed record Settings(NumberUnit Length)
     /// <summary>A length in millimetres as this document shows it, the unit after it: <c>1.5 in</c>.</summary>
     public string ShowLength(double millimetres) => Length.Show(Length.FromValue(millimetres));
 
+    /// <summary>A length in millimetres as <see cref="ShowLength"/> shows it but cut down at its last place, never rounded up
+    /// past itself: a limit said so that anything under the figure is under the limit (a fillet's largest radius, 4.0414518
+    /// mm, is "4.0414 mm", where to its nearest it was "4.0415 mm", and 4.04149 doesn't fit).</summary>
+    public string ShowLengthUnder(double millimetres) =>
+        Length.Show(Operations.Checks.Rounded(Length.FromValue(millimetres), 4, up: false));
+
     /// <summary>An area in square millimetres, in this document's unit squared: <c>1.5 in²</c>.</summary>
     public string Area(double squareMillimetres) => $"{NumberValue.Format(squareMillimetres / (Length.Size * Length.Size))} {Length.Key}²";
 
