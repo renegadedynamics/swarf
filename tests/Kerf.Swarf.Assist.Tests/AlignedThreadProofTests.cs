@@ -280,6 +280,19 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
                      "so it could only search them.", pair.Message);
     }
 
+    // A claim over Kerf's figure by less than a ten-millionth still reads as the larger: places are added until it does.
+    [Theory]
+    [InlineData(0.0998427, 0.09984275, "0.0998427", "0.09984275")]
+    [InlineData(0.09984271, 0.09984272, "0.09984271", "0.09984272")]
+    [InlineData(0.0998427, 0.0998431, "0.0998427", "0.0998431")]
+    public void A_contradiction_always_reads_the_claim_over_Kerfs_figure(double found, double claimed, string foundSaid, string claimedSaid)
+    {
+        Assert.Equal((foundSaid, claimedSaid), FitChecks.Ordered(found, claimed));
+        var real = Searched with { Found = found };
+        var pair = Assert.IsType<FitPair>(Said(FitChecks.Judged(new FitChecks.Aligned(0.0998676, 1e-8, claimed, null), real), flanks: real).Warned);
+        Assert.Contains($"flanks {foundSaid} mm apart, but the proof through the aligned pair said they are at least {claimedSaid} mm apart, more than that", pair.Message, StringComparison.Ordinal);
+    }
+
     // Each way the aligned pair falls back is said after the cause, and the pair is said as Kerf searched it.
     [Theory]
     [InlineData("unmoved", "and Swarf couldn't move the bolt onto the hole's axis to prove it that way")]

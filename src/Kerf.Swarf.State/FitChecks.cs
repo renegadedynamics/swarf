@@ -871,6 +871,23 @@ public static class FitChecks
     /// proved. Pure, so every way it falls back is tested.</summary>
     internal sealed record FlanksSaid(FitPair? Warned, string Fit, FitKind Kind, string Code, double? Least);
 
+    /// <summary>Kerf's figure rounded up and a claim over it cut down, each to as many places (7 at least) as it takes for
+    /// the claim to read as the larger, so a contradiction never reads backwards; past 17 places, each as it is ("R").</summary>
+    internal static (string Found, string Claimed) Ordered(double found, double claimed)
+    {
+        for (var places = 7; places <= 17; places++)
+        {
+            var (f, c) = (Checks.Rounded(found, places, up: true), Checks.Rounded(claimed, places, up: false));
+            if (c > f)
+            {
+                var format = "0." + new string('#', places);
+                return (f.ToString(format, CultureInfo.InvariantCulture), c.ToString(format, CultureInfo.InvariantCulture));
+            }
+        }
+
+        return (found.ToString("R", CultureInfo.InvariantCulture), claimed.ToString("R", CultureInfo.InvariantCulture));
+    }
+
     internal static FlanksSaid Flanks(int a, int b, string nameA, string nameB, ThreadPair thread, Checks.Apart flanks, Aligned? through, double gap, (Vector3, Vector3) near)
     {
         var proved = through?.Least;
@@ -883,9 +900,10 @@ public static class FitChecks
         // One of the two is wrong, Kerf's or Swarf's, so neither is used and the pair is warned, whatever its least gap.
         if (through is { Contradicted: true } shown)
         {
+            var (found, claimed) = Ordered(flanks.Found, shown.Claimed);
             return Warn($"{Cap(nameA)} and {nameB}: {together}, but couldn't be checked to the end: Kerf found two points of their flanks " +
-                        $"{Checks.Rounded(flanks.Found, 7, up: true).ToString("0.#######", CultureInfo.InvariantCulture)} mm apart, but the proof through the aligned pair said they are at least " +
-                        $"{Checks.Rounded(shown.Claimed, 7, up: false).ToString("0.#######", CultureInfo.InvariantCulture)} mm apart, more than that, so a proof is wrong (Kerf's or Swarf's) and isn't used: " +
+                        $"{found} mm apart, but the proof through the aligned pair said they are at least " +
+                        $"{claimed} mm apart, more than that, so a proof is wrong (Kerf's or Swarf's) and isn't used: " +
                         $"how near the threads come isn't known. {NotOneScrew(thread)}.");
         }
 
