@@ -182,11 +182,16 @@ public static class Explain
         // and a cone meeting at a thousandth of a radian, shelled 0.5 mm in, failed where its earlier lofted sides shelled),
         // where the walls may well fit. From Kerf 0.10.0-offline.9 a taper is shelled exactly, its sides moved (decisions
         // 3221 to 3223), and that one builds; any other solid is still shelled by Kerf's offset, which can still fail so.
+        // Outside, the walls go round the solid, so its thinnest part doesn't limit them: where its surface curves inwards
+        // (a hollow, a waist, an inside corner) more tightly than the thickness, the outward wall folds back on itself.
         new(["op.shell"], ["result.invalid", "modeling.offset-failed", "offset.*"], c =>
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
-             "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
-             "filleting, or try the other side. Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: " +
-             "make such a corner tangent, or clearly a corner.")),
+             (TryInput(c, "side") is ChoiceValue { Choice: "outside" }
+                 ? "Make the walls thinner: outside, they must turn round the solid's hollows and inside corners, where a wall thicker than the curve " +
+                   "it follows folds back on itself. Or shell it inside. "
+                 : "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
+                   "filleting, or try the other side. ") +
+             "Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.")),
         // Kerf's limit is one face's (the one it names), so a number to try is given only where the node thickens that face
         // alone; given several, another face may take less, and the limit is said as the face's.
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
@@ -271,11 +276,16 @@ public static class Explain
         new([], ["modeling.not-planar"], c =>
             ($"An outline of the {c.Noun} doesn't lie in one plane, so it bounds no flat face.", "Draw the outline in one sketch, on one plane.")),
         // A piece of a circle, ellipse or closed spline spanning less of it than Kerf resolves (Kerf 0.10.0-offline.13, its
-        // decision 12001): Kerf refuses it, where it made such a piece the whole curve, unsaid. A drawing's arcs that short
-        // are read as their chords (DrawingSketch.Resolvable), so this is for any other way in, such as a sketch's own arc.
-        new([], ["construction.piece-too-short"], c =>
+        // decision 12001): Kerf refuses it, where it made such a piece the whole curve, unsaid. No way in is known to reach
+        // it: a drawing's arcs that short are read as their chords (DrawingSketch.Resolvable), a sketch's own arc that short
+        // is refused first as shrunk to nothing (sketching.degenerate), and a STEP file's edge is kept with a warning. Should
+        // one come, a sketch's or an import's is said as a curve drawn too short, and any other operation's as an edge it made.
+        new([Operations.Flow.Sketch, Operations.BuiltIn.ImportDrawingId, Operations.BuiltIn.ImportStepId], ["construction.piece-too-short"], c =>
             ($"A curve of the {c.Noun} is a piece of a circle or other closed curve too short for Kerf to tell from the whole curve, so Kerf refused it rather than make the whole curve.",
              "Find the tiny arc and draw a line in its place (an arc that short is its chord), or make it a little longer.")),
+        new([], ["construction.piece-too-short"], c =>
+            ($"Making the {c.Noun}, Kerf came to a piece of a circle or other closed curve too short to tell from the whole curve, so it refused it rather than make the whole curve.",
+             $"Change a size of the {c.Noun} a little (0.01 mm will do), so that no edge it makes is that short a piece of a curve.")),
         new([], ["modeling.face-failed"], c =>
             ($"Kerf couldn't make a face of the {c.Noun}'s outline: it bounds no single face, or doesn't lie on the surface it is made on.",
              "Check the outline closes, doesn't cross itself and lies flat.")),
