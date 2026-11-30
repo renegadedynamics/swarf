@@ -914,4 +914,23 @@ public sealed class FeatureDepthReviewTests
         var thrown = Assert.Throws<TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
         Assert.StartsWith(error.Code + ": " + error.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
     }
+
+    // Where a taper fails is said rounded up to a hundredth, from the figure less what it is known to, so "past there its
+    // sides would cross" and "closes … along, where each side has moved" are true of the figure said: to the nearest, a
+    // bound of 2.344 read "past 2.34", and a Distance of 2.342, past that figure, builds. A figure on the hundredth, or
+    // over it by no more than its slack (Kerf's noise, a search's last step), is said as it is.
+    [Theory]
+    [InlineData(2.344, 1e-6, "2.35")]
+    [InlineData(2.3400011, 1e-6, "2.35")]
+    [InlineData(2.3400005, 1e-6, "2.34")]
+    [InlineData(2.34, 1e-6, "2.34")]
+    [InlineData(2.3399999999, 1e-6, "2.34")]
+    [InlineData(0.5849, 0.0001, "0.59")]
+    [InlineData(4.00003, 0.0001, "4")]
+    [InlineData(1.0, 1e-6, "1")]
+    public void Where_a_taper_fails_is_said_rounded_up(double at, double slack, string said)
+    {
+        Assert.Equal(said, FeatureDepth.Past(at, slack));
+        Assert.True(double.Parse(said, System.Globalization.CultureInfo.InvariantCulture) >= at - slack);
+    }
 }
