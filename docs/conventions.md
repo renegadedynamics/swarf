@@ -4919,7 +4919,7 @@ change); the cone's rim beside a cube to 0.000199 (0.000198787) where it was 0.0
 cone bounds only to first order, so it is still borderline at 0.2, now "within 0.000199 mm … as little as 0.1998 mm"
 where it said 0.0002 and 0.1997 (the truth is 0.2). A pair Kerf proved apart in closed form adds the gaps it proves between its faces' edges and their
 pcurves (11601): two cubes to 1.00004e-7, a peg in its hole to 1.05e-7 (Kerf's bare figure, `Distances.Between` on the
-two parts; the bodies Check fit judges are proved to within 2e-7, and its borderline message at 0.10000095 says
+two parts; Check fit's borderline message at 0.10000095, which says its own pair's allowance rounded up, says
 "within 0.0000002 mm"), and threads in their holes by their Boolean's
 section edges, M3 2.53e-7, M4 4.22e-7, M6 2.28e-7, M8 2.93e-7, M8x1 2.84e-7, M10 3.09e-7 and M12 7.0e-7 where each
 was 2e-7 (M5, M5x0.5 and their chamfered and out-of-step pairs unchanged), so each least is up to 5e-7 lower, which
@@ -4933,9 +4933,20 @@ an allowance was a round figure; now it is any number, and said to its nearest i
 through `Checks.AtMost`, rounded up at `Fine`'s places ("0.000000101"); a least, or anything said as "at least" or "as
 little as", through `Checks.AtLeast`, cut down (a least of 0.049251 is "0.0492"; a taper corner Kerf bounds at
 0.0585741 "parts 0.0585 mm along"). `Fine`, to the nearest, is kept for figures with no safe side, such as a distance
-between two real points. A figure on the places but for a billionth of itself (3.6 − 3.5964) is said as it is: that is
-the subtraction's noise, not Kerf's proof. Check fit's `AtMost` and `AtLeast` are these, so the two can't drift apart
-(`KerfOffline12WordsTests`).
+between two real points. The one rule beneath them, `Checks.Rounded`, is strict: a figure goes to the next place up or
+down however near it is (99.9999999 cut down is 99.9999, never 100), and only one on the places but for four units in
+the last place of the double it is scaled to is said as it is (3.6 × 0.001 is 0.0036000000000000003), as nothing finer
+can be told apart. An allowance is Kerf's own (`Apart.Allowance`, from `DistanceResult.Allowance`), never the figure
+less the least: that subtraction is noisy at the figure's last place (at 100 mm an allowance of 1e-7 comes back
+9.9999994e-8). Check fit's `AtMost` and `AtLeast` are these, so the two can't drift apart; Measure's "at most" and "as
+little as" (`Measuring.MostLength`, `LeastLength`) use the same rule at the document's places, in either unit, so the
+fit suite's M5 bolt 5e-5 aside, found 0.09984265, is "at most 0.0999 mm", where it read "at most 0.0998 mm"; and the
+export's figures (`BodyMeshes.Figure`) use it too, where they had a slack of a part in 10¹². A furthest Kerf found by
+sampling is no bound: a taper's loft (`modeling.taper-approximate`, `modeling.taper-inexact`, decision 3206, heights
+and points along each side) and an approximate offset (`offset.approximate`, decision 10202, the quarter points of its
+edges) are said as a sweep's miss is (C10), rounded up, "as far as … where Kerf sampled it (it may stray further between
+the samples)", never "up to"; a mean is said to its nearest. A hole's removed volume said as "up to" is rounded up
+too (`KerfOffline12WordsTests`, `MeasuringTests`, `ErrorsAsDataTests`, `FeatureDepthReviewTests`).
 **Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a

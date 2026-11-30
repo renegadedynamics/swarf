@@ -400,26 +400,30 @@ public static class Explain
              "Add a constraint that says which.")),
         // A taper Kerf lofted and built, its sides measured and found further from the taper's than Kerf.Modeling's
         // tolerance, within the limit Swarf passes (Kerf 0.10.0's decision 3206): built, with how far it strays, so the maker
-        // judges whether that is near enough for the part. From 0.10.0-offline.6 Kerf drafts or rules the sides where it can
+        // judges whether that is near enough for the part. Kerf's `largest` is the furthest of the heights and points it
+        // sampled (3206), not a bound, so it is said rounded up as where it was sampled, never "up to"; the mean, no bound,
+        // to the nearest. From 0.10.0-offline.6 Kerf drafts or rules the sides where it can
         // (its decisions 3208 to 3211), well within its tolerance, and lofts only where it can't, so a warning is a loft's.
         new([], ["modeling.taper-approximate"], c =>
-            ($"The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides by up to " +
-             $"{Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", "largest") ?? 0)}" +
+            ($"The taper is approximate: Kerf couldn't build the profile's sides exactly, so it lofted them, and {Loft(c, c.Value("modeling.taper-approximate", "wire"))} strays from the taper's sides as far as " +
+             $"{Operations.FeatureDepth.MillimetresAtMost(c.Value("modeling.taper-approximate", "largest") ?? 0)}" +
              (c.Value("modeling.taper-approximate", "mean") is { } mean ? $" ({Operations.FeatureDepth.Millimetres(mean)} on average)" : "") +
+             " where Kerf sampled it (it may stray further between the samples)" +
              $", within the {Operations.FeatureDepth.Millimetres(c.Value("modeling.taper-approximate", DiagnosticValue.Limit) ?? Operations.FeatureDepth.TaperLimit)} Swarf accepts" +
              (c.Value("modeling.taper-approximate", "volume-error") is { } error ? $"; it holds {Operations.FeatureDepth.Percent(error)} its taper's volume." : "."),
              "If that is too far for this part, draw the profile with lines and arcs, whose sides Kerf drafts exactly, or extrude it straight, with a Taper of 0°.")),
         // A planar offset Kerf made near its distance, not exactly (Kerf 0.10.0-offline.6, its decision 10202): where a
         // curve that isn't a line or an arc bends more tightly than the distance on the side offset to, a polyline stood in
-        // for it, and the offset is within `largest` of the distance there. A taper says so where its checks were made
+        // for it, and `largest` is the furthest of the quarter points of its edges Kerf sampled (10202), not a bound: said
+        // rounded up as where it was sampled, never "up to". A taper says so where its checks were made
         // against such an offset of its outline (the solid is Kerf's, judged by its own measure, apart).
         new(["op.extrude"], ["offset.approximate"], c =>
             ($"Kerf checked the taper against an offset of the profile's outline that isn't exact: where a curve bends more tightly than the taper moves it, Kerf offset short straight lines in its place" +
-             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
+             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "Look over the tapered sides where the profile's curves are tightest; a smaller Taper or a shorter Distance moves them less.")),
         new([], ["offset.approximate"], c =>
             ($"The {c.Noun} is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place" +
-             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset by up to {Operations.FeatureDepth.Millimetres(off)}." : "."),
+             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "If that is too far for this part, offset by less, or draw the tightest curves with a larger radius.")),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn

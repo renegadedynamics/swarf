@@ -744,8 +744,10 @@ public static partial class BuiltIn
             // A region whose start face's sliver couldn't be taken off is counted whole, which is more than was cut behind: the
             // figure is then the most it can be too.
             var all = regions.Count == 1 ? regions[0] : Checks.Ask(regions[0].Add(regions.Skip(1).Select(r => r.Shape)), regions[0].Shape, regions[1].Shape).Sure;
-            var removed = all is null ? $"up to {NumberValue.Format(regions.Sum(r => r.Volume))}"
-                : atMost ? $"up to {NumberValue.Format(all.Volume)}"
+            // "Up to" is a most, so rounded up at Format's four places, never said under it.
+            static string Most(double v) => NumberValue.Format(Checks.Rounded(v, 4, up: true));
+            var removed = all is null ? $"up to {Most(regions.Sum(r => r.Volume))}"
+                : atMost ? $"up to {Most(all.Volume)}"
                 : NumberValue.Format(all.Volume);
             said = $"{Which(holes)} also cut{(holes.Count == 1 ? "s" : "")} away {removed} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: {why}" +
                    (unmeasured.Count == 0 ? "" : $" {Which(unmeasured)} may cut away material there too: {unmeasuredSaid}");
