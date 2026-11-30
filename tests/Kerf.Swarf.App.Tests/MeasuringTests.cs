@@ -483,6 +483,11 @@ public sealed class MeasuringTests
         Assert.InRange(found, 0.0999, 0.09995);
         Assert.Equal("0.0999 mm", Of(m, Measuring.Nearest));
         Assert.Equal("at most 0.1 mm (found 0.0999 mm)", m.Mark!.Label);
+        // A headline made of the nearest distance (a pair with no geometry of its own to say) says the same.
+        Assert.Equal("at most 0.1 mm nearest (found 0.0999 mm)", Measuring.NearestHeadline(Mm, found, Measuring.Unproved));
+        Assert.Equal("at most 0.0999 mm nearest", Measuring.NearestHeadline(Mm, 0.0999, Measuring.Unproved));
+        Assert.Equal("0.0999 mm nearest", Measuring.NearestHeadline(Mm, 0.09994999, null));
+        Assert.Equal(m.Mark!.Label, Measuring.NearestLabel(Mm, found, Measuring.Unproved));
     }
 
     [Fact]
