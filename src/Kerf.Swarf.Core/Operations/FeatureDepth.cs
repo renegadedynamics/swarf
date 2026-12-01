@@ -770,7 +770,7 @@ public static class FeatureDepth
     private static Refused Unsure(Refused refused) => !s_unsure ? refused
         : new Refused(refused.Code, refused.Said + " Kerf gave a warning with an offset of the profile this was judged by (Kerf's warning is shown with this node's), so this may be wrong.", refused.Try)
         {
-            Detail = refused.Detail,
+            Detail = refused.Detail, Diagnostics = refused.Diagnostics,
         };
 
     // Loops of the profile that touch already, which the taper moves into each other from the start, as a fault; null where
@@ -1110,6 +1110,10 @@ public static class FeatureDepth
     /// outline can't be offset, at the far end or part of the way along, there is nothing to integrate, and the taper is
     /// accepted with the warning that it couldn't be checked: never quietly taken as right.
     /// </summary>
+    // A taper as a notice of a fault met building it says what was tried.
+    private static string Tried(double distance, bool both, double taper) =>
+        $"a taper of {F(taper)}° over {(both ? $"{F(2 * System.Math.Abs(distance))} mm, Symmetric" : $"{F(System.Math.Abs(distance))} mm")}{(Warned.InTrial ? ", to find what fits" : "")}";
+
     private static Fault? Judge(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, bool shapeKnown = false) =>
         Judge(faces, distance, both, taper, out made, out _, shapeKnown);
 
@@ -1164,6 +1168,12 @@ public static class FeatureDepth
         try
         {
             var extruded = Warned.Kept(Extrude(faces, distance, options));
+            // <not-exported>
+            extruded = Values.KerfSeam.Planted("taper", extruded);
+            // </not-exported>
+            // A fault in Kerf is no taper that can't be made (KerfFaults): it ends the judgement, the taper asked's own
+            // failure where this is the taper asked, else a trial's of the search for what fits.
+            KerfFaults.Check(extruded.Diagnostics, Tried(distance, both, taper), asked: !Warned.InTrial);
             if (!extruded.TryGetValue(out var built))
             {
                 if (extruded.Error is { } changed && changed.Code == ModelingDiagnostics.TaperChangesShape &&
@@ -1214,6 +1224,11 @@ public static class FeatureDepth
         }
         catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
         {
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, Tried(distance, both, taper), asked: !Warned.InTrial);
+            }
+
             return NotBuilt;
         }
 
@@ -1433,6 +1448,12 @@ public static class FeatureDepth
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
+            // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults).
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, "a face of one of the profile's outlines, to judge the taper by its area");
+            }
+
             var box = wire.Bounds();
             return (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y) + (box.Max.Y - box.Min.Y) * (box.Max.Z - box.Min.Z) + (box.Max.X - box.Min.X) * (box.Max.Z - box.Min.Z);
         }
@@ -1448,6 +1469,12 @@ public static class FeatureDepth
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
+            // A bug in Kerf is no outline it can't offset (KerfFaults).
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, $"an offset of one of the profile's outlines by {F(by)} mm, to judge the taper by its area");
+            }
+
             return null;
         }
     }
@@ -1609,13 +1636,20 @@ public static class FeatureDepth
         return fault.KerfWords is null || said.Detail is not null ? said : new Refused(said.Code, said.Said, said.Try) { Detail = fault.KerfWords };
     }
 
+    // How far a taper goes, as its refusal says it.
+    private static string Over(double distance, bool both, double? inLine)
+    {
+        var side = inLine ?? System.Math.Abs(distance);
+        return inLine is not null ? $"through the target, {F(side)} mm of it in line"
+            : both ? $"over a Distance of {F(2 * side)} mm, Symmetric ({F(side)} mm each side)"
+            : $"over a Distance of {F(side)} mm";
+    }
+
     private static Refused Worded(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, Fault fault, double? inLine)
     {
         var through = inLine is not null;
         var side = inLine ?? System.Math.Abs(distance);
-        var over = through ? $"through the target, {F(side)} mm of it in line"
-            : both ? $"over a Distance of {F(2 * side)} mm, Symmetric ({F(side)} mm each side)"
-            : $"over a Distance of {F(side)} mm";
+        var over = Over(distance, both, inLine);
         var lean = System.Math.Sign(taper) * 0.01;
         var cannot = fault.Check != Check.NotBuilt ? new System.Collections.Generic.List<Face>() : faces.Where(f =>
         {
@@ -1628,11 +1662,24 @@ public static class FeatureDepth
             // </not-exported>
             try
             {
-                // Tried only to name the faces a refusal is of (Warned.Trying): what Kerf warns in it isn't the node's.
-                return !Warned.Trying(() => Extrude([f], distance, new ExtrudeOptions { Both = both, Taper = lean }).IsSuccess);
+                // Tried only to name the faces a refusal is of (Warned.Trying): what Kerf warns in it isn't the node's. A
+                // fault in Kerf is no face it can't taper (KerfFaults).
+                return !Warned.Trying(() =>
+                {
+                    var trial = Extrude([f], distance, new ExtrudeOptions { Both = both, Taper = lean });
+                    // <not-exported>
+                    trial = Values.KerfSeam.Planted("taper-face", trial);
+                    // </not-exported>
+                    return trial.IsSuccess || KerfFaults.Unbuilt(trial.Diagnostics, $"a face of the profile tapered alone by {F(lean)}°, to find which can't be");
+                });
             }
             catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
             {
+                if (KerfFaults.IsKerfBug(e))
+                {
+                    throw KerfFaults.Of(e, $"a face of the profile tapered alone by {F(lean)}°, to find which can't be");
+                }
+
                 return true;
             }
         }).ToList();
@@ -1643,11 +1690,19 @@ public static class FeatureDepth
             var counted = string.Join(", ", cannot.Select(f => order.IndexOf(f) + 1).Order().Select(Nth));
             var named = cannot.Count == 1 ? Name(cannot[0], faces)
                 : $"{cannot.Count} of the profile's {faces.Count} faces (the {counted} from the left), among them {Name(cannot[0], faces)} and {Name(cannot[1], faces)},";
-            return new Refused("swarf.taper-not-built",
-                $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
-                "tapers by building each side out to its edge loop's offset copy, and for these the offset or the sides to it can't be made. (A font's letters are drawn " +
-                "with such curves, so text often can't be tapered.)",
-                "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts exactly.");
+            // Free-form curves are blamed only where they are there: a face of lines and arcs alone, which Kerf drafts, is
+            // said plainly, with Kerf's words beneath.
+            return cannot.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle))
+                ? new Refused("swarf.taper-not-built",
+                    $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: Kerf's draft of {(cannot.Count == 1 ? "its" : "their")} sides of lines and arcs fails.",
+                    fault.KerfWords is null
+                        ? "Extrude it straight, with a Taper of 0°."
+                        : "Extrude it straight, with a Taper of 0°. Kerf's words below are from its taper of the whole profile, not of the face alone.") { Detail = fault.KerfWords }
+                : new Refused("swarf.taper-not-built",
+                    $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
+                    "tapers by building each side out to its edge loop's offset copy, and for these the offset or the sides to it can't be made. (A font's letters are drawn " +
+                    "with such curves, so text often can't be tapered.)",
+                    "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts exactly.");
         }
 
         var tan = System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
@@ -1998,8 +2053,22 @@ public static class FeatureDepth
             if (Judge(faces, distance, both, taper, out var made, out warning) is { } fault)
             {
                 // The refusal's words and advice are worked out by trying (Warned.Trying): what Kerf warns of there isn't the
-                // node's, nor a doubt of the judgement, which was made above.
-                throw Unsure(Warned.Trying(() => Refusal(faces, distance, both, taper, fault, inLine)));
+                // node's, nor a doubt of the judgement, which was made above. A fault in Kerf in a trial ends the search
+                // (KerfFaults): the taper asked's own failure, as the judgement found it, then the notice and the fault.
+                Refused refusal;
+                try
+                {
+                    refusal = Warned.Trying(() => Refusal(faces, distance, both, taper, fault, inLine));
+                }
+                catch (KerfFaulted later) when (!later.Asked)
+                {
+                    throw later.After(Unsure(new Refused("swarf.taper-closes", $"A taper of {F(taper)}° {Over(distance, both, inLine)} can't be made: {fault.Said}.")
+                    {
+                        Detail = fault.KerfWords,
+                    }));
+                }
+
+                throw Unsure(refusal);
             }
 
             // Accepted by a judgement an offset Kerf warned of left in doubt: given, and said to be unchecked.
@@ -2033,15 +2102,56 @@ public static class FeatureDepth
     public static Result<Part> Chamfered(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, Face face, double length, double second, double? angle)
     {
         var made = angle is { } a ? Chamfer(solid, edges, length, null, a, face) : Chamfer(solid, edges, length, second, null, face);
+        // <not-exported>
+        made = Values.KerfSeam.Planted("chamfer", made);
+        // </not-exported>
         if (made.TryGetValue(out _))
         {
             return made;
         }
 
+        // A fault in Kerf (engine.fault, a bug in Kerf) is never judged as a figure that doesn't fit (C10): the chamfer asked
+        // meeting one is Kerf's failure as it is, said as a bug. A trial meeting one ends the search, and the chamfer asked's
+        // own failure is given, then a notice of the trial, then the fault, as Kerf composes its own (its decision 12304).
+        if (KerfFaults.Holds(made.Diagnostics))
+        {
+            return made;
+        }
+
+        try
+        {
+            return Advised(made, solid, edges, face, length, second, angle);
+        }
+        catch (KerfFaulted trial) when (!trial.Asked)
+        {
+            return Result<Part>.Failure([.. trial.Composed(made.Diagnostics)]);
+        }
+    }
+
+    // Why a chamfer's trial was built, as a notice of a fault met in one says it.
+    private const string MostThatFits = ", to find the most that fits";
+
+    // The figures that fit, where the chamfer asked doesn't: by the figure that doesn't fit, or Kerf's own failure.
+    private static Result<Part> Advised(Result<Part> made, Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, Face face, double length, double second, double? angle)
+    {
         // Each figure is tried, and what is built thrown away (Warned.Trying): what Kerf warns in a trial isn't the node's, and
         // each figure advised is one a trial built.
-        bool Works(double l, double s) => Warned.Trying(() => (angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face)).IsSuccess);
-        bool Pair(double l, double s) => Warned.Trying(() => Chamfer(solid, edges, l, s, null, face).IsSuccess);
+        bool Works(double l, double s) => Warned.Trying(() =>
+        {
+            var trial = angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face);
+            // <not-exported>
+            trial = Values.KerfSeam.Planted("chamfer", trial);
+            // </not-exported>
+            return trial.IsSuccess || KerfFaults.Unbuilt(trial.Diagnostics, (angle is { } at ? $"a chamfer of {F(l)} mm at {F(at)}°" : $"a chamfer of {F(l)} and {F(s)} mm") + MostThatFits);
+        });
+        bool Pair(double l, double s) => Warned.Trying(() =>
+        {
+            var trial = Chamfer(solid, edges, l, s, null, face);
+            // <not-exported>
+            trial = Values.KerfSeam.Planted("chamfer", trial);
+            // </not-exported>
+            return trial.IsSuccess || KerfFaults.Unbuilt(trial.Diagnostics, $"a chamfer of {F(l)} and {F(s)} mm{MostThatFits}");
+        });
         double Most(System.Func<double, bool> fits, double from, double to)
         {
             var (good, bad) = (from, to);
@@ -2073,7 +2183,14 @@ public static class FeatureDepth
             if (angle is { } given)
             {
                 var most = Down(System.Math.Atan(fits / length) * 180 / System.Math.PI);
-                while (most > 0 && !Warned.Trying(() => Chamfer(solid, edges, length, null, most, face).IsSuccess))
+                while (most > 0 && !Warned.Trying(() =>
+                       {
+                           var trial = Chamfer(solid, edges, length, null, most, face);
+                           // <not-exported>
+                           trial = Values.KerfSeam.Planted("chamfer", trial);
+                           // </not-exported>
+                           return trial.IsSuccess || KerfFaults.Unbuilt(trial.Diagnostics, $"a chamfer of {F(length)} mm at {F(most)}°{MostThatFits}");
+                       }))
                 {
                     most -= 0.01;
                 }

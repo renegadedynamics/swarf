@@ -18,9 +18,119 @@ public sealed class Refused(string code, string said, string tryThis = "") : Sys
     /// <summary>Kerf's own words, where Kerf refused it: shown under Swarf's, never in their place.</summary>
     public string? Detail { get; init; }
 
+    /// <summary>Kerf's diagnostics that bear on the refusal beyond its words: where a search or judgement behind it met a
+    /// fault in Kerf, Swarf's notice of the step and the fault's own entries (<see cref="KerfFaulted.After"/>), so the
+    /// refusal is said with the bug after it (<see cref="KerfFaults"/>).</summary>
+    public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Diagnostics { get; init; } = [];
+
     /// <summary>The refusal, where a value of <typeparamref name="T"/> is wanted: thrown where the node fails, so the code
     /// goes no further, as the graph doesn't.</summary>
     public static T Throw<T>(string code, string said, string tryThis = "") => throw new Refused(code, said, tryThis);
+}
+
+/// <summary>
+/// The one rule for a bug in Kerf (C10): <c>engine.fault</c>, an exception from inside Kerf's engine that isn't one of OCCT's
+/// failures. It is never the maker's size or shape, so no search or judgement of Swarf's over Kerf's results takes it as a
+/// figure that doesn't fit, a shape that can't be made, an overlap or a doubt: meeting one ends the work
+/// (<see cref="KerfFaulted"/>). Kerf composes a failure that met one after the size asked as the size asked's own, then a
+/// notice of the step (<c>fillet.interrupted</c>, <c>modeling.fillet-interrupted</c>; Kerf 0.10.0-offline.14, its decision
+/// 12304), then the fault's own entries; Swarf composes its own searches' the same way, with its notice
+/// <c>swarf.search-interrupted</c>. Read by code, never by words.
+/// </summary>
+public static class KerfFaults
+{
+    /// <summary>Kerf's code for a bug in its engine.</summary>
+    public const string Fault = "engine.fault";
+
+    /// <summary>Swarf's notice that a step of its own search or judgement met a fault in Kerf.</summary>
+    public const string Interrupted = "swarf.search-interrupted";
+
+    // The notices, each followed by the fault's own entries: Kerf's two, and Swarf's. Listed, not matched by a pattern, so a
+    // new code of Kerf's is never taken for one by its spelling.
+    private static readonly string[] Notices = ["fillet.interrupted", "modeling.fillet-interrupted", Interrupted];
+
+    /// <summary>Whether a code is the notice that a step after the figure asked met a fault.</summary>
+    public static bool IsNotice(string code) => System.Array.IndexOf(Notices, code) >= 0;
+
+    /// <summary>Whether a code is part of Kerf's report of a bug: the fault, or the notice before it.</summary>
+    public static bool IsBug(string code) => code == Fault || IsNotice(code);
+
+    /// <summary>Whether Kerf's diagnostics hold a fault.</summary>
+    public static bool Holds(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> diagnostics) =>
+        System.Linq.Enumerable.Any(diagnostics, d => d.Code.Value == Fault);
+
+    /// <summary>A Kerf result a search or judgement reads, held to the rule: where it holds a fault, the work ends there
+    /// (<paramref name="tried"/>, what was being tried; <paramref name="asked"/>, whether it was the figure asked itself).</summary>
+    public static void Check(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> diagnostics, string tried, bool asked = false)
+    {
+        if (Holds(diagnostics))
+        {
+            throw new KerfFaulted(tried, diagnostics, asked);
+        }
+    }
+
+    /// <summary>A trial that failed: false, one that doesn't build, unless it met a fault in Kerf, which ends the search.
+    /// Given the trial's diagnostics, never its result, so the result stays the trial's own.</summary>
+    public static bool Unbuilt(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> diagnostics, string tried)
+    {
+        Check(diagnostics, tried);
+        return false;
+    }
+
+    /// <summary>Whether an exception is a bug in Kerf, so never to be read as a size or a shape: a fault already met, one of
+    /// the kinds Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a bad cast, an index or argument out of
+    /// range, a division by zero), or Kerf's failure holding a fault.</summary>
+    public static bool IsKerfBug(System.Exception e) =>
+        e is KerfFaulted || global::Kerf.Diagnostic.IsKernelBug(e) || e is global::Kerf.Modeling.ModelingException m && Holds(m.Diagnostics);
+
+    /// <summary>A bug in Kerf (<see cref="IsKerfBug"/>) as the fault it is, to end the work with.</summary>
+    public static KerfFaulted Of(System.Exception e, string tried, bool asked = false) =>
+        e as KerfFaulted ?? new KerfFaulted(tried, e is global::Kerf.Modeling.ModelingException m ? m.Diagnostics : [global::Kerf.Diagnostic.FromException(e)], asked, e);
+}
+
+/// <summary>
+/// A fault in Kerf met in Swarf's own work over Kerf's results (<see cref="KerfFaults"/>): it ends the work, and goes to
+/// where the node's failure is made. <see cref="Asked"/>: the figure asked itself met it, so the failure is the bug, said as
+/// Kerf's diagnostics give it; otherwise a step after it did (<see cref="Tried"/>), and the failure is the figure asked's own,
+/// then Swarf's notice of the step, then the fault (<see cref="Composed"/>, <see cref="After"/>).
+/// </summary>
+public sealed class KerfFaulted(string tried, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> diagnostics, bool asked, System.Exception? inner = null)
+    : System.Exception($"Kerf met a fault (a bug) while Swarf tried {tried}.", inner)
+{
+    /// <summary>What was being tried when the fault was met: "a chamfer of 2 and 0.01 mm, to find the most that fits".</summary>
+    public string Tried { get; } = tried;
+
+    /// <summary>Whether the figure asked itself met the fault, rather than a step after it.</summary>
+    public bool Asked { get; } = asked;
+
+    /// <summary>Kerf's diagnostics where the fault was met, as Kerf gave them, the fault's own entries among them.</summary>
+    public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Diagnostics { get; } = diagnostics;
+
+    /// <summary>Swarf's notice of the step that met the fault.</summary>
+    public global::Kerf.Diagnostic Notice =>
+        global::Kerf.Diagnostic.Error(new global::Kerf.DiagnosticCode(KerfFaults.Interrupted), $"While Swarf tried {Tried}, Kerf met a fault (a bug); its details follow.");
+
+    /// <summary>The fault's own entries.</summary>
+    public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Faults =>
+        [.. System.Linq.Enumerable.Where(Diagnostics, d => d.Code.Value == KerfFaults.Fault)];
+
+    /// <summary>The failure as Kerf composes its own: where the figure asked met the fault, Kerf's diagnostics as they are;
+    /// else the figure asked's own failure (<paramref name="own"/>, Kerf's diagnostics of it, or none), Swarf's notice, the
+    /// fault's own entries.</summary>
+    public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Composed(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> own) =>
+        Asked ? Diagnostics : [.. own, Notice, .. Faults];
+
+    /// <summary>What a check made after the node built says where it met this fault: what isn't known, and why (the owner's
+    /// ruling of 1 December 2026: the node keeps its result, with this as seriously as an error).</summary>
+    public string Unknown(string noun, string unknown) => $"A check on this {noun} met a bug in Kerf, so {unknown} isn't known. Report Kerf's fault.";
+
+    /// <summary>What to try about such a check.</summary>
+    public const string UnknownTry = "Please report it, with the file: Kerf's words below are for the report. Until then, look it over yourself in the view.";
+
+    /// <summary>The figure asked's own failure as Swarf refuses it, with the notice and the fault after it, where a step
+    /// after it met the fault; where the figure asked did, the fault itself, as nothing shows the figure was at fault.</summary>
+    public System.Exception After(Refused own) => Asked ? this
+        : new Refused(own.Code, own.Said, own.Try) { Detail = own.Detail, Diagnostics = [.. own.Diagnostics, Notice, .. Faults] };
 }
 
 /// <summary>Something Swarf would warn of: its code and its words, as Swarf shows them. The code goes on, as Swarf does.</summary>

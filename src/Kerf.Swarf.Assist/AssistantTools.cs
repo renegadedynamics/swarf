@@ -128,7 +128,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         OffValue { Passed: { } passed } => $"off, handing on {Result(passed, operation)}",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
         ErrorValue e => $"ERROR {e.Message} ({e.Code})",
-        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; WARNING {string.Join(" ", v.Warnings)}",
+        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; {(v.Warnings.Any(w => w.Grave) ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {string.Join(" ", v.Warnings)}",
         var v => Said(v, operation),
     };
 
@@ -367,7 +367,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         foreach (var warning in value?.Warnings ?? [])
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{(warning.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
             Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
         }
 
@@ -428,7 +428,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             if (problem.Kind == ProblemKind.Warning)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{(problem.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
                 Explained(text, problem.Try, problem.Where, problem.Detail, false, all: false);
                 // A warning that travels with what is made from where it was raised (C24): said once, with what carries it.
                 if (problem.Waiting.Count > 0)
@@ -587,7 +587,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
         var last = GraphResult.Of(workspace.State); // the graph's result, as everything names it
         var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
-        var status = errors == 0 && warnings == 0 ? "No errors or warnings." : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}.";
+        var grave = problems.Grave;
+        var status = errors == 0 && warnings == 0 ? "No errors or warnings."
+            : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}" +
+              (grave == 0 ? "." : grave == warnings ? $" ({(grave == 1 ? "it is" : "each is")} as serious as an error)." : $" ({grave} as serious as an error).");
         // What is suppressed is never a problem, and always said: a model with steps off isn't the whole of it.
         var off = problems.Suppressed.Count == 0 ? ""
             : $" SUPPRESSED {string.Join(", ", problems.Suppressed.Select(id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}"))}" +
@@ -1940,7 +1943,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
             : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
         return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
-               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}")) +
+               string.Concat(file.Warnings.Select(w => $"\n{(w.Grave ? "WARNING, AS SERIOUS AS AN ERROR:" : "WARNING")} {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}")) +
                string.Concat(file.Remarks.Select(r => $"\nNOTE {r}"));
     }
 

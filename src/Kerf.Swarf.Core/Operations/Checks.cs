@@ -140,6 +140,10 @@ public static class Checks
         /// <summary>The step from one copy to the next, as given: negative runs the other way.</summary>
         public double Step { get; }
 
+        /// <summary>Whether any step was taken to overlap only because Kerf's Boolean failed or left it in doubt: a step found
+        /// beside one is then not known to be the least, so it isn't said to be.</summary>
+        public bool Doubted { get; private set; }
+
         /// <summary>The step's unit as a figure is followed by it: " mm", "°".</summary>
         public string Unit { get; }
 
@@ -236,9 +240,21 @@ public static class Checks
             var key = System.Math.Round(step, 9);
             if (!_overlaps.TryGetValue(key, out var overlaps))
             {
-                // Where Kerf's answer is in doubt (Ask), as where it fails: overlapping.
+                // Where Kerf's answer is in doubt (Ask), as where it fails: overlapping, and the step found not the least (Doubted).
+                // A fault in Kerf ends the search (KerfFaults), saying which step was being tried.
                 var moved = _move(shape, key).Shape;
-                overlaps = Ask(shape.Common(moved), shape.Shape, moved).Sure is not { } shared || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
+                Asked asked;
+                try
+                {
+                    asked = Ask(shape.Common(moved), shape.Shape, moved);
+                }
+                catch (KerfFaulted fault)
+                {
+                    throw new KerfFaulted($"whether copies {Checks.Figure(key)}{Unit} apart overlap, to find a step that stands them apart", fault.Diagnostics, false, fault);
+                }
+
+                Doubted |= asked.Sure is null;
+                overlaps = asked.Sure is not { } shared || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
                 _overlaps[key] = overlaps;
             }
 
@@ -357,12 +373,22 @@ public static class Checks
     /// (<see cref="Spread.Proof"/>). <paramref name="Stands"/> checks a step and a count the words would give, so only
     /// figures that clear are given.
     /// </summary>
-    public sealed record Clearing(double Step, bool Least, System.Func<double, int, bool> Stands);
+    public sealed record Clearing(double Step, bool Least, System.Func<double, int, bool> Stands)
+    {
+        /// <summary>Where it is the step found (<see cref="Least"/>): whether Kerf left a step tried on the way in doubt, so
+        /// that, taken as overlapping, a smaller one may clear too and this one isn't known to be the least.</summary>
+        public bool InDoubt { get; init; }
+    }
 
     /// <summary>Copies that overlap each other, in words; which pairs (numbered as the maker counts them, the solid itself
     /// the first); and, where the spread is known, a step that stands them apart, or none where none could be checked
     /// (<paramref name="Unsure"/> where one was found for neighbours but copies further apart still meet at it).</summary>
-    public sealed record Overlapping(string Said, Clearing? Clear, System.Collections.Generic.IReadOnlyCollection<(int, int)> Pairs, bool Unsure = false);
+    public sealed record Overlapping(string Said, Clearing? Clear, System.Collections.Generic.IReadOnlyCollection<(int, int)> Pairs, bool Unsure = false)
+    {
+        /// <summary>Whether Kerf left a Boolean of the search for a step in doubt, so that where none is given
+        /// (<see cref="Unsure"/>), the doubt may be why, not copies further apart that meet.</summary>
+        public bool InDoubt { get; init; }
+    }
 
     /// <summary>
     /// Copies that overlap each other, in any pattern; null where none do. The joined copies' volume says whether any do;
@@ -458,13 +484,15 @@ public static class Checks
         int Steps((int, int) p) => spread.Round > 0 ? System.Math.Min(p.Item2 - p.Item1, spread.Round - (p.Item2 - p.Item1)) : p.Item2 - p.Item1;
         var found = spread.Clear(shape, crossing.Any(p => Steps(p) == 1));
         bool Stands(double s, int n) => spread.Stands(shape, s, n);
+        // A step found is one Kerf surely clears, every pair checked (a doubt is taken as overlapping); where Kerf left a step
+        // tried in doubt on the way, it isn't known to be the least, and says so (InDoubt), never called least.
         Clearing? clear = found is { } c && Stands(c, spread.Turns ? System.Math.Min(count, (int)System.Math.Floor(360 / c + 1e-9)) : count)
-            ? new Clearing(c, true, Stands)
+            ? new Clearing(c, true, Stands) { InDoubt = spread.Doubted }
             : spread.Proof(shape) is { } proof ? new Clearing(proof, false, Stands) : null;
 
         // How far each pair overlaps, from the step found, less how far apart the pair is; none where the step found isn't
         // one that stands every pair apart, as the depth would then be no measure of anything.
-        double? Depth((int, int) p) => clear is { Least: true } ? clear.Step - spread.Gap(spread.Step, p.Item2 - p.Item1) : null;
+        double? Depth((int, int) p) => clear is { Least: true, InDoubt: false } ? clear.Step - spread.Gap(spread.Step, p.Item2 - p.Item1) : null;
         var said = crossing.Where(p => Depth(p) is not { } d || System.Math.Abs(d) > hair).ToList();
         if (said.Count == 0)
         {
@@ -481,7 +509,7 @@ public static class Checks
 
         var way = groups.Any(g => g.Key is not null) ? $" {spread.Way}" : "";
         return Doubted(new Overlapping($"The pattern's copies overlap each other: {string.Join("; ", parts)}{way}{counting}", clear, crossing,
-                                       clear is null && found is not null));
+                                       clear is null && found is not null) { InDoubt = spread.Doubted });
     }
 
     /// <summary>The Draft's refusal of no angle.</summary>
@@ -729,7 +757,10 @@ public static class Checks
     {
         // <not-exported>
         result = Values.KerfSeam.WithBoolean(result, a, b); // a test's warning, to show each question takes the safe side (Swarf alone)
+        result = Values.KerfSeam.Planted("boolean", result);
         // </not-exported>
+        // A fault in Kerf is no answer to take the safe side of: it ends the check (KerfFaults).
+        KerfFaults.Check(result.Diagnostics, "a Boolean it asked of Kerf, to check the result");
         if (!result.IsSuccess)
         {
             return new Asked(result, true);
@@ -752,7 +783,10 @@ public static class Checks
     {
         // <not-exported>
         result = Values.KerfSeam.WithQuestion(result); // a test's warning, to show each question takes the safe side (Swarf alone)
+        result = Values.KerfSeam.Planted("question", result);
         // </not-exported>
+        // A fault in Kerf is no answer to take the safe side of: it ends the judgement (KerfFaults).
+        KerfFaults.Check(result.Diagnostics, "an offset or other step it asked of Kerf, to judge the result");
         if (!result.IsSuccess)
         {
             doubtful = true;

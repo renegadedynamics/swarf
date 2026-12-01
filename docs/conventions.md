@@ -296,8 +296,18 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.13`** (30 November 2026,
-  `kerf/offline-13`), Kerf's `integration/offline` at 3893948b3, which adds to offline.12 an offset's size checked against a
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.14`** (1 December 2026,
+  `kerf/offline-14`), Kerf's `integration/offline` at 2a7191d6e, which adds to offline.13 2D fillet and chamfer failures in
+  plain words, each naming its corner by its point, with a bug in Kerf's port sorted from OCCT's own failure and reported
+  after the size asked's own failure, by a notice of its own (K-39, decisions 12301 to 12304: `fillet.too-small`,
+  `fillet.leaves-sliver`, `fillet.interrupted`, `modeling.fillet-interrupted`, `Diagnostic.IsKernelBug`; C10's *Changed*
+  of 1 December, `kerf/offline-14`), a draft's failure in plain words (12303, `draft.face-failed` unchanged), and a
+  proved-bounds core nothing calls yet (K-40b, PR 1). Swarf compiled unchanged. Probed against offline.13, the topology
+  probe's models (109 printed) come out alike line for line, to the last bit, boxes included, and Check fit's cases give
+  the same kinds, codes, words and figures to the last bit, so K-40b's core moves nothing; but the probe has no sketch with
+  a curve rounded, and Round corners **changes saved results**: a sketch with a circle or ellipse in it now rounds where
+  it failed (C10's *Changed* of 1 December). offline.13 (30 November 2026,
+  `kerf/offline-13`), Kerf's `integration/offline` at 3893948b3, added to offline.12 an offset's size checked against a
   proved enclosure, so a solid turned from a spline shells where it was refused (K-34, decision 12101; C10's *Changed* of
   30 November, `kerf/offline-13`), loose boxes that hold what they bound across a periodic surface's seam and on a part
   of a Bézier surface (K-40, decisions 12401 to 12406; an optimal box can still fall short where `AdjustFaceBox` cuts it,
@@ -1677,6 +1687,97 @@ meets it may take it for the whole curve, or fail", so worded as Kerf names the 
 first, `sketching.degenerate`), for a sketch or an import as "A curve of the sketch is a piece of a circle or other closed
 curve too short …", and for any other operation as an edge it made, "Change a size … a little", never "draw a line"
 (`ImportTests`).
+
+*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, Kerf 0.10.0-offline.14, its decisions 12301 to 12304):
+**a bug in Kerf is said as one, never as the maker's size, by one rule for every search and judgement Swarf makes over
+Kerf's results.** Kerf sorts a 2D fillet's or chamfer's failure into OCCT's own and a bug in its port (`engine.fault`),
+and where a step after the size asked (a larger size tried, a corner built alone, a face read for a sliver) meets a bug,
+composes the failure as the size asked's own, then a notice (`fillet.interrupted` in the kernel,
+`modeling.fillet-interrupted` in Kerf.Modeling), then the fault's own entries. Swarf read the first entry alone, so the
+notice and the fault were dropped, and a fault met by the size asked itself read, on a fillet, as "Try a smaller size";
+and Swarf's own searches over Kerf's trials (a chamfer of two figures, a taper, a pattern's step) took a fault as a figure
+that doesn't fit: a 20 × 10 rectangle 10 mm long at 5°, its taper faulting in Kerf, was refused "Make the taper smaller",
+the fault's words dropped (the review of `kerf/offline-14`).
+
+**The rule** (`KerfFaults`, in the code the exported program shares, read by code, never by words):
+- **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
+  `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
+  given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
+  asked `KerfFaults.IsKerfBug` (Kerf's `Diagnostic.IsKernelBug`: an argument out of range among them; or a failure holding a
+  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. A refusal made from a
+  failed Kerf result with advice for another figure asks `Check` first too: a thread's cut ("Try another Allowance…"), its
+  chamfered start's ring ("Leave the Chamfered start off"), a nut trap's pocket ("Try another Allowance or Turn…"). Each
+  throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. A selector's steps
+  are held to it too, and stay a `SelectorException`, so State and the app catch it unchanged: Kerf faulting as it applies
+  them, or as Swarf applies them one more at a time to find the step that doesn't apply, is "Kerf couldn't apply the
+  selector's steps: it met a fault of its own, a bug in Kerf, not a problem with the steps or the shape", never a step said
+  not to suit the shapes. (An export's mesh and write, which advise no other figure, still say Kerf's failure as their own,
+  the fault's words beneath.)
+- **What is said.** Where the figure asked met it, the bug, as Kerf's diagnostics give it: "Kerf couldn't build this
+  extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model.", asking for a report. Where a step after it did, the figure asked's own failure, then Swarf's notice
+  `swarf.search-interrupted` ("While Swarf tried a taper of 30° over 10 mm, to find what fits, Kerf met a fault (a bug);
+  its details follow."), then the fault: the chamfer's own Kerf failure (`KerfFaulted.Composed`), or the taper's own as its
+  judgement found it, a Swarf refusal carrying the notice and fault in `Refused.Diagnostics` (`KerfFaulted.After`), which
+  `ErrorValue.Of(Refused)` says with "While this was looked into further, Kerf met a fault of its own, a bug in Kerf …" and
+  "And report Kerf's fault". A fault in a check with no failure of its own (the offset the judgement asks first) is "Swarf
+  couldn't finish the extrusion: Kerf met a fault of its own …". No figure from a search cut short is given.
+- **In the detail, in Kerf's order, each once.** An error keeps the first entry's code and words and the places of the
+  entries before the notice (its corner was only being tried); the notice's and the fault's words follow, so the inspector,
+  a node's tooltip, the problems list, the assistants and the command line, which all show the detail, keep the order.
+  Every refusal becomes an error through `ErrorValue.Of`, so none drops it.
+- **Kerf's own words are kept.** Kerf.Modeling's 3D fillet and chamfer still word a fault as any failure, "…failed; try a
+  smaller radius, or MaxFillet …" (K-39 sorted only the 2D ones: request 63). Swarf doesn't hold them back, as they are
+  Kerf's, beneath; for a fillet or chamfer (the operation, or Kerf's fillet or chamfer code), whose words advise one, its
+  message adds "No size Kerf's words below suggest is known to help."
+- **Doubt is not least.** A pattern's step that stands its copies apart is found by halving, each Boolean in doubt taken as
+  overlapping, so the step found, every pair at it surely clear, is one that clears; where any Boolean on the way was in
+  doubt it isn't known to be the least and is said so ("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf
+  tried on the way in doubt, so a smaller one may too)"); a ring's turn is never called least. Where no turn is given and a
+  Boolean was in doubt, the ring says that, never that copies meet copies further apart.
+
+A chamfer of two figures Kerf finds too large is said by both ("A chamfer with lengths of 2 mm and 25 mm is too large for
+its edge"), as Kerf's limit is of whichever length it found too large. A face the taper can't be built for alone is said to
+have free-form curves only where it has them. No input is known to make Kerf fault, so the tests plant Kerf's own
+diagnostic of a bug's exception where Swarf reads each result (`KerfSeam.Faults`, by site: the taper asked, a trial, a face
+tapered alone, a question, a Boolean, a chamfer), and show each site's words; with the rule turned off, seven of them fail
+(`KerfFaultTests`).
+
+**Round corners changed results** (decision 12304): a sketch with a circle or ellipse in it, given every vertex, failed
+("Vertex must connect exactly two edges", the curve's seam) on offline.13, and now rounds its corners and leaves the
+smooth seam as it is: a 20 square less a circle of 3 rounds to 400 − 4r²(1 − π/4) − 9π (370.867 at 1, 364 at 3; the
+disc the drawing also makes, 9π, whole). Only a closed curve kinked at its seam (a closed spline that isn't periodic) still
+fails, `modeling.fillet-failed`, saying why. A radius from 1e-12 to 1e-6 on a square fails `modeling.fillet-failed`,
+naming a radius shown to build, where it failed `construction.disconnected-wire`. **This changes saved models' results**
+(an error is now a sketch), allowed before 1.0. Kerf's other new words (one that all but uses an edge up, one that overruns
+it) reach a maker through Round corners as "Kerf couldn't build this rounding." with Kerf's words beneath; Swarf meets the
+kernel's 2D codes (`fillet.too-small`, `fillet.leaves-sliver`) only through a 2D chamfer, which it doesn't offer.
+
+*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, the owner's ruling of 1 December 2026): **a check made after a
+node has built that meets a bug in Kerf keeps the node's result, with a warning as serious as an error.** The fault rule
+above ends Swarf's own work at a fault; where that work is a check of a result already made, failing the node would take
+the part away for a question about it, where a doubt only warned. So the part is kept, and what the check left open is said as unknown, what was
+established before the fault as known: "This pattern's copies overlap each other: their joined volume is less than theirs
+together. Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's
+fault." (a pattern's Booleans are asked only once its joined volume shows the overlap; a mirror's, once it has the solid's
+volume and box; a hole's, a nut trap's and a placed part's establish nothing first: "A check on this hole met a bug in
+Kerf, so what it cuts behind the face it starts on isn't known. …") (`Notice.Unchecked`; a nut trap's `Finding.Unchecked`, in the exported code), under `swarf.search-interrupted`, with
+Swarf's notice of the step and the fault's own words beneath, in Kerf's order. Such a warning is **grave**
+(`Notice.Grave`, a new severity a warning carries): shown as an error is wherever warnings are shown, the graph's row in
+the error's colour (and a group's own mark and tooltip, "1 node inside warned as seriously as an error", apart from those
+that failed), the view's count of problems, the problems list (its entry, its label "Warning, as serious as an error", its
+count "2 errors, and 1 warning as serious as an error"), the inspector, a hover's words, the assistants' and the command
+line's "WARNING, AS SERIOUS AS AN ERROR" and their summary ("0 errors, 1 warning (it is as serious as an error).").
+**It never vanishes downstream:** it travels with what is made from its node, as a warning raised to travel does
+(`Notice.RaisedAt`, C24), so a Join of the pattern is marked too and the problems list says it once, where it was raised;
+and an export's notes and Check fit say every grave warning on what they take, or on anything it was made from, or a whole
+model's list items, first, naming the node it was raised at ("On row (node 2): …", `GraveWarnings.On`). The checks
+it covers: a pattern's overlap, its search for a step that stands the copies apart, whether its copies land on the solid
+and whether each met its target; a mirror's landing on the solid; a hole's cut behind its start face (a threaded or nut
+hole's too); a nut trap's check of its pockets and slots and of each nut's way in; a placed part's overlap. Nothing after
+treats the result as checked: no overlap, step or cut behind is said of it. A fault while building the result itself, or in
+a search for the figure asked, still fails the node, as above. Tested at each kind of site with `KerfSeam.Faults`: the part
+kept, the warning grave with the fault's words, in words (`GraveWarningTests`) and in the app's colours
+(`GraveWarningUiTests`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -4127,6 +4228,13 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   raised, with the nodes carrying it folded under it ("2 nodes made with it carry this"), as a failure is with what
   waits on it; `check` names them ("Carried by what is made with it: …"). Where the node it was raised at doesn't say
   it, each that carries it does, never hidden.
+- *Added* (*proposed*, 1 December 2026, `kerf/offline-14`): **a grave warning travels too, and nothing that holds a value
+  stops one.** A warning as serious as an error (C10: a check that met a bug in Kerf) is raised to travel at its node. The
+  evaluator gathers a value's travelling warnings from a list's items and a group's values at any depth, as a list or group
+  keeps what it holds on its items, so a Join whose tool is a List of a Move of the warned node carries it (it was lost
+  there, for a model edge's warning too); and a List or Group node says those it holds as its own, so its row and the
+  inspector mark it, the list still saying each once, where raised. Two warnings in the same words raised at two nodes are
+  two (`Notice` equality includes `RaisedAt`), each named.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and

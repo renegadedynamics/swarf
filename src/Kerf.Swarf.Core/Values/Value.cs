@@ -582,7 +582,8 @@ public sealed record ErrorValue(string Code, string Message) : Value
     public static ErrorValue From(Diagnostic diagnostic) => From([diagnostic]);
 
     /// <summary>A failed result of Kerf's as an error: the first error's code and words, and every error's shapes (a
-    /// fillet too large names its edges on the errors after the first).</summary>
+    /// fillet too large names its edges on the errors after the first); where Kerf met a bug of its own, the notice's and
+    /// the bug's words after the first's, and their shapes left out (<see cref="KerfFaults"/>).</summary>
     public static ErrorValue From<T>(Result<T> result) => From([.. result.Diagnostics]);
 
     /// <summary>Kerf's diagnostics of a failure (a failed result's, or a <see cref="ModelingException"/>'s) as an error.</summary>
@@ -590,10 +591,19 @@ public sealed record ErrorValue(string Code, string Message) : Value
     {
         var errors = diagnostics.Where(d => d.IsError).ToList();
         var first = errors.Count > 0 ? errors[0] : diagnostics[0];
+        // Where Kerf met a bug of its own (KerfFaults), its failure is the size asked's own, then the notice of the step
+        // that met the bug, then the bug's entries (Kerf's decision 12304). The first stays the failure: its code, its
+        // words first, and the places of the entries before the bug's, as the notice names a corner that was only being
+        // tried. The notice's and the bug's words follow in the detail, in Kerf's order, each once, as every place that
+        // shows an error shows the detail (the inspector, the problems list, the assistants, the command line). Without a
+        // bug the detail is the first's words alone, as the entries after it say it again in finer grain, and their
+        // places and values are carried.
+        var own = errors.TakeWhile((d, i) => i == 0 || !KerfFaults.IsBug(d.Code.Value)).ToList();
+        var bug = errors.Skip(own.Count).Where(d => KerfFaults.IsBug(d.Code.Value)).Select(d => Words(d.Message)).OfType<string>();
         return new ErrorValue(first.Code.Value, Values.Explain.General)
         {
-            Detail = Words(first.Message),
-            Where = Place.Of(errors.SelectMany(d => d.Shapes)),
+            Detail = Words(string.Join(' ', new[] { Words(first.Message) }.OfType<string>().Concat(bug))),
+            Where = Place.Of(own.SelectMany(d => d.Shapes)),
             KerfCodes = [.. errors.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
             KerfValues = [.. errors.SelectMany(d => d.Values.Select(v => (d.Code.Value, v.Name, v.Value)))],
             Unexplained = true,
@@ -603,6 +613,38 @@ public sealed record ErrorValue(string Code, string Message) : Value
 
     /// <summary>Kerf's words as a detail: none, rather than an empty "Kerf:" line, where Kerf said nothing.</summary>
     internal static string? Words(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+
+    /// <summary>
+    /// Swarf's refusal as its node's error: its code, words, what to try and Kerf's words beneath. Where a search or
+    /// judgement behind it met a fault in Kerf (<see cref="Refused.Diagnostics"/>, <see cref="KerfFaults"/>), the bug is said
+    /// after the refusal, as <see cref="Values.Explain"/> says Kerf's own: the notice's and the fault's words follow the
+    /// refusal's detail, and what to try ends by asking for a report. Every refusal becomes an error here, so none drops it.
+    /// </summary>
+    public static ErrorValue Of(Refused refused)
+    {
+        var error = new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+        var bug = refused.Diagnostics.Where(d => d.IsError && KerfFaults.IsBug(d.Code.Value)).ToList();
+        if (bug.Count == 0)
+        {
+            return error;
+        }
+
+        // With no notice, the refusal rests on a result that met the fault itself, which the rule never lets a search make
+        // one from; said all the same, as the refusal may then not be the cause.
+        var notice = bug.Any(d => KerfFaults.IsNotice(d.Code.Value));
+        return error with
+        {
+            Message = $"{refused.Said} {(notice ? Values.Explain.Interrupted : Values.Explain.Beneath)}",
+            Try = error.Try is { } t ? $"{t} {Values.Explain.ReportAfter}" : Values.Explain.Report,
+            Detail = Words(string.Join(' ', new[] { Words(refused.Detail) }.Concat(bug.Select(d => Words(d.Message))).OfType<string>())),
+            KerfCodes = [refused.Code, .. bug.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
+        };
+    }
+
+    /// <summary>A fault in Kerf that ended Swarf's own work with no refusal of the figure asked (<see cref="KerfFaulted"/>):
+    /// Kerf's diagnostics as they are, where the figure asked met it, or Swarf's notice and the fault, for
+    /// <see cref="Values.Explain"/> to say.</summary>
+    public static ErrorValue Of(KerfFaulted fault) => From(fault.Composed([]));
 
     // Equal over what the maker sees (D17): the code, the words, what to try, where (by place, not by Kerf's shape
     // objects), the detail, the cause and the warnings. So an error worked out again is the same value, and a cache keyed
@@ -623,6 +665,14 @@ public sealed record Notice(string Code, string Message)
 {
     /// <summary>What to do about it, where Swarf knows.</summary>
     public string? Try { get; init; }
+
+    /// <summary>
+    /// Whether it is as serious as an error, though the node keeps its result (the owner's ruling of 1 December 2026, C10): a
+    /// check made after the node built met a bug in Kerf, so what it checks isn't known (<see cref="Unchecked"/>). Every
+    /// place that shows a warning shows such a one as an error is shown: the graph's row, the problems list, the inspector,
+    /// an export's notes, Check fit, the assistants and the command line.
+    /// </summary>
+    public bool Grave { get; init; }
 
     /// <summary>The edges, faces, points or sketch entities it concerns.</summary>
     public IReadOnlyList<Place> Where { get; init; } = [];
@@ -646,7 +696,8 @@ public sealed record Notice(string Code, string Message)
     /// selection or its ends changing places, said on the sketch and on what is made from the sketch, since what they
     /// make may be wrong. The evaluator carries such a warning on to every node given a value that carries it, and the
     /// problems list says it once, at this node, with the nodes carrying it under it. Null for a warning that stays where
-    /// it is, as almost all do. Not part of what the maker sees, so not of equality.
+    /// it is, as almost all do. Part of equality: two warnings in the same words raised at different nodes (two like
+    /// patterns joined, each faulted) are two, each named where it was raised (the review of kerf/offline-14).
     /// </summary>
     public Graphs.NodeId? RaisedAt { get; init; }
 
@@ -674,7 +725,7 @@ public sealed record Notice(string Code, string Message)
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
         other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
-        Count == other.Count && Where.SequenceEqual(other.Where);
+        Count == other.Count && Grave == other.Grave && RaisedAt == other.RaisedAt && Where.SequenceEqual(other.Where);
 
     public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
 
@@ -686,6 +737,18 @@ public sealed record Notice(string Code, string Message)
         KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
         Unexplained = true,
     };
+
+    /// <summary>
+    /// A check made after the node built that met a bug in Kerf (<see cref="KerfFaulted"/>): the node keeps its result, and
+    /// this says, as seriously as an error (<see cref="Grave"/>), what isn't known and why, under Swarf's notice's code, with
+    /// Swarf's notice of the step and the fault's own words beneath, in Kerf's order (the owner's ruling of 1 December 2026).
+    /// </summary>
+    public static Notice Unchecked(KerfFaulted fault, string noun, string unknown) => Unchecked(fault, fault.Unknown(noun, unknown));
+
+    /// <summary>The same, in words of the check's own: where something was established before the fault (a pattern's
+    /// joined volume showing its copies overlap), it is said as known, and only what the fault left open as unknown.</summary>
+    public static Notice Unchecked(KerfFaulted fault, string said) =>
+        new(KerfFaults.Interrupted, said) { Grave = true, Try = KerfFaulted.UnknownTry, Detail = ErrorValue.Words(string.Join(' ', fault.Composed([]).Select(d => d.Message))) };
 
     /// <summary>The warnings among Kerf's diagnostics.</summary>
     public static IReadOnlyList<Notice> Of(IEnumerable<Diagnostic> diagnostics) =>

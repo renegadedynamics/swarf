@@ -122,6 +122,10 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     /// (<c>swarf.fit-left-out</c>), pairs past the bound (<c>swarf.fit-limit</c>).</summary>
     public IReadOnlyList<FitLine> Unchecked { get; init; } = [];
 
+    /// <summary>The warnings as serious as an error on what was checked, or carried to it from what it was made from (a
+    /// check that met a bug in Kerf, <see cref="GraveWarnings"/>): said first, as nothing here makes up for them.</summary>
+    public IReadOnlyList<Notice> Grave { get; init; } = [];
+
     /// <summary>What Kerf warned in the check that no distance or intersection carried (a box, a Boolean's clean, an
     /// overlap's volume), each once, counted, naming the bodies or pairs it arose in: said apart, as "Kerf warned in the
     /// check", never among what wasn't checked, and never under a summary that sounds sure.</summary>
@@ -141,9 +145,12 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     {
         get
         {
+            // What was checked stands on an unchecked result (a check that met a bug in Kerf): said first, so no summary of
+            // it sounds sure.
+            var grave = Grave.Count == 0 ? "" : $"{(Grave.Count == 1 ? "1 warning" : $"{Grave.Count} warnings")} as serious as an error on what was checked; ";
             if (Bodies.Count < 2)
             {
-                return "one body, so nothing to check between";
+                return grave + "one body, so nothing to check between";
             }
 
             var overlaps = Pairs.Count(p => p.Kind == FitKind.Overlap);
@@ -208,10 +215,11 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
             {
                 parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest"
                     : KerfWarned.Count > 0 ? "no overlap found, though Kerf warned"
+                    : Grave.Count > 0 ? "no overlap found, though what was checked isn't itself checked"
                     : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
             }
 
-            return string.Join("; ", parts);
+            return grave + string.Join("; ", parts);
         }
     }
 }
@@ -370,7 +378,7 @@ public static class FitChecks
 
         var report = new FitReport(id, what, gap, [.. bodies.Select(b => b.Body)], [])
         {
-            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen,
+            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen, Grave = GraveWarnings.On(s, id),
         };
 
         // Which pairs: all, or those among the bodies asked for (one: it with every other).
@@ -1677,6 +1685,11 @@ public static class FitChecks
         var bodies = string.Join(", ", report.Bodies.Select((b, i) => $"{i + 1} {b.Name}{(b.Mesh ? " (a mesh)" : "")}"));
         text.AppendLine(CultureInfo.InvariantCulture, $"Check fit of {named(report.Node)}: {(report.Bodies.Count == 1 ? "1 body" : $"{report.Bodies.Count} bodies")} ({bodies}), " +
                                                       $"{(report.Looked == 1 ? "1 pair" : $"{report.Looked} pairs")}, against a least gap of {Mm(report.Gap)} mm{(report.GapChosen ? "" : " (Swarf's: none chosen)")}.");
+        foreach (var grave in report.Grave)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING, AS SERIOUS AS AN ERROR: {grave.Message} ({grave.Code}){(grave.Detail is { } d ? $"\n  Kerf: {d}" : "")}");
+        }
+
         foreach (var p in report.Pairs)
         {
             var where = p.Nearest is { } n && p.Kind is not FitKind.Overlap

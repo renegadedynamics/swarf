@@ -144,7 +144,7 @@ public static partial class BuiltIn
             }
             catch (Refused refused)
             {
-                return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+                return ErrorValue.Of(refused);
             }
         }),
         Export = e =>

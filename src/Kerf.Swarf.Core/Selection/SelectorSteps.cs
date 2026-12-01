@@ -930,15 +930,37 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         global::Kerf.Result<ShapeList<Shape>> applied;
         try
         {
-            applied = new KerfSelector(type, kerf).Apply(part.AsShape());
+            applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, kerf).Apply(part.AsShape()));
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
+            // A bug in Kerf is no step that can't be applied (KerfFaults).
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfBug(KerfFaults.Of(e, "the selector's steps").Diagnostics);
+            }
+
             throw NotApplied(part, of, type, kerf, (e as ModelingException)?.Error, e.Message);
+        }
+
+        if (KerfFaults.Holds(applied.Diagnostics))
+        {
+            throw KerfBug(applied.Diagnostics);
         }
 
         return applied.TryGetValue(out var selected) ? selected : throw NotApplied(part, of, type, kerf, applied.Error, applied.Error?.Message);
     }
+
+    // A fault in Kerf met applying the steps (KerfFaults): no step is said to be unsuited, and the search for which step
+    // fails ends, as a fault is never a step that doesn't apply. Still a SelectorException, so everything that catches one
+    // (State, the app, the assistants) says it as it says any refusal of a selector; Kerf's words are the detail.
+    private static SelectorException KerfBug(IReadOnlyList<global::Kerf.Diagnostic> diagnostics) =>
+        new("Kerf couldn't apply the selector's steps: it met a fault of its own, a bug in Kerf, not a problem with the steps or the shape.")
+        {
+            Code = KerfFaults.Fault,
+            Try = Values.Explain.Report,
+            Detail = string.Join(" ", diagnostics.Where(d => d.IsError).Select(d => d.Message)),
+        };
 
     // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error naming the step, which
     // Kerf gives as a number (modeling.selector-not-applicable's step, from Kerf 0.10.0: request 14), never read from its
@@ -1038,11 +1060,13 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     {
         try
         {
-            return new KerfSelector(type, [.. steps]).Apply(part.AsShape()).IsSuccess;
+            var applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, [.. steps]).Apply(part.AsShape()));
+            // A fault in Kerf is never a step that doesn't apply: it ends the search for the one that doesn't.
+            return KerfFaults.Holds(applied.Diagnostics) ? throw KerfBug(applied.Diagnostics) : applied.IsSuccess;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
-            return false;
+            return KerfFaults.IsKerfBug(e) ? throw KerfBug(KerfFaults.Of(e, "the selector's steps").Diagnostics) : false;
         }
     });
 
