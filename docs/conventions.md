@@ -1589,14 +1589,22 @@ for any other solid, Kerf's usual figure, bit for bit. 1e-8 isn't fine enough: i
 The check is where the volume is read, not where the solid is made (round 2 warned at the Shell node, and the warning was
 lost at the next: a Move showed 7115.37 mm³), so a moved, joined or filleted shell shows the finer figure too, and so do a
 spline Loft shelled *inside* (1867.2848 mm³ at 1e-6, 1867.2997 at 1e-10, 8e-6 low) and any solid made from these. It is
-kept by the solid, weakly, and found again for any solid sharing its shape (a moved copy), so it is measured once; a step's
-own check that it made a volume reads Kerf's usual figure, kept alike. The finer measure can take seconds (10 s for the
-leaning bowl shelled inside, loaded), so it is never made on the app's thread: the evaluator makes it after the node that
-gives such a solid, before giving its result, waiting under the node's cancellation (a superseded evaluation stops waiting
-at once; Kerf's integration of a face doesn't stop when cancelled, request 61, so the measure runs on to its end on a task
-of its own, one at a time for each solid, and is kept for the next who asks), and what the app shows (a summary, the graph, the inspector, Measure) reads a figure that never measures finely,
-"volume: working…" until one is measured, never Kerf's usual figure. `Volumes` is a cache, Swarf's one static state of
-the kind: weak keys, every entry under a lock, and dropping an entry only ever costs measuring again. Where a volume is
+kept by the shape it is of, found by Kerf's partner (a moved copy) through an index on the shape's own hash, and held only
+weakly, so it is measured once; a step's own check that it made a volume reads Kerf's usual figure, kept alike. A compound
+of several shapes (a part of several bodies, a node's several shapes shown together) is the sum of its top-level shapes'
+figures, each kept as its own, which is Kerf's own measure of a compound (it integrates each part's faces and adds them), and
+the parts are usually nodes' results measured already. **Every fine measure goes through one queue,** as it can take
+seconds (10 s for the leaning bowl shelled inside, loaded) and Kerf doesn't stop one begun (it checks for cancellation only
+between faces: request 61): at most two workers (a quarter of the cores, at least one), newest asked first, a shape queued
+or begun joined, never queued twice, and a queued shape dropped before it is begun if its solid is gone or nobody wants it
+(its evaluator's wait cancelled, its node superseded, and the app not having asked); begun, it runs to its end and is kept.
+The evaluator asks after each node, waiting under the node's cancellation, so the app finds its results measured; what the
+app shows (a summary, the graph's rows, the inspector, a list's items) asks without waiting, says "volume: working…"
+meanwhile, never Kerf's usual figure, and is drawn again when a figure lands (`Volumes.Measured`, posted to the app's thread
+and counted in the state, `VolumesLanded`), so "working…" always clears by itself. Work off the app's thread that reports a
+volume (Measure, an export, Check fit, the assistants, a part placed into another) waits for it. `Volumes` is a cache,
+Swarf's one static state of the kind: weak keys, the entries, index and queue under one lock that is never held while
+measuring, finding faces or raising an event, and dropping an entry only ever costs measuring again. Where a volume is
 read: a value's summary (`PartValue.Summary`, `Settings.Show`, `NodeText`), the inspector, Measure's overall and together
 readings, the assistants' "Result", an export's check of its mesh (`BodyMeshes`), Check fit's overlap (its message and
 the panel), a part placed into another (`Placing.Overlap`) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
