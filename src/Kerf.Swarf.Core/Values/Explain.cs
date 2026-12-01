@@ -488,7 +488,7 @@ public static class Explain
                (c.Value("measurement.unconfirmed", "confirmed") is > 0 and var confirmed
                    ? $"Kerf confirms it only to {Precision(confirmed)}."
                    : "Kerf confirms it to no precision, and the figure is its fixed rule's, which can be several per cent out on a curved face."),
-               "Kerf's words name the face it couldn't measure; if the part came from a file, look at that face in the program that made it.")),
+               "Where Kerf's words name a face, it is the one Kerf couldn't measure: if the part came from a file, look at that face in the program that made it.")),
         // An approximation Kerf kept further from what it stands for than its tolerance, with no exact form to fall back on
         // (Kerf 0.10.0-offline.8, its decisions 11303 and 11306): `largest` a bound on how far it may be off, proved, and
         // `tolerance` what was asked; with no `largest`, Kerf couldn't prove any bound. A fillet's or chamfer's is the filling

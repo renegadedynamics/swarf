@@ -674,7 +674,8 @@ public static class FitChecks
         // Touching: where faces lie on one another, their area; else they meet along an edge or at a point. What Kerf's
         // intersection shares under the overlap's least is said with its figure, never as nothing: from Kerf
         // 0.10.0-offline.8 (its decision 11302) shapes overlapping by under 0.001 read nought apart, so they come here.
-        var none = volume > 0 ? $"sharing only {Volume(volume)}, too little to count as an overlap" : "with nothing shared";
+        // Marked as every figure of it is, where Kerf couldn't confirm it (Volumes.Figure.Said).
+        var none = volume > 0 ? $"sharing only {held.Said(Volume(volume))}, too little to count as an overlap" : "with nothing shared";
         var (area, contact, lines, whole, refused, doubtful) = Contact(sa, sb, nameA, nameB, missed, mostBooleans, ref booleans, cancellationToken);
         return new FitPair(a, b, FitKind.Touching, "swarf.fit-touching",
                            (area > 1e-9 ? $"{Cap(nameA)} and {nameB} touch, face to face over {(whole ? "" : "at least ")}{AreaSaid(area)}, {none}"
