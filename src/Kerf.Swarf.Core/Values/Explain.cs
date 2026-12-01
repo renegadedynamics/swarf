@@ -141,17 +141,17 @@ public static class Explain
              "Move the parts a little (0.01 mm will do), so no face only just grazes a curved one; or check each solid is valid.")),
 
         // A fillet or chamfer too large for its edges: Kerf names them.
-        new(["op.fillet", "op.chamfer"], ["fillet.too-large"], c =>
-            c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
-                ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.MmBeside("radius", most)}" : $"A chamfer of {c.MmBeside("length", most)}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
-                   $"{Room(most, c.Operation == "op.fillet" ? "radius" : "length", "a {0} under {1} fits")}.",
-                   Fits(most) is { } fits
-                       ? $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {fits} or less."
-                       : $"Round other edges, or change the faces beside these so they have room: no {(c.Operation == "op.fillet" ? "radius" : "length")} Swarf can name fits.")
-                : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
-                   $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.")),
+        // A chamfer of two lengths, or a length and an angle, that Kerf finds too large: Kerf's figure is of whichever
+        // length it found too large, which may be the second, so it is said by its two figures and no limit is given.
+        // Swarf's own search usually says which figure doesn't fit first (FeatureDepth.Chamfered); this is where it can't
+        // (even slivers don't fit, or Kerf met a fault while it searched).
+        new(["op.chamfer"], ["fillet.too-large"], c => Figures(c) is { } figures
+            ? ($"A chamfer with {figures} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+               "Make the lengths smaller: each must fit on the face it is measured along. Kerf's words below say which is too large.")
+            : TooLarge(c)),
+        new(["op.fillet"], ["fillet.too-large"], TooLarge),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
-            ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
+            ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
         new(["op.fillet", "op.chamfer", "sketch.round-corners"], ["modeling.mixed-dimensions"], c =>
             ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
@@ -540,8 +540,52 @@ public static class Explain
 
         var codes = error.KerfCodes.Count > 0 ? error.KerfCodes : [error.Code];
         var noun = Noun(operation, display);
-        var said = Say(Errors, new Case(operation, noun, inputs, where, codes, error.KerfValues)) ?? ($"Kerf couldn't build this {noun}.", null);
+        var said = Faulted(new Case(operation, noun, inputs, where, codes, error.KerfValues));
         return error with { Message = said.Message, Try = said.Try, Where = where, DetailCountsGiven = countsGiven, Unexplained = false };
+    }
+
+    // A fillet or chamfer Kerf finds too large, by Kerf's figure where it carries one.
+    private static (string Message, string? Try) TooLarge(Case c) =>
+        c.Value("fillet.too-large", DiagnosticValue.Limit) is { } most
+        ? ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.MmBeside("radius", most)}" : $"A chamfer of {c.MmBeside("length", most)}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}: " +
+           $"{Room(most, c.Operation == "op.fillet" ? "radius" : "length", "a {0} under {1} fits")}.",
+           Fits(most) is { } fits
+               ? $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} {fits} or less."
+               : $"Round other edges, or change the faces beside these so they have room: no {(c.Operation == "op.fillet" ? "radius" : "length")} Swarf can name fits.")
+        : ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+           $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges.");
+
+    // A chamfer's figures as asked, "lengths of 2 and 25 mm" or "a length of 2 mm at 30°"; null for a chamfer of equal
+    // lengths (or a fillet), which one figure says.
+    private static string? Figures(Case c) => c.Operation != "op.chamfer" ? null : TryInput(c, "kind") switch
+    {
+        ChoiceValue { Choice: "two-lengths" } => $"lengths of {c.Mm("length")} and {c.Mm("second")}",
+        ChoiceValue { Choice: "angle" } => $"a length of {c.Mm("length")} at {(c.Number("angle") is { } a ? $"{NumberValue.Format(a)}°" : "this angle")}",
+        _ => null,
+    };
+
+    // An error said by the table, unless Kerf met a bug of its own (KerfFaults, C10), which is never put down to the
+    // maker's size or shape. Where the bug came in a step after the size asked (Kerf's notice says so), the size asked's
+    // own failure stands, said by the table from the codes before the notice, and the bug is said after it. Where there is
+    // no notice, the size asked met the bug itself, so the failure is the bug: no row's advice applies, as nothing shows
+    // the size was at fault (a fillet's row would say "try a smaller size").
+    private static (string Message, string? Try) Faulted(Case c)
+    {
+        const string report = "Please report it, with the file: Kerf's words below are for the report.";
+        if (!c.Codes.Any(KerfFaults.IsBug))
+        {
+            return Say(Errors, c) ?? ($"Kerf couldn't build this {c.Noun}.", null);
+        }
+
+        if (!c.Codes.Any(KerfFaults.IsNotice))
+        {
+            return ($"Kerf couldn't build this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.",
+                    $"{report} Meanwhile a slightly different size or input may avoid it, though nothing says yours is wrong.");
+        }
+
+        var own = Say(Errors, c with { Codes = [.. c.Codes.Where(code => !KerfFaults.IsBug(code))] }) ?? ($"Kerf couldn't build this {c.Noun}.", null);
+        return ($"{own.Message} While this was looked into further, Kerf met a fault of its own, a bug in Kerf; its words below say what was being tried.",
+                own.Try is { } t ? $"{t} And report Kerf's fault, with the file." : report);
     }
 
     // The edges or faces an operation that works on a selection was given.

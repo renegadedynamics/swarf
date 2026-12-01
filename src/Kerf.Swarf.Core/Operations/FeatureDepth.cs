@@ -359,6 +359,10 @@ public static class FeatureDepth
         public bool NoLoftedGuard { get; init; }
 
         public int Outlines { get; set; }
+
+        // Each chamfer Chamfered has Kerf build, the one asked first, as the test would have it: so a fault in Kerf, which
+        // no chamfer is known to meet, can be planted where the test needs one.
+        public System.Func<Result<Part>, Result<Part>>? Chamfer { get; init; }
     }
 
     /// <summary>The probe of the test running, if any, as its own: flowing with its awaits, never another test's.</summary>
@@ -2033,15 +2037,75 @@ public static class FeatureDepth
     public static Result<Part> Chamfered(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, Face face, double length, double second, double? angle)
     {
         var made = angle is { } a ? Chamfer(solid, edges, length, null, a, face) : Chamfer(solid, edges, length, second, null, face);
+        // <not-exported>
+        made = Planted(made);
+        // </not-exported>
         if (made.TryGetValue(out _))
         {
             return made;
         }
 
+        // A fault in Kerf (engine.fault, a bug in Kerf) is never judged as a figure that doesn't fit (C10): the chamfer asked
+        // meeting one is Kerf's failure as it is, said as a bug. A trial meeting one ends the search, and the chamfer asked's
+        // own failure is given, then a notice of the trial, then the fault, as Kerf composes its own (its decision 12304).
+        if (made.Diagnostics.Any(d => d.Code == KerfFault))
+        {
+            return made;
+        }
+
+        try
+        {
+            return Advised(made, solid, edges, face, length, second, angle);
+        }
+        catch (TrialFaulted trial)
+        {
+            return Result<Part>.Failure([.. made.Diagnostics, trial.Notice, .. trial.Faults]);
+        }
+    }
+
+    // Kerf's code for a bug of its own, and Swarf's notice that one of its trials met it (KerfFaults reads both).
+    private static readonly global::Kerf.DiagnosticCode KerfFault = new("engine.fault");
+    private static readonly global::Kerf.DiagnosticCode SearchInterrupted = new("swarf.search-interrupted");
+
+    // A trial that met a fault in Kerf: what was tried, and the fault's own entries.
+    private sealed class TrialFaulted(string tried, System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> faults) : System.Exception(tried)
+    {
+        public global::Kerf.Diagnostic Notice { get; } = global::Kerf.Diagnostic.Error(SearchInterrupted, $"While Swarf tried {tried} to find the most that fits, Kerf met a fault (a bug); its details follow.");
+
+        public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Faults { get; } = [.. faults.Where(d => d.Code == KerfFault)];
+    }
+
+    // A trial's failure: one that doesn't build, or, where it met a fault in Kerf, the search's end. It is given the
+    // trial's diagnostics, not its result, so the result stays the trial's own (Warned.Trying).
+    private static bool Unbuilt(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> diagnostics, string tried) =>
+        diagnostics.Any(d => d.Code == KerfFault) ? throw new TrialFaulted(tried, diagnostics) : false;
+
+    // <not-exported>
+    // A chamfer as Kerf built it, or as a test has it (Probe.Chamfer).
+    private static Result<Part> Planted(Result<Part> built) => Probing.Value?.Chamfer is { } plant ? plant(built) : built;
+    // </not-exported>
+
+    // The figures that fit, where the chamfer asked doesn't: by the figure that doesn't fit, or Kerf's own failure.
+    private static Result<Part> Advised(Result<Part> made, Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, Face face, double length, double second, double? angle)
+    {
         // Each figure is tried, and what is built thrown away (Warned.Trying): what Kerf warns in a trial isn't the node's, and
         // each figure advised is one a trial built.
-        bool Works(double l, double s) => Warned.Trying(() => (angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face)).IsSuccess);
-        bool Pair(double l, double s) => Warned.Trying(() => Chamfer(solid, edges, l, s, null, face).IsSuccess);
+        bool Works(double l, double s) => Warned.Trying(() =>
+        {
+            var trial = angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face);
+            // <not-exported>
+            trial = Planted(trial);
+            // </not-exported>
+            return trial.IsSuccess || Unbuilt(trial.Diagnostics, angle is { } at ? $"a chamfer of {F(l)} mm at {F(at)}°" : $"a chamfer of {F(l)} and {F(s)} mm");
+        });
+        bool Pair(double l, double s) => Warned.Trying(() =>
+        {
+            var trial = Chamfer(solid, edges, l, s, null, face);
+            // <not-exported>
+            trial = Planted(trial);
+            // </not-exported>
+            return trial.IsSuccess || Unbuilt(trial.Diagnostics, $"a chamfer of {F(l)} and {F(s)} mm");
+        });
         double Most(System.Func<double, bool> fits, double from, double to)
         {
             var (good, bad) = (from, to);
@@ -2073,7 +2137,14 @@ public static class FeatureDepth
             if (angle is { } given)
             {
                 var most = Down(System.Math.Atan(fits / length) * 180 / System.Math.PI);
-                while (most > 0 && !Warned.Trying(() => Chamfer(solid, edges, length, null, most, face).IsSuccess))
+                while (most > 0 && !Warned.Trying(() =>
+                       {
+                           var trial = Chamfer(solid, edges, length, null, most, face);
+                           // <not-exported>
+                           trial = Planted(trial);
+                           // </not-exported>
+                           return trial.IsSuccess || Unbuilt(trial.Diagnostics, $"a chamfer of {F(length)} mm at {F(most)}°");
+                       }))
                 {
                     most -= 0.01;
                 }
