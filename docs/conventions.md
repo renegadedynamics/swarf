@@ -301,7 +301,9 @@ build.
   of 1 December, `kerf/offline-14`), a draft's failure in plain words (12303, `draft.face-failed` unchanged), and a
   proved-bounds core nothing calls yet (K-40b, PR 1). Swarf compiled unchanged. Probed against offline.13, the topology
   probe's models (109 printed) come out alike line for line, to the last bit, boxes included, and Check fit's cases give
-  the same kinds, codes, words and figures to the last bit, so K-40b's core moves nothing. offline.13 (30 November 2026,
+  the same kinds, codes, words and figures to the last bit, so K-40b's core moves nothing; but the probe has no sketch with
+  a curve rounded, and Round corners **changes saved results**: a sketch with a circle or ellipse in it now rounds where
+  it failed (C10's *Changed* of 1 December). offline.13 (30 November 2026,
   `kerf/offline-13`), Kerf's `integration/offline` at 3893948b3, added to offline.12 an offset's size checked against a
   proved enclosure, so a solid turned from a spline shells where it was refused (K-34, decision 12101; C10's *Changed* of
   30 November, `kerf/offline-13`), loose boxes that hold what they bound across a periodic surface's seam and on a part
@@ -1661,33 +1663,59 @@ curve too short …", and for any other operation as an edge it made, "Change a 
 (`ImportTests`).
 
 *Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, Kerf 0.10.0-offline.14, its decisions 12301 to 12304):
-**a bug in Kerf is said as one, never as the maker's size.** Kerf sorts a 2D fillet's or chamfer's failure into OCCT's own
-and a bug in its port (`engine.fault`), and where a step after the size asked (a larger size tried, a corner built alone,
-a face read for a sliver) meets a bug, composes the failure as the size asked's own, then a notice
-(`fillet.interrupted` in the kernel, `modeling.fillet-interrupted` in Kerf.Modeling), then the fault's own entries. Swarf
-read the first entry alone: its words were the detail and its code chose the row, so the notice and the fault were
-dropped, and a fault met by the size asked itself read, on a fillet, as "Try a smaller size". Now (`KerfFaults`, one list
-of the codes, read by code, never by words): an error keeps the first entry's code and words, and only the places of the
-entries before the notice (its corner was only being tried); the notice's and the fault's words follow the first's in the
-detail, in Kerf's order, each once, so the inspector, a node's tooltip, the problems list, the assistants and the command
-line, which all show the detail, keep the order. `Explain` says a failure whose own entry met the bug, with no notice
-(or a bare `engine.fault`, from any operation), as "Kerf couldn't build this fillet: it met a fault of its own, a bug in
-Kerf, not a problem with your model", asking for a report and promising no size; and one with a notice by its own failure,
-from the table, then "While this was looked into further, Kerf met a fault of its own, a bug in Kerf …", its advice
-followed by "And report Kerf's fault". Swarf's own search for a chamfer of two lengths that fits
-(`FeatureDepth.Chamfered`) is held to the same rule, as it judged every failed trial as a figure that doesn't fit: a
-chamfer asked that faults is returned as it is, unsearched, and a trial that faults ends the search, giving the chamfer
-asked's own failure, Swarf's notice `swarf.search-interrupted` ("While Swarf tried a chamfer of 2 and 0.01 mm to find the
-most that fits, Kerf met a fault (a bug); its details follow.") and the fault. That chamfer's own failure, where Kerf finds
-it too large, is said by both its figures ("A chamfer with lengths of 2 mm and 25 mm is too large for its edge"), as
-Kerf's limit is of whichever length it found too large, where the row said the first length was too large and that a length
-under 19.999 mm fits. No input is known to make Kerf fault, so the tests plant Kerf's own diagnostic of a bug's exception
-(`KerfFaultTests`; the chamfer search through `FeatureDepth.Probe.Chamfer`); the kernel's seam, reached in a sweep, gives the
-composed failures as planted. Kerf's other new words (a radius too small naming one shown to build, one that all but uses
-an edge up, one that overruns it, a seam that isn't a corner) reach a maker through Round corners, said "Kerf couldn't
-build this rounding." with Kerf's words beneath, as before; Swarf meets the kernel's 2D codes (`fillet.too-small`,
-`fillet.leaves-sliver`) only through a 2D chamfer, which it doesn't offer. Swarf's taper searches (`FeatureDepth.Refusal`,
-`Tapered`) still take any failed trial as one that doesn't build, a fault included; they are left for their own change.
+**a bug in Kerf is said as one, never as the maker's size, by one rule for every search and judgement Swarf makes over
+Kerf's results.** Kerf sorts a 2D fillet's or chamfer's failure into OCCT's own and a bug in its port (`engine.fault`),
+and where a step after the size asked (a larger size tried, a corner built alone, a face read for a sliver) meets a bug,
+composes the failure as the size asked's own, then a notice (`fillet.interrupted` in the kernel,
+`modeling.fillet-interrupted` in Kerf.Modeling), then the fault's own entries. Swarf read the first entry alone, so the
+notice and the fault were dropped, and a fault met by the size asked itself read, on a fillet, as "Try a smaller size";
+and Swarf's own searches over Kerf's trials (a chamfer of two figures, a taper, a pattern's step) took a fault as a figure
+that doesn't fit: a 20 × 10 rectangle 10 mm long at 5°, its taper faulting in Kerf, was refused "Make the taper smaller",
+the fault's words dropped (the review of `kerf/offline-14`).
+
+**The rule** (`KerfFaults`, in the code the exported program shares, read by code, never by words):
+- **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
+  `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
+  given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
+  asked `KerfFaults.IsKerfBug` (Kerf's `Diagnostic.IsKernelBug`: an argument out of range among them; or a failure holding a
+  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. Each throws `KerfFaulted`,
+  saying what was being tried and whether it was the figure asked.
+- **What is said.** Where the figure asked met it, the bug, as Kerf's diagnostics give it: "Kerf couldn't build this
+  extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model. No size Kerf's words below suggest is
+  known to help.", asking for a report. Where a step after it did, the figure asked's own failure, then Swarf's notice
+  `swarf.search-interrupted` ("While Swarf tried a taper of 30° over 10 mm, to find what fits, Kerf met a fault (a bug);
+  its details follow."), then the fault: the chamfer's own Kerf failure (`KerfFaulted.Composed`), or the taper's own as its
+  judgement found it, a Swarf refusal carrying the notice and fault in `Refused.Diagnostics` (`KerfFaulted.After`), which
+  `ErrorValue.Of(Refused)` says with "While this was looked into further, Kerf met a fault of its own, a bug in Kerf …" and
+  "And report Kerf's fault". A fault in a check with no failure of its own (the offset the judgement asks first) is "Swarf
+  couldn't finish the extrusion: Kerf met a fault of its own …". No figure from a search cut short is given.
+- **In the detail, in Kerf's order, each once.** An error keeps the first entry's code and words and the places of the
+  entries before the notice (its corner was only being tried); the notice's and the fault's words follow, so the inspector,
+  a node's tooltip, the problems list, the assistants and the command line, which all show the detail, keep the order.
+  Every refusal becomes an error through `ErrorValue.Of`, so none drops it.
+- **Kerf's own words are kept.** Kerf.Modeling's 3D fillet and chamfer still word a fault as any failure, "…failed; try a
+  smaller radius, or MaxFillet …" (K-39 sorted only the 2D ones: request 63). Swarf doesn't hold them back, as they are
+  Kerf's, beneath; its message says "No size Kerf's words below suggest is known to help."
+- **Doubt is not least.** A pattern's step that stands its copies apart is found by halving, each Boolean in doubt taken as
+  overlapping; where any was, the step found isn't known to be the least, so the solid's length along the way, which is
+  proved, is said in its place ("A Spacing of 10 mm or more stands them apart, as the solid is 10 mm long …").
+
+A chamfer of two figures Kerf finds too large is said by both ("A chamfer with lengths of 2 mm and 25 mm is too large for
+its edge"), as Kerf's limit is of whichever length it found too large. A face the taper can't be built for alone is said to
+have free-form curves only where it has them. No input is known to make Kerf fault, so the tests plant Kerf's own
+diagnostic of a bug's exception where Swarf reads each result (`KerfSeam.Faults`, by site: the taper asked, a trial, a face
+tapered alone, a question, a Boolean, a chamfer), and show each site's words; with the rule turned off, seven of them fail
+(`KerfFaultTests`).
+
+**Round corners changed results** (decision 12304): a sketch with a circle or ellipse in it, given every vertex, failed
+("Vertex must connect exactly two edges", the curve's seam) on offline.13, and now rounds its corners and leaves the
+smooth seam as it is: a 20 square less a circle of 3 rounds to 400 − 4r²(1 − π/4) − 9π (370.867 at 1, 364 at 3; the
+disc the drawing also makes, 9π, whole). Only a closed curve kinked at its seam (a closed spline that isn't periodic) still
+fails, `modeling.fillet-failed`, saying why. A radius from 1e-12 to 1e-6 on a square fails `modeling.fillet-failed`,
+naming a radius shown to build, where it failed `construction.disconnected-wire`. **This changes saved models' results**
+(an error is now a sketch), allowed before 1.0. Kerf's other new words (one that all but uses an edge up, one that overruns
+it) reach a maker through Round corners as "Kerf couldn't build this rounding." with Kerf's words beneath; Swarf meets the
+kernel's 2D codes (`fillet.too-small`, `fillet.leaves-sliver`) only through a 2D chamfer, which it doesn't offer.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**

@@ -109,12 +109,17 @@ fillet and chamfer failures in plain words with a bug in the port sorted from OC
 
 - *A failure Kerf composes as the size asked's own, a notice (`fillet.interrupted`, `modeling.fillet-interrupted`) and
   the fault (`engine.fault`) keeps its own failure first, with the notice's and the fault's words after it in the detail,
-  each once; a failure whose own entry met the fault, or a bare fault, is said as a bug in Kerf, never as a size to make
-  smaller; and Swarf's own search for a two-length chamfer that fits stops at a fault and says it the same way (C10's
-  *Changed* of 1 December, `kerf/offline-14`).*
-- *Nothing else moves. Probed against offline.13, the topology probe's models and Check fit's cases give the same to the
-  last bit (C5).*
-- *No open request is closed. Request 62 is new: a way for a layer over Kerf to make it fault, to test what it says.*
+  each once. A failure whose own entry met the fault, or a bare fault, is said in Swarf's words as a bug in Kerf, with no
+  size advised; but Kerf.Modeling's own words for a 3D fillet or chamfer that met one still say "try a smaller radius",
+  and are kept beneath, Swarf's message saying no size they suggest is known to help (request 63). Every search and
+  judgement of Swarf's over Kerf's results (a chamfer of two figures, a taper, a pattern's step) stops at a fault and says
+  it the same way (C10's *Changed* of 1 December, `kerf/offline-14`).*
+- *Round corners changes results: a sketch with a circle or ellipse in it rounds its corners where it failed on its
+  seam, and a radius too small for a corner names one that builds. Saved models with such a node change (C5, C10). The
+  topology probe's models and Check fit's cases give the same to the last bit against offline.13; the probe had no curve
+  rounded, which is how it missed this.*
+- *No open request is closed. Requests 62 (a way for a layer over Kerf to make it fault) and 63 (K-39's sorting for the
+  3D fillet and chamfer) are new.*
 
 ## Taking Kerf 0.10.0-offline.13
 
@@ -229,6 +234,22 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
+
+### 63. A 3D fillet's or chamfer's fault sorted from OCCT's own failure, as the 2D ones are
+
+- **What:** K-39's sorting (decision 12304) for Kerf.Modeling's 3D `Fillet` and `Chamfer`: where the kernel's failure
+  holds `engine.fault`, the message says it was a fault in the kernel (a bug), not "try a smaller radius", and the fault's
+  entries follow in the composed order; a fault met in its diagnosis of which edges failed (`FilletFailureDetails`)
+  reported, not swallowed.
+- **Why:** `Shape3D.cs` (about lines 86 and 152) words any failure that isn't too large as "The fillet with a radius of 2
+  failed; try a smaller radius, or MaxFillet to find the largest that works." (the chamfer, "try a smaller length"). Under
+  a fault that advice is wrong, and Swarf shows Kerf's words first under "Kerf:". Swarf now says the bug in its own words and
+  that no size Kerf's words suggest is known to help, but can't correct Kerf's sentence without reading it, which it
+  doesn't do.
+- **Example:** any 3D fillet whose kernel build throws a `NullReferenceException` inside the engine gives
+  `[modeling.fillet-failed "…failed; try a smaller radius, or MaxFillet…", engine.fault]`; wanted, the first entry saying a
+  fault in the kernel stopped it, as `WireFillet.KernelStepFailed` does for the 2D fillet.
+- *Raised 1 December 2026 (`kerf/offline-14`, round 2).*
 
 ### 62. A way to make Kerf fault where a test needs it, from a layer over Kerf
 
