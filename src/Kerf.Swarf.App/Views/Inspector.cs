@@ -115,7 +115,9 @@ public sealed partial class Inspector : UserControl
                 BuildParameters();
             }
 
-            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph))
+            // And when a fine volume lands (Volumes), so a figure shown as working is shown.
+            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph) ||
+                before.VolumesLanded != after.VolumesLanded)
             {
                 BuildProperties();
             }
@@ -982,7 +984,8 @@ public sealed partial class Inspector : UserControl
 
     private void PartProperties(Part part)
     {
-        _properties.Children.Add(Property("Volume", S.Graph.Settings.Volume(part.Volume)));
+        // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
+        _properties.Children.Add(Property("Volume", Core.Operations.Volumes.Shown(part) is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
         _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(part.Area)));
         var b = part.Bounds();
         _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));

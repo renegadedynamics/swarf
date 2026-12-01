@@ -101,6 +101,29 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.13
+
+*30 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 3893948b3, which adds to offline.12
+an offset's size checked against a proved enclosure (K-34, decision 12101), loose boxes that hold what they bound across a
+periodic surface's seam and on a part of a Bézier surface (K-40, decisions 12401 to 12406), a piece of a periodic curve
+too short to resolve refused, never made whole (decision 12001, `construction.piece-too-short`), and a sweep's section
+measure proved where it was sampled (decisions 12201 to 12203). Swarf compiled unchanged. What changed in Swarf:*
+
+- *A solid turned from a spline shells, where Kerf refused it (`result.invalid`, "it reaches 34.02 past its input's box
+  and more"): Kerf's bowls drawn in Swarf, shelled inside, open at the rim or at both ends, build within 1.6e-9 of
+  Pappus and with walls the thickness to 1e-6, both worked apart from Kerf. Shelled outside they build, but quietly
+  wrong at the rim and in the volume shown (request 60): the rim is now warned, and every volume Swarf shows of a solid
+  with an offset face is measured to 1e-10. Walls too thick are refused by their own causes (C10's
+  *Changed* of 30 November, `kerf/offline-13`).*
+- *A piece of a closed curve too short for Kerf to resolve: a drawing's arc is read as its chord (offline.12 made it a
+  whole circle, unsaid; offline.13 failed the drawing); a STEP file's edge is warned in Swarf's words; and the code has a
+  row in `Explain`.*
+- *Nothing else moves. Probed against offline.12, 99 models' faces, edges and vertices, volumes, areas, made-by,
+  selections and both boxes are the same to the last bit; Check fit's 42 cases and the aligned proof's six bolts give
+  the same words and figures to the last bit (C30's *Changed* of 30 November, `kerf/offline-13`).*
+- *No open request is closed; requests 60 and 61 are new (the reviews of 512ea9f6 and 610b9b6d). The size check's refusal carries no value (its
+  allowance is only in its words), which Swarf doesn't need: it says the refusal by its code, as before.*
+
 ## Taking Kerf 0.10.0-offline.12
 
 *30 November 2026, for the offline period only (C5): Kerf's `integration/offline` at e188a8175, which adds to offline.11
@@ -191,6 +214,39 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
+
+### 61. A volume's integration stops when cancelled, within a face
+
+- **What:** `IntegrateVolume` (and the other mass properties) honouring the cancellation in force, `Cancellation.Current`
+  or a token given, inside a face's adaptive integration, not only between faces.
+- **Why:** Swarf measures a solid with offset faces to 1e-10 (request 60) after the node that made it, under the node's
+  cancellation, so that a superseded evaluation stops it. Kerf's `Cancellation` says everything Kerf does obeys it, but a
+  bowl turned from a spline and shelled, whose time is all in one offset face, integrates on for its full 11 s after a
+  cancel at 0.2 s. Swarf now stops waiting and lets the measure run on, alone, on a task of its own: wasted work on a
+  machine that may be busy.
+- **Example:** the leaning bowl of request 60 shelled **inwards** 2 mm; `using (Cancellation.Use(token))
+  { shape.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }); }` with `token` cancelled after 200 ms returns its figure
+  after about 11 s on a loaded machine, where `OperationCanceledException` was wanted within a moment.
+- *Raised 1 December 2026 (`kerf/offline-13`, round 4).*
+
+### 60. An offset of a free-form face measured and extended right (two bugs)
+
+- **What:** (a) `Volume` (Kerf.Modeling's, integrated to a relative 1e-6) right to its tolerance on a solid with faces
+  offset from a turned spline; (b) an outward shell's wall over such a face extended to the opening as the offset of the
+  face carried on, its rim the circle it is, not a B-spline out of round.
+- **Why:** both are quietly wrong, and Swarf shows the volume as the solid's. (a) The default and 1e-8 agree with each other
+  (to 5e-8) and both are 1.5e-3 off the figure at 1e-10, so the ten-times-finer confirmation (decisions 2456, 2460) passes
+  a wrong figure. (b) The rim is 0.003 mm out of round at 2 mm, 1.9e-4 at 0.5 mm; the wall is right away from it. Swarf
+  now measures every shown volume of a solid with an offset face at 1e-10 (5.9 s the first time on the leaning bowl
+  shelled inside, loaded) and warns of the rim.
+- **Example:** a cubic Bézier side (20, 0), (35, 10), (30, 40), (40, 60) in (r, z), closed by the rim z = 60, the axis
+  and the floor z = 0, turned about the axis (Kerf's own `RevolvedShellTests` leaning bowl), shelled **outwards** by
+  `Offset(bowl, t, new OffsetOptions { Openings = [top] })`. (a) At t = 0.5, `Volume` 7115.373726, `IntegrateVolume` at
+  1e-8 7115.374080, at 1e-10 7126.212684; Pappus on the wall's section, the side's offset carried on along its tangent to
+  z = 60, 7126.214531. At t = 2, 29478.070536, 29478.359655, 29478.361053 and 29478.483787. (b) At t = 2 the rim edge at
+  z = 60 is a B-spline whose radius runs 42.233084 to 42.236068 (the tangent's 42.236068), where the bowl's own rim is a
+  circle; a spline Loft shelled *inwards* reads 1867.2848 at 1e-6 and 1867.2997 at 1e-10 too.
+- *Raised 30 November 2026 (`kerf/offline-13`, round 2).*
 
 ### 59. A warning Kerf.Modeling gives under its own code keeps the kernel's code
 

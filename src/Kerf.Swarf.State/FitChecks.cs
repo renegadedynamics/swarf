@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Checks = Kerf.Swarf.Core.Operations.Checks;
+using Volumes = Kerf.Swarf.Core.Operations.Volumes;
 using Distances = Kerf.Swarf.Core.Operations.Distances;
 using Intersections = Kerf.Swarf.Core.Operations.Intersections;
 using Shape = Kerf.Topology.Shape;
@@ -74,6 +75,9 @@ public sealed record FitPair(int A, int B, FitKind Kind, string Code, string Mes
 
     /// <summary>The volume they share, where they overlap and it was measured (never on meshes).</summary>
     public double? Volume { get; init; }
+
+    /// <summary>Whether <see cref="Volume"/> is confirmed (false only where Swarf's finer measure of it failed: Volumes).</summary>
+    public bool VolumeConfirmed { get; init; } = true;
 
     /// <summary>The area of their faces lying on one another, where they touch face to face.</summary>
     public double? Contact { get; init; }
@@ -255,6 +259,8 @@ public static class FitChecks
                                 IProgress<double>? progress = null, CancellationToken cancellationToken = default, bool gapChosen = true,
                                 int mostBooleans = MostBooleans, int mostDistances = MostDistances)
     {
+        // Under the check's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
+        using var cancelling = Kerf.Cancellation.Use(cancellationToken);
         var (id, what, items) = ItemsOf(s, node);
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.
@@ -602,22 +608,26 @@ public static class FitChecks
             };
         }
 
-        var volume = shared.Shape.IsEmpty ? 0 : shared.Shape.Volume;
-        if (volume > Math.Max(1e-6, 1e-9 * Math.Min(sa.Volume, sb.Volume)))
+        // The volumes as Swarf shows every volume (Volumes), so the shared part and the two compared are measured alike, finer
+        // where Kerf's usual measure can be quietly off.
+        var held = shared.Shape.IsEmpty ? new Volumes.Figure(0, true) : Volumes.OfShape(shared.Shape);
+        var volume = held.Value;
+        double va = Volumes.OfShape(sa).Value, vb = Volumes.OfShape(sb).Value;
+        if (volume > Math.Max(1e-6, 1e-9 * Math.Min(va, vb)))
         {
             var box = shared.Shape.Bounds(optimal: true);
             var bounds = new Bounds(F(box.Min), F(box.Max));
             var size = box.Max - box.Min;
-            var allOfOne = Math.Abs(volume - Math.Min(sa.Volume, sb.Volume)) <= 1e-6 * Math.Max(1, volume);
-            var inner = sa.Volume <= sb.Volume ? nameA : nameB;
-            var outer = sa.Volume <= sb.Volume ? nameB : nameA;
+            var allOfOne = Math.Abs(volume - Math.Min(va, vb)) <= 1e-6 * Math.Max(1, volume);
+            var inner = va <= vb ? nameA : nameB;
+            var outer = va <= vb ? nameB : nameA;
             return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
                                (allOfOne && distance.IsInnerSolution
-                                   ? $"{Cap(inner)} is wholly inside {outer}: all of its {Volume(volume)} is shared"
-                                   : $"{Cap(nameA)} and {nameB} overlap: {Volume(volume)} shared, in a box {Mm(size.X)} × {Mm(size.Y)} × {Mm(size.Z)} mm") +
+                                   ? $"{Cap(inner)} is wholly inside {outer}: all of its {held.Said(Volume(volume))} is shared"
+                                   : $"{Cap(nameA)} and {nameB} overlap: {held.Said(Volume(volume))} shared, in a box {Mm(size.X)} × {Mm(size.Y)} × {Mm(size.Z)} mm") +
                                ". As separate parts they can't both be where they are; printed together they would be one.")
             {
-                Distance = 0, Volume = volume, Box = bounds, Lines = Edges(shared.Shape),
+                Distance = 0, Volume = volume, VolumeConfirmed = held.Confirmed, Box = bounds, Lines = Edges(shared.Shape),
             };
         }
 

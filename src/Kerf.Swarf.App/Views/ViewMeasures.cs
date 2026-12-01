@@ -332,7 +332,17 @@ public sealed class ViewMeasures
         }
     }
 
+    // Under the request's own cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of): a
+    // Measure overtaken stops at once, never holding the next up while a measure it no longer wants lands.
     private static Outcome Work(Request r, CancellationToken token)
+    {
+        using (Kerf.Cancellation.Use(token))
+        {
+            return Measured(r, token);
+        }
+    }
+
+    private static Outcome Measured(Request r, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         Measurement? current = null;

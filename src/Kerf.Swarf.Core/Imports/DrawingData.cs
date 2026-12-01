@@ -356,6 +356,11 @@ public static partial class DrawingSketch
         /// <summary>Pairs of faces (by their places in <see cref="Faces"/>) that might overlap, by how their paths stand:
         /// checked once they are made, and said if they do (the drawing's invariant: no face overlaps another).</summary>
         public IReadOnlyList<(int A, int B)> Suspects { get; init; } = [];
+
+        /// <summary>What was left out, by kind and count: the file's own, as read, and what planning left out (an arc too
+        /// short for Kerf whose chord is shorter than a path closes by). Planning tallies its own, never changing the drawing,
+        /// so planning a drawing twice (Make editable plans, then builds) counts each once.</summary>
+        public IReadOnlyDictionary<string, int> LeftOut { get; init; } = new SortedDictionary<string, int>(StringComparer.Ordinal);
     }
 
     private sealed record Loop(IReadOnlyList<Piece> Pieces, IReadOnlyList<P2> Outline, double SignedArea, Box Box, int Shape, bool Filled, bool EvenOdd)
@@ -427,6 +432,7 @@ public static partial class DrawingSketch
         }
 
         var warnings = new List<Notice>(drawing.Notes);
+        var leftOut = new SortedDictionary<string, int>(drawing.LeftOut, StringComparer.Ordinal);
         var loops = new List<Loop>();
         var open = new List<IReadOnlyList<Piece>>();
         var construction = new List<IReadOnlyList<Piece>>();
@@ -447,7 +453,7 @@ public static partial class DrawingSketch
 
             if (!path.Filled && outlinesAreLines)
             {
-                construction.Add([.. Joined(path.Pieces, path.Closed)]);
+                construction.Add([.. Joined(path.Pieces, path.Closed, leftOut)]);
                 continue;
             }
 
@@ -464,7 +470,7 @@ public static partial class DrawingSketch
                 gaps.Add(gap);
             }
 
-            var pieces = Joined(path.Pieces, isClosed).ToList();
+            var pieces = Joined(path.Pieces, isClosed, leftOut).ToList();
             if (pieces.Count == 0)
             {
                 continue;
@@ -886,16 +892,16 @@ public static partial class DrawingSketch
             });
         }
 
-        if (drawing.LeftOut.Count > 0)
+        if (leftOut.Count > 0)
         {
-            var kinds = string.Join(", ", drawing.LeftOut.Select(k => Invariant($"{k.Value} {k.Key}")));
+            var kinds = string.Join(", ", leftOut.Select(k => Invariant($"{k.Value} {k.Key}")));
             warnings.Add(new Notice("swarf.import-drawing-left-out", $"{name}: left out, as Swarf imports only its curves: {kinds}."));
         }
 
         if (live.Count == 0 && open.Count == 0 && construction.Count == 0 && branched.Count == 0)
         {
             return Fails(new ErrorValue("swarf.import-drawing-empty",
-                $"{name} holds no curves Swarf can import{(drawing.LeftOut.Count > 0 ? $" (only {string.Join(", ", drawing.LeftOut.Keys)})" : "")}.")
+                $"{name} holds no curves Swarf can import{(leftOut.Count > 0 ? $" (only {string.Join(", ", leftOut.Keys)})" : "")}.")
             {
                 Try = "A drawing is imported as its paths, lines, arcs and curves; text is better converted to paths (outlines) in the program that made it.",
             });
@@ -921,6 +927,7 @@ public static partial class DrawingSketch
 
         return new Planned(oriented, faces, open, construction, warnings, null)
         {
+            LeftOut = leftOut,
             Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline, l.Times, l.Copies)),
                      .. branched.Select(b => (false, false, (IReadOnlyList<P2>)b.SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)).ToList(), 1, 1))],
             Suspects = [.. Suspected(faces.Take(faces.Count - clusters.Count).ToList(), relations, work), .. branchedSuspects],
@@ -1854,10 +1861,30 @@ public static partial class DrawingSketch
     };
 
     // The pieces of a path, closed where it is: a piece of no length dropped, and where its last end isn't its first start,
-    // a closing line added (never the last line bent to the start, which would lose its corner).
-    private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed)
+    // a closing line added (never the last line bent to the start, which would lose its corner). An arc too short for Kerf,
+    // read as its chord, whose chord is shorter than a gap that closes a path (Closes) is dropped and counted as left out, as
+    // an arc of no size is: it changes nothing a path's ends join by, and alone it would close on itself, enclosing nothing,
+    // and vanish unsaid.
+    private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed, IDictionary<string, int> leftOut)
     {
-        var kept = pieces.Where(p => !(p is LinePiece && (p.End - p.Start).Length < 1e-9)).ToList();
+        var kept = new List<Piece>();
+        foreach (var piece in pieces)
+        {
+            var resolved = Resolvable(piece);
+            if (piece is ConicPiece && resolved is LinePiece && (resolved.End - resolved.Start).Length < Closes)
+            {
+                leftOut["circles and arcs of no size"] = leftOut.TryGetValue("circles and arcs of no size", out var n) ? n + 1 : 1;
+                continue;
+            }
+
+            if (resolved is LinePiece && (resolved.End - resolved.Start).Length < 1e-9)
+            {
+                continue;
+            }
+
+            kept.Add(resolved);
+        }
+
         foreach (var piece in kept)
         {
             yield return piece;
@@ -1873,8 +1900,24 @@ public static partial class DrawingSketch
         }
     }
 
-    /// <summary>A piece as Kerf's edge, of the same kind.</summary>
-    public static Edge EdgeOf(Piece piece) => piece switch
+    /// <summary>The span of an arc's angle under which it is read as its chord: ten times the 1e-9 under which Kerf can't
+    /// tell it from its whole curve (its <c>Tolerances.Parametric</c>, decision 12001). Swarf hands Kerf an arc's angles in
+    /// degrees, and the round trip can leave a span just over 1e-9 just under it (3.14 to 3.140000001 rad), which Kerf
+    /// refuses; at 1e-8 the chord is still within r·θ²/8 of the arc, 1.25e-11 mm at a kilometre.</summary>
+    private const double ShortestArc = 1e-8;
+
+    /// <summary>
+    /// A piece Kerf can build: an arc spanning less of its angle than <see cref="ShortestArc"/>, as its chord. From Kerf
+    /// 0.10.0-offline.13 (its decision 12001) such an arc is refused, <c>construction.piece-too-short</c>, which failed the
+    /// whole drawing; before, Kerf made it the whole circle, unsaid, so a DXF arc of 1e-11° came in 4π long at a radius of 2.
+    /// The chord is the arc to within r·θ²/8, 1.25e-11 mm even at the largest radius Swarf reads (<see cref="Far"/>), so
+    /// nothing is lost that a drawing can show. One whose chord is shorter than <see cref="Closes"/> is dropped and said as left out (<c>Joined</c>).
+    /// </summary>
+    private static Piece Resolvable(Piece piece) =>
+        piece is ConicPiece { Whole: false } c && c.To - c.From < ShortestArc ? new LinePiece(c.Start, c.End) : piece;
+
+    /// <summary>A piece as Kerf's edge, of the same kind (an arc too short for Kerf to resolve, as its chord).</summary>
+    public static Edge EdgeOf(Piece piece) => Resolvable(piece) switch
     {
         LinePiece l => Edge.MakeLine(l.From.To3D(), l.To.To3D()),
         BezierPiece b => Edge.MakeBezier([.. b.Points.Select(p => p.To3D())]),

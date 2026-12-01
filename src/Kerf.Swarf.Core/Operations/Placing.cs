@@ -399,10 +399,22 @@ public static class Placing
                    "that leaves it in doubt, so they may overlap.";
         }
 
-        var volume = shared.Volume;
-        var least = System.Math.Min(placed.Volume, target.Volume);
+        // The volumes measured as Swarf shows every volume (Volumes), so the shared part and the two compared are measured
+        // alike, finer where a face is on an offset surface, where Kerf's usual measure can be quietly off (a part placed
+        // against a shell of a turned spline: Kerf request 60). The exported program measures so with Kerf's own calls; Swarf
+        // reads its kept figures, said unconfirmed where the finer measure failed.
+        System.Func<Part, double> measure = Fine;
+        // <not-exported>
+        measure = part => Volumes.Of(part).Value;
+        // </not-exported>
+        var volume = measure(shared);
+        var least = System.Math.Min(measure(placed), measure(target));
+        var said = $"{Figure(volume)} mm³";
+        // <not-exported>
+        said = Volumes.Of(shared).Said(said);
+        // </not-exported>
         return volume > 1e-6 * System.Math.Max(least, 1)
-            ? $"The placed part overlaps the part it is placed against by {Figure(volume)} mm³: it goes into it, not onto it."
+            ? $"The placed part overlaps the part it is placed against by {said}: it goes into it, not onto it."
             : null;
     }
 
@@ -415,6 +427,13 @@ public static class Placing
             ? null
             : "The slide takes the face right off the face it is placed on: they are in one plane, but no part of one is over the other.";
     }
+
+    // A volume as Swarf shows it, with Kerf's own calls: to 1e-10 where a face is on an offset surface, Kerf's usual figure
+    // otherwise (Volumes, which keeps it).
+    private static double Fine(Part part) =>
+        part.Faces().Any(f => f.GeomType == GeomType.Offset)
+            ? Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)part.Shape, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 })
+            : part.Volume;
 
     private static string Figure(double x)
     {

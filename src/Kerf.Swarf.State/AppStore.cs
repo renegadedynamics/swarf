@@ -31,6 +31,27 @@ public sealed class AppStore
         _time = time ?? TimeProvider.System;
         Registry = registry ?? Registry.Default;
         _evaluator = evaluator ?? new Evaluator(Registry);
+        Landed(new WeakReference<AppStore>(this));
+    }
+
+    // A fine volume landing (Volumes.Measured, on its worker's thread) is posted to the UI thread as results are, and counted
+    // in the state, so what showed "volume: working…" is drawn again. Held weakly, so a store let go of (a test's, a window
+    // closed) isn't kept alive by the static event, and takes its handler off at the next landing. After the app has shut
+    // down, the post is the dispatcher's as every result's is.
+    private static void Landed(WeakReference<AppStore> weak)
+    {
+        Action? landed = null;
+        landed = () =>
+        {
+            if (!weak.TryGetTarget(out var store))
+            {
+                Volumes.Measured -= landed;
+                return;
+            }
+
+            store._post(() => store.Dispatch(s => s with { VolumesLanded = s.VolumesLanded + 1 }, results: true));
+        };
+        Volumes.Measured += landed;
     }
 
     public Registry Registry { get; }

@@ -174,7 +174,7 @@ public sealed record Settings(NumberUnit Length)
     public string Show(Value value) => value switch
     {
         NumberValue n => Show(n),
-        PartValue p when Length != NumberUnit.Millimetre => $"solid, {Volume(p.Part.Volume)}",
+        PartValue p when Length != NumberUnit.Millimetre => $"solid, {Operations.Volumes.Showing(p.Part, volume => volume.Said(Volume(volume.Value)))}",
         PlaneValue plane => Operations.Planes.Describe(plane.Plane, Length),
         AxisValue axis => Operations.Planes.Describe(axis.Axis, Length),
         SketchValue k when Length != NumberUnit.Millimetre => k.Summary.Replace($"{NumberValue.Format(k.Sketch.Area)} mm²", Area(k.Sketch.Area), StringComparison.Ordinal),

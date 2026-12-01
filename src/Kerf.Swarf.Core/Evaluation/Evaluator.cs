@@ -2269,8 +2269,21 @@ public sealed class Evaluator
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
-        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => BuiltIn.WithVolume(operation, operation.Evaluate(inputs)), run, token,
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, operation.Evaluate(inputs))), run, token,
             value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+    }
+
+    // A solid with a face on an offset surface has its volume measured finely here, off the app's thread, waiting under the
+    // node's cancellation (in force as its work runs), before its result is given, so the app finds it measured and never
+    // measures it itself (Volumes).
+    private static Value Warmed(Value value)
+    {
+        if (value is PartValue part)
+        {
+            Volumes.Warm(part.Part);
+        }
+
+        return value;
     }
 
     // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's

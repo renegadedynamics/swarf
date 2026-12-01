@@ -229,6 +229,139 @@ public sealed class ImportTests
     }
 
     [Fact]
+    public async Task An_edge_too_short_for_Kerf_to_tell_from_its_whole_circle_is_said_as_it_is_read()
+    {
+        // Kerf 0.10.0-offline.13 (its decision 12001): an edge on a periodic curve spanning less of its parameter than the
+        // kernel resolves (1e-9) was read as the whole curve, unsaid, and is now kept as the file gives it, with the warning
+        // construction.piece-too-short. Kerf's own file (its StepShortPieceTests): a sliver of a plane between an arc of a
+        // circle of radius 1e5, 5e-10 radians long, and its chord; set here beside a box, as Swarf imports solids.
+        static string R(double v) { var t = v.ToString("R", CultureInfo.InvariantCulture); return t.Contains('.', StringComparison.Ordinal) ? t : t.Contains('E', StringComparison.Ordinal) ? t.Replace("E", ".E", StringComparison.Ordinal) : t + "."; }
+        static string Sliver(double angle) => string.Join('\n',
+            $"#100001=CARTESIAN_POINT('',({R(1e5)},0.,0.));", $"#100002=CARTESIAN_POINT('',({R(1e5 * Math.Cos(angle))},{R(1e5 * Math.Sin(angle))},0.));",
+            "#100011=VERTEX_POINT('',#100001);", "#100012=VERTEX_POINT('',#100002);",
+            "#100020=DIRECTION('',(0.,0.,1.));", "#100021=DIRECTION('',(1.,0.,0.));", "#100019=DIRECTION('',(0.,-1.,0.));",
+            "#100022=CARTESIAN_POINT('',(0.,0.,0.));", "#100025=AXIS2_PLACEMENT_3D('',#100022,#100020,#100021);",
+            $"#100030=CIRCLE('',#100025,{R(1e5)});",
+            "#100033=VECTOR('',#100019,1.);", "#100034=LINE('',#100002,#100033);", "#100036=PLANE('',#100025);",
+            "#100040=EDGE_CURVE('',#100011,#100012,#100030,.T.);", "#100041=EDGE_CURVE('',#100012,#100011,#100034,.T.);",
+            "#100050=ORIENTED_EDGE('',*,*,#100040,.T.);", "#100051=ORIENTED_EDGE('',*,*,#100041,.T.);",
+            "#100060=EDGE_LOOP('',(#100050,#100051));", "#100062=FACE_OUTER_BOUND('',#100060,.T.);",
+            "#100064=ADVANCED_FACE('',(#100062),#100036,.T.);", "#100065=OPEN_SHELL('',(#100064));", "#100066=SHELL_BASED_SURFACE_MODEL('',(#100065));",
+            "#100070=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));", "#100071=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));",
+            "#100072=(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT());",
+            "#100073=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),#100070,'distance_accuracy_value','');",
+            "#100074=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#100073))GLOBAL_UNIT_ASSIGNED_CONTEXT((#100070,#100071,#100072))REPRESENTATION_CONTEXT('',''));",
+            "#100075=MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(#100066),#100074);",
+            "#100080=APPLICATION_CONTEXT('automotive design');", "#100081=PRODUCT_CONTEXT('',#100080,'mechanical');", "#100082=PRODUCT('sliver','sliver','',(#100081));",
+            "#100083=PRODUCT_DEFINITION_FORMATION('','',#100082);", "#100084=PRODUCT_DEFINITION_CONTEXT('part definition',#100080,'design');",
+            "#100085=PRODUCT_DEFINITION('','',#100083,#100084);", "#100086=PRODUCT_DEFINITION_SHAPE('','',#100085);", "#100087=SHAPE_DEFINITION_REPRESENTATION(#100086,#100075);",
+            "");
+        var box = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 10, 10)));
+        var end = box.LastIndexOf("ENDSEC;", StringComparison.Ordinal);
+        byte[] With(double angle) => Encoding.ASCII.GetBytes(box.Insert(end, Sliver(angle)));
+
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "sliver.step", With(5e-10)));
+        Assert.Equal(1000, value.Part.Volume, 6);
+        var said = Assert.Single(value.Warnings, w => w.Code == "swarf.import-step-piece-too-short");
+        Assert.Equal("Some edges of sliver.step are pieces of a circle or other closed curve too short for Kerf to tell from the whole curve. " +
+                     "Kerf kept them as the file gives them; where one is on a solid imported, a cut, fillet or other operation that meets it may take it for the whole curve, or fail.", said.Message);
+        Assert.StartsWith("Look over the result", said.Try, StringComparison.Ordinal);
+        // Kerf's words count the edges and name them by the file's numbers.
+        Assert.Contains("1 edge of the STEP data (#100040)", said.Detail, StringComparison.Ordinal);
+        // The sliver, a face of no solid, is left out and said, as any is; Kerf's words name the edge by the file's number, not
+        // by a shape, so the warning says "where one is on a solid imported", true here, where it isn't, and where it is.
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-left-out");
+
+        // Ten times longer, it is resolved, and nothing is said of it.
+        var longer = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "sliver.step", With(5e-9)));
+        Assert.DoesNotContain(longer.Warnings, w => w.Code == "swarf.import-step-piece-too-short");
+    }
+
+    [Fact]
+    public async Task A_drawings_arc_too_short_for_Kerf_to_resolve_is_read_as_its_chord_never_as_the_whole_circle()
+    {
+        // Kerf 0.10.0-offline.12 made an arc spanning less than 1e-9 of its angle the whole circle, unsaid: a DXF arc of
+        // radius 2 from 10° to 10.00000000001° came in as an edge 4π long, a whole circle beside the square. Offline.13
+        // refuses it (construction.piece-too-short, its decision 12001), which failed the whole drawing. It is its chord to
+        // within r·θ²/8, so it is read as that: here 3.5e-13 long, shorter than a path closes by, dropped and said.
+        const string tiny = "0\r\nARC\r\n10\r\n20\r\n20\r\n0\r\n40\r\n2\r\n50\r\n10\r\n51\r\n10.00000000001\r\n";
+        var sketch = await Drawing("tiny.dxf", Dxf(4, Square + tiny));
+        Assert.Equal(4, sketch.Sketch.Area, 9);
+        Assert.Equal(8, sketch.Sketch.Edges().Sum(e => e.Length), 9);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle);
+        // Dropped, it is said once, as an arc of no size.
+        Assert.Contains("1 circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
+
+        // At a radius of 1e5 and 5e-10 radians (2.8647889757e-8°) the chord is 5e-5 long, and kept, a line.
+        const string far = "0\r\nARC\r\n10\r\n0\r\n20\r\n0\r\n40\r\n100000\r\n50\r\n0\r\n51\r\n2.8647889757e-8\r\n";
+        var chord = await Drawing("far.dxf", Dxf(4, Square + far));
+        Assert.Equal(4, chord.Sketch.Area, 9);
+        var line = Assert.Single(chord.Sketch.Edges(), e => e.Center().X > 1000);
+        Assert.Equal(GeomType.Line, line.GeomType);
+        Assert.Equal(5e-5, line.Length, 12);
+
+        // Should a sketch or an import come to such a piece some other way, it is said as a curve drawn too short; any other
+        // operation's, as an edge it made, never with advice to draw a line.
+        var piece = ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("construction.piece-too-short"), "Kerf's words."));
+        var sketched = Explain.Error(Flow.Sketch, "Sketch", null, piece);
+        Assert.Equal("A curve of the sketch is a piece of a circle or other closed curve too short for Kerf to tell from the whole curve, so Kerf refused it rather than make the whole curve.", sketched.Message);
+        Assert.StartsWith("Find the tiny arc", sketched.Try, StringComparison.Ordinal);
+        Assert.StartsWith("A curve of the import drawing is", Explain.Error(BuiltIn.ImportDrawingId, "Import drawing", null, piece).Message, StringComparison.Ordinal);
+        var filleted = Explain.Error("op.fillet", "Fillet", null, piece);
+        Assert.Equal("Making the fillet, Kerf came to a piece of a circle or other closed curve too short to tell from the whole curve, so it refused it rather than make the whole curve.", filleted.Message);
+        Assert.Equal("Change a size of the fillet a little (0.01 mm will do), so that no edge it makes is that short a piece of a curve.", filleted.Try);
+        Assert.DoesNotContain("line", filleted.Try, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.01, 9e-9)]
+    [InlineData(0.01, 1e-8)]
+    [InlineData(0.01, 1.1e-8)]
+    [InlineData(1.0, 9e-9)]
+    [InlineData(1.0, 1e-8)]
+    [InlineData(1.0, 1.1e-8)]
+    [InlineData(1000.0, 9e-9)]
+    [InlineData(1000.0, 1e-8)]
+    [InlineData(1000.0, 1.1e-8)]
+    public async Task A_drawings_arc_either_side_of_the_chord_threshold_is_read_without_error(double radius, double span)
+    {
+        // Under 1e-8 rad an arc is read as its chord, as Kerf refuses one under 1e-9 and Swarf's degrees can carry a span
+        // just over that just under it (the review's 3 of 957 spans, such as 3.14 to 3.140000001); over it, an arc. Never an
+        // error, never a whole circle; a chord of no length is dropped and said as left out.
+        var entity = FormattableString.Invariant($"0\r\nARC\r\n10\r\n500\r\n20\r\n0\r\n40\r\n{radius:R}\r\n50\r\n179.908747671078\r\n51\r\n{179.908747671078 + span * 180 / Math.PI:R}\r\n");
+        var value = await Imported(BuiltIn.ImportDrawingId, "edge.dxf", Encoding.UTF8.GetBytes(Dxf(4, Square + entity)));
+        var sketch = Assert.IsType<SketchValue>(value);
+        TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
+            $"r {radius} span {span}: edges {string.Join(" ", sketch.Sketch.Edges().Select(e => $"{e.GeomType}:{e.Length:R}"))} | {string.Join(" | ", sketch.Warnings.Select(w => w.Code + ": " + w.Message))}"));
+        Assert.Equal(4, sketch.Sketch.Area, 9);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle && e.Length > 2 * Math.PI * radius * 0.5);
+        // The arc's place: 3.14 rad round its centre at (500, 0), far from the square at the origin.
+        var at = (X: 500 + radius * Math.Cos(3.14), Y: radius * Math.Sin(3.14));
+        var arc = sketch.Sketch.Edges().Where(e => Math.Abs(e.Center().X - at.X) < 1e-3 && Math.Abs(e.Center().Y - at.Y) < 1e-3).ToList();
+        if (span < 1e-8 * 0.99)
+        {
+            // Its chord: at a kilometre 9e-6 long, a line, the path nearly closed and said so; shorter than the 1e-6 a path
+            // closes by, dropped and said as left out, never vanishing unsaid.
+            Assert.DoesNotContain(arc, e => e.GeomType == GeomType.Circle);
+            if (radius * span < DrawingSketch.Closes)
+            {
+                Assert.Contains("circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeomType.Line).Length, 9);
+            }
+        }
+        else if (span > 1e-8 * 1.01 && radius * span > DrawingSketch.Closes)
+        {
+            Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeomType.Circle).Length, 9);
+        }
+
+        // Whatever came of it, something is said unless the arc is in the sketch.
+        Assert.True(arc.Count > 0 || sketch.Warnings.Count > 0, "the arc vanished unsaid");
+    }
+
+    [Fact]
     public async Task Data_that_isnt_STEP_is_an_error_in_Swarfs_words_with_Kerfs_as_the_detail()
     {
         var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "nonsense.step", Encoding.ASCII.GetBytes("hello, this is not STEP")));

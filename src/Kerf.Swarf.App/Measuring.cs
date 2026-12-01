@@ -861,6 +861,7 @@ public static class Measuring
     private static Reading Together(IReadOnlyList<ModelShape> parts, Settings settings)
     {
         double solids = 0, meshes = 0;
+        var confirmed = true;
         foreach (var part in parts)
         {
             if (MeshValue.Of(part) is { } mesh)
@@ -874,12 +875,16 @@ public static class Measuring
             }
             else if (part is Part solid)
             {
-                solids += solid.Volume;
+                // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
+                var volume = Core.Operations.Volumes.Of(solid);
+                solids += volume.Value;
+                confirmed &= volume.Confirmed;
             }
         }
 
-        return new Reading("Volume", Volume(settings, solids + meshes),
-                           $"{Volume(settings, solids)} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles");
+        var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed);
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)),
+                           $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles");
     }
 
     /// <summary>
@@ -907,7 +912,9 @@ public static class Measuring
             };
             if (shape is Part part)
             {
-                readings.Add(new Reading("Volume", Volume(settings, part.Volume)));
+                // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
+                var volume = Core.Operations.Volumes.Of(part);
+                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))));
             }
             else if (parts is not null)
             {

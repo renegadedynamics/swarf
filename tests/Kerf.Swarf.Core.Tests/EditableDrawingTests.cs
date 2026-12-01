@@ -153,6 +153,20 @@ public sealed class EditableDrawingTests
     // ----- What each curve becomes, exactly
 
     [Fact]
+    public void An_arc_too_short_for_Kerf_dropped_as_left_out_is_counted_once_though_the_drawing_is_planned_twice()
+    {
+        // Make editable plans the drawing, then builds it, which plans again; a tiny arc (radius 1, 10° to 10.00000000001°)
+        // read as its chord, too short to keep, was counted on the drawing at each, "2 circles and arcs of no size". Planning
+        // tallies its own now, never changing the drawing.
+        var square = Lw((0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0));
+        const string tiny = "0\r\nARC\r\n10\r\n50\r\n20\r\n0\r\n40\r\n1\r\n50\r\n10\r\n51\r\n10.00000000001\r\n";
+        var import = Import("tiny.dxf", Dxf(square + tiny));
+        var made = Made(import);
+        Assert.Equal(1, made.LeftOut["circles and arcs of no size"]);
+        Assert.Equal(1, Made(import).LeftOut["circles and arcs of no size"]);
+    }
+
+    [Fact]
     public async Task A_DXF_outline_of_lines_and_arcs_becomes_lines_and_arcs_joined_and_held_level_and_upright_where_the_file_is()
     {
         // A 40 × 20 plate with corners rounded 5 mm, as a closed LWPOLYLINE with bulges (tan 22.5° for a quarter turn).

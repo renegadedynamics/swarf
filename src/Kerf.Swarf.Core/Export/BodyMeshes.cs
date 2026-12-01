@@ -490,7 +490,9 @@ public static class BodyMeshes
             throw new ShapeExportException($"{called} gave no triangles to write.", "swarf.export-not-meshed");
         }
 
-        var exact = solid.Volume;
+        // The solid's volume as Swarf shows it (Volumes): Kerf's usual figure can be quietly off on offset faces.
+        var held = Operations.Volumes.OfShape(solid);
+        var exact = held.Value;
         if (mesh.Volume < 0 && exact > 0)
         {
             throw new ShapeExportException($"{called}'s mesh is inside out: its triangles face inwards, so a slicer would print its inside.",
@@ -513,7 +515,7 @@ public static class BodyMeshes
         if (exact > 0 && double.IsFinite(area) && Math.Abs(Math.Abs(mesh.Volume) - exact) > 1.25 * settings.Millimetres * area + 1e-9 * exact)
         {
             notices.Add(new Notice("swarf.mesh-off-tolerance",
-                                   $"{called}'s mesh encloses {NumberValue.Format(Math.Abs(mesh.Volume))} mm³ where the solid holds {NumberValue.Format(exact)} mm³: " +
+                                   $"{called}'s mesh encloses {NumberValue.Format(Math.Abs(mesh.Volume))} mm³ where the solid holds {held.Said($"{NumberValue.Format(exact)} mm³")}: " +
                                    $"more than a tolerance of {Tolerance(settings)} accounts for, so somewhere the mesh is further off the true surface.")
             {
                 Try = "Look at the file in the slicer before printing; a finer tolerance may keep closer.",

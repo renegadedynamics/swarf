@@ -96,6 +96,18 @@ public static class StepImport
                 {
                     Detail = ErrorValue.Words(d.Message),
                 },
+                // An edge on a circle or other closed curve spanning less of it than Kerf resolves (Kerf 0.10.0-offline.13, its
+                // decision 12001): Kerf's edge builder refuses such a piece, where OCCT made it the whole curve unsaid, so the
+                // reader keeps the edge as the file gives it, and an operation on it may still take it for the whole curve or
+                // fail. Kerf carries no count as a value; its words, the detail, count the edges and name them by the file's numbers, which don't say whether an edge is on a solid Swarf imports or on a face it leaves out, so the words hold either way.
+                var c when c == Kerf.Construction.ShapeFactory.PieceTooShort => new Notice("swarf.import-step-piece-too-short",
+                    $"Some edges of {file.Name} are pieces of a circle or other closed curve too short for Kerf to tell from the whole curve. " +
+                    "Kerf kept them as the file gives them; where one is on a solid imported, a cut, fillet or other operation that meets it may take it for the whole curve, or fail.")
+                {
+                    Try = "Look over the result wherever an operation meets the file's tiniest curved edges; if one comes out wrong, export the file again " +
+                          "from the program that made it with that sliver removed, or at a finer tolerance.",
+                    Detail = ErrorValue.Words(d.Message),
+                },
                 _ => Notice.From(d) with { Message = $"Kerf warned as it read {file.Name}." },
             });
         }

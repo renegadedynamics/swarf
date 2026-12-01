@@ -293,8 +293,19 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.12`** (30 November 2026,
-  `kerf/offline-12`), Kerf's `integration/offline` at e188a8175, which adds to offline.11 allowances that take in the gaps a
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.13`** (30 November 2026,
+  `kerf/offline-13`), Kerf's `integration/offline` at 3893948b3, which adds to offline.12 an offset's size checked against a
+  proved enclosure, so a solid turned from a spline shells where it was refused (K-34, decision 12101; C10's *Changed* of
+  30 November, `kerf/offline-13`), loose boxes that hold what they bound across a periodic surface's seam and on a part
+  of a Bézier surface (K-40, decisions 12401 to 12406; an optimal box can still fall short where `AdjustFaceBox` cuts it,
+  12403, or at extreme weights, 12406, left to K-40b), a piece of a periodic curve too short to resolve refused, never
+  made whole (decision 12001, `construction.piece-too-short`), and a sweep's section measure proved where it was sampled
+  (decisions 12201 to 12203). Swarf compiled unchanged. Probed against offline.12, on 99 models (offline.12's 93 and six
+  of its own) the faces, edges and vertices come out alike in count, order, orientation and place, with the same volumes,
+  areas, made-by, selections, and optimal and loose boxes, to the last bit; and Check fit's 42 cases and the aligned
+  proof's six bolts give the same kinds, codes, words, figures, leasts and allowances to the last bit (C30's *Changed* of
+  30 November, `kerf/offline-13`). offline.12 (30 November 2026,
+  `kerf/offline-12`, Kerf at e188a8175) added to offline.11 allowances that take in the gaps a
   face's own boundary may leave where its edges are tolerant (K-31, decision 11601), every kind of copy answering "derived
   from" alike, as what it copies placed again (derive-images, decision 32716; `PatternCopies`, `CopySource` and a step's
   `Derivations` are gone, none of which Swarf called), an exact `FullRound` that refuses where no circle touches (K-33,
@@ -1557,6 +1568,74 @@ unchanged, so no node of Swarf's gives it yet. Kerf's other new refusals reach n
 sections along a guide kept in contact is refused only on a path Kerf's internal code takes, and Swarf offers no full
 round (`Operations.FullRound`, whose refusals are `modeling.no-solution`); were either to come, it reads plainly, with
 Kerf's words, as any code the table doesn't know.
+*Changed* (*proposed*, 30 November 2026, `kerf/offline-13`, Kerf 0.10.0-offline.13, its decisions 12101 and 12001):
+**a solid turned from a spline shells, and a piece of a closed curve too short for Kerf is said.** Kerf's offset makes the
+inside of such a solid an offset of a B-spline whose circles are three rational arcs, whose loose box reaches twice the
+radius out, and its size check read that box, so a right shell was refused (`result.invalid`, "it reaches 34.02 past its
+input's box and more"), said "The shell couldn't be made with walls 2 mm thick". The check now bounds such a face by its
+control hull, refined until it fits (K-34), so Shell builds Kerf's own bowls drawn in Swarf, a four-point spline closed
+by lines and revolved: leaning out, open at the rim, and waisted, open at both ends, at 0.5, 2 and 5 mm inside, each
+within 1.6e-9 of the volume by Pappus on its wall's section and its inside the thickness from the side to 1e-6, both worked
+apart from Kerf (`RevolvedSplineShellTests`). Shell outside builds too, and was found quietly wrong in two ways (the review of
+512ea9f6), now said: Kerf extends the outside wall's offset of the spline up to the open rim by an approximation (the
+leaning bowl at 2 mm: its rim a B-spline 0.003 mm out of round, the wall right away from it), and Kerf.Modeling's `Volume`,
+integrated to 1e-6, read the bowl at 0.5 mm 7115.37 mm³ where it is 7126.21 (0.15% low; 7126.2127 integrated to 1e-10,
+7126.2145 by Pappus with the side's tangent carried on to the rim, worked apart from Kerf). So an outward shell whose walls
+where a free-form face (a B-spline, Bézier or turned spline) meets an open face warns `swarf.shell-rim-approximate`, "The
+shell is built, but its outside walls over the solid's free-form faces … are approximate where they meet the open faces
+…"; and **every volume Swarf shows or reports is read through one figure, `Volumes.Of`**: for a solid with a face on an
+offset surface, measured to 1e-10, and shown so; where that measure fails, Kerf's usual figure marked "(unconfirmed)";
+for any other solid, Kerf's usual figure, bit for bit. 1e-8 isn't fine enough: it agrees with the default there (to 5e-8).
+The check is where the volume is read, not where the solid is made (round 2 warned at the Shell node, and the warning was
+lost at the next: a Move showed 7115.37 mm³), so a moved, joined or filleted shell shows the finer figure too, and so do a
+spline Loft shelled *inside* (1867.2848 mm³ at 1e-6, 1867.2997 at 1e-10, 8e-6 low) and any solid made from these. It is
+kept by the shape it is of, found by Kerf's partner (a moved copy) through an index on the shape's own hash, and held only
+weakly, so it is measured once; a step's own check that it made a volume reads Kerf's usual figure, kept alike. A compound
+of several shapes (a part of several bodies, a node's several shapes shown together) is the sum of its top-level shapes'
+figures, each kept as its own, which is Kerf's own measure of a compound (it integrates each part's faces and adds them), and
+the parts are usually nodes' results measured already. Bodies that overlap are counted in each, as in Kerf's own figure
+for a compound. The sum differs from integrating the whole at once by more than the 1e-10 asked of each part, though far
+less than anything a part's volume is used for: the bowl's shell joined to a box apart reads 8126.212684 summed (the shell's
+own 7126.212684 and 1000) and 8126.212630 integrated whole, 6.6e-9 apart and both 2.6e-7 from Pappus. A difference that
+small can still tip the last of the four places shown where a figure sits on a rounding edge, as this one does: 8126.2127
+summed, 8126.2126 whole. **Every fine measure goes through one queue,** as it can take
+seconds (10 s for the leaning bowl shelled inside, loaded) and Kerf doesn't stop one begun (it checks for cancellation only
+between faces: request 61): at most two workers (a quarter of the cores, at least one), newest asked first, a shape queued
+or begun joined, never queued twice, and a queued shape dropped before it is begun if its solid is gone or nobody wants it
+(its evaluator's wait cancelled, its node superseded, and the app not having asked); begun, it runs to its end and is kept.
+The evaluator asks after each node, waiting under the node's cancellation, so the app finds its results measured; what the
+app shows (a summary, the graph's rows, the inspector, a list's items) asks without waiting, says "volume: working…"
+meanwhile, never Kerf's usual figure, and is drawn again when a figure lands (`Volumes.Measured`, posted to the app's thread
+and counted in the state, `VolumesLanded`), so "working…" always clears by itself. Work off the app's thread that reports a
+volume (Measure, an export, Check fit, the assistants, a part placed into another) waits for it. `Volumes` is a cache,
+Swarf's one static state of the kind: weak keys, the entries, index and queue under one lock that is never held while
+measuring, finding faces or raising an event, and dropping an entry only ever costs measuring again. Where a volume is
+read: a value's summary (`PartValue.Summary`, `Settings.Show`, `NodeText`), the inspector, Measure's overall and together
+readings, the assistants' "Result", an export's check of its mesh (`BodyMeshes`), Check fit's overlap (its message and
+the panel), a part placed into another (`Placing.Overlap`) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
+copies, a thread's or taper's own measure against its formula, a body's identity in the view) stay Kerf's usual figure,
+measured alike on both sides.
+Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
+round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
+turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
+measure and extend such offsets right (request 60). **This changes a saved model's result:**
+such a shell was an error and is now a solid. Walls too thick for the bowl are still refused, now with their own causes
+(`offset.face-left-out`, `modeling.offset-failed`) where the size check refused them first. The size check's own refusal
+is still `result.invalid`, in new words ("it reaches past its input's box grown by" the allowance), with no value, so it
+reads as before, "The shell couldn't be made with walls … thick", Kerf's words beneath; it now refuses only a result whose
+proved enclosure reaches past its input, so a shell it refuses is wrong, never merely loose. A piece of a circle, ellipse
+or closed spline spanning less than 1e-9 of its parameter (`construction.piece-too-short`) was made the whole curve,
+unsaid, and is now refused: a DXF arc from 10° to 10.00000000001° came in as a whole circle 4π long beside its square, and
+on offline.13 failed the whole drawing, so a drawing's arc spanning under 1e-8 rad is read as its chord (within r·θ²/8 of
+it, 1.25e-11 mm at the 1 km Swarf reads; 1e-8, not Kerf's 1e-9, as Swarf hands Kerf degrees and the round trip left 3 of
+957 spans just over 1e-9 refused, such as 3.14 to 3.140000001), and a chord shorter than the 1e-6 a path closes by is
+dropped and said with the arcs of no size, never vanishing unsaid. A STEP file's edge that short is kept as the file gives it, with a warning in Swarf's
+words, `swarf.import-step-piece-too-short`, "… where one is on a solid imported, a cut, fillet or other operation that
+meets it may take it for the whole curve, or fail", so worded as Kerf names the edges by the file's numbers, not by shape
+(Kerf's words beneath); and `Explain` says the code, which no known way in reaches (a sketch's arc that short is refused
+first, `sketching.degenerate`), for a sketch or an import as "A curve of the sketch is a piece of a circle or other closed
+curve too short …", and for any other operation as an edge it made, "Change a size … a little", never "draw a line"
+(`ImportTests`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -5036,6 +5115,19 @@ thousandth whatever settled the distance; that is gone, and with a millionth's t
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
 search's. So C30 should read: quiet at the least gap or over, within a millionth, where Kerf proves it; borderline where
 Kerf's proof is coarser than that; too close under it. This is proposed, not settled.
+*Changed* (*proposed*, 30 November 2026, `kerf/offline-13`, Kerf 0.10.0-offline.13, its decisions 12401 to 12406):
+**nothing Check fit says moves with K-40's boxes.** Loose boxes now hold what they bound across a periodic surface's seam
+and on a part of a Bézier surface, where they could fall short, and Kerf's distance prunes by them; Check fit's own pruning (`Bounds(optimal: false)`) and the aligned proof's travel, D, read them too. Probed
+against offline.12, the 42 cases and the aligned proof's six bolts (M5, M8 and M12, 5e-5 mm aside and turned 0.0005°)
+give the same kinds, codes, words, figures, leasts and `lower`s, and Kerf's allowances, to the last bit: no box of a
+thread, plate, peg, cube, cone or nut grew, as none of them is a periodic B-spline face across its seam or a part of a
+Bézier surface (on 99 models, every operation Swarf offers, both boxes come out the same to the last bit). So the table
+above stands on offline.13: D is 0.0000501 aside, 0.0000935, 0.0000998 and 0.000109 turned, and each proved least as
+it was. Optimal boxes (`Bounds()`, which Print face and the assistants' sizes read) are unchanged on all 99, as Kerf says, but
+for one kind of face Swarf rarely makes: an offset of a ruled B-spline or Bézier surface (a shell of a ruled Loft of
+splines, say) is no longer boxed by its edges alone (12405), but its optimal box can still fall short through 12403
+(Kerf's own case is still 0.167 short). Kerf's two open gaps (12403, a trimmed face's optimal box cut back to its edges;
+12406, extreme weights) are left to K-40b.
 
 ## The viewer
 

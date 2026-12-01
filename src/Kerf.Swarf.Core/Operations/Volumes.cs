@@ -1,53 +1,543 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The volumes of solids lately measured, kept by the shape they are of (proposed, 22 November 2026). Kerf integrates a
-/// solid's volume afresh each time it is asked, which for a part with threads, hundreds of spline faces, takes seconds; and
-/// every step's result is measured (<see cref="BuiltIn.WithVolume"/>), so a Move after eight threaded holes cost two
-/// seconds of measuring the same solid again. A moved copy shares its shape (Kerf's partner: the same geometry placed
-/// elsewhere), and so its volume. Only the last few are kept.
+/// A solid's volume as Swarf shows it, the one figure every place that shows or reports a volume reads (a value's summary,
+/// the graph's rows, the inspector, Measure, the assistants' results, an export's check of its mesh, Check fit's overlap, a
+/// part placed into another, a hole's cut).
+/// <para>
+/// Kerf.Modeling's <c>Volume</c> integrates to a relative 1e-6, each curved face checked against one ten times finer, yet a
+/// face on an offset surface can agree with itself there and still be far out (Kerf 0.10.0-offline.13, the review of K-34;
+/// Kerf request 60): the leaning bowl shelled outward 0.5 mm reads 7115.3737 mm³ at 1e-6 and 7115.3741 at 1e-8, and
+/// 7126.2127 at 1e-10, against 7126.2145 by Pappus worked apart from Kerf (0.15% low, unsaid). So the volume of a solid with
+/// a face on an offset surface is measured to 1e-10, and shown so; where that measure fails, Kerf's usual figure is shown
+/// marked unconfirmed. Any other solid's is Kerf's usual figure, as faces of planes, cylinders, cones, spheres, tori and the
+/// like are measured in closed form or confirmed. The check belongs where the volume is read, not where the solid is made: a
+/// moved, joined or filleted copy of the solid is shown by the same rule (a warning on the node that made it was lost at the
+/// next).
+/// </para>
+/// <para>
+/// <b>The measuring service.</b> The finer measure can take seconds (the leaning bowl shelled inside 2 mm: 10 s on a loaded
+/// machine), Kerf can't stop it once begun (it checks for cancellation only between faces, and such a solid's time is all in
+/// one: Kerf request 61), and the app mustn't wait for it. So every fine measure goes through one queue, served by at most
+/// <see cref="Workers"/> workers, newest asked first. A shape is measured once, whoever asks: one already queued or begun is
+/// joined, never queued again. Before a queued shape is begun it is dropped if its solid is gone or nobody wants it any more
+/// (the evaluator's wait for it cancelled, its node superseded, and the app not having asked); once begun it runs to its end,
+/// and its figure is kept. The evaluator asks after each node that gives a solid (<see cref="Warm(ModelShape)"/>), waiting
+/// under the node's cancellation, so the app finds its results measured; what the app shows asks without waiting
+/// (<see cref="Shown"/>), says <see cref="Working"/> meanwhile, never Kerf's usual figure, and is told when a figure lands
+/// (<see cref="Measured"/>), so "working…" always clears by itself.
+/// </para>
+/// <para>
+/// <b>A compound</b> of several shapes (a part of several bodies, the shapes a node shows together, <c>Shown.Combined</c>) is
+/// the sum of its top-level shapes' figures, each kept and measured as a shape of its own: a shape's volume is the sum of its
+/// parts' (Kerf's own measure of a compound integrates each part's faces and adds them, overlaps counted in each, so the sum
+/// is that figure), and the parts are usually shapes measured already, nodes' own results.
+/// </para>
+/// <para>
+/// <b>A cache</b>, the one static state here: each figure is kept by the shape it is of, found by Kerf's partner (a moved copy
+/// is the same geometry placed elsewhere, so the same figure) through an index on the shape's own hash, and held only weakly
+/// (by the solid that holds the shape), so a collected solid takes its entry with it. Every entry, the index and the queue
+/// are read and written under one lock, never held while measuring, finding faces or raising an event, so there is no second
+/// lock to meet it in another order; dropping an entry only ever costs measuring again.
+/// </para>
 /// </summary>
 public static class Volumes
 {
-    private const int Kept = 64;
+    /// <summary>A volume as shown: the figure, and whether it is confirmed (false only where the finer measure failed).</summary>
+    public readonly record struct Figure(double Value, bool Confirmed)
+    {
+        /// <summary>The figure as a place says it, marked where it isn't confirmed.</summary>
+        public string Said(string figure) => Confirmed ? figure : $"{figure} (unconfirmed)";
+    }
 
-    private static readonly LinkedList<(Shape Shape, double Volume)> Recent = new();
+    /// <summary>What a volume not yet measured finely is said as, where the app shows it.</summary>
+    public const string Working = "volume: working…";
 
-    /// <summary>The part's volume: the one measured before for its shape, or measured now.</summary>
-    public static double Of(Part part)
+    /// <summary>The most fine measures made at once: Kerf's integration of one shape keeps a core busy, and the rest of the
+    /// app (meshing, evaluating) needs the others.</summary>
+    public static int Workers { get; } = Math.Clamp(Environment.ProcessorCount / 4, 1, 2);
+
+    /// <summary>Raised, on the worker's thread, when a fine measure lands: what shows a volume finds it now.</summary>
+    public static event Action? Measured;
+
+    /// <summary>Raised, on the worker's thread, as a fine measure begins, with how many are begun then (this one too): for
+    /// the tests that the queue keeps to its workers and begins nothing superseded.</summary>
+    internal static event Action<Part, int>? Beginning;
+
+    /// <summary>Raised as a caller waits for a fine measure, with the waiting thread: for the tests that the app's thread
+    /// never waits for one.</summary>
+    internal static event Action<int>? Waiting;
+
+    /// <summary>A measure to make in Kerf's place for a solid: only tests of the queue give one, slow, for solids of their
+    /// own, so no other test's figure is touched.</summary>
+    internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Func<double>> StandIns { get; } = new();
+
+    // Finer than Kerf's usual 1e-6: at 1e-8 the bowl above still reads 7115.374.
+    private const double Finer = 1e-10;
+
+    private static double Fine(Part part) => ((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer });
+
+    // A shape kept: by the solid holding it, weakly, and which of its top-level shapes it is (−1: its whole shape).
+    private sealed class Entry(ModelShape holder, int child)
+    {
+        public WeakReference<ModelShape> Holder { get; } = new(holder);
+        public int Child { get; } = child;
+        public double? Usual { get; set; }
+        public Figure? Shown { get; set; }
+        public bool? Offset { get; set; }
+        public TaskCompletionSource<Figure?>? Landing { get; set; } // while queued or begun; null given: dropped, look again
+        public bool Queued { get; set; }
+        public bool Begun { get; set; }
+        public bool AppWants { get; set; }
+        public int Waiters { get; set; }
+        public long Asked { get; set; }
+    }
+
+    private static readonly object Gate = new();
+    private static readonly Dictionary<int, List<Entry>> Index = [];
+    private static readonly List<Entry> Queue = [];
+    private static int s_workers;
+    private static int s_begun;
+    private static long s_asked;
+
+    /// <summary>
+    /// The volume shown of a solid, waiting for its fine measure if need be (under the cancellation in force): for work off
+    /// the app's thread that reports a volume (an export, the assistants, Check fit, Measure, the evaluator's warm).
+    /// </summary>
+    public static Figure Of(ModelShape part)
+    {
+        while (true)
+        {
+            var (figure, waits) = Look(part, app: false, wait: true);
+            if (figure is { } ready)
+            {
+                return ready;
+            }
+
+            Waiting?.Invoke(Environment.CurrentManagedThreadId);
+            try
+            {
+                foreach (var (_, landing) in waits)
+                {
+                    landing.WaitAsync(Kerf.Cancellation.Current).GetAwaiter().GetResult();
+                }
+            }
+            finally
+            {
+                Unwait(waits);
+            }
+        }
+    }
+
+    /// <summary>The volume shown of a shape not held as a solid (an export's body), as <see cref="Of(ModelShape)"/>.</summary>
+    public static Figure OfShape(Shape shape) => Of(new Part(shape));
+
+    /// <summary>
+    /// The volume as the app shows it, never waiting: the figure kept, or for a shape with no face on an offset surface Kerf's
+    /// usual figure (measured now if need be, as it always was); null where the fine measure hasn't landed, which this asks
+    /// for (the app is told when it lands: <see cref="Measured"/>).
+    /// </summary>
+    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false).Figure;
+
+    /// <summary>The volume as the app says it, by <paramref name="said"/>; <see cref="Working"/> where it isn't measured yet.</summary>
+    public static string Showing(ModelShape part, Func<Figure, string> said) => Shown(part) is { } figure ? said(figure) : Working;
+
+    /// <summary>
+    /// Measures a solid's volume finely, if it has a face on an offset surface, waiting under the cancellation in force (the
+    /// evaluator's, for the node that made it): cancelled, it throws at once, and the shape, if not yet begun and wanted by
+    /// nobody else, is dropped from the queue.
+    /// </summary>
+    public static void Warm(ModelShape part) => _ = Of(part);
+
+    /// <summary>As <see cref="Warm(ModelShape)"/>, under <paramref name="token"/>.</summary>
+    public static void Warm(ModelShape part, CancellationToken token)
+    {
+        using (Kerf.Cancellation.Use(token))
+        {
+            Warm(part);
+        }
+    }
+
+    /// <summary>
+    /// Kerf's usual figure (its <c>Volume</c>, to 1e-6), kept as the shown one is: for a step's check that it made a volume at
+    /// all. Never shown for a solid with a face on an offset surface.
+    /// </summary>
+    public static double Usual(ModelShape part) => UsualOf(Find(part, -1, (Shape)part.Shape), part);
+
+    /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result).</summary>
+    public static void Seed(ModelShape part, double volume)
+    {
+        var entry = Find(part, -1, (Shape)part.Shape);
+        lock (Gate)
+        {
+            entry.Usual = volume;
+        }
+    }
+
+    /// <summary>Whether a solid's fine measure is queued, begun or kept, looked at without making an entry for it: for the
+    /// tests of the queue.</summary>
+    internal static (bool Queued, bool Begun, bool Kept) StateOf(ModelShape part)
     {
         var shape = (Shape)part.Shape;
-        lock (Recent)
+        var hash = shape.Located(default).GetHashCode();
+        lock (Gate)
         {
-            for (var node = Recent.First; node is not null; node = node.Next)
+            var entry = Index.TryGetValue(hash, out var bucket)
+                ? bucket.FirstOrDefault(e => e.Holder.TryGetTarget(out var held) && (ReferenceEquals(held, part) && e.Child < 0 || PartnerOf(e, held, shape)))
+                : null;
+            return entry is null ? (false, false, false) : (entry.Queued, entry.Begun, entry.Shown is not null);
+        }
+    }
+
+    // The figure if every shape it needs is known; else, each missing one asked for, what to wait on (each counted as a
+    // waiter if waiting, kept wanted if the app asked).
+    private static (Figure? Figure, List<(Entry Entry, Task<Figure?> Landing)> Waits) Look(ModelShape part, bool app, bool wait)
+    {
+        var shape = (Shape)part.Shape;
+        var whole = Find(part, -1, shape);
+        if (Kept(whole) is { } kept)
+        {
+            return (kept, []);
+        }
+
+        if (!HasOffset(whole, part))
+        {
+            return (Keep(whole, new Figure(UsualOf(whole, part), true)), []);
+        }
+
+        // A compound of several shapes: the sum of theirs (see the class's remarks), each its own entry.
+        var children = shape.Type == ShapeType.Compound ? shape.Children.ToList() : [];
+        var units = children.Count > 1 ? children.Select((c, i) => (Entry: Find(part, i, c), Part: (ModelShape?)null, Shape: c)).ToList() : [(Entry: whole, Part: part, Shape: shape)];
+
+        var waits = new List<(Entry, Task<Figure?>)>();
+        double sum = 0;
+        var confirmed = true;
+        foreach (var (entry, own, unit) in units)
+        {
+            var known = Kept(entry);
+            if (known is null && own is null)
             {
-                if (node.Value.Shape.IsPartner(shape))
+                var piece = new Part(unit);
+                if (!HasOffset(entry, piece))
                 {
-                    Recent.Remove(node);
-                    Recent.AddFirst(node);
-                    return node.Value.Volume;
+                    known = Keep(entry, new Figure(UsualOf(entry, piece), true));
                 }
+            }
+
+            if (known is { } k)
+            {
+                sum += k.Value;
+                confirmed &= k.Confirmed;
+            }
+            else
+            {
+                waits.Add((entry, Ask(entry, app, wait)));
+            }
+        }
+
+        return waits.Count > 0 ? (null, waits) : (Keep(whole, new Figure(sum, confirmed)), waits);
+    }
+
+    private static Figure? Kept(Entry entry)
+    {
+        lock (Gate)
+        {
+            return entry.Shown;
+        }
+    }
+
+    private static Figure Keep(Entry entry, Figure figure)
+    {
+        lock (Gate)
+        {
+            entry.Shown = figure;
+        }
+
+        return figure;
+    }
+
+    // Asks for a shape's fine measure: joins it if queued or begun, queues it (newest first) otherwise, and starts a worker
+    // if one is free. The app's asking keeps it wanted; a waiter is counted until it stops waiting.
+    private static Task<Figure?> Ask(Entry entry, bool app, bool wait)
+    {
+        var start = false;
+        Task<Figure?> landing;
+        lock (Gate)
+        {
+            if (entry.Shown is { } kept)
+            {
+                // Landed since it was looked at: nothing to wait for (a waiter is still counted, as Unwait takes one off).
+                if (wait)
+                {
+                    entry.Waiters++;
+                }
+
+                return Task.FromResult<Figure?>(kept);
+            }
+
+            entry.AppWants |= app;
+            if (wait)
+            {
+                entry.Waiters++;
+            }
+
+            entry.Asked = ++s_asked;
+            entry.Landing ??= new TaskCompletionSource<Figure?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!entry.Queued && !entry.Begun)
+            {
+                entry.Queued = true;
+                Queue.Add(entry);
+            }
+
+            if (s_workers < Workers && Queue.Count > 0)
+            {
+                s_workers++;
+                start = true;
+            }
+
+            landing = entry.Landing.Task;
+        }
+
+        if (start)
+        {
+            _ = Task.Run(Work, CancellationToken.None);
+        }
+
+        return landing;
+    }
+
+    // Waiters stop waiting: a shape queued but not begun that nobody wants any more is dropped.
+    private static void Unwait(List<(Entry Entry, Task<Figure?> Landing)> waits)
+    {
+        lock (Gate)
+        {
+            foreach (var (entry, _) in waits)
+            {
+                entry.Waiters--;
+                if (entry.Queued && entry.Waiters <= 0 && !entry.AppWants)
+                {
+                    _ = Drop(entry);
+                }
+            }
+        }
+    }
+
+    // Under the gate: a queued shape taken out unmeasured. Whoever still waits on it (a partner's caller, where the solid it
+    // was kept by is gone) is woken with nothing, and looks again by its own solid; whether the app had asked for it is
+    // returned, so the caller, once out of the gate, can tell the app to look again too (Measured), never leaving "working…"
+    // waiting on a rebuild for some other cause. Asked again, it is queued afresh.
+    private static bool Drop(Entry entry)
+    {
+        Queue.Remove(entry);
+        entry.Queued = false;
+        entry.Landing?.TrySetResult(null);
+        entry.Landing = null;
+        return entry.AppWants;
+    }
+
+    // A worker: takes the newest shape asked for that is still wanted and still held, measures it outside the gate, keeps
+    // the figure, says so, and goes on until the queue is empty.
+    private static void Work()
+    {
+        while (true)
+        {
+            Entry? entry = null;
+            ModelShape? holder = null;
+            var begun = 0;
+            var redraw = false;
+            lock (Gate)
+            {
+                while (Queue.Count > 0)
+                {
+                    var newest = Queue.MaxBy(e => e.Asked)!;
+                    if (!newest.Holder.TryGetTarget(out var held) || (newest.Waiters <= 0 && !newest.AppWants))
+                    {
+                        redraw |= Drop(newest);
+                        continue;
+                    }
+
+                    Queue.Remove(newest);
+                    newest.Queued = false;
+                    newest.Begun = true;
+                    (entry, holder) = (newest, held);
+                    break;
+                }
+
+                if (entry is null)
+                {
+                    s_workers--;
+                }
+                else
+                {
+                    begun = ++s_begun;
+                }
+            }
+
+            if (redraw)
+            {
+                Measured?.Invoke();
+            }
+
+            if (entry is null)
+            {
+                return;
+            }
+
+            var part = PartOf(entry, holder!);
+            Beginning?.Invoke(part, begun);
+            Figure figure;
+            try
+            {
+                // Under no caller's cancellation (Kerf's ambient one flows into tasks): the measure is shared.
+                using (Kerf.Cancellation.Use(CancellationToken.None))
+                {
+                    figure = new Figure(StandIn(part) is { } standIn ? standIn() : Fine(part), true);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                figure = new Figure(UsualOf(entry, part), false);
+            }
+
+            TaskCompletionSource<Figure?>? landing;
+            lock (Gate)
+            {
+                entry.Shown = figure;
+                entry.Begun = false;
+                s_begun--;
+                landing = entry.Landing;
+                entry.Landing = null;
+            }
+
+            landing?.TrySetResult(figure);
+            Measured?.Invoke();
+        }
+    }
+
+    // A test's stand-in for this shape, if one was given for it or its partner (a compound's part is measured as a part of
+    // its own, not as the solid the test made).
+    private static Func<double>? StandIn(Part part) =>
+        StandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+
+    // The part an entry is of: its holder's whole shape, or one of its top-level shapes.
+    private static Part PartOf(Entry entry, ModelShape holder) =>
+        entry.Child < 0 ? holder as Part ?? new Part(holder.Shape) : new Part(((Shape)holder.Shape).Children.ElementAt(entry.Child));
+
+    private static double UsualOf(Entry entry, ModelShape part)
+    {
+        lock (Gate)
+        {
+            if (entry.Usual is { } kept)
+            {
+                return kept;
             }
         }
 
         var volume = part.Volume;
-        Seed(part, volume);
+        lock (Gate)
+        {
+            entry.Usual = volume;
+        }
+
         return volume;
     }
 
-    /// <summary>Keeps a volume measured elsewhere (a threaded hole's check measures its result).</summary>
-    public static void Seed(Part part, double volume)
+    // Whether the shape has a face on an offset surface, found once for each.
+    private static bool HasOffset(Entry entry, ModelShape part)
     {
-        lock (Recent)
+        lock (Gate)
         {
-            Recent.AddFirst(((Shape)part.Shape, volume));
-            while (Recent.Count > Kept)
+            if (entry.Offset is { } known)
             {
-                Recent.RemoveLast();
+                return known;
             }
         }
+
+        var offset = part.Faces().Any(f => f.GeomType == GeomType.Offset);
+        lock (Gate)
+        {
+            entry.Offset = offset;
+        }
+
+        return offset;
+    }
+
+    // The entry for a shape, or one sharing it (its partner), made if there is none, held by the solid given; entries whose
+    // holder is gone are dropped as their bucket is read. The index is by the shape's hash with its placement taken off (Kerf
+    // hashes a shape by its geometry and its placement, and a partner has the same geometry), confirmed by Kerf's partner
+    // test, so a lookup reads one bucket, not every entry.
+    private static Entry Find(ModelShape holder, int child, Shape shape)
+    {
+        var hash = shape.Located(default).GetHashCode();
+        var redraw = false;
+        try
+        {
+            return Found(holder, child, shape, hash, ref redraw);
+        }
+        finally
+        {
+            if (redraw)
+            {
+                Measured?.Invoke();
+            }
+        }
+    }
+
+    private static Entry Found(ModelShape holder, int child, Shape shape, int hash, ref bool redraw)
+    {
+        lock (Gate)
+        {
+            if (Index.TryGetValue(hash, out var bucket))
+            {
+                for (var i = bucket.Count - 1; i >= 0; i--)
+                {
+                    var candidate = bucket[i];
+                    if (!candidate.Holder.TryGetTarget(out var held))
+                    {
+                        if (!candidate.Begun)
+                        {
+                            if (candidate.Queued)
+                            {
+                                redraw |= Drop(candidate);
+                            }
+
+                            bucket.RemoveAt(i);
+                        }
+
+                        continue;
+                    }
+
+                    if ((ReferenceEquals(held, holder) && candidate.Child == child) || PartnerOf(candidate, held, shape))
+                    {
+                        return candidate;
+                    }
+                }
+
+                if (bucket.Count == 0)
+                {
+                    Index.Remove(hash);
+                }
+            }
+            var made = new Entry(holder, child);
+            if (!Index.TryGetValue(hash, out bucket))
+            {
+                Index[hash] = bucket = [];
+            }
+
+            bucket.Add(made);
+            return made;
+        }
+    }
+
+    // Under the gate: whether an entry's shape is the partner of the one given (reading a holder's top-level shapes, which
+    // takes no lock of Swarf's).
+    private static bool PartnerOf(Entry entry, ModelShape held, Shape shape)
+    {
+        var own = entry.Child < 0 ? (Shape)held.Shape : ((Shape)held.Shape).Children.ElementAtOrDefault(entry.Child);
+        return !own.IsNull && own.IsPartner(shape);
     }
 }

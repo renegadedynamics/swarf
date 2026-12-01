@@ -301,7 +301,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({now}{ParameterLine(op, p)})");
         }
 
-        text.Append(Detail(workspace.State.ResultOf(id)));
+        // Under the call's cancellation, as the solid's volume may be waited for (Volumes.Of).
+        using (Kerf.Cancellation.Use(cancellationToken))
+        {
+            text.Append(Detail(workspace.State.ResultOf(id)));
+        }
         // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
         var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || Flow.TakesFrom(v.Node.Operation)).ToList();
         if (visible.Count > 0)
@@ -323,7 +327,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             case PartValue p:
             {
                 var b = p.Part.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {settings.Volume(p.Part.Volume)}, area {settings.Area(p.Part.Area)},");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {(Core.Operations.Volumes.Of(p.Part) is var volume ? volume.Said(settings.Volume(volume.Value)) : "")}, area {settings.Area(p.Part.Area)},");
                 text.AppendLine(CultureInfo.InvariantCulture, $"  from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 break;
             }
