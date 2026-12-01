@@ -1589,11 +1589,17 @@ for any other solid, Kerf's usual figure, bit for bit. 1e-8 isn't fine enough: i
 The check is where the volume is read, not where the solid is made (round 2 warned at the Shell node, and the warning was
 lost at the next: a Move showed 7115.37 mm³), so a moved, joined or filleted shell shows the finer figure too, and so do a
 spline Loft shelled *inside* (1867.2848 mm³ at 1e-6, 1867.2997 at 1e-10, 8e-6 low) and any solid made from these. It is
-kept by the solid, weakly, and found again for any solid sharing its shape (a moved copy), so it is measured once, when a
-volume is first shown; a step's own check that it made a volume reads Kerf's usual figure, kept alike. Where a volume is
+kept by the solid, weakly, and found again for any solid sharing its shape (a moved copy), so it is measured once; a step's
+own check that it made a volume reads Kerf's usual figure, kept alike. The finer measure can take seconds (10 s for the
+leaning bowl shelled inside, loaded), so it is never made on the app's thread: the evaluator makes it after the node that
+gives such a solid, before giving its result, waiting under the node's cancellation (a superseded evaluation stops waiting
+at once; Kerf's integration of a face doesn't stop when cancelled, request 61, so the measure runs on to its end on a task
+of its own, one at a time for each solid, and is kept for the next who asks), and what the app shows (a summary, the graph, the inspector, Measure) reads a figure that never measures finely,
+"volume: working…" until one is measured, never Kerf's usual figure. `Volumes` is a cache, Swarf's one static state of
+the kind: weak keys, every entry under a lock, and dropping an entry only ever costs measuring again. Where a volume is
 read: a value's summary (`PartValue.Summary`, `Settings.Show`, `NodeText`), the inspector, Measure's overall and together
 readings, the assistants' "Result", an export's check of its mesh (`BodyMeshes`), Check fit's overlap (its message and
-the panel) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
+the panel), a part placed into another (`Placing.Overlap`) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
 copies, a thread's or taper's own measure against its formula, a body's identity in the view) stay Kerf's usual figure,
 measured alike on both sides.
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are

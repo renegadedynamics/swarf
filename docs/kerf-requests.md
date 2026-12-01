@@ -121,7 +121,7 @@ measure proved where it was sampled (decisions 12201 to 12203). Swarf compiled u
 - *Nothing else moves. Probed against offline.12, 99 models' faces, edges and vertices, volumes, areas, made-by,
   selections and both boxes are the same to the last bit; Check fit's 42 cases and the aligned proof's six bolts give
   the same words and figures to the last bit (C30's *Changed* of 30 November, `kerf/offline-13`).*
-- *No open request is closed; request 60 is new (the review of 512ea9f6). The size check's refusal carries no value (its
+- *No open request is closed; requests 60 and 61 are new (the reviews of 512ea9f6 and 610b9b6d). The size check's refusal carries no value (its
   allowance is only in its words), which Swarf doesn't need: it says the refusal by its code, as before.*
 
 ## Taking Kerf 0.10.0-offline.12
@@ -214,6 +214,20 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
+
+### 61. A volume's integration stops when cancelled, within a face
+
+- **What:** `IntegrateVolume` (and the other mass properties) honouring the cancellation in force, `Cancellation.Current`
+  or a token given, inside a face's adaptive integration, not only between faces.
+- **Why:** Swarf measures a solid with offset faces to 1e-10 (request 60) after the node that made it, under the node's
+  cancellation, so that a superseded evaluation stops it. Kerf's `Cancellation` says everything Kerf does obeys it, but a
+  bowl turned from a spline and shelled, whose time is all in one offset face, integrates on for its full 11 s after a
+  cancel at 0.2 s. Swarf now stops waiting and lets the measure run on, alone, on a task of its own: wasted work on a
+  machine that may be busy.
+- **Example:** the leaning bowl of request 60 shelled **inwards** 2 mm; `using (Cancellation.Use(token))
+  { shape.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }); }` with `token` cancelled after 200 ms returns its figure
+  after about 11 s on a loaded machine, where `OperationCanceledException` was wanted within a moment.
+- *Raised 1 December 2026 (`kerf/offline-13`, round 4).*
 
 ### 60. An offset of a free-form face measured and extended right (two bugs)
 
