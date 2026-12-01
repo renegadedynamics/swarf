@@ -137,26 +137,45 @@ public sealed class UnconfirmedFigureTests
         Assert.Equal(1, tries);
     }
 
-    [Fact]
-    public async Task A_measure_off_the_apps_thread_that_fails_is_said_failed_in_Kerfs_words_never_working_for_ever()
+    // Kerf's ModelingException carrying one error, as Kerf.Modeling throws it (UndecidedPointTests makes it so too).
+    private static ModelingException Thrown(DiagnosticCode code, string words)
     {
-        // Any failure but Kerf's unconfirmed was lost in the task, and the app said "working…" for ever.
-        Part box = new Box(10, 20, 10);
+        var made = typeof(ModelingException).GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                                                            [typeof(string), typeof(System.Collections.Immutable.ImmutableArray<Diagnostic>), typeof(Exception)]);
+        Assert.NotNull(made); // Kerf's constructor as 0.10.0-offline.14 has it: a test of the test, if Kerf changes it
+        return (ModelingException)made.Invoke([words, System.Collections.Immutable.ImmutableArray.Create(Diagnostic.Error(code, words)), null]);
+    }
+
+    [Theory]
+    [InlineData("swarf", "not measured: a fault in Swarf", "Swarf couldn't measure this volume: a fault in Swarf's own code, not in Kerf or your model.")]
+    [InlineData("kerf-bug", "not measured: a bug in Kerf", "Kerf couldn't measure this volume: it met a fault of its own, a bug in Kerf, not a problem with your model.")]
+    [InlineData("kerf-refused", "not measured: Kerf failed", "Kerf couldn't measure this volume; its words below say why.")]
+    public async Task A_measure_off_the_apps_thread_that_fails_is_said_for_what_it_is_never_working_for_ever(string fault, string said, string message)
+    {
+        // Any failure but Kerf's unconfirmed was lost in the task, and the app said "working…" for ever. Under the one fault
+        // rule (KerfFaults, C10), a fault in Swarf's own code (a null reference thrown in Swarf's) is never put on Kerf; a bug
+        // in Kerf (engine.fault) is said as one; Kerf's refusal is said as Kerf's.
+        Part box = new Box(10, 20, 10 + fault.Length);
         var app = Environment.CurrentManagedThreadId;
-        Volumes.UsualStandIns.Add(box, () => Environment.CurrentManagedThreadId == app
-            ? ((Kerf.Topology.Shape)box.Shape).Volume
-            : throw new InvalidOperationException("The volume's stand-in failed."));
-        Volumes.AreaStandIns.Add(box, () => throw new InvalidOperationException("The area's stand-in failed."));
+        Exception Failing() => fault switch
+        {
+            "swarf" => new NullReferenceException("The stand-in's own null."),
+            "kerf-bug" => Thrown(new DiagnosticCode(KerfFaults.Fault), "Kerf's own words of its fault."),
+            _ => Thrown(new DiagnosticCode("measurement.failed"), "Kerf's own words of its refusal."),
+        };
+        Volumes.UsualStandIns.Add(box, () => Environment.CurrentManagedThreadId == app ? ((Kerf.Topology.Shape)box.Shape).Volume : throw Failing());
+        Volumes.AreaStandIns.Add(box, () => throw Failing());
 
         Unconfirmable(() => Assert.Null(Volumes.Shown(box)));
         Assert.Null(Volumes.ShownArea(box));
-        foreach (var (figure, words) in new[] { (await Landed(() => Volumes.Shown(box)), "The volume's stand-in failed."), (await Landed(() => Volumes.ShownArea(box)), "The area's stand-in failed.") })
+        foreach (var figure in new[] { await Landed(() => Volumes.Shown(box)), await Landed(() => Volumes.ShownArea(box)) })
         {
             Assert.True(figure.Failed);
             Assert.False(figure.Confirmed);
-            Assert.Equal("not measured: Kerf failed", figure.Said("2000 mm³"));
-            Assert.Contains(words, Assert.Single(figure.Warnings).Message, StringComparison.Ordinal);
-            Assert.Contains(words, Assert.Single(KerfWarnings.Said(figure.Warnings, "measure", "volume")).Detail, StringComparison.Ordinal);
+            Assert.Equal(said, figure.Said("2000 mm³"));
+            var notice = Assert.Single(KerfWarnings.Said(figure.Warnings, "measure", "volume"));
+            Assert.Equal(message, notice.Message);
+            Assert.Contains(fault == "swarf" ? "The stand-in's own null." : "Kerf's own words", notice.Detail, StringComparison.Ordinal);
         }
 
         // Said failed again, not asked again; and never kept for work off the app's thread to decide by.

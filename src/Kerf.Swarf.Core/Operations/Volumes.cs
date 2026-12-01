@@ -78,7 +78,13 @@ public static class Volumes
         /// summary has no room for the words, which the inspector, Measure and the assistants' describe say in full). Why it
         /// isn't confirmed (<see cref="IsDoubt"/>) is among the warnings, so every place that says them says it, but it is
         /// what "unconfirmed" already marks, so it alone isn't "Kerf warned" too.</summary>
-        public string Said(string figure) => Failed ? "not measured: Kerf failed" : (Confirmed, Warnings.Any(w => !IsDoubt(w))) switch
+        public string Said(string figure) => Failed ? Warnings.FirstOrDefault()?.Code.Value switch
+            {
+                KerfFaults.Fault => "not measured: a bug in Kerf",
+                SwarfFault => "not measured: a fault in Swarf",
+                _ => "not measured: Kerf failed",
+            }
+            : (Confirmed, Warnings.Any(w => !IsDoubt(w))) switch
         {
             (true, false) => figure,
             (false, false) => $"{figure} (unconfirmed)",
@@ -417,7 +423,76 @@ public static class Volumes
         AreaStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
 
     // Why Kerf failed to measure a figure for the app, in its words, as a warning the app says.
-    private static Diagnostic Failure(Exception e) => Diagnostic.FromException(e) with { Severity = Severity.Warning };
+    /// <summary>The warning of a figure the app was to show that work off its thread failed to measure because of a fault in
+    /// Swarf's own code, not Kerf's (<see cref="Failure"/>).</summary>
+    public const string SwarfFault = "swarf.measure-fault";
+
+    /// <summary>The warning of a figure the app was to show that Kerf failed to measure, refusing it (not a bug in Kerf).</summary>
+    public const string KerfFailed = "swarf.measure-failed";
+
+    // Why a measure for the app failed, as a warning the app says, under the one fault rule (KerfFaults, C10): a bug in Kerf
+    // (engine.fault: Kerf's fault found, or an exception of the kinds Kerf calls a bug thrown inside Kerf) said as Kerf's
+    // bug, in its words; Kerf's refusal of the measure said as Kerf's failure, its code and words kept in the words; and
+    // anything else, a fault in Swarf's own code (a null reference thrown in Swarf's), said as Swarf's, never put on Kerf.
+    private static Diagnostic Failure(Exception e)
+    {
+        static Diagnostic Warn(string code, string words) => Diagnostic.Warning(new DiagnosticCode(code), words);
+        var diagnostics = e switch
+        {
+            KerfFaulted f => f.Diagnostics,
+            ModelingException m => m.Diagnostics,
+            _ => [],
+        };
+        if (diagnostics.FirstOrDefault(d => d.Code.Value == KerfFaults.Fault) is { } fault)
+        {
+            return fault with { Severity = Severity.Warning };
+        }
+
+        if (e is ModelingException modeling)
+        {
+            return Warn(KerfFailed, modeling.Error.ToString());
+        }
+
+        if (Diagnostic.IsKernelBug(e) && !InSwarf(e))
+        {
+            return Diagnostic.FromException(e) is { } kerf && kerf.Code.Value == KerfFaults.Fault
+                ? kerf with { Severity = Severity.Warning }
+                : Warn(KerfFaults.Fault, $"{e.GetType().Name}: {e.Message}");
+        }
+
+        if (Diagnostic.IsKernelFailure(e) || Diagnostic.IsKernelArgumentError(e))
+        {
+            return Warn(KerfFailed, Diagnostic.FromException(e).ToString());
+        }
+
+        return Warn(SwarfFault, $"{e.GetType().Name}: {e.Message}");
+    }
+
+    // Whether an exception was thrown in Swarf's code, not Kerf's: the innermost frame of either decides (a frame of .NET's
+    // own, a LINQ call or a collection, belongs to whoever called it); one thrown in neither isn't Kerf's.
+    private static bool InSwarf(Exception e)
+    {
+        foreach (var frame in new System.Diagnostics.StackTrace(e).GetFrames())
+        {
+            var where = frame.GetMethod()?.DeclaringType?.Namespace;
+            if (where is null)
+            {
+                continue;
+            }
+
+            if (where.StartsWith("Kerf.Swarf", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (where.StartsWith("Kerf", StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>A measure to make in Kerf's place for a solid's usual volume, on whichever thread measures it: only the tests
     /// of what the app's thread does with a figure Kerf can't confirm give one, for solids of their own.</summary>

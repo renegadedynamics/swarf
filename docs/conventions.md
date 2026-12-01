@@ -1683,8 +1683,11 @@ file): where Kerf can't confirm a usual figure asked for there, it says "volume:
 it, and the app is told when the figure lands, as a fine measure's is. Kerf's first try at its usual figure can still run
 on the app's thread, for a part no step measured (every step's result is measured in its step), but at most once a
 figure: a drawing after it reads "working…" without trying again. Where the work off the app's thread fails outright (not
-Kerf's unconfirmed), the app says "not measured: Kerf failed" with Kerf's words, never "working…" for ever; work off the
-app's thread measures for itself, and fails where it does. Where the fine measure of a solid with an offset face fails,
+Kerf's unconfirmed), the app says so, never "working…" for ever, under the one fault rule (`KerfFaults`): a bug in Kerf
+(`engine.fault`) "not measured: a bug in Kerf", with Kerf's words and a request to report it; Kerf's refusal "not measured:
+Kerf failed", with Kerf's code and words; and anything else, a fault in Swarf's own code (an exception of a kind Kerf calls
+a bug but thrown in Swarf's code, as the innermost frame of Kerf's or Swarf's says), "not measured: a fault in Swarf",
+never put on Kerf. Work off the app's thread measures for itself, and fails where it does. Where the fine measure of a solid with an offset face fails,
 why is said the same way (asked 1e-10, confirmed 1e-6); it was only marked. **A solid's area is read through
 `Volumes.AreaOf`** by the same rule, kept with its volume (Measure's overall reading, the assistants' describe, an
 export's check of its mesh), where Kerf's `Area` threw; the inspector reads it by `Volumes.ShownArea`, which never measures
