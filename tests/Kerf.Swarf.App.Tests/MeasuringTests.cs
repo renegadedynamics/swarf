@@ -409,18 +409,7 @@ public sealed class MeasuringTests
     {
         // Kerf's own switch for its tests (MeasureOperations.s_confirmNothing, thread-static): every confirmation on this
         // thread fails, as on NIST CTC-02's face 369. Measure said "Kerf couldn't measure the block", with no size at all.
-        var field = typeof(Kerf.Measurement.MeasureOperations).GetField("s_confirmNothing", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(field);
-        Measurement m;
-        field.SetValue(null, true);
-        try
-        {
-            m = Measuring.Overall(new Box(40, 30, 20), Mm, "block");
-        }
-        finally
-        {
-            field.SetValue(null, false);
-        }
+        var m = Kerf.Swarf.Tests.KerfConfirmsNothing.While(() => Measuring.Overall(new Box(40, 30, 20), Mm, "block"));
 
         Assert.Null(m.Problem);
         Assert.Equal("40 × 30 × 20 mm", m.Headline);

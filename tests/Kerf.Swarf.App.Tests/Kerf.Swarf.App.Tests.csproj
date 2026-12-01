@@ -27,4 +27,8 @@
     <!-- Fails a test whose node's work began inside a scope it would inherit (InheritedScopeGuard.cs). -->
     <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Kerf's own switch that makes every confirmation fail, shared (KerfConfirmsNothing.cs). -->
+    <Compile Include="..\KerfConfirmsNothing.cs" Link="KerfConfirmsNothing.cs" />
+  </ItemGroup>
 </Project>

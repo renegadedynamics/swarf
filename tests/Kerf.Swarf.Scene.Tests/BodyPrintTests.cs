@@ -1,6 +1,4 @@
-using System.Reflection;
 using Kerf.Geometry;
-using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Topology;
 using Xunit;
@@ -17,21 +15,7 @@ namespace Kerf.Swarf.Scene.Tests;
 /// </summary>
 public sealed class BodyPrintTests
 {
-    // MeasureOperations.s_confirmNothing, thread-static, as Kerf 0.10.0-offline.13 and .14 have it.
-    private static T Unconfirmable<T>(Func<T> work)
-    {
-        var field = typeof(MeasureOperations).GetField("s_confirmNothing", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(field); // a test of the test, if Kerf changes it
-        field.SetValue(null, true);
-        try
-        {
-            return work();
-        }
-        finally
-        {
-            field.SetValue(null, false);
-        }
-    }
+    private static T Unconfirmable<T>(Func<T> work) => Kerf.Swarf.Tests.KerfConfirmsNothing.While(work);
 
     [Fact]
     public void A_body_whose_centre_Kerf_cant_confirm_has_a_print_the_same_each_time()
