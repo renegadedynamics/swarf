@@ -241,7 +241,7 @@ public static partial class BuiltIn
     /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause.
     /// </summary>
     public static Value WithVolume(Operation operation, Value value) =>
-        value is PartValue { Part: var part } && (part.Solids().Count == 0 || Volumes.Of(part) < 1e-9)
+        value is PartValue { Part: var part } && (part.Solids().Count == 0 || Volumes.Usual(part) < 1e-9)
             ? new ErrorValue(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
             {
                 Try = operation.Id == "op.revolve"
@@ -411,13 +411,13 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("openings", carriesOn: "openings"),
-        // Checked as Kerf's offsets of curved faces can be quietly off: an outward wall over a free-form face, where Kerf
-        // extends it to the opening, and the volume measured on offset faces (OffsetChecks).
+        // An outward wall over a free-form face is warned, as Kerf extends it to the opening approximately (OffsetChecks);
+        // the volume of a solid with offset faces is measured finer wherever it is shown (Volumes).
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
-            solid => OffsetChecks.Volume(OffsetChecks.Rim(
+            solid => OffsetChecks.Rim(
                 Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
                     new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
-                solid, i.Faces("openings").Faces, i.Choice("side") == "outside"), "shell")),
+                solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
         Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
     };

@@ -301,9 +301,16 @@ public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, 
 public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
-    public override string Summary => Imported is null
-        ? $"solid, {NumberValue.Format(Part.Volume)} mm³"
-        : $"solid, {(Part.Solids().Count is var n and not 1 ? $"{n} bodies, " : "")}{NumberValue.Format(Part.Volume)} mm³, from {Imported}";
+    // The volume as Swarf shows every volume (Volumes): finer where Kerf's usual measure can be quietly off.
+    public override string Summary
+    {
+        get
+        {
+            var volume = Operations.Volumes.Of(Part);
+            var said = volume.Said($"{NumberValue.Format(volume.Value)} mm³");
+            return Imported is null ? $"solid, {said}" : $"solid, {(Part.Solids().Count is var n and not 1 ? $"{n} bodies, " : "")}{said}, from {Imported}";
+        }
+    }
 
     /// <summary>
     /// Where a solid was brought in from a file (an Import STEP node's): the file and the unit it was in, as the maker reads

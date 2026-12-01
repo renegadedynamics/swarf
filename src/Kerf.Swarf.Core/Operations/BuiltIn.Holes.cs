@@ -746,10 +746,14 @@ public static partial class BuiltIn
             var all = regions.Count == 1 ? regions[0] : Checks.Ask(regions[0].Add(regions.Skip(1).Select(r => r.Shape)), regions[0].Shape, regions[1].Shape).Sure;
             // "Up to" is a most, so rounded up at Format's four places, never said under it.
             static string Most(double v) => NumberValue.Format(Checks.Rounded(v, 4, up: true));
-            var removed = all is null ? $"up to {Most(regions.Sum(r => r.Volume))}"
-                : atMost ? $"up to {Most(all.Volume)}"
-                : NumberValue.Format(all.Volume);
-            said = $"{Which(holes)} also cut{(holes.Count == 1 ? "s" : "")} away {removed} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: {why}" +
+            // As Swarf shows every volume (Volumes): what a hole cuts from a shelled part has offset faces.
+            var figures = (all is null ? regions : new List<Part> { all }).Select(p => Volumes.Of(p)).ToList();
+            var cut = new Volumes.Figure(figures.Sum(f => f.Value), figures.All(f => f.Confirmed));
+            var removed = all is null ? $"up to {Most(cut.Value)}"
+                : atMost ? $"up to {Most(cut.Value)}"
+                : NumberValue.Format(cut.Value);
+            removed = cut.Said($"{removed} mm³");
+            said = $"{Which(holes)} also cut{(holes.Count == 1 ? "s" : "")} away {removed} behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: {why}" +
                    (unmeasured.Count == 0 ? "" : $" {Which(unmeasured)} may cut away material there too: {unmeasuredSaid}");
         }
 

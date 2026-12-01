@@ -120,8 +120,7 @@ public static partial class BuiltIn
                 SketchValue s => Kerf.Modeling.Operations.Thicken(s.Sketch.Shape, amount, options),
                 var f => Kerf.Modeling.Operations.Thicken(((FacesValue)f).Faces, amount, options),
             };
-            // Its volume checked, as Kerf's measure of faces offset from curved ones can be quietly off (OffsetChecks).
-            return OffsetChecks.Volume(Combined(i, "thickening", thickened), "solid");
+            return Combined(i, "thickening", thickened);
         },
         Export = e =>
         {

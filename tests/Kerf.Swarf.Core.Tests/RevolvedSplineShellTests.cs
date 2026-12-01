@@ -136,13 +136,12 @@ public sealed class RevolvedSplineShellTests
     [Theory]
     [InlineData(0.5)]
     [InlineData(2)]
-    public async Task A_bowl_shelled_outside_is_built_and_said_to_be_approximate_at_its_rim_and_in_the_volume_shown(double t)
+    public async Task A_bowl_shelled_outside_is_built_warned_at_its_rim_and_shows_its_volume_finely(double t)
     {
         // Kerf extends the outside wall's offset of the spline up to the open rim by an approximation (at 2 mm the rim is a
         // B-spline 0.003 mm out of round), and its usual measure of the volume (1e-6) can be well out on such a solid: the
         // leaning bowl at 0.5 mm reads 7115.37 mm³ where it is 7126.21 (0.15% low), and at 2 mm 29478.07 where it is
-        // 29478.36 measured to 1e-10. Both are said (OffsetChecks): the shell is built, warned at its rim, and its volume
-        // given finer where the two measures differ.
+        // 29478.36 measured to 1e-10. The rim is warned (OffsetChecks), and the volume shown finer (Volumes).
         var (value, _) = await Shelled(Leaning, false, t, "outside");
         Say(value);
         var made = Assert.IsType<PartValue>(value);
@@ -160,11 +159,71 @@ public sealed class RevolvedSplineShellTests
         // Within 5e-6: Kerf's extension is its own approximation of the tangent carried on (2 mm: 4.2e-6 under).
         Assert.InRange(finer, expected * (1 - 5e-6), expected * (1 + 5e-6));
 
-        // The volume shown is Kerf's usual measure, further out than that, and said so with the finer figure.
+        // Kerf's usual measure is further out than that, so Swarf shows the finer figure (Volumes), never the usual one.
         Assert.True(Math.Abs(made.Part.Volume - finer) > 1e-6 * finer);
-        var volume = Assert.Single(made.Warnings, w => w.Code == Operations.OffsetChecks.VolumeOff);
-        Assert.Contains($"its volume as shown, {NumberValue.Format(made.Part.Volume)} mm³, isn't confirmed: measured more finely it is ", volume.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Take the volume as ", volume.Try, StringComparison.Ordinal);
+        var shown = Operations.Volumes.Of(made.Part);
+        Assert.True(shown.Confirmed);
+        Assert.Equal(finer, shown.Value);
+        Assert.Equal($"solid, {NumberValue.Format(finer)} mm³", made.Summary);
+    }
+
+    // The leaning bowl shelled outside 0.5 mm, then one step more: whatever comes after shows the volume as finely, as the
+    // volume is measured where it is read (a warning on the shell, as round 2 had it, was lost at the next node).
+    [Theory]
+    [InlineData("move")]
+    [InlineData("join")]
+    [InlineData("fillet")]
+    public async Task A_shell_moved_joined_or_filleted_shows_its_volume_as_finely_as_the_shell(string then)
+    {
+        var sketch = Bowl(Leaning);
+        var turned = Node("op.revolve", ("sketch", Up));
+        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(turned), ".GroupBy(Axis.Y).Last()")), ("thickness", Mm(0.5)), ("side", Choice("outside")));
+        var box = Box(10, 10, 10);
+        var away = Node("op.move", ("shape", Ref(box)), ("by", Vector(200, 0, 0)));
+        Node[] after = then switch
+        {
+            "move" => [Node("op.move", ("shape", Ref(shell)), ("by", Vector(10, 0, 0)))],
+            "join" => [box, away, Node("op.join", ("target", Ref(shell)), ("tool", Ref(away)))],
+            // The bowl's own rim, a circle where the rim's ring meets its inside, rounded a little.
+            _ => [Node("op.fillet", ("edges", Select("select.edges", Ref(shell), ".Where(GeomType.Circle).GroupBy(Axis.Y).Last()")), ("radius", Mm(0.1)))],
+        };
+        var nodes = (Node[])[sketch, turned, shell, .. after];
+        var results = await new Evaluator().Evaluate(await Filled(then == "move" || then == "fillet" ? Linked(nodes) : Graph.Of(nodes)), Token);
+        var last = results[nodes[^1].Id];
+        Say(last);
+        var made = Assert.IsType<PartValue>(last);
+        Assert.Contains(made.Part.Faces(), f => f.GeomType == GeomType.Offset);
+        var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        Assert.Equal($"solid, {NumberValue.Format(finer)} mm³", made.Summary);
+        var inches = new Settings(NumberUnit.Inch);
+        Assert.Equal($"solid, {inches.Volume(finer)}", inches.Show(made));
+        if (then != "fillet")
+        {
+            // Moved, or joined to a box well apart, it holds what the shell holds by Pappus (and the box), never the 0.15% less
+            // Kerf's usual measure gives.
+            var expected = Outside(new Meridian(Leaning), 0.5) + (then == "join" ? 1000 : 0);
+            Assert.InRange(Operations.Volumes.Of(made.Part).Value, expected * (1 - 5e-6), expected * (1 + 5e-6));
+            Assert.True(Math.Abs(made.Part.Volume - expected) > 1e-3 * expected);
+        }
+    }
+
+    [Fact]
+    public async Task A_solid_with_no_offset_face_shows_Kerfs_usual_volume_to_the_bit()
+    {
+        // A box, filleted and shelled inside: its faces are planes, cylinders and spheres, measured in closed form, so the
+        // figure shown is Kerf's usual one, bit for bit, and no finer measure is made.
+        var box = Box(40, 30, 20);
+        var round = Node("op.fillet", ("edges", Select("select.edges", Ref(box), "")), ("radius", Mm(3)));
+        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)), ("side", Choice("inside")));
+        var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, round, shell)), Token);
+        var made = Assert.IsType<PartValue>(results[shell.Id]);
+        Assert.DoesNotContain(made.Part.Faces(), f => f.GeomType == GeomType.Offset);
+        var shown = Operations.Volumes.Of(made.Part);
+        Assert.True(shown.Confirmed);
+        Assert.Equal(made.Part.Volume, shown.Value);
+        Assert.Equal($"solid, {NumberValue.Format(made.Part.Volume)} mm³", made.Summary);
+        // Where the finer measure fails, Kerf's usual figure is shown, marked so wherever it is shown.
+        Assert.Equal("7 mm³ (unconfirmed)", new Operations.Volumes.Figure(7, false).Said("7 mm³"));
     }
 
     [Fact]

@@ -364,7 +364,7 @@ public sealed class FitPanel : UserControl
             var colour = Tokens.ViewerColour(pair.Note ? Tokens.Muted : Tokens.Warning, variant);
             var label = pair.Kind switch
             {
-                FitKind.Overlap => pair.Volume is { } v ? $"overlap {FitChecks.Volume(v)}" : "overlap",
+                FitKind.Overlap => pair.Volume is { } v ? $"overlap {new Core.Operations.Volumes.Figure(v, pair.VolumeConfirmed).Said(FitChecks.Volume(v))}" : "overlap",
                 FitKind.Touching => "touching",
                 FitKind.Unchecked => "not checked",
                 _ => pair.Distance is { } d ? $"{FitChecks.Mm(d)} mm" : "",
