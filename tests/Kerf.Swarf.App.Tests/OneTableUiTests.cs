@@ -1,0 +1,384 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// One table for every key (the roadmap's keys step 1; C15's keys and navigation, D1 to D8), through the app, headless:
+/// every command a key can reach has a stable id, and the ids Swarf knows are exactly those offered; a one-character key
+/// acts only where the model has the focus (the view or the graph) and the Single-letter keys switch is on, never in a
+/// control that takes typed letters; sketch mode's letters are rows that can be changed; Shift+G shows or hides the rest
+/// of the model in every mode; a node's key in sketch mode says why it does nothing; a figure or a punctuation key is the
+/// key in that place on the keyboard; and the modal owners take their keys ahead of any row.
+/// </summary>
+public sealed class OneTableUiTests
+{
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    private static (Window Window, MainView View) Open(IPreferences? preferences = null)
+    {
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        var kept = preferences ?? new MemoryPreferences();
+        kept.Set("welcome-seen", "yes");
+        view.UsePreferences(kept);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    private static async Task<Node> Plate(MainView view)
+    {
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        await view.OpenExampleAsync(Graph.Of(plate), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Model.Session.FitAll(animate: false);
+        view.Graph.Focus();
+        return plate;
+    }
+
+    // A plate and a sketch beside it, the plate selected: one document for a test that goes into sketch mode and out,
+    // never a second opened over one edited (which would ask, and wait for ever headless).
+    private static async Task<(Node Plate, Node Sketch)> PlateAndSketch(MainView view)
+    {
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(plate, sketch), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Graph.Focus();
+        return (plate, sketch);
+    }
+
+    private static async Task EnterSketch(MainView view, Node sketch)
+    {
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settle(view);
+        view.Model.Focus();
+    }
+
+    private static async Task<Node> Sketching(MainView view)
+    {
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Model.Focus();
+        return sketch;
+    }
+
+    private static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None, PhysicalKey physical = PhysicalKey.None, string? symbol = null) =>
+        window.KeyPress(key, modifiers, physical, symbol);
+
+    // A view turned away from fitting, so a fit is seen as the camera's destination changing.
+    private static Viewer.CameraPose Turned(MainView view)
+    {
+        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Left);
+        view.Model.Session.PointerMove(600, 450);
+        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        return view.Model.Session.Destination;
+    }
+
+    private static IEnumerable<string> Said(MainView view) => view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).OfType<string>();
+
+    // ----- Ids
+
+    [AvaloniaFact]
+    public async Task Every_id_swarf_knows_is_offered_and_every_command_offered_has_one_swarf_knows()
+    {
+        var (window, view) = Open();
+        var (plate, sketch) = await PlateAndSketch(view);
+        var offered = new HashSet<string>(StringComparer.Ordinal);
+        var operations = view.Store.Registry.All.Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+        void Take() => offered.UnionWith(view.PaletteCommands().Select(i => i.CommandId).OfType<string>().Where(id => !operations.Contains(id))
+                                             .Concat(view.WindowCommands().Select(c => c.Id)));
+
+        // Every state the palette offers differently in: a node selected; a function being edited; sketch mode.
+        Take();
+        view.Store.Dispatch(s => Commands.NewFunction(s, "Function"));
+        await Settle(view);
+        Take();
+        view.Store.Dispatch(s => Commands.EditFunction(s, null));
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+        await EnterSketch(view, sketch);
+        Take();
+
+        var known = SwarfKeys.Commands.Where(id => !SwarfKeys.HeadOnly.ContainsKey(id)).ToHashSet(StringComparer.Ordinal);
+        Assert.Empty(offered.Except(known).Order(StringComparer.Ordinal)); // offered, and not among the ids Swarf knows (or a head's own)
+        Assert.Empty(known.Except(offered).Order(StringComparer.Ordinal)); // known, and offered nowhere
+        Assert.All(SwarfKeys.HeadOnly.Keys, id => Assert.DoesNotContain(id, offered)); // a head's own, offered without the head
+
+        // Every row of Swarf's own names a command Swarf has.
+        Assert.All(SwarfKeys.Rows, r => Assert.True(view.Known(r.Command), $"{r.Chord} names {r.Command}, which Swarf hasn't got."));
+        window.Close();
+    }
+
+    // ----- Where one character acts
+
+    [AvaloniaFact]
+    public async Task A_one_character_key_acts_with_the_view_or_the_graph_focused()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        var turned = Turned(view);
+        view.Graph.Focus();
+        Press(window, Key.F);
+        await Settle(view);
+        Assert.NotEqual(turned, view.Model.Session.Destination);
+
+        turned = Turned(view);
+        view.Model.Focus();
+        Press(window, Key.F);
+        await Settle(view);
+        Assert.NotEqual(turned, view.Model.Session.Destination);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("a text box")]
+    [InlineData("a choice")]
+    [InlineData("a checkbox")]
+    [InlineData("a button in the sidebar")]
+    [InlineData("an open menu")]
+    public async Task A_one_character_key_does_nothing_where_the_focus_is_not_on_the_model(string where)
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        var turned = Turned(view);
+        Control focused = where switch
+        {
+            "a text box" => view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "KeysSearch"),
+            "a choice" => view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "NavigationPreset"),
+            "a checkbox" => view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "ZoomToPointer"),
+            "a button in the sidebar" => view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "KeysResetAll"),
+            _ => view.Graph,
+        };
+        focused.Focus();
+        if (where == "an open menu")
+        {
+            Press(window, Key.F10, RawInputModifiers.Shift);
+            await Settle(view);
+            Assert.NotNull(view.OpenMenu);
+        }
+
+        Press(window, Key.F, RawInputModifiers.None, PhysicalKey.F, "f");
+        Press(window, Key.E, RawInputModifiers.Shift, PhysicalKey.E, "E");
+        await Settle(view);
+        Assert.Equal(turned, view.Model.Session.Destination); // F didn't fit
+        Assert.Equal("part.box", view.Store.State.SelectedNode!.Operation); // Shift+E added no Extrude
+        view.OpenMenu?.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_single_letter_keys_switch_turns_every_one_character_key_off_and_leaves_ctrl_and_alt_working()
+    {
+        var preferences = new MemoryPreferences();
+        var (window, view) = Open(preferences);
+        var plate = await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "SingleLetters").IsChecked = false;
+        await Settle(view);
+        Assert.Equal("off", preferences.Get(KeyTable.SingleLettersPreference));
+        Assert.False(view.Keys.SingleLetters);
+
+        var turned = Turned(view);
+        view.Graph.Focus();
+        Press(window, Key.F);
+        Press(window, Key.E, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Equal(turned, view.Model.Session.Destination);
+        Assert.Equal(plate.Id, view.Store.State.Selected);
+        Press(window, Key.D, RawInputModifiers.Control); // Ctrl chords still work
+        await Settle(view);
+        Assert.Equal(2, view.Store.State.Graph.Nodes.Count);
+        window.Close();
+
+        // Kept for the next run.
+        var (again, next) = Open(preferences);
+        await Settle(next);
+        Assert.False(next.Keys.SingleLetters);
+        again.Close();
+    }
+
+    // ----- Sketch mode's letters, rows of the sketching context
+
+    [AvaloniaFact]
+    public async Task A_sketch_tools_letter_can_be_changed_and_its_old_letter_no_longer_chooses_it()
+    {
+        var (window, view) = Open();
+        await Sketching(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("sketch.circle", KeyChord.Parse("K")!);
+        await Settle(view);
+        Assert.Equal("K", view.Keys.Shown("sketch.circle"));
+        Assert.Equal("K", Avalonia.Automation.AutomationProperties.GetAcceleratorKey(view.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "SketchCircle")));
+        view.Model.Focus();
+        Press(window, Key.C);
+        await Settle(view);
+        Assert.NotEqual(SketchTool.Circle, view.Store.State.Sketching!.Tool);
+        Press(window, Key.K);
+        await Settle(view);
+        Assert.Equal(SketchTool.Circle, view.Store.State.Sketching!.Tool);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Shift_G_shows_or_hides_the_rest_of_the_model_in_every_mode_and_G_is_the_polygon_in_sketch_mode()
+    {
+        var (window, view) = Open();
+        var (_, sketch) = await PlateAndSketch(view);
+        var behind = view.Store.State.View.ModelBehind;
+        Press(window, Key.G, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.NotEqual(behind, view.Store.State.View.ModelBehind);
+        Press(window, Key.G);
+        await Settle(view);
+        Assert.Equal(behind, view.Store.State.View.ModelBehind);
+
+        await EnterSketch(view, sketch);
+        behind = view.Store.State.View.ModelBehind;
+        Press(window, Key.G, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.NotEqual(behind, view.Store.State.View.ModelBehind);
+        Assert.NotEqual(SketchTool.Polygon, view.Store.State.Sketching!.Tool);
+        Press(window, Key.G);
+        await Settle(view);
+        Assert.Equal(SketchTool.Polygon, view.Store.State.Sketching!.Tool);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Key.D, "duplicating")]
+    [InlineData(Key.C, "copying")]
+    [InlineData(Key.E, "suppressing")]
+    [InlineData(Key.G, "grouping")]
+    [InlineData(Key.A, "selecting every node")]
+    public async Task A_nodes_key_in_sketch_mode_says_why_it_does_nothing(Key key, string what)
+    {
+        var (window, view) = Open();
+        await Sketching(view);
+        view.Graph.Focus();
+        var graph = view.Store.State.Graph;
+        Press(window, key, RawInputModifiers.Control);
+        await Settle(view);
+        Assert.Same(graph, view.Store.State.Graph);
+        Assert.Contains(Said(view), t => t.Contains($"In sketch mode {what} works on the graph's nodes", StringComparison.Ordinal));
+        window.Close();
+    }
+
+    // ----- Figures and punctuation by their place
+
+    [AvaloniaFact]
+    public async Task A_punctuation_key_is_the_key_in_that_place_and_shown_by_the_makers_own_label_once_pressed()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        string Shown() => view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "KeysRow.view.back")
+                              .GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text!;
+        Assert.Contains("[ (US label)", Shown(), StringComparison.Ordinal);
+
+        // A German keyboard: ü where a US keyboard has [. Previous view, as [ is.
+        var start = view.Model.Session.Destination;
+        Turned(view);
+        view.Graph.Focus();
+        Press(window, Key.Oem1, RawInputModifiers.None, PhysicalKey.BracketLeft, "ü");
+        await Settle(view);
+        Assert.Equal(start, view.Model.Session.Destination);
+        view.ShowKeys();
+        await Settle(view);
+        Assert.StartsWith("Ü, the view", Shown(), StringComparison.Ordinal);
+        Assert.Equal("Ü", view.PaletteCommands().Single(i => i.CommandId == "view.back").Shortcut);
+
+        // The layout changed to UK: learnt again at the next press.
+        view.Graph.Focus();
+        Press(window, Key.OemOpenBrackets, RawInputModifiers.None, PhysicalKey.BracketLeft, "[");
+        await Settle(view);
+        view.ShowKeys();
+        await Settle(view);
+        Assert.StartsWith("[, the view", Shown(), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    // ----- The modal owners, ahead of every row
+
+    [AvaloniaFact]
+    public async Task A_figure_starts_a_size_while_a_shape_is_drawn_ahead_of_the_views_5()
+    {
+        var (window, view) = Open();
+        await Sketching(view);
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 1, true, false));
+        await Settle(view);
+        var orthographic = view.Store.State.View.Orthographic;
+        view.Model.Focus();
+        Press(window, Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5");
+        await Settle(view);
+        Assert.Equal(orthographic, view.Store.State.View.Orthographic); // not the view's 5
+        Assert.NotNull(view.Model.Session.Entry); // a size being typed
+
+        // In the size's box a letter is typed, never a tool's row.
+        Press(window, Key.C, RawInputModifiers.None, PhysicalKey.C, "c");
+        await Settle(view);
+        Assert.Equal(SketchTool.Line, view.Store.State.Sketching!.Tool);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Key.Enter, RawInputModifiers.None, "Enter")]
+    [InlineData(Key.Space, RawInputModifiers.None, "Space")]
+    [InlineData(Key.Up, RawInputModifiers.Alt, "Alt+Up")]
+    [InlineData(Key.Home, RawInputModifiers.None, "Home")]
+    [InlineData(Key.PageDown, RawInputModifiers.None, "Page Down")]
+    public async Task In_the_view_enter_space_the_arrows_and_home_may_be_given(Key key, RawInputModifiers modifiers, string written)
+    {
+        // D6: fixed in a list, a text box or the graph, where they move or press; the view's to give. Shadowing the graph's
+        // own, which the page says.
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Change("view.fit");
+        window.KeyPress(key, modifiers, PhysicalKey.None, null);
+        await Settle(view);
+        Assert.False(view.KeysPage!.Capturing);
+        Assert.Equal(written, view.Keys.Shown("view.fit"));
+        window.Close();
+    }
+}

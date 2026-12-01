@@ -1,17 +1,25 @@
+using System.Text.RegularExpressions;
 using Avalonia.Input;
-using Kerf.Swarf.App.Views;
 using Kerf.Swarf.State;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
-/// The key table (C15, proposed): chords read and written as the palette writes them, the keys that can't be bound,
-/// the maker's keys kept in the preferences and read back (what can't be read falls back to Swarf's own and says so),
-/// a clash resolved by giving the key over, and which keys a change makes act or fall silent.
+/// The key table (C15's keys and navigation, D1 to D8): chords read and written as the palette writes them, figures and
+/// punctuation read by their place on the keyboard; Swarf's own rows, every one in a context, none twice; a press looked
+/// up in its contexts, most particular first, a one-character key only where the model has the focus and the switch is
+/// on; the keys that can't be given, by context, head and platform; the maker's changes kept in the preferences and read
+/// back, whatever can't be read said and Swarf's own used; and a clash given over only when the maker says so.
 /// </summary>
 public sealed class KeyTableTests
 {
+    private static KeyChord K(string text) => KeyChord.Parse(text) ?? throw new InvalidOperationException(text);
+
+    private static readonly KeyLookup InTheView = new([KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false);
+    private static readonly KeyLookup Sketching = new([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false);
+    private static readonly KeyLookup Elsewhere = new([KeyContext.Everywhere], ModelFocused: false, BackspaceDeletes: false);
+
     [Theory]
     [InlineData("Ctrl+Shift+F", "Ctrl+Shift+F")]
     [InlineData("Shift+E", "Shift+E")]
@@ -23,8 +31,8 @@ public sealed class KeyTableTests
     [InlineData("F8", "F8")]
     [InlineData("Ctrl+'", "Ctrl+'")]
     [InlineData("Delete", "Delete")]
-    public void A_chord_reads_and_writes_as_the_palette_writes_it(string text, string written) =>
-        Assert.Equal(written, KeyChord.Parse(text)!.Text);
+    [InlineData("Ctrl+Alt+Shift+Up", "Ctrl+Alt+Shift+Up")]
+    public void A_chord_reads_and_writes_as_the_palette_writes_it(string text, string written) => Assert.Equal(written, K(text).Text);
 
     [Theory]
     [InlineData("")]
@@ -39,180 +47,398 @@ public sealed class KeyTableTests
         Assert.Equal(new KeyChord(Key.K, Ctrl: true), KeyChord.Of(Key.K, KeyModifiers.Meta));
         Assert.Equal(new KeyChord(Key.D5), KeyChord.Of(Key.NumPad5, KeyModifiers.None));
         Assert.Null(KeyChord.Of(Key.LeftShift, KeyModifiers.Shift));
-        Assert.Equal([KeyChord.Parse("F8")!, KeyChord.Parse("Ctrl+'")!], KeyChord.All("F8 or Ctrl+'"));
-        Assert.Equal([new KeyChord(Key.L)], KeyChord.All("L or Alt+wheel"));
     }
 
     [Theory]
-    [InlineData("Esc")]
-    [InlineData("Tab")]
-    [InlineData("Shift+Tab")]
-    [InlineData("Enter")]
-    [InlineData("Space")]
-    [InlineData("Alt+Up")]
-    [InlineData("Ctrl+Shift+Left")]
-    [InlineData("Delete")]
-    [InlineData("Backspace")]
-    [InlineData("F1")]
-    [InlineData("F2")]
-    [InlineData("Menu")]
-    [InlineData("Shift+F10")]
-    [InlineData("Ctrl+Z")]
-    [InlineData("Ctrl+Shift+Z")]
-    [InlineData("Ctrl+C")]
-    [InlineData("Ctrl+V")]
-    [InlineData("Ctrl+A")]
-    [InlineData("Ctrl+K")]
-    [InlineData("Ctrl+S")]
-    [InlineData("Ctrl+Shift+S")]
-    [InlineData("Ctrl+W")]
-    [InlineData("Ctrl+Q")]
-    [InlineData("Alt+F4")]
-    [InlineData("F11")]
-    [InlineData("Ctrl+1")]
-    [InlineData("Home")]
-    public void A_key_with_a_settled_meaning_cant_be_given_to_a_command(string key) =>
-        Assert.NotNull(KeyTable.Fixed(KeyChord.Parse(key)!));
+    // A German keyboard's ü is where a US one has [; a French one's & is the 1 key, its ( the 5; a UK keyboard's # is
+    // where a US one's \ is. Each is the key in that place, whatever the layout calls it.
+    [InlineData(Key.Oem1, PhysicalKey.BracketLeft, KeyModifiers.None, "[")]
+    [InlineData(Key.Oem4, PhysicalKey.Minus, KeyModifiers.None, "-")]
+    [InlineData(Key.D1, PhysicalKey.Digit1, KeyModifiers.Shift, "Shift+1")]
+    [InlineData(Key.Oem7, PhysicalKey.Digit5, KeyModifiers.None, "5")]
+    [InlineData(Key.OemQuestion, PhysicalKey.Backslash, KeyModifiers.None, "\\")]
+    [InlineData(Key.OemQuotes, PhysicalKey.Quote, KeyModifiers.Meta, "Ctrl+'")]
+    // A letter is the letter the layout gives: a French keyboard's A is where a US one has Q.
+    [InlineData(Key.A, PhysicalKey.Q, KeyModifiers.None, "A")]
+    public void Figures_and_punctuation_are_read_by_their_place_and_letters_by_the_layout(Key key, PhysicalKey physical, KeyModifiers modifiers, string chord) =>
+        Assert.Equal(chord, KeyChord.Of(key, modifiers, physical)!.Text);
 
     [Theory]
-    [InlineData("Shift+E")]
-    [InlineData("Ctrl+Shift+F")]
-    [InlineData("F7")]
-    [InlineData("G")]
-    [InlineData("Ctrl+D")]
-    [InlineData("Alt+F")]
-    public void Other_keys_can_be_given(string key) => Assert.Null(KeyTable.Fixed(KeyChord.Parse(key)!));
+    [InlineData("F", true)]
+    [InlineData("Shift+E", true)]
+    [InlineData("5", true)]
+    [InlineData("Shift+1", true)]
+    [InlineData("[", true)]
+    [InlineData("Ctrl+D", false)]
+    [InlineData("Alt+F", false)]
+    [InlineData("F8", false)]
+    [InlineData("Space", false)]
+    [InlineData("Up", false)]
+    public void One_character_keys_are_letters_figures_and_punctuation_with_shift_or_alone(string key, bool single) =>
+        Assert.Equal(single, K(key).SingleCharacter);
 
     [Fact]
-    public void Sketch_modes_letters_are_a_layer_of_their_own_said_for_a_key_given_one()
+    public void A_label_is_learnt_from_a_plain_press_learnt_again_as_the_layout_changes_and_forgotten_for_a_dead_key()
     {
-        Assert.Contains("Select tool", KeyTable.InSketchMode(KeyChord.Parse("S")!), StringComparison.Ordinal);
-        Assert.Contains("Centre rectangle tool", KeyTable.InSketchMode(KeyChord.Parse("Shift+R")!), StringComparison.Ordinal);
-        Assert.Contains("size", KeyTable.InSketchMode(KeyChord.Parse("5")!), StringComparison.Ordinal);
-        Assert.Null(KeyTable.InSketchMode(KeyChord.Parse("Shift+E")!));
-        Assert.Null(KeyTable.InSketchMode(KeyChord.Parse("Ctrl+S")!));
+        var labels = new KeyLabels();
+        var bracket = K("[");
+        Assert.True(labels.UsLabel(bracket.Key));
+        Assert.Equal("[", bracket.Label(labels));
+        labels.Learn(KeyModifiers.Shift, PhysicalKey.BracketLeft, "Ü"); // with Shift: the key's other character, not learnt
+        Assert.True(labels.UsLabel(bracket.Key));
+        labels.Learn(KeyModifiers.None, PhysicalKey.BracketLeft, "ü"); // German
+        Assert.Equal("Ctrl+Ü", K("Ctrl+[").Label(labels));
+        Assert.False(labels.UsLabel(bracket.Key));
+        labels.Learn(KeyModifiers.None, PhysicalKey.BracketLeft, "["); // the layout changed to UK
+        Assert.Equal("[", bracket.Label(labels));
+        labels.Learn(KeyModifiers.None, PhysicalKey.BracketLeft, "ü");
+        labels.Learn(KeyModifiers.None, PhysicalKey.BracketLeft, null); // French: a dead key (^), typing nothing yet
+        Assert.True(labels.UsLabel(bracket.Key));
+        Assert.Equal("[", bracket.Label(labels));
+        labels.Learn(KeyModifiers.None, PhysicalKey.Digit1, "&"); // French
+        Assert.Equal("Shift+&", K("Shift+1").Label(labels));
+        labels.Learn(KeyModifiers.None, PhysicalKey.Q, "a"); // a letter is never relabelled
+        Assert.Equal("A", K("A").Label(labels));
+    }
+
+    // ----- Swarf's own
+
+    [Fact]
+    public void Swarfs_own_keys_have_no_clash_and_no_one_character_key_outside_the_view_or_a_sketch()
+    {
+        Assert.Null(KeyTable.Defaults.Clash());
+        Assert.DoesNotContain(SwarfKeys.Rows, r => r.Chord.SingleCharacter && r.Context is not (KeyContext.View or KeyContext.Sketching));
+        Assert.All(SwarfKeys.Rows, r => Assert.Equal(KeySource.SwarfsOwn, r.Source));
+        Assert.All(SwarfKeys.Rows, r => Assert.False(string.IsNullOrWhiteSpace(r.Why), $"{r.Chord} for {r.Command} says no why."));
     }
 
     [Fact]
-    public void The_keys_swarf_adds_are_none_of_the_fixed_or_sketch_modes_or_the_palettes_own()
+    public void Every_command_id_is_unique_and_area_dot_verb_in_hyphened_lower_case()
     {
-        foreach (var (command, key) in KeyTable.Added)
+        var shape = new Regex("^[a-z]+\\.[a-z0-9]+(-[a-z0-9]+)*$");
+        Assert.Equal(SwarfKeys.Commands.Count, SwarfKeys.Commands.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(SwarfKeys.Commands, id => Assert.Matches(shape, id));
+        Assert.All(SwarfKeys.HeadOnly.Keys, id => Assert.Contains(id, SwarfKeys.Commands));
+        Assert.All(Enum.GetValues<SketchTool>(), t => Assert.Contains(SwarfKeys.Tool(t), SwarfKeys.Commands));
+    }
+
+    [Theory]
+    // Ctrl+1 to 8: the desktop's to give in the view; the browsers' tab keys; fixed outside the view everywhere.
+    [InlineData("Ctrl+1", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Ctrl+8", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, false)]
+    [InlineData("Ctrl+1", KeyContext.View, KeyHead.Browser, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+1", KeyContext.View, KeyHead.VsCodeViewer, KeyPlatform.Linux, true)]
+    [InlineData("Ctrl+1", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    // The arrows: the view's to give; the graph's and a list's elsewhere.
+    [InlineData("Up", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, false)]
+    [InlineData("Shift+Left", KeyContext.Sketching, KeyHead.Browser, KeyPlatform.Windows, false)]
+    [InlineData("Alt+Right", KeyContext.View, KeyHead.VsCodeViewer, KeyPlatform.Mac, false)]
+    [InlineData("Up", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Alt+Up", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    // Ctrl+arrows: Windows' and Linux's to give in the view; macOS's (moving between desktops) and VS Code's.
+    [InlineData("Ctrl+Left", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Ctrl+Left", KeyContext.View, KeyHead.Desktop, KeyPlatform.Linux, false)]
+    [InlineData("Ctrl+Left", KeyContext.View, KeyHead.Browser, KeyPlatform.Windows, false)]
+    [InlineData("Ctrl+Left", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, true)]
+    [InlineData("Ctrl+Left", KeyContext.View, KeyHead.Browser, KeyPlatform.Mac, true)]
+    [InlineData("Ctrl+Left", KeyContext.View, KeyHead.VsCodeViewer, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+Shift+Left", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, false)]
+    // Space, Enter, Home, End, Page Up and Page Down: the view's to give, fixed elsewhere.
+    [InlineData("Space", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Space", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Enter", KeyContext.View, KeyHead.Browser, KeyPlatform.Windows, false)]
+    [InlineData("Enter", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Home", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Page Down", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    // Always fixed.
+    [InlineData("Esc", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Tab", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Shift+Tab", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Delete", KeyContext.Sketching, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Backspace", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, true)]
+    [InlineData("F1", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("F2", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Menu", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Shift+F10", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("F10", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("F11", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Alt+F4", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+Z", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+Shift+Z", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, true)]
+    [InlineData("Ctrl+C", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+V", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+A", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+K", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+S", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+Shift+S", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+W", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+Q", KeyContext.View, KeyHead.Desktop, KeyPlatform.Linux, true)]
+    [InlineData("Ctrl+P", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+Space", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("=", KeyContext.Sketching, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("-", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    // The platform's own, Cmd on a Mac: hide and minimise.
+    [InlineData("Ctrl+H", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, true)]
+    [InlineData("Ctrl+M", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Mac, true)]
+    [InlineData("Ctrl+H", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Ctrl+M", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Linux, false)]
+    [InlineData("Ctrl+H", KeyContext.View, KeyHead.Browser, KeyPlatform.Windows, true)]
+    // A browser's: a new tab, the address, reload.
+    [InlineData("Ctrl+T", KeyContext.Everywhere, KeyHead.Browser, KeyPlatform.Linux, true)]
+    [InlineData("Ctrl+T", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Linux, false)]
+    [InlineData("Ctrl+L", KeyContext.View, KeyHead.VsCodeViewer, KeyPlatform.Windows, true)]
+    // GNOME's window keys.
+    [InlineData("Alt+F2", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Linux, true)]
+    [InlineData("Alt+F2", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    // VS Code's own.
+    [InlineData("Ctrl+Shift+P", KeyContext.Everywhere, KeyHead.VsCodeViewer, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+B", KeyContext.View, KeyHead.VsCodeViewer, KeyPlatform.Mac, true)]
+    [InlineData("Ctrl+B", KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac, false)]
+    // A text box keeps what it types and edits with; a chord with Ctrl or Alt it has no use for can be given there.
+    [InlineData("J", KeyContext.TextBox, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Shift+J", KeyContext.TextBox, KeyHead.Desktop, KeyPlatform.Windows, true)]
+    [InlineData("Ctrl+J", KeyContext.TextBox, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    // Free.
+    [InlineData("Shift+E", KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Ctrl+Shift+F", KeyContext.Everywhere, KeyHead.Browser, KeyPlatform.Mac, false)]
+    [InlineData("F7", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("G", KeyContext.Sketching, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Ctrl+D", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData("Alt+F", KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Mac, false)]
+    public void What_cant_be_given_is_by_context_head_and_platform(string key, KeyContext context, KeyHead head, KeyPlatform platform, bool refused) =>
+        Assert.Equal(refused, KeyTable.Fixed(K(key), context, head, platform) is not null);
+
+    [Fact]
+    public void A_refusal_names_the_key_as_the_platform_does()
+    {
+        Assert.Contains("Cmd+H is macOS's", KeyTable.Fixed(K("Ctrl+H"), KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac), StringComparison.Ordinal);
+        Assert.Contains("Cmd+Left is macOS's", KeyTable.Fixed(K("Ctrl+Left"), KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac), StringComparison.Ordinal);
+        Assert.Contains("Ctrl+Z is every text box's", KeyTable.Fixed(K("Ctrl+Z"), KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows), StringComparison.Ordinal);
+        Assert.Contains("Cmd+Z is every text box's", KeyTable.Fixed(K("Ctrl+Z"), KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac), StringComparison.Ordinal);
+    }
+
+    // ----- Looking a key up
+
+    [Fact]
+    public void A_key_is_looked_up_in_its_most_particular_context_first()
+    {
+        var keys = KeyTable.Defaults;
+        Assert.Equal("view.model-behind", keys.Find(K("G"), InTheView)?.Command);
+        Assert.Equal("sketch.polygon", keys.Find(K("G"), Sketching)?.Command); // sketch mode's tool, ahead of the view's letter
+        Assert.Equal("view.model-behind", keys.Find(K("Shift+G"), InTheView)?.Command);
+        Assert.Equal("view.model-behind", keys.Find(K("Shift+G"), Sketching)?.Command); // in every mode (owner, 1 December 2026)
+        Assert.Equal("view.fit", keys.Find(K("F"), Sketching)?.Command); // the view's letters still act in sketch mode, where no tool has them
+        Assert.Equal("sketch.delete", keys.Find(K("Delete"), Sketching)?.Command);
+        Assert.Equal("node.delete", keys.Find(K("Delete"), InTheView)?.Command);
+        Assert.Equal("node.duplicate", keys.Find(K("Ctrl+D"), Elsewhere)?.Command);
+        Assert.Equal("app.step-back", keys.Find(K("Esc"), Elsewhere)?.Command);
+        Assert.Equal("select.previous", keys.Find(K("Up"), InTheView)?.Command); // the graph's, until the view has arrows of its own
+    }
+
+    [Fact]
+    public void A_one_character_key_acts_only_where_the_model_has_the_focus_and_the_switch_is_on()
+    {
+        var keys = KeyTable.Defaults;
+        Assert.Null(keys.Find(K("F"), Elsewhere with { Contexts = [KeyContext.View, KeyContext.Everywhere] }));
+        Assert.Null(keys.Find(K("Shift+E"), Elsewhere with { Contexts = [KeyContext.View, KeyContext.Everywhere] }));
+        var off = keys.WithSingleLetters(false);
+        Assert.Null(off.Find(K("F"), InTheView));
+        Assert.Null(off.Find(K("Shift+E"), InTheView)); // Shift with a letter is one character too
+        Assert.Null(off.Find(K("5"), InTheView));
+        Assert.Null(off.Find(K("L"), Sketching));
+        Assert.Equal("node.duplicate", off.Find(K("Ctrl+D"), InTheView)?.Command); // Ctrl and Alt chords still work
+        Assert.Equal("node.move-up", off.Find(K("Alt+Up"), InTheView)?.Command);
+        Assert.Equal("problems.next", off.Find(K("F8"), InTheView)?.Command);
+    }
+
+    [Fact]
+    public void Backspace_deletes_the_node_only_where_it_is_the_delete_key_and_the_sketchs_selection_in_sketch_mode()
+    {
+        var keys = KeyTable.Defaults;
+        Assert.Null(keys.Find(K("Backspace"), InTheView));
+        Assert.Equal("node.delete", keys.Find(K("Backspace"), InTheView with { BackspaceDeletes = true })?.Command);
+        Assert.Equal("sketch.delete", keys.Find(K("Backspace"), Sketching)?.Command);
+        Assert.Equal("Delete", keys.Shown("node.delete")); // a Mac's keyboard calls Backspace delete
+    }
+
+    // ----- The maker's keys
+
+    [Fact]
+    public void Several_keys_a_change_replacing_a_commands_keys_and_put_back()
+    {
+        var keys = KeyTable.Defaults;
+        Assert.Equal("F8 or Ctrl+'", keys.Shown("problems.next"));
+        Assert.Equal("L or Alt+wheel", keys.Shown("view.list-under"));
+        Assert.Equal("G or Shift+G", keys.Shown("view.model-behind"));
+        var added = keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true);
+        Assert.Equal("F or Shift+J", added.Shown("view.fit"));
+        Assert.Equal("F", KeyTable.Own("view.fit"));
+        var changed = keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: false);
+        Assert.Equal("Shift+J", changed.Shown("view.fit"));
+        Assert.Null(changed.Find(K("F"), InTheView)); // a default moved away does nothing
+        Assert.Equal("view.fit", changed.Find(K("Shift+J"), InTheView)?.Command);
+        Assert.Equal(KeySource.Mine, changed.Find(K("Shift+J"), InTheView)?.Source);
+        Assert.Equal("F", changed.Reset("view.fit").Shown("view.fit"));
+        Assert.Empty(changed.Give("view.fit", KeyContext.View, K("F"), add: false).Changes); // its own key again: no change kept
+        Assert.Null(changed.Without("view.fit", KeyContext.View, K("Shift+J")).Shown("view.fit"));
+    }
+
+    [Fact]
+    public void A_key_given_over_is_taken_from_its_holder_in_that_context_only()
+    {
+        var keys = KeyTable.Defaults;
+        Assert.Equal("op.extrude", keys.Holder(K("Shift+E"), KeyContext.View)?.Command);
+        var given = keys.Give("view.fit", KeyContext.View, K("Shift+E"), add: false);
+        Assert.Null(given.Shown("op.extrude"));
+        Assert.Equal("view.fit", given.Find(K("Shift+E"), InTheView)?.Command);
+        Assert.Null(given.Clash());
+        // G in the view to Fit: the Polygon tool keeps G in sketch mode, and the rest of the model keeps Shift+G.
+        var g = keys.Give("view.fit", KeyContext.View, K("G"), add: false);
+        Assert.Equal("sketch.polygon", g.Find(K("G"), Sketching)?.Command);
+        Assert.Equal("Shift+G", g.Shown("view.model-behind"));
+    }
+
+    [Fact]
+    public void A_one_character_key_given_to_a_command_of_everywhere_acts_in_the_view()
+    {
+        Assert.Equal(KeyContext.Everywhere, KeyTable.Home("file.import"));
+        Assert.Equal(KeyContext.View, KeyTable.Where("file.import", K("J")));
+        Assert.Equal(KeyContext.Everywhere, KeyTable.Where("file.import", K("Ctrl+J")));
+        Assert.Equal(KeyContext.Sketching, KeyTable.Home("sketch.relation-horizontal"));
+        Assert.Equal(KeyContext.View, KeyTable.Home("view.grid"));
+        Assert.Equal(KeyContext.Everywhere, KeyTable.Home("node.suppress")); // a toggle's state: its toggle's
+    }
+
+    [Fact]
+    public void A_shadowed_key_is_said_naming_both_commands_and_both_contexts()
+    {
+        string Title(string id) => id switch { "view.fit" => "Fit", "sketch.polygon" => "Polygon", "file.import" => "Import", "node.duplicate" => "Duplicate", _ => id };
+        var keys = KeyTable.Defaults;
+        var g = keys.Give("view.fit", KeyContext.View, K("G"), add: false).Shadowing(K("G"), KeyContext.View, "view.fit", Title);
+        Assert.Equal("In sketch mode G stays Polygon's (sketching's keys come first); in the view outside sketch mode it is Fit's.", g);
+        var j = keys.Give("file.import", KeyContext.Everywhere, K("Ctrl+J"), add: false).Give("view.fit", KeyContext.View, K("Ctrl+J"), add: true);
+        Assert.Equal("With the view or the graph focused Ctrl+J is Fit's; elsewhere it stays Import's (everywhere).",
+                     j.Shadowing(K("Ctrl+J"), KeyContext.View, "view.fit", Title));
+        var d = keys.Give("sketch.polygon", KeyContext.Sketching, K("Ctrl+D"), add: true);
+        Assert.Equal("In sketch mode Ctrl+D is Polygon's; outside sketch mode it stays Duplicate's (everywhere).",
+                     d.Shadowing(K("Ctrl+D"), KeyContext.Sketching, "sketch.polygon", Title));
+        Assert.Null(keys.Shadowing(K("Shift+J"), KeyContext.View, "view.fit", Title));
+    }
+
+    [Fact]
+    public void A_toggles_states_show_and_follow_its_key()
+    {
+        var keys = KeyTable.Defaults.Give("node.suppress", KeyContext.Everywhere, K("Ctrl+Shift+X"), add: false);
+        Assert.Equal("Ctrl+Shift+X", keys.Shown("node.suppress-toggle"));
+        Assert.Equal("Ctrl+Shift+X", keys.Shown("node.unsuppress"));
+        Assert.Equal("node.suppress-toggle", Assert.Single(keys.Changes).Command);
+    }
+
+    // ----- Kept on this machine
+
+    private static (KeyTable Table, IReadOnlyList<string> Problems) Read(string? keys, string? set = null, string? letters = null,
+        KeyHead head = KeyHead.Desktop, KeyPlatform platform = KeyPlatform.Windows)
+    {
+        var preferences = new MemoryPreferences();
+        if (keys is not null)
         {
-            var chord = KeyChord.Parse(key)!;
-            Assert.Null(KeyTable.Fixed(chord));
-            Assert.Null(KeyTable.InSketchMode(chord));
-            Assert.True(chord is { Shift: true, Ctrl: false, Alt: false }, $"{command}'s key {key} isn't Shift and a letter.");
+            preferences.Set(KeyTable.Preference, keys);
         }
 
-        Assert.Equal(KeyTable.Added.Count, KeyTable.Added.Values.Distinct().Count());
-        // Shift+I, a second way to copy beside Mirror's I, is sketch mode's Pattern in a line, which its tools' letters leave be.
-        Assert.Equal("Shift+I", KeyTable.Added[KeyTable.PatternInALine]);
-        Assert.Contains("Mirror tool", KeyTable.InSketchMode(KeyChord.Parse("I")!), StringComparison.Ordinal);
-    }
+        if (set is not null)
+        {
+            preferences.Set(KeyTable.SetPreference, set);
+        }
 
-    private static PaletteItem Item(string title, string? keys, Action? run = null) => new(title, "Test", "x", run ?? (() => { }), keys);
+        if (letters is not null)
+        {
+            preferences.Set(KeyTable.SingleLettersPreference, letters);
+        }
 
-    private static readonly PaletteItem[] Items =
-    [
-        Item("Fit", "F"), Item("Next", "F8 or Ctrl+'"), Item("Duplicate", "Ctrl+D"), Item("Export", null),
-        new("Extrude", "Features", "x", () => { }, Id: "op.extrude"),
-    ];
-
-    [Fact]
-    public void The_defaults_are_the_palettes_own_and_the_ones_swarf_adds()
-    {
-        var applied = KeyTable.Defaults.Apply(Items);
-        Assert.Equal("F", applied[0].Shortcut);
-        Assert.Equal("F", applied[0].Default);
-        Assert.Null(applied[3].Shortcut);
-        Assert.Equal("Shift+E", applied[4].Shortcut); // added
-        // The window's own handler acts on its defaults as ever: only a key added here is the table's to act on.
-        Assert.Null(KeyTable.Bound(applied, KeyChord.Parse("F")!));
-        Assert.Equal("Extrude", KeyTable.Bound(applied, KeyChord.Parse("Shift+E")!)?.Title);
-        Assert.False(KeyTable.Freed(applied, KeyChord.Parse("F")!));
+        return KeyTable.Read(preferences, head, platform);
     }
 
     [Fact]
-    public void A_key_given_to_a_command_acts_and_its_old_default_falls_silent_unless_another_has_it()
+    public void The_makers_keys_are_kept_as_the_set_the_switch_and_the_changes_and_read_back()
     {
-        var applied = KeyTable.Defaults.Apply(Items);
-        var table = KeyTable.Defaults.With(applied, "Fit", KeyChord.Parse("Shift+G"));
-        applied = table.Apply(Items);
-        Assert.Equal("Shift+G", applied[0].Shortcut);
-        Assert.Equal("Fit", KeyTable.Bound(applied, KeyChord.Parse("Shift+G")!)?.Title);
-        Assert.True(KeyTable.Freed(applied, KeyChord.Parse("F")!)); // F does nothing now
-        // F given to Export: F is Export's, never Fit's.
-        table = table.With(applied, "Export", KeyChord.Parse("F"));
-        applied = table.Apply(Items);
-        Assert.Equal("Export", KeyTable.Bound(applied, KeyChord.Parse("F")!)?.Title);
-        Assert.False(KeyTable.Freed(applied, KeyChord.Parse("F")!));
-    }
-
-    [Fact]
-    public void A_key_given_over_is_taken_from_the_command_that_had_it_and_a_default_given_back_is_forgotten()
-    {
-        var applied = KeyTable.Defaults.Apply(Items);
-        Assert.Equal("Duplicate", KeyTable.Holder(applied, KeyChord.Parse("Ctrl+D")!)?.Title);
-        var table = KeyTable.Defaults.With(applied, "Export", KeyChord.Parse("Ctrl+D"));
-        applied = table.Apply(Items);
-        Assert.Null(applied[2].Shortcut); // Duplicate gave it over
-        Assert.Equal("Ctrl+D", applied[3].Shortcut);
-        Assert.Equal("Export", KeyTable.Bound(applied, KeyChord.Parse("Ctrl+D")!)?.Title);
-
-        table = table.With(applied, "Duplicate", KeyChord.Parse("Ctrl+D"));
-        Assert.False(table.Mine.ContainsKey("Duplicate")); // its own default again: nothing kept
-        Assert.Null(table.Mine["Export"]); // which gave it back
-        Assert.Empty(table.Reset("Export").Mine);
-    }
-
-    [Fact]
-    public void The_makers_keys_are_kept_and_read_back_in_a_steady_order()
-    {
+        var table = KeyTable.Defaults.Give("view.fit", KeyContext.View, K("Shift+J"), add: true).Give("node.duplicate", KeyContext.Everywhere, K("Ctrl+Shift+D"), add: false)
+                                     .Without("view.peel", KeyContext.View, K("H")).WithSingleLetters(false);
         var preferences = new MemoryPreferences();
-        var applied = KeyTable.Defaults.Apply(Items);
-        var table = KeyTable.Defaults.With(applied, "Fit", KeyChord.Parse("Shift+G")).With(applied, "Duplicate", null);
         table.Write(preferences);
-        Assert.Equal("Duplicate\tnone\nFit\tShift+G\n", preferences.Get(KeyTable.Preference));
-        var (read, problem) = KeyTable.Read(preferences);
-        Assert.Null(problem);
-        Assert.Equal(table.Mine, read.Mine);
+        Assert.Equal("swarf", preferences.Get(KeyTable.SetPreference));
+        Assert.Equal("off", preferences.Get(KeyTable.SingleLettersPreference));
+        Assert.Equal("""{"format":1,"changes":[{"command":"node.duplicate","context":"everywhere","keys":[["Ctrl+Shift+D"]]},""" +
+                     """{"command":"view.fit","context":"view","keys":[["F"],["Shift+J"]]},{"command":"view.peel","context":"view","keys":[]}]}""",
+                     preferences.Get(KeyTable.Preference));
+        var (read, problems) = KeyTable.Read(preferences, KeyHead.Desktop, KeyPlatform.Windows);
+        Assert.Empty(problems);
+        Assert.False(read.SingleLetters);
+        Assert.Equal("F or Shift+J", read.Shown("view.fit"));
+        Assert.Equal("Ctrl+Shift+D", read.Shown("node.duplicate"));
+        Assert.Null(read.Shown("view.peel"));
+
+        KeyTable.Defaults.Write(preferences);
+        Assert.Equal("", preferences.Get(KeyTable.Preference));
+        Assert.Equal("on", preferences.Get(KeyTable.SingleLettersPreference));
+    }
+
+    [Fact]
+    public void A_kept_value_written_on_windows_reads_the_same()
+    {
+        var (table, problems) = Read("{\r\n  \"format\": 1,\r\n  \"changes\": [\r\n    {\"command\": \"view.fit\", \"context\": \"view\", \"keys\": [[\"Shift+J\"]]}\r\n  ]\r\n}\r\n");
+        Assert.Empty(problems);
+        Assert.Equal("Shift+J", table.Shown("view.fit"));
     }
 
     [Theory]
-    [InlineData("Fit Shift+G", "not a command and a key")]
-    [InlineData("Fit\tHyper+G", "not a key Swarf knows")]
-    [InlineData("Fit\tEsc", "Esc steps back")]
-    [InlineData("Fit\tShift+G\nExport\tShift+G", "Shift+G is given to Fit too")]
-    [InlineData("Fit\t", "no key written")]
-    public void Keys_that_cant_be_read_fall_back_to_swarfs_own_and_say_so(string kept, string why)
+    [InlineData("nonsense", "they aren't in the form Swarf keeps them in")]
+    [InlineData("view.fit\tShift+J\n", "older form")]
+    [InlineData("""{"format":2,"changes":[]}""", "form 2")]
+    [InlineData("""{"changes":[]}""", "they aren't in the form")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","keys":[["F"]]}]}""", "not a command, a context and its keys")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"the moon","keys":[["F"]]}]}""", "isn't a place keys act in")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Hyper+F"]]}]}""", "isn't a key Swarf knows")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":["F"]}]}""", "isn't a list of keys")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["V","F"]]}]}""", "a key after a key, which Swarf doesn't have yet")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Ctrl+Z"]]}]}""", "Ctrl+Z is every text box's")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"everywhere","keys":[["J"]]}]}""", "acts only in the view or a sketch")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+E"]]}]}""", "Shift+E is given to op.extrude and view.fit in the view")]
+    [InlineData("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[]},{"command":"view.fit","context":"view","keys":[]}]}""", "written twice")]
+    public void Keys_that_cant_be_read_are_all_set_aside_said_and_swarfs_own_used(string kept, string why)
     {
-        var preferences = new MemoryPreferences();
-        preferences.Set(KeyTable.Preference, kept);
-        var (table, problem) = KeyTable.Read(preferences);
-        Assert.Empty(table.Mine);
-        Assert.NotNull(problem);
-        Assert.Contains(why, problem, StringComparison.Ordinal);
-        Assert.Contains("Swarf's own are used", problem, StringComparison.Ordinal);
+        var (table, problems) = Read(kept);
+        Assert.Empty(table.Changes);
+        Assert.Contains(why, Assert.Single(problems), StringComparison.Ordinal);
+        Assert.Contains("Swarf's own are used", problems[0], StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Windows_line_endings_are_read_as_any_others()
+    public void A_key_refused_only_on_this_head_or_platform_sets_the_keys_aside_there()
     {
-        var preferences = new MemoryPreferences();
-        preferences.Set(KeyTable.Preference, "Fit\tShift+G\r\nExport\tF7\r\n");
-        var (table, problem) = KeyTable.Read(preferences);
-        Assert.Null(problem);
-        Assert.Equal(KeyChord.Parse("F7"), table.Mine["Export"]);
+        const string kept = """{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Ctrl+Left"]]}]}""";
+        Assert.Empty(Read(kept, platform: KeyPlatform.Windows).Problems);
+        Assert.Contains("Cmd+Left is macOS's", Assert.Single(Read(kept, platform: KeyPlatform.Mac).Problems), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_key_kept_for_a_command_swarf_hasnt_got_is_listed()
+    public void A_set_or_a_switch_swarf_cant_read_is_said_and_swarfs_own_used_for_it()
     {
-        var preferences = new MemoryPreferences();
-        preferences.Set(KeyTable.Preference, "Fit the whole thing\tShift+J\n");
-        var (table, _) = KeyTable.Read(preferences);
-        var orphan = Assert.Single(table.Orphans(table.Apply(Items)));
-        Assert.Equal("Fit the whole thing", orphan.Command);
-        Assert.Empty(table.Forget("Fit the whole thing").Orphans(Items));
+        var (table, problems) = Read("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}""", set: "fusion", letters: "sometimes");
+        Assert.Equal(2, problems.Count);
+        Assert.Contains("“fusion”", problems[0], StringComparison.Ordinal);
+        Assert.Contains("“sometimes”", problems[1], StringComparison.Ordinal);
+        Assert.True(table.SingleLetters);
+        Assert.Equal("swarf", table.Set);
+        Assert.Equal("Shift+J", table.Shown("view.fit")); // the maker's own keys are kept over Swarf's own
+    }
+
+    [Fact]
+    public void A_key_kept_for_a_command_swarf_hasnt_got_is_kept_and_listed_never_dropped()
+    {
+        var (table, problems) = Read("""{"format":1,"changes":[{"command":"view.fit-the-whole-thing","context":"view","keys":[["Shift+J"]]}]}""");
+        Assert.Empty(problems);
+        Assert.Equal("view.fit-the-whole-thing", Assert.Single(table.Orphans(SwarfKeys.Commands.Contains)).Command);
+        Assert.Equal("view.fit-the-whole-thing", table.Find(K("Shift+J"), InTheView)?.Command);
+        Assert.Empty(table.Forget("view.fit-the-whole-thing").Changes);
     }
 }

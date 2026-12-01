@@ -69,7 +69,7 @@ public sealed class PaletteUiTests
 
     [AvaloniaTheory]
     [InlineData("undo", "Undo", "Ctrl+Z")]
-    [InlineData("redo", "Redo", "Ctrl+Y")]
+    [InlineData("redo", "Redo", "Ctrl+Y or Ctrl+Shift+Z")]
     [InlineData("delete the node", "Delete the node", "Delete")]
     [InlineData("new graph", "New graph", "Ctrl+N")]
     [InlineData("open…", "Open…", "Ctrl+O")]
@@ -77,7 +77,7 @@ public sealed class PaletteUiTests
     [InlineData("save as", "Save as…", "Ctrl+Shift+S")]
     [InlineData("move the node up", "Move the node up", "Alt+Up")]
     [InlineData("splice the node down", "Splice the node down", "Alt+Shift+Down")]
-    [InlineData("move the node alone down", "Move the node alone down", "Ctrl+Shift+Down")]
+    [InlineData("move the node alone down", "Move the node alone down", "Ctrl+Shift+Down or Ctrl+Alt+Shift+Down")]
     [InlineData("copy the node", "Copy the node", "Ctrl+C")]
     [InlineData("cut the node", "Cut the node", "Ctrl+X")]
     [InlineData("paste", "Paste", "Ctrl+V")]

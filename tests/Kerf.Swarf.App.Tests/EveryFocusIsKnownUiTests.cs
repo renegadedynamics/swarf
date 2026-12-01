@@ -82,13 +82,14 @@ public sealed class EveryFocusIsKnownUiTests
         await Settle(window, view);
         Assert.Same(graph, TopLevel.GetTopLevel(window)!.FocusManager!.GetFocusedElement());
 
-        // Focused all the same (by Tab), it keeps the arrows; the view's keys and undo still work.
+        // Focused all the same (by Tab), it keeps the arrows; undo still works, and the view's one-character keys act only
+        // with the view or the graph focused (C15's keys step 1, *proposed*), so 5 switches nothing here.
         splitter.Focus();
         await Settle(window, view);
         var orthographic = view.Store.State.View.Orthographic;
         window.KeyPress(Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5");
         await Settle(window, view);
-        Assert.NotEqual(orthographic, view.Store.State.View.Orthographic);
+        Assert.Equal(orthographic, view.Store.State.View.Orthographic);
         var selected = view.Store.State.Selected;
         window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
         await Settle(window, view);

@@ -315,7 +315,7 @@ public sealed class MenusUiTests
         Assert.Contains(Items(menu), i => AutomationProperties.GetName(i)!.StartsWith("Dimension: ", StringComparison.Ordinal));
         Assert.True(Item(menu, "Delete what's selected in the sketch").IsEnabled);
         // The tools that copy what's selected, Pattern in a line with its key (Shift+I).
-        Assert.True(Item(menu, KeyTable.PatternInALine).IsEnabled);
+        Assert.True(Item(menu, "Sketch: Pattern in a line").IsEnabled);
         Assert.True(Item(menu, "Sketch: Mirror").IsEnabled);
         SameAsThePalette(view, view.ViewMenuEntries(ViewMenuKind.Sketch), actions: new HashSet<string> { "Construction", "Not construction" });
         menu.Close();
@@ -347,12 +347,24 @@ public sealed class MenusUiTests
         var palette = view.PaletteCommands();
         var rows = view.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name?.StartsWith("KeysRow.", StringComparison.Ordinal) == true)
                        .ToDictionary(p => p.Name!["KeysRow.".Length..]);
-        foreach (var item in palette.Where(i => !KeyTable.Follows.ContainsKey(i.Key)).GroupBy(i => i.Key).Select(g => g.First()))
+        foreach (var item in palette.Where(i => i.CommandId is null))
         {
-            Assert.Equal(view.Keys.Shown(item with { Shortcut = item.Default }), item.Shortcut);
-            var row = Assert.Contains(item.Key, (IDictionary<string, StackPanel>)rows);
-            var shown = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text;
-            Assert.Equal(item.Shortcut is { } k ? Ui.Keys(k) : "No key", shown);
+            Assert.Null(item.Shortcut); // a command that comes and goes with the document can't be given a key
+        }
+
+        foreach (var item in palette.Where(i => i.CommandId is { } id && !KeyTable.Follows.ContainsKey(id)).GroupBy(i => i.CommandId).Select(g => g.First()))
+        {
+            var id = item.CommandId!;
+            Assert.Equal(view.Keys.Shown(id, view.KeyLabels), item.Shortcut);
+            var row = Assert.Contains(id, (IDictionary<string, StackPanel>)rows);
+            var shown = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text!;
+            var keys = view.Keys.Of(id).Where(r => !r.WhereBackspaceDeletes || view.BackspaceDeletesNode).ToList();
+            if (keys.Count == 0)
+            {
+                Assert.Equal("No key", shown);
+            }
+
+            Assert.All(keys, r => Assert.Contains(Ui.Keys(r.Chord.Label(view.KeyLabels)), shown, StringComparison.Ordinal));
         }
 
         foreach (var kind in new[] { ViewMenuKind.View, ViewMenuKind.Vertex })
