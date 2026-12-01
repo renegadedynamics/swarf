@@ -96,7 +96,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
 | (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*proposed*, 23 November 2026) | C7, C15 |
-| (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*proposed*, 23 November 2026) | C15, C30 |
+| (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*settled*, owner, 1 December 2026; *proposed* 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 | (new) | A pattern's **Meant to overlap** (`overlap`, off by default, under More options): its copies are meant to **overlap** each other, so `swarf.copies-overlap` says nothing; the warning's button, **They're meant to overlap**, switches it on. "Overlap", the fit check's word for bodies that share volume; not "intersect" or "cross" (the owner's ruling, 24 November 2026, draft 33) | C22 |
 
@@ -1623,6 +1623,21 @@ readings, the assistants' "Result", an export's check of its mesh (`BodyMeshes`)
 the panel), a part placed into another (`Placing.Overlap`) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
 copies, a thread's or taper's own measure against its formula, a body's identity in the view) stay Kerf's usual figure,
 measured alike on both sides.
+*Changed* (*proposed*, 1 December 2026, `fix/kerf-warnings-everywhere`, PR A of four): **a volume's warnings travel
+with the figure.** What Kerf warns in measuring a volume, finely or by its usual figure, is kept on the cache's entry with
+the figure (`Volumes.Figure.Warnings`; a compound's, each part's), so every reader finds them, the first or the hundredth,
+in a node or not. A measure is made apart from whoever asked for it, in an empty flow (Kerf's cancellation alone carried
+in), so its warnings never land in the asker's capture by accident, and **a worker inherits nobody's flow** (started with
+the flow suppressed), so a node whose warm happened to start one never says the warnings of what it measures for others. A
+node is given a figure's warnings where **its own asking measured it** (its check that it made a volume measured the usual
+figure afresh, or its warm waited for a fine figure not yet kept: the node that made a shell says the shell's), and where
+**its own decision reads it** (`Volumes.ForDecision`: a part placed into another, a hole's cut behind its face; each
+distinct warning once for the decision, however many of its figures share it; and a solid refused for having no volume,
+on the refusal); a node that only reads a figure kept already, such as a Move after the shell, says nothing, so a shell's
+warning isn't said again by every Move after it. Where no empty flow can be had (a browser without threads) a node's
+measure is made in place inside a capture of Kerf's own, so the entry keeps the warnings and the node, which Kerf raises
+them into too, is given them once. Showing them beside the figure (the inspector, Measure, Check fit, an export, the
+assistants) is the next step.
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
@@ -4858,7 +4873,7 @@ drawn by hand too), was in doubt (`swarf.export-not-turned`, `swarf.print-way-up
 the other way up. The face's node is the node its Of reaches, a group by its shape's node, and a group on the way hands
 its shape on unchanged. Kept files with a face on the bed (`print/`) are in the sweeps.
 
-**C30. What Check fit says.** *Proposed* (23 November 2026, item 6 of the list before 1.0 in the gap analysis after phase 3,
+**C30. What Check fit says.** *Settled* (owner, 1 December 2026: the whole, every *Changed* below, a gap of exactly the least gap as the ruling on item 27(a) below reads, and every bound said on its safe side; it was *proposed* on 23 November 2026, item 6 of the list before 1.0 in the gap analysis after phase 3,
 for the owner): Place against made designs of several parts (a box and its lid, a bracket and its mount) the ordinary
 case, and nothing said whether two of them overlap, touch or nearly touch. OrcaSlicer's Design tab turns a clash into a
 number; the benchmarks of 2026 say agents improve most when they can measure. The simple case is one command that asks
@@ -4888,7 +4903,7 @@ nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are t
   pocket, 0.1 mm.
 - **Wrong is loud.** Kerf failing to measure or to intersect a pair is said for that pair, `swarf.fit-unchecked`, never
   taken as clear; a run cancelled says "not finished"; and the summary never says "nothing overlaps" where a pair wasn't
-  checked ("no overlap among the rest"). *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3): where Kerf
+  checked ("no overlap among the rest"). *Changed* (*settled*, owner, 1 December 2026; *proposed* 24 November 2026, Kerf 0.10.0-offline.3): where Kerf
   couldn't decide whether a point lies inside (`measurement.classification-unknown`, its decision 9502), the pair is
   said as not checked with that reason ("it couldn't tell whether some points lie inside them: they are too near a
   curved face"); and two faces in one plane whose intersection Kerf refused leave a touching pair's contact unknown
@@ -4928,7 +4943,7 @@ nothing: a lid on a box is "1 pair touches; nothing overlaps". The figures are t
 - **Not covered, said:** whether parts can be put together (a path in for each), how they move, and what a printer does
   to sizes, which the least gap allows for.
 
-*Changed* (the first review, 24 November 2026, *proposed*): each of these said right where it was wrong, and is now said
+*Changed* (the first review, 24 November 2026; *settled*, owner, 1 December 2026): each of these said right where it was wrong, and is now said
 truly, with a test from the reviewer's case.
 
 - **The boxes are kept in double precision.** As floats, two cubes 0.196 mm apart 100 m from the origin were "clear by
@@ -4966,7 +4981,7 @@ truly, with a test from the reviewer's case.
 - **Cancel** inside Kerf's distance between two threads takes about 5 s to be honoured (Kerf's own interval); said, not
   changed.
 
-*Changed* (*proposed*, 26 November 2026, `kerf/offline-7`, Kerf 0.10.0-offline.7): **a pair is judged by what Kerf
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 26 November 2026, `kerf/offline-7`, Kerf 0.10.0-offline.7): **a pair is judged by what Kerf
 proves of its distance** (C10's `Checks.Proof`): closer than the least gap where Kerf's figure is (two real points are
 that close), clear only where even the least Kerf proves is not. Between, the pair is too near the line to call, and
 warned: **borderline** (`swarf.fit-borderline`, `FitKind.Borderline`) where Kerf proved the figure to within its
@@ -4988,7 +5003,7 @@ STL's bodies that Kerf can't prove meet or don't are said as not checked (`swarf
 three pairs by name with what Kerf found and the least it proved. A mesh's gap, measured on its triangles by Swarf's own
 geometry, is exact for them, as before. The summary counts borderline pairs: "1 pair is too near the line to call".
 
-*Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C10): **a gap of
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8's honest allowance, C10): **a gap of
 exactly the least gap is quiet again, decided by Kerf's proof.** A pair is too close where Kerf's figure is under the least
 gap by more than a millionth (`FitChecks.AtTheGap` is now `Checks.AtTheLine`, 1e-6 mm, where it was 1e-9), clear where the
 least Kerf proves is no more than that under it, and borderline only between. With closed forms proved to 1e-7, two
@@ -5007,7 +5022,7 @@ M10, M12) is still warned (`swarf.fit-unproven`), but says plainly that the flan
 construction and that what is unproved is Kerf's limit for helical faces of threads of this size, not a fault in the
 model. A borderline pair's least is said with as many places as tell it from the line ("as little as 0.1999999 mm"),
 cut down, never rounded up to the gap.
-*Changed* (*proposed*, 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C10):
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 27 November 2026, `kerf/offline-9`, Kerf 0.10.0-offline.9's proved thread distances, C10):
 **a thread's fit is settled by Kerf's proof.** A bolt in step in its tapped hole, M3 to M12, is the threads' fit, a quiet
 note, with Kerf's figure and no word of a limit: "their M8 threads go together, 0.0999 mm apart on their flanks at the
 nearest: the fit their allowances leave (0.4 mm on the diameter between them)". The figure is said to four places
@@ -5024,7 +5039,7 @@ nought, as where Kerf can't place a point by a solid's boundary, or one measured
 pair that may even touch was a quiet "proved they are at least 0 mm apart" and the summary said nothing touches. Such a
 pair is now not checked, "whether they touch isn't known". This predates offline.8 for any unproved distance with a lower
 of nought.
-*Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, recording on purpose what offline.9 built, kept by the
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 28 November 2026, `kerf/offline-10`, recording on purpose what offline.9 built, kept by the
 owner's decision 3): **a thread pair in step that Kerf only searches is a quiet note** (`FitKind.Fit`,
 `swarf.fit-thread`) **only where the least Kerf proves meets the least gap that applies to the fit**, said with the words
 that tell it was only searched; **otherwise it is warned**, `swarf.fit-unproven` (`FitKind.Unchecked`), so "they go
@@ -5075,7 +5090,7 @@ where D is the most T moves any point of the bolt that matters:
   is wrong (Kerf's or Swarf's) and isn't used"), whatever its least gap. Each of these is decided by a pure step
   (`FitChecks.Moving`, `Bounded`, `Judged`, `Flanks`), tested on its own. Only a pair Swarf takes as going together is tried; past its tolerances, it is measured
   as any pair. A pair out of step stays a warning (`swarf.fit-thread-out-of-step`) whatever is proved.
-*Changed* (*proposed*, 30 November 2026, `kerf/offline-12`, Kerf 0.10.0-offline.12, its decisions 11601 and 11901 to
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 30 November 2026, `kerf/offline-12`, Kerf 0.10.0-offline.12, its decisions 11601 and 11901 to
 11906; nothing Check fit says changes but one message): **Kerf's allowance is what its proof shows, for every pair, and takes
 in the gaps a face's own boundary may leave.** Probed on the 42 cases against offline.11, every kind, code and figure is
 the same to the last bit, and so is every unproved pair's least (`lower`); only the allowances move, each honest against an
@@ -5094,7 +5109,7 @@ a pair whose search proved it (11905), so a pair Kerf couldn't prove keeps its `
 turned 0.0005° 0.0495876, as on offline.10 and offline.11, and M8 aside and M12 turned still nought (`swarf.fit-unproven`;
 proved through the aligned pair from the *Changed* below).
 No pair moved from proved to unproved, or back.
-*Changed* (*proposed*, 30 November 2026, `kerf/offline-12`): **every bound is said on its safe side.** With the share,
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 30 November 2026, `kerf/offline-12`): **every bound is said on its safe side.** With the share,
 an allowance was a round figure; now it is any number, and said to its nearest it could be said under what Kerf proved
 (the cubes' 1.00004e-7 was "within 0.0000001 mm"). An allowance, or anything said as "at most" or "within", is said
 through `Checks.AtMost`, rounded up at `Fine`'s places ("0.000000101"); a least, or anything said as "at least" or "as
@@ -5117,7 +5132,7 @@ and points along each side) and an approximate offset (`offset.approximate`, dec
 edges) are said as a sweep's miss is (C10), rounded up, "as far as … where Kerf sampled it (it may stray further between
 the samples)", never "up to"; a mean is said to its nearest. A hole's removed volume said as "up to" is rounded up
 too (`KerfOffline12WordsTests`, `MeasuringTests`, `ErrorsAsDataTests`, `FeatureDepthReviewTests`).
-*Changed* (*proposed*, 30 November 2026, `feature/aligned-thread-proof`, the owner's ruling): **a bolt a hair off its
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 30 November 2026, `feature/aligned-thread-proof`, the owner's ruling): **a bolt a hair off its
 hole's axis is proved through the aligned pair** (above), its least said cut down (`Checks.AtLeast`) with how it was
 proved: "their M5 threads go together, at most 0.0999 mm apart on their flanks at the nearest and at least 0.0998 mm,
 proved through the aligned pair (their axes are 0.00005 mm apart, so Kerf could only search them as they are; moved onto
@@ -5147,12 +5162,12 @@ bodies where the figure is the pair's own, as here. On the owner's Mac, loaded, 
 they took 10 (M8 and M12 stopped at their warning before, and now measure the rest outside the thread too); a bolt in
 step is unchanged (17.7 s). Measured beside the checks of where the pair's nearest points lie, it saved nothing, as both
 keep every core busy.
-**Recommendation for the owner on item 27(a):** don't reverse C30. Its reversal answered an allowance that was a flat
+**The owner's ruling on item 27(a) (1 December 2026, as recommended):** C30 isn't reversed. Its reversal answered an allowance that was a flat
 thousandth whatever settled the distance; that is gone, and with a millionth's tolerance at the line (the touching figure
 already) "exactly the least gap" is decided where Kerf's proof is exact, and borderline only where Kerf's figure is a
 search's. So C30 should read: quiet at the least gap or over, within a millionth, where Kerf proves it; borderline where
-Kerf's proof is coarser than that; too close under it. This is proposed, not settled.
-*Changed* (*proposed*, 30 November 2026, `kerf/offline-13`, Kerf 0.10.0-offline.13, its decisions 12401 to 12406):
+Kerf's proof is coarser than that; too close under it. Settled.
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 30 November 2026, `kerf/offline-13`, Kerf 0.10.0-offline.13, its decisions 12401 to 12406):
 **nothing Check fit says moves with K-40's boxes.** Loose boxes now hold what they bound across a periodic surface's seam
 and on a part of a Bézier surface, where they could fall short, and Kerf's distance prunes by them; Check fit's own pruning (`Bounds(optimal: false)`) and the aligned proof's travel, D, read them too. Probed
 against offline.12, the 42 cases and the aligned proof's six bolts (M5, M8 and M12, 5e-5 mm aside and turned 0.0005°)
