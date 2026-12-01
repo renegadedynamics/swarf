@@ -513,7 +513,7 @@ public static partial class BuiltIn
         }
         catch (Refused refused)
         {
-            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+            return ErrorValue.Of(refused);
         }
 
         // A threaded hole is one cut of its tools, the lead-in among them, but its mouth's and far end's plain bores are a
@@ -578,7 +578,7 @@ public static partial class BuiltIn
         }
         catch (Refused refused)
         {
-            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+            return ErrorValue.Of(refused);
         }
 
         // Where each pocket is, for the print checks' advice about it (found again on the part they check).
@@ -790,6 +790,12 @@ public static partial class BuiltIn
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)
         {
+            // A bug in Kerf is no answer to take the safe side of (KerfFaults): it ends the work.
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, "the cut behind the hole's start face, to work out what it takes off");
+            }
+
             return behind;
         }
     }

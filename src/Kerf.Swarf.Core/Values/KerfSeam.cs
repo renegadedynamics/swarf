@@ -61,6 +61,41 @@ internal static class KerfSeam
     internal static Result<T> With<T>(Result<T> result) =>
         Extra.Value is { Count: > 0 } extra && result.TryGetValue(out var value) ? Result<T>.Success(value, [.. result.Diagnostics, .. extra]) : result;
 
+    private static readonly AsyncLocal<Plant?> Planting = new();
+
+    // A plant and how many results it has seen at each site.
+    private sealed class Plant(Func<string, int, IReadOnlyList<Diagnostic>?> which)
+    {
+        private readonly Dictionary<string, int> _seen = new(StringComparer.Ordinal);
+
+        public IReadOnlyList<Diagnostic>? At(string site)
+        {
+            lock (_seen)
+            {
+                var n = _seen[site] = _seen.GetValueOrDefault(site) + 1;
+                return which(site, n);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Plants Kerf's failure where a test needs one, no input being known to make Kerf fault: each Kerf result a search or
+    /// judgement of Swarf's reads, at its site ("taper" the build of a taper, "taper-face" a face of it tapered alone,
+    /// "question" an offset or other question asked, "boolean" a Boolean asked, "chamfer" a chamfer of two figures and its
+    /// trials), is given to <paramref name="which"/> with how many that site has seen (from 1); the diagnostics it gives
+    /// (Kerf's fault among them, as Kerf gives it) replace the result as a failure, null leaving it. Until disposed.
+    /// </summary>
+    internal static IDisposable Faults(Func<string, int, IReadOnlyList<Diagnostic>?> which)
+    {
+        var before = Planting.Value;
+        Planting.Value = new Plant(which);
+        return new Restore(() => Planting.Value = before);
+    }
+
+    /// <summary>The result as Kerf gave it, or the failure planted at this site.</summary>
+    internal static Result<T> Planted<T>(string site, Result<T> result) =>
+        Planting.Value?.At(site) is { } planted ? Result<T>.Failure([.. planted]) : result;
+
     private sealed class Restore(Action restore) : IDisposable
     {
         public void Dispose() => restore();

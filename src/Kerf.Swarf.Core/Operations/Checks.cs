@@ -140,6 +140,10 @@ public static class Checks
         /// <summary>The step from one copy to the next, as given: negative runs the other way.</summary>
         public double Step { get; }
 
+        /// <summary>Whether any step was taken to overlap only because Kerf's Boolean failed or left it in doubt: a step found
+        /// beside one is then not known to be the least, so it isn't said to be.</summary>
+        public bool Doubted { get; private set; }
+
         /// <summary>The step's unit as a figure is followed by it: " mm", "°".</summary>
         public string Unit { get; }
 
@@ -236,9 +240,21 @@ public static class Checks
             var key = System.Math.Round(step, 9);
             if (!_overlaps.TryGetValue(key, out var overlaps))
             {
-                // Where Kerf's answer is in doubt (Ask), as where it fails: overlapping.
+                // Where Kerf's answer is in doubt (Ask), as where it fails: overlapping, and the step found not the least (Doubted).
+                // A fault in Kerf ends the search (KerfFaults), saying which step was being tried.
                 var moved = _move(shape, key).Shape;
-                overlaps = Ask(shape.Common(moved), shape.Shape, moved).Sure is not { } shared || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
+                Asked asked;
+                try
+                {
+                    asked = Ask(shape.Common(moved), shape.Shape, moved);
+                }
+                catch (KerfFaulted fault)
+                {
+                    throw new KerfFaulted($"whether copies {Checks.Figure(key)}{Unit} apart overlap, to find a step that stands them apart", fault.Diagnostics, false, fault);
+                }
+
+                Doubted |= asked.Sure is null;
+                overlaps = asked.Sure is not { } shared || shared.Volume > 1e-9 * System.Math.Max(1, shape.Volume);
                 _overlaps[key] = overlaps;
             }
 
@@ -458,7 +474,9 @@ public static class Checks
         int Steps((int, int) p) => spread.Round > 0 ? System.Math.Min(p.Item2 - p.Item1, spread.Round - (p.Item2 - p.Item1)) : p.Item2 - p.Item1;
         var found = spread.Clear(shape, crossing.Any(p => Steps(p) == 1));
         bool Stands(double s, int n) => spread.Stands(shape, s, n);
-        Clearing? clear = found is { } c && Stands(c, spread.Turns ? System.Math.Min(count, (int)System.Math.Floor(360 / c + 1e-9)) : count)
+        // A step found where Kerf left some step in doubt isn't known to be the least, so the solid's reach, which is proved,
+        // is given in its place: never a figure called least that may not be.
+        Clearing? clear = found is { } c && !spread.Doubted && Stands(c, spread.Turns ? System.Math.Min(count, (int)System.Math.Floor(360 / c + 1e-9)) : count)
             ? new Clearing(c, true, Stands)
             : spread.Proof(shape) is { } proof ? new Clearing(proof, false, Stands) : null;
 
@@ -729,7 +747,10 @@ public static class Checks
     {
         // <not-exported>
         result = Values.KerfSeam.WithBoolean(result, a, b); // a test's warning, to show each question takes the safe side (Swarf alone)
+        result = Values.KerfSeam.Planted("boolean", result);
         // </not-exported>
+        // A fault in Kerf is no answer to take the safe side of: it ends the check (KerfFaults).
+        KerfFaults.Check(result.Diagnostics, "a Boolean it asked of Kerf, to check the result");
         if (!result.IsSuccess)
         {
             return new Asked(result, true);
@@ -752,7 +773,10 @@ public static class Checks
     {
         // <not-exported>
         result = Values.KerfSeam.WithQuestion(result); // a test's warning, to show each question takes the safe side (Swarf alone)
+        result = Values.KerfSeam.Planted("question", result);
         // </not-exported>
+        // A fault in Kerf is no answer to take the safe side of: it ends the judgement (KerfFaults).
+        KerfFaults.Check(result.Diagnostics, "an offset or other step it asked of Kerf, to judge the result");
         if (!result.IsSuccess)
         {
             doubtful = true;

@@ -41,14 +41,13 @@ public sealed class KerfFaultTests
     public void A_fault_after_the_radius_asked_is_said_after_its_own_failure_in_order_and_once()
     {
         var fault = Fault();
-        var corner = Kerf.Topology.Vertex.Make(10, 0, 0).AsShape();
-        var kerf = ErrorValue.From([Error("modeling.fillet-failed", Own), Error("modeling.fillet-interrupted", Notice).WithShapes([corner]), fault]);
+        // Kerf's wire fillet names no shape on its notice (WireFillet.Composed), only its words.
+        var kerf = ErrorValue.From([Error("modeling.fillet-failed", Own), Error("modeling.fillet-interrupted", Notice), fault]);
 
         // The size asked's own failure is the error: its code, and its words first.
         Assert.Equal("modeling.fillet-failed", kerf.Code);
         Assert.Equal($"{Own} {Notice} {fault.Message}", kerf.Detail);
         Assert.Equal(1, Count(kerf.Detail!, fault.Message));
-        // The notice's corner was only being tried, so it isn't where the failure is.
         Assert.Empty(kerf.Where);
 
         var said = Explain.Error("sketch.round-corners", "Round corners", null, kerf);
@@ -61,7 +60,9 @@ public sealed class KerfFaultTests
     public void A_fault_in_the_size_asked_is_the_failure_and_never_says_to_try_a_smaller_size()
     {
         var fault = Fault();
-        var own = "The corner at (10, 0, 0) can't be filleted with a radius of 2: a step of the fillet failed through a fault in the kernel (a bug); its details follow.";
+        // Kerf.Modeling's 3D fillet words a kernel fault as any failure, advising a smaller radius (its Shape3D; K-39 sorted
+        // only the 2D ones: request 63). Kept beneath as Kerf's, first, and answered in the message.
+        var own = "The fillet with a radius of 2 failed; try a smaller radius, or MaxFillet to find the largest that works.";
         var kerf = ErrorValue.From([Error("modeling.fillet-failed", own), fault]);
         Assert.Equal($"{own} {fault.Message}", kerf.Detail);
 
@@ -69,14 +70,14 @@ public sealed class KerfFaultTests
         foreach (var (operation, display, noun) in new[] { ("op.fillet", "Fillet", "fillet"), ("op.chamfer", "Chamfer", "chamfer"), ("sketch.round-corners", "Round corners", "rounding"), ("op.shell", "Shell", "shell") })
         {
             var said = Explain.Error(operation, display, null, kerf);
-            Assert.Equal($"Kerf couldn't build this {noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.", said.Message);
+            Assert.Equal($"Kerf couldn't build this {noun}: it met a fault of its own, a bug in Kerf, not a problem with your model. No size Kerf's words below suggest is known to help.", said.Message);
             Assert.StartsWith("Please report it, with the file", said.Try, StringComparison.Ordinal);
             Assert.DoesNotContain("smaller", said.Message + said.Try, StringComparison.OrdinalIgnoreCase);
         }
 
         // Kerf's fault alone, from any operation, the same.
         var bare = Explain.Error("op.loft", "Loft", null, ErrorValue.From(fault));
-        Assert.Equal("Kerf couldn't build this loft: it met a fault of its own, a bug in Kerf, not a problem with your model.", bare.Message);
+        Assert.StartsWith("Kerf couldn't build this loft: it met a fault of its own, a bug in Kerf, not a problem with your model.", bare.Message, StringComparison.Ordinal);
         Assert.Equal(fault.Message, bare.Detail);
     }
 
@@ -115,55 +116,221 @@ public sealed class KerfFaultTests
         Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")), ("kind", Choice("two-lengths")),
              ("length", Mm(length)), ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")), ("second", Mm(second)));
 
-    private static async Task<(ErrorValue Error, int Builds)> Planted(Func<int, Kerf.Result<Kerf.Modeling.Part>, Kerf.Result<Kerf.Modeling.Part>> plant)
+    // A Kerf result planted where Swarf reads it (KerfSeam.Faults), at one site, by how many that site has seen.
+    private static async Task<(Value Value, int Seen)> Run(string site, Func<int, IReadOnlyList<Diagnostic>?> plant, params Node[] nodes)
     {
-        var builds = 0;
-        FeatureDepth.Probing.Value = new FeatureDepth.Probe { Chamfer = built => plant(++builds, built) };
-        try
+        var seen = 0;
+        using (KerfSeam.Faults((at, n) => at == site ? plant(seen = n) : null))
         {
-            var box = Box(20, 20, 20);
-            var chamfer = Chamfer(box, 2, 25);
-            var value = (await new Evaluator().Evaluate(Graph.Of(box, chamfer), Token))[chamfer.Id];
-            return (Assert.IsType<ErrorValue>(value), builds);
+            var value = (await new Evaluator().Evaluate(Graph.Of(nodes), Token))[nodes[^1].Id];
+            return (value, seen);
         }
-        finally
-        {
-            FeatureDepth.Probing.Value = null;
-        }
+    }
+
+    private static async Task<(ErrorValue Error, int Builds)> Planted(Func<int, IReadOnlyList<Diagnostic>?> plant)
+    {
+        var box = Box(20, 20, 20);
+        var (value, seen) = await Run("chamfer", plant, box, Chamfer(box, 2, 25));
+        return (Assert.IsType<ErrorValue>(value), seen);
     }
 
     [Fact]
     public async Task A_chamfer_that_faults_is_never_searched_for_a_figure_that_fits()
     {
         // Without a fault, the Second length too long is said with the most that fits, found by trying.
-        var (plain, tries) = await Planted((_, built) => built);
+        var (plain, tries) = await Planted(_ => null);
         Assert.StartsWith("The Second length, 25 mm, is too long", plain.Message, StringComparison.Ordinal);
         Assert.True(tries > 2);
 
         // The chamfer asked faulting is Kerf's bug, not a figure too long, and nothing is tried.
         var fault = Fault();
-        var (faulted, builds) = await Planted((n, built) => Kerf.Result<Kerf.Modeling.Part>.Failure([fault]));
+        var (faulted, builds) = await Planted(_ => [fault]);
         Assert.Equal(1, builds);
         Assert.Equal(KerfFaults.Fault, faulted.Code);
-        Assert.Equal("Kerf couldn't build this chamfer: it met a fault of its own, a bug in Kerf, not a problem with your model.", faulted.Message);
+        Assert.StartsWith("Kerf couldn't build this chamfer: it met a fault of its own, a bug in Kerf, not a problem with your model.", faulted.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task A_fault_while_searching_ends_the_search_and_is_said_after_the_chamfers_own_failure()
     {
         var fault = Fault();
-        var (error, builds) = await Planted((n, built) => n == 3 ? Kerf.Result<Kerf.Modeling.Part>.Failure([fault]) : built);
+        var (error, builds) = await Planted(n => n == 3 ? [fault] : null);
         Assert.Equal(3, builds);
         // The chamfer asked's own failure first (Kerf's), then Swarf's notice of the trial, then the fault, once.
         Assert.Equal("modeling.chamfer-failed", error.Code);
-        Assert.Contains(" While Swarf tried a chamfer of ", error.Detail, StringComparison.Ordinal);
+        Assert.Contains(" While Swarf tried a chamfer of 2 and 0.01 mm, to find the most that fits, Kerf met a fault (a bug); its details follow. ", error.Detail, StringComparison.Ordinal);
         Assert.EndsWith(fault.Message, error.Detail, StringComparison.Ordinal);
         Assert.Equal(1, Count(error.Detail!, fault.Message));
-        Assert.True(error.Detail!.IndexOf("While Swarf tried", StringComparison.Ordinal) > 0);
         // Kerf's own failure of 2 and 25, said by both figures: Kerf's limit is of whichever length it found too large.
         Assert.StartsWith("A chamfer with lengths of 2 mm and 25 mm is too large for its edge (edge 9). While this was looked into further, Kerf met a fault of its own, a bug in Kerf",
                           error.Message, StringComparison.Ordinal);
         Assert.Equal("Make the lengths smaller: each must fit on the face it is measured along. Kerf's words below say which is too large. And report Kerf's fault, with the file.", error.Try);
         Assert.DoesNotContain("most that fits is", error.Message, StringComparison.Ordinal);
+    }
+
+    // ----- A taper's judgement and searches
+
+    // Kerf.Modeling's failure of an extrusion that met a fault, as it gives it.
+    private static Diagnostic[] ExtrudeFault(Diagnostic fault) => [Error("modeling.extrude-failed", "The extrusion failed: a fault."), fault];
+
+    private static Node Tapered(Node profile, double distance, double taper) =>
+        Node("op.extrude", ("profile", Ref(profile)), ("distance", Mm(distance)), ("taper", Deg(taper)), ("result", Choice("new")));
+
+    [Fact]
+    public async Task A_taper_asked_that_faults_is_Kerfs_bug_not_a_taper_to_make_smaller()
+    {
+        // The reviewer's case: a 20 by 10 rectangle 10 long at 5°, which builds; Kerf faulting on the taper asked.
+        var fault = Fault();
+        var rect = Rect(20, 10);
+        var (value, seen) = await Run("taper", n => n == 1 ? ExtrudeFault(fault) : null, rect, Tapered(rect, 10, 5));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal(1, seen); // nothing searched
+        Assert.Equal("modeling.extrude-failed", error.Code);
+        Assert.StartsWith("Kerf couldn't build this extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model.", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("smaller", error.Message + error.Try, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal($"The extrusion failed: a fault. {fault.Message}", error.Detail);
+    }
+
+    [Fact]
+    public async Task A_fault_in_a_taper_trial_ends_the_search_after_the_tapers_own_failure()
+    {
+        // 20 by 10 leaning in 30° over 10 mm: the outline closes, in the plane; the search confirms its advice by building,
+        // and Kerf faults on that build.
+        var fault = Fault();
+        var rect = Rect(20, 10);
+        var (plain, _) = await Run("taper", _ => null, rect, Tapered(rect, 10, 30));
+        Assert.StartsWith("A taper of 30° over a Distance of 10 mm can't be made", Assert.IsType<ErrorValue>(plain).Message, StringComparison.Ordinal);
+
+        var (value, seen) = await Run("taper", n => n == 1 ? ExtrudeFault(fault) : null, rect, Tapered(rect, 10, 30));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal(1, seen);
+        Assert.Equal("swarf.taper-closes", error.Code);
+        Assert.StartsWith("A taper of 30° over a Distance of 10 mm can't be made: ", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("While this was looked into further, Kerf met a fault of its own, a bug in Kerf; its words below say what was being tried.", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("at most", error.Message + error.Try, StringComparison.Ordinal); // no figure from a search cut short
+        Assert.Equal("Please report it, with the file: Kerf's words below are for the report.", error.Try);
+        Assert.Contains("While Swarf tried a taper of ", error.Detail, StringComparison.Ordinal);
+        Assert.EndsWith(fault.Message, error.Detail, StringComparison.Ordinal);
+        Assert.Equal(1, Count(error.Detail!, fault.Message));
+    }
+
+    [Fact]
+    public async Task A_fault_in_a_face_tapered_alone_is_never_a_face_that_cant_be()
+    {
+        // Kerf failing the taper asked (OCCT's own failure, planted), and faulting on a face tapered alone to name it.
+        var fault = Fault();
+        var rect = Rect(20, 10);
+        var notBuilt = new[] { Error("modeling.extrude-failed", "The extrusion failed.") };
+        using (KerfSeam.Faults((site, n) => (site, n) switch { ("taper", 1) => notBuilt, ("taper-face", 1) => ExtrudeFault(fault), _ => null }))
+        {
+            var extrude = Tapered(rect, 10, 5);
+            var error = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(Graph.Of(rect, extrude), Token))[extrude.Id]);
+            Assert.Equal("swarf.taper-closes", error.Code);
+            Assert.StartsWith("A taper of 5° over a Distance of 10 mm can't be made: Kerf couldn't build the tapered sides. While this was looked into further", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("free-form", error.Message, StringComparison.Ordinal);
+            Assert.StartsWith("The extrusion failed. While Swarf tried a face of the profile tapered alone", error.Detail, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_fault_in_a_question_the_judgement_asks_ends_it()
+    {
+        // The offset of the outline the judgement of the taper asked asks first: no figure of its own, so the work is said
+        // to be unfinished, with the step and the fault.
+        var fault = Fault();
+        var rect = Rect(20, 10);
+        var (value, _) = await Run("question", n => n == 1 ? [Error("modeling.offset-failed", "The offset failed."), fault] : null, rect, Tapered(rect, 10, 5));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal(KerfFaults.Interrupted, error.Code);
+        Assert.StartsWith("Swarf couldn't finish the extrusion: Kerf met a fault of its own, a bug in Kerf", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("While Swarf tried an offset or other step it asked of Kerf, to judge the result, Kerf met a fault (a bug); its details follow. ", error.Detail, StringComparison.Ordinal);
+    }
+
+    // ----- A pattern's step that stands its copies apart
+
+    private static Node Row(Node cube, double count, double spacing) =>
+        Node("op.pattern-line", ("shape", Ref(cube)), ("count", Plain(count)), ("spacing", Mm(spacing)), ("spacing-is", Choice("between")), ("result", Choice("new")));
+
+    [Fact]
+    public async Task A_fault_in_a_patterns_Boolean_ends_the_check_and_a_doubtful_step_is_never_called_least()
+    {
+        var cube = Box(10, 10, 10);
+        var fault = Fault();
+        var (value, _) = await Run("boolean", n => n == 1 ? [Error("boolean.failed", "The Boolean failed."), fault] : null, cube, Row(cube, 4, 5));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Contains("Kerf met a fault of its own, a bug in Kerf", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith(fault.Message, error.Detail, StringComparison.Ordinal);
+
+        // A fault in the search for the step that stands them apart (its last Boolean, after the check that finds which
+        // copies overlap) ends it too, never a step taken as overlapping.
+        var (_, booleans) = await Run("boolean", _ => null, cube, Row(cube, 4, 5));
+        var (searched, _) = await Run("boolean", n => n == booleans ? [Error("boolean.failed", "The Boolean failed."), fault] : null, cube, Row(cube, 4, 5));
+        var stopped = Assert.IsType<ErrorValue>(searched);
+        Assert.Contains("While Swarf tried whether copies ", stopped.Detail, StringComparison.Ordinal);
+        Assert.Contains(" apart overlap, to find a step that stands them apart, Kerf met a fault (a bug)", stopped.Detail, StringComparison.Ordinal);
+
+        // The Booleans of the search for a step that stands them apart left in doubt (a copy moved by other than the
+        // Spacing's multiples): overlapping is taken, the safe side, so the step found isn't known to be the least, and the
+        // solid's length along the Direction, which is proved, is given in its place.
+        static bool Searched(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Math.Abs(Math.IEEERemainder(b.Bounds().Min.X + 5, 5)) > 1e-6;
+        using (KerfSeam.Booleans(Searched, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made again.")))
+        {
+            var pattern = Row(cube, 4, 5);
+            var row = (await new Evaluator().Evaluate(Graph.Of(cube, pattern), Token))[pattern.Id];
+            Assert.True(row.Warnings.Count > 0, $"No warning: {row.Summary}");
+            var said = Assert.Single(row.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
+            Assert.StartsWith("A Spacing of 10 mm or more stands them apart, as the solid is 10 mm long along the Direction.", said.Try, StringComparison.Ordinal);
+            Assert.DoesNotContain("least", said.Try, StringComparison.Ordinal);
+        }
+    }
+
+    // ----- The rule itself
+
+    [Fact]
+    public void An_exception_of_a_bugs_kind_is_never_a_size()
+    {
+        Assert.True(KerfFaults.IsKerfBug(new ArgumentOutOfRangeException("index")));
+        Assert.False(KerfFaults.IsKerfBug(new InvalidOperationException("Kerf couldn't")));
+        Assert.False(KerfFaults.IsKerfBug(new ArgumentException("a size")));
+        var asked = KerfFaults.Of(new ArgumentOutOfRangeException("index"), "the thread's shape", asked: true);
+        Assert.Equal(KerfFaults.Fault, Assert.Single(asked.Diagnostics).Code.Value);
+        Assert.StartsWith("Kerf couldn't build this thread: it met a fault of its own", Explain.Error("op.thread", "Thread", null, ErrorValue.Of(asked)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_refusal_whose_search_met_a_fault_says_it_after_its_own_words()
+    {
+        var fault = Fault();
+        var later = new KerfFaulted("a taper of 2° over 10 mm, to find what fits", [Error("modeling.extrude-failed", "x"), fault], asked: false);
+        var refused = Assert.IsType<Refused>(later.After(new Refused("swarf.taper-closes", "A taper of 30° can't be made: it closes.", "Make it smaller.") { Detail = "Kerf's words." }));
+        var error = ErrorValue.Of(refused);
+        Assert.Equal("swarf.taper-closes", error.Code);
+        Assert.Equal($"A taper of 30° can't be made: it closes. {Explain.Interrupted}", error.Message);
+        Assert.Equal($"Make it smaller. {Explain.ReportAfter}", error.Try);
+        Assert.Equal($"Kerf's words. {later.Notice.Message} {fault.Message}", error.Detail);
+        // Without a fault, a refusal is as it was.
+        Assert.Equal("A taper of 30° can't be made: it closes.", ErrorValue.Of(new Refused("swarf.taper-closes", "A taper of 30° can't be made: it closes.")).Message);
+        // Where the figure asked met the fault, it is the fault itself, never a refusal.
+        Assert.IsType<KerfFaulted>(new KerfFaulted("x", [fault], asked: true).After(new Refused("c", "s")));
+    }
+
+    // ----- Round corners of a sketch with a round hole (Kerf 0.10.0-offline.14, its decision 12304)
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task A_plate_with_a_round_hole_rounds_its_corners_and_keeps_the_hole(double radius)
+    {
+        // On offline.13 this failed ("Vertex must connect exactly two edges", the circle's seam); a seam is no corner, so the
+        // square's four corners are rounded and the hole of 3 is left whole: 400 - 4r²(1 - π/4) - 9π.
+        var plate = Sketch(Sketching.Starters.Rectangle(20, 20) + "\ncircle hole (0, 0) 3\nfix hole");
+        var rounded = Node("sketch.round-corners", ("sketch", Ref(plate)), ("radius", Mm(radius)));
+        var value = (await new Evaluator().Evaluate(Graph.Of(plate, rounded), Token))[rounded.Id];
+        // The drawing gives two faces, the plate with its hole and the disc that fills it, each rounded where it has corners.
+        var faces = Assert.IsType<SketchValue>(value).Sketch.Faces().OrderByDescending(f => f.Area).ToList();
+        Assert.Equal(2, faces.Count);
+        Assert.Single(faces[0].InnerWires());
+        Assert.Equal(400 - 4 * radius * radius * (1 - Math.PI / 4) - 9 * Math.PI, faces[0].Area, 6);
+        Assert.Equal(9 * Math.PI, faces[1].Area, 6);
     }
 }

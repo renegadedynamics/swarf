@@ -245,7 +245,7 @@ public static partial class BuiltIn
             }
             catch (Refused refused)
             {
-                return new ErrorValue(refused.Code, refused.Said) { Input = "path", Try = refused.Try };
+                return ErrorValue.Of(refused) with { Input = "path" };
             }
 
             var copies = places.Select(p => (Shape)(p * shape).Shape).ToList();

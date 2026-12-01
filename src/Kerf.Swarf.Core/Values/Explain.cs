@@ -565,13 +565,15 @@ public static class Explain
     };
 
     // An error said by the table, unless Kerf met a bug of its own (KerfFaults, C10), which is never put down to the
-    // maker's size or shape. Where the bug came in a step after the size asked (Kerf's notice says so), the size asked's
-    // own failure stands, said by the table from the codes before the notice, and the bug is said after it. Where there is
-    // no notice, the size asked met the bug itself, so the failure is the bug: no row's advice applies, as nothing shows
-    // the size was at fault (a fillet's row would say "try a smaller size").
+    // maker's size or shape. Where the bug came in a step after the size asked (a notice, Kerf's or Swarf's, says so), the
+    // size asked's own failure stands, said by the table from the codes before the notice, and the bug is said after it;
+    // with no failure of its own before the notice (a check of Swarf's met it), the work is said to be unfinished. Where
+    // there is no notice, the size asked met the bug itself, so the failure is the bug: no row's advice applies, as nothing
+    // shows the size was at fault (a fillet's row would say "try a smaller size"). Kerf's own words for a 3D fillet or chamfer
+    // that met a fault still say "try a smaller radius" (Kerf sorts only its 2D ones: request 63); they are kept beneath, as
+    // Kerf's words always are, and the message says plainly that no size they suggest is known to help.
     private static (string Message, string? Try) Faulted(Case c)
     {
-        const string report = "Please report it, with the file: Kerf's words below are for the report.";
         if (!c.Codes.Any(KerfFaults.IsBug))
         {
             return Say(Errors, c) ?? ($"Kerf couldn't build this {c.Noun}.", null);
@@ -579,14 +581,35 @@ public static class Explain
 
         if (!c.Codes.Any(KerfFaults.IsNotice))
         {
-            return ($"Kerf couldn't build this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.",
-                    $"{report} Meanwhile a slightly different size or input may avoid it, though nothing says yours is wrong.");
+            return ($"Kerf couldn't build this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model. {Unhelped}",
+                    $"{Report} Meanwhile a slightly different size or input may avoid it, though nothing says yours is wrong.");
         }
 
-        var own = Say(Errors, c with { Codes = [.. c.Codes.Where(code => !KerfFaults.IsBug(code))] }) ?? ($"Kerf couldn't build this {c.Noun}.", null);
-        return ($"{own.Message} While this was looked into further, Kerf met a fault of its own, a bug in Kerf; its words below say what was being tried.",
-                own.Try is { } t ? $"{t} And report Kerf's fault, with the file." : report);
+        var codes = c.Codes.Where(code => !KerfFaults.IsBug(code)).ToList();
+        if (codes.Count == 0)
+        {
+            return ($"Swarf couldn't finish the {c.Noun}: Kerf met a fault of its own, a bug in Kerf, in a step of Swarf's work on it; its words below say what was being tried.",
+                    $"{Report} Meanwhile a slightly different size or input may avoid it, though nothing says yours is wrong.");
+        }
+
+        var own = Say(Errors, c with { Codes = codes }) ?? ($"Kerf couldn't build this {c.Noun}.", null);
+        return ($"{own.Message} {Interrupted}", own.Try is { } t ? $"{t} {ReportAfter}" : Report);
     }
+
+    /// <summary>Said after a failure whose search or judgement went on to meet a fault in Kerf.</summary>
+    internal const string Interrupted = "While this was looked into further, Kerf met a fault of its own, a bug in Kerf; its words below say what was being tried.";
+
+    /// <summary>Said after a refusal of Swarf's resting on a Kerf result that met a fault itself.</summary>
+    internal const string Beneath = "But Kerf met a fault of its own, a bug in Kerf, in what this rests on, so this may not be the cause; its words are below.";
+
+    /// <summary>Said where Kerf's own words under a fault may still advise a size (its 3D fillet's and chamfer's).</summary>
+    internal const string Unhelped = "No size Kerf's words below suggest is known to help.";
+
+    /// <summary>What to try about a fault in Kerf.</summary>
+    internal const string Report = "Please report it, with the file: Kerf's words below are for the report.";
+
+    /// <summary>What to try about a fault in Kerf, after what to try about the failure.</summary>
+    internal const string ReportAfter = "And report Kerf's fault, with the file.";
 
     // The edges or faces an operation that works on a selection was given.
     private static List<Shape>? Selected(string operation, Operations.Inputs? inputs)

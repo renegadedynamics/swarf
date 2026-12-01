@@ -614,6 +614,38 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <summary>Kerf's words as a detail: none, rather than an empty "Kerf:" line, where Kerf said nothing.</summary>
     internal static string? Words(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
+    /// <summary>
+    /// Swarf's refusal as its node's error: its code, words, what to try and Kerf's words beneath. Where a search or
+    /// judgement behind it met a fault in Kerf (<see cref="Refused.Diagnostics"/>, <see cref="KerfFaults"/>), the bug is said
+    /// after the refusal, as <see cref="Values.Explain"/> says Kerf's own: the notice's and the fault's words follow the
+    /// refusal's detail, and what to try ends by asking for a report. Every refusal becomes an error here, so none drops it.
+    /// </summary>
+    public static ErrorValue Of(Refused refused)
+    {
+        var error = new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+        var bug = refused.Diagnostics.Where(d => d.IsError && KerfFaults.IsBug(d.Code.Value)).ToList();
+        if (bug.Count == 0)
+        {
+            return error;
+        }
+
+        // With no notice, the refusal rests on a result that met the fault itself, which the rule never lets a search make
+        // one from; said all the same, as the refusal may then not be the cause.
+        var notice = bug.Any(d => KerfFaults.IsNotice(d.Code.Value));
+        return error with
+        {
+            Message = $"{refused.Said} {(notice ? Values.Explain.Interrupted : Values.Explain.Beneath)}",
+            Try = error.Try is { } t ? $"{t} {Values.Explain.ReportAfter}" : Values.Explain.Report,
+            Detail = Words(string.Join(' ', new[] { Words(refused.Detail) }.Concat(bug.Select(d => Words(d.Message))).OfType<string>())),
+            KerfCodes = [refused.Code, .. bug.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
+        };
+    }
+
+    /// <summary>A fault in Kerf that ended Swarf's own work with no refusal of the figure asked (<see cref="KerfFaulted"/>):
+    /// Kerf's diagnostics as they are, where the figure asked met it, or Swarf's notice and the fault, for
+    /// <see cref="Values.Explain"/> to say.</summary>
+    public static ErrorValue Of(KerfFaulted fault) => From(fault.Composed([]));
+
     // Equal over what the maker sees (D17): the code, the words, what to try, where (by place, not by Kerf's shape
     // objects), the detail, the cause and the warnings. So an error worked out again is the same value, and a cache keyed
     // by it (Is error's) still finds it.

@@ -90,6 +90,11 @@ public static class Literals
                 {
                     return operation.Evaluate(new Inputs(values));
                 }
+                catch (KerfFaulted e)
+                {
+                    // A fault in Kerf that ended a search or judgement of Swarf's (KerfFaults): said as Kerf's bug.
+                    return ErrorValue.Of(e);
+                }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     return new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")

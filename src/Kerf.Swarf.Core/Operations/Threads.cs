@@ -146,6 +146,12 @@ public static class Threads
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
+            // A bug in Kerf (an argument out of range among them) is never the thread's size (KerfFaults).
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, $"the thread's shape, {F(2 * majorRadius)} mm across, pitch {F(pitch)} mm, {turns} turns", asked: true);
+            }
+
             throw new Refused("swarf.thread-wrong", $"Kerf couldn't build the thread's shape ({F(2 * majorRadius)} mm across, pitch {F(pitch)} mm, {turns} turns).",
                 "Try another Allowance or length; if it persists, the thread can't be made at this size.") { Detail = e.Message };
         }
@@ -984,6 +990,12 @@ public static class Threads
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
+            // A bug in Kerf (an argument out of range among them) is never a shape that couldn't be sewn (KerfFaults).
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, "sewing the thread's faces into a solid", asked: true);
+            }
+
             return null;
         }
 

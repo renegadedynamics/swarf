@@ -156,7 +156,7 @@ public static partial class BuiltIn
         }
         catch (Refused refused)
         {
-            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try, Input = refused.Code == "swarf.place-one-face" ? "face" : null };
+            return ErrorValue.Of(refused) with { Input = refused.Code == "swarf.place-one-face" ? "face" : null };
         }
 
         var placed = (Part)(landing.Location * shape);
