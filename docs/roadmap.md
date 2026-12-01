@@ -578,9 +578,8 @@ key and Shift+F10 do everywhere. Still for the owner:
   zooming to the middle, a scroll that pans among them).~~ *Settled* (owner, 1 December 2026, D1 to D10: conventions.md
   C15's keys and navigation), with three layers, contexts, several keys, fixed keys by head and context, Swarf's own
   mouse as Onshape's, six presets and four key sets, Enter to repeat and a first-run question.
-- Swarf's own keys, the common core, and the Fusion, Onshape, SOLIDWORKS and FreeCAD sets (C15, *proposed* 1 December
-  2026): each default with its reason, and the conflicts resolved there (F fit, T trim, X extend, M move, H hole, I
-  measure).
+- ~~Swarf's own keys, the common core, and the Fusion, Onshape, SOLIDWORKS and FreeCAD sets (C15, *proposed* 1 December
+  2026).~~ *Settled* (owner's keys batch, 1 December 2026), with the view's roll before 1.0 (C15).
 - What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).
 - A question moves no focus, and only the first Tab after one goes to its answers.
 - An export's Cancel, result and warnings shown at once, before a message waiting to be dismissed, never over a question.
@@ -912,7 +911,7 @@ Beside it, in the lanes it leaves free:
 ### Keys and navigation, before 1.0 (owner, 1 December 2026)
 
 *The owner's rulings of 1 December 2026 (D1 to D10 on the report on other CAD programs' keys and mice; conventions.md
-C15's "keys and navigation", settled, and the common core and the four key sets, proposed for his review). The report's
+C15's "keys and navigation", the common core and the four key sets, all settled, with the view's roll). The report's
 phase 0, the rulings, is done; its check of today's presets on real devices joins phase 3's "not tried on real
 devices". The steps go in this order, each one lane's pull request or a few, and all of them before phase 4.*
 
@@ -924,11 +923,11 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   switch. Several keys per command. A stable id for every command a key can reach, and a test that every set's ids
   resolve. Fixed keys by head and context (D6), refused with the platform's reason. The middle layer, **Keys as in…**,
   kept as the set chosen (`keys.set`) with the maker's changes over it (D8). The saved format with room for a two-key
-  entry later (D4).
+  entry later (D4). Figures and punctuation as physical keys, shown by the label of the maker's own layout.
 - **Keys 2. The commands the key sets need.** Front, back, left, right, top, bottom and isometric (on
   `ViewerSession.LookAlong`; the guide says which way Front looks, as Swarf is Z up); look square at the picked face,
   again to flip (on `FaceOn`); fit the selection (on `Fit(box)`); zoom in and out by a wheel's step; turn the view by
-  15° and 90°, pan, and roll once there is a rule for rolling a turntable; **Repeat <command>** (D7), with the view's
+  15° and 90°, and pan (Ctrl+Shift+arrows tried on macOS and Windows first, the pan left to the mouse where it clashes); **Repeat <command>** (D7), with the view's
   menu's first entry and the status line's "Repeated:"; the section in the main view; a chooser of views (SOLIDWORKS's
   Space); show or hide what's picked (FreeCAD's Space). Every one is a palette command first, so it has its reason
   why not, a menu entry and a key.
@@ -936,15 +935,22 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   or box, decided when the drag starts and held until the button is let go. **Swarf's own becomes Onshape's** (D5):
   right drag orbits, middle drag pans, the wheel forward zooms in, a still right click is the menu, and a left drag on
   empty space boxes (left drag orbits kept as each preset's option; the tests that orbit by a left drag change). Each
-  preset carries its wheel's direction and box behaviour. **The trackpad** as a setting of its own, on by default on a
-  Mac (two fingers orbit, with Shift pan, a pinch zooms); whether Avalonia can tell a trackpad from a wheel is found
-  first, and where it can't the setting is the maker's, said, never guessed. **The six presets** of D3, as **Navigation
+  preset carries its wheel's direction and box behaviour (forward zooms in but for SOLIDWORKS's). **The trackpad** as a
+  setting of its own (two fingers orbit, with Shift pan, a pinch zooms), never guessed, as Avalonia can't tell a
+  trackpad from a wheel: a Mac's first run asks "Trackpad or mouse?", and the keys page changes it. **The roll**
+  (settled before 1.0): the camera's third angle, drags read in the rolled screen's directions; Alt+Left and Right 15°,
+  Alt+Shift+Left and Right 90°, Alt+middle drag in the SOLIDWORKS preset, a Mac's rotate gesture; **Level the view**
+  (Alt+Up, the view's menu, a level button beside the view cube while rolled, the cube tilting, "Rolled 30°" on the
+  status line); the standard views and the cube's faces set the roll to nought, N looks square upright and then turns in
+  90° steps; Alt+Left tried in Chrome, Firefox, Safari and the VS Code viewer, Ctrl+Alt+Left and Right where a head can't
+  hold it. **The six presets** of D3, as **Navigation
   as in…**: Fusion (adds Ctrl+Shift+middle zoom); Onshape, Tinkercad and Shapr3D (adds Ctrl+right and Shift+right pan);
   SOLIDWORKS (mended: middle orbits, Ctrl+middle pans, Shift+middle zooms, the wheel forward zooms out); Blender, Creo,
-  NX and SketchUp (adds Ctrl+middle zoom); Plasticity (new: middle orbits, right pans); FreeCAD's "CAD" (new: middle
-  pans, a chord orbits). The VS Code viewer takes the preset as a setting. **A 3D mouse on Linux** through libspnav
+  NX and SketchUp (adds Ctrl+middle zoom; forward zooms in); Plasticity (new: middle orbits, right pans); FreeCAD's "CAD" (new: middle
+  pans, a chord orbits; forward zooms in). The VS Code viewer takes the preset as a setting. **A 3D mouse on Linux** through libspnav
   (D9), driving the camera through the session, as the presets do.
-- **Keys 4. The key sets.** **Keys as in…** Fusion, Onshape, SOLIDWORKS and FreeCAD (single keys), each a data file of
+- **Keys 4. The key sets.** **Keys as in…** Fusion, Onshape, SOLIDWORKS and FreeCAD (single keys; Circle on Shift+C there),
+  each a data file of
   only the keys that differ from Swarf's own, in Swarf's own words; the keys page's choice, each key's source shown, the
   question when a set clashes with the maker's own keys (Keep mine, Use the set's, Choose one by one), Reset to the set
   (D8). A key a head refuses is said on the keys page with another way in, and the set still loads.
@@ -955,7 +961,8 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   keys), and the trademark line there and on the keys page. Accessibility: the Single-letter keys switch and every
   mouse action reachable by a key. Tests: each row of each set pressed headlessly and its command seen to run; no key
   twice in one context, no fixed key for a head where the set is offered, no chord macOS keeps after Ctrl becomes Cmd;
-  each preset's buttons and keys held against the action expected, a modifier let go mid-drag included.
+  each preset's buttons and keys held against the action expected, a modifier let go mid-drag included; the physical
+  keys pressed and shown with UK, German and French layouts.
 - **The 3D mouse spike** (`spike/3d-mouse`, its write-up in `docs/spikes/`, not merged): 3Dconnexion's current licence
   read at its source and quoted whole; how Blender and FreeCAD reach a 3D mouse on Windows and macOS (believed: raw HID
   on Windows, a driver framework loaded at run time on macOS); reading the device directly on Windows tried. No
