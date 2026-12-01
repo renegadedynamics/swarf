@@ -315,7 +315,9 @@ public sealed class KeysPage : UserControl
             var capturing = _capturing is { } c && c.Command == command;
             buttons.Children.Add(Ui.Button(capturing && !_capturing!.Value.Add ? "Press a key…" : "Change", () => Change(command)).Named($"Change {item.Title}'s key"));
             buttons.Children.Add(Ui.Button(capturing && _capturing!.Value.Add ? "Press a key…" : "Add a key", () => Add(command)).Named($"Add a key to {item.Title}"));
-            foreach (var row in rows)
+            // Each named by its place among the command's keys and where it acts, never by the key itself: a key's name read
+            // aloud is noise (C26), and the same key may be the command's in two contexts.
+            foreach (var (row, n) in rows.Select((r, n) => (r, n + 1)))
             {
                 buttons.Children.Add(Ui.Button($"Take away {Key(row.Chord)}", () =>
                 {
@@ -323,7 +325,7 @@ public sealed class KeysPage : UserControl
                     _keep(_table().Without(command, row.Context, row.Chord));
                     _said = (command, $"{Key(row.Chord)} taken away.", false);
                     Show();
-                }).Named($"Take {Key(row.Chord)} away from {item.Title}"));
+                }).Named($"Take away {item.Title}'s key {n}, {KeyTable.Said(row.Context)}"));
             }
 
             if (changed)
@@ -353,13 +355,13 @@ public sealed class KeysPage : UserControl
                     Children =
                     {
                         Ui.Button("Give it to this", () => Keep(clash.Command, clash.Chord, clash.Context, clash.Add), accent: true)
-                          .Named($"Give {Key(clash.Chord)} to {item.Title}"),
+                          .Named($"Give the key to {item.Title}"),
                         Ui.Button("Keep it where it is", () =>
                         {
                             _clash = null;
                             _said = (command, "Left as it was.", false);
                             Show();
-                        }).Named($"Keep {Key(clash.Chord)} for {Title(clash.Holder.Command)}"),
+                        }).Named($"Keep the key for {Title(clash.Holder.Command)}"),
                     },
                 });
             }

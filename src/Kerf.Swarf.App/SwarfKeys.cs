@@ -175,8 +175,6 @@ public static class SwarfKeys
     {
         ["slicer.open"] = "the desktop, with a slicer found",
         ["slicer.use-system"] = "the desktop, with a slicer found",
-        ["chat.open"] = "a head with the chat",
-        ["chat.showcase"] = "a head with the chat",
         ["linux.add-to-menu"] = "the desktop on Linux",
         ["linux.remove-from-menu"] = "the desktop on Linux",
     };
