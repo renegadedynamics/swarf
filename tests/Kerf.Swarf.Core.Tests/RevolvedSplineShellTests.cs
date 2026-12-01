@@ -188,7 +188,7 @@ public sealed class RevolvedSplineShellTests
             _ => [Node("op.fillet", ("edges", Select("select.edges", Ref(shell), ".Where(GeomType.Circle).GroupBy(Axis.Y).Last()")), ("radius", Mm(0.1)))],
         };
         var nodes = (Node[])[sketch, turned, shell, .. after];
-        var results = await new Evaluator().Evaluate(await Filled(then == "move" || then == "fillet" ? Linked(nodes) : Graph.Of(nodes)), Token);
+        var results = await new Evaluator().Evaluate(await Filled(Linked(nodes)), Token);
         var last = results[nodes[^1].Id];
         Say(last);
         var made = Assert.IsType<PartValue>(last);
