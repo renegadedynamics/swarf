@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
@@ -149,7 +150,10 @@ public static class StepImport
             });
         }
 
-        var inside = solids.Select((s, i) => (s, i)).Where(x => ((Shape)x.s).Volume < 0).Select(x => x.i).ToList();
+        // Inside out is a sign, not a figure: Kerf's fixed rule gives it for any solid, where its usual figure, which the
+        // volume shown reads (Volumes), can fail to be confirmed (NIST's CTC-02 in its AP203 file with PMI), and a throw
+        // here refused the whole file as one that "couldn't be read".
+        var inside = solids.Select((s, i) => (s, i)).Where(x => ((Shape)x.s).IntegrateVolume(new MassOptions { Tolerance = 0 }) < 0).Select(x => x.i).ToList();
         if (inside.Count > 0)
         {
             warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)."));

@@ -934,10 +934,11 @@ public static class Measuring
                 readings.Add(Together(parts, settings));
             }
 
-            var area = shape.Shape.Area;
-            if (area > 0)
+            // As a volume is (Volumes): marked unconfirmed where Kerf couldn't confirm it, its words among the warnings.
+            var area = Core.Operations.Volumes.AreaOf(shape);
+            if (area.Value > 0)
             {
-                readings.Add(new Reading("Area", Area(settings, area), shape is Part ? "of its faces" : null));
+                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null));
             }
 
             readings.Add(new Reading("From", [new Figure(Length(settings, box.Min.X), "X"), new Figure(Length(settings, box.Min.Y), "Y"), new Figure(Length(settings, box.Min.Z), "Z")],

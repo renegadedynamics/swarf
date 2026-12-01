@@ -57,7 +57,8 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static class Volumes
 {
-    /// <summary>A volume as shown: the figure, and whether it is confirmed (false only where the finer measure failed).</summary>
+    /// <summary>A volume (or an area) as shown: the figure, and whether it is confirmed (false where the finer measure failed,
+    /// or Kerf couldn't confirm even its usual figure).</summary>
     public readonly record struct Figure(double Value, bool Confirmed)
     {
         private readonly IReadOnlyList<Diagnostic>? _warnings;
@@ -71,8 +72,10 @@ public static class Volumes
         }
 
         /// <summary>The figure as a place says it, marked where it isn't confirmed, and where Kerf warned in measuring it (a
-        /// summary has no room for the words, which the inspector, Measure and the assistants' describe say in full).</summary>
-        public string Said(string figure) => (Confirmed, Warnings.Count > 0) switch
+        /// summary has no room for the words, which the inspector, Measure and the assistants' describe say in full). Why it
+        /// isn't confirmed (<see cref="IsDoubt"/>) is among the warnings, so every place that says them says it, but it is
+        /// what "unconfirmed" already marks, so it alone isn't "Kerf warned" too.</summary>
+        public string Said(string figure) => (Confirmed, Warnings.Any(w => !IsDoubt(w))) switch
         {
             (true, false) => figure,
             (false, false) => $"{figure} (unconfirmed)",
@@ -80,6 +83,13 @@ public static class Volumes
             (false, true) => $"{figure} (unconfirmed; Kerf warned)",
         };
     }
+
+    /// <summary>
+    /// Whether a figure's warning is why it isn't confirmed: Kerf's own <c>measurement.unconfirmed</c>, said as a warning,
+    /// carrying the precision asked (<c>asked</c>), the precision Kerf did confirm the figure shown to (<c>confirmed</c>; 0
+    /// where it confirmed none) and what it measures (<c>dimension</c>: 3 a volume, 2 an area).
+    /// </summary>
+    public static bool IsDoubt(Diagnostic warning) => warning.Code == MeasureOperations.Unconfirmed && warning.Severity == Severity.Warning;
 
     /// <summary>What a volume not yet measured finely is said as, where the app shows it.</summary>
     public const string Working = "volume: working…";
@@ -110,7 +120,54 @@ public static class Volumes
     // Finer than Kerf's usual 1e-6: at 1e-8 the bowl above still reads 7115.374.
     private const double Finer = 1e-10;
 
+    // Kerf.Modeling's usual precision for an area or a volume (its Volume and Area properties).
+    private const double UsualPrecision = 1e-6;
+
+    // The precisions a figure Kerf can't confirm at its usual one is asked for in turn, each ten times coarser; then Kerf's
+    // fixed rule, which confirms nothing.
+    private static readonly double[] Coarser = [1e-5, 1e-4, 1e-3];
+
     private static double Fine(Part part) => ((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer });
+
+    /// <summary>
+    /// Kerf's usual figure for a solid's volume or area (<paramref name="usual"/>, to 1e-6), or, where Kerf can't confirm it
+    /// to that (<c>measurement.unconfirmed</c>: a face whose figures finer integrations don't agree with, or whose boundary
+    /// can't be read), the figure at the first coarser precision Kerf confirms, and failing those Kerf's fixed rule. Kerf
+    /// gives no figure where it can't confirm one, so a STEP file's solid with such a face (NIST's CTC-02 in its AP203 file
+    /// with PMI, face 369: confirmed to 1e-5, not 1e-6) was refused whole, said as a file that "couldn't be read". Such a
+    /// figure is shown, never as confirmed: <paramref name="doubt"/> is Kerf's own words, as a warning (<see cref="IsDoubt"/>).
+    /// </summary>
+    private static double Confirmable(Func<double> usual, Func<MassOptions, double> at, int dimension, out Diagnostic? doubt)
+    {
+        doubt = null;
+        try
+        {
+            return usual();
+        }
+        catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+        {
+            foreach (var precision in Coarser)
+            {
+                try
+                {
+                    var figure = at(new MassOptions { Tolerance = precision });
+                    doubt = Doubt(e.Error, UsualPrecision, precision, dimension);
+                    return figure;
+                }
+                catch (ArithmeticException coarse) when (Diagnostic.FromException(coarse).Code == MeasureOperations.Unconfirmed)
+                {
+                    // Not confirmed at this precision either: the next, coarser.
+                }
+            }
+
+            doubt = Doubt(e.Error, UsualPrecision, 0, dimension);
+            return at(new MassOptions { Tolerance = 0 });
+        }
+    }
+
+    // Kerf's error of a measure it couldn't confirm, as the warning a figure shown unconfirmed carries (IsDoubt).
+    private static Diagnostic Doubt(Diagnostic kerf, double asked, double confirmed, int dimension) =>
+        (kerf with { Severity = Severity.Warning }).WithValue("asked", asked).WithValue("confirmed", confirmed).WithValue("dimension", dimension);
 
     // A shape kept: by the solid holding it, weakly, and which of its top-level shapes it is (−1: its whole shape).
     private sealed class Entry(ModelShape holder, int child)
@@ -119,6 +176,7 @@ public static class Volumes
         public int Child { get; } = child;
         public Figure? Usual { get; set; }
         public Figure? Shown { get; set; }
+        public Figure? Area { get; set; }
         public bool? Offset { get; set; }
         public TaskCompletionSource<Figure?>? Landing { get; set; } // while queued or begun; null given: dropped, look again
         public bool Queued { get; set; }
@@ -204,6 +262,34 @@ public static class Volumes
 
     /// <summary>The volume shown of a shape not held as a solid (an export's body), as <see cref="Of(ModelShape)"/>.</summary>
     public static Figure OfShape(Shape shape) => Of(new Part(shape));
+
+    /// <summary>
+    /// The area of a shape's faces as Swarf shows it: Kerf's usual figure, or where Kerf can't confirm it, a coarser one shown
+    /// unconfirmed with Kerf's words (<see cref="Confirmable"/>), as a volume is; kept with the shape's other figures, so the
+    /// inspector, which measures it on the app's thread, measures it once. Read within a surface's taking, its warnings are
+    /// given it, as a volume's are.
+    /// </summary>
+    public static Figure AreaOf(ModelShape part)
+    {
+        var entry = Find(part, -1, (Shape)part.Shape);
+        lock (Gate)
+        {
+            if (entry.Area is { } kept)
+            {
+                return Given(kept);
+            }
+        }
+
+        Diagnostic? doubt = null;
+        var (area, warnings, _) = Apart(part, () => Confirmable(() => part.Area, o => ((Shape)part.Shape).IntegrateArea(o), 2, out doubt), volume: false);
+        var figure = new Figure(area, doubt is null) { Warnings = doubt is null ? warnings : [.. warnings, doubt] };
+        lock (Gate)
+        {
+            entry.Area = figure;
+        }
+
+        return Given(figure);
+    }
 
     /// <summary>
     /// The volume as the app shows it, never waiting: the figure kept, or for a shape with no face on an offset surface Kerf's
@@ -517,7 +603,17 @@ public static class Volumes
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                figure = UsualOf(entry, part, owed: null, out _) with { Confirmed = false };
+                // Kerf's usual figure, unconfirmed, and why, in Kerf's words (they were dropped, so "(unconfirmed)" was said
+                // with no reason anywhere): where the usual figure is unconfirmed already, its own doubt says more.
+                var usual = UsualOf(entry, part, owed: null, out _);
+                var failed = Diagnostic.FromException(e);
+                figure = usual.Confirmed
+                    ? usual with
+                    {
+                        Confirmed = false,
+                        Warnings = [.. usual.Warnings, failed.Code == MeasureOperations.Unconfirmed ? Doubt(failed, Finer, UsualPrecision, 3) : failed with { Severity = Severity.Warning }],
+                    }
+                    : usual;
             }
 
             TaskCompletionSource<Figure?>? landing;
@@ -558,11 +654,18 @@ public static class Volumes
             }
         }
 
-        var (volume, warnings, delivered) = Apart(part, () => part.Volume);
-        var usual = new Figure(volume, true) { Warnings = warnings };
+        Diagnostic? doubt = null;
+        var (volume, warnings, delivered) = Apart(part, () => Confirmable(() => part.Volume, o => ((Shape)part.Shape).IntegrateVolume(o), 3, out doubt));
+        var usual = new Figure(volume, doubt is null) { Warnings = doubt is null ? warnings : [.. warnings, doubt] };
         if (!delivered)
         {
-            owed?.AddRange(warnings);
+            owed?.AddRange(usual.Warnings);
+        }
+        else if (doubt is not null)
+        {
+            // Kerf raised its own warnings into the caller's capture as it measured in place, but the doubt is Swarf's
+            // keeping of Kerf's error, raised by nobody.
+            owed?.Add(doubt);
         }
 
         said = delivered || owed is not null;
@@ -586,10 +689,10 @@ public static class Volumes
     /// threads), its recorder of inexact fits, its test seams, nor a culture set on the flow. Swarf sets none of those round a
     /// volume today; one that came to need them would carry it in here as the cancellation is.
     /// </remarks>
-    private static (double Value, IReadOnlyList<Diagnostic> Warnings, bool Delivered) Apart(ModelShape part, Func<double> measure)
+    private static (double Value, IReadOnlyList<Diagnostic> Warnings, bool Delivered) Apart(ModelShape part, Func<double> measure, bool volume = true)
     {
         var token = Kerf.Cancellation.Current;
-        var when = WarnsWhen.Value; // a test's rule, read here, as the empty flow carries none
+        var when = volume ? WarnsWhen.Value : null; // a test's rule, read here, as the empty flow carries none
         (double Value, IReadOnlyList<Diagnostic> Warnings) taken = (0, []);
         void Gather()
         {
@@ -598,7 +701,7 @@ public static class Volumes
                 taken = KerfWarnings.Gathered(() =>
                 {
                     var value = measure();
-                    if (WarnsOf(part, when) is { } forced)
+                    if (volume && WarnsOf(part, when) is { } forced)
                     {
                         // As Kerf raises a warning: into whatever is open where the measure runs (a trial's depth aside).
                         Warned.Relay?.Invoke(forced);
@@ -624,7 +727,7 @@ public static class Volumes
             using (var scope = Kerf.Modeling.Warnings.Capture())
             {
                 var value = measure();
-                var forced = WarnsOf(part, when) ?? [];
+                var forced = volume ? WarnsOf(part, when) ?? [] : [];
                 Warned.Relay?.Invoke(forced); // as Kerf would raise it into the node's capture
                 return (value, [.. scope.Diagnostics, .. forced], true);
             }

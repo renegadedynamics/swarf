@@ -1,0 +1,124 @@
+using System.Reflection;
+using Kerf.Measurement;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// A volume or an area Kerf can't confirm (its <c>measurement.unconfirmed</c>: a face whose figures finer integrations
+/// don't agree with, or whose boundary can't be read) is shown, marked unconfirmed, with Kerf's words of why, never as
+/// confirmed and never as a refusal of the solid (C30). NIST's CTC-02 in its AP203 file with PMI has such a face (369,
+/// confirmed to 1e-5, not 1e-6), and Swarf refused the whole file as one that "couldn't be read". No shape made in Kerf
+/// reaches it on demand (Kerf's own operations check their volumes, and refuse first), so Kerf's own switch for its tests is
+/// set, as Kerf's tests set it: every confirmation on this thread fails, so nothing is confirmed, even coarser. The real
+/// file is read by <c>OutsideStepFileTests</c> in Kerf.Swarf.Assist.Tests, given SWARF_NIST_STEP.
+/// </summary>
+public sealed class UnconfirmedFigureTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // MeasureOperations.s_confirmNothing, thread-static, as Kerf 0.10.0-offline.13 and .14 have it.
+    private static void Unconfirmable(Action action)
+    {
+        var field = typeof(MeasureOperations).GetField("s_confirmNothing", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(field); // a test of the test, if Kerf changes it
+        field.SetValue(null, true);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            field.SetValue(null, false);
+        }
+    }
+
+    private static Diagnostic Doubt(Volumes.Figure figure)
+    {
+        var doubt = Assert.Single(figure.Warnings);
+        Assert.True(Volumes.IsDoubt(doubt));
+        Assert.Contains("couldn't be confirmed to", doubt.Message, StringComparison.Ordinal); // Kerf's own words
+        return doubt;
+    }
+
+    private static double ValueOf(Diagnostic d, string name) => d.TryGetValue(name, out var v) ? v : double.NaN;
+
+    [Fact]
+    public void A_volume_and_an_area_Kerf_cant_confirm_are_shown_unconfirmed_with_Kerfs_words()
+    {
+        Part box = new Box(10, 20, 30);
+        Volumes.Figure volume = default, area = default;
+        Unconfirmable(() => (volume, area) = (Volumes.Of(box), Volumes.AreaOf(box)));
+
+        // Kerf's fixed rule is exact on flat faces; nothing confirmed it, so it is said so.
+        Assert.Equal(6000, volume.Value, 1e-6);
+        Assert.False(volume.Confirmed);
+        Assert.Equal("6000 mm³ (unconfirmed)", volume.Said("6000 mm³"));
+        var doubt = Doubt(volume);
+        Assert.Equal(1e-6, ValueOf(doubt, "asked"));
+        Assert.Equal(0, ValueOf(doubt, "confirmed"));
+        Assert.Equal(3, ValueOf(doubt, "dimension"));
+
+        Assert.Equal(2200, area.Value, 1e-6);
+        Assert.False(area.Confirmed);
+        Assert.Equal(2, ValueOf(Doubt(area), "dimension"));
+
+        // Kept with the figure: read again, where Kerf would confirm, it is the same unconfirmed figure, with its words.
+        Assert.False(Volumes.Of(box).Confirmed);
+        Assert.False(Volumes.AreaOf(box).Confirmed);
+
+        // Said in Swarf's words, Kerf's as the detail.
+        var said = Assert.Single(KerfWarnings.Said(volume.Warnings, "measure", "volume"));
+        Assert.Equal("measurement.unconfirmed", said.Code);
+        Assert.Equal("Kerf couldn't confirm this volume to 1 part in 1,000,000, so it is shown unconfirmed: Kerf confirms it to no precision, and the figure is its fixed rule's, " +
+                     "which can be several per cent out on a curved face.", said.Message);
+        Assert.Contains("couldn't be confirmed to", said.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("Kerf couldn't confirm this area to 1 part in 1,000,000", Assert.Single(KerfWarnings.Said(area.Warnings, "measure", "area")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_step_given_a_solid_Kerf_cant_measure_passes_it_on_and_says_why_its_volume_is_unconfirmed()
+    {
+        // Every step's result passes WithVolume, whose check that it made a volume read Kerf's usual figure, which threw:
+        // the node failed, and an import was refused as a file that "couldn't be read".
+        Part box = new Box(10, 10, 10);
+        var move = Registry.Default.Find("op.move")!;
+        var value = await Task.Run(() => KerfWarnings.Around(() =>
+        {
+            Value made = null!;
+            Unconfirmable(() => made = BuiltIn.WithVolume(move, new PartValue(box)));
+            return made;
+        }), Token);
+
+        Assert.IsType<PartValue>(value);
+        var said = Assert.Single(value.Warnings);
+        Assert.Equal("measurement.unconfirmed", said.Code);
+        Assert.Contains("couldn't be confirmed to", said.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_fine_measure_that_fails_is_said_unconfirmed_with_Kerfs_words_not_only_marked()
+    {
+        // A solid with a face on an offset surface is measured to 1e-10 by the worker; where that fails, Kerf's usual
+        // figure is shown unconfirmed, and why was dropped. The stand-in makes Kerf's own 1e-10 measure fail as Kerf does.
+        var skin = VolumeWarningsTests.Skin(1.29);
+        Volumes.StandIns.Add(skin, () =>
+        {
+            double fine = 0;
+            Unconfirmable(() => fine = ((Kerf.Topology.Shape)skin.Shape).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }));
+            return fine;
+        });
+
+        var figure = await Task.Run(() => Volumes.Of(skin), Token).WaitAsync(TimeSpan.FromSeconds(120), Token);
+        Assert.False(figure.Confirmed);
+        Assert.Equal(skin.Volume, figure.Value); // Kerf's usual figure, bit for bit
+        var doubt = Doubt(figure);
+        Assert.Equal(1e-10, ValueOf(doubt, "asked"));
+        Assert.Equal(1e-6, ValueOf(doubt, "confirmed"));
+        Assert.Equal("Kerf couldn't confirm this volume to 1 part in 10,000,000,000, so it is shown unconfirmed: Kerf confirms it only to 1 part in 1,000,000.",
+                     Assert.Single(KerfWarnings.Said(figure.Warnings, "measure", "volume")).Message);
+    }
+}

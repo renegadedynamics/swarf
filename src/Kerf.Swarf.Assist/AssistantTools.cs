@@ -332,7 +332,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             case PartValue p:
             {
                 var b = p.Part.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {(Core.Operations.Volumes.Of(p.Part) is var volume ? volume.Said(settings.Volume(volume.Value)) : "")}, area {settings.Area(p.Part.Area)},");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {(Core.Operations.Volumes.Of(p.Part) is var volume ? volume.Said(settings.Volume(volume.Value)) : "")}, area {(Core.Operations.Volumes.AreaOf(p.Part) is var area ? area.Said(settings.Area(area.Value)) : "")},");
                 text.AppendLine(CultureInfo.InvariantCulture, $"  from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 break;
             }

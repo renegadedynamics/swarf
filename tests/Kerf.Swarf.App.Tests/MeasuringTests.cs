@@ -405,6 +405,32 @@ public sealed class MeasuringTests
     }
 
     [Fact]
+    public void A_volume_and_area_Kerf_cant_confirm_are_measured_unconfirmed_and_said_why()
+    {
+        // Kerf's own switch for its tests (MeasureOperations.s_confirmNothing, thread-static): every confirmation on this
+        // thread fails, as on NIST CTC-02's face 369. Measure said "Kerf couldn't measure the block", with no size at all.
+        var field = typeof(Kerf.Measurement.MeasureOperations).GetField("s_confirmNothing", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        Measurement m;
+        field.SetValue(null, true);
+        try
+        {
+            m = Measuring.Overall(new Box(40, 30, 20), Mm, "block");
+        }
+        finally
+        {
+            field.SetValue(null, false);
+        }
+
+        Assert.Null(m.Problem);
+        Assert.Equal("40 × 30 × 20 mm", m.Headline);
+        Assert.Equal("24000 mm³ (unconfirmed)", Of(m, "Volume"));
+        Assert.Equal("5200 mm² (unconfirmed)", Of(m, "Area"));
+        Assert.Contains(m.Warnings, w => w.StartsWith("Kerf couldn't confirm this volume to 1 part in 1,000,000", StringComparison.Ordinal));
+        Assert.Contains(m.Warnings, w => w.StartsWith("Kerf couldn't confirm this area to 1 part in 1,000,000", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_pick_the_shape_hasnt_got_is_said_not_measured()
     {
         var m = Measuring.Picks(Block, [new ElementRef("x", ElementKind.Face, 99)], Mm, "block");

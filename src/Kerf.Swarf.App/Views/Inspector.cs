@@ -986,11 +986,12 @@ public sealed partial class Inspector : UserControl
     {
         // Measured here, outside any node: taken, so what Kerf warned of in measuring (the volume's own, kept with its figure,
         // and the area's or the box's) is said under the figures, never dropped.
-        var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: part.Area, Box: part.Bounds()));
+        var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: Core.Operations.Volumes.AreaOf(part), Box: part.Bounds()));
         var (shownVolume, area, b) = taken.Value;
         // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
         _properties.Children.Add(Property("Volume", shownVolume is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
-        _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(area)));
+        // Marked unconfirmed where Kerf couldn't confirm it, as the volume is, its words among the warnings below.
+        _properties.Children.Add(Property("Surface area", area.Said(S.Graph.Settings.Area(area.Value))));
         var ofVolume = KerfWarnings.Said(shownVolume?.Warnings ?? [], "measure", "volume");
         IReadOnlyList<Notice> said = [.. ofVolume, .. KerfWarnings.Said(taken.Warnings, "measure", already: ofVolume)];
         for (var i = 0; i < said.Count; i++)

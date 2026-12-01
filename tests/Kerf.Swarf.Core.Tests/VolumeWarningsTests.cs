@@ -21,7 +21,7 @@ public sealed class VolumeWarningsTests
     private static Diagnostic Warning(string words) => Diagnostic.Warning(ModelingDiagnostics.NotCleaned, words);
 
     // The leaning bowl's turned face thickened outwards: a solid with a face on an offset surface, measured by the worker.
-    private static Part Skin(double thickness)
+    internal static Part Skin(double thickness)
     {
         static Point3D P(double x, double y) => new(x, y, 0);
         Point3D[] side = [P(20, 0), P(35, 10), P(30, 40), P(40, 60)];
