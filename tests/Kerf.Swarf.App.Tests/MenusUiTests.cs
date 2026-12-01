@@ -358,7 +358,7 @@ public sealed class MenusUiTests
             Assert.Equal(view.Keys.Shown(id, view.KeyLabels), item.Shortcut);
             var row = Assert.Contains(id, (IDictionary<string, StackPanel>)rows);
             var shown = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text!;
-            var keys = view.Keys.Of(id).Where(r => !r.WhereBackspaceDeletes || view.BackspaceDeletesNode).ToList();
+            var keys = view.Keys.Of(id).Where(r => (!r.WhereBackspaceDeletes || view.BackspaceDeletesNode) && !r.Quiet).ToList();
             if (keys.Count == 0)
             {
                 Assert.Equal("No key", shown);

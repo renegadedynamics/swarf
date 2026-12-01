@@ -327,10 +327,6 @@ public sealed class ReachRulesUiTests
 
     [AvaloniaTheory]
     [InlineData(Key.Tab, RawInputModifiers.None)]
-    [InlineData(Key.Enter, RawInputModifiers.None)]
-    [InlineData(Key.Space, RawInputModifiers.None)]
-    [InlineData(Key.Up, RawInputModifiers.Alt)]
-    [InlineData(Key.Home, RawInputModifiers.None)]
     [InlineData(Key.Delete, RawInputModifiers.None)]
     [InlineData(Key.F1, RawInputModifiers.None)]
     [InlineData(Key.F2, RawInputModifiers.None)]
@@ -341,7 +337,6 @@ public sealed class ReachRulesUiTests
     [InlineData(Key.Z, RawInputModifiers.Control)]
     [InlineData(Key.S, RawInputModifiers.Control)]
     [InlineData(Key.W, RawInputModifiers.Control)]
-    [InlineData(Key.D1, RawInputModifiers.Control)]
     [InlineData(Key.OemPlus, RawInputModifiers.None)]
     public async Task Each_kind_of_key_that_cant_be_bound_is_refused_when_pressed_on_the_keys_page(Key key, RawInputModifiers modifiers)
     {
@@ -349,8 +344,8 @@ public sealed class ReachRulesUiTests
         view.ShowKeys();
         await Settle(view);
         var undos = view.Store.State.History.Undo.Count;
-        // A command of everywhere, where every one of these is fixed (in the view Enter, Space, the arrows and Home may be
-        // given, D6: OneTableUiTests).
+        // A command of everywhere, where every one of these is fixed. D6's keys of a list (Enter, Space, the arrows, Home,
+        // Ctrl+1) given to it go into the view, where they may be given: OneTableUiTests.
         view.KeysPage!.Change("node.duplicate");
         Press(window, key, modifiers);
         await Settle(view);

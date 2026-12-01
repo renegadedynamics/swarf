@@ -1,0 +1,61 @@
+# The window's key switch as it was at b69351cd (src/Kerf.Swarf.App/MainView.Commands.cs), each case's pattern line as
+# written, extracted by git, not by hand: git show b69351cd:src/Kerf.Swarf.App/MainView.Commands.cs, the lines between
+# 'Action? action = (e.Key, ctrl, shift, alt) switch' and '_ => null,' that start with a pattern. OneTableUiTests holds
+# every chord they acted on to a row of the key table (keys step 1: today's keys unchanged).
+(Key.Escape, false, _, _) when Model.Session.StackOpen
+(Key.Escape, false, _, _) when choosing
+(Key.Enter, false, false, false) when choosing
+(Key.Escape, false, _, _) when sketching
+(Key.Delete or Key.Back, false, _, _) when sketching
+(Key.Enter, false, false, false) when sketching && SketchCommands.DrawingSpline(Store.State)
+(Key.Enter, false, false, false) when sketching && Model.DimensionSelected
+(Key.K, true, _, _)
+(Key.Apps, false, false, false)
+(Key.F10, false, true, false)
+(Key.Space, false, false, false)
+(Key.F1, _, _, _)
+(Key.F8, false, var back, false)
+(Key.OemQuotes, true, var back, false)
+(Key.F2, false, false, false) when !sketching
+(Key.Enter, false, false, false) when selected is { } named && !sketching
+(Key.A, true, false, false) when !sketching
+(Key.N, true, _, _)
+(Key.O, true, _, _)
+(Key.S, true, var s, _)
+(Key.Z, true, false, _)
+(Key.Z, true, true, _) or (Key.Y, true, _, _)
+(Key.Delete, false, _, _)
+(Key.Back, false, _, _) when BackspaceDeletesNode
+(Key.D, true, false, false) when !sketching
+(Key.E, true, false, false) when !sketching
+(Key.G, true, false, false) when !sketching
+(Key.G, true, true, false) when !sketching
+(Key.Up or Key.Down or Key.Right or Key.Left, true, true, _) when selected is null
+(Key.Up or Key.Down or Key.Right or Key.Left, false, var sh, true) when selected is null
+(Key.Up or Key.Down, true, true, _) when selected is not null =>
+(Key.Right or Key.Left, true, true, _) when selected is not null =>
+(Key.Up or Key.Down, false, var sh, true) when selected is not null =>
+(Key.Right or Key.Left, false, var sh, true) when selected is not null =>
+(Key.C, true, false, false) when !sketching
+(Key.X, true, false, false) when !sketching
+(Key.V, true, false, false) when !sketching
+(Key.Up, false, true, false)
+(Key.Down, false, true, false)
+(Key.Up, false, false, false)
+(Key.Down, false, false, false)
+(Key.Right, false, false, false) when selected is { } id
+(Key.Left, false, false, false)
+(Key.F, false, false, false)
+(Key.H, false, false, false)
+(Key.OemOpenBrackets, false, false, false)
+(Key.OemCloseBrackets, false, false, false)
+(Key.D5 or Key.NumPad5, false, false, false)
+(Key.I, false, false, false)
+(Key.A, false, false, false)
+(Key.Q, false, false, false)
+(Key.G, false, false, false)
+(Key.M, false, false, false)
+(Key.M, false, true, false)
+(Key.L, false, false, false)
+(Key.Escape, false, _, _) when Model.HasActiveHandle
+(Key.Escape, false, _, _)

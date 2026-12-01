@@ -82,7 +82,7 @@ public sealed class OneTableUiTests
     {
         view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
         await Settle(view);
-        view.Model.Focus();
+        FocusView(view);
     }
 
     private static async Task<Node> Sketching(MainView view)
@@ -92,9 +92,12 @@ public sealed class OneTableUiTests
         view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
         await Settle(view);
         view.Model.Session.Resize(1000, 800, 1);
-        view.Model.Focus();
+        FocusView(view);
         return sketch;
     }
+
+    // The 3D view itself focused, as a click on it leaves it.
+    private static void FocusView(MainView view) => view.Model.GetVisualDescendants().OfType<Viewer.Desktop.DesktopViewer>().Single().Focus();
 
     private static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None, PhysicalKey physical = PhysicalKey.None, string? symbol = null) =>
         window.KeyPress(key, modifiers, physical, symbol);
@@ -157,7 +160,7 @@ public sealed class OneTableUiTests
         Assert.NotEqual(turned, view.Model.Session.Destination);
 
         turned = Turned(view);
-        view.Model.Focus();
+        FocusView(view);
         Press(window, Key.F);
         await Settle(view);
         Assert.NotEqual(turned, view.Model.Session.Destination);
@@ -247,7 +250,7 @@ public sealed class OneTableUiTests
         await Settle(view);
         Assert.Equal("K", view.Keys.Shown("sketch.circle"));
         Assert.Equal("K", Avalonia.Automation.AutomationProperties.GetAcceleratorKey(view.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "SketchCircle")));
-        view.Model.Focus();
+        FocusView(view);
         Press(window, Key.C);
         await Settle(view);
         Assert.NotEqual(SketchTool.Circle, view.Store.State.Sketching!.Tool);
@@ -313,6 +316,8 @@ public sealed class OneTableUiTests
         string Shown() => view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "KeysRow.view.back")
                               .GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text!;
         Assert.Contains("[ (US label)", Shown(), StringComparison.Ordinal);
+        // Marked wherever it's shown, as it may not be what the maker's key shows: the palette and the menus too.
+        Assert.Equal("[ (US label)", view.PaletteCommands().Single(i => i.CommandId == "view.back").Shortcut);
 
         // A German keyboard: ü where a US keyboard has [. Previous view, as [ is.
         var start = view.Model.Session.Destination;
@@ -324,6 +329,7 @@ public sealed class OneTableUiTests
         view.ShowKeys();
         await Settle(view);
         Assert.StartsWith("Ü, the view", Shown(), StringComparison.Ordinal);
+        Assert.DoesNotContain("US label", Shown(), StringComparison.Ordinal);
         Assert.Equal("Ü", view.PaletteCommands().Single(i => i.CommandId == "view.back").Shortcut);
 
         // The layout changed to UK: learnt again at the next press.
@@ -347,7 +353,7 @@ public sealed class OneTableUiTests
         view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 1, true, false));
         await Settle(view);
         var orthographic = view.Store.State.View.Orthographic;
-        view.Model.Focus();
+        FocusView(view);
         Press(window, Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5");
         await Settle(view);
         Assert.Equal(orthographic, view.Store.State.View.Orthographic); // not the view's 5
@@ -402,6 +408,157 @@ public sealed class OneTableUiTests
         Press(window, Key.J, RawInputModifiers.Control);
         await Settle(view);
         Assert.True(palette.IsOpen);
+        window.Close();
+    }
+
+    // ----- Round 2 of the review
+
+    [AvaloniaFact]
+    public async Task Up_given_in_the_view_turns_nothing_in_the_graph_which_keeps_its_arrows()
+    {
+        // D6: the arrows are fixed in the graph; given in the view, they act only with the 3D view itself focused.
+        var (window, view) = Open();
+        var (plate, sketch) = await PlateAndSketch(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("view.fit", KeyChord.Parse("Up")!, add: true);
+        Assert.Equal("F or Up", view.Keys.Shown("view.fit"));
+        view.Store.Dispatch(s => Commands.Select(s, sketch.Id));
+        await Settle(view);
+        var turned = Turned(view);
+        view.Graph.Focus();
+        Press(window, Key.Up);
+        await Settle(view);
+        Assert.Equal(plate.Id, view.Store.State.Selected); // the graph's: the node above
+        Assert.Equal(turned, view.Model.Session.Destination);
+        FocusView(view);
+        Press(window, Key.Up);
+        await Settle(view);
+        Assert.NotEqual(turned, view.Model.Session.Destination); // the view's: fitted
+        Assert.Equal(plate.Id, view.Store.State.Selected);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_given_in_the_view_waits_while_choosing_which_keeps_its_rule_first()
+    {
+        // D7: Enter keeps its meaning while something is pending; the key given Enter acts only once nothing is.
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("view.fit", KeyChord.Parse("Enter")!, add: true);
+        view.PaletteCommands().Single(i => i.Id == "op.fillet").Run();
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Choosing);
+        var turned = Turned(view);
+        FocusView(view);
+        Press(window, Key.Enter);
+        await Settle(view);
+        Assert.Null(view.Store.State.Choosing); // the rule kept
+        Assert.Equal(turned, view.Model.Session.Destination); // and nothing fitted
+        Press(window, Key.Enter);
+        await Settle(view);
+        Assert.NotEqual(turned, view.Model.Session.Destination); // nothing pending: Fit's
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Keys_that_cant_be_read_are_set_aside_untouched_survive_a_later_write_and_can_be_forgotten()
+    {
+        const string kept = """{"format":2,"changes":[{"command":"view.fit","context":"view","keys":[["V","F"]]}]}""";
+        var preferences = new MemoryPreferences();
+        preferences.Set(KeyTable.Preference, kept);
+        var (window, view) = Open(preferences);
+        await Settle(view);
+        Assert.Contains(Said(view), t => t.Contains("set aside, untouched", StringComparison.Ordinal));
+        Assert.Equal(kept, preferences.Get(KeyTable.UnreadPreference));
+        view.ShowKeys();
+        await Settle(view);
+        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "SingleLetters").IsChecked = false; // an unrelated write
+        await Settle(view);
+        Assert.Equal("off", preferences.Get(KeyTable.SingleLettersPreference));
+        Assert.Equal(kept, preferences.Get(KeyTable.UnreadPreference));
+        Assert.Contains(Said(view), t => t.Contains("couldn't be read are set aside", StringComparison.Ordinal));
+        view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Forget the keys that couldn't be read")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.Equal("", preferences.Get(KeyTable.UnreadPreference));
+        window.Close();
+
+        // Opened again, nothing more is set aside or said.
+        var (again, next) = Open(preferences);
+        await Settle(next);
+        Assert.DoesNotContain(Said(next), t => t.Contains("couldn't be read", StringComparison.Ordinal));
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task With_single_letters_off_a_figure_starts_no_size_and_Tab_does()
+    {
+        var preferences = new MemoryPreferences();
+        preferences.Set(KeyTable.SingleLettersPreference, "off");
+        var (window, view) = Open(preferences);
+        await Sketching(view);
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 1, true, false));
+        await Settle(view);
+        FocusView(view);
+        Press(window, Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5");
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Size); // a figure is one character: off
+        Press(window, Key.Tab);
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Sketching!.Size); // Tab opens the size's box, empty, whatever the switch
+        window.KeyTextInput("25");
+        Press(window, Key.Enter);
+        await Settle(view);
+        Assert.Contains("25 mm", Core.Sketching.SketchNodes.Text(view.Store.State.Graph.Nodes[0]).Text, StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_one_character_key_where_it_doesnt_act_says_where_it_does_once_a_run()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "ZoomToPointer").Focus();
+        Press(window, Key.F);
+        await Settle(view);
+        Assert.Contains(Said(view), t => t == "F acts with the view or the graph focused.");
+        Press(window, Key.G);
+        await Settle(view);
+        Assert.DoesNotContain(Said(view), t => t.StartsWith("G acts", StringComparison.Ordinal)); // once a run
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_command_with_a_fixed_key_can_be_given_another_and_its_fixed_key_stays()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        var row = view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "KeysRow.node.copy");
+        Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Ctrl+C fixed");
+        Assert.Contains(row.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Add a key to Copy the node");
+        Assert.DoesNotContain(row.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("Take away", StringComparison.Ordinal) == true);
+        view.KeysPage!.Add("node.copy");
+        Press(window, Key.J, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Equal("Ctrl+C or Ctrl+Shift+J", view.PaletteCommands().Single(i => i.CommandId == "node.copy").Shortcut);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task In_sketch_mode_the_palettes_copy_is_as_it_was_and_only_the_key_says_why()
+    {
+        var (window, view) = Open();
+        await Sketching(view);
+        Assert.Null(view.PaletteCommands().Single(i => i.CommandId == "node.copy").Unavailable);
+        Assert.Null(view.PaletteCommands().Single(i => i.CommandId == "node.duplicate").Unavailable);
         window.Close();
     }
 }
