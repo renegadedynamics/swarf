@@ -381,4 +381,27 @@ public sealed class OneTableUiTests
         Assert.Equal(written, view.Keys.Shown("view.fit"));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task A_key_kept_for_a_text_box_acts_while_a_box_is_typed_in_and_nowhere_else()
+    {
+        // A text box keeps every key but the window's chords; a row of its own context is the one other thing that reaches
+        // past it (no row of Swarf's own is there yet: the maker's, from the preferences).
+        var preferences = new MemoryPreferences();
+        preferences.Set(KeyTable.Preference, """{"format":1,"changes":[{"command":"app.palette","context":"text-box","keys":[["Ctrl+J"]]}]}""");
+        var (window, view) = Open(preferences);
+        await Plate(view);
+        var palette = view.GetVisualDescendants().OfType<Palette>().Single();
+        view.Graph.Focus();
+        Press(window, Key.J, RawInputModifiers.Control);
+        await Settle(view);
+        Assert.False(palette.IsOpen); // not in the graph
+        view.ShowKeys();
+        await Settle(view);
+        view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "KeysSearch").Focus();
+        Press(window, Key.J, RawInputModifiers.Control);
+        await Settle(view);
+        Assert.True(palette.IsOpen);
+        window.Close();
+    }
 }

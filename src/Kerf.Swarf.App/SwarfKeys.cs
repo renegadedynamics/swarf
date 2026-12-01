@@ -86,6 +86,7 @@ public static class SwarfKeys
         R("A", View, "view.show-all", "Swarf's own"),
         R("Q", View, "view.focus", "Swarf's own"),
         R("G", View, "view.model-behind", "Swarf's own"),
+        // Shift+G in every mode (owner, 1 December 2026): a key of the view acts in sketch mode too, where no tool has it.
         R("Shift+G", View, "view.model-behind", "The owner's ruling (1 December 2026): Shift+G in every mode"),
         R("M", View, "measure.pin", "Swarf's own (the common core moves it to I)"),
         R("Shift+M", View, "measure.clear", "Swarf's own"),
@@ -119,7 +120,6 @@ public static class SwarfKeys
         R("X", Sketching, "sketch.trim", "Swarf's own (the common core moves it to T)"),
         R("D", Sketching, "sketch.extend", "Swarf's own (the common core moves it to X)"),
         R("N", Sketching, "sketch.model-edge", "Swarf's own"),
-        R("Shift+G", Sketching, "view.model-behind", "The owner's ruling (1 December 2026): Shift+G in every mode"),
     ];
 
     /// <summary>What a command's keys are shown with that is the mouse's, not a key's.</summary>

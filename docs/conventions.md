@@ -3595,7 +3595,8 @@ written inline in an argument.
       (learnt again at every press, so a change of layout never leaves a stale one) and until then the keys page marks
       it "(US label)". In tests only: no real UK, German or French keyboard has been tried.
     - **Shift+G** shows or hides the rest of the model in the view and in sketch mode, and G does too in the view (owner,
-      1 December 2026); the command is today's, which E3 changes.
+      1 December 2026): one row of the view's, as the view's keys act in sketch mode wherever no tool has them (a second
+      row in sketching would change nothing, and the self-attack found it so). The command is today's, which E3 changes.
 - *Settled* (owner, 1 December 2026, the keys batch: the common core and the four sets as proposed, with the fifteen open
   points as recommended but for the changes said here, and point 6 replaced by the roll ruling below; *proposed* the same
   day): **Swarf's own keys, the common core.** Settled with it: a key is kept against an operation's id, and every
