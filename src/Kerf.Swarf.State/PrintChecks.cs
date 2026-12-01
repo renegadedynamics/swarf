@@ -141,6 +141,17 @@ public static class PrintChecks
     public static PrintReport Run(AppState s, Printer printer, NodeId? node = null, bool withHidden = false, IProgress<double>? progress = null,
                                   CancellationToken cancellationToken = default)
     {
+        // Everything Kerf does in the checks is outside any node: taken, so what it warns of that no mesh carries (the way
+        // up's boxes and turn, a body's box) is said among what the checks couldn't vouch for, each once, with Kerf's code;
+        // a mesh's own warnings are said already, in the export's words.
+        var taken = KerfWarnings.Taken(() => Checking(s, printer, node, withHidden, progress, cancellationToken));
+        var report = taken.Value;
+        var more = KerfWarnings.Said(taken.Warnings, "measure", "print check");
+        return more.Count == 0 ? report : report with { Unchecked = [.. report.Unchecked, .. more.Select(n => n.Line)] };
+    }
+
+    private static PrintReport Checking(AppState s, Printer printer, NodeId? node, bool withHidden, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
         // An imported mesh is triangles, never a solid (C28): its slopes could be read from them, but not its inside from
         // its outside where it isn't sound, and Swarf checks what it can measure truly. Said, with the way to a solid.
         if ((node ?? Exports.NodeFor(s, ShapeFormat.ThreeMf)) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue)
@@ -164,6 +175,7 @@ public static class PrintChecks
         // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
         var orientation = PrintFace.Of(s, id, whole);
         var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies };
+        var wayUpWarned = orientation.Warnings.Select(n => n.Line).ToList(); // none within this taking, which says them
         if (items.Any(i => i.Shape is not Part))
         {
             // A sketch or curves: nothing to print, so nothing to check; an export would refuse the same.
@@ -204,7 +216,7 @@ public static class PrintChecks
             };
         }
 
-        var missed = new List<string>();
+        var missed = new List<string>(wayUpWarned);
         if (left > 0)
         {
             missed.Add($"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported.");

@@ -261,6 +261,18 @@ public static class FitChecks
     {
         // Under the check's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
         using var cancelling = Kerf.Cancellation.Use(cancellationToken);
+        // Everything Kerf does in the check is outside any node: taken, so what it warns of that no distance or
+        // intersection carries (a box, a Boolean's clean, an overlap's volume) is said among what wasn't checked, each once,
+        // with Kerf's code; what a distance or an intersection carried is said by the pair already.
+        var taken = KerfWarnings.Taken(() => Checking(s, gap, node, only, withHidden, progress, cancellationToken, gapChosen, mostBooleans, mostDistances));
+        var report = taken.Value;
+        var more = KerfWarnings.Said(taken.Warnings, "measure", "fit check");
+        return more.Count == 0 ? report : report with { Unchecked = [.. report.Unchecked, .. more.Select(n => new FitLine(n.Code, n.Text))] };
+    }
+
+    private static FitReport Checking(AppState s, double gap, NodeId? node, IReadOnlyList<string>? only, bool withHidden, IProgress<double>? progress,
+                                      CancellationToken cancellationToken, bool gapChosen, int mostBooleans, int mostDistances)
+    {
         var (id, what, items) = ItemsOf(s, node);
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.

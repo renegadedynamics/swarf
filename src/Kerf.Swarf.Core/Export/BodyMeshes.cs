@@ -493,6 +493,8 @@ public static class BodyMeshes
         // The solid's volume as Swarf shows it (Volumes): Kerf's usual figure can be quietly off on offset faces.
         var held = Operations.Volumes.OfShape(solid);
         var exact = held.Value;
+        // What Kerf warned in measuring the volume the mesh is checked against, said with the file, by the body's name.
+        notices.AddRange(KerfWarnings.Said(held.Warnings, "measure", $"volume of {called}", already: notices));
         if (mesh.Volume < 0 && exact > 0)
         {
             throw new ShapeExportException($"{called}'s mesh is inside out: its triangles face inwards, so a slicer would print its inside.",

@@ -257,6 +257,7 @@ public static class Exports
         if (turnWanted && shape is Part)
         {
             var wayUp = PrintFace.Of(s, id, shape);
+            notes.AddRange(wayUp.Warnings); // none within an export's own taking, which says them with the rest
             if (wayUp.Doubt is { } doubt)
             {
                 notes.Add(new Notice("swarf.export-not-turned", $"Not turned for printing: {doubt} It was written as drawn, its Z up, not on another face.")
@@ -298,6 +299,17 @@ public static class Exports
     {
         // Under the export's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
         using var cancelling = Kerf.Cancellation.Use(cancellationToken);
+        // Everything Kerf does for the export is outside any node: taken, so what it warns of (a box, a Boolean's clean, a
+        // volume the mesh is checked against) is said with the file, after what the writers said, each once.
+        var taken = KerfWarnings.Taken(() => Writing(s, format, node, withHidden, face, progress, cancellationToken, checkedReport, asDrawn));
+        var file = taken.Value;
+        var more = KerfWarnings.Said(taken.Warnings, "export", already: file.Warnings);
+        return more.Count == 0 ? file : file with { Warnings = [.. file.Warnings, .. more] };
+    }
+
+    private static ShapeFile Writing(AppState s, ShapeFormat format, NodeId? node, bool withHidden, int? face, IProgress<ExportProgress>? progress,
+                                     CancellationToken cancellationToken, PrintReport? checkedReport, bool asDrawn)
+    {
         if (ShapeExport.IsOutline(format))
         {
             var (outline, of) = Outline(s, node, face);
