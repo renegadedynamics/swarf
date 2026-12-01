@@ -29,7 +29,7 @@ public static partial class SketchCommands
                 Sketching = m with
                 {
                     Said = new SketchSaid($"{ToolName(tool)} works on what's selected: select the {(tool == SketchTool.Offset ? "chain of lines and arcs to offset (or a circle)" : "lines, circles, arcs and points to copy")} " +
-                                          $"with Select (S), Shift adding to the selection, then choose {ToolName(tool)}.", Problem: true),
+                                          $"with the Select tool, Shift adding to the selection, then choose {ToolName(tool)}.", Problem: true),
                 },
             };
         }

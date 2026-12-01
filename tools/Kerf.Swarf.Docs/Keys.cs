@@ -179,6 +179,8 @@ public static class Keys
                 H("Ctrl+Z or Ctrl+Y", "In a dimension's box, or a size being typed: close it, keeping nothing, then undo or redo.", mac: "Cmd+Z or Cmd+Shift+Z"),
                 H("0 to 9", "While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius; a three-point arc's radius once its ends are placed; a polygon's diameter once its centre is), beside the pointer. With a fillet's corner chosen, its radius. With the Polygon tool before its centre is placed, how many sides. Once you've started, letters are part of it (25 mm, 1 in), not tools."),
                 H("Tab", "While a rectangle's width is typed (from a corner or its centre): keep it, and type its height."),
+                H("Tab", "With **Single-letter keys** off (on the keys page), where a figure can't start a size: with the view focused while a shape that takes a size is drawn (a line's length, a polygon's sides), open its box, empty, to type it. With them on, **Tab** moves the focus, as anywhere."),
+                H("Shift+Tab", "In a size's box or a dimension's: leave it, keeping nothing typed, the view focused again (**Esc** leaves it too)."),
                 H("Enter", "While a size is typed: place the shape at that size, towards the pointer, with the dimension that holds it."),
                 H("Esc", "While a size is typed: let go of the size; again, of the shape."),
                 H("Backspace", "While a rectangle's height is typed and empty: back to its width.", mac: "Delete"),

@@ -75,14 +75,15 @@ public sealed class MeasurePanel : UserControl
             // Offered whenever M would pin it: what's picked, or with nothing picked the node's overall size.
             if (m.Problem is null && _measures.CurrentOf is { } of)
             {
-                var keep = SmallButton($"Pin ({Ui.Keys("M")})", "Measure.pin", () =>
+                var pinKeys = _measures.Keys.Of("measure.pin");
+                var keep = SmallButton(pinKeys is null ? "Pin" : $"Pin ({pinKeys})", "Measure.pin", () =>
                 {
                     if (_measures.Pin() is { } why)
                     {
                         _copied.Text = why;
                         _copied.IsVisible = true;
                     }
-                }).Named("Pin", Ui.Keys("M")); // the key, shown in brackets, is its accelerator key, not its name
+                }).Named("Pin", pinKeys); // the key, shown in brackets, is its accelerator key, not its name
                 ToolTip.SetTip(keep, of.Picks.Count == 0
                     ? "Keep this size in the sidebar while you pick things; it's measured again when the model changes"
                     : "Keep this measurement in the view while you pick other things; it's measured again when the model changes");
@@ -107,7 +108,8 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(PinRow(pin));
             }
 
-            var clear = SmallButton($"Clear them ({Ui.Keys("Shift+M")})", "Measure.clear", _measures.Clear).Named("Clear the pinned measurements", Ui.Keys("Shift+M"));
+            var clearKeys = _measures.Keys.Of("measure.clear");
+            var clear = SmallButton(clearKeys is null ? "Clear them" : $"Clear them ({clearKeys})", "Measure.clear", _measures.Clear).Named("Clear the pinned measurements", clearKeys);
             _panel.Children.Add(clear);
         }
     }

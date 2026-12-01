@@ -3582,8 +3582,10 @@ written inline in an argument.
       fixed. **Enter's pending owners** (choosing keeps its rule, a spline is finished, the one dimension selected is
       opened) are modal too, after the focused control and ahead of any key given Enter (D7); `app.enter` only names the
       node. Sketch mode's figures and + and − are keys of one character, so they act only with the model's focus and the
-      switch on; **Tab**, with the view focused, opens a size's box empty whatever the switch, so a size can always be
-      typed. Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
+      switch on. **With the switch off**, a size is reached by **Tab**: with the view focused while a shape that takes a
+      size is drawn, Tab opens its box, empty; **Shift+Tab** (or **Esc**) leaves the box, keeping nothing, the view
+      focused again. With the switch on, Tab moves the focus as it always did (the review, round 3: a polygon or a
+      pattern takes a size as soon as it's chosen, so Tab would otherwise never move on from the view). Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
       owners and Enter's are window commands of their own (`app.step-back`, `app.enter`), as are the graph's arrows,
       select all, the palette and the menu (`MainView.WindowCommands`). In sketch mode the graph's node keys (Ctrl+C, X,
       V, D, E, G, Ctrl+Shift+G, Ctrl+A, F2) now say why they do nothing, as a notice, where they were silent; the palette's
@@ -3607,8 +3609,14 @@ written inline in an argument.
       it. A change that can't be read (a two-key entry, a context or a key Swarf doesn't know) is kept as written, written
       back untouched, and said; the rest apply. **A key refused on this head or platform** (D6), or given to two commands
       in one context, is set aside there and said, with the platform's reason, on start and on the keys page, and kept
-      for where it can act; the rest apply. **The maker's own key wins** over the set's (D8): a key of the set's it takes
-      is said.
+      for where it can act, through every later edit of that command's keys (round 3); the rest apply. **The maker's own
+      key wins** over the set's (D8): a key of the set's it takes is said. Each change that can't be read is forgotten on
+      its own.
+    - **Every word that names a key reads the table as it is now** (round 3): the toolbar's, the problems' buttons and
+      count, the measure panel's, the status line's, the view's notes, the inspector's and the graph's tooltips, the
+      palette's words for Focus (`KeyNames`, one for each window, named again when a key or a label changes). Texts the
+      state makes (`Kerf.Swarf.State`, which can't read the table) name the command instead of a key. Keys that are fixed
+      (Ctrl+K, Enter, Esc, Ctrl+Z in a message) are written as they are, as they can't be anything else.
     - **Figures and punctuation** are read by their place (Avalonia's physical key, as a US keyboard names it); a letter
       by the layout. Avalonia 12 can't ask a layout what a key prints, so a key's label is learnt from a plain press of it
       (learnt again at every press, so a change of layout never leaves a stale one) and until then the keys page marks

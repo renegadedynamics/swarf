@@ -352,9 +352,17 @@ public sealed class KeyTable
         return With(changes);
     }
 
-    // A command's keys in a context that aren't fixed, as in force now.
+    // A command's keys in a context that aren't fixed: those in force, and those of the maker's set aside here (refused on
+    // this head, or given twice), which every edit carries as they are, still set aside and still said.
     private IEnumerable<KeyChord> Free(string command, KeyContext context) =>
-        Rows.Where(r => r.Command == command && r.Context == context && !IsFixed(r)).Select(r => r.Chord);
+        _changes.FirstOrDefault(c => c.Command == command && c.Context == context) is { } change
+            ? change.Keys
+            : Rows.Where(r => r.Command == command && r.Context == context && !IsFixed(r)).Select(r => r.Chord);
+
+    // A command's keys of the maker's set aside in a context: kept through a change of its keys, as they aren't in force
+    // to be changed.
+    private IEnumerable<KeyChord> SetAside(string command, KeyContext context) =>
+        Aside.Where(a => a.Command == command && a.Context == context).Select(a => a.Chord);
 
     /// <summary>
     /// The table with <paramref name="chord"/> given to <paramref name="command"/> in <paramref name="context"/>: added to
@@ -374,11 +382,11 @@ public sealed class KeyTable
         {
             foreach (var elsewhere in table.Rows.Where(r => r.Command == command && r.Context != context && !table.IsFixed(r)).Select(r => r.Context).Distinct().ToList())
             {
-                table = table.With(command, elsewhere, []);
+                table = table.With(command, elsewhere, [.. table.SetAside(command, elsewhere)]);
             }
         }
 
-        var kept = add ? table.Free(command, context).Where(k => k != chord).ToList() : [];
+        var kept = add ? table.Free(command, context).Where(k => k != chord).ToList() : [.. table.SetAside(command, context).Where(k => k != chord)];
         return table.With(command, context, [.. kept, chord]);
     }
 
@@ -400,8 +408,8 @@ public sealed class KeyTable
     /// <summary>The table without the maker's keys for a command it hasn't got.</summary>
     public KeyTable Forget(string command) => Reset(command);
 
-    /// <summary>The table without the changes kept that couldn't be read.</summary>
-    public KeyTable ForgetUnread() => new(_changes, [], SingleLetters, Place);
+    /// <summary>The table without one change kept that couldn't be read, or without every one.</summary>
+    public KeyTable ForgetUnread(KeyUnread? one = null) => new(_changes, one is null ? [] : [.. _unread.Where(u => !ReferenceEquals(u, one))], SingleLetters, Place);
 
     /// <summary>The table with every change of the maker's taken away, the switch kept (and what couldn't be read, which
     /// only Forget takes away).</summary>

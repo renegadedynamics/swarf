@@ -28,6 +28,37 @@ public sealed class ProblemsPanel : UserControl
     private readonly ScrollViewer _scroll;
     private readonly HashSet<NodeId> _open = []; // roots whose waiting nodes are unfolded
     private readonly HashSet<NodeId> _words = []; // problems whose Kerf's words are unfolded
+    private Button _previous = null!, _next = null!;
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    /// <summary>The window's keys as the maker reads them, which the stepping buttons name: set by the view, and named
+    /// again whenever they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= ShowKeys;
+            _keyNames = value;
+            value.Changed += ShowKeys;
+            ShowKeys();
+        }
+    }
+
+    // The stepping buttons' keys, as they are now: a key the maker took away is named no more.
+    private void ShowKeys()
+    {
+        foreach (var (button, tip, command) in new[] { (_previous, "The previous problem", "problems.previous"), (_next, "The next problem", "problems.next") })
+        {
+            var keys = _keyNames.Of(command);
+            button.Tip(tip, keys);
+            if (keys is null)
+            {
+                button.ClearValue(Avalonia.Automation.AutomationProperties.AcceleratorKeyProperty);
+            }
+        }
+    }
+
     private readonly List<Control> _keys = []; // what the keyboard moves between, in reading order
     private ProblemList _problems = ProblemList.None;
     private bool _checking;
@@ -46,8 +77,9 @@ public sealed class ProblemsPanel : UserControl
         _checked.Token(TextBlock.ForegroundProperty, Tokens.Muted);
 
         var title = Ui.Text("Problems", Tokens.TextBody, weight: FontWeight.SemiBold);
-        var previous = Ui.IconButton(Icons.ArrowUp, "The previous problem", () => Step(-1), "PreviousProblem", keys: Ui.Keys(MainView.PreviousProblemKeys));
-        var next = Ui.IconButton(Icons.ArrowDown, "The next problem", () => Step(1), "NextProblem", keys: Ui.Keys(MainView.NextProblemKeys));
+        var previous = _previous = Ui.IconButton(Icons.ArrowUp, "The previous problem", () => Step(-1), "PreviousProblem");
+        var next = _next = Ui.IconButton(Icons.ArrowDown, "The next problem", () => Step(1), "NextProblem");
+        ShowKeys();
         var check = Ui.IconButton(Icons.Search, "Check the model", () => Ui.Observe(CheckAsync()), "CheckModel", help: "what the assistants' check says, here");
         var close = Ui.IconButton(Icons.X, "Close the problems list", Close, "CloseProblems");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { previous, next, check, close } };

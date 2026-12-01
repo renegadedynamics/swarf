@@ -269,7 +269,7 @@ public sealed partial class ModelView
         if (shown.Context.Count > 0 && _contextProblem is null)
         {
             var of = shown.ContextOf is { } end ? Telling.Name(s.Graph, end) : "the model";
-            parts.Add($"the rest of the model ({of}) ghosted behind it ({Ui.Keys("G")} hides it)");
+            parts.Add($"the rest of the model ({of}) ghosted behind it" + (Keys.Of("view.model-behind") is { } g ? $" ({g} hides it)" : ""));
         }
 
         if (_contextProblem is { } problem)
@@ -287,7 +287,7 @@ public sealed partial class ModelView
         if (hidden > 0)
         {
             parts.Add($"{hidden} bod{(hidden == 1 ? "y" : "ies")} hidden in the view, still part of the model: measured in its size and " +
-                      $"checked against the bed, left out of an export ({Ui.Keys("A")} shows all)");
+                      "checked against the bed, left out of an export" + (Keys.Of("view.show-all") is { } a ? $" ({a} shows all)" : ""));
         }
 
         var pinsHidden = Measures.Pinned.Count(p => p.Picks.Any(Session.Concealed));

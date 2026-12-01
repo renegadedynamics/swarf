@@ -352,7 +352,8 @@ public sealed partial class MainView
                              "so the step stays what's looked at. Model in the view's bar does the same.", Command: "view.model-behind"),
             new("Focus on the selected shape", "View", Icons.Search, Focus,
                 Description: "One shape of a list or group solid and picked on, the others ghosted round it; again to show them all. " +
-                             "With a list shown, press Q over the shape to focus on.", Command: "view.focus"),
+                             (_names.Of("view.focus") is { } focusKeys ? $"With a list shown, press {focusKeys} over the shape to focus on." : "With a list shown, point at the shape to focus on first."),
+                Command: "view.focus"),
             // Measuring (the roadmap's "Measure and context"): what's picked is measured as it's picked; these keep it.
             new("Pin the measurement", "Measure", Icons.MoveRight, PinMeasurement,
                 Description: "Keeps what the picks measure (a distance, an angle, a length) drawn in the view while you pick other things, " +
@@ -460,13 +461,6 @@ public sealed partial class MainView
             Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).", Command: "sketch.edit-dimension");
     }
 
-    /// <summary>The keys for the next problem and the previous, as the palette shows them: F8, and Ctrl+' for a Mac's
-    /// keyboard, where F8 is a media key unless fn is held.</summary>
-    internal static string NextProblemKeys => KeyTable.Own("problems.next", KeyLabels.None) ?? "";
-
-    /// <inheritdoc cref="NextProblemKeys"/>
-    internal static string PreviousProblemKeys => KeyTable.Own("problems.previous", KeyLabels.None) ?? "";
-
     /// <summary>Steps to the next problem (F8) or the previous (Shift+F8), or says there are none.</summary>
     private void NextProblem(int by)
     {
@@ -538,8 +532,8 @@ public sealed partial class MainView
     /// finished, the one dimension selected in sketch mode is opened to type over (<see cref="PendingEnter"/>), ahead of
     /// any key given Enter in the view;</item>
     /// <item>sketch mode's typing where the model has the keys: a figure starting a size, + and − stepping a polygon's
-    /// sides or a pattern's count, each a key of one character, so only with the Single-letter keys switch on; and Tab,
-    /// with the view focused, starting a size whatever the switch (ModelView.SketchKey);</item>
+    /// sides or a pattern's count, each a key of one character, so only with the Single-letter keys switch on; and, with
+    /// it off, Tab with the view focused starting a size, Shift+Tab or Esc leaving it (ModelView.SketchKey);</item>
     /// <item>a handle taken in the view: the arrows nudge it, Tab or a figure types it (ModelView.HandleKey).</item>
     /// </list>
     /// Then the key table (<see cref="KeyTable"/>), which has every other key Swarf has, Swarf's own and the maker's, in the
@@ -549,7 +543,13 @@ public sealed partial class MainView
     {
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
-        _labels.Learn(e); // what the maker's own layout prints on a figure or a punctuation key, learnt again at each press
+        // What the maker's own layout prints on a figure or a punctuation key, learnt again at each press; where a label
+        // changed, whatever names that key names it again.
+        if (_labels.Learn(e))
+        {
+            ShowToolKeys();
+        }
+
         if (Modal(e))
         {
             e.Handled = true;
@@ -575,7 +575,7 @@ public sealed partial class MainView
         var sketching = Store.State.Sketching is not null;
         var lookup = Lookup(focused);
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && PendingEnter() ||
-            sketching && Model.SketchKey(e, characters: lookup.ModelFocused && _keys.SingleLetters, tab: lookup.ViewFocused) || !sketching && Model.HandleKey(e))
+            sketching && Model.SketchKey(e, characters: lookup.ModelFocused && _keys.SingleLetters, tab: lookup.ViewFocused && !_keys.SingleLetters) || !sketching && Model.HandleKey(e))
         {
             e.Handled = true;
             return;

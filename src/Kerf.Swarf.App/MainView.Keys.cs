@@ -14,6 +14,31 @@ public sealed partial class MainView
 
     private KeyTable _keys = KeyTable.Defaults;
     private readonly KeyLabels _labels = new();
+
+    // The keys as the maker reads them, for every word and tooltip that names one (KeyNames): the toolbar's, the view's,
+    // the inspector's, the graph's.
+    private readonly KeyNames _names;
+
+    // The toolbar's buttons and the command each names the keys of.
+    private readonly (Avalonia.Controls.Button Button, string Tip, string Command)[] _toolbarKeys;
+
+    // The toolbar's buttons name their commands' keys as they are now.
+    private void ShowWindowKeys()
+    {
+        foreach (var (button, tip, command) in _toolbarKeys)
+        {
+            var keys = _names.Of(command);
+            button.Tip(tip, keys);
+            if (keys is null)
+            {
+                button.ClearValue(Avalonia.Automation.AutomationProperties.AcceleratorKeyProperty);
+            }
+        }
+
+        // Tip clears the help; undo's and redo's say when there's nothing to do.
+        Avalonia.Automation.AutomationProperties.SetHelpText(_undo, Store.State.CanUndo ? null : "Nothing to undo");
+        Avalonia.Automation.AutomationProperties.SetHelpText(_redo, Store.State.CanRedo ? null : "Nothing to redo");
+    }
     private Border? _keysBorder;
     private KeysPage? _keysPage;
 
@@ -96,8 +121,12 @@ public sealed partial class MainView
         ShowToolKeys();
     }
 
-    // The sketch tools' buttons name the keys they have now.
-    private void ShowToolKeys() => Model.ShowToolKeys(id => _keys.Shown(id, _labels) is { } keys ? Ui.Keys(keys) : null);
+    // The sketch tools' buttons name the keys they have now, and every other word that names a key is told to (KeyNames).
+    private void ShowToolKeys()
+    {
+        Model.ShowToolKeys(_names.Of);
+        _names.Changes();
+    }
 
     private void Steer(NavigationSettings settings)
     {

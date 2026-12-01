@@ -688,6 +688,31 @@ public sealed partial class ModelView : UserControl
     /// <summary>What's picked, measured, and the measurements kept on screen: the view's, never the document's.</summary>
     public ViewMeasures Measures { get; } = new();
 
+    /// <summary>The window's keys as the maker reads them, for the words and tooltips here that name a key (the status
+    /// line, the problems' buttons, the measure panel): set by the window, and shown again whenever they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= KeysChanged;
+            _keyNames = value;
+            Measures.Keys = value;
+            Problems.Keys = value;
+            value.Changed += KeysChanged;
+            KeysChanged();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // Whatever names a key once (a tooltip) names it again; the status line is worked out afresh.
+    private void KeysChanged()
+    {
+        ShowCount();
+        ShowStatus();
+    }
+
     private IReadOnlyList<MeasureMark> _measureMarks = [];
 
     /// <summary>
@@ -979,8 +1004,9 @@ public sealed partial class ModelView : UserControl
         _count.Content = p.Items.Count > 0
             ? new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.CircleAlert, 12, colour), label } }
             : label;
-        ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys(MainView.NextProblemKeys)} steps to the next, " +
-                               $"{Ui.Keys(MainView.PreviousProblemKeys)} the previous)");
+        var (nextKeys, previousKeys) = (Keys.Of("problems.next"), Keys.Of("problems.previous"));
+        ToolTip.SetTip(_count, "The model's problems: open or close the list" +
+                               (nextKeys is null && previousKeys is null ? "" : $" ({string.Join(", ", new[] { nextKeys is null ? null : $"{nextKeys} steps to the next", previousKeys is null ? null : $"{previousKeys} the previous" }.OfType<string>())})"));
 
         _off.IsVisible = p.Off is not null;
         if (p.Off is { } off)
@@ -989,7 +1015,7 @@ public sealed partial class ModelView : UserControl
             words.Name = "SuppressedCountText";
             _off.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.ToggleLeft, 12, Tokens.Muted), words } };
             _off.Named($"{off}: select the next suppressed node");
-            ToolTip.SetTip(_off, $"{off}. The model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}. Press to select the next suppressed node, then switch it back on in the inspector, or {Ui.Keys("Ctrl+E")}.");
+            ToolTip.SetTip(_off, $"{off}. The model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}. Press to select the next suppressed node, then switch it back on in the inspector{(Keys.Of("node.suppress-toggle") is { } toggle ? $", or {toggle}" : "")}.");
         }
     }
 
@@ -1475,7 +1501,9 @@ public sealed partial class ModelView : UserControl
         {
             if (Session.Hover.Top is not { } hover || whole.Items.FirstOrDefault(i => i.Id == hover.Element.Item)?.Node is not { } node)
             {
-                return "Point at one of the shapes shown and press Q to focus on it, or select it in the graph and focus on it there.";
+                return Keys.Of("view.focus") is { } focus
+                    ? $"Point at one of the shapes shown and press {focus} to focus on it, or select it in the graph and focus on it there."
+                    : "Select one of the shapes shown in the graph and focus on it there.";
             }
 
             _store.Dispatch(st => Commands.Focus(Commands.Select(st, node), whole.Node));
@@ -2274,7 +2302,8 @@ public sealed partial class ModelView : UserControl
         if (Measures.Pinned.Count is var pinned and > 0)
         {
             var followed = Measures.Pinned.Count(p => p.Followed);
-            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")} ({Ui.Keys("Shift+M")} clears)");
+            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")}" +
+                      (Keys.Of("measure.clear") is { } clears ? $" ({clears} clears)" : ""));
         }
 
         if (_surroundings.Problem is { } kept)

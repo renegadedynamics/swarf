@@ -46,6 +46,9 @@ public sealed partial class GraphPanel : UserControl
 
     /// <param name="store">The store.</param>
     /// <param name="addNode">Opens the palette to add a node: after the selected node, or (given) at the end of a block.</param>
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key.</summary>
+    public KeyNames Keys { get; set; } = KeyNames.Swarfs;
+
     public GraphPanel(AppStore store, Action<(NodeId Owner, string Block)?> addNode)
     {
         _store = store;
@@ -554,7 +557,7 @@ public sealed partial class GraphPanel : UserControl
             word.VerticalAlignment = VerticalAlignment.Center;
             var tag = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { mark, word }, Name = $"{(suppressed ? "Suppressed" : "OffWith")}{path}" };
             ToolTip.SetTip(tag, suppressed
-                ? $"Suppressed: the model is worked out without it, as if it were deleted, and every value it has is kept. Switch it back on in the inspector, or {Ui.Keys("Ctrl+E")}."
+                ? $"Suppressed: the model is worked out without it, as if it were deleted, and every value it has is kept. Switch it back on in the inspector{(Keys.Of("node.suppress-toggle") is { } toggle ? $", or {toggle}" : "")}."
                 : $"Off with {off["off with ".Length..]}: it needs what that suppressed node gave, so it is left out too, handing on what it worked on. It comes back when that node is switched back on.");
             name.Children.Add(tag);
             grid.Opacity = suppressed ? 0.5 : 0.7;

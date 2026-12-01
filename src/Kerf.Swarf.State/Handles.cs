@@ -576,7 +576,7 @@ public static class Handles
         }
 
         return s.ResultOf(node.Id) is null || s.Stale ? $"{Called(s.Graph, node.Id)} is still being worked out: try again when it is."
-            : s.ResultOf(node.Id) is OffValue ? $"{Called(s.Graph, node.Id)} is suppressed: switch it back on (Ctrl+E) to change it in the view."
+            : s.ResultOf(node.Id) is OffValue ? $"{Called(s.Graph, node.Id)} is suppressed: switch it back on (Suppress or switch back on) to change it in the view."
             : null;
     }
 

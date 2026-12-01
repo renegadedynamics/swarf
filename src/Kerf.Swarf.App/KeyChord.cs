@@ -171,19 +171,21 @@ public sealed class KeyLabels
 {
     private readonly Dictionary<Key, string> _learnt = [];
 
-    /// <summary>Learns what a press of a figure or a punctuation key types on the layout in use now.</summary>
-    public void Learn(KeyEventArgs e) => Learn(e.KeyModifiers, e.PhysicalKey, e.KeySymbol);
+    /// <summary>Learns what a press of a figure or a punctuation key types on the layout in use now; true where a label
+    /// changed, so what shows it can show it again.</summary>
+    public bool Learn(KeyEventArgs e) => Learn(e.KeyModifiers, e.PhysicalKey, e.KeySymbol);
 
     /// <inheritdoc cref="Learn(KeyEventArgs)"/>
-    public void Learn(KeyModifiers modifiers, PhysicalKey physical, string? symbol)
+    public bool Learn(KeyModifiers modifiers, PhysicalKey physical, string? symbol)
     {
         // Only a plain press: Shift types the key's other character, and Ctrl or Alt may type nothing or something else.
         if (modifiers != KeyModifiers.None || !KeyChord.IsFigureOrPunctuation(physical))
         {
-            return;
+            return false;
         }
 
         var key = physical.ToQwertyKey();
+        var before = _learnt.GetValueOrDefault(key);
         if (symbol is { Length: 1 } typed && !char.IsControl(typed[0]) && !char.IsWhiteSpace(typed[0]))
         {
             _learnt[key] = typed.ToUpperInvariant();
@@ -194,6 +196,8 @@ public sealed class KeyLabels
             // layout's, so it's forgotten rather than kept.
             _learnt.Remove(key);
         }
+
+        return before != _learnt.GetValueOrDefault(key);
     }
 
     /// <summary>The key's name: the maker's layout's label where it's been learnt, else the palette's.</summary>

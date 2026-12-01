@@ -340,6 +340,14 @@ public sealed partial class ModelView
             return false;
         }
 
+        // Shift+Tab leaves the box, the way back out of it as Tab is the way in where single letters are off: the focus
+        // goes back to the view, which closes the box, keeping nothing typed (said in the bar, as any way out is).
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.Shift)
+        {
+            FocusView();
+            return true;
+        }
+
         Func<AppState, AppState>? act = (m.Editing, e.Key) switch
         {
             (not null, Key.Enter) => st => SketchCommands.EditApply(st, _store.Registry),
@@ -365,9 +373,9 @@ public sealed partial class ModelView
     /// length, the rectangle's width then its height, the circle's diameter, the arc's radius), shown beside the pointer,
     /// and the text box takes the keys from there (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is
     /// typed (25 mm, 1 in); + and − step a polygon's sides or a pattern's count. Those are keys of one character, so they
-    /// act only where <paramref name="characters"/> says (the model focused, the Single-letter keys switch on, D1). Tab,
-    /// with the view focused (<paramref name="tab"/>), starts a size empty whatever the switch, so a size can always be
-    /// typed. A modal owner, ahead of the key table: false for any other key, for the table to look it up (a tool's
+    /// act only where <paramref name="characters"/> says (the model focused, the Single-letter keys switch on, D1). Where
+    /// they can't (the switch off), Tab with the view focused starts a size empty (<paramref name="tab"/>), so a size can
+    /// always be typed; with the switch on, Tab is as it always was, moving the focus. A modal owner, ahead of the key table: false for any other key, for the table to look it up (a tool's
     /// letter is a row in its sketching context).
     /// </summary>
     public bool SketchKey(KeyEventArgs e, bool characters, bool tab)

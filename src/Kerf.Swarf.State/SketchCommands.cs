@@ -73,8 +73,8 @@ public static partial class SketchCommands
 
     /// <summary>What sketch mode says on a sketch with nothing drawn in it yet: where to start, and what a starter chosen
     /// now does (<see cref="Starter"/>).</summary>
-    public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line (L), Rectangle (R), Circle (C), Arc (A), Point (P) or another " +
-                                    "on the bar; click the origin to start from it. Or choose a starter shape (Rectangle, Circle, Polygon, Slot, " +
+    public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line, Rectangle, Circle, Arc, Point or another on the bar (each " +
+                                    "button names its key); click the origin to start from it. Or choose a starter shape (Rectangle, Circle, Polygon, Slot, " +
                                     "Rounded rectangle) from the palette: it is drawn in this sketch, centred on its origin and sized by its dimensions.";
 
     /// <summary>

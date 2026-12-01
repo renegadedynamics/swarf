@@ -82,6 +82,9 @@ public sealed class ViewMeasures
     /// <summary>How many measurements can be kept on screen at once: a handful, so the view stays readable.</summary>
     public const int MostPinned = 5;
 
+    /// <summary>The window's keys as the maker reads them, for words that name one (the measure panel's buttons).</summary>
+    public KeyNames Keys { get; set; } = KeyNames.Swarfs;
+
     private readonly List<Pin> _pins = [];
     private object? _key;
     private object? _document;
@@ -478,7 +481,7 @@ public sealed class ViewMeasures
 
         if (existing < 0 && _pins.Count >= MostPinned)
         {
-            return $"{MostPinned} measurements are pinned already, as many as the view can show clearly: remove one first (each has its ×), or clear them all (Shift+M).";
+            return $"{MostPinned} measurements are pinned already, as many as the view can show clearly: remove one first (each has its ×), or clear them all{Keys.Bracketed("measure.clear")}.";
         }
 
         var number = existing >= 0 ? _pins[existing].Number : Enumerable.Range(1, MostPinned).First(n => _pins.All(p => p.Number != n));

@@ -80,6 +80,9 @@ public sealed partial class Inspector : UserControl
     /// <param name="store">The app's state.</param>
     /// <param name="measures">The view's measuring, shown above the picks (none: a view made alone shows none).</param>
     /// <param name="bodies">The view's list of bodies, under the measuring (none: a view made alone shows none).</param>
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key.</summary>
+    public KeyNames Keys { get; set; } = KeyNames.Swarfs;
+
     public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {
         _store = store;
@@ -210,7 +213,7 @@ public sealed partial class Inspector : UserControl
         if (HandingOn.CanSuppress(S.Graph, node.Id))
         {
             var suppressed = new CheckBox { IsChecked = node.Suppressed, Content = Ui.Text("Suppressed"), Name = "Edit.suppressed" };
-            ToolTip.SetTip(suppressed, $"The model is worked out without it, as if it were deleted, keeping every value it has. {Ui.Keys("Ctrl+E")}");
+            ToolTip.SetTip(suppressed, $"The model is worked out without it, as if it were deleted, keeping every value it has.{Keys.Bracketed("node.suppress-toggle")}");
             suppressed.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.Suppress(s, node.Id, suppressed.IsChecked == true));
             _parameters.Children.Add(suppressed);
             if (S.ResultOf(node.Id) is OffValue off)

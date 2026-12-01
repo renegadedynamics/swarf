@@ -574,7 +574,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return null;
         }
 
-        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and press Q to focus on it among the rest";
+        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or focus on one among the rest (Focus on the selected shape)";
         return Together(target.Id, items, failed > 0 ? $"{note}; {failed} failed and aren't shown" : note);
     }
 

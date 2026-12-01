@@ -314,10 +314,11 @@ public sealed class KeysPage : UserControl
                  "Forget the keys that couldn't be read", _forgetUnread);
         }
 
-        foreach (var kept in table.Unread)
+        foreach (var (kept, n) in table.Unread.Select((u, n) => (u, n + 1)))
         {
-            Line($"A change of your keys couldn't be read ({kept.Why}): it's kept as it was, and does nothing here.", "Forget the change that couldn't be read",
-                 () => _keep(_table().ForgetUnread()));
+            // Forget forgets that one change, never the others beside it.
+            Line($"A change of your keys couldn't be read ({kept.Why}): it's kept as it was, and does nothing here.",
+                 $"Forget change {n} that couldn't be read", () => _keep(_table().ForgetUnread(kept)));
         }
 
         foreach (var a in table.Aside)
@@ -385,7 +386,7 @@ public sealed class KeysPage : UserControl
                 {
                     Cancel();
                     _keep(_table().Reset(command));
-                    _said = (command, $"Back to {(KeyTable.Own(command) is { } d ? Ui.Keys(d) : "no key")}.", false);
+                    _said = (command, $"Back to {(KeyTable.Own(command, _labels) is { } d ? Ui.Keys(d) : "no key")}.", false);
                     Show();
                 }).Named($"Put back {item.Title}'s key"));
             }
