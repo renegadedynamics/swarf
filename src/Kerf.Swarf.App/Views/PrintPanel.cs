@@ -240,6 +240,11 @@ public sealed class PrintPanel : UserControl
             _body.Children.Add(Wrapped(line, Tokens.Warning));
         }
 
+        foreach (var warned in report.KerfWarned)
+        {
+            _body.Children.Add(Wrapped($"Kerf warned in the checks: {warned.Line}", Tokens.Warning));
+        }
+
         _body.Children.Add(Wrapped(PrintChecks.NotCovered + " Swarf isn't a slicer: this is advice from the geometry.", Tokens.Muted));
         ShowTints();
     }

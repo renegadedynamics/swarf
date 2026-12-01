@@ -1630,6 +1630,29 @@ warning isn't said again by every Move after it. Where no empty flow can be had 
 measure is made in place inside a capture of Kerf's own, so the entry keeps the warnings and the node, which Kerf raises
 them into too, is given them once. Showing them beside the figure (the inspector, Measure, Check fit, an export, the
 assistants) is the next step.
+*Changed* (*proposed*, 1 December 2026, `fix/kerf-warnings-surfaces`, PR B of four): **every surface outside a node
+keeps and says Kerf's warnings.** A surface calls Kerf's measuring and checking through one helper,
+`KerfWarnings.Taken(() => …)`, which runs the work inside a capture and gives back what it gave with every warning Kerf
+raised in it, gave on a result it went on with, or carried on a volume it read (`Figure.Warnings`), but a probe's. Inside
+a node's work, or another surface's taking, it opens no second capture and gives nothing: the outer scope has them, once.
+`KerfWarnings.Said` says the same code and words once, counted by how many times Kerf raised them (a raise is one
+diagnostic, the same in every scope that heard it, so a figure read three times is one) and naming every place they
+arose (a pair's or a body's names, where the surface takes each step apart) and every shape Kerf named, as a node's value
+says a repeat; none already said with the same Kerf words; in Swarf's words where `Explain` knows the code, and otherwise
+"Kerf warns about this …" with Kerf's code and words, never dropped. So the print face's boxes and turn, Measure, Check fit, the print checks, an export (its mesh's volume check
+by the body's name), the inspector's figures and the assistants' describe and check each say them; a figure that carries
+warnings is marked where it is only summarised ("7,126.2 mm³ (Kerf warned)"), and a graph row's figure so is marked in
+the warning colour with Kerf's words on hover, though its node said nothing (a Move after a shell). A threaded hole's
+seeded figure keeps its measure's warnings for later readers, and its node still says them. **A node's work never
+inherits another's scope:** the evaluator runs each node through `KerfWarnings.ForNode`, which, where a scope of Swarf's
+is already open (a scheduler running it inline, or a task carrying its starter's flow), sets it aside for the node's work
+and opens the node's own at the root: the node says its warnings once, on its own value. The starter's own capture
+still hears what Kerf raises in the node (over-loud, never lost); what is kept on results stays the node's alone. It
+never throws, so the maker never loses a correct result to it; the case is told to the trace, and in the tests
+(`KerfWarnings.Inherited`, armed for every test of Core, App and Assist) it throws `InheritedScopeException`, which a
+strict store passes on to the test that caused it, and is recorded, so the run fails at its end even where a catch hid it. Nothing else of the flow is set aside, as
+a node needs the test seams and Kerf's other flowing settings, so a bare capture of Kerf's open where the work began
+likewise stays the parent of the node's and hears what Kerf raises in it too. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes.
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
@@ -3816,6 +3839,11 @@ reported to him; proposed by Claude).
   measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
   numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
 
+*Changed* (*proposed*, 1 December 2026, warnings PR B; C10): **what Kerf warns in measuring is said with the
+measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's, an area's or a volume's warning (the
+volume's kept with its figure) is among the measurement's warnings, each once, counted (`KerfWarnings.Said`), "Kerf
+warns about this measurement. Kerf: … (code)", and a warned volume reads "(Kerf warned)".
+
 **C26. Every control has a true name for assistive technology.** *Proposed* (21 November 2026, fixing the known fault
 "Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a
 screen reader, voice control or a switch hears what each control is, in the words the screen shows, never "button",
@@ -4150,6 +4178,13 @@ the choices are there for those who want them.
   3,922 triangles; at 0.05 mm, 2,418. Every kept example's mesh passes its checks with no note.
 - **No new keys.** The palette holds the exports, the tolerance's two choices (**Export tolerance: fine, 0.01 mm** and
   **coarse, 0.05 mm, for a large model**), **How large an export would be**, **Open in slicer** and **Slicer: use …**.
+
+*Changed* (*proposed*, 1 December 2026, warnings PR B; C10): **an export says every warning Kerf gave in making it.**
+`Exports.Write` is taken outside any node: what Kerf raised in it (the way up's boxes, a body's box, a Boolean's clean)
+and the warnings of the volumes it read are among the file's warnings, after the writers' and the meshes', each once
+(none whose Kerf words are said already); the check of a body's mesh against its volume says the volume's own by the
+body's name ("Kerf warns about this lid's volume."). The app, the command line and the assistants show them as every
+warning of the file.
 
 **C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing:
@@ -4836,6 +4871,12 @@ drawn by hand too), was in doubt (`swarf.export-not-turned`, `swarf.print-way-up
 the other way up. The face's node is the node its Of reaches, a group by its shape's node, and a group on the way hands
 its shape on unchanged. Kept files with a face on the bed (`print/`) are in the sweeps.
 
+*Changed* (*proposed*, 1 December 2026, warnings PR B; C10): **the print checks, and the way up alone, say what Kerf
+warned in them.** The checks are taken outside any node: what Kerf raised in them that no mesh carries is said apart
+(`PrintReport.KerfWarned`), as "Kerf warned in the checks", each once, counted, with Kerf's code, never among what they
+couldn't cover, and the summary adds "Kerf warned in the checks (n)"; the way up (`PrintWayUp.Warnings`) says
+what Kerf raised in finding it where it is worked out alone, and nothing where the checks or an export take it.
+
 **C30. What Check fit says.** *Settled* (owner, 1 December 2026: the whole, every *Changed* below, a gap of exactly the least gap as the ruling on item 27(a) below reads, and every bound said on its safe side; it was *proposed* on 23 November 2026, item 6 of the list before 1.0 in the gap analysis after phase 3,
 for the owner): Place against made designs of several parts (a box and its lid, a bracket and its mount) the ordinary
 case, and nothing said whether two of them overlap, touch or nearly touch. OrcaSlicer's Design tab turns a clash into a
@@ -5143,6 +5184,15 @@ for one kind of face Swarf rarely makes: an offset of a ruled B-spline or Bézie
 splines, say) is no longer boxed by its edges alone (12405), but its optimal box can still fall short through 12403
 (Kerf's own case is still 0.167 short). Kerf's two open gaps (12403, a trimmed face's optimal box cut back to its edges;
 12406, extreme weights) are left to K-40b.
+
+*Changed* (*proposed*, 1 December 2026, warnings PR B; C10; the rest of C30 stands as settled): **Kerf's other warnings
+in a check are said.** Each step of a run is taken outside any node (the items, each item's bodies and boxes, each pair):
+what Kerf raised in it that no distance or intersection carried (a box, a Boolean's clean) and the warnings of the
+volumes it read (an overlap's) are said apart (`FitReport.KerfWarned`), as "Kerf warned in the check", each once,
+counted, naming the bodies and pairs it arose in, with Kerf's code ("Kerf warns about this fit check. Where: lid and box.
+Kerf: …"), never among what wasn't checked. The summary adds "Kerf warned in the check (n)", and with no overlap says "no
+overlap found, though Kerf warned", never the sure "nothing overlaps": a pair cleared by its boxes rests on boxes Kerf may
+one day warn of (K-40b).
 
 ## The viewer
 

@@ -69,6 +69,10 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
     /// that couldn't be read, a spacing coarser than asked.</summary>
     public IReadOnlyList<string> Unchecked { get; init; } = [];
 
+    /// <summary>What Kerf warned in the checks that no mesh carried (the way up's boxes and turn, a body's box), each once,
+    /// counted: said apart, as "Kerf warned in the checks", never among what they couldn't cover.</summary>
+    public IReadOnlyList<Notice> KerfWarned { get; init; } = [];
+
     /// <summary>What was left out of the overhangs by rule (small round holes, the faces on the bed), said.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
 
@@ -114,7 +118,9 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
                 parts.Add(walls == 1 ? "1 thin wall" : $"{walls} thin walls");
             }
 
-            return parts.Count == 0 ? "nothing to look at" : string.Join(parts.Count == 2 ? " and " : ", ", parts);
+            var found = parts.Count == 0 ? "nothing to look at" : string.Join(parts.Count == 2 ? " and " : ", ", parts);
+            // Never "nothing to look at" alone where Kerf warned in the checks, which may bear on what they found.
+            return KerfWarned.Count == 0 ? found : $"{found}; Kerf warned in the checks ({KerfWarned.Count})";
         }
     }
 }
@@ -141,6 +147,17 @@ public static class PrintChecks
     public static PrintReport Run(AppState s, Printer printer, NodeId? node = null, bool withHidden = false, IProgress<double>? progress = null,
                                   CancellationToken cancellationToken = default)
     {
+        // Everything Kerf does in the checks is outside any node: taken, so what it warns of that no mesh carries (the way
+        // up's boxes and turn, a body's box) is said apart, as Kerf warned in the checks, each once, counted, with Kerf's
+        // code; a mesh's own warnings are said already, in the export's words.
+        var taken = KerfWarnings.Taken(() => Checking(s, printer, node, withHidden, progress, cancellationToken));
+        var report = taken.Value;
+        var more = KerfWarnings.Said(taken.Warnings, "measure", "print check", already: report.Orientation.Warnings);
+        return more.Count == 0 ? report : report with { KerfWarned = [.. report.KerfWarned, .. more] };
+    }
+
+    private static PrintReport Checking(AppState s, Printer printer, NodeId? node, bool withHidden, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
         // An imported mesh is triangles, never a solid (C28): its slopes could be read from them, but not its inside from
         // its outside where it isn't sound, and Swarf checks what it can measure truly. Said, with the way to a solid.
         if ((node ?? Exports.NodeFor(s, ShapeFormat.ThreeMf)) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue)
@@ -163,7 +180,9 @@ public static class PrintChecks
 
         // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
         var orientation = PrintFace.Of(s, id, whole);
-        var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies };
+        // The way up's own warnings: none within this taking, which says them, but said as the checks' should it have any.
+        var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies, KerfWarned = orientation.Warnings };
+
         if (items.Any(i => i.Shape is not Part))
         {
             // A sketch or curves: nothing to print, so nothing to check; an export would refuse the same.
@@ -652,6 +671,11 @@ public static class PrintChecks
         foreach (var line in report.Unchecked)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {line} (swarf.print-unchecked)");
+        }
+
+        foreach (var warned in report.KerfWarned)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING Kerf warned in the checks: {warned.Text} ({warned.Code})");
         }
 
         text.AppendLine(NotCovered);

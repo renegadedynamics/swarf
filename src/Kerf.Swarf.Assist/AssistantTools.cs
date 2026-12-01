@@ -304,7 +304,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // Under the call's cancellation, as the solid's volume may be waited for (Volumes.Of).
         using (Kerf.Cancellation.Use(cancellationToken))
         {
-            text.Append(Detail(workspace.State.ResultOf(id)));
+            // The result is measured here, outside any node (its box, area and volume): taken, so what Kerf warned of in
+            // measuring it, the volume's own kept with its figure among it, is said after it, each once, never dropped.
+            var value = workspace.State.ResultOf(id);
+            var taken = KerfWarnings.Taken(() => Detail(value));
+            text.Append(taken.Value);
+            Measured(text, taken.Warnings, value);
         }
         // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
         var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || Flow.TakesFrom(v.Node.Operation)).ToList();
@@ -367,6 +372,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return text.ToString();
+    }
+
+    // What Kerf warned in measuring a result outside its node (its volume's, kept with the figure; its box's or area's), as
+    // WARNING lines: none already among the node's own warnings, each once, in Swarf's words with Kerf's code and words.
+    private static void Measured(StringBuilder text, IReadOnlyList<Kerf.Diagnostic> warnings, Value? value, string noun = "measurement of its result")
+    {
+        foreach (var warning in KerfWarnings.Said(warnings, "measure", noun, already: value?.Warnings))
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {warning.Message} ({warning.Code})");
+            Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
+        }
     }
 
     /// <summary>
@@ -441,6 +457,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         text.Append(Summary());
+        // The graph's result's volume, as the summary gives it, with what Kerf warned in measuring it (kept with the figure,
+        // though no node need have said it: a Move after a shell): taken here, outside any node, and said after it.
+        if (GraphResult.Of(s) is { } last && OffValue.Shown(s.ResultOf(last.Id)) is PartValue result)
+        {
+            using (Kerf.Cancellation.Use(cancellationToken))
+            {
+                Measured(text, KerfWarnings.Taken(() => Volumes.Of(result.Part)).Warnings, result, "volume of the graph's result");
+            }
+        }
+
         return text.ToString();
     }
 

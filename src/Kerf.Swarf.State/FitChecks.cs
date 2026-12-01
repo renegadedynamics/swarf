@@ -122,6 +122,11 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     /// (<c>swarf.fit-left-out</c>), pairs past the bound (<c>swarf.fit-limit</c>).</summary>
     public IReadOnlyList<FitLine> Unchecked { get; init; } = [];
 
+    /// <summary>What Kerf warned in the check that no distance or intersection carried (a box, a Boolean's clean, an
+    /// overlap's volume), each once, counted, naming the bodies or pairs it arose in: said apart, as "Kerf warned in the
+    /// check", never among what wasn't checked, and never under a summary that sounds sure.</summary>
+    public IReadOnlyList<Notice> KerfWarned { get; init; } = [];
+
     /// <summary>The pairs not checked because the check reached its bound: said once, by count and the first few.</summary>
     public int Stopped { get; init; }
 
@@ -192,10 +197,18 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
                 parts.Add(!Finished ? "not finished" : notChecked == 1 ? "1 pair not checked" : $"{notChecked} pairs not checked");
             }
 
-            // Never "nothing overlaps" where a pair or a body wasn't checked: of the rest, only.
+            if (KerfWarned.Count > 0)
+            {
+                parts.Add($"Kerf warned in the check ({KerfWarned.Count})");
+            }
+
+            // Never "nothing overlaps" where a pair or a body wasn't checked: of the rest, only; nor where Kerf warned in
+            // the check, which may bear on what it found.
             if (overlaps == 0)
             {
-                parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest" : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
+                parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest"
+                    : KerfWarned.Count > 0 ? "no overlap found, though Kerf warned"
+                    : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
             }
 
             return string.Join("; ", parts);
@@ -261,10 +274,22 @@ public static class FitChecks
     {
         // Under the check's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
         using var cancelling = Kerf.Cancellation.Use(cancellationToken);
-        var (id, what, items) = ItemsOf(s, node);
+        // Everything Kerf does in the check is outside any node, so each step of it is taken (KerfWarnings.Taken): the items,
+        // each item's bodies and boxes, each pair. What Kerf warns of in them that no distance or intersection carries (a
+        // box, a Boolean's clean, an overlap's volume) is said apart, as Kerf warned in the check, naming the body or the
+        // pair it arose in; what a distance or an intersection carried is said by the pair already.
+        var heard = new List<(Kerf.Diagnostic, string?)>();
+        T Take<T>(string? at, Func<T> work)
+        {
+            var taken = KerfWarnings.Taken(work);
+            heard.AddRange(taken.Warnings.Select(w => (w, at)));
+            return taken.Value;
+        }
+
+        var (id, what, items) = Take(null, () => ItemsOf(s, node));
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.
-        var hidden = withHidden ? new HashSet<(string, int)>() : Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => (b.Item, b.Index)).ToHashSet();
+        var hidden = withHidden ? new HashSet<(string, int)>() : Take(null, () => Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => (b.Item, b.Index)).ToHashSet());
         var bodies = new List<Checked>();
         var missed = new List<FitLine>();
         var left = 0;
@@ -274,7 +299,7 @@ public static class FitChecks
             // Named as the view's list of bodies names them, so the words and the list agree.
             var label = item.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : item.Id;
             var value = item.Node is { } of ? OffValue.Shown(s.ResultOf(of)) : null;
-            var map = BodyMap.Of(item.Shape);
+            var map = Take(label, () => BodyMap.Of(item.Shape));
             // A mesh by its shape, so one no node stands behind (a loop's list) is checked as one with a node is.
             if (MeshValue.Of(item.Shape) is { } mesh)
             {
@@ -315,7 +340,7 @@ public static class FitChecks
 
                 var solid = map.Solids[i];
                 // Kept in double precision: far from the origin a float's box loses the hundredths the least gap is about.
-                var box = solid.Bounds(optimal: false);
+                var box = Take(label, () => solid.Bounds(optimal: false));
                 var (min, max) = (new D3(box.Min.X, box.Min.Y, box.Min.Z), new D3(box.Max.X, box.Max.Y, box.Max.Z));
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
                 // A thread or a trap is this body's where its middle is in the body's box (a part of several solids).
@@ -393,7 +418,13 @@ public static class FitChecks
                 FitPair pair;
                 try
                 {
-                    pair = Exact(a, b, Name(a), Name(b), sa, sb, first.Threads, second.Threads, first.Traps, second.Traps, gap, mostBooleans, ref booleans, ref distances, missed, cancellationToken);
+                    var (mostB, b0, d0) = (mostBooleans, booleans, distances);
+                    (pair, booleans, distances) = Take($"{Name(a)} and {Name(b)}", () =>
+                    {
+                        var (nb, nd) = (b0, d0);
+                        var made = Exact(a, b, Name(a), Name(b), sa, sb, first.Threads, second.Threads, first.Traps, second.Traps, gap, mostB, ref nb, ref nd, missed, cancellationToken);
+                        return (made, nb, nd);
+                    });
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -413,9 +444,10 @@ public static class FitChecks
             {
                 try
                 {
-                    found.Add(OnMeshes(a, b, Name(a), Name(b), first.Mesh?.Invoke() ?? MeshOf(first.Solid!.Value, Name(a), missed, cancellationToken),
-                                       second.Mesh?.Invoke() ?? MeshOf(second.Solid!.Value, Name(b), missed, cancellationToken),
-                                       first.Solid is null ? Name(a) : Name(b), gap, cancellationToken));
+                    found.Add(Take($"{Name(a)} and {Name(b)}", () =>
+                        OnMeshes(a, b, Name(a), Name(b), first.Mesh?.Invoke() ?? MeshOf(first.Solid!.Value, Name(a), missed, cancellationToken),
+                                 second.Mesh?.Invoke() ?? MeshOf(second.Solid!.Value, Name(b), missed, cancellationToken),
+                                 first.Solid is null ? Name(a) : Name(b), gap, cancellationToken)));
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -439,6 +471,7 @@ public static class FitChecks
         {
             Pairs = [.. found.OrderBy(p => Rank(p.Kind)).ThenBy(p => p.A).ThenBy(p => p.B)],
             Clear = pairs.Count - near.Count, Looked = pairs.Count, Unchecked = missed, Finished = finished, Work = (booleans, distances), Stopped = stopped.Count,
+            KerfWarned = KerfWarnings.Said(heard, "measure", "fit check"),
         };
     }
 
@@ -1660,6 +1693,11 @@ public static class FitChecks
         foreach (var line in report.Unchecked)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {line.Said} ({line.Code})");
+        }
+
+        foreach (var warned in report.KerfWarned)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING Kerf warned in the check: {warned.Text} ({warned.Code})");
         }
 
         text.AppendLine(Measured + (report.Bodies.Any(b => b.Mesh) ? " A mesh is measured on its triangles, as said." : ""));

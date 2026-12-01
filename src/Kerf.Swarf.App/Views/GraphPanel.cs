@@ -924,6 +924,10 @@ public sealed partial class GraphPanel : UserControl
         return string.Join(", ", words);
     }
 
+    // What Kerf warned in measuring the volume a solid's row shows, in Swarf's words; none while it isn't measured yet.
+    internal static IReadOnlyList<Notice> VolumeWarned(PartValue part) =>
+        Core.Operations.Volumes.Shown(part.Part) is { Warnings.Count: > 0 } figure ? KerfWarnings.Said(figure.Warnings, "measure", "volume") : [];
+
     /// <summary>A tooltip's text that wraps at a readable width, however long the message is.</summary>
     private static TextBlock Tip(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 };
 
@@ -952,6 +956,15 @@ public sealed partial class GraphPanel : UserControl
                 var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
                 ToolTip.SetTip(warned, Tip(string.Join("\n\n", value.Warnings.Select(ProblemText.Of))));
                 return warned;
+            case PartValue part when VolumeWarned(part) is { Count: > 0 } volumeSaid:
+                // The volume shown was measured with a warning of Kerf's (a shell's, kept with its figure): the figure is
+                // marked, with Kerf's words on hover, though the node itself warned of nothing (a Move after a shell).
+                var marked = Icons.Create(Icons.CircleAlert, 14, Tokens.Warning);
+                marked.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
+                DockPanel.SetDock(marked, Dock.Left);
+                var figure = new DockPanel { Children = { marked, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted) }, Name = "VolumeWarned" };
+                ToolTip.SetTip(figure, Tip($"Kerf warned in measuring its volume:\n\n{string.Join("\n\n", volumeSaid.Select(n => n.Line))}"));
+                return figure;
             default:
                 var text = Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted);
                 ToolTip.SetTip(text, settings.Show(value));
