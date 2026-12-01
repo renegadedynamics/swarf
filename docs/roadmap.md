@@ -983,9 +983,54 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   steps through the camera's history. Seen in reading, not in a browser: to try in a real one, then mend in keys 3
   (and check that the browser's own Back doesn't fire).
 
+### Switching, annoyances and reviewers, before 1.0 (owner, 1 December 2026)
+
+*The owner's rulings of 1 December 2026 on what makes it easy to come to Swarf from another program, what annoys a
+maker in the first hour, and what a reviewer tries first. All of it comes before 1.0; nothing else from that list was
+chosen. Where a convention governs an item, conventions.md has it in full.*
+
+- **"Coming from…" pages**, one for each program the keys and navigation work names (Fusion, Onshape, SOLIDWORKS,
+  FreeCAD, Tinkercad and Shapr3D, Blender, Plasticity): its ideas and Swarf's (a timeline and the graph, a component and
+  a body, a sketch's constraints and a count of what is free) as well as its keys. The key pages are keys step 5's; these
+  hold both.
+- **STEP export guides** for Fusion, Onshape, SOLIDWORKS and FreeCAD: how to bring a part across as STEP, saying plainly
+  that its history doesn't come with it.
+- **FreeCAD documents opened directly** (conventions.md C28): a `.FCStd` as its final shapes, imported solids with no
+  history, kept and read by C28's file rules. Beside it, **the spike `spike/freecad-history`** (its write-up in
+  `docs/spikes/`, not merged): Sketcher sketches, Pad, Pocket, Revolve, Fillet, Chamfer, Part's primitives and
+  Booleans, spreadsheets and expressions as a Swarf graph; FreeCAD's "EdgeN" references turned into selectors by
+  matching geometry against each feature's stored shape; what can't be translated a solid from its stored shape, warned
+  of by name; the rebuild checked against FreeCAD's final shape, a mismatch loud. The owner decides from the write-up
+  whether history ships before 1.0.
+- **STL units asked on every import** (C28): millimetres, inches or centimetres, Swarf's guess from the size chosen
+  already, the last answer the next default.
+- **Sample models**, among them a **Gridfinity bin generator**, beside the examples Swarf ships.
+- **The website**, built on the guide's site: a landing page, downloads, an examples gallery, the Coming from… pages, the
+  STEP export guides, and **What Swarf isn't (yet)**: 2D drawings, assemblies and relief from an image, each with why
+  and when. Built now, published when GitHub returns (the web app's publishing is under Later; the guide's under phase 4).
+- **Report a problem** (C23): one entry builds a zip (the document, the fault log, the versions), shows what it holds,
+  opens the mail program on a message to swarf@renegadedynamics.co.uk with its subject and body filled in, and opens the
+  zip's folder to attach by hand; the browser downloads the zip. Nothing is sent without the maker. The guide's
+  "Reporting a problem" page is changed to it now.
+- **Text ready for translation, in Swarf and in Kerf** (C31): every word a maker reads in resource files, a glossary
+  for each language keeping the vocabulary rules, codes and the file staying English. The first languages: German,
+  French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified Chinese, translated by AI and marked
+  Machine-translated in the app until a native speaker has reviewed each. Kerf's half is a request to Kerf.
+- **The tour**, growing out of phase 4's guided first project: offered at its end and from Help, optional, short, about
+  eight stops (the graph, sketching, the main features, handles, Measure, Check fit, the print checks, export), each on
+  a real part, skippable, never on by default. A Tinkercad-like start that drops shapes and drags them isn't chosen.
+- **The tests a reviewer would run:**
+  - **"Edit an early step"** as a standing suite in the full run: a reviewer's first move, changing an early sketch or
+    feature in a model of many steps and seeing what follows.
+  - **Speed budgets in CI**, once CI returns: a rebuild of 100 steps, opening the 54 MB wing, orbiting, and the browser's
+    first frame. The budgets are the owner's to approve.
+  - **Linux's display** (Wayland, fractional scaling): a written checklist for a real desktop now, and headless
+    automation once CI returns, beside phase 4's Linux package and the packages not yet tried on real machines.
+
 ### Phase 4. Ship
 
-A first project guided in the app, on a real part; one pass over the vocabulary, tested on newcomers; the format
+A first project guided in the app, on a real part (the tour grows out of it: "Switching, annoyances and reviewers",
+above); one pass over the vocabulary, tested on newcomers; the format
 fixed, with the promise that every later Swarf opens every file from 1.0 on; signed and notarised installers, a
 Linux package and the public web app (the certificates and the tags are the owner's).
 
@@ -1047,6 +1092,8 @@ part. Each is closed where the table says.
   those branches merge.
 
 - The browser head as a published web app: *planned,* see [web-app.md](web-app.md) (Azure Static Web Apps, Free plan).
+  The website around it (landing page, downloads, gallery, What Swarf isn't (yet)) is before 1.0: "Switching,
+  annoyances and reviewers", above.
 - The VS Code extension and `Kerf.Swarf.Show`: *planned* for 0.2.0 in [vscode-extension.md](vscode-extension.md).
 - ~~Exporting STL, 3MF and STEP from the app.~~ *Done, 15 November 2026:* the palette's "Export as STL", "3MF" and
   "STEP" write the sheet's result (its last row's, as the C# export's method returns) in millimetres, with Kerf's
