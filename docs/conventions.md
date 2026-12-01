@@ -3370,7 +3370,7 @@ written inline in an argument.
     carry one line: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their
     owners; Swarf isn't connected with them." No vendor's text is copied: Swarf maps the same keys and says what they
     do in its own words. Nothing claims Swarf is compatible with another program beyond its keys and its mouse. The
-    glossary has the words (C15, C17 row).
+    glossary has the words.
   - **The presets before 1.0** (D3), **Navigation as in…**:
 
     | Navigation as in… | Orbit | Pan | Zoom by drag | Change from today |
@@ -3446,6 +3446,176 @@ written inline in an argument.
     (D6); one list of fixed keys (D6); sketch mode's letters fixed in `SketchTools`, outside the table (D1); the
     SOLIDWORKS preset's Shift+middle orbits (D3); one key per command (D1); commands without an operation's id kept by
     their title (D1). The roadmap's "Keys and navigation, before 1.0" has the order of work.
+- *Proposed* (1 December 2026, for the owner's review; it follows from the settled rule above but hasn't itself been
+  ruled on): **Swarf's own keys, the common core.** Each row says why: the programs whose binding it is, with "‡" where
+  the report could not confirm it. Ties are broken first by how many of the six weighted programs share a binding, then
+  by the binding that takes no key from anything else, then by Fusion's habit (the largest maker audience, in the
+  report's judgement). A command a set gives a key keeps Swarf's own key as well, unless the set gives that key to
+  something else. "Today" is `integration/offline` on 1 December 2026.
+
+  *The mouse, in the view*
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Orbit | Right drag | D5; Onshape, Tinkercad, Shapr3D | Left drag |
+  | Pan | Middle drag; Shift+right drag; Ctrl+right drag | Onshape, Tinkercad, Shapr3D: middle; Tinkercad, Shapr3D: Shift+right; Onshape: Ctrl+right. The right-button pans serve a mouse with no middle button (beyond D5, which names only the middle) | Right or middle drag |
+  | Zoom | The wheel, forward zooms in, about the pointer | D5; Onshape. SOLIDWORKS's and Creo's opposite way is the one their users complain of | The wheel, about the pointer |
+  | Box | Left drag on empty space; left to right inside, right to left crossing; Shift adds, Ctrl (Cmd) toggles | D5; Fusion, SOLIDWORKS: a left drag, the same direction rule | Shift+left drag |
+  | The menu | A still right click | Every program studied | The same |
+  | Fit all | A double click of the middle button | SOLIDWORKS; Fusion ‡; Solid Edge, AutoCAD, Inventor ‡ | — |
+  | Previous, next view | The mouse's back and forward buttons | Swarf's own (a browser's habit) | The same, on the desktop |
+  | What's under the pointer | A long press; Alt+wheel | Fusion: a long press | The same |
+  | A trackpad | Two fingers orbit; Shift and two fingers pan; a pinch zooms | D5; Shapr3D, Blender on a Mac | Two fingers zoom, or pan |
+
+  *Views* (the 3D view's context)
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Fit all | F | SOLIDWORKS, Onshape; FreeCAD's V, F. Fusion's F is Fillet, which keeps Shift+F | F |
+  | Fit the selection | / | No two of the six agree: Tinkercad's F is fit all's here, FreeCAD's is a sequence; Plasticity's focus is /. Weak: none at all is the other choice | — |
+  | Zoom in, out | Shift+Z, Z; Page Up, Page Down | SOLIDWORKS, Onshape: Shift+Z, Z; FreeCAD: Page Up, Page Down | — |
+  | Front, back, left, right, top, bottom, isometric | Shift+1 to Shift+7 | Onshape, the one of the six whose view keys work in a browser; SOLIDWORKS's Ctrl+1 to 8 are the desktop's only (D6), FreeCAD's bare figures take 5 | — |
+  | Isometric, a second key | Home | FreeCAD | — |
+  | Look square at the picked face (again flips it) | N | Onshape; SOLIDWORKS's Ctrl+8 is the desktop's only | A double click on a face |
+  | Perspective or orthographic | 5 | Blender, Plasticity (the keypad's 5, which Swarf folds into 5) | 5 |
+  | Section | Shift+X | Onshape | — (a button in the VS Code viewer) |
+  | Previous, next view | [, ] | Swarf's own; none of the six binds it (SOLIDWORKS's Ctrl+Shift+Z is redo here) | [, ] |
+  | Turn the view 15° | The arrows | SOLIDWORKS, Onshape; D6 | — (the arrows are the graph's) |
+  | Turn the view 90° | Shift+arrows | SOLIDWORKS, Onshape; FreeCAD's Shift+Left and Shift+Right | — |
+  | Roll | Alt+Left, Alt+Right | SOLIDWORKS; D6. The turntable never rolls (vision.md), so this waits on a rule for it | — |
+  | Pan by keys | Ctrl+arrows (Windows, Linux); Ctrl+Shift+arrows (every platform) | SOLIDWORKS: Ctrl+arrows; Onshape: Ctrl+Shift+arrows, which gives a Mac a way where D6 refuses Ctrl+arrows | — |
+
+  *Selection*
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Select all | Ctrl+A (fixed) | Every program | The same |
+  | Let go of the picks | Esc (fixed) | Every program | The same |
+  | List what's under the pointer | L (the view) | Swarf's own; Onshape's ` and FreeCAD's G, G go to their sets | L |
+
+  *Sketching* (the sketching context; Swarf's own letters that no program uses keep theirs where free)
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Select | S | Swarf's own | S |
+  | Line | L | Fusion, Onshape, Shapr3D; FreeCAD's G, L | L |
+  | Spline | Shift+L | Swarf's own (owner, 24 November 2026) | Shift+L |
+  | Rectangle, by its corners | R | Fusion, Shapr3D; FreeCAD's G, R (Onshape's R draws from the centre) | R |
+  | Centre rectangle | Shift+R | Swarf's own; Onshape's R | Shift+R |
+  | Circle | C | Fusion, Onshape, Shapr3D; FreeCAD's G, C | C |
+  | Ellipse | Shift+C | Swarf's own (owner, 24 November 2026) | Shift+C |
+  | Arc | A | Onshape, Shapr3D; FreeCAD's G, A | A |
+  | Tangent arc | Shift+A | Onshape | T |
+  | Three-point arc | — | Its Shift+A goes to the tangent arc, the one of the two a weighted program binds | Shift+A |
+  | Point | P | Swarf's own | P |
+  | Polygon | G | Shapr3D | G |
+  | Rounded rectangle | U | Swarf's own | U |
+  | Slot | — | Its O goes to Offset | O |
+  | Offset | O | Fusion, Onshape, Shapr3D | — |
+  | Fillet a corner | Shift+F | Onshape (E goes to Equal) | E |
+  | Trim | T | Fusion, Shapr3D; FreeCAD's G, T (NX, Plasticity too); Onshape's M | X |
+  | Extend | X | Onshape | D |
+  | Mirror | M | Tinkercad's M mirrors; I goes to measuring | I |
+  | Pattern in a line | Shift+I | Swarf's own (owner, 24 November 2026) | Shift+I |
+  | Model edge | N | Swarf's own: Fusion's P and Onshape's U are Point's and Rounded rectangle's here | N |
+  | Construction | Q | Onshape (Fusion's X is Extend's here, as Onshape has it) | — |
+  | Dimension | D | Fusion, Onshape, FreeCAD (Inventor, NX too) | — (D extends) |
+  | Horizontal, vertical | H, V | Onshape, FreeCAD | — |
+  | Equal | E | Onshape, FreeCAD | — |
+  | Tangent | Shift+T | Shapr3D and Blender's CAD Sketcher put constraints on Shift with a letter; Onshape's and FreeCAD's T is Trim's here | — |
+  | Parallel | Shift+P | FreeCAD's P with Shift, as P is Point; Shapr3D's and CAD Sketcher's Shift+P ‡ | — |
+  | Perpendicular | Shift+N | FreeCAD's N with Shift, as N is Model edge | — |
+  | Concentric | Shift+O | Onshape | — |
+  | Coincident | — | Onshape's I and FreeCAD's C disagree, and both are taken | — |
+  | Measure, Clear the pinned measurements | I, Shift+M | As in the view (General, below) | M, Shift+M |
+  | A polygon's sides; a size typed; Enter; Esc; Alt held | + and −; a figure; finishes a spline, opens a dimension; steps back; no inference | Swarf's own, as today | The same |
+
+  *Features* (the 3D view's context)
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Sketch | Shift+S | Onshape; owner, 24 November 2026 | Shift+S |
+  | Extrude | E; Shift+E | Fusion, Shapr3D (Inventor, Plasticity): E; Onshape: Shift+E, kept (owner, 24 November 2026) | Shift+E |
+  | Revolve | Shift+W | Onshape (Shapr3D's V) | — |
+  | Fillet | Shift+F | Onshape; owner, 24 November 2026. Fusion's and Shapr3D's F is fit all's here | Shift+F |
+  | Hole | H; Shift+H | Fusion (Inventor): H; Shift+H kept (owner, 24 November 2026) | Shift+H |
+  | Move | M; Shift+V | Fusion, Shapr3D (SketchUp): M; Shift+V kept (owner, 24 November 2026) | Shift+V |
+  | Chamfer, Shell, Pattern, Mirror | — | No two of the six agree; Shapr3D's F and H are taken | — |
+
+  *General*
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | The palette | Ctrl+K everywhere; Space and S in the view | Fusion, SOLIDWORKS, Onshape: S opens their finder of commands; Ctrl+K and Space are Swarf's own (vision.md) | Ctrl+K, Space |
+  | Repeat the last command | Enter, in the view (D7) | SOLIDWORKS | — |
+  | Undo, redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z (fixed) | Every program | The same |
+  | Delete | Delete; Backspace on a Mac (fixed) | Every program | The same |
+  | Pin the measurement | I | Fusion. Onshape's [ and Tinkercad's R each have one program too; Fusion's breaks the tie | M |
+  | Clear the pinned measurements | Shift+M | Swarf's own | Shift+M |
+  | Peel the face under the pointer | V | Fusion's V shows or hides; Onshape's Y does too, and both are free, so Fusion's breaks the tie. H goes to Hole | H |
+  | Isolate the picked faces | . | Plasticity; I goes to measuring (Onshape's Shift+I is Pattern in a line's) | I |
+  | Show all | A | Swarf's own | A |
+  | The rest of the model | G | Swarf's own | G |
+  | Focus on the selected shape | Q | Swarf's own | Q |
+  | New, open, save, save as, the guide, the next and previous problem | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, F1, F8 and Shift+F8 | Every program; Swarf's own for problems | The same |
+  | The graph's keys (name, duplicate, suppress, group, move, copy, cut, paste) | As settled above | Swarf's own | The same |
+
+  The five Shift keys the owner settled on 24 November 2026 stay, as second keys where the core adds a single letter.
+  **The conflicts, resolved:** F is fit all (SOLIDWORKS, Onshape, FreeCAD's V, F; Tinkercad's F fits the selection) against Fusion's fillet, so
+  Fillet keeps Shift+F and the Fusion set gives F to Fillet and F6 to fit all; T is Trim (Fusion, Shapr3D) against
+  Onshape's and FreeCAD's tangent, so tangent is Shift+T; X is Extend with Construction on Q (both Onshape's, not a
+  made-up key) against Fusion's X for construction; M is Move in the view (Fusion, Shapr3D) and Mirror in a sketch
+  (Tinkercad), so pinning a measurement moves to Fusion's I and isolating to Plasticity's "."; H is Hole (Fusion) and
+  peeling moves to Fusion's V; O is Offset (three of the six), so Slot loses its letter; E is Equal (Onshape, FreeCAD), so
+  a sketch's fillet takes Onshape's Shift+F; D is Dimension, so Extend takes X.
+
+  *Proposed sets, only the keys that differ from the core.*
+
+  **Keys as in Fusion**
+
+  | Action | As in Fusion | Swarf's own, and what then has no key |
+  |---|---|---|
+  | Fillet | F | Shift+F, which it keeps |
+  | Fit all | F6 (on the desktop; the browsers take F6, so there the keys page offers a double click of the middle button) | F |
+  | Construction (sketching) | X | Q; Extend has no key, as Fusion has none |
+  | Model edge (sketching) | P | N; Point has no key |
+
+  **Keys as in Onshape**
+
+  | Action | As in Onshape | Swarf's own, and what then has no key |
+  |---|---|---|
+  | Isolate | Shift+I (the view; in a sketch Shift+I stays Pattern in a line) | . |
+  | Peel (hide) | Y | V |
+  | Show all | Shift+Y | A |
+  | Measure | [ | I; Previous view has only the mouse's back button |
+  | The palette | Alt+C | Ctrl+K, Space, S |
+  | List what's under the pointer | ` | L |
+  | Turn the view 5° | Ctrl+arrows (Windows, Linux) | Pan keeps Ctrl+Shift+arrows, Onshape's own |
+  | Rectangle by its corners, centre rectangle (sketching) | G, R | R, Shift+R; Polygon has no key |
+  | Trim (sketching) | M | T; Mirror has no key |
+  | Tangent (sketching) | T | Shift+T |
+  | Model edge (sketching) | U | N; Rounded rectangle has no key |
+  | Coincident (sketching) | I | — |
+  | Parallel, perpendicular (sketching) | B, Shift+L | Shift+P, Shift+N; Spline has no key |
+  | Midpoint, symmetric, fix (sketching) | Shift+M, Shift+Q, Shift+J | —; clearing measurements has no key in a sketch |
+
+  **Keys as in SOLIDWORKS**
+
+  | Action | As in SOLIDWORKS | Swarf's own |
+  |---|---|---|
+  | Front, back, left, right, top, bottom, isometric, look square | Ctrl+1 to Ctrl+8 (the desktop; elsewhere the keys page offers Shift+1 to 7 and N) | Shift+1 to Shift+7, N |
+  | Choose a view | Space | Space opens the palette; Ctrl+K and S still do |
+
+  S for the palette, Enter to repeat, F, Z, Shift+Z and the arrows are Swarf's own already, so the set needn't carry them.
+
+  **Keys as in FreeCAD** (single keys, D4)
+
+  | Action | As in FreeCAD | Swarf's own, and what then has no key |
+  |---|---|---|
+  | Isometric, front, top, right, back, bottom, left | 0, 1, 2, 3, 4, 5, 6 | Shift+7, Shift+1, Shift+5, Shift+4, Shift+2, Shift+6, Shift+3; Perspective or orthographic has no key |
+  | Show or hide what's picked | Space | Space opens the palette; Ctrl+K and S still do |
+  | Coincident (sketching) | C | —; Circle has no key |
+  | Parallel, perpendicular, tangent, symmetric (sketching) | P, N, T, S | Shift+P, Shift+N, Shift+T, —; Point, Model edge, Trim and Select have no key |
 - *Proposed* (22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
   selected node's handles, on one pattern for every tool.** No change to the file: handles are never saved or undone.
   - **Declared by the parameter** (`Parameter.Grips`, C11): from the node's inputs as the evaluator gave them, where the
