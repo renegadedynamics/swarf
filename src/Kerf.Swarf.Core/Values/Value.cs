@@ -696,7 +696,8 @@ public sealed record Notice(string Code, string Message)
     /// selection or its ends changing places, said on the sketch and on what is made from the sketch, since what they
     /// make may be wrong. The evaluator carries such a warning on to every node given a value that carries it, and the
     /// problems list says it once, at this node, with the nodes carrying it under it. Null for a warning that stays where
-    /// it is, as almost all do. Not part of what the maker sees, so not of equality.
+    /// it is, as almost all do. Part of equality: two warnings in the same words raised at different nodes (two like
+    /// patterns joined, each faulted) are two, each named where it was raised (the review of kerf/offline-14).
     /// </summary>
     public Graphs.NodeId? RaisedAt { get; init; }
 
@@ -724,7 +725,7 @@ public sealed record Notice(string Code, string Message)
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
         other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
-        Count == other.Count && Grave == other.Grave && Where.SequenceEqual(other.Where);
+        Count == other.Count && Grave == other.Grave && RaisedAt == other.RaisedAt && Where.SequenceEqual(other.Where);
 
     public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
 

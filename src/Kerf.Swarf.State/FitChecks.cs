@@ -145,9 +145,12 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     {
         get
         {
+            // What was checked stands on an unchecked result (a check that met a bug in Kerf): said first, so no summary of
+            // it sounds sure.
+            var grave = Grave.Count == 0 ? "" : $"{(Grave.Count == 1 ? "1 warning" : $"{Grave.Count} warnings")} as serious as an error on what was checked; ";
             if (Bodies.Count < 2)
             {
-                return "one body, so nothing to check between";
+                return grave + "one body, so nothing to check between";
             }
 
             var overlaps = Pairs.Count(p => p.Kind == FitKind.Overlap);
@@ -212,10 +215,11 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
             {
                 parts.Add(notChecked > 0 || !Finished ? "no overlap among the rest"
                     : KerfWarned.Count > 0 ? "no overlap found, though Kerf warned"
+                    : Grave.Count > 0 ? "no overlap found, though what was checked isn't itself checked"
                     : parts.Count == 0 ? $"nothing overlaps, touches or comes closer than {FitChecks.Mm(Gap)} mm" : "nothing overlaps");
             }
 
-            return string.Join("; ", parts);
+            return grave + string.Join("; ", parts);
         }
     }
 }
