@@ -193,10 +193,15 @@ public sealed class RevolvedSplineShellTests
         Say(last);
         var made = Assert.IsType<PartValue>(last);
         Assert.Contains(made.Part.Faces(), f => f.GeomType == GeomType.Offset);
+        // The figure shown is the fine one: the whole integrated to 1e-10, or, joined to a box apart (two bodies), the sum of
+        // each's (Volumes): the shell's own 7126.212684 and the box's 1000, where the two integrated as one read 8126.212630
+        // (6.6e-9 apart, both 2.6e-7 from Pappus; the sum is the shell's figure exactly).
         var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
-        Assert.Equal($"solid, {NumberValue.Format(finer)} mm³", made.Summary);
+        var shown = Operations.Volumes.Of(made.Part);
+        Assert.Equal(finer, shown.Value, 1e-8 * finer);
+        Assert.Equal($"solid, {NumberValue.Format(shown.Value)} mm³", made.Summary);
         var inches = new Settings(NumberUnit.Inch);
-        Assert.Equal($"solid, {inches.Volume(finer)}", inches.Show(made));
+        Assert.Equal($"solid, {inches.Volume(shown.Value)}", inches.Show(made));
         if (then != "fillet")
         {
             // Moved, or joined to a box well apart, it holds what the shell holds by Pappus (and the box), never the 0.15% less
@@ -234,21 +239,25 @@ public sealed class RevolvedSplineShellTests
     }
 
     [Fact]
-    public async Task A_solid_not_yet_measured_is_shown_working_never_measured_on_the_spot_and_shown_once_measured()
+    public async Task A_solid_not_yet_measured_is_shown_working_asked_for_and_shown_once_it_lands()
     {
         // Made outside the evaluator, the leaning bowl shelled outside 0.5 mm hasn't had its volume measured finely: what the
-        // app reads (a summary, the inspector, Measure) says it is working, never Kerf's usual figure, and never measures it.
+        // app reads (a summary, the inspector, the graph) says it is working, never Kerf's usual figure, and asks for the
+        // measure without waiting for it; the figure lands by itself.
         var shell = KerfBowlShell(0.5);
-        Assert.Null(Operations.Volumes.Shown(shell));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal($"solid, {Operations.Volumes.Working}", new PartValue(shell).Summary);
-        Assert.Equal($"solid, {Operations.Volumes.Working}", new Settings(NumberUnit.Inch).Show(new PartValue(shell)));
-        // Still not measured: reading it measured nothing (a measure would have been kept).
-        Assert.Null(Operations.Volumes.Shown(shell));
+        Assert.True(clock.ElapsedMilliseconds < 500, $"reading it took {clock.ElapsedMilliseconds} ms: it waited for the measure");
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (Operations.Volumes.Shown(shell) is null && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, Token);
+        }
 
-        // Measured off the thread that reads it, it is shown, the finer figure.
-        var figure = await Task.Run(() => Operations.Volumes.Of(shell), Token);
+        var figure = Assert.NotNull(Operations.Volumes.Shown(shell));
         Assert.True(figure.Value > 7126 && figure.Value < 7126.5, $"{figure.Value}");
         Assert.Equal($"solid, {NumberValue.Format(figure.Value)} mm³", new PartValue(shell).Summary);
+        Assert.Equal($"solid, {new Settings(NumberUnit.Inch).Volume(figure.Value)}", new Settings(NumberUnit.Inch).Show(new PartValue(shell)));
     }
 
     [Fact]
@@ -264,9 +273,9 @@ public sealed class RevolvedSplineShellTests
         Assert.ThrowsAny<OperationCanceledException>(() => Operations.Volumes.Warm(shell, cancel.Token));
         TestContext.Current.TestOutputHelper?.WriteLine($"stopped waiting after {clock.ElapsedMilliseconds} ms");
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the warm waited {clock.ElapsedMilliseconds} ms after it was cancelled at 200");
-        Assert.Null(Operations.Volumes.Shown(shell));
 
-        // Kept once the measure ends (bounded: a minute and a half on a loaded machine).
+        // Begun, it runs on and is kept; not yet begun, it was dropped, and the app's asking (Shown, below) queues it again:
+        // either way the figure comes (bounded: a minute and a half on a loaded machine).
         var deadline = DateTime.UtcNow.AddSeconds(90);
         while (Operations.Volumes.Shown(shell) is null && DateTime.UtcNow < deadline)
         {

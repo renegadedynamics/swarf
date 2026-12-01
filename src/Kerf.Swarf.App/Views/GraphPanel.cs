@@ -91,6 +91,7 @@ public sealed partial class GraphPanel : UserControl
         store.Changed += (before, after) =>
         {
             if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Results, after.Results) || before.Selection != after.Selection ||
+                before.VolumesLanded != after.VolumesLanded ||
                 !ReferenceEquals(before.Told, after.Told) ||
                 before.Editing != after.Editing || before.PreviewWith != after.PreviewWith || !ReferenceEquals(before.Expanded, after.Expanded))
             {

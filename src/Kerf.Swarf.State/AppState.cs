@@ -209,6 +209,10 @@ public sealed record AppState
 
     public bool Evaluating { get; init; }
 
+    /// <summary>How many fine volumes have landed (Core.Operations.Volumes.Measured) since the app began: what shows a
+    /// volume ("volume: working…" until it lands) is drawn again as this changes. Never part of the document.</summary>
+    public long VolumesLanded { get; init; }
+
     /// <summary>The results of the last evaluation that finished, and the graph they are of: kept while the next is worked
     /// out, so that what a later edit leaves unchanged (a sketch's model edges, while nothing above the sketch has changed) is
     /// still known (<see cref="SketchCommands.Known"/>). Never shown as a node's result: <see cref="ResultOf"/> is only ever

@@ -862,7 +862,6 @@ public static class Measuring
     {
         double solids = 0, meshes = 0;
         var confirmed = true;
-        var working = false;
         foreach (var part in parts)
         {
             if (MeshValue.Of(part) is { } mesh)
@@ -876,22 +875,11 @@ public static class Measuring
             }
             else if (part is Part solid)
             {
-                // Never measured finely on the app's thread (Volumes): one not measured yet leaves the sum working.
-                if (Core.Operations.Volumes.Shown(solid) is { } volume)
-                {
-                    solids += volume.Value;
-                    confirmed &= volume.Confirmed;
-                }
-                else
-                {
-                    working = true;
-                }
+                // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
+                var volume = Core.Operations.Volumes.Of(solid);
+                solids += volume.Value;
+                confirmed &= volume.Confirmed;
             }
-        }
-
-        if (working)
-        {
-            return new Reading("Volume", "working…", "a solid among them is still being measured");
         }
 
         var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed);
@@ -924,8 +912,9 @@ public static class Measuring
             };
             if (shape is Part part)
             {
-                // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
-                readings.Add(new Reading("Volume", Core.Operations.Volumes.Shown(part) is { } volume ? volume.Said(Volume(settings, volume.Value)) : "working…"));
+                // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
+                var volume = Core.Operations.Volumes.Of(part);
+                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))));
             }
             else if (parts is not null)
             {

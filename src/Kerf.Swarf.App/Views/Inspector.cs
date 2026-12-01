@@ -115,7 +115,9 @@ public sealed partial class Inspector : UserControl
                 BuildParameters();
             }
 
-            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph))
+            // And when a fine volume lands (Volumes), so a figure shown as working is shown.
+            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph) ||
+                before.VolumesLanded != after.VolumesLanded)
             {
                 BuildProperties();
             }
