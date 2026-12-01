@@ -1681,8 +1681,11 @@ the fault's words dropped (the review of `kerf/offline-14`).
   fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. A refusal made from a
   failed Kerf result with advice for another figure asks `Check` first too: a thread's cut ("Try another Allowance…"), its
   chamfered start's ring ("Leave the Chamfered start off"), a nut trap's pocket ("Try another Allowance or Turn…"). Each
-  throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. (Selectors, which State and the
-  app call outside a node, and an export's mesh, which advises no other figure, still say Kerf's failure as their own,
+  throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. A selector's steps
+  are held to it too, and stay a `SelectorException`, so State and the app catch it unchanged: Kerf faulting as it applies
+  them, or as Swarf applies them one more at a time to find the step that doesn't apply, is "Kerf couldn't apply the
+  selector's steps: it met a fault of its own, a bug in Kerf, not a problem with the steps or the shape", never a step said
+  not to suit the shapes. (An export's mesh and write, which advise no other figure, still say Kerf's failure as their own,
   the fault's words beneath.)
 - **What is said.** Where the figure asked met it, the bug, as Kerf's diagnostics give it: "Kerf couldn't build this
   extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model.", asking for a report. Where a step after it did, the figure asked's own failure, then Swarf's notice
@@ -1726,14 +1729,22 @@ kernel's 2D codes (`fillet.too-small`, `fillet.leaves-sliver`) only through a 2D
 *Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, the owner's ruling of 1 December 2026): **a check made after a
 node has built that meets a bug in Kerf keeps the node's result, with a warning as serious as an error.** The fault rule
 above ends Swarf's own work at a fault; where that work is a check of a result already made, failing the node would take
-the part away for a question about it, where a doubt only warned. So the part is kept, and the check is said as unknown:
-"A check on this pattern met a bug in Kerf, so whether its copies overlap isn't known. Report Kerf's fault."
-(`Notice.Unchecked`; a nut trap's `Finding.Unchecked`, in the exported code), under `swarf.search-interrupted`, with
+the part away for a question about it, where a doubt only warned. So the part is kept, and what the check left open is said as unknown, what was
+established before the fault as known: "This pattern's copies overlap each other: their joined volume is less than theirs
+together. Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's
+fault." (a pattern's Booleans are asked only once its joined volume shows the overlap; a mirror's, once it has the solid's
+volume and box; a hole's, a nut trap's and a placed part's establish nothing first: "A check on this hole met a bug in
+Kerf, so what it cuts behind the face it starts on isn't known. …") (`Notice.Unchecked`; a nut trap's `Finding.Unchecked`, in the exported code), under `swarf.search-interrupted`, with
 Swarf's notice of the step and the fault's own words beneath, in Kerf's order. Such a warning is **grave**
 (`Notice.Grave`, a new severity a warning carries): shown as an error is wherever warnings are shown, the graph's row in
-the error's colour (and a group's mark of failures inside it), the problems list (its entry, its label "Warning, as serious
-as an error", its count "…, as serious as an error"), the inspector, a hover's words, an export's notes and Check fit, which
-say it first of what they take, and the assistants' and the command line's "WARNING, AS SERIOUS AS AN ERROR". The checks
+the error's colour (and a group's own mark and tooltip, "1 node inside warned as seriously as an error", apart from those
+that failed), the view's count of problems, the problems list (its entry, its label "Warning, as serious as an error", its
+count "2 errors, and 1 warning as serious as an error"), the inspector, a hover's words, the assistants' and the command
+line's "WARNING, AS SERIOUS AS AN ERROR" and their summary ("0 errors, 1 warning (it is as serious as an error).").
+**It never vanishes downstream:** it travels with what is made from its node, as a warning raised to travel does
+(`Notice.RaisedAt`, C24), so a Join of the pattern is marked too and the problems list says it once, where it was raised;
+and an export's notes and Check fit say every grave warning on what they take, or on anything it was made from, or a whole
+model's list items, first, naming the node it was raised at ("On row (node 2): …", `GraveWarnings.On`). The checks
 it covers: a pattern's overlap, its search for a step that stands the copies apart, whether its copies land on the solid
 and whether each met its target; a mirror's landing on the solid; a hole's cut behind its start face (a threaded or nut
 hole's too); a nut trap's check of its pockets and slots and of each nut's way in; a placed part's overlap. Nothing after
