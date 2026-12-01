@@ -1,0 +1,189 @@
+namespace Kerf.Swarf.App;
+
+// Swarf's own keys, as rows, and every command id a key can reach. Written as text ("Ctrl+D"), never as a key event's
+// fields, and handling nothing: the keys page reads the rows themselves. keys-page: sorts keys, handles none.
+
+/// <summary>
+/// Swarf's own keys (C15's keys and navigation, D1): every key Swarf gives a command, one row each, in its context, with
+/// why where the common core says. These are today's keys, unchanged: the common core's moves of existing commands come
+/// with the commands they make room for (the roadmap's keys step 2). A key that has no command of its own elsewhere (Esc's
+/// owners, Enter's, the graph's arrows, select all) names a window command (<see cref="MainView"/>'s), so every key is a
+/// row; the keys a modal owner takes ahead of the table (a drag, a box being typed in, a handle taken) are listed there,
+/// not here.
+/// </summary>
+public static class SwarfKeys
+{
+    private static KeyRow R(string chord, KeyContext context, string command, string? why = null, bool whereBackspaceDeletes = false) =>
+        new(KeyChord.Parse(chord) ?? throw new InvalidOperationException($"Swarf's own key “{chord}” for {command} can't be read."), context, command, KeySource.SwarfsOwn, why,
+            whereBackspaceDeletes);
+
+    private const KeyContext Everywhere = KeyContext.Everywhere, View = KeyContext.View, Sketching = KeyContext.Sketching;
+
+    /// <summary>Swarf's own rows, in the order each command's keys are shown.</summary>
+    public static IReadOnlyList<KeyRow> Rows { get; } =
+    [
+        // Everywhere: the window's own, and the node's keys, which Ui.Keeps lets act only where the focus is about the node.
+        R("Esc", Everywhere, "app.step-back", "Every program"),
+        R("Enter", Everywhere, "app.enter", "Swarf's own: keeps a choice, opens a dimension, names the node"),
+        R("Ctrl+K", Everywhere, "app.palette", "Swarf's own (vision.md)"),
+        R("Space", Everywhere, "app.palette", "Swarf's own (vision.md)"),
+        R("Menu", Everywhere, "app.menu", "Every platform"),
+        R("Shift+F10", Everywhere, "app.menu", "Windows and Linux"),
+        R("F1", Everywhere, "help.guide", "Every program"),
+        R("Ctrl+N", Everywhere, "file.new", "Every program"),
+        R("Ctrl+O", Everywhere, "file.open", "Every program"),
+        R("Ctrl+S", Everywhere, "file.save", "Every program"),
+        R("Ctrl+Shift+S", Everywhere, "file.save-as", "Every program"),
+        R("Ctrl+Z", Everywhere, "edit.undo", "Every program"),
+        R("Ctrl+Y", Everywhere, "edit.redo", "Windows and Linux"),
+        R("Ctrl+Shift+Z", Everywhere, "edit.redo", "A Mac's"),
+        R("F8", Everywhere, "problems.next", "VS Code and Visual Studio"),
+        R("Ctrl+'", Everywhere, "problems.next", "Xcode's, as F8 is a Mac's media key"),
+        R("Shift+F8", Everywhere, "problems.previous", "VS Code and Visual Studio"),
+        R("Ctrl+Shift+'", Everywhere, "problems.previous", "Xcode's, with Shift"),
+        R("F2", Everywhere, "node.name", "Every file list"),
+        R("Ctrl+A", Everywhere, "node.select-all", "Every program"),
+        R("Delete", Everywhere, "node.delete", "Every program"),
+        R("Backspace", Everywhere, "node.delete", "A Mac's delete key", whereBackspaceDeletes: true),
+        R("Ctrl+D", Everywhere, "node.duplicate", "Swarf's own"),
+        R("Ctrl+E", Everywhere, "node.suppress-toggle", "Swarf's own: E for enable (owner, 24 November 2026)"),
+        R("Ctrl+G", Everywhere, "node.group", "Drawing programs (owner, 24 November 2026)"),
+        R("Ctrl+Shift+G", Everywhere, "node.ungroup", "Drawing programs (owner, 24 November 2026)"),
+        R("Ctrl+C", Everywhere, "node.copy", "Every program"),
+        R("Ctrl+X", Everywhere, "node.cut", "Every program"),
+        R("Ctrl+V", Everywhere, "node.paste", "Every program"),
+        R("Up", Everywhere, "select.previous", "Every tree"),
+        R("Down", Everywhere, "select.next", "Every tree"),
+        R("Shift+Up", Everywhere, "select.extend-up", "Every list"),
+        R("Shift+Down", Everywhere, "select.extend-down", "Every list"),
+        R("Right", Everywhere, "node.expand", "Every tree"),
+        R("Left", Everywhere, "node.collapse", "Every tree"),
+        R("Alt+Up", Everywhere, "node.move-up", "Swarf's own (owner, 20 November 2026)"),
+        R("Alt+Down", Everywhere, "node.move-down", "Swarf's own"),
+        R("Alt+Right", Everywhere, "node.move-in", "Swarf's own"),
+        R("Alt+Left", Everywhere, "node.move-out", "Swarf's own"),
+        R("Alt+Shift+Up", Everywhere, "node.splice-up", "Swarf's own"),
+        R("Alt+Shift+Down", Everywhere, "node.splice-down", "Swarf's own"),
+        R("Alt+Shift+Right", Everywhere, "node.splice-in", "Swarf's own"),
+        R("Alt+Shift+Left", Everywhere, "node.splice-out", "Swarf's own"),
+        // Alt held too is let be, so a hand already on it isn't refused (the review of #186).
+        R("Ctrl+Shift+Up", Everywhere, "node.move-alone-up", "Swarf's own (owner, 24 November 2026)"),
+        R("Ctrl+Alt+Shift+Up", Everywhere, "node.move-alone-up", "Alt held too is let be"),
+        R("Ctrl+Shift+Down", Everywhere, "node.move-alone-down", "Swarf's own"),
+        R("Ctrl+Alt+Shift+Down", Everywhere, "node.move-alone-down", "Alt held too is let be"),
+        R("Ctrl+Shift+Right", Everywhere, "node.move-alone-in", "Swarf's own"),
+        R("Ctrl+Alt+Shift+Right", Everywhere, "node.move-alone-in", "Alt held too is let be"),
+        R("Ctrl+Shift+Left", Everywhere, "node.move-alone-out", "Swarf's own"),
+        R("Ctrl+Alt+Shift+Left", Everywhere, "node.move-alone-out", "Alt held too is let be"),
+
+        // The view: with the model's focus (the view or the graph), sketch mode included.
+        R("F", View, "view.fit", "SOLIDWORKS, Onshape; FreeCAD's V, F"),
+        R("H", View, "view.peel", "Swarf's own (the common core moves it to V)"),
+        R("[", View, "view.back", "Swarf's own"),
+        R("]", View, "view.forward", "Swarf's own"),
+        R("5", View, "view.orthographic", "Blender, Plasticity (the keypad's 5)"),
+        R("I", View, "view.isolate", "Swarf's own (the common core moves it to .)"),
+        R("A", View, "view.show-all", "Swarf's own"),
+        R("Q", View, "view.focus", "Swarf's own"),
+        R("G", View, "view.model-behind", "Swarf's own"),
+        R("Shift+G", View, "view.model-behind", "The owner's ruling (1 December 2026): Shift+G in every mode"),
+        R("M", View, "measure.pin", "Swarf's own (the common core moves it to I)"),
+        R("Shift+M", View, "measure.clear", "Swarf's own"),
+        R("L", View, "view.list-under", "Swarf's own"),
+        R("Shift+S", View, Core.Operations.Flow.Sketch, "Onshape (owner, 24 November 2026)"),
+        R("Shift+E", View, "op.extrude", "Onshape (owner, 24 November 2026)"),
+        R("Shift+F", View, "op.fillet", "Onshape (owner, 24 November 2026)"),
+        R("Shift+H", View, "op.hole", "Swarf's own (owner, 24 November 2026)"),
+        R("Shift+V", View, "op.move", "Drawing programs' move tool (owner, 24 November 2026)"),
+        R("Shift+I", View, "sketch.pattern-line", "Swarf's own (owner, 24 November 2026)"),
+
+        // Sketching: sketch mode's tools, ahead of the view's letters while sketch mode is on.
+        R("Delete", Sketching, "sketch.delete", "Every program"),
+        R("Backspace", Sketching, "sketch.delete", "Drawing programs"),
+        R("S", Sketching, "sketch.select", "Swarf's own"),
+        R("L", Sketching, "sketch.line", "Fusion, Onshape, Shapr3D"),
+        R("Shift+L", Sketching, "sketch.spline", "Swarf's own (owner, 24 November 2026)"),
+        R("R", Sketching, "sketch.rectangle", "Fusion, Shapr3D"),
+        R("Shift+R", Sketching, "sketch.centre-rectangle", "Swarf's own; Onshape's R"),
+        R("C", Sketching, "sketch.circle", "Fusion, Onshape, Shapr3D"),
+        R("Shift+C", Sketching, "sketch.ellipse", "Swarf's own (owner, 24 November 2026)"),
+        R("A", Sketching, "sketch.arc", "Onshape, Shapr3D"),
+        R("Shift+A", Sketching, "sketch.three-point-arc", "Swarf's own"),
+        R("T", Sketching, "sketch.tangent-arc", "Swarf's own (the common core moves it to Shift+A)"),
+        R("P", Sketching, "sketch.point", "Swarf's own"),
+        R("G", Sketching, "sketch.polygon", "Shapr3D"),
+        R("O", Sketching, "sketch.slot", "Swarf's own (the common core gives O to Offset)"),
+        R("U", Sketching, "sketch.rounded-rectangle", "Swarf's own"),
+        R("E", Sketching, "sketch.fillet", "Swarf's own (the common core moves it to Shift+F)"),
+        R("I", Sketching, "sketch.mirror", "Swarf's own (the common core moves it to M)"),
+        R("X", Sketching, "sketch.trim", "Swarf's own (the common core moves it to T)"),
+        R("D", Sketching, "sketch.extend", "Swarf's own (the common core moves it to X)"),
+        R("N", Sketching, "sketch.model-edge", "Swarf's own"),
+        R("Shift+G", Sketching, "view.model-behind", "The owner's ruling (1 December 2026): Shift+G in every mode"),
+    ];
+
+    /// <summary>What a command's keys are shown with that is the mouse's, not a key's.</summary>
+    public static IReadOnlyDictionary<string, string> Mouse { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["view.list-under"] = "Alt+wheel",
+    };
+
+    /// <summary>
+    /// Every command a key can reach that isn't an operation (an operation is reached by its own id, `op.fillet`): its
+    /// stable id, kept against a key in place of its words, so a title can be reworded without losing a key (D1). Each is
+    /// <c>area.verb</c> in lower-case words joined by hyphens. A test holds this list to what the palette and the window's
+    /// commands offer, both ways.
+    /// </summary>
+    public static IReadOnlyList<string> Commands { get; } =
+    [
+        "app.step-back", "app.enter", "app.palette", "app.menu",
+        "help.guide", "help.welcome", "help.about",
+        "file.new", "file.open", "file.save", "file.save-as", "file.import", "file.lengths-mm", "file.lengths-inches",
+        "edit.undo", "edit.redo", "edit.accept-assistant", "edit.ask-again",
+        "node.name", "node.select-all", "node.delete", "node.duplicate", "node.suppress", "node.unsuppress", "node.suppress-toggle", "node.group", "node.ungroup",
+        "node.copy", "node.cut", "node.paste", "node.expand", "node.collapse",
+        "node.move-up", "node.move-down", "node.move-in", "node.move-out", "node.splice-up", "node.splice-down", "node.splice-in", "node.splice-out",
+        "node.move-alone-up", "node.move-alone-down", "node.move-alone-in", "node.move-alone-out",
+        "select.previous", "select.next", "select.extend-up", "select.extend-down", "select.similar",
+        "function.new", "function.back",
+        "picture.import", "picture.scale", "picture.show-hide", "drawing.make-editable",
+        "export.csharp", "export.stl", "export.3mf", "export.step", "export.svg", "export.dxf", "export.tolerance-fine", "export.tolerance-coarse", "export.size",
+        "slicer.open", "slicer.use-system",
+        "print.checks", "print.check-fit", "print.as-drawn", "print.turn-exports",
+        "example.bracket", "example.sketched-link", "example.constrained-link", "example.hole-plate", "example.spacer",
+        "starter.rectangle", "starter.circle", "starter.polygon", "starter.slot", "starter.rounded-rectangle",
+        "check.model", "problems.toggle", "problems.next", "problems.previous", "problems.show",
+        "view.fit", "view.expand-all", "view.collapse-all", "view.section-x", "view.section-y", "view.section-z", "view.section-box", "view.section-box-picks",
+        "view.section-none", "view.grid", "view.origin", "view.bed", "view.bed-centred", "view.bed-corner", "view.bed-own", "view.back", "view.forward",
+        "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.focus", "view.list-under",
+        "view.theme-light", "view.theme-dark", "view.theme-system",
+        "measure.pin", "measure.clear",
+        "place.on", "place.flush", "place.axes",
+        "keys.page",
+        "sketch.draw", "sketch.delete", "sketch.edit-dimension", "sketch.mirror-x", "sketch.mirror-y", "sketch.polygon-circumscribed",
+        "sketch.select", "sketch.line", "sketch.spline", "sketch.rectangle", "sketch.centre-rectangle", "sketch.circle", "sketch.ellipse", "sketch.arc",
+        "sketch.three-point-arc", "sketch.tangent-arc", "sketch.point", "sketch.polygon", "sketch.slot", "sketch.rounded-rectangle", "sketch.fillet",
+        "sketch.mirror", "sketch.trim", "sketch.extend", "sketch.model-edge", "sketch.pattern-line", "sketch.pattern-circle", "sketch.offset",
+        .. State.SketchCommands.Relations.Select(r => Relation(r.Id)),
+        "chat.open", "chat.showcase",
+        "linux.add-to-menu", "linux.remove-from-menu",
+    ];
+
+    /// <summary>The ids of the commands only some heads offer, and why a headless window has none of them: the test that
+    /// holds <see cref="Commands"/> to what is offered can't reach these, and checks they are offered nowhere else.</summary>
+    public static IReadOnlyDictionary<string, string> HeadOnly { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["slicer.open"] = "the desktop, with a slicer found",
+        ["slicer.use-system"] = "the desktop, with a slicer found",
+        ["chat.open"] = "a head with the chat",
+        ["chat.showcase"] = "a head with the chat",
+        ["linux.add-to-menu"] = "the desktop on Linux",
+        ["linux.remove-from-menu"] = "the desktop on Linux",
+    };
+
+    /// <summary>A sketch constraint's or dimension's command id, from the solver's own name for it.</summary>
+    public static string Relation(string relation) => $"sketch.relation-{relation}";
+
+    /// <summary>A sketch tool's command id ("sketch.centre-rectangle").</summary>
+    public static string Tool(State.SketchTool tool) => "sketch." + string.Concat(tool.ToString().Select((c, i) => char.IsUpper(c) ? (i > 0 ? "-" : "") + char.ToLowerInvariant(c) : c.ToString()));
+}

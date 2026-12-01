@@ -9,10 +9,12 @@ using Kerf.Swarf.Viewer;
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// The keys and navigation page (C15, proposed): how the mouse and the touchpad move the view (a preset, and the wheel's
-/// choices), and every palette command's key, found by a search, changed by pressing the new key, a clash shown and
-/// resolved by the maker, one or every key put back. What it changes is the machine's preferences, never the document.
-/// In the sidebar, as the welcome is: in the browser the view's canvas would cover anything drawn over it.
+/// The keys and navigation page (C15's keys and navigation): how the mouse and the touchpad move the view (a preset, and
+/// the wheel's choices); which keys Swarf's are as (Keys as in…, Swarf's own the only set yet); the Single-letter keys
+/// switch; and every command's keys, found by a search, each key with where it acts and where it comes from, changed,
+/// added or taken away by pressing a key, a clash shown and resolved by the maker, one command's or every key put back.
+/// What it changes is the machine's preferences, never the document. In the sidebar, as the welcome is: in the browser
+/// the view's canvas would cover anything drawn over it.
 /// </summary>
 public sealed class KeysPage : UserControl
 {
@@ -21,33 +23,39 @@ public sealed class KeysPage : UserControl
     private readonly Action<KeyTable> _keep;
     private readonly Func<NavigationSettings> _navigation;
     private readonly Action<NavigationSettings> _steer;
+    private readonly KeyHead _head;
+    private readonly KeyPlatform _platform;
+    private readonly KeyLabels _labels;
     private readonly TextBox _search;
     private readonly StackPanel _rows = new() { Spacing = 2, Name = "KeysRows" };
     private readonly StackPanel _orphans = new() { Spacing = Tokens.SpaceXs };
     private readonly ComboBox _preset;
     private readonly TextBlock _presetWords;
-    private readonly CheckBox _toPointer, _reverse, _scrollPans;
+    private readonly CheckBox _toPointer, _reverse, _scrollPans, _letters;
     private bool _steering;
 
-    // The command whose key is being changed: the next key pressed is its new one.
-    private string? _capturing;
+    // The command whose key is being changed or added: the next key pressed is its new one.
+    private (string Command, bool Add)? _capturing;
 
-    // A clash waiting for the maker: the command, the key it was given, and who holds it.
-    private (string Command, KeyChord Chord, PaletteItem Holder)? _clash;
+    // A clash waiting for the maker: the command, the key, where it would act, whether it's added, and who holds it.
+    private (string Command, KeyChord Chord, KeyContext Context, bool Add, KeyRow Holder)? _clash;
 
     // What the page says about the last change, under the row it was for.
     private (string Command, string Words, bool Problem)? _said;
 
-    /// <param name="items">The palette's commands, with their keys now.</param>
+    /// <param name="items">Every command a key can be given, with its keys now.</param>
     /// <param name="table">The key table now.</param>
     /// <param name="keep">Keeps a changed table (in the preferences) and uses it.</param>
     /// <param name="navigation">How the view moves now.</param>
     /// <param name="steer">Keeps a changed way of moving the view, and uses it.</param>
     /// <param name="close">Closes the page.</param>
+    /// <param name="head">The head Swarf runs in, for the keys it refuses.</param>
+    /// <param name="platform">The platform, for the keys it keeps.</param>
+    /// <param name="labels">The labels the maker's layout gives figures and punctuation keys, as learnt.</param>
     public KeysPage(Func<IReadOnlyList<PaletteItem>> items, Func<KeyTable> table, Action<KeyTable> keep, Func<NavigationSettings> navigation,
-        Action<NavigationSettings> steer, Action close)
+        Action<NavigationSettings> steer, Action close, KeyHead head = KeyHead.Desktop, KeyPlatform platform = KeyPlatform.Windows, KeyLabels? labels = null)
     {
-        (_items, _table, _keep, _navigation, _steer) = (items, table, keep, navigation, steer);
+        (_items, _table, _keep, _navigation, _steer, _head, _platform, _labels) = (items, table, keep, navigation, steer, head, platform, labels ?? new KeyLabels());
         var heading = Ui.Text("Keys and navigation", Tokens.TextTitle, weight: FontWeight.SemiBold);
         heading.VerticalAlignment = VerticalAlignment.Center;
         var shut = Ui.IconButton(Icons.X, "Close keys and navigation", close, "KeysClose");
@@ -69,21 +77,48 @@ public sealed class KeysPage : UserControl
             box.IsCheckedChanged += (_, _) => Steer();
         }
 
+        // Keys as in…: the middle layer (D1, D8). Only Swarf's own exists yet; the other programs' sets come later.
+        var set = new ComboBox
+        {
+            ItemsSource = new[] { "Swarf's own" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "KeySet",
+        }.Named("Keys as in");
+        var setWords = Ui.Text("Swarf's own keys are the ones most common among other CAD programs. Sets that follow one program's keys come later.",
+                               Tokens.TextSmall, Tokens.Muted);
+        setWords.TextWrapping = TextWrapping.Wrap;
+
+        // The Single-letter keys switch (D1, WCAG 2.1's success criterion 2.1.4).
+        _letters = new CheckBox
+        {
+            Content = "Single-letter keys: a letter, a figure or a punctuation key, alone or with Shift, acts while the view or the graph has the focus. " +
+                      "Off, none of them does anything, Shift+E included; keys with Ctrl or Alt still work.",
+            Name = "SingleLetters", IsChecked = table().SingleLetters,
+        };
+        _letters.IsCheckedChanged += (_, _) =>
+        {
+            if (_table().SingleLetters != (_letters.IsChecked == true))
+            {
+                _keep(_table().WithSingleLetters(_letters.IsChecked == true));
+                Show();
+            }
+        };
+
         _search = new TextBox { PlaceholderText = "Find a command", Name = "KeysSearch" }.Named("Find a command's key");
         _search.TextChanged += (_, _) => Show();
         var resetAll = Ui.Button("Put back every key", () =>
         {
             Cancel();
-            _keep(KeyTable.Defaults);
+            _keep(_table().ResetAll());
             _said = null;
             Show();
         });
         resetAll.Name = "KeysResetAll";
 
-        var limits = Ui.Text("A key can't be given to a command where it has a settled meaning: Esc, Tab, Enter, Space, the arrows, Home, End, " +
-                             "Page Up and Down, Delete and Backspace, F1 and F2, the Menu key and Shift+F10, a text box's editing keys (undo, redo, " +
-                             "cut, copy, paste, select all), the window's own (Ctrl+K, Ctrl+N, Ctrl+O, Ctrl+S) and the system's and the browsers'. " +
-                             "A box you're typing in keeps its letters whatever they're given to, and in sketch mode its tools' letters come first.",
+        var limits = Ui.Text("A key can't be given where it has a settled meaning: Esc, Tab, Delete and Backspace, F1 and F2, the Menu key and " +
+                             "Shift+F10, a text box's editing keys (undo, redo, cut, copy, paste, select all), the window's own (Ctrl+K, Ctrl+N, " +
+                             "Ctrl+O, Ctrl+S) and the system's and the browsers'; and, outside the view, Enter, Space, the arrows, Home, End, Page Up " +
+                             "and Down. Each key says where it acts: everywhere, in the view (with the view or the graph focused), or in sketch mode, " +
+                             "whose keys come first while you sketch. A box you're typing in keeps its letters whatever they're given to. A figure " +
+                             "or punctuation key is the key in that place on your keyboard, named as your keyboard names it once you've pressed it.",
                              Tokens.TextSmall, Tokens.Muted);
         limits.TextWrapping = TextWrapping.Wrap;
 
@@ -99,6 +134,7 @@ public sealed class KeysPage : UserControl
                     Ui.Text("Moving round the view", weight: FontWeight.SemiBold),
                     _preset, _presetWords, _toPointer, _reverse, _scrollPans,
                     Ui.Text("Keys", weight: FontWeight.SemiBold),
+                    set, setWords, _letters,
                     _search, _rows, _orphans, resetAll, limits,
                 },
             },
@@ -113,10 +149,16 @@ public sealed class KeysPage : UserControl
     /// <summary>Whether the next key pressed is a command's new key: the window gives it to the page first.</summary>
     public bool Capturing => _capturing is not null;
 
-    /// <summary>Starts changing a command's key (as its Change button does): the next key pressed is its new one.</summary>
-    public void Change(string command)
+    /// <summary>Starts changing a command's keys (as its Change button does): the next key pressed takes the place of
+    /// every key it has.</summary>
+    public void Change(string command) => Capture(command, add: false);
+
+    /// <summary>Starts adding a key to a command (as its Add a key button does): the next key pressed is one more.</summary>
+    public void Add(string command) => Capture(command, add: true);
+
+    private void Capture(string command, bool add)
     {
-        _capturing = command;
+        _capturing = (command, add);
         _clash = null;
         _said = (command, "Press the new key, with Ctrl, Shift or Alt if you like (Cmd and Option on a Mac); Esc leaves it as it was.", false);
         Show();
@@ -126,16 +168,16 @@ public sealed class KeysPage : UserControl
     /// the rest; a key that can't be given says why; one another command has asks first; any other is given.</summary>
     public void Take(KeyEventArgs e)
     {
-        if (_capturing is not { } command)
+        if (_capturing is not { } capturing)
         {
             return;
         }
 
         e.Handled = true;
-        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        if (e.Key == Avalonia.Input.Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             Cancel();
-            _said = (command, "Left as it was.", false);
+            _said = (capturing.Command, "Left as it was.", false);
             Show();
             return;
         }
@@ -145,41 +187,51 @@ public sealed class KeysPage : UserControl
             return; // a modifier on its own: the key is still to come
         }
 
-        Give(command, chord);
+        Give(capturing.Command, chord, capturing.Add);
     }
 
-    /// <summary>Gives <paramref name="command"/> the key <paramref name="chord"/>, as pressing it while changing does.</summary>
-    public void Give(string command, KeyChord chord)
+    /// <summary>Gives <paramref name="command"/> the key <paramref name="chord"/>, as pressing it while changing (or, with
+    /// <paramref name="add"/>, adding) does.</summary>
+    public void Give(string command, KeyChord chord, bool add = false)
     {
         _capturing = null;
-        if (KeyTable.Fixed(chord) is { } refused)
+        var context = KeyTable.Where(command, chord);
+        if (KeyTable.Fixed(chord, context, _head, _platform) is { } refused)
         {
-            _said = (command, $"Not given: {refused}.", true);
-            Show();
-            Announcer.Say(this, _said.Value.Words); // a refusal is heard, once, as one under a box is
+            Tell(command, $"Not given: {refused}.", problem: true);
             return;
         }
 
-        var items = _items();
-        if (KeyTable.Holder(items, chord, except: command) is { } holder)
+        if (_table().Holder(chord, context, except: command) is { } holder)
         {
-            _clash = (command, chord, holder);
-            _said = (command, $"{Ui.Keys(chord.Text)} is {holder.Title}'s now. Give it to this command (and {holder.Title} has no key), or keep it where it is?", true);
-            Show();
-            Announcer.Say(this, _said.Value.Words); // a question is heard, once
+            _clash = (command, chord, context, add, holder);
+            Tell(command, $"{Key(chord)} is {Title(holder.Command)}'s now ({KeyTable.Said(context)}). Give it to this command (and {Title(holder.Command)} loses it), " +
+                          "or keep it where it is?", problem: true);
             return;
         }
 
-        Keep(command, chord);
+        Keep(command, chord, context, add);
     }
 
-    // The new key kept, said with what sketch mode does with it, if anything.
-    private void Keep(string command, KeyChord? chord)
+    // Said under the command's row, and heard once, as a refusal or a question under a box is.
+    private void Tell(string command, string words, bool problem)
+    {
+        _said = (command, words, problem);
+        Show();
+        if (problem)
+        {
+            Announcer.Say(this, words);
+        }
+    }
+
+    // The new key kept, said with where it acts and what it leaves to another command in another context, if anything.
+    private void Keep(string command, KeyChord chord, KeyContext context, bool add)
     {
         _clash = null;
-        _keep(_table().With(_items(), command, chord));
-        var sketch = chord is null ? null : KeyTable.InSketchMode(chord);
-        _said = (command, chord is null ? "No key now." : $"{Ui.Keys(chord.Text)} now.{(sketch is null ? "" : $" Outside sketch mode: {sketch}.")}", false);
+        _keep(_table().Give(command, context, chord, add));
+        var where = context == KeyTable.Home(command) ? "" : $" It acts in {KeyTable.Said(context)} only, as a key of one character does.";
+        var shadow = _table().Shadowing(chord, context, command, Title);
+        _said = (command, $"{Key(chord)} now.{where}{(shadow is null ? "" : $" {shadow}")}", false);
         Show();
     }
 
@@ -189,6 +241,10 @@ public sealed class KeysPage : UserControl
         _clash = null;
     }
 
+    private string Title(string command) => _items().FirstOrDefault(i => i.CommandId == command)?.Title ?? command;
+
+    private string Key(KeyChord chord) => Ui.Keys(chord.Label(_labels));
+
     private void Show()
     {
         _rows.Children.Clear();
@@ -196,7 +252,7 @@ public sealed class KeysPage : UserControl
         var table = _table();
         var search = _search.Text?.Trim() ?? "";
         // A toggle's two states follow its key: shown once, as the toggle (KeyTable.Follows).
-        var shown = items.Where(i => !KeyTable.Follows.ContainsKey(i.Key)).GroupBy(i => i.Key).Select(g => g.First())
+        var shown = items.Where(i => i.CommandId is { } id && !KeyTable.Follows.ContainsKey(id)).GroupBy(i => i.CommandId).Select(g => g.First())
                          .Where(i => search.Length == 0 || PaletteSearch.Find([i], search).Found.Count > 0)
                          .ToList();
         foreach (var item in shown)
@@ -210,10 +266,12 @@ public sealed class KeysPage : UserControl
         }
 
         _orphans.Children.Clear();
-        foreach (var (command, chord) in table.Orphans(items))
+        var ids = items.Select(i => i.CommandId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var command in table.Orphans(c => ids.Contains(c) || SwarfKeys.Commands.Contains(c)).Select(o => o.Command).Distinct())
         {
             // Wrong must be loud: a key kept for a command this Swarf hasn't got is listed, not dropped quietly.
-            var line = Ui.Text($"{Ui.Keys(chord?.Text ?? "No key")} is kept for “{command}”, which Swarf hasn't got (renamed or gone): it does nothing.",
+            var keys = string.Join(" or ", table.Of(command).Select(r => Key(r.Chord)));
+            var line = Ui.Text($"{(keys.Length > 0 ? keys : "No key")} is kept for “{command}”, which Swarf hasn't got (renamed or gone): it does nothing.",
                                Tokens.TextSmall, Tokens.Warning);
             line.TextWrapping = TextWrapping.Wrap;
             var forget = Ui.Button("Forget it", () =>
@@ -225,17 +283,28 @@ public sealed class KeysPage : UserControl
         }
     }
 
+    // A key as the row shows it: the key, where it acts, and where it comes from. A punctuation key not yet pressed here is
+    // named as a US keyboard names it, and says so; a figure is the same on every keyboard's key.
+    private string Described(KeyRow row)
+    {
+        var where = row.Context == KeyContext.Everywhere ? "" : $", {KeyTable.Said(row.Context)}";
+        var us = _labels.UsLabel(row.Chord.Key) && !char.IsAsciiDigit(KeyChord.Name(row.Chord.Key)[0]) ? " (US label)" : "";
+        var from = row.Source == KeySource.Mine ? ", your own" : "";
+        return $"{Key(row.Chord)}{us}{where}{from}";
+    }
+
     private Control Row(PaletteItem item, KeyTable table)
     {
-        var keys = item.Shortcut is { } shortcut ? Ui.Keys(shortcut) : "No key";
-        var changed = table.Mine.ContainsKey(item.Key);
-        var fixedWhy = KeyChord.All(item.Default).Select(KeyTable.Fixed).FirstOrDefault(w => w is not null);
+        var command = item.CommandId!;
+        var rows = table.Of(command);
+        var changed = table.Changes.Any(c => c.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command));
+        var fixedWhy = rows.Where(r => r.Source == KeySource.SwarfsOwn).Select(r => KeyTable.Fixed(r.Chord, r.Context, _head, _platform)).FirstOrDefault(w => w is not null);
         var title = Ui.Text(item.Title);
         title.TextWrapping = TextWrapping.Wrap;
-        var key = Ui.Text(keys, Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
+        var key = Ui.Text(rows.Count == 0 ? "No key" : string.Join("; ", rows.Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
         key.Name = "KeysShown";
-        key.VerticalAlignment = VerticalAlignment.Center;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs };
+        key.TextWrapping = TextWrapping.Wrap;
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
         if (fixedWhy is not null)
         {
             // A command whose key has a settled meaning keeps it, and says why.
@@ -243,53 +312,60 @@ public sealed class KeysPage : UserControl
         }
         else
         {
-            buttons.Children.Add(Ui.Button(_capturing == item.Key ? "Press a key…" : "Change", () => Change(item.Key)).Named($"Change {item.Title}'s key"));
+            var capturing = _capturing is { } c && c.Command == command;
+            buttons.Children.Add(Ui.Button(capturing && !_capturing!.Value.Add ? "Press a key…" : "Change", () => Change(command)).Named($"Change {item.Title}'s key"));
+            buttons.Children.Add(Ui.Button(capturing && _capturing!.Value.Add ? "Press a key…" : "Add a key", () => Add(command)).Named($"Add a key to {item.Title}"));
+            foreach (var row in rows)
+            {
+                buttons.Children.Add(Ui.Button($"Take away {Key(row.Chord)}", () =>
+                {
+                    Cancel();
+                    _keep(_table().Without(command, row.Context, row.Chord));
+                    _said = (command, $"{Key(row.Chord)} taken away.", false);
+                    Show();
+                }).Named($"Take {Key(row.Chord)} away from {item.Title}"));
+            }
+
             if (changed)
             {
                 buttons.Children.Add(Ui.Button("Put back", () =>
                 {
                     Cancel();
-                    _keep(_table().Reset(item.Key));
-                    _said = (item.Key, $"Back to {(KeyTable.Default(item) is { } d ? Ui.Keys(d) : "no key")}.", false);
+                    _keep(_table().Reset(command));
+                    _said = (command, $"Back to {(KeyTable.Own(command) is { } d ? Ui.Keys(d) : "no key")}.", false);
                     Show();
                 }).Named($"Put back {item.Title}'s key"));
             }
-
-            if (item.Shortcut is not null)
-            {
-                buttons.Children.Add(Ui.Button("No key", () => Keep(item.Key, null)).Named($"No key for {item.Title}"));
-            }
         }
 
-        var line = new DockPanel { Children = { buttons.Also(b => DockPanel.SetDock(b, Dock.Right)), key.Also(k => { DockPanel.SetDock(k, Dock.Right); k.Margin = new Thickness(Tokens.SpaceS, 0); }), title } };
-        var row = new StackPanel { Spacing = 2, Children = { line }, Name = $"KeysRow.{item.Key}" };
-        if (_said is { } said && said.Command == item.Key)
+        var block = new StackPanel { Spacing = 2, Children = { title, key, buttons }, Name = $"KeysRow.{command}" };
+        if (_said is { } said && said.Command == command)
         {
             var words = Ui.Text(said.Words, Tokens.TextSmall, said.Problem ? Tokens.Warning : Tokens.Muted);
             words.TextWrapping = TextWrapping.Wrap;
             words.Name = "KeysSaid";
-            row.Children.Add(words);
-            if (_clash is { } clash && clash.Command == item.Key)
+            block.Children.Add(words);
+            if (_clash is { } clash && clash.Command == command)
             {
-                row.Children.Add(new StackPanel
+                block.Children.Add(new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
                     Children =
                     {
-                        Ui.Button("Give it to this", () => Keep(clash.Command, clash.Chord), accent: true).Named($"Give {Ui.Keys(clash.Chord.Text)} to {item.Title}"),
+                        Ui.Button("Give it to this", () => Keep(clash.Command, clash.Chord, clash.Context, clash.Add), accent: true)
+                          .Named($"Give {Key(clash.Chord)} to {item.Title}"),
                         Ui.Button("Keep it where it is", () =>
                         {
                             _clash = null;
-                            _said = (item.Key, "Left as it was.", false);
+                            _said = (command, "Left as it was.", false);
                             Show();
-                        }).Named($"Keep {Ui.Keys(clash.Chord.Text)} for {clash.Holder.Title}"),
+                        }).Named($"Keep {Key(clash.Chord)} for {Title(clash.Holder.Command)}"),
                     },
                 });
             }
-
         }
 
-        return row;
+        return block;
     }
 
     private void ShowNavigation()

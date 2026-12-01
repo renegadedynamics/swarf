@@ -307,9 +307,10 @@ public sealed partial class ModelView : UserControl
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
         // The tools wrap onto a second line in a narrow view rather than push Finish out of sight.
         var tools = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (tool, label, _, _, key) in SketchTools)
+        // Their keys are the key table's, named once the window has it (ShowToolKeys).
+        foreach (var (tool, label) in SketchTools)
         {
-            var button = Toggle($"Sketch{tool}", label, null, keys: key);
+            var button = Toggle($"Sketch{tool}", label, null);
             button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
             _tools[tool] = button;
             tools.Children.Add(button);
@@ -1147,22 +1148,22 @@ public sealed partial class ModelView : UserControl
         var items = new List<PaletteItem>
         {
             new("Grid, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Grid = !_surroundings.Grid },
-                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier."),
+                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier.", Command: "view.grid"),
             new("Origin and axes, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Origin = !_surroundings.Origin },
-                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden."),
+                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden.", Command: "view.origin"),
             new("Printer bed, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Bed = !_surroundings.Bed },
-                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit."),
+                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit.", Command: "view.bed"),
             new("Printer bed centred on the origin", "View", Icons.Search,
-                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }),
+                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }, Command: "view.bed-centred"),
             new("Printer bed with its front-left corner at the origin", "View", Icons.Search,
                 () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Corner } },
-                Description: "As most printers number their beds: X to the right, Y to the back."),
+                Description: "As most printers number their beds: X to the right, Y to the back.", Command: "view.bed-corner"),
             new("Printer bed: a size of your own", "View", Icons.Search, () =>
             {
                 ChoosePrinter(PrinterBed.Common.Count);
                 _bedWidth.Focus();
                 _bedWidth.SelectAll();
-            }, Description: "Type your bed's width, depth and build height in millimetres, under the view."),
+            }, Description: "Type your bed's width, depth and build height in millimetres, under the view.", Command: "view.bed-own"),
         };
         for (var i = 0; i < PrinterBed.Common.Count; i++)
         {
@@ -1208,6 +1209,41 @@ public sealed partial class ModelView : UserControl
     // An option of the view's bar, called by its words (or <paramref name="said"/>, where two would read the same), its
     // key, if it has one, given as its accelerator key, and its tooltip its help.
     // A tooltip of none, where it would only say the words and the key ("Line (L)"): shown so, with no help.
+    /// <summary>
+    /// Names each sketch tool's keys on its button, as the key table has them now (<paramref name="keysOf"/>, a command id's
+    /// keys as the maker reads them, or null for none): the window calls it once it has the table, and again whenever the
+    /// maker changes a key, so a button never names a key that does something else.
+    /// </summary>
+    public void ShowToolKeys(Func<string, string?> keysOf)
+    {
+        foreach (var (tool, label) in SketchTools)
+        {
+            var keys = keysOf(SwarfKeys.Tool(tool));
+            _tools[tool].Tip(label, keys);
+            Accelerator(_tools[tool], keys);
+        }
+
+        foreach (var (tool, _, tip) in CopyingTools)
+        {
+            var keys = keysOf(SwarfKeys.Tool(tool));
+            _tools[tool].Explained(tip, keys);
+            Accelerator(_tools[tool], keys);
+        }
+
+        // A key taken away is no longer named to assistive technology either.
+        static void Accelerator(Control button, string? keys)
+        {
+            if (keys is null)
+            {
+                button.ClearValue(AutomationProperties.AcceleratorKeyProperty);
+            }
+            else
+            {
+                AutomationProperties.SetAcceleratorKey(button, keys);
+            }
+        }
+    }
+
     private static ToggleButton Toggle(string name, string text, string? tip, string? said = null, string? keys = null)
     {
         var toggle = new ToggleButton { Content = text, Name = name, FontSize = Tokens.TextSmall, Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(Tokens.RadiusS) };

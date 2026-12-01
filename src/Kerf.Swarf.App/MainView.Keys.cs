@@ -1,6 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
+using Avalonia.VisualTree;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -10,17 +10,28 @@ namespace Kerf.Swarf.App;
 
 public sealed partial class MainView
 {
-    // ----- The maker's keys and the way the view moves (C15, proposed): the machine's preferences, never the document's
+    // ----- The keys and the way the view moves (C15's keys and navigation): the machine's preferences, never the document's
 
     private KeyTable _keys = KeyTable.Defaults;
+    private readonly KeyLabels _labels = new();
     private Border? _keysBorder;
     private KeysPage? _keysPage;
 
-    /// <summary>The key table in use: Swarf's defaults with the maker's changes over them.</summary>
+    /// <summary>The key table in use: Swarf's own keys with the maker's changes over them.</summary>
     internal KeyTable Keys => _keys;
 
     /// <summary>The keys and navigation page, while it's open (for tests).</summary>
     internal KeysPage? KeysPage => _keysBorder is { IsVisible: true } ? _keysPage : null;
+
+    /// <summary>The labels the maker's keyboard gives its figures and punctuation keys, as learnt from presses.</summary>
+    internal KeyLabels KeyLabels => _labels;
+
+    /// <summary>The head Swarf runs in, for the keys it can't be given (D6): the browser's where the app runs in one.</summary>
+    internal KeyHead Head { get; init; } = OperatingSystem.IsBrowser() ? KeyHead.Browser : KeyHead.Desktop;
+
+    /// <summary>The platform, for the keys it keeps for itself (D6). In a browser, a Mac's where its command key is Cmd, and
+    /// otherwise a PC's, whose refusals are the browser's own.</summary>
+    internal KeyPlatform Platform { get; init; } = Ui.CommandIsCmd ? KeyPlatform.Mac : OperatingSystem.IsLinux() ? KeyPlatform.Linux : KeyPlatform.Windows;
 
     private const string NavigationKey = "view.navigation", ZoomReversedKey = "view.zoom-reversed", ZoomToPointerKey = "view.zoom-to-pointer",
                          ScrollPansKey = "view.scroll-pans";
@@ -30,19 +41,22 @@ public sealed partial class MainView
     /// keys page.</summary>
     private void RestoreKeys()
     {
-        var (table, problem) = KeyTable.Read(Preferences);
+        var (table, problems) = KeyTable.Read(Preferences, Head, Platform);
         _keys = table;
-        if (problem is not null)
+        foreach (var problem in problems)
         {
             ShowMessage(problem, error: false, warning: true);
         }
-        else if (_keys.Orphans(PaletteItems()) is { Count: > 0 } orphans)
+
+        if (_keys.Orphans(Known) is { Count: > 0 } orphans)
         {
-            ShowMessage($"{(orphans.Count == 1 ? "A key you set is" : $"{orphans.Count} keys you set are")} kept for a command Swarf hasn't got " +
-                        $"({string.Join(", ", orphans.Select(o => $"“{o.Command}”"))}), so {(orphans.Count == 1 ? "it does" : "they do")} nothing: " +
+            var names = orphans.Select(o => o.Command).Distinct().ToList();
+            ShowMessage($"{(names.Count == 1 ? "A key you set is" : "Keys you set are")} kept for {(names.Count == 1 ? "a command" : "commands")} Swarf hasn't got " +
+                        $"({string.Join(", ", names.Select(o => $"“{o}”"))}), so {(names.Count == 1 ? "it does" : "they do")} nothing: " +
                         "Keys and navigation… in the palette lists them.", error: false, warning: true);
         }
 
+        ShowToolKeys();
         var preset = Preferences?.Get(NavigationKey);
         var found = Navigation.Find(preset);
         if (preset is not null && found is null)
@@ -55,6 +69,9 @@ public sealed partial class MainView
                                                           Preferences?.Get(ZoomToPointerKey) != "no", Preferences?.Get(ScrollPansKey) == "yes");
     }
 
+    /// <summary>Whether a command id is one this Swarf has: a command of its own, or an operation.</summary>
+    internal bool Known(string command) => SwarfKeys.Commands.Contains(command) || Store.Registry.All.Any(o => o.Id == command);
+
     private void KeepKeys(KeyTable table)
     {
         _keys = table;
@@ -62,7 +79,12 @@ public sealed partial class MainView
         {
             table.Write(preferences);
         }
+
+        ShowToolKeys();
     }
+
+    // The sketch tools' buttons name the keys they have now.
+    private void ShowToolKeys() => Model.ShowToolKeys(id => _keys.Shown(id, _labels) is { } keys ? Ui.Keys(keys) : null);
 
     private void Steer(NavigationSettings settings)
     {
@@ -79,7 +101,7 @@ public sealed partial class MainView
     /// <summary>Opens the keys and navigation page in the sidebar.</summary>
     public void ShowKeys()
     {
-        _keysPage = new KeysPage(PaletteItems, () => _keys, KeepKeys, () => Model.Session.Navigation, Steer, CloseKeys);
+        _keysPage = new KeysPage(KeyCommands, () => _keys, KeepKeys, () => Model.Session.Navigation, Steer, CloseKeys, Head, Platform, _labels);
         _keysBorder!.Child = _keysPage;
         _keysBorder.IsVisible = true;
     }
@@ -103,26 +125,177 @@ public sealed partial class MainView
         CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Keys",
     }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Accent);
 
+    // ----- Looking a key up
+
     /// <summary>
-    /// The maker's keys, asked after the focused control and sketch mode have had theirs, before the window's own
-    /// handler: a key the maker gave a command, or one Swarf adds (Shift+E for Extrude), runs that command as the palette
-    /// runs it (or says why it can't); a default the maker moved to another key does nothing. Every other key goes on as
-    /// it always did.
+    /// Whether the model has the focus, where a one-character key may act (D1, read as *proposed*, 1 December 2026): the
+    /// view, the graph, or nothing at all. The graph counts as the view does, as both are about the model and neither
+    /// types (C15: the node's keys act only where the focus is about the node), and so does a button of the view's own
+    /// (a sketch tool's), which presses with Enter and Space only; a control there that takes typed letters (a box, a
+    /// choice, a list), a banner and anything outside the view and the graph (the inspector, a page of the sidebar)
+    /// never does, so a letter there is never a command.
     /// </summary>
-    private bool MakersKey(KeyEventArgs e)
+    internal bool ModelFocused(object? focused) =>
+        focused is null || focused is Visual v && (v == Model || v == _graph || v.GetVisualAncestors().Any(a => a == Model || a == _graph)) &&
+        (Ui.KindOf(focused).Uses(focused) & (KeyUse.Finding | KeyUse.Everything)) == KeyUse.None && !Ui.InBanner(focused);
+
+    /// <summary>The contexts a press is looked up in now, most particular first (<see cref="KeyContext"/>): sketching
+    /// while sketch mode is on; the view while the model has the focus; then everywhere.</summary>
+    internal KeyLookup Lookup(object? focused)
     {
-        if (KeyChord.Of(e) is not { } chord || KeyTable.Fixed(chord) is not null || !_keys.Concerns(chord))
+        var model = ModelFocused(focused);
+        List<KeyContext> contexts = [];
+        if (Store.State.Sketching is not null)
+        {
+            contexts.Add(KeyContext.Sketching);
+        }
+
+        if (model)
+        {
+            contexts.Add(KeyContext.View);
+        }
+
+        contexts.Add(KeyContext.Everywhere);
+        return new KeyLookup(contexts, model, BackspaceDeletesNode);
+    }
+
+    /// <summary>
+    /// Runs the command a key's row names, as every way in runs a command (C15's command of one shape): the window's own
+    /// commands first, then the palette's, each saying its reason where it can't be done now. A row for a command that
+    /// isn't here now (a head's own, or one Swarf hasn't got) says so. False where the key was the window's own and found
+    /// nothing to do (Enter with nothing to keep, open or name), so it travels on.
+    /// </summary>
+    private bool RunKey(KeyRow row)
+    {
+        if (WindowCommands().FirstOrDefault(c => c.Id == row.Command) is { } own)
+        {
+            if (own.Unavailable() is { } why)
+            {
+                Say(why);
+                return true;
+            }
+
+            return own.Run();
+        }
+
+        if (PaletteItems().FirstOrDefault(i => i.CommandId == row.Command) is { } item)
+        {
+            item.Invoke(Say);
+            return true;
+        }
+
+        var key = Ui.Keys(row.Chord.Label(_labels));
+        Say(Known(row.Command)
+            ? $"{key} is for “{row.Command}”, which can't be done here now."
+            : $"{key} is kept for “{row.Command}”, a command Swarf hasn't got: Keys and navigation… in the palette lists it.");
+        return true;
+    }
+
+    /// <summary>A command of the window's own, which no palette entry is: what Esc, Enter, the graph's arrows and select
+    /// all do, and the palette and the menu themselves. Run says whether it did anything.</summary>
+    internal sealed record WindowCommand(string Id, string Title, string Description, Func<string?> Unavailable, Func<bool> Run);
+
+    /// <summary>The window's own commands (<see cref="WindowCommand"/>), each with an id of <see cref="SwarfKeys.Commands"/>.</summary>
+    internal IReadOnlyList<WindowCommand> WindowCommands() =>
+    [
+        new("app.step-back", "Step back", "Esc: closes the list of what's under the pointer; else cancels choosing edges or faces; else steps back in sketch mode; " +
+            "else lets go of a handle; else of the picks; else of all but one of several nodes selected; else stops focusing on a shape.", () => null, StepBack),
+        new("app.enter", "Keep, open or name", "Enter: keeps a choice's rule; else in sketch mode finishes a spline or opens the selected dimension; else names the " +
+            "selected node.", () => null, Enter),
+        new("app.palette", "Open the palette", "To add a node or run any command.", () => null, () =>
+        {
+            _palette.Show();
+            return true;
+        }),
+        new("app.menu", "Open the menu of what's focused", "As a right-click does: the selected node's, the picks' or the view's own, a problem's, a body's.",
+            () => null, () =>
+            {
+                MenuForFocus();
+                return true;
+            }),
+        new("node.select-all", "Select every node beside the selected one", "Every node in its block, or every top node.",
+            () => Store.State.Sketching is not null ? InSketchMode("selecting every node") : null, () => Dispatched(Selecting.All)),
+        new("select.previous", "Select the node above", "In the graph's order.", () => null, () => Dispatched(s => Commands.SelectBy(s, -1))),
+        new("select.next", "Select the node below", "In the graph's order.", () => null, () => Dispatched(s => Commands.SelectBy(s, 1))),
+        new("select.extend-up", "Select the node above as well", "From where the selection began.", () => null, () => Dispatched(s => Selecting.ExtendBy(s, -1))),
+        new("select.extend-down", "Select the node below as well", "From where the selection began.", () => null, () => Dispatched(s => Selecting.ExtendBy(s, 1))),
+    ];
+
+    private bool Dispatched(Func<AppState, AppState> command)
+    {
+        Store.Dispatch(command);
+        return true;
+    }
+
+    /// <summary>Why a command on the graph's nodes is off in sketch mode, where the sketch, not the graph, is what's worked on.</summary>
+    internal static string InSketchMode(string what) =>
+        $"In sketch mode {what} works on the graph's nodes, not the sketch: finish or leave the sketch first (Finish, or Esc until out).";
+
+    // Esc's owners after the modal ones and the focused control (C15's Esc): the list of what's under the pointer, then
+    // choosing, then sketch mode, then a handle taken, then the picks, then several selected, then focus.
+    private bool StepBack()
+    {
+        if (Model.Session.StackOpen)
+        {
+            Model.Session.CloseStack();
+        }
+        else if (Store.State.Choosing is not null)
+        {
+            Store.Dispatch(Choose.Cancel);
+        }
+        else if (Store.State.Sketching is not null)
+        {
+            Store.Dispatch(SketchCommands.Escape);
+        }
+        else if (Model.HasActiveHandle)
+        {
+            Model.LetGoOfHandle();
+        }
+        else
+        {
+            Store.Dispatch(s => s.Picked.Count > 0 ? Commands.Pick(s, new HashSet<Scene.ElementRef>()) : s.Selection.Several ? Selecting.One(s) : Commands.Unfocus(s));
+        }
+
+        return true;
+    }
+
+    // Enter's owners after the focused control: choosing keeps its rule; in sketch mode a spline being drawn is finished,
+    // else the one dimension selected opened; else the selected node is named. With none, the key travels on.
+    private bool Enter()
+    {
+        var sketching = Store.State.Sketching is not null;
+        if (Store.State.Choosing is not null)
+        {
+            Store.Dispatch(Choose.Finish);
+        }
+        else if (sketching && SketchCommands.DrawingSpline(Store.State))
+        {
+            Store.Dispatch(st => SketchCommands.FinishSpline(st));
+        }
+        else if (sketching && Model.DimensionSelected)
+        {
+            Model.EditSelectedDimension();
+        }
+        else if (!sketching && Store.State.Selected is { } named)
+        {
+            _graph.EditName(named);
+        }
+        else
         {
             return false;
         }
 
-        var applied = PaletteItems();
-        if (KeyTable.Bound(applied, chord) is { } bound)
-        {
-            Ui.Run(() => bound.Invoke(Say));
-            return true;
-        }
-
-        return KeyTable.Freed(applied, chord);
+        return true;
     }
+
+    /// <summary>Every command a key can be given, as the keys page lists them: the palette's with an id, and the window's
+    /// own, each with the keys it has now.</summary>
+    internal IReadOnlyList<PaletteItem> KeyCommands() =>
+    [
+        .. PaletteItems().Where(i => i.CommandId is not null),
+        .. _keys.Apply([.. WindowCommands().Select(c => new PaletteItem(c.Title, "Window", Icons.Search, () => c.Run(), Description: c.Description, Command: c.Id)
+        {
+            Unavailable = c.Unavailable(),
+        })], _labels),
+    ];
 }

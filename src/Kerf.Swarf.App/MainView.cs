@@ -55,6 +55,7 @@ public sealed partial class MainView : UserControl
         Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
         Model = new ModelView(store, time);
         _palette = new Palette(PaletteItems, () => Preferences);
+        ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
         _palette.Done += () => _graph!.Focus();
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>
