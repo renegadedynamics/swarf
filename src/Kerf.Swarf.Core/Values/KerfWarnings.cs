@@ -123,20 +123,43 @@ public static class KerfWarnings
     public static Taken<ValueTask<T>> Taken<T>(Func<ValueTask<T>> work) => throw new NotSupportedException(TakenNotAsync);
 
     /// <summary>
-    /// A node's own work, as the evaluator runs it (<see cref="Around"/>), refusing to run inside another's scope: a node's
-    /// work is begun only by the evaluator, outside any node, so a scope already open here was inherited from whoever
-    /// started the computation (a scheduler running it inline, or a task carrying the starter's flow), and what Kerf raised
-    /// in it would be said by that other node too.
+    /// A node's own work, as the evaluator runs it (<see cref="Around"/>), never inside a scope it inherited. A node's work
+    /// is begun only by the evaluator, outside any node, so a scope of Swarf's already open here came with whoever started
+    /// the computation (a scheduler running it inline, or a task carrying the starter's flow): it is set aside for the
+    /// work, which opens a scope of its own at the root, so the node says its warnings once, on its own value, and the
+    /// starter's scope takes none of them (nor its value, as Keep gives the innermost only). Nothing else of the flow is set
+    /// aside: a node needs the test seams and Kerf's other flowing settings.
     /// </summary>
+    /// <remarks>
+    /// Never thrown on: a node's correct result is never lost to a fault of where it was started. It is told to
+    /// <see cref="Inherited"/> (a test's) and to the trace. A bare capture of Kerf's open where the work began (not
+    /// Swarf's, so not seen here) stays the parent of the node's own, and hears its warnings too: over-loud, never lost.
+    /// </remarks>
     public static Value ForNode(Func<Value> work)
     {
-        if (Current.Value is not null)
+        var inherited = Current.Value;
+        if (inherited is null)
         {
-            throw new InvalidOperationException("A node's work was started inside another node's (or a surface's) warning scope, which it would inherit: start it outside any.");
+            return Around(work);
         }
 
-        return Around(work);
+        const string said = "A node's work began inside another's warning scope, which it would have inherited; it was set aside.";
+        System.Diagnostics.Trace.TraceWarning(said);
+        Inherited.Value?.Invoke(said);
+        Current.Value = null;
+        try
+        {
+            return Around(work);
+        }
+        finally
+        {
+            Current.Value = inherited;
+        }
     }
+
+    /// <summary>Told when a node's work began inside a scope it would have inherited (<see cref="ForNode"/>): a test sets it
+    /// to make that loud, as it can't happen by any path Swarf has.</summary>
+    internal static AsyncLocal<Action<string>?> Inherited { get; } = new();
 
     /// <summary>A figure's warnings (a volume's), read in a surface's taking: given it, as it shows the figure. In a node's
     /// work nothing is given: a node is given them only where its own decision reads them (Volumes.ForDecision).</summary>
@@ -152,18 +175,34 @@ public static class KerfWarnings
     }
 
     /// <summary>
-    /// Kerf's warnings as a surface says them: each once, however often it was raised or read (a volume read twice, a warning
-    /// both raised and carried), told by Kerf's code and words; none already said among <paramref name="already"/> (the same
-    /// words as a notice's detail); each said for <paramref name="operation"/> by <see cref="Explain"/> where it knows the
-    /// code, and otherwise plainly with Kerf's code and words, never dropped.
+    /// Kerf's warnings as a surface says them (<see cref="Said(IEnumerable{ValueTuple{Kerf.Diagnostic, string}}, string, string, IEnumerable{Notice})"/>),
+    /// where the surface can't tell where each arose.
     /// </summary>
-    public static IReadOnlyList<Notice> Said(IEnumerable<Kerf.Diagnostic> warnings, string operation, string? noun = null, IEnumerable<Notice>? already = null)
+    public static IReadOnlyList<Notice> Said(IEnumerable<Kerf.Diagnostic> warnings, string operation, string? noun = null, IEnumerable<Notice>? already = null) =>
+        Said(warnings.Select(w => (w, (string?)null)), operation, noun, already);
+
+    /// <summary>
+    /// Kerf's warnings as a surface says them, each with where it arose (a pair's names, a body's), where the surface knows:
+    /// the same words under the same code are one notice, counted by how many times Kerf raised them (each raise is one of
+    /// Kerf's diagnostics, the same object in every scope that heard it, so a figure read three times is still one) and
+    /// naming every place they arose and every shape Kerf named, as a node's value says a repeat ("said once, counted").
+    /// None already said among <paramref name="already"/> (the same Kerf words as a notice's detail). Each is said for
+    /// <paramref name="operation"/> by <see cref="Explain"/> where it knows the code, and otherwise plainly with Kerf's code
+    /// and words, never dropped.
+    /// </summary>
+    public static IReadOnlyList<Notice> Said(IEnumerable<(Kerf.Diagnostic Warning, string? At)> warnings, string operation, string? noun = null,
+                                             IEnumerable<Notice>? already = null)
     {
         var said = (already ?? []).Select(n => n.Detail).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var seen = new HashSet<(string, string)>();
-        var fresh = warnings.Where(d => d.Severity == Kerf.Severity.Warning && ErrorValue.Words(d.Message) is { } words && !said.Contains(words) &&
-                                        seen.Add((d.Code.Value, words)))
-                            .Select(Notice.From).ToList();
+        var fresh = warnings.Where(w => w.Warning.Severity == Kerf.Severity.Warning && ErrorValue.Words(w.Warning.Message) is { } words && !said.Contains(words))
+                            .GroupBy(w => (w.Warning.Code.Value, w.Warning.Message))
+                            .Select(g => Notice.From(g.First().Warning) with
+                            {
+                                Count = g.Select(w => w.Warning).Distinct(ReferenceEqualityComparer.Instance).Count(),
+                                Where = [.. g.SelectMany(w => (IEnumerable<Place>)[.. w.At is { } at ? [new Place(at)] : Array.Empty<Place>(), .. Place.Of(w.Warning.Shapes)])
+                                             .DistinctBy(p => (p.Kind, p.Description))],
+                            })
+                            .ToList();
         return Explain.Notices(operation, null, null, fresh, noun);
     }
 

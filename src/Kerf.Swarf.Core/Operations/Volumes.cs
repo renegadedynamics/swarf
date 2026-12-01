@@ -267,7 +267,7 @@ public static class Volumes
         IReadOnlyList<Diagnostic> warnings;
         using (heard)
         {
-            var forced = WarnsOf(part) ?? [];
+            var forced = WarnsOf(part, WarnsWhen.Value) ?? [];
             Warned.Relay?.Invoke(forced); // as Kerf would raise a test's warning into the node's capture
             warnings = [.. heard.Heard, .. forced];
         }
@@ -589,6 +589,7 @@ public static class Volumes
     private static (double Value, IReadOnlyList<Diagnostic> Warnings, bool Delivered) Apart(ModelShape part, Func<double> measure)
     {
         var token = Kerf.Cancellation.Current;
+        var when = WarnsWhen.Value; // a test's rule, read here, as the empty flow carries none
         (double Value, IReadOnlyList<Diagnostic> Warnings) taken = (0, []);
         void Gather()
         {
@@ -597,7 +598,7 @@ public static class Volumes
                 taken = KerfWarnings.Gathered(() =>
                 {
                     var value = measure();
-                    if (WarnsOf(part) is { } forced)
+                    if (WarnsOf(part, when) is { } forced)
                     {
                         // As Kerf raises a warning: into whatever is open where the measure runs (a trial's depth aside).
                         Warned.Relay?.Invoke(forced);
@@ -623,7 +624,7 @@ public static class Volumes
             using (var scope = Kerf.Modeling.Warnings.Capture())
             {
                 var value = measure();
-                var forced = WarnsOf(part) ?? [];
+                var forced = WarnsOf(part, when) ?? [];
                 Warned.Relay?.Invoke(forced); // as Kerf would raise it into the node's capture
                 return (value, [.. scope.Diagnostics, .. forced], true);
             }
@@ -639,21 +640,20 @@ public static class Volumes
     internal static AsyncLocal<bool> InPlace { get; } = new();
 
     /// <summary>As <see cref="Warns"/>, for solids a test can't hold before they are measured (made in a node's work, as the
-    /// app makes them): those its rule picks, by a size no other test uses.</summary>
-    internal static List<(Func<ModelShape, bool> Which, Diagnostic[] Warnings)> WarnsWhen { get; } = [];
+    /// app makes them): those its rule picks, on this flow and the flows it starts. A measure runs apart, in an empty flow
+    /// (<see cref="Apart"/>), so the rule is read where it was asked for and carried in, as the cancellation is.</summary>
+    internal static AsyncLocal<(Func<ModelShape, bool> Which, Diagnostic[] Warnings)?> WarnsWhen { get; } = new();
 
-    // The test's warnings for this shape, if one gave them for it or its partner, or for shapes like it.
-    private static Diagnostic[]? WarnsOf(ModelShape part)
+    // The test's warnings for this shape, if one gave them for it or its partner, or for shapes its rule picks (the rule as
+    // it was where the measure was asked for).
+    private static Diagnostic[]? WarnsOf(ModelShape part, (Func<ModelShape, bool> Which, Diagnostic[] Warnings)? when)
     {
         if (Warns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value is { } given)
         {
             return given;
         }
 
-        lock (WarnsWhen)
-        {
-            return WarnsWhen.Count == 0 ? null : WarnsWhen.FirstOrDefault(w => w.Which(part)).Warnings;
-        }
+        return when is { } rule && rule.Which(part) ? rule.Warnings : null;
     }
 
     // A flow with nothing in it: no capture scope of Kerf's or of a node's, no cancellation. .NET gives it only to a thread

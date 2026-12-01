@@ -657,9 +657,13 @@ public sealed record Notice(string Code, string Message)
     /// </summary>
     public string? Own { get; init; }
 
-    /// <summary>Its message with Kerf's words after it, where it has them: "Kerf warns about this volume. Kerf: …", as a line
-    /// of text says a warning outside a node (Measure, Check fit, the print checks).</summary>
-    public string Text => Detail is { } detail ? $"{Message} Kerf: {detail}" : Message;
+    /// <summary>Its message, how many times where more than once, where, and Kerf's words after it, where it has them:
+    /// "Kerf warns about this volume. Kerf: …", as a line of text says a warning outside a node (Measure, Check fit, the
+    /// print checks).</summary>
+    public string Text =>
+        $"{Message}{(Count > 1 ? $" ({Count} times)" : "")}" +
+        (Where.Count == 0 ? "" : $" Where: {(Where.Count <= 4 ? string.Join("; ", Where.Select(p => p.Description)) : $"{string.Join("; ", Where.Take(3).Select(p => p.Description))}; and {Where.Count - 3} more")}.") +
+        (Detail is { } detail ? $" Kerf: {detail}" : "");
 
     /// <summary><see cref="Text"/> with its code after it, as a surface's line of text says it.</summary>
     public string Line => $"{Text} ({Code})";

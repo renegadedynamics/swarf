@@ -120,30 +120,98 @@ public sealed class TakenWarningsTests
     }
 
     [Fact]
-    public void A_nodes_work_refuses_a_scope_it_would_inherit()
+    public void A_nodes_work_sets_aside_a_scope_it_would_inherit_and_says_it_in_tests()
     {
-        var refused = Assert.Throws<InvalidOperationException>(() => KerfWarnings.Around(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
-        Assert.Contains("inherit", refused.Message, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => KerfWarnings.Taken(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
+        var told = new List<string>();
+        KerfWarnings.Inherited.Value = told.Add;
+        try
+        {
+            Value? inner = null;
+            var outer = KerfWarnings.Around(() =>
+            {
+                inner = KerfWarnings.ForNode(() =>
+                {
+                    Warned.Relay?.Invoke([Warning("Said by the node alone.")]);
+                    return new NumberValue(1, Dimension.None);
+                });
+                return new NumberValue(0, Dimension.None);
+            });
+
+            Assert.Single(told); // loud in a test
+            Assert.Equal(["Said by the node alone."], inner!.Warnings.Select(w => w.Detail)); // the node's own, once
+            Assert.Empty(outer.Warnings); // the starter's scope took none of what the node kept
+        }
+        finally
+        {
+            KerfWarnings.Inherited.Value = null;
+        }
+
         Assert.IsType<NumberValue>(KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None)));
     }
 
-    [Theory]
-    [InlineData(true)] // the browser's one thread: the computation runs inline, in the starter's flow
-    [InlineData(false)] // the desktop's: a task, which carries the starter's flow
-    public async Task An_evaluation_started_inside_a_nodes_scope_is_refused_never_inheriting_it(bool oneThread)
+    // A box whose volume's measure warns, by a rule on this flow (Volumes.WarnsWhen), so the node that makes it says it.
+    private static Node WarnedBox(double length, string words)
     {
-        var box = Node.Create("part.box", Registry.Default.Find("part.box")!.Version);
-        var evaluator = new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null);
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Task.Run(() => KerfWarnings.Around(() =>
-        {
-            _ = evaluator.Evaluate(Graph.Of(box), Token).GetAwaiter().GetResult();
-            return new NumberValue(0, Dimension.None);
-        }), Token)).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Volumes.WarnsWhen.Value = (shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9, [Warning(words)]);
+        return Node.Create("part.box", Registry.Default.Find("part.box")!.Version, ("length", new Literal(new NumberValue(length, Dimension.Length))));
+    }
 
-        // Started outside any scope, the same evaluation runs.
-        var results = await new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null).Evaluate(Graph.Of(box), Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
-        Assert.IsType<PartValue>(results[box.Id]);
+    [Theory]
+    [InlineData(true, 13.51)] // the browser's one thread: the computation runs inline, in the starter's flow
+    [InlineData(false, 13.52)] // the desktop's: a task, which carries the starter's flow
+    public async Task An_evaluation_started_inside_a_nodes_scope_says_its_warnings_once_as_its_own(bool oneThread, double length)
+    {
+        var words = $"The box's measure warned ({oneThread}, in a scope).";
+        var box = WarnedBox(length, words);
+        var told = new List<string>();
+        KerfWarnings.Inherited.Value = told.Add;
+        try
+        {
+            IReadOnlyDictionary<NodeId, Value>? results = null;
+            var starter = await Task.Run(() => KerfWarnings.Around(() =>
+            {
+                results = new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null).Evaluate(Graph.Of(box), Token).GetAwaiter().GetResult();
+                return new NumberValue(0, Dimension.None);
+            }), Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+            var made = Assert.IsType<PartValue>(results![box.Id]); // no error: the maker's result stands
+            var said = Assert.Single(made.Warnings, w => w.Detail == words);
+            Assert.Equal(1, said.Count);
+            Assert.Empty(starter.Warnings); // the starter took none of the node's
+            Assert.NotEmpty(told); // and in a test it was loud
+        }
+        finally
+        {
+            KerfWarnings.Inherited.Value = null;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 13.53)]
+    [InlineData(false, 13.54)]
+    public async Task An_evaluation_started_inside_a_bare_capture_of_Kerfs_says_its_warnings_once_as_its_own(bool oneThread, double length)
+    {
+        var words = $"The box's measure warned ({oneThread}, in Kerf's capture).";
+        var box = WarnedBox(length, words);
+        var results = await Task.Run(() =>
+        {
+            using var bare = Kerf.Modeling.Warnings.Capture(); // not Swarf's: the node's own nests in it, over-loud at worst
+            return new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null).Evaluate(Graph.Of(box), Token).GetAwaiter().GetResult();
+        }, Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+        var made = Assert.IsType<PartValue>(results[box.Id]);
+        Assert.Equal(1, Assert.Single(made.Warnings, w => w.Detail == words).Count);
+    }
+
+    [Fact]
+    public void A_repeat_is_said_once_counted_naming_every_place_it_arose()
+    {
+        var first = Warning("Unable to clean the pieces.");
+        var second = Warning("Unable to clean the pieces."); // a second raise, of another Boolean
+        var said = Assert.Single(KerfWarnings.Said([(first, "lid and box"), (second, "peg and box"), (first, "lid and box")], "measure", "fit check"));
+        Assert.Equal(2, said.Count); // two raises; the first read twice is still one
+        Assert.Equal(["lid and box", "peg and box"], said.Where.Select(p => p.Description));
+        Assert.Equal("Kerf warns about this fit check. (2 times) Where: lid and box; peg and box. Kerf: Unable to clean the pieces.", said.Text);
     }
 
     [Fact]
