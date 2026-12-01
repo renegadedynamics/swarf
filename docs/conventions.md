@@ -1593,7 +1593,12 @@ kept by the shape it is of, found by Kerf's partner (a moved copy) through an in
 weakly, so it is measured once; a step's own check that it made a volume reads Kerf's usual figure, kept alike. A compound
 of several shapes (a part of several bodies, a node's several shapes shown together) is the sum of its top-level shapes'
 figures, each kept as its own, which is Kerf's own measure of a compound (it integrates each part's faces and adds them), and
-the parts are usually nodes' results measured already. **Every fine measure goes through one queue,** as it can take
+the parts are usually nodes' results measured already. Bodies that overlap are counted in each, as in Kerf's own figure
+for a compound. The sum differs from integrating the whole at once by more than the 1e-10 asked of each part, though far
+less than anything a part's volume is used for: the bowl's shell joined to a box apart reads 8126.212684 summed (the shell's
+own 7126.212684 and 1000) and 8126.212630 integrated whole, 6.6e-9 apart and both 2.6e-7 from Pappus. A difference that
+small can still tip the last of the four places shown where a figure sits on a rounding edge, as this one does: 8126.2127
+summed, 8126.2126 whole. **Every fine measure goes through one queue,** as it can take
 seconds (10 s for the leaning bowl shelled inside, loaded) and Kerf doesn't stop one begun (it checks for cancellation only
 between faces: request 61): at most two workers (a quarter of the cores, at least one), newest asked first, a shape queued
 or begun joined, never queued twice, and a queued shape dropped before it is begun if its solid is gone or nobody wants it
