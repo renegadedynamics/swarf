@@ -1723,6 +1723,25 @@ naming a radius shown to build, where it failed `construction.disconnected-wire`
 it) reach a maker through Round corners as "Kerf couldn't build this rounding." with Kerf's words beneath; Swarf meets the
 kernel's 2D codes (`fillet.too-small`, `fillet.leaves-sliver`) only through a 2D chamfer, which it doesn't offer.
 
+*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, the owner's ruling of 1 December 2026): **a check made after a
+node has built that meets a bug in Kerf keeps the node's result, with a warning as serious as an error.** The fault rule
+above ends Swarf's own work at a fault; where that work is a check of a result already made, failing the node would take
+the part away for a question about it, where a doubt only warned. So the part is kept, and the check is said as unknown:
+"A check on this pattern met a bug in Kerf, so whether its copies overlap isn't known. Report Kerf's fault."
+(`Notice.Unchecked`; a nut trap's `Finding.Unchecked`, in the exported code), under `swarf.search-interrupted`, with
+Swarf's notice of the step and the fault's own words beneath, in Kerf's order. Such a warning is **grave**
+(`Notice.Grave`, a new severity a warning carries): shown as an error is wherever warnings are shown, the graph's row in
+the error's colour (and a group's mark of failures inside it), the problems list (its entry, its label "Warning, as serious
+as an error", its count "…, as serious as an error"), the inspector, a hover's words, an export's notes and Check fit, which
+say it first of what they take, and the assistants' and the command line's "WARNING, AS SERIOUS AS AN ERROR". The checks
+it covers: a pattern's overlap, its search for a step that stands the copies apart, whether its copies land on the solid
+and whether each met its target; a mirror's landing on the solid; a hole's cut behind its start face (a threaded or nut
+hole's too); a nut trap's check of its pockets and slots and of each nut's way in; a placed part's overlap. Nothing after
+treats the result as checked: no overlap, step or cut behind is said of it. A fault while building the result itself, or in
+a search for the figure asked, still fails the node, as above. Tested at each kind of site with `KerfSeam.Faults`: the part
+kept, the warning grave with the fault's words, in words (`GraveWarningTests`) and in the app's colours
+(`GraveWarningUiTests`).
+
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
 
