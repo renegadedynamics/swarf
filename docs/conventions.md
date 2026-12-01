@@ -1669,7 +1669,11 @@ every step's check that it made a volume, and its STEP file as one that "couldn'
 body is inside out reads Kerf's usual volume, and where Kerf can't confirm it, the sign by Kerf's fixed rule, which the
 warning then says. **The app's thread never makes the coarser tries** (a whole integration each, about 25 s on that
 file): where Kerf can't confirm a usual figure asked for there, it says "volume: working…" while the tries are made off
-it, and the app is told when the figure lands, as a fine measure's is. Where the fine measure of a solid with an offset face fails,
+it, and the app is told when the figure lands, as a fine measure's is. Kerf's first try at its usual figure can still run
+on the app's thread, for a part no step measured (every step's result is measured in its step), but at most once a
+figure: a drawing after it reads "working…" without trying again. Where the work off the app's thread fails outright (not
+Kerf's unconfirmed), the app says "not measured: Kerf failed" with Kerf's words, never "working…" for ever; work off the
+app's thread measures for itself, and fails where it does. Where the fine measure of a solid with an offset face fails,
 why is said the same way (asked 1e-10, confirmed 1e-6); it was only marked. **A solid's area is read through
 `Volumes.AreaOf`** by the same rule, kept with its volume (Measure's overall reading, the assistants' describe, an
 export's check of its mesh), where Kerf's `Area` threw; the inspector reads it by `Volumes.ShownArea`, which never measures

@@ -71,11 +71,14 @@ public static class Volumes
             init => _warnings = value;
         }
 
+        /// <summary>Whether Kerf failed to measure it at all (<see cref="FailedWith"/>): no figure.</summary>
+        public bool Failed => double.IsNaN(Value);
+
         /// <summary>The figure as a place says it, marked where it isn't confirmed, and where Kerf warned in measuring it (a
         /// summary has no room for the words, which the inspector, Measure and the assistants' describe say in full). Why it
         /// isn't confirmed (<see cref="IsDoubt"/>) is among the warnings, so every place that says them says it, but it is
         /// what "unconfirmed" already marks, so it alone isn't "Kerf warned" too.</summary>
-        public string Said(string figure) => (Confirmed, Warnings.Any(w => !IsDoubt(w))) switch
+        public string Said(string figure) => Failed ? "not measured: Kerf failed" : (Confirmed, Warnings.Any(w => !IsDoubt(w))) switch
         {
             (true, false) => figure,
             (false, false) => $"{figure} (unconfirmed)",
@@ -83,6 +86,13 @@ public static class Volumes
             (false, true) => $"{figure} (unconfirmed; Kerf warned)",
         };
     }
+
+    /// <summary>
+    /// Kerf failed to measure it at all, off the app's thread, for the app (<see cref="ShownArea"/>, <see cref="Shown"/>): no
+    /// figure, said so, and why among its warnings, in Kerf's words. Only the app is given one; work off its thread measures
+    /// for itself, and fails where it does.
+    /// </summary>
+    public static Figure FailedWith(Diagnostic why) => new(double.NaN, false) { Warnings = [why] };
 
     /// <summary>
     /// Whether a figure's warning is why it isn't confirmed: Kerf's own <c>measurement.unconfirmed</c>, said as a warning,
@@ -141,11 +151,11 @@ public static class Volumes
     /// the coarser tries, which take a whole integration each (about 25 s on that file), aren't made here: <see cref="Later"/>
     /// is thrown, for them to be made off it.
     /// </summary>
-    private static double Confirmed(Shape shape, int dimension, bool retry, List<Diagnostic> doubts)
+    private static double Confirmed(Shape shape, int dimension, bool retry, List<Diagnostic> doubts, Func<double>? standIn = null)
     {
         try
         {
-            return UsualFigure(shape, dimension);
+            return standIn is null ? UsualFigure(shape, dimension) : standIn();
         }
         catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
         {
@@ -231,6 +241,8 @@ public static class Volumes
         public Figure? Area { get; set; }
         public bool UsualLater { get; set; } // the usual figure's coarser tries begun off the app's thread
         public bool AreaLater { get; set; } // the area measured off the app's thread
+        public Diagnostic? UsualFailed { get; set; } // why Kerf failed to measure the usual figure off the app's thread
+        public Diagnostic? AreaFailed { get; set; } // why Kerf failed to measure the area off the app's thread
         public bool? Offset { get; set; }
         public TaskCompletionSource<Figure?>? Landing { get; set; } // while queued or begun; null given: dropped, look again
         public bool Queued { get; set; }
@@ -344,6 +356,11 @@ public static class Volumes
 
         lock (Gate)
         {
+            if (entry.AreaFailed is { } failed)
+            {
+                return Given(FailedWith(failed));
+            }
+
             if (entry.AreaLater)
             {
                 return null;
@@ -352,7 +369,22 @@ public static class Volumes
             entry.AreaLater = true;
         }
 
-        OffTheAppsThread(() => MeasureArea(entry, part));
+        OffTheAppsThread(() =>
+        {
+            try
+            {
+                MeasureArea(entry, part);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Kept as a failure the app says, never "working…" for ever on an exception lost in a task.
+                lock (Gate)
+                {
+                    entry.AreaFailed = Failure(e);
+                    entry.AreaLater = false;
+                }
+            }
+        });
         return null;
     }
 
@@ -383,6 +415,16 @@ public static class Volumes
 
     private static Func<double>? AreaStandIn(ModelShape part) =>
         AreaStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+
+    // Why Kerf failed to measure a figure for the app, in its words, as a warning the app says.
+    private static Diagnostic Failure(Exception e) => Diagnostic.FromException(e) with { Severity = Severity.Warning };
+
+    /// <summary>A measure to make in Kerf's place for a solid's usual volume, on whichever thread measures it: only the tests
+    /// of what the app's thread does with a figure Kerf can't confirm give one, for solids of their own.</summary>
+    internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Func<double>> UsualStandIns { get; } = new();
+
+    private static Func<double>? UsualStandIn(ModelShape part) =>
+        UsualStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
 
     // Work for the app, begun off its thread, in no flow of the app's (as a worker is), and the app told when it is done.
     private static void OffTheAppsThread(Action work)
@@ -516,7 +558,8 @@ public static class Volumes
         var retry = wait || !app;
         if (!HasOffset(whole, part))
         {
-            return UsualOf(whole, part, owed, out _, retry) is { } usual ? (Keep(whole, usual), []) : (null, []);
+            // A failure is the app's alone, never kept for work off its thread to decide by.
+            return UsualOf(whole, part, owed, out _, retry) is { } usual ? (usual.Failed ? usual : Keep(whole, usual), []) : (null, []);
         }
 
         // A compound of several shapes: the sum of theirs (see the class's remarks), each its own entry.
@@ -538,6 +581,11 @@ public static class Volumes
                     if (UsualOf(entry, piece, owed, out _, retry) is not { } usual)
                     {
                         return (null, []);
+                    }
+
+                    if (usual.Failed)
+                    {
+                        return (usual, []);
                     }
 
                     known = Keep(entry, usual);
@@ -782,6 +830,20 @@ public static class Volumes
                 said = false;
                 return kept;
             }
+
+            // The app's thread asks again on every drawing: once Kerf's first try has failed there, it isn't made again
+            // (about 19 s on NIST CTC-02 with PMI, each time), the figure is working, or failed, off it.
+            if (!retry && entry.UsualFailed is { } failed)
+            {
+                said = false;
+                return FailedWith(failed);
+            }
+
+            if (!retry && entry.UsualLater)
+            {
+                said = false;
+                return null;
+            }
         }
 
         var doubts = new List<Diagnostic>();
@@ -790,7 +852,7 @@ public static class Volumes
         bool delivered;
         try
         {
-            (volume, warnings, delivered) = Apart(part, () => Confirmed((Shape)part.Shape, 3, retry, doubts));
+            (volume, warnings, delivered) = Apart(part, () => Confirmed((Shape)part.Shape, 3, retry, doubts, UsualStandIn(part)));
         }
         catch (Later)
         {
@@ -805,7 +867,22 @@ public static class Volumes
                 entry.UsualLater = true;
             }
 
-            OffTheAppsThread(() => Keep(entry, UsualOf(entry, part, owed: null, out _, retry: true)!.Value));
+            OffTheAppsThread(() =>
+            {
+                try
+                {
+                    Keep(entry, UsualOf(entry, part, owed: null, out _, retry: true)!.Value);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // Kept as a failure the app says, never "working…" for ever on an exception lost in a task.
+                    lock (Gate)
+                    {
+                        entry.UsualFailed = Failure(e);
+                        entry.UsualLater = false;
+                    }
+                }
+            });
             return null;
         }
 

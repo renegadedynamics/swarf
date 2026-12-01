@@ -86,6 +86,84 @@ public sealed class UnconfirmedFigureTests
         Assert.Equal(3, area.Warnings.Count(Volumes.IsDoubt)); // every face counts to an area
     }
 
+    // Asks until the app's reading gives a figure, within half a minute.
+    private static async Task<Volumes.Figure> Landed(Func<Volumes.Figure?> shown)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            if (shown() is { } figure)
+            {
+                return figure;
+            }
+
+            Assert.True(DateTime.UtcNow < deadline, "the figure never landed");
+            await Task.Delay(10, Token);
+        }
+    }
+
+    [Fact]
+    public async Task The_apps_thread_tries_Kerfs_usual_figure_once_and_never_again_while_it_is_measured_off_it()
+    {
+        // Every drawing asks (a graph row, the inspector): each asking re-ran Kerf's failing first try on the app's thread,
+        // about 19 s each on NIST CTC-02 with PMI, until the figure landed.
+        Part box = new Box(10, 10, 10);
+        var app = Environment.CurrentManagedThreadId;
+        var tries = 0;
+        using var release = new ManualResetEventSlim();
+        Volumes.UsualStandIns.Add(box, () =>
+        {
+            if (Environment.CurrentManagedThreadId == app)
+            {
+                tries++;
+                return ((Kerf.Topology.Shape)box.Shape).Volume; // Kerf's own failure, under its switch
+            }
+
+            release.Wait(Token);
+            return 1000;
+        });
+
+        Unconfirmable(() =>
+        {
+            Assert.Null(Volumes.Shown(box));
+            Assert.Null(Volumes.Shown(box));
+            Assert.Null(Volumes.Shown(box));
+        });
+        Assert.Equal(1, tries);
+        release.Set();
+        var landed = await Landed(() => Volumes.Shown(box));
+        Assert.Equal(1000, landed.Value);
+        Assert.True(landed.Confirmed);
+        Assert.Equal(1, tries);
+    }
+
+    [Fact]
+    public async Task A_measure_off_the_apps_thread_that_fails_is_said_failed_in_Kerfs_words_never_working_for_ever()
+    {
+        // Any failure but Kerf's unconfirmed was lost in the task, and the app said "working…" for ever.
+        Part box = new Box(10, 20, 10);
+        var app = Environment.CurrentManagedThreadId;
+        Volumes.UsualStandIns.Add(box, () => Environment.CurrentManagedThreadId == app
+            ? ((Kerf.Topology.Shape)box.Shape).Volume
+            : throw new InvalidOperationException("The volume's stand-in failed."));
+        Volumes.AreaStandIns.Add(box, () => throw new InvalidOperationException("The area's stand-in failed."));
+
+        Unconfirmable(() => Assert.Null(Volumes.Shown(box)));
+        Assert.Null(Volumes.ShownArea(box));
+        foreach (var (figure, words) in new[] { (await Landed(() => Volumes.Shown(box)), "The volume's stand-in failed."), (await Landed(() => Volumes.ShownArea(box)), "The area's stand-in failed.") })
+        {
+            Assert.True(figure.Failed);
+            Assert.False(figure.Confirmed);
+            Assert.Equal("not measured: Kerf failed", figure.Said("2000 mm³"));
+            Assert.Contains(words, Assert.Single(figure.Warnings).Message, StringComparison.Ordinal);
+            Assert.Contains(words, Assert.Single(KerfWarnings.Said(figure.Warnings, "measure", "volume")).Detail, StringComparison.Ordinal);
+        }
+
+        // Said failed again, not asked again; and never kept for work off the app's thread to decide by.
+        Assert.True(Volumes.Shown(box)!.Value.Failed);
+        Assert.True(Volumes.ShownArea(box)!.Value.Failed);
+    }
+
     [Fact]
     public async Task A_step_given_a_solid_Kerf_cant_measure_passes_it_on_and_says_why_its_volume_is_unconfirmed()
     {
