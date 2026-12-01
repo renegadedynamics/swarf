@@ -3889,6 +3889,13 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   raised, with the nodes carrying it folded under it ("2 nodes made with it carry this"), as a failure is with what
   waits on it; `check` names them ("Carried by what is made with it: …"). Where the node it was raised at doesn't say
   it, each that carries it does, never hidden.
+- *Added* (*proposed*, 1 December 2026, `kerf/offline-14`): **a grave warning travels too, and nothing that holds a value
+  stops one.** A warning as serious as an error (C10: a check that met a bug in Kerf) is raised to travel at its node. The
+  evaluator gathers a value's travelling warnings from a list's items and a group's values at any depth, as a list or group
+  keeps what it holds on its items, so a Join whose tool is a List of a Move of the warned node carries it (it was lost
+  there, for a model edge's warning too); and a List or Group node says those it holds as its own, so its row and the
+  inspector mark it, the list still saying each once, where raised. Two warnings in the same words raised at two nodes are
+  two (`Notice` equality includes `RaisedAt`), each named.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
