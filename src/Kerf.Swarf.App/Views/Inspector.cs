@@ -982,8 +982,8 @@ public sealed partial class Inspector : UserControl
 
     private void PartProperties(Part part)
     {
-        var volume = Core.Operations.Volumes.Of(part);
-        _properties.Children.Add(Property("Volume", volume.Said(S.Graph.Settings.Volume(volume.Value))));
+        // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
+        _properties.Children.Add(Property("Volume", Core.Operations.Volumes.Shown(part) is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
         _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(part.Area)));
         var b = part.Bounds();
         _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));

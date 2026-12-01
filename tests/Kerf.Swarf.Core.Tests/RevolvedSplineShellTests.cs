@@ -208,6 +208,88 @@ public sealed class RevolvedSplineShellTests
     }
 
     [Fact]
+    public async Task A_part_placed_into_the_shell_says_the_overlap_measured_finely()
+    {
+        // A box 100 × 100 × 62 put on the floor of the leaning bowl shelled outside 0.5 mm and pushed up 62 mm (a gap of
+        // −62) takes in most of the shell: the overlap is said measured finely, never by Kerf's usual measure, which is off on
+        // the shell's offset faces (Placing.Overlap, as Swarf shows every volume: Volumes).
+        var sketch = Bowl(Leaning);
+        var turned = Node("op.revolve", ("sketch", Up));
+        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(turned), ".GroupBy(Axis.Y).Last()")), ("thickness", Mm(0.5)), ("side", Choice("outside")));
+        var box = Box(100, 100, 62);
+        var place = Node(Operations.BuiltIn.PlaceAgainst, ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")),
+                         ("against", Select("select.faces", Ref(shell), ".Where(GeomType.Plane).GroupBy(Axis.Y).First()")), ("gap", Mm(-62)));
+        var results = await new Evaluator().Evaluate(await Filled(Linked(sketch, turned, shell, box, place)), Token);
+        var placed = Assert.IsType<PartValue>(results[place.Id]);
+        Say(placed);
+        var overlap = Assert.Single(placed.Warnings, w => w.Code == Operations.Placing.Overlaps);
+        // The overlap worked here: the placed box's common part with the shell, measured to 1e-10, and Kerf's usual figure.
+        var bowl = ((PartValue)results[shell.Id]).Part;
+        var shared = placed.Part.Common(bowl).Value;
+        var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
+        Assert.NotEqual(F(shared.Volume), F(finer)); // so the test tells the two apart
+        Assert.Contains($"overlaps the part it is placed against by {F(finer)} mm³", overlap.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_solid_not_yet_measured_is_shown_working_never_measured_on_the_spot_and_shown_once_measured()
+    {
+        // Made outside the evaluator, the leaning bowl shelled outside 0.5 mm hasn't had its volume measured finely: what the
+        // app reads (a summary, the inspector, Measure) says it is working, never Kerf's usual figure, and never measures it.
+        var shell = KerfBowlShell(0.5);
+        Assert.Null(Operations.Volumes.Shown(shell));
+        Assert.Equal($"solid, {Operations.Volumes.Working}", new PartValue(shell).Summary);
+        Assert.Equal($"solid, {Operations.Volumes.Working}", new Settings(NumberUnit.Inch).Show(new PartValue(shell)));
+        // Still not measured: reading it measured nothing (a measure would have been kept).
+        Assert.Null(Operations.Volumes.Shown(shell));
+
+        // Measured off the thread that reads it, it is shown, the finer figure.
+        var figure = await Task.Run(() => Operations.Volumes.Of(shell), Token);
+        Assert.True(figure.Value > 7126 && figure.Value < 7126.5, $"{figure.Value}");
+        Assert.Equal($"solid, {NumberValue.Format(figure.Value)} mm³", new PartValue(shell).Summary);
+    }
+
+    [Fact]
+    public async Task A_cancelled_warm_stops_waiting_at_once_and_the_measure_is_kept_for_the_next()
+    {
+        // The leaning bowl shelled inside 2 mm takes some seconds to measure finely. Cancelled a moment in (the evaluator's
+        // cancellation, for a node superseded), the warm stops at once, nothing shown yet, never a wrong figure. Kerf's
+        // integration of a face doesn't stop when cancelled (Kerf request 61; it ran its full 11 s when this test first
+        // cancelled it directly), so the measure runs on to its end on its own task, and is kept for whoever asks next.
+        var shell = KerfBowlShell(-2);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.ThrowsAny<OperationCanceledException>(() => Operations.Volumes.Warm(shell, cancel.Token));
+        TestContext.Current.TestOutputHelper?.WriteLine($"stopped waiting after {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the warm waited {clock.ElapsedMilliseconds} ms after it was cancelled at 200");
+        Assert.Null(Operations.Volumes.Shown(shell));
+
+        // Kept once the measure ends (bounded: a minute and a half on a loaded machine).
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        while (Operations.Volumes.Shown(shell) is null && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100, Token);
+        }
+
+        var kept = Assert.NotNull(Operations.Volumes.Shown(shell));
+        Assert.True(kept.Confirmed);
+        Assert.Equal(((Kerf.Topology.Shape)shell).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }), kept.Value);
+    }
+
+    // The leaning bowl turned and shelled by Kerf alone, outside the evaluator: by t outward, or −t inward.
+    private static Part KerfBowlShell(double t)
+    {
+        static Kerf.Geometry.Point3D P(double x, double y) => new(x, y, 0);
+        var side = Leaning.Select(p => P(p.R, p.Z)).ToList();
+        var outline = new Curve().Add([new Bezier(side), new Polyline(side[^1], P(0, Height), P(0, 0), side[0])]).Value;
+        var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.MakeFace(outline).Value, Axis.Y, 360).Value;
+        var top = bowl.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Y)!;
+        return Kerf.Modeling.Operations.Offset(bowl, t, new Kerf.Modeling.Operations.OffsetOptions { Openings = [top] }).Value;
+    }
+
+    [Fact]
     public async Task A_solid_with_no_offset_face_shows_Kerfs_usual_volume_to_the_bit()
     {
         // A box, filleted and shelled inside: its faces are planes, cylinders and spheres, measured in closed form, so the

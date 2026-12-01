@@ -19,11 +19,20 @@ namespace Kerf.Swarf.Core.Operations;
 /// next).
 /// </para>
 /// <para>
-/// Each figure is kept by the solid it is of, weakly (a collected solid takes its entry with it), and found again for any
+/// Each figure is kept by the solid it is of, weakly (a collected solid takes its entry with it, and only that), and found again for any
 /// solid sharing its shape (Kerf's partner: a moved copy is the same geometry placed elsewhere), so it is measured once:
 /// Kerf integrates afresh each time it is asked, which for a part with threads, hundreds of spline faces, takes seconds. Every
 /// step's result is measured for a volume of nothing (<see cref="BuiltIn.WithVolume"/>), which reads Kerf's usual figure
-/// (<see cref="Usual"/>), so the finer measure is paid only where a volume is shown, once.
+/// (<see cref="Usual"/>).
+/// </para>
+/// <para>
+/// The finer measure can take seconds (the leaning bowl shelled inside 2 mm: 10 s on a loaded machine), so it is never
+/// made on the app's thread: the evaluator asks for it after a node that gives such a solid (<see cref="Warm(ModelShape)"/>),
+/// waiting under the node's cancellation, so a cancelled or superseded evaluation stops waiting at once (the measure itself,
+/// which Kerf doesn't stop mid-face, runs on to its end on a task of its own and is kept), and what the app shows reads
+/// <see cref="Shown"/>, which never measures finely: a figure not yet measured is said as <see cref="Working"/>, never as
+/// Kerf's usual figure. This is a cache, the one static state here: its keys weak, every entry read and written under a
+/// lock, and dropping an entry (its solid gone) only ever costs measuring again.
 /// </para>
 /// </summary>
 public static class Volumes
@@ -35,17 +44,23 @@ public static class Volumes
         public string Said(string figure) => Confirmed ? figure : $"{figure} (unconfirmed)";
     }
 
-    // Entries kept at most, the least lately used dropped past it.
-    private const int Kept = 64;
-
     // Finer than Kerf's usual 1e-6: at 1e-8 the bowl above still reads 7115.374.
     private const double Finer = 1e-10;
+
+    /// <summary>What a volume not yet measured finely is said as, where the app shows it.</summary>
+    public const string Working = "volume: working…";
+
+    /// <summary>Raised as a fine measure is asked for and started, with the asking thread: for the tests that the app's thread
+    /// never asks for one (it would wait seconds for it).</summary>
+    internal static event Action<int>? Measuring;
 
     private sealed class Entry(ModelShape of)
     {
         public WeakReference<ModelShape> Of { get; } = new(of);
         public double? Usual { get; set; }
         public Figure? Shown { get; set; }
+        public bool? Offset { get; set; }
+        public Task<Figure>? Measuring { get; set; }
     }
 
     private static readonly LinkedList<Entry> Recent = new();
@@ -62,21 +77,62 @@ public static class Volumes
             }
         }
 
-        Figure figure;
-        if (!part.Faces().Any(f => f.GeomType == GeomType.Offset))
+        if (!HasOffset(part, entry))
         {
-            figure = new Figure(Usual(part), true);
+            var usual = new Figure(Usual(part), true);
+            lock (entry)
+            {
+                entry.Shown = usual;
+            }
+
+            return usual;
         }
-        else
+
+        // One fine measure of a solid at a time, whoever asks, on a task of its own: Kerf's integration of a face doesn't stop
+        // when cancelled (it checks only between faces, and an offset bowl's time is all in one face: Kerf request 61), so a
+        // caller cancelled stops waiting at once, and the measure runs on to its end and is kept for the next who asks.
+        Task<Figure> measuring;
+        var started = false;
+        lock (entry)
         {
-            try
+            if (entry.Shown is { } kept)
+            {
+                return kept;
+            }
+
+            if (entry.Measuring is null)
+            {
+                entry.Measuring = Task.Run(() => Measure(part, entry), CancellationToken.None);
+                started = true;
+            }
+
+            measuring = entry.Measuring;
+        }
+
+        if (started)
+        {
+            Measuring?.Invoke(Environment.CurrentManagedThreadId);
+        }
+
+        return measuring.WaitAsync(Kerf.Cancellation.Current).GetAwaiter().GetResult();
+    }
+
+    // The fine measure, kept when it ends: the figure to 1e-10, or where that fails Kerf's usual figure marked unconfirmed.
+    private static Figure Measure(ModelShape part, Entry entry)
+    {
+        Figure figure;
+        try
+        {
+            // Under no caller's cancellation (Kerf's ambient one flows into tasks): the measure is shared, so one caller
+            // cancelled mustn't stop it for the rest, nor leave a cancelled measure kept.
+            using (Kerf.Cancellation.Use(CancellationToken.None))
             {
                 figure = new Figure(((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer }), true);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                figure = new Figure(Usual(part), false);
-            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            figure = new Figure(Usual(part), false);
         }
 
         lock (entry)
@@ -85,6 +141,69 @@ public static class Volumes
         }
 
         return figure;
+    }
+
+    /// <summary>
+    /// The volume as the app shows it, never measured finely here: the figure kept, or for a solid with no face on an offset
+    /// surface Kerf's usual figure (measured now if need be, as it always was); null where the finer measure hasn't been made
+    /// (the evaluator makes it: <see cref="Warm(ModelShape)"/>).
+    /// </summary>
+    public static Figure? Shown(ModelShape part)
+    {
+        var entry = Find(part);
+        lock (entry)
+        {
+            if (entry.Shown is { } kept)
+            {
+                return kept;
+            }
+        }
+
+        return HasOffset(part, entry) ? null : Of(part);
+    }
+
+    /// <summary>The volume as the app says it, by <paramref name="said"/>; <see cref="Working"/> where it isn't measured yet.</summary>
+    public static string Showing(ModelShape part, Func<Figure, string> said) => Shown(part) is { } figure ? said(figure) : Working;
+
+    /// <summary>
+    /// Measures a solid's volume finely now, if it has a face on an offset surface, waiting under the cancellation in force
+    /// (the evaluator's, for the node that made it): cancelled, it throws at once, and the measure runs on and is kept.
+    /// </summary>
+    public static void Warm(ModelShape part)
+    {
+        if (HasOffset(part, Find(part)))
+        {
+            _ = Of(part);
+        }
+    }
+
+    /// <summary>As <see cref="Warm(ModelShape)"/>, under <paramref name="token"/>.</summary>
+    public static void Warm(ModelShape part, CancellationToken token)
+    {
+        using (Kerf.Cancellation.Use(token))
+        {
+            Warm(part);
+        }
+    }
+
+    // Whether the solid has a face on an offset surface, found once for each.
+    private static bool HasOffset(ModelShape part, Entry entry)
+    {
+        lock (entry)
+        {
+            if (entry.Offset is { } known)
+            {
+                return known;
+            }
+        }
+
+        var offset = part.Faces().Any(f => f.GeomType == GeomType.Offset);
+        lock (entry)
+        {
+            entry.Offset = offset;
+        }
+
+        return offset;
     }
 
     /// <summary>The volume shown of a shape not held as a solid (an export's body), as <see cref="Of(ModelShape)"/>.</summary>
@@ -147,13 +266,10 @@ public static class Volumes
                 node = next;
             }
 
+            // No bound beyond the solids' own lives: the keys are weak, so an entry pins nothing, and one dropped while its solid
+            // lived would leave the app saying it was working on a figure nobody was measuring.
             var made = new Entry(part);
             Recent.AddFirst(made);
-            while (Recent.Count > Kept)
-            {
-                Recent.RemoveLast();
-            }
-
             return made;
         }
     }

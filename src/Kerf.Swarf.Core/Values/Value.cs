@@ -301,13 +301,13 @@ public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, 
 public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
-    // The volume as Swarf shows every volume (Volumes): finer where Kerf's usual measure can be quietly off.
+    // The volume as Swarf shows every volume (Volumes): finer where Kerf's usual measure can be quietly off, and never measured
+    // finely here, as the app reads a summary on its own thread: "volume: working…" until the evaluator has measured it.
     public override string Summary
     {
         get
         {
-            var volume = Operations.Volumes.Of(Part);
-            var said = volume.Said($"{NumberValue.Format(volume.Value)} mm³");
+            var said = Operations.Volumes.Showing(Part, volume => volume.Said($"{NumberValue.Format(volume.Value)} mm³"));
             return Imported is null ? $"solid, {said}" : $"solid, {(Part.Solids().Count is var n and not 1 ? $"{n} bodies, " : "")}{said}, from {Imported}";
         }
     }
