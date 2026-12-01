@@ -85,6 +85,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
 | (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026; the keys and the presets *settled*, owner, 1 December 2026, with the row below) | C15, C17, C26 |
 | (new) | **Keys as in…** a program (**Keys as in Fusion**): a **key set**, the keys where that program differs from **Swarf's own**, laid between Swarf's own and **your own keys**. **Navigation as in…** a program (**Navigation as in SOLIDWORKS**): a navigation preset, named for the program whose mouse it follows, in place of a bare preset name; **Swarf's own** is the default of each. A key's **source** on the keys page: Swarf's own, the set or your own. Other programs' names are plain text, never a logo, under one **trademark line** on the keys page and in the guide: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them." **Single-letter keys**: the setting that turns every one-character key off. **Repeat <command>** ("Repeat Fillet"; Enter in the view, the view's menu's first entry, "Repeated: Fillet" on the status line): the last command that made or edited, started again on the selection now; not the **Repeat** node (`flow.repeat`), which is a loop. Not "keymap", "scheme", "profile" or "compatible with" where a maker reads it (*settled*, owner, 1 December 2026, D2 and D7) | C15, C17 |
+| (new) | **Report a problem…**: the one way to report, a zip of the document, the fault log and the versions, shown to the maker, then a mail to swarf@renegadedynamics.co.uk they send themselves, the zip attached by hand. **Machine-translated**: a language translated by AI and not yet reviewed by a native speaker, said in that language. **Coming from…** a program: the guide's pages on what is the same and what differs, in ideas and in keys. **What Swarf isn't (yet)**: the website's page on what Swarf doesn't do, why, and when it might. **The tour**: the optional walk through Swarf's main features on a real part, offered after the guided first project. A FreeCAD document is **imported as its final shapes**, never "converted" (*settled*, owner, 1 December 2026) | C23, C28, C31 |
 | (new) | **Roll**: the view turned about the line of sight, the camera's third angle (Alt+Left, Alt+Right; "Rolled 30°" on the status line). **Level the view** (Alt+Up, the view's menu, the level button beside the view cube): the roll taken away, nothing else changed. Not "twist", "spin" or "bank" where a maker reads it (*settled*, owner, 1 December 2026) | C15, C17 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
@@ -4058,6 +4059,17 @@ the variable, so each test names a data folder of its own, made for it and remov
 a variable of the whole process or touches the maker's. A row the tools are asked to keep or forget that can't be
 written to the preferences fails the call, saying so (on the command line, exit 1), never only a note for this run.
 
+*Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers", item 1): **Report a problem
+gathers what a report needs and sends nothing itself.** One entry, **Report a problem…** (the palette, About Swarf, and
+the button under a fault's message, which until now opened the issues page), builds a zip: the open document as saved
+or as it stands, the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
+system, the head). Before anything leaves the machine it **shows what the zip holds**, file by file. Then it opens the
+maker's mail program on a message to **swarf@renegadedynamics.co.uk**, its subject and body filled in (the versions,
+and headings for the steps, what was expected and what happened), and opens the zip's folder, so the maker attaches it
+by hand: a mail link can't carry a file. **Nothing is sent without the maker**, and nothing goes anywhere else. In the
+browser the zip is downloaded, and the mail link opened as on the desktop. The guide's "Reporting a problem" page
+says the same.
+
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
 "Legible failure"; its keys accepted by the owner the same day). On D17's data (C10), in both heads; the command
@@ -4656,7 +4668,12 @@ node after the selected one, named after the file, one undo step. Every head imp
   two meet along a segment of some length, so crossings at whole-number coordinates, through edges and corners, are found,
   and touching faces, a corner on a face or faces in one plane are not crossings; checked up to 200,000 triangles, said
   beyond), separate pieces (a shell inside a shell is two). STL says no unit: millimetres, said with the size
-  (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. Text with a byte-order mark or a
+  (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. *Changed* (*settled*, owner, 1 December 2026,
+  before 1.0, "Switching, annoyances and reviewers", item 4; not yet built): **every STL import asks its unit**, as an
+  STL says none: millimetres, inches or centimetres, **Swarf's guess from the mesh's size chosen already**, and the
+  answer kept on the machine as the next import's default. The one exception to "the simple case asks nothing" (above):
+  a wrong unit is a part 25.4 or 10 times wrong, which no one should find at the slicer. The inspector's Unit still
+  changes it afterwards. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
@@ -4950,6 +4967,17 @@ node after the selected one, named after the file, one undo step. Every head imp
   and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
   **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
   `swarf export` and the assistants' tool (all through `Exports`) and Core's own export of a graph alike ("kept, lid").
+- **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; not yet
+  built): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
+  solid, a body named from the document's own label, with no history (no sketches, no features, no expressions). It is a
+  file like any other here: kept in the document or beside it, read and refused by the rules above (a zip, so bounded
+  before it is opened, as a 3MF is), and followed when it changes. What the document holds that isn't a solid is left
+  out and said. **Its history is a spike's question** (`spike/freecad-history`, in parallel): whether Sketcher sketches,
+  Pad, Pocket, Revolve, Fillet, Chamfer, Part's primitives and Booleans, and spreadsheet cells and expressions can become
+  a Swarf graph; FreeCAD's references by number ("Edge7") turned into Swarf's selectors by matching geometry against the
+  shape each feature stored; a feature that can't be translated brought in as a solid from its stored shape, with a
+  warning naming it; and the rebuilt graph checked against FreeCAD's final shape, a mismatch loud. The owner decides from
+  its write-up whether history comes before 1.0.
 - **A reference image** (*added* 23 November 2026, *proposed*; the roadmap's "a reference image scaled by two points";
   *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
   **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
@@ -5535,6 +5563,25 @@ counted, naming the bodies and pairs it arose in, with Kerf's code ("Kerf warns 
 Kerf: …"), never among what wasn't checked. The summary adds "Kerf warned in the check (n)", and with no overlap says "no
 overlap found, though Kerf warned", never the sure "nothing overlaps": a pair cleared by its boxes rests on boxes Kerf may
 one day warn of (K-40b).
+
+**C31. Text a maker reads can be translated.** *Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances
+and reviewers", item 2; not yet built). English, as Swarf writes it (British), is the source; every other language is a
+translation of it.
+
+- **Every word a maker reads is in resource files**, never in code: Swarf's interface, its messages and warnings, the
+  names assistive technology reads (C26), and Kerf's messages, which Kerf moves into resources of its own (Kerf's work,
+  asked of it, not done from here).
+- **A glossary for each language** keeps the vocabulary rules of this document's glossary: one word per idea, the words
+  a maker reads and the words not to use, each with its chosen translation, so "node", "suppress" or "the rest of the
+  model" read the same everywhere in that language.
+- **What stays English:** codes (`swarf.mesh-open`, `modeling.fillet-failed`), the file format and its keys, operation
+  ids, the exported C#, and the names of the assistants' tools. A translated message carries its code unchanged, so a
+  report can be read whatever the language.
+- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified
+  Chinese. They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
+  language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
+- *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
+  blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own.
 
 ## The viewer
 
