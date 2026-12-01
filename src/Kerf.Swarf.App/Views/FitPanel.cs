@@ -231,9 +231,9 @@ public sealed class FitPanel : UserControl
 
         // What was checked carries a warning as serious as an error (a check of its own that met a bug in Kerf): said first, in
         // the error's colour, as nothing here makes up for it (the owner's ruling of 1 December 2026).
-        foreach (var grave in (_store.State.ResultOf(report.Node)?.Warnings ?? []).Where(w => w.Grave))
+        foreach (var grave in report.Grave)
         {
-            _body.Children.Add(Wrapped($"{NodeText.GraveLabel}, on what was checked: {grave.Message}", Tokens.Error).Named("FitGrave"));
+            _body.Children.Add(Wrapped($"{NodeText.GraveLabel}. {grave.Message}", Tokens.Error).Named("FitGrave"));
         }
 
         var asked = _only is { Count: > 0 } only ? $", the pairs among {string.Join(", ", only)}" : "";

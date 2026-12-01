@@ -443,6 +443,14 @@ public sealed class Evaluator
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
+            // A grave warning (a check that met a bug in Kerf, Notice.Grave) travels with what is made from this node, as a
+            // warning raised to travel does (Notice.RaisedAt, C24): a part built on an unchecked result is never shown,
+            // exported or fit-checked as checked, and the problems list says it once, here (the review of kerf/offline-14).
+            if (result.Value is { Warnings.Count: > 0 } carrying && carrying.Warnings.Any(w => w.Grave && w.RaisedAt is null))
+            {
+                result = (carrying with { Warnings = [.. carrying.Warnings.Select(w => w.Grave && w.RaisedAt is null ? w with { RaisedAt = node.Id } : w)] }, result.FromCache);
+            }
+
             // The threads this node cut are named by it, so a mirror further on can say whose hand it turned: by its name, or
             // by its place; in a function's body, an unnamed node's by what it is, and the call names the function (the
             // review: "2 M3 threads of ycyze96j7e" named a node no maker sees).

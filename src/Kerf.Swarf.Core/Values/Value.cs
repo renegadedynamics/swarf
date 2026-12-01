@@ -731,8 +731,12 @@ public sealed record Notice(string Code, string Message)
     /// this says, as seriously as an error (<see cref="Grave"/>), what isn't known and why, under Swarf's notice's code, with
     /// Swarf's notice of the step and the fault's own words beneath, in Kerf's order (the owner's ruling of 1 December 2026).
     /// </summary>
-    public static Notice Unchecked(KerfFaulted fault, string noun, string unknown) =>
-        new(KerfFaults.Interrupted, fault.Unknown(noun, unknown)) { Grave = true, Try = KerfFaulted.UnknownTry, Detail = ErrorValue.Words(string.Join(' ', fault.Composed([]).Select(d => d.Message))) };
+    public static Notice Unchecked(KerfFaulted fault, string noun, string unknown) => Unchecked(fault, fault.Unknown(noun, unknown));
+
+    /// <summary>The same, in words of the check's own: where something was established before the fault (a pattern's
+    /// joined volume showing its copies overlap), it is said as known, and only what the fault left open as unknown.</summary>
+    public static Notice Unchecked(KerfFaulted fault, string said) =>
+        new(KerfFaults.Interrupted, said) { Grave = true, Try = KerfFaulted.UnknownTry, Detail = ErrorValue.Words(string.Join(' ', fault.Composed([]).Select(d => d.Message))) };
 
     /// <summary>The warnings among Kerf's diagnostics.</summary>
     public static IReadOnlyList<Notice> Of(IEnumerable<Diagnostic> diagnostics) =>

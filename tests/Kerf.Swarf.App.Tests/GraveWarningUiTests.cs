@@ -88,11 +88,11 @@ public sealed class GraveWarningUiTests
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var said = Find<SelectableTextBlock>(window, "Result.graveWarning");
-            Assert.StartsWith("A check on this pattern met a bug in Kerf", said.Text, StringComparison.Ordinal);
+            Assert.StartsWith("This pattern's copies overlap each other: their joined volume is less than theirs together.", said.Text, StringComparison.Ordinal);
             InErrorColour(said);
 
             // The problems list counts it as serious.
-            Assert.EndsWith(", as serious as an error", Problems.Of(view.Store.State).Counted, StringComparison.Ordinal);
+            Assert.Equal("1 warning as serious as an error", Problems.Of(view.Store.State).Counted);
             window.Close();
         }
     }

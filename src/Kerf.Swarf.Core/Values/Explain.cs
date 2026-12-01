@@ -582,7 +582,9 @@ public static class Explain
         if (!c.Codes.Any(KerfFaults.IsNotice))
         {
             // Kerf's 3D fillet and chamfer still advise a smaller size under a fault (request 63): answered where they can be.
-            var advised = c.Operation is "op.fillet" or "op.chamfer" || c.Codes.Any(code => code is "modeling.fillet-failed" or "modeling.chamfer-failed");
+            // Kerf's 2D wire fillet (Round corners) says the fault plainly and advises no size, so nothing is answered there.
+            var advised = c.Operation is "op.fillet" or "op.chamfer" ||
+                          (c.Operation != "sketch.round-corners" && c.Codes.Any(code => code is "modeling.fillet-failed" or "modeling.chamfer-failed"));
             return ($"Kerf couldn't build this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.{(advised ? $" {Unhelped}" : "")}",
                     $"{Report} Meanwhile a slightly different size or input may avoid it, though nothing says yours is wrong.");
         }

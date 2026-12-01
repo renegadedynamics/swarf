@@ -791,7 +791,7 @@ public sealed partial class GraphPanel : UserControl
             return;
         }
 
-        int failed = 0, warned = 0, working = 0, assistant = 0, suppressed = 0;
+        int failed = 0, grave = 0, warned = 0, working = 0, assistant = 0, suppressed = 0;
         foreach (var id in hidden)
         {
             switch (s.ResultOf(id))
@@ -803,8 +803,9 @@ public sealed partial class GraphPanel : UserControl
                     failed++;
                     break;
                 case { Warnings.Count: > 0 } graveOrNot when graveOrNot.Warnings.Any(w => w.Grave):
-                    // A grave warning (a check that met a bug in Kerf) is marked as a failure is.
-                    failed++;
+                    // A grave warning (a check that met a bug in Kerf) is marked in the error's colour, counted apart: its
+                    // node kept its result, so it didn't fail.
+                    grave++;
                     break;
                 case { Warnings.Count: > 0 }:
                     warned++;
@@ -836,6 +837,7 @@ public sealed partial class GraphPanel : UserControl
         }
 
         Add(Icons.CircleAlert, Tokens.Error, failed, "failed", "FailedInside");
+        Add(Icons.CircleAlert, Tokens.Error, grave, "warned as seriously as an error (a check that met a bug in Kerf; the result kept)", "GraveInside");
         Add(Icons.CircleAlert, Tokens.Warning, warned, "warned", "WarnedInside");
         Add(Icons.LoaderCircle, Tokens.Muted, working, "still being worked out", "WorkingInside");
         Add(Icons.Sparkles, Tokens.Accent, assistant, "added or changed by an assistant", "AssistantInside");
@@ -908,10 +910,16 @@ public sealed partial class GraphPanel : UserControl
         }
 
         var failed = hidden.Count(id => s.ResultOf(id) is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") });
-        var warnedInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 });
+        var graveInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 } v && v.Warnings.Any(w => w.Grave));
+        var warnedInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 }) - graveInside;
         if (failed > 0)
         {
             words.Add($"{failed} node{(failed == 1 ? "" : "s")} inside failed");
+        }
+
+        if (graveInside > 0)
+        {
+            words.Add($"{graveInside} node{(graveInside == 1 ? "" : "s")} inside warned as seriously as an error");
         }
 
         if (warnedInside > 0)

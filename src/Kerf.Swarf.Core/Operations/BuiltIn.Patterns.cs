@@ -46,7 +46,16 @@ public static partial class BuiltIn
             {
                 // A check after the mirror was built met a bug in Kerf: the mirror is kept, the check said unknown, as
                 // seriously as an error (the owner's ruling of 1 December 2026).
-                return result with { Warnings = [.. result.Warnings, Notice.Unchecked(fault, "mirror", "whether the mirror fills the solid's own space")] };
+                // OntoItself asks Kerf only once the mirror has the solid's volume and box, which are so known.
+                return result with
+                {
+                    Warnings =
+                    [
+                        .. result.Warnings,
+                        Notice.Unchecked(fault, "The mirror has the solid's volume and box, but whether it fills the solid's own space isn't known: a check on it met a " +
+                                                "bug in Kerf. Report Kerf's fault."),
+                    ],
+                };
             }
 
             if (onto is null)
@@ -377,7 +386,7 @@ public static partial class BuiltIn
         if (overlap.Clear is not { } clear)
         {
             return overlap is { Unsure: true, InDoubt: true }
-                ? $"Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, so no turn is given as one that does: {further}, or give a smaller Count."
+                ? $"Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, and no turn is given as one that does: {further}, or give a smaller Count."
                 : overlap.Unsure
                 ? $"The copies meet copies other than their neighbours, so no turn is given as one that stands them all apart: {further}, or give a smaller Count."
                 : $"No turn up to half a turn was found that stands two copies apart as the solid lies: {further}.";
@@ -564,7 +573,9 @@ public static partial class BuiltIn
         }
         catch (KerfFaulted fault)
         {
-            warning = Notice.Unchecked(fault, "pattern", "whether its copies all land on the solid itself");
+            // The joined volume, the solid's own, is known before the check that met the fault.
+            warning = Notice.Unchecked(fault, "This pattern adds nothing to the solid's volume, but whether its copies all land on the solid itself isn't known: " +
+                                              "a check on it met a bug in Kerf. Report Kerf's fault.");
         }
         if (warning is not null)
         {
@@ -587,7 +598,16 @@ public static partial class BuiltIn
         }
         catch (KerfFaulted fault)
         {
-            said = [Notice.Unchecked(fault, "pattern", "whether its copies overlap")];
+            // Checks.Overlap asks Kerf's Booleans only once the joined volume has shown less than the copies' together: so
+            // that they overlap is known, and only which do, and what stands them apart, is left open by the fault. A shape
+            // of several solids may have its own pieces overlap, which the volume can't tell from the copies.
+            said =
+            [
+                Notice.Unchecked(fault, (shape.Solids().Count == 1
+                    ? "This pattern's copies overlap each other: their joined volume is less than theirs together. "
+                    : "This pattern's copies, or the solid's own pieces, overlap: the joined volume is less than theirs together. ") +
+                    "Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's fault."),
+            ];
         }
 
         try

@@ -80,14 +80,24 @@ public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, str
     public int Warnings => Items.Count(p => p.Kind == ProblemKind.Warning);
 
     /// <summary>"2 errors and 1 warning", "1 warning", "no problems"; and how many warnings are as serious as an error,
-    /// where any are ("1 warning, as serious as an error").</summary>
-    public string Counted => (Errors, Warnings) switch
+    /// said of the warnings alone, so it can't be read of the errors: "2 errors, and 1 warning as serious as an error",
+    /// "3 warnings (1 as serious as an error)".</summary>
+    public string Counted
     {
-        (0, 0) => "no problems",
-        (var e, 0) => Plural(e, "error"),
-        (0, var w) => Plural(w, "warning"),
-        var (e, w) => $"{Plural(e, "error")} and {Plural(w, "warning")}",
-    } + (Grave == 0 ? "" : Grave == Warnings ? (Grave == 1 ? ", as serious as an error" : ", each as serious as an error") : $", {Grave} as serious as an error");
+        get
+        {
+            var warned = Grave == 0 ? Plural(Warnings, "warning")
+                : Grave == Warnings ? $"{Plural(Warnings, "warning")} as serious as an error"
+                : $"{Plural(Warnings, "warning")} ({Grave} as serious as an error)";
+            return (Errors, Warnings) switch
+            {
+                (0, 0) => "no problems",
+                (var e, 0) => Plural(e, "error"),
+                (0, _) => warned,
+                (var e, _) => Grave == 0 ? $"{Plural(e, "error")} and {warned}" : $"{Plural(e, "error")}, and {warned}",
+            };
+        }
+    }
 
     private static string Plural(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
 }

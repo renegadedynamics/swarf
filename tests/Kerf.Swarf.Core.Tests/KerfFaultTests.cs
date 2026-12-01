@@ -71,7 +71,10 @@ public sealed class KerfFaultTests
         foreach (var (operation, display, noun) in new[] { ("op.fillet", "Fillet", "fillet"), ("op.chamfer", "Chamfer", "chamfer"), ("sketch.round-corners", "Round corners", "rounding"), ("op.shell", "Shell", "shell") })
         {
             var said = Explain.Error(operation, display, null, kerf);
-            Assert.Equal($"Kerf couldn't build this {noun}: it met a fault of its own, a bug in Kerf, not a problem with your model. No size Kerf's words below suggest is known to help.", said.Message);
+            // The sentence answering Kerf's advice of a smaller size, where Kerf's words may give it (a 3D fillet's or
+            // chamfer's code); Round corners' wire fillet says the fault plainly and advises none.
+            var answered = noun == "rounding" ? "" : " No size Kerf's words below suggest is known to help.";
+            Assert.Equal($"Kerf couldn't build this {noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.{answered}", said.Message);
             Assert.StartsWith("Please report it, with the file", said.Try, StringComparison.Ordinal);
             Assert.DoesNotContain("smaller", said.Message + said.Try, StringComparison.OrdinalIgnoreCase);
         }
@@ -272,7 +275,7 @@ public sealed class KerfFaultTests
         var cube = Box(10, 10, 10);
         var fault = Fault();
         var (value, _) = await Run("boolean", n => n == 1 ? [Error("boolean.failed", "The Boolean failed."), fault] : null, cube, Row(cube, 4, 5));
-        Grave(value, "A check on this pattern met a bug in Kerf, so whether its copies overlap isn't known. Report Kerf's fault.", fault);
+        Grave(value, "This pattern's copies overlap each other: their joined volume is less than theirs together. Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's fault.", fault);
         // Nothing downstream is told they're clear: no overlap warning says a step that stands them apart.
         Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
 
@@ -280,7 +283,7 @@ public sealed class KerfFaultTests
         // copies overlap): the same, and no step is given.
         var (_, booleans) = await Run("boolean", _ => null, cube, Row(cube, 4, 5));
         var (searched, _) = await Run("boolean", n => n == booleans ? [Error("boolean.failed", "The Boolean failed."), fault] : null, cube, Row(cube, 4, 5));
-        var grave = Grave(searched, "A check on this pattern met a bug in Kerf, so whether its copies overlap isn't known. Report Kerf's fault.", fault);
+        var grave = Grave(searched, "This pattern's copies overlap each other: their joined volume is less than theirs together. Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's fault.", fault);
         Assert.Contains(" apart overlap, to find a step that stands them apart, Kerf met a fault (a bug)", grave.Detail, StringComparison.Ordinal);
     }
 
@@ -398,7 +401,7 @@ public sealed class KerfFaultTests
         // A ring whose solid spans half a turn or more has no proved turn; where Kerf left a Boolean in doubt, no turn is
         // given, and the doubt is the reason said, not copies meeting copies further apart.
         var doubted = new Checks.Overlapping("They overlap.", null, [(1, 2)], Unsure: true) { InDoubt = true };
-        Assert.StartsWith("Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, so no turn is given",
+        Assert.StartsWith("Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, and no turn is given",
                           BuiltIn.RingApart(doubted, 30, 4), StringComparison.Ordinal);
         Assert.StartsWith("The copies meet copies other than their neighbours", BuiltIn.RingApart(doubted with { InDoubt = false }, 30, 4), StringComparison.Ordinal);
 
@@ -460,5 +463,32 @@ public sealed class KerfFaultTests
             Assert.DoesNotContain("Leave the Chamfered start off", error.Try ?? "", StringComparison.Ordinal);
             Assert.EndsWith("planted in a test", error.Detail, StringComparison.Ordinal);
         }
+    }
+
+    // ----- A selector's steps
+
+    [Fact]
+    public async Task A_fault_applying_a_selector_is_Kerfs_bug_never_a_step_that_doesnt_suit()
+    {
+        var fault = Fault();
+        var box = Box(20, 20, 20);
+        Node Fillet() => Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".Where(GeomType.Line).GroupBy(Axis.Z).Last()")), ("radius", Mm(2)));
+
+        // Kerf faulting as it applies the steps.
+        var (asked, _) = await Run("selector", n => n == 1 ? [Error("modeling.selector-failed", "The selector failed."), fault] : null, box, Fillet());
+        var error = Assert.IsType<ErrorValue>(asked);
+        Assert.Contains("Kerf couldn't apply the selector's steps: it met a fault of its own, a bug in Kerf", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("can't be applied", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Choose steps", error.Try ?? "", StringComparison.Ordinal);
+        Assert.EndsWith(fault.Message, error.Detail, StringComparison.Ordinal);
+
+        // Kerf refusing the steps without saying which (OCCT's own failure, planted), and faulting as Swarf applies them one
+        // more at a time to find which: the search ends at the fault, never naming a step that doesn't apply.
+        var (searched, seen) = await Run("selector", n => n switch { 1 => [Error("modeling.selector-not-applicable", "Not applicable.")], 2 => [Error("x", "x"), fault], _ => null },
+                                         box, Fillet());
+        Assert.Equal(2, seen);
+        var stopped = Assert.IsType<ErrorValue>(searched);
+        Assert.Contains("Kerf couldn't apply the selector's steps: it met a fault of its own", stopped.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("can't be applied", stopped.Message, StringComparison.Ordinal);
     }
 }

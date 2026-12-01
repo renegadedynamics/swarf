@@ -122,6 +122,10 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     /// (<c>swarf.fit-left-out</c>), pairs past the bound (<c>swarf.fit-limit</c>).</summary>
     public IReadOnlyList<FitLine> Unchecked { get; init; } = [];
 
+    /// <summary>The warnings as serious as an error on what was checked, or carried to it from what it was made from (a
+    /// check that met a bug in Kerf, <see cref="GraveWarnings"/>): said first, as nothing here makes up for them.</summary>
+    public IReadOnlyList<Notice> Grave { get; init; } = [];
+
     /// <summary>The pairs not checked because the check reached its bound: said once, by count and the first few.</summary>
     public int Stopped { get; init; }
 
@@ -345,7 +349,7 @@ public static class FitChecks
 
         var report = new FitReport(id, what, gap, [.. bodies.Select(b => b.Body)], [])
         {
-            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen,
+            Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen, Grave = GraveWarnings.On(s, id),
         };
 
         // Which pairs: all, or those among the bodies asked for (one: it with every other).
@@ -1644,6 +1648,11 @@ public static class FitChecks
         var bodies = string.Join(", ", report.Bodies.Select((b, i) => $"{i + 1} {b.Name}{(b.Mesh ? " (a mesh)" : "")}"));
         text.AppendLine(CultureInfo.InvariantCulture, $"Check fit of {named(report.Node)}: {(report.Bodies.Count == 1 ? "1 body" : $"{report.Bodies.Count} bodies")} ({bodies}), " +
                                                       $"{(report.Looked == 1 ? "1 pair" : $"{report.Looked} pairs")}, against a least gap of {Mm(report.Gap)} mm{(report.GapChosen ? "" : " (Swarf's: none chosen)")}.");
+        foreach (var grave in report.Grave)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING, AS SERIOUS AS AN ERROR: {grave.Message} ({grave.Code}){(grave.Detail is { } d ? $"\n  Kerf: {d}" : "")}");
+        }
+
         foreach (var p in report.Pairs)
         {
             var where = p.Nearest is { } n && p.Kind is not FitKind.Overlap
