@@ -61,6 +61,21 @@ internal static class KerfSeam
     internal static Result<T> With<T>(Result<T> result) =>
         Extra.Value is { Count: > 0 } extra && result.TryGetValue(out var value) ? Result<T>.Success(value, [.. result.Diagnostics, .. extra]) : result;
 
+    private static readonly AsyncLocal<IReadOnlyList<Diagnostic>?> OnTaking = new();
+
+    /// <summary>Raises <paramref name="warnings"/>, as a Kerf call inside it would raise them (a box, a turn), in every
+    /// surface's taking (<see cref="KerfWarnings.Taken{T}"/>) until disposed: Kerf's measures of boxes and turns raise
+    /// nothing today, so a test that a surface takes and says what they would raise has them raised so.</summary>
+    internal static IDisposable Raising(params Diagnostic[] warnings)
+    {
+        var before = OnTaking.Value;
+        OnTaking.Value = [.. before ?? [], .. warnings];
+        return new Restore(() => OnTaking.Value = before);
+    }
+
+    /// <summary>The warnings <see cref="Raising"/> has raised in a taking (none outside a test's scope).</summary>
+    internal static IReadOnlyList<Diagnostic> Raised => OnTaking.Value ?? [];
+
     private sealed class Restore(Action restore) : IDisposable
     {
         public void Dispose() => restore();

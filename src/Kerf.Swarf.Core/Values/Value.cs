@@ -657,6 +657,13 @@ public sealed record Notice(string Code, string Message)
     /// </summary>
     public string? Own { get; init; }
 
+    /// <summary>Its message with Kerf's words after it, where it has them: "Kerf warns about this volume. Kerf: …", as a line
+    /// of text says a warning outside a node (Measure, Check fit, the print checks).</summary>
+    public string Text => Detail is { } detail ? $"{Message} Kerf: {detail}" : Message;
+
+    /// <summary><see cref="Text"/> with its code after it, as a surface's line of text says it.</summary>
+    public string Line => $"{Text} ({Code})";
+
     /// <summary>The same warning's message put after <paramref name="where"/>, keeping its own words.</summary>
     public Notice After(string where) => this with { Message = $"{where}: {Message}", Own = Own ?? Message };
 

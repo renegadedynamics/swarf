@@ -70,8 +70,15 @@ public static class Volumes
             init => _warnings = value;
         }
 
-        /// <summary>The figure as a place says it, marked where it isn't confirmed.</summary>
-        public string Said(string figure) => Confirmed ? figure : $"{figure} (unconfirmed)";
+        /// <summary>The figure as a place says it, marked where it isn't confirmed, and where Kerf warned in measuring it (a
+        /// summary has no room for the words, which the inspector, Measure and the assistants' describe say in full).</summary>
+        public string Said(string figure) => (Confirmed, Warnings.Count > 0) switch
+        {
+            (true, false) => figure,
+            (false, false) => $"{figure} (unconfirmed)",
+            (true, true) => $"{figure} (Kerf warned)",
+            (false, true) => $"{figure} (unconfirmed; Kerf warned)",
+        };
     }
 
     /// <summary>What a volume not yet measured finely is said as, where the app shows it.</summary>
@@ -131,8 +138,17 @@ public static class Volumes
     /// <summary>
     /// The volume shown of a solid, waiting for its fine measure if need be (under the cancellation in force): for work off
     /// the app's thread that reports a volume (an export, the assistants, Check fit, Measure, the evaluator's warm).
+    /// <para>Read within a surface's taking (<see cref="KerfWarnings.Taken{T}"/>), the figure's warnings are given it too, so a
+    /// surface that reports a volume deep in its work (Check fit's overlap, an export's check of its mesh) says them.</para>
     /// </summary>
-    public static Figure Of(ModelShape part) => Measure(part, owed: null);
+    public static Figure Of(ModelShape part) => Given(Measure(part, owed: null));
+
+    // A figure read: its warnings given to the surface taking it, if one is (none in a node's work).
+    private static Figure Given(Figure figure)
+    {
+        KerfWarnings.Figure(figure.Warnings);
+        return figure;
+    }
 
     // As Of; where owed is given, the warnings this call's own asking measured are added to it: a usual figure measured
     // afresh here (not one kept already), and a fine figure this call waited for (it wasn't kept when asked). A figure kept
@@ -194,7 +210,7 @@ public static class Volumes
     /// usual figure (measured now if need be, as it always was); null where the fine measure hasn't landed, which this asks
     /// for (the app is told when it lands: <see cref="Measured"/>).
     /// </summary>
-    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false, owed: null).Figure;
+    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false, owed: null).Figure is { } figure ? Given(figure) : null;
 
     /// <summary>The volume as the app says it, by <paramref name="said"/>; <see cref="Working"/> where it isn't measured yet.</summary>
     public static string Showing(ModelShape part, Func<Figure, string> said) => Shown(part) is { } figure ? said(figure) : Working;
@@ -237,13 +253,29 @@ public static class Volumes
         return usual;
     }
 
-    /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result).</summary>
-    public static void Seed(ModelShape part, double volume)
+    /// <summary>
+    /// Begins listening for what Kerf warns in measuring a solid's usual figure elsewhere (a threaded hole's check measures
+    /// its result in its node's work), to be kept with the figure by <see cref="Seed"/>: the node still says the warnings, as
+    /// Kerf raises them into its scope too, and every later reader of the figure finds them on it.
+    /// </summary>
+    internal static KerfWarnings.Listening Seeding() => KerfWarnings.Listen();
+
+    /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result), with what Kerf
+    /// warned in measuring it (<paramref name="heard"/>, from <see cref="Seeding"/>), which stops listening.</summary>
+    internal static void Seed(ModelShape part, double volume, KerfWarnings.Listening heard)
     {
+        IReadOnlyList<Diagnostic> warnings;
+        using (heard)
+        {
+            var forced = WarnsOf(part) ?? [];
+            Warned.Relay?.Invoke(forced); // as Kerf would raise a test's warning into the node's capture
+            warnings = [.. heard.Heard, .. forced];
+        }
+
         var entry = Find(part, -1, (Shape)part.Shape);
         lock (Gate)
         {
-            entry.Usual = new Figure(volume, true);
+            entry.Usual = new Figure(volume, true) { Warnings = warnings };
         }
     }
 
@@ -606,9 +638,23 @@ public static class Volumes
     /// without threads).</summary>
     internal static AsyncLocal<bool> InPlace { get; } = new();
 
-    // The test's warnings for this shape, if one gave them for it or its partner.
-    private static Diagnostic[]? WarnsOf(ModelShape part) =>
-        Warns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+    /// <summary>As <see cref="Warns"/>, for solids a test can't hold before they are measured (made in a node's work, as the
+    /// app makes them): those its rule picks, by a size no other test uses.</summary>
+    internal static List<(Func<ModelShape, bool> Which, Diagnostic[] Warnings)> WarnsWhen { get; } = [];
+
+    // The test's warnings for this shape, if one gave them for it or its partner, or for shapes like it.
+    private static Diagnostic[]? WarnsOf(ModelShape part)
+    {
+        if (Warns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value is { } given)
+        {
+            return given;
+        }
+
+        lock (WarnsWhen)
+        {
+            return WarnsWhen.Count == 0 ? null : WarnsWhen.FirstOrDefault(w => w.Which(part)).Warnings;
+        }
+    }
 
     // A flow with nothing in it: no capture scope of Kerf's or of a node's, no cancellation. .NET gives it only to a thread
     // that inherits none, so one is started once, flow suppressed, to take it; null where threads can't be started.

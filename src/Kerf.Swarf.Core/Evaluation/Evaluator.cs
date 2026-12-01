@@ -2428,7 +2428,9 @@ public sealed class Evaluator
             return work();
         }
 
-        var value = KerfWarnings.Around(() =>
+        // A node's own scope, refusing one inherited from whoever started the computation (KerfWarnings.ForNode): no node's
+        // work is begun inside another's, so its warnings are never said by a node that merely scheduled it.
+        var value = KerfWarnings.ForNode(() =>
         {
             try
             {

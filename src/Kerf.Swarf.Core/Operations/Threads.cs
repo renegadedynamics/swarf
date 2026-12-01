@@ -989,9 +989,13 @@ public static class Threads
 
         using var parallel = Kerf.ParallelVolumes.Use(true);
         var expected = bored.Volume + sleeves.Sum(v => v.Volume);
+        // <not-exported>
+        // What Kerf warns in this measure is kept with the figure for its later readers, and is still the node's.
+        var seeding = Volumes.Seeding();
+        // </not-exported>
         var volume = made.Volume;
         // <not-exported>
-        Volumes.Seed(made, volume);
+        Volumes.Seed(made, volume, seeding);
         // </not-exported>
         return ((Shape)made.Shape).IsValid && System.Math.Abs(volume - expected) <= 1e-6 * System.Math.Max(1, expected) ? made : null;
     }

@@ -1,0 +1,191 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The one way a surface outside a node calls Kerf's measuring (<see cref="KerfWarnings.Taken{T}"/>): what Kerf raises in
+/// it, and what a volume it reads carries, is given back to say, each once; inside a node's work, or another surface's
+/// taking, nothing is given and the outer scope has it, once. A node's work never inherits another's scope
+/// (<see cref="KerfWarnings.ForNode"/>), and a threaded hole's seeded figure keeps its measure's warnings.
+/// </summary>
+public sealed class TakenWarningsTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Diagnostic Warning(string words) => Diagnostic.Warning(new DiagnosticCode("measurement.surface-test"), words);
+
+    // A real raise of Kerf's into the capture scopes open: text in a family no machine has falls back, warning.
+    private static void RaiseAsKerfDoes() => _ = new Kerf.Modeling.Text("A", 10, "No Such Family For Swarf's Tests");
+
+    private static Task<Value> InNode(Func<Value> work) => Task.Run(() => KerfWarnings.Around(work), Token);
+
+    [Fact]
+    public void Outside_a_node_a_taking_gives_what_Kerf_raised_in_it()
+    {
+        var taken = KerfWarnings.Taken(() =>
+        {
+            RaiseAsKerfDoes();
+            return 7;
+        });
+
+        Assert.Equal(7, taken.Value);
+        Assert.NotEmpty(taken.Warnings);
+        var said = KerfWarnings.Said(taken.Warnings, "measure");
+        Assert.All(said, n => Assert.NotNull(n.Detail)); // Kerf's words kept as the detail, never dropped
+    }
+
+    [Fact]
+    public async Task Inside_a_node_a_taking_gives_nothing_and_the_node_says_it_once()
+    {
+        var given = new List<Diagnostic>();
+        var value = await InNode(() =>
+        {
+            var taken = KerfWarnings.Taken(() =>
+            {
+                RaiseAsKerfDoes();
+                return 0;
+            });
+            given.AddRange(taken.Warnings);
+            return new NumberValue(1, Dimension.None);
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+        Assert.Empty(given);
+        var outside = KerfWarnings.Taken(() =>
+        {
+            RaiseAsKerfDoes();
+            return 0;
+        });
+        Assert.Equal(KerfWarnings.Said(outside.Warnings, "measure").Count, value.Warnings.Count);
+        Assert.All(value.Warnings, w => Assert.Equal(1, w.Count));
+    }
+
+    [Fact]
+    public void A_taking_within_a_taking_gives_nothing_and_the_outer_has_it_once()
+    {
+        IReadOnlyList<Diagnostic>? inner = null;
+        using (KerfSeam.Raising(Warning("Raised in the inner taking.")))
+        {
+            var outer = KerfWarnings.Taken(() => inner = KerfWarnings.Taken(() => 1).Warnings);
+            Assert.Empty(inner!);
+            // The outer raises its own too (the seam raises in every taking): one warning, said once.
+            Assert.Equal(["Raised in the inner taking."], KerfWarnings.Said(outer.Warnings, "measure").Select(n => n.Detail));
+        }
+    }
+
+    [Fact]
+    public void A_volume_read_in_a_taking_gives_its_figures_warnings_once_however_often_it_is_read()
+    {
+        Part box = new Box(13.41, 7.4, 3.6);
+        Volumes.Warns.Add(box, [Warning("The box's volume warned in a taking.")]);
+        var taken = KerfWarnings.Taken(() => Volumes.Of(box).Value + Volumes.Of(box).Value + (Volumes.Shown(box)?.Value ?? 0));
+        Assert.Equal(["The box's volume warned in a taking."], KerfWarnings.Said(taken.Warnings, "measure", "volume").Select(n => n.Detail));
+        Assert.Equal("Kerf warns about this volume.", KerfWarnings.Said(taken.Warnings, "measure", "volume")[0].Message);
+    }
+
+    [Fact]
+    public void Measured_in_place_in_a_taking_the_figures_warning_is_said_once()
+    {
+        Part box = new Box(13.42, 7.5, 3.7);
+        Volumes.Warns.Add(box, [Warning("The in-place measure warned in a taking.")]);
+        Volumes.InPlace.Value = true;
+        try
+        {
+            var taken = KerfWarnings.Taken(() => Volumes.Of(box));
+            Assert.Equal(["The in-place measure warned in a taking."], taken.Value.Warnings.Select(w => w.Message));
+            Assert.Equal(["The in-place measure warned in a taking."], KerfWarnings.Said(taken.Warnings, "measure").Select(n => n.Detail));
+        }
+        finally
+        {
+            Volumes.InPlace.Value = false;
+        }
+    }
+
+    [Fact]
+    public async Task A_volume_read_in_a_node_gives_the_node_nothing()
+    {
+        Part box = new Box(13.43, 7.6, 3.8);
+        Volumes.Warns.Add(box, [Warning("Read in a node, said by none.")]);
+        _ = Volumes.Of(box); // measured once, outside
+        var value = await InNode(() =>
+        {
+            _ = KerfWarnings.Taken(() => Volumes.Of(box));
+            return new PartValue(box);
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public void A_nodes_work_refuses_a_scope_it_would_inherit()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => KerfWarnings.Around(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
+        Assert.Contains("inherit", refused.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => KerfWarnings.Taken(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
+        Assert.IsType<NumberValue>(KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None)));
+    }
+
+    [Theory]
+    [InlineData(true)] // the browser's one thread: the computation runs inline, in the starter's flow
+    [InlineData(false)] // the desktop's: a task, which carries the starter's flow
+    public async Task An_evaluation_started_inside_a_nodes_scope_is_refused_never_inheriting_it(bool oneThread)
+    {
+        var box = Node.Create("part.box", Registry.Default.Find("part.box")!.Version);
+        var evaluator = new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null);
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Task.Run(() => KerfWarnings.Around(() =>
+        {
+            _ = evaluator.Evaluate(Graph.Of(box), Token).GetAwaiter().GetResult();
+            return new NumberValue(0, Dimension.None);
+        }), Token)).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+        // Started outside any scope, the same evaluation runs.
+        var results = await new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null).Evaluate(Graph.Of(box), Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.IsType<PartValue>(results[box.Id]);
+    }
+
+    [Fact]
+    public async Task A_seeded_figure_keeps_its_measures_warnings_and_the_node_still_says_them()
+    {
+        Part box = new Box(13.44, 7.7, 3.9);
+        Volumes.Warns.Add(box, [Warning("The seeded measure warned.")]);
+        var value = await InNode(() =>
+        {
+            var seeding = Volumes.Seeding();
+            var volume = box.Volume;
+            Volumes.Seed(box, volume, seeding);
+            return new PartValue(box);
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+        Assert.Equal(["The seeded measure warned."], value.Warnings.Select(w => w.Detail));
+        Assert.Equal(["The seeded measure warned."], Volumes.Of(box).Warnings.Select(w => w.Message));
+    }
+
+    [Fact]
+    public async Task A_seeded_figure_keeps_what_Kerf_really_raised_while_it_listened()
+    {
+        Part box = new Box(13.45, 7.8, 4.0);
+        var value = await InNode(() =>
+        {
+            var seeding = Volumes.Seeding();
+            var volume = box.Volume;
+            RaiseAsKerfDoes(); // as if the measure had raised it
+            Volumes.Seed(box, volume, seeding);
+            return new PartValue(box);
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+        Assert.NotEmpty(Volumes.Of(box).Warnings);
+        Assert.Equal(Volumes.Of(box).Warnings.Count, value.Warnings.Sum(w => w.Count));
+    }
+
+    [Fact]
+    public void A_figure_with_warnings_is_marked_where_it_is_said()
+    {
+        var figure = new Volumes.Figure(12, true) { Warnings = [Warning("w")] };
+        Assert.Equal("12 mm³ (Kerf warned)", figure.Said("12 mm³"));
+        Assert.Equal("12 mm³ (unconfirmed; Kerf warned)", (figure with { Confirmed = false }).Said("12 mm³"));
+        Assert.Equal("12 mm³", new Volumes.Figure(12, true).Said("12 mm³"));
+    }
+}
