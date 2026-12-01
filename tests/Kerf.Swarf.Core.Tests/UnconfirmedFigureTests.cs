@@ -1,4 +1,3 @@
-using System.Reflection;
 using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
@@ -20,21 +19,7 @@ public sealed class UnconfirmedFigureTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // MeasureOperations.s_confirmNothing, thread-static, as Kerf 0.10.0-offline.13 and .14 have it.
-    private static void Unconfirmable(Action action)
-    {
-        var field = typeof(MeasureOperations).GetField("s_confirmNothing", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(field); // a test of the test, if Kerf changes it
-        field.SetValue(null, true);
-        try
-        {
-            action();
-        }
-        finally
-        {
-            field.SetValue(null, false);
-        }
-    }
+    private static void Unconfirmable(Action action) => Kerf.Swarf.Tests.KerfConfirmsNothing.While(action);
 
     private static Diagnostic Doubt(Volumes.Figure figure)
     {
@@ -77,6 +62,28 @@ public sealed class UnconfirmedFigureTests
                      "which can be several per cent out on a curved face.", said.Message);
         Assert.Contains("couldn't be confirmed to", said.Detail, StringComparison.Ordinal);
         Assert.StartsWith("Kerf couldn't confirm this area to 1 part in 1,000,000", Assert.Single(KerfWarnings.Said(area.Warnings, "measure", "area")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_compound_Kerf_cant_confirm_is_Kerfs_own_sum_made_piece_by_piece()
+    {
+        // Kerf's volume of a compound adds its solids' and shells' alone (CompoundExtensions.VolumeOf): a loose face adds
+        // nothing. Integrated whole, coarser, the box and the face read 660.71 "(unconfirmed)", where Kerf says 1000.
+        var face = (Kerf.Topology.Shape)new Box(2, 3, 4).Translate(new Kerf.Geometry.Vector3D(20, 0, 0)).Faces().First();
+        var box = (Kerf.Topology.Shape)new Box(10, 10, 10).Shape;
+        var other = (Kerf.Topology.Shape)new Box(1, 2, 3).Translate(new Kerf.Geometry.Vector3D(-20, 0, 0)).Shape;
+        var part = new Part([box, face, other]);
+        var usual = part.Volume;
+        Assert.Equal(1006, usual, 1e-9);
+        Volumes.Figure volume = default, area = default;
+        Unconfirmable(() => (volume, area) = (Volumes.Of(part), Volumes.AreaOf(part)));
+
+        Assert.Equal(usual, volume.Value, 1e-9);
+        Assert.False(volume.Confirmed);
+        // One doubt for each piece Kerf couldn't confirm: the two boxes, not the face.
+        Assert.Equal(2, volume.Warnings.Count(Volumes.IsDoubt));
+        Assert.Equal(part.Area, area.Value, 1e-9);
+        Assert.Equal(3, area.Warnings.Count(Volumes.IsDoubt)); // every face counts to an area
     }
 
     [Fact]

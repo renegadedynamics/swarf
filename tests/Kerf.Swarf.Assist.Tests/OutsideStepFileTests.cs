@@ -1,4 +1,7 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
 using Kerf.Swarf.Cli;
+using Kerf.Topology;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
@@ -8,7 +11,8 @@ namespace Kerf.Swarf.Assist.Tests;
 /// repository. Set SWARF_NIST_STEP to a folder holding <c>nist_ctc_02_asme1_rc.stp</c> (AP203, geometry only) and
 /// <c>nist_ctc_02_asme1_ap203.stp</c> (AP203 with PMI), from NIST's PMI STEP files, anywhere beneath it.
 /// <list type="bullet">
-/// <item>The first's volume Kerf confirms (to 1e-10, 47,100,608.47 mm³), but not its centre or inertia (1e-9), which a
+/// <item>The first's volume Kerf confirms at every precision from 1e-6 to 1e-10, and Swarf shows Kerf's usual figure,
+/// 47,100,608.3925 mm³; but Kerf can't confirm its centre or inertia (1e-9), which a
 /// body's fingerprint read: Check fit and the print checks died on it. Its volume is shown, confirmed, as it should be.</item>
 /// <item>The second's volume and area Kerf confirms only to 1e-5 (face 369), and Swarf refused the whole file as one that
 /// "couldn't be read". It is imported, its volume and area shown unconfirmed, with Kerf's words.</item>
@@ -58,6 +62,24 @@ public sealed class OutsideStepFileTests : IDisposable
         Assert.Contains("Found: one body, so nothing to check between.", fit, StringComparison.Ordinal);
         var print = await Program.Run(["print-check", graph], data);
         Assert.Contains("swarf.print-too-big", print, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CTC_02_with_PMI_among_other_bodies_is_unconfirmed_alone_and_theirs_bit_for_bit()
+    {
+        // A compound of the one solid Kerf can't confirm and two it can: the sum Kerf's own, each box's figure exactly its
+        // usual one, the solid's at 1e-5, and one doubt, the solid's.
+        var read = Importers.ImportStep(Nist("nist_ctc_02_asme1_ap203.stp"), cancellationToken: TestContext.Current.CancellationToken);
+        var solid = ((Shape)read.Value.Shape).AllSolids().Single();
+        var a = (Shape)new Box(10, 10, 10).Translate(new Vector3D(1000, 0, 0)).Shape;
+        var b = (Shape)new Box(1, 2, 3).Translate(new Vector3D(-1000, 0, 0)).Shape;
+        var figure = Core.Operations.Volumes.Of(new Part([a, (Shape)solid, b]));
+
+        Assert.False(figure.Confirmed);
+        var doubt = Assert.Single(figure.Warnings, Core.Operations.Volumes.IsDoubt);
+        Assert.True(doubt.TryGetValue("confirmed", out var confirmed));
+        Assert.Equal(1e-5, confirmed);
+        Assert.Equal(a.Volume + 47101330.5077 + b.Volume, figure.Value, 1e-3);
     }
 
     [Fact]

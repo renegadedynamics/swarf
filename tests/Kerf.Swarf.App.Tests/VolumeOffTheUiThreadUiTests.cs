@@ -178,6 +178,48 @@ public sealed class VolumeOffTheUiThreadUiTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task The_inspector_never_measures_an_area_nor_retries_a_volume_Kerf_cant_confirm_on_the_apps_thread()
+    {
+        // A result the evaluator never measured, whose area takes seconds to measure (a stand-in for Kerf's coarser tries
+        // on NIST CTC-02 with PMI, about 25 s) and whose usual volume Kerf can't confirm on the app's thread (Kerf's own
+        // switch, set on it alone): the inspector says "working…" for both at once, and each lands by itself, measured off
+        // the app's thread, where Kerf confirms them.
+        var plate = Op("part.box", "plate", ("length", new Literal(new NumberValue(40, Dimension.Length))), ("width", new Literal(new NumberValue(30, Dimension.Length))),
+                       ("height", new Literal(new NumberValue(10, Dimension.Length))));
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        var window = new Window { Width = 1440, Height = 1200, Content = view };
+        window.Show();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate), "plate.swarf"));
+        await Settle(view);
+
+        Part apart = new Box(12, 34, 56);
+        Volumes.AreaStandIns.Add(apart, () =>
+        {
+            Thread.Sleep(3000);
+            return ((Kerf.Topology.Shape)apart.Shape).Area;
+        });
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Kerf.Swarf.Tests.KerfConfirmsNothing.While(() =>
+        {
+            view.Store.Dispatch(s => Commands.WithResults(s, s.Graph, new Dictionary<NodeId, Value>(s.Results) { [plate.Id] = new PartValue(apart) }, evaluating: false));
+            view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+            Dispatcher.UIThread.RunJobs();
+        });
+        clock.Stop();
+        string PropertyText(string property) => view.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(b => b.Name == $"Property.{property}")?.Text ?? "";
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the app's thread took {clock.ElapsedMilliseconds} ms to show the inspector");
+        Assert.Equal("working…", PropertyText("Surface area"));
+        // The volume's coarser tries, made on the app's thread under the switch, would have shown "(unconfirmed)": made off
+        // it, where Kerf confirms the box, it is working, or already landed (another reader of it off the app's thread,
+        // Measure, may have measured it first), and confirmed.
+        var settings = view.Store.State.Graph.Settings;
+        Assert.Contains(PropertyText("Volume"), new[] { "working…", settings.Volume(22848) });
+
+        await UntilShown(view, _ => PropertyText("Surface area") == settings.Area(5968) && PropertyText("Volume") == settings.Volume(22848), "the area and the volume, once landed,");
+        window.Close();
+    }
+
     // The leaning bowl turned and shelled by Kerf alone, outside the evaluator: by t outwards, or −t inwards.
     private static Part KerfBowlShell(double t)
     {

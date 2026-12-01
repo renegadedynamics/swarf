@@ -125,45 +125,97 @@ public static class Volumes
 
     // The precisions a figure Kerf can't confirm at its usual one is asked for in turn, each ten times coarser; then Kerf's
     // fixed rule, which confirms nothing.
-    private static readonly double[] Coarser = [1e-5, 1e-4, 1e-3];
+    private static readonly double[] CoarserPrecisions = [1e-5, 1e-4, 1e-3];
 
     private static double Fine(Part part) => ((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer });
 
     /// <summary>
-    /// Kerf's usual figure for a solid's volume or area (<paramref name="usual"/>, to 1e-6), or, where Kerf can't confirm it
-    /// to that (<c>measurement.unconfirmed</c>: a face whose figures finer integrations don't agree with, or whose boundary
-    /// can't be read), the figure at the first coarser precision Kerf confirms, and failing those Kerf's fixed rule. Kerf
+    /// Kerf's usual figure for a shape's volume or area (Kerf.Modeling's <c>Volume</c> or <c>Area</c>, to 1e-6, bit for bit),
+    /// or, where Kerf can't confirm it (<c>measurement.unconfirmed</c>: a face whose figures finer integrations don't agree
+    /// with, or whose boundary can't be read), Kerf.Modeling's own sum made piece by piece (<see cref="Piece"/>), each piece
+    /// Kerf can't confirm measured at the first coarser precision Kerf confirms, and failing those by its fixed rule. Kerf
     /// gives no figure where it can't confirm one, so a STEP file's solid with such a face (NIST's CTC-02 in its AP203 file
     /// with PMI, face 369: confirmed to 1e-5, not 1e-6) was refused whole, said as a file that "couldn't be read". Such a
-    /// figure is shown, never as confirmed: <paramref name="doubt"/> is Kerf's own words, as a warning (<see cref="IsDoubt"/>).
+    /// figure is shown, never as confirmed: each piece's doubt, Kerf's own words as a warning (<see cref="IsDoubt"/>), is
+    /// added to <paramref name="doubts"/>. Where the caller mustn't wait (<paramref name="retry"/> false: the app's thread),
+    /// the coarser tries, which take a whole integration each (about 25 s on that file), aren't made here: <see cref="Later"/>
+    /// is thrown, for them to be made off it.
     /// </summary>
-    private static double Confirmable(Func<double> usual, Func<MassOptions, double> at, int dimension, out Diagnostic? doubt)
+    private static double Confirmed(Shape shape, int dimension, bool retry, List<Diagnostic> doubts)
     {
-        doubt = null;
         try
         {
-            return usual();
+            return UsualFigure(shape, dimension);
         }
         catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
         {
-            foreach (var precision in Coarser)
+            if (!retry)
             {
-                try
-                {
-                    var figure = at(new MassOptions { Tolerance = precision });
-                    doubt = Doubt(e.Error, UsualPrecision, precision, dimension);
-                    return figure;
-                }
-                catch (ArithmeticException coarse) when (Diagnostic.FromException(coarse).Code == MeasureOperations.Unconfirmed)
-                {
-                    // Not confirmed at this precision either: the next, coarser.
-                }
+                throw new Later();
             }
 
-            doubt = Doubt(e.Error, UsualPrecision, 0, dimension);
-            return at(new MassOptions { Tolerance = 0 });
+            return shape.Type is ShapeType.Compound or ShapeType.CompSolid
+                ? shape.Children.Sum(child => Piece(child, dimension, doubts))
+                : Coarser(shape, dimension, e.Error, doubts);
         }
     }
+
+    // Kerf.Modeling's usual figure of a shape.
+    private static double UsualFigure(Shape shape, int dimension) => dimension == 3 ? shape.Volume : shape.Area;
+
+    // A piece of a compound as Kerf.Modeling adds it: a compound's volume is its solids' and shells' alone, at any depth
+    // (CompoundExtensions.VolumeOf: a loose face, edge or point adds nothing), its area every face's. The whole compound
+    // integrated coarser counted a loose face's integral too: a box and a loose face read 660.71 "(unconfirmed)", where Kerf
+    // says 1000.
+    private static double Piece(Shape shape, int dimension, List<Diagnostic> doubts)
+    {
+        if (shape.Type is ShapeType.Compound or ShapeType.CompSolid)
+        {
+            return shape.Children.Sum(child => Piece(child, dimension, doubts));
+        }
+
+        if (dimension == 3 && shape.Type is not (ShapeType.Solid or ShapeType.Shell))
+        {
+            return 0;
+        }
+
+        try
+        {
+            return UsualFigure(shape, dimension);
+        }
+        catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+        {
+            return Coarser(shape, dimension, e.Error, doubts);
+        }
+    }
+
+    // One piece Kerf couldn't confirm (kerf, its error), measured as Kerf.Modeling measures it (a shell's volume is the solid
+    // it closes, nought where it closes none), at the first coarser precision Kerf confirms, and failing those its fixed rule.
+    private static double Coarser(Shape shape, int dimension, Diagnostic kerf, List<Diagnostic> doubts)
+    {
+        Func<MassOptions, double> at = dimension == 2 ? o => shape.IntegrateArea(o)
+            : shape.Type == ShapeType.Shell ? o => shape.IsManifold ? ((Shape)Solid.Make(shape.As<Shell>())).IntegrateVolume(o) : 0
+            : o => shape.IntegrateVolume(o);
+        foreach (var precision in CoarserPrecisions)
+        {
+            try
+            {
+                var figure = at(new MassOptions { Tolerance = precision });
+                doubts.Add(Doubt(kerf, UsualPrecision, precision, dimension));
+                return figure;
+            }
+            catch (ArithmeticException coarse) when (Diagnostic.FromException(coarse).Code == MeasureOperations.Unconfirmed)
+            {
+                // Not confirmed at this precision either: the next, coarser.
+            }
+        }
+
+        doubts.Add(Doubt(kerf, UsualPrecision, 0, dimension));
+        return at(new MassOptions { Tolerance = 0 });
+    }
+
+    // Kerf couldn't confirm a usual figure asked for on the app's thread: its coarser tries are made off it (Confirmed).
+    private sealed class Later : Exception;
 
     // Kerf's error of a measure it couldn't confirm, as the warning a figure shown unconfirmed carries (IsDoubt).
     private static Diagnostic Doubt(Diagnostic kerf, double asked, double confirmed, int dimension) =>
@@ -177,6 +229,8 @@ public static class Volumes
         public Figure? Usual { get; set; }
         public Figure? Shown { get; set; }
         public Figure? Area { get; set; }
+        public bool UsualLater { get; set; } // the usual figure's coarser tries begun off the app's thread
+        public bool AreaLater { get; set; } // the area measured off the app's thread
         public bool? Offset { get; set; }
         public TaskCompletionSource<Figure?>? Landing { get; set; } // while queued or begun; null given: dropped, look again
         public bool Queued { get; set; }
@@ -264,31 +318,98 @@ public static class Volumes
     public static Figure OfShape(Shape shape) => Of(new Part(shape));
 
     /// <summary>
-    /// The area of a shape's faces as Swarf shows it: Kerf's usual figure, or where Kerf can't confirm it, a coarser one shown
-    /// unconfirmed with Kerf's words (<see cref="Confirmable"/>), as a volume is; kept with the shape's other figures, so the
-    /// inspector, which measures it on the app's thread, measures it once. Read within a surface's taking, its warnings are
-    /// given it, as a volume's are.
+    /// The area of a shape's faces as Swarf shows it: Kerf's usual figure, or where Kerf can't confirm it, Kerf's own sum made
+    /// piece by piece and shown unconfirmed with Kerf's words (<see cref="Confirmed"/>), as a volume is; kept with the shape's
+    /// other figures. Read within a surface's taking, its warnings are given it, as a volume's are. Off the app's thread
+    /// only: the app's own reading is <see cref="ShownArea"/>.
     /// </summary>
     public static Figure AreaOf(ModelShape part)
     {
         var entry = Find(part, -1, (Shape)part.Shape);
-        lock (Gate)
+        return Given(KeptArea(entry) ?? MeasureArea(entry, part));
+    }
+
+    /// <summary>
+    /// The area as the app shows it, never measuring on the app's thread: the figure kept, or null (said "working…") while it
+    /// is measured off it, asked for here once, and the app told when it lands (<see cref="Measured"/>). Kerf's usual area of
+    /// NIST's CTC-02 in its AP203 file with PMI can't be confirmed, and the coarser tries took the inspector about 25 s.
+    /// </summary>
+    public static Figure? ShownArea(ModelShape part)
+    {
+        var entry = Find(part, -1, (Shape)part.Shape);
+        if (KeptArea(entry) is { } kept)
         {
-            if (entry.Area is { } kept)
-            {
-                return Given(kept);
-            }
+            return Given(kept);
         }
 
-        Diagnostic? doubt = null;
-        var (area, warnings, _) = Apart(part, () => Confirmable(() => part.Area, o => ((Shape)part.Shape).IntegrateArea(o), 2, out doubt), volume: false);
-        var figure = new Figure(area, doubt is null) { Warnings = doubt is null ? warnings : [.. warnings, doubt] };
+        lock (Gate)
+        {
+            if (entry.AreaLater)
+            {
+                return null;
+            }
+
+            entry.AreaLater = true;
+        }
+
+        OffTheAppsThread(() => MeasureArea(entry, part));
+        return null;
+    }
+
+    private static Figure? KeptArea(Entry entry)
+    {
+        lock (Gate)
+        {
+            return entry.Area;
+        }
+    }
+
+    private static Figure MeasureArea(Entry entry, ModelShape part)
+    {
+        var doubts = new List<Diagnostic>();
+        var (area, warnings, _) = Apart(part, () => AreaStandIn(part) is { } standIn ? standIn() : Confirmed((Shape)part.Shape, 2, retry: true, doubts), volume: false);
+        var figure = new Figure(area, doubts.Count == 0) { Warnings = [.. warnings, .. doubts] };
         lock (Gate)
         {
             entry.Area = figure;
         }
 
-        return Given(figure);
+        return figure;
+    }
+
+    /// <summary>A measure to make in Kerf's place for a solid's area: only the tests that the app's thread never measures an
+    /// area give one, slow, for solids of their own.</summary>
+    internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Func<double>> AreaStandIns { get; } = new();
+
+    private static Func<double>? AreaStandIn(ModelShape part) =>
+        AreaStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+
+    // Work for the app, begun off its thread, in no flow of the app's (as a worker is), and the app told when it is done.
+    private static void OffTheAppsThread(Action work)
+    {
+        void Run()
+        {
+            try
+            {
+                work();
+            }
+            finally
+            {
+                Measured?.Invoke();
+            }
+        }
+
+        if (ExecutionContext.IsFlowSuppressed())
+        {
+            _ = Task.Run(Run, CancellationToken.None);
+        }
+        else
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                _ = Task.Run(Run, CancellationToken.None);
+            }
+        }
     }
 
     /// <summary>
@@ -334,7 +455,7 @@ public static class Volumes
     public static Figure Usual(ModelShape part, out bool said)
     {
         var owed = new List<Diagnostic>();
-        var usual = UsualOf(Find(part, -1, (Shape)part.Shape), part, owed, out said);
+        var usual = UsualOf(Find(part, -1, (Shape)part.Shape), part, owed, out said, retry: true)!.Value;
         Warned.KeepOnce(owed);
         return usual;
     }
@@ -391,9 +512,11 @@ public static class Volumes
             return (kept, []);
         }
 
+        // The app's thread never makes the coarser tries of a usual figure Kerf can't confirm (UsualOf).
+        var retry = wait || !app;
         if (!HasOffset(whole, part))
         {
-            return (Keep(whole, UsualOf(whole, part, owed, out _)), []);
+            return UsualOf(whole, part, owed, out _, retry) is { } usual ? (Keep(whole, usual), []) : (null, []);
         }
 
         // A compound of several shapes: the sum of theirs (see the class's remarks), each its own entry.
@@ -412,7 +535,12 @@ public static class Volumes
                 var piece = new Part(unit);
                 if (!HasOffset(entry, piece))
                 {
-                    known = Keep(entry, UsualOf(entry, piece, owed, out _));
+                    if (UsualOf(entry, piece, owed, out _, retry) is not { } usual)
+                    {
+                        return (null, []);
+                    }
+
+                    known = Keep(entry, usual);
                 }
             }
 
@@ -605,7 +733,7 @@ public static class Volumes
             {
                 // Kerf's usual figure, unconfirmed, and why, in Kerf's words (they were dropped, so "(unconfirmed)" was said
                 // with no reason anywhere): where the usual figure is unconfirmed already, its own doubt says more.
-                var usual = UsualOf(entry, part, owed: null, out _);
+                var usual = UsualOf(entry, part, owed: null, out _, retry: true)!.Value;
                 var failed = Diagnostic.FromException(e);
                 figure = usual.Confirmed
                     ? usual with
@@ -643,7 +771,9 @@ public static class Volumes
     // Kerf's usual figure, kept, or measured now: where measured now, its warnings are added to owed (the caller's own),
     // unless Kerf gave them to the caller already (said: measured in place, inside its capture), or said is true where the
     // caller has them either way.
-    private static Figure UsualOf(Entry entry, ModelShape part, List<Diagnostic>? owed, out bool said)
+    // Where retry is false (the app's thread) and Kerf can't confirm the figure, it is null, and Kerf's coarser figures are
+    // measured and kept off the app's thread, the app told when they land, as a fine measure is.
+    private static Figure? UsualOf(Entry entry, ModelShape part, List<Diagnostic>? owed, out bool said, bool retry)
     {
         lock (Gate)
         {
@@ -654,18 +784,41 @@ public static class Volumes
             }
         }
 
-        Diagnostic? doubt = null;
-        var (volume, warnings, delivered) = Apart(part, () => Confirmable(() => part.Volume, o => ((Shape)part.Shape).IntegrateVolume(o), 3, out doubt));
-        var usual = new Figure(volume, doubt is null) { Warnings = doubt is null ? warnings : [.. warnings, doubt] };
+        var doubts = new List<Diagnostic>();
+        double volume;
+        IReadOnlyList<Diagnostic> warnings;
+        bool delivered;
+        try
+        {
+            (volume, warnings, delivered) = Apart(part, () => Confirmed((Shape)part.Shape, 3, retry, doubts));
+        }
+        catch (Later)
+        {
+            said = false;
+            lock (Gate)
+            {
+                if (entry.UsualLater)
+                {
+                    return null;
+                }
+
+                entry.UsualLater = true;
+            }
+
+            OffTheAppsThread(() => Keep(entry, UsualOf(entry, part, owed: null, out _, retry: true)!.Value));
+            return null;
+        }
+
+        var usual = new Figure(volume, doubts.Count == 0) { Warnings = [.. warnings, .. doubts] };
         if (!delivered)
         {
             owed?.AddRange(usual.Warnings);
         }
-        else if (doubt is not null)
+        else
         {
-            // Kerf raised its own warnings into the caller's capture as it measured in place, but the doubt is Swarf's
-            // keeping of Kerf's error, raised by nobody.
-            owed?.Add(doubt);
+            // Kerf raised its own warnings into the caller's capture as it measured in place, but the doubts are Swarf's
+            // keeping of Kerf's errors, raised by nobody.
+            owed?.AddRange(doubts);
         }
 
         said = delivered || owed is not null;
