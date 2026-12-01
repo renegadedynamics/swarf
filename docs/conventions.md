@@ -73,7 +73,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Choice** (`value.choice`): a named choice, one of the options it offers, which a node's choice can take by name, as a Number node is a named number. A **row** of a **table** is one screw size's figures, the document's own; **Swarf's table** and **your own rows** are what a row is copied in from | C8, C11, C13 (F12) |
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
-| (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
+| (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn. *Changed* (*settled*, owner, 1 December 2026, E3): it is **Shown**, **Ghosted** or **Hidden** (G steps on, Shift+G back), behind the selected nodes and behind a sketch; **Ghost opacity** and **Ghost tint** are the machine's preferences | C12, C17 |
 | (new) | **Suppress**: switch a step of the model off without deleting it (the node's `Suppressed`, `"suppressed": true` in the file; Suppressed in the inspector; "Suppress the node", "Unsuppress the node" in the palette; the tool `suppress`). A **suppressed** node is left out as a delete would leave it; a node **off with** one is left out because what it needs is (`OffValue`, its root the suppressed node); **off** says either. Not "disabled", "inactive", "hidden" (a body's eye hides only in the view) or "excluded" | C7, C12 (F15) |
 | "The selected node", with several selected | **The selection** (`AppState.Selection`, a `NodeSelection`): the nodes **selected**, siblings in one block; its **primary** (`AppState.Selected`), the one the view shows and the inspector edits, the last clicked; its **anchor**, where Shift extends from. "Several selected" in words a maker reads, "3 nodes selected"; not "multi-select" there (*proposed*, 22 November 2026) | C15, C26 |
 | (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
@@ -83,7 +83,9 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
 | Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
-| (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026) | C15, C17, C26 |
+| (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026; the keys and the presets *settled*, owner, 1 December 2026, with the row below) | C15, C17, C26 |
+| (new) | **Keys as in…** a program (**Keys as in Fusion**): a **key set**, the keys where that program differs from **Swarf's own**, laid between Swarf's own and **your own keys**. **Navigation as in…** a program (**Navigation as in SOLIDWORKS**): a navigation preset, named for the program whose mouse it follows, in place of a bare preset name; **Swarf's own** is the default of each. A key's **source** on the keys page: Swarf's own, the set or your own. Other programs' names are plain text, never a logo, under one **trademark line** on the keys page and in the guide: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them." **Single-letter keys**: the setting that turns every one-character key off. **Repeat <command>** ("Repeat Fillet"; Enter in the view, the view's menu's first entry, "Repeated: Fillet" on the status line): the last command that made or edited, started again on the selection now; not the **Repeat** node (`flow.repeat`), which is a loop. Not "keymap", "scheme", "profile" or "compatible with" where a maker reads it (*settled*, owner, 1 December 2026, D2 and D7) | C15, C17 |
+| (new) | **Roll**: the view turned about the line of sight, the camera's third angle (Alt+Left, Alt+Right; "Rolled 30°" on the status line). **Level the view** (Alt+Up, the view's menu, the level button beside the view cube): the roll taken away, nothing else changed. Not "twist", "spin" or "bank" where a maker reads it (*settled*, owner, 1 December 2026) | C15, C17 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
@@ -91,7 +93,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 | (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
 | (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
-| (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*) | C28 |
+| (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1) | C28 |
 | (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
 | (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
@@ -3149,6 +3151,10 @@ written inline in an argument.
   show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
   typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
   polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
+  *Changed* (*settled*, owner, 1 December 2026, the keys and navigation entry below): the table stays one table, but as
+  rows of `KeyTable` in the sketching context, so every letter can be changed; and the letters of Swarf's own keys are
+  chosen by what other programs commonly use, this first-letter rule now the fallback where none of them binds a tool.
+  *To change:* the letters are fixed in `SketchTools` today, and the common core (*settled*, owner, 1 December 2026, below) moves several.
   *Settled* (the owner's ruling of 24 November 2026; *proposed* 22 November 2026, with ellipses and splines): **Shift+C
   for Ellipse and Shift+L for Spline**, by
   that rule's second clause (every letter of each name is taken: E Fillet, L Line, I Mirror, P Point, S Select, N Model
@@ -3256,6 +3262,7 @@ written inline in an argument.
   view, as **Model** in the view's bar does: a palette command with its key, like Q's focus, handled with the view's
   other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the Polygon tool's, as every
   letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
+  *Changed* (*settled*, owner, 1 December 2026, E3, C17): G steps through Shown, Ghosted and Hidden, and **Shift+G** steps back.
 - *Proposed* (21 November 2026, the roadmap's phase 2, "double-click to enter"; `view/into-a-sketch-and-small-faults`):
   **what a double-click does, everywhere,** one meaning to each place, none taken from what had one:
 
@@ -3285,8 +3292,10 @@ written inline in an argument.
   waits (which would feel dead to a deliberate click) and over placing it away from the click (a picked face's centre
   can be anywhere).
 - *Proposed* (22 November 2026, the roadmap's phase 3, "reaching things from where you are";
-  `view/reaching-things-from-where-you-are`): **one command, many ways in; a menu where a maker points; the maker's own
-  keys; navigation presets.** No change to the file: keys, presets and menus are the machine's preferences.
+  `view/reaching-things-from-where-you-are`); **its keys and navigation presets *settled*** (owner, 1 December 2026, D1,
+  with the changes the keys and navigation entry after this one makes): **one command, many ways in; a menu where a
+  maker points; the maker's own keys; navigation presets.** No change to the file: keys, presets and menus are the
+  machine's preferences.
   - **A command's one shape.** A palette item (`PaletteItem`) is the command: its title, its key, whether it can be done
     now and why not (`Unavailable`, worked out with the item from the state it was made for), and its run; `Invoke` does
     it or says why not. The palette, every menu entry and the maker's keys call `Invoke`, so a command's reason is the
@@ -3374,8 +3383,15 @@ written inline in an argument.
     don't take it, so it reaches the command there, and outside sketch mode it opens the selected sketch (or the nearest
     above) and chooses the tool, as the palette's entry does. Nothing else has Shift+I: not the view (I alone isolates
     the picked faces), not sketch mode, not a fixed key, not a browser (Ctrl+Shift+I, the developer tools, keeps Ctrl).
+  - *To change* (owner, 1 December 2026, the keys and navigation entry below): the window's key switch and sketch mode's
+    letters go into this one table; the one list of fixed keys becomes a table of head and context (D6); a command may
+    have several keys (D1); Swarf's own and the maker's own get a layer between them, the chosen **Keys as in…** set
+    (D1, D8); and Space stops being fixed in the view, where Swarf's own keeps it for the palette and a set may take it.
   - **Navigation presets** (`Navigation`, C17), the maker's choice on the keys page, kept as `view.navigation`; today's is
-    the default and unchanged. A left drag orbits and Shift+left drag boxes in every preset, so nothing is taken away:
+    the default and unchanged. A left drag orbits and Shift+left drag boxes in every preset, so nothing is taken away
+    (*to change*, owner, 1 December 2026, D3 and D5 below: Swarf's own becomes right drag orbits and left drag boxes,
+    the presets become **Navigation as in…** six programs, and the SOLIDWORKS preset's Shift+middle, which orbits here,
+    zooms):
 
     | Preset | Orbit | Pan |
     |---|---|---|
@@ -3416,9 +3432,320 @@ written inline in an argument.
   - **Pinch and two-finger scroll**: a pinch zooms about the fingers (a Mac's touchpad magnifying, Avalonia.Native's
     `PointerTouchPadGestureMagnify`; a touch screen's two fingers, Avalonia's `PinchGestureRecognizer`), as the wheel does,
     each run of them one step back; a Mac's rotation gesture is left alone, as the view turns like a turntable and never
-    rolls (vision.md); Windows' precision touchpads and the browsers send a pinch as Ctrl with the wheel, which zooms as
+    rolls (vision.md) (*changed*, owner, 1 December 2026, the roll ruling below: it rolls the view); Windows' precision touchpads and the browsers send a pinch as Ctrl with the wheel, which zooms as
     the wheel always has. Two fingers scrolling arrive as the wheel on every platform, and zoom, unless the maker chose a
     scroll that pans. *Not tried on real devices* (none here): every gesture is tested by raising its event headlessly.
+- *Settled* (owner, 1 December 2026, decisions D1 to D10 on the report on other CAD programs' keys and mice, kept
+  outside the repository as `reports/CAD shortcut and navigation schemes.md`; the keys and presets of the entry above
+  were *proposed* on 22 November 2026): **keys and navigation: Swarf's own, as in another program, and your own.** Swarf
+  is unreleased, so **Swarf's own keys and mouse are the bindings most common across other CAD programs**, changed where
+  their users commonly complain (which way the wheel zooms, for one). A program's habits are then a layer that changes
+  only the keys where that program differs. Keys and navigation are the machine's preferences, never the file's, so
+  nothing here changes what a model gives.
+  - **Three layers** (D1). Keys: **Swarf's own** (the common core, below); then, if the maker chooses one, **Keys as
+    in…** a program, a key set that changes only the keys where that program differs from Swarf's own; then **your own
+    keys** on top. Navigation likewise: Swarf's own; then, if chosen, **Navigation as in…** a program; then the maker's
+    own adjustments (the wheel's direction, zooming to the pointer, the trackpad). The report had a set replace Swarf's
+    whole table, as Swarf's letters then clashed with every likely set; the ruling makes Swarf's own the common keys
+    instead, so a set is small.
+  - **Every key goes through the one table** (D1), Swarf's own defaults included: the window's hard-coded key switch,
+    the keys the palette declares and sketch mode's letters (`SketchTools`) all become rows of `KeyTable`, so every key
+    a maker presses can be changed, shown and checked in one place.
+  - **Contexts** (D1). A key belongs to **everywhere**, **the 3D view**, **sketching** or **a text box**. The same key may
+    mean one thing in the view and another in a sketch; a clash is looked for within a context and against everywhere.
+    **A single letter or figure, alone or with Shift, acts only while the view or the sketch has the focus**, as WCAG 2.1
+    success criterion 2.1.4 asks of a one-character key, and **one setting turns them all off** at once (**Single-letter
+    keys**, on by default), keys with Ctrl or Alt still working. The focus rule (`Ui.Keeps`, the node's keys) still
+    comes first: a context is where a key is looked up after the focused control has kept what it uses.
+  - **Several keys per command** (D1): Swarf's own Extrude is E and Shift+E (below); the keys page shows and changes each.
+  - **Stable command ids** (D1): a key is kept against a command's id, never its words. An operation's id (`op.extrude`)
+    is one already; every other command a key can reach gets one, so a palette title can be reworded without losing a
+    key, and a test fails if a set names a command Swarf hasn't got.
+  - **How Swarf's own defaults are chosen** (D1): the binding most common among the programs studied, weighted towards
+    Fusion, Onshape, FreeCAD, SOLIDWORKS, Tinkercad and Shapr3D, changed where their users commonly complain, **each
+    default's reason recorded beside it** (the table below). Swarf's commands that no program has keep the key they have
+    today where it is free. For defaults this replaces the rule that a sketch tool takes its first letter (21 November
+    2026), which stays as the fallback where no program studied binds a command.
+  - **What a maker reads** (D2). The keys page offers **Keys as in…** (Swarf's own, the default; Fusion; Onshape;
+    SOLIDWORKS; FreeCAD) and **Navigation as in…** (the presets below), in place of bare preset names, each with one line
+    in Swarf's own words on what it does. Each key on the page says where it comes from: **Swarf's own**, **the set**
+    ("as in Fusion") or **your own**. Other programs' names are plain text, never a logo. The keys page and the guide
+    carry one line: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their
+    owners; Swarf isn't connected with them." No vendor's text is copied: Swarf maps the same keys and says what they
+    do in its own words. Nothing claims Swarf is compatible with another program beyond its keys and its mouse. The
+    glossary has the words.
+  - **The presets before 1.0** (D3), **Navigation as in…**:
+
+    | Navigation as in… | Orbit | Pan | Zoom by drag | Change from today |
+    |---|---|---|---|---|
+    | Swarf's own (D5) | Right | Middle | — | Was a left drag orbits, right or middle pans |
+    | Fusion | Shift+middle | Middle | Ctrl+Shift+middle | Adds the zoom drag |
+    | Onshape, Tinkercad, Shapr3D | Right | Middle; Ctrl+right; Shift+right | — | Adds Ctrl+right and Shift+right |
+    | SOLIDWORKS | Middle | Ctrl+middle; Alt+middle rolls | Shift+middle; the wheel forward zooms **out** | Mends Shift+middle, which orbits today; adds the roll (owner, 1 December 2026) |
+    | Blender, Creo, NX, SketchUp | Middle | Shift+middle | Ctrl+middle; the wheel forward zooms in (Creo's own is the other way) | Adds the zoom drag |
+    | Plasticity | Middle | Right | — | New |
+    | FreeCAD ("CAD") | A chord: middle held with left or right | Middle | —; the wheel forward zooms in | New |
+
+    Each carries its own wheel direction and box behaviour (D5); where the table says nothing, the wheel forward zooms in
+    (point 10 of the keys batch, owner, 1 December 2026). **Swarf's own and "as in Onshape" both stay**, though they differ only
+    by the right-button pans, as a maker looks for their program's name (point 11). Rhino's (right drag orbits, a right click repeats),
+    CATIA's chords and Inventor's held F-keys come after 1.0.
+  - **The key sets before 1.0** (D3), **Keys as in…**, each only the keys that differ from Swarf's own: **Fusion**;
+    **Onshape**; **SOLIDWORKS** (Ctrl+1 to 8 for the views where D6 allows them, S for the palette, Enter to repeat as
+    D7 has it, Space for a chooser of views); **FreeCAD**, single keys only (0 to 6 for the views, the sketch's
+    constraint letters; D4). No set for Creo, CATIA, NX, Solid Edge or Inventor, which ship few keys and whose users'
+    habits are in the mouse; Plasticity and Blender sets later, if makers ask.
+  - **No two-key sequences before 1.0** (D4), such as FreeCAD's V, F. The FreeCAD set gives single keys (0 to 6 for the
+    views; H, V, C and D in a sketch; Space to show or hide), and the guide's FreeCAD page maps its common sequences to
+    Swarf's keys ("V, F: press F"). Revisited after 1.0 if FreeCAD's users ask. **The saved keys' format leaves room for
+    a two-key entry**, so one can be added later without a change of format.
+  - **Swarf's own mouse is Onshape's** (D5). **Right drag orbits**, **middle drag pans**, **the wheel rolled forward
+    zooms in** about the pointer, and **a still right click opens the menu** (the click's slop decides, as now). **A left
+    drag on empty space draws a box**: left to right takes what is wholly inside, right to left what it crosses; Shift
+    adds to the picks, Ctrl toggles (Cmd on a Mac, where Ctrl with the main button is the menu). A left drag that starts
+    on something with a drag of its own (a handle, a sketch's geometry, the view cube) keeps it; **a left drag from a
+    model's face draws a box too** (point 4 of the keys batch, owner, 1 December 2026). **A trackpad is a setting of its own**:
+    two fingers dragged orbit, Shift with them pans, a pinch zooms, a left drag boxes. Avalonia can't tell a trackpad
+    from a wheel, so it is never guessed: on a Mac the first-run question asks **"Trackpad or mouse?"**, and the keys page
+    changes it (point 5, owner, 1 December 2026, in place of "on by default on a Mac"). **Left drag orbits** stays as an option
+    of each preset. *To change:* a left drag orbits and Shift+left drag boxes in every preset today (`Navigation.Drag`,
+    C17), the touchpad is today's "a scroll that pans" check box, and the tests that orbit by a left drag change with it.
+  - **Fixed keys are by head and context** (D6), not one list:
+
+    | Keys | With the 3D view's focus (sketching included) | In a list, a text box or the graph |
+    |---|---|---|
+    | Ctrl+1 to Ctrl+8 (Cmd on a Mac) | May be given on the desktop; refused in the browser and the VS Code viewer, which take them | Fixed |
+    | The arrows, Shift+arrows, Alt+arrows | May be given, on every head (Swarf's own: turn the view 15°, 90°, and roll) | Fixed: the control's or the graph's |
+    | Ctrl+arrows | May be given on Windows and Linux (Swarf's own: pan); refused on macOS (the system's) and in the VS Code viewer | Fixed |
+    | Space; Home, End, Page Up, Page Down | May be given | Fixed |
+    | Enter | Swarf's own repeats (D7, below); may be given | Fixed |
+    | **Always fixed**: Esc, Tab, Delete, Backspace, F1; Ctrl+Z, Y, C, X, V, A; Ctrl+K, N, O, S; the platform's and the browser's (Cmd+Q, W, H, M; a browser's Ctrl+T, W, L, R; F11, F12, Alt+F4) | Fixed | Fixed |
+
+    The VS Code viewer also refuses whatever VS Code itself binds. Refusals know the platform: Ctrl+arrows and Cmd+H and
+    Cmd+M on macOS, the Windows key's chords on Windows, Alt+F1 to F8 on GNOME. **A set that uses a key a head refuses
+    still loads there**: the keys page says which key and offers another way in (SOLIDWORKS's Ctrl+1 in the browser:
+    Shift+1). *To change:* `KeyTable.Fixed` is one list today, for every head and every focus.
+  - **Enter repeats the last command** (D7), in Swarf's own keys, **only while the 3D view has the focus and nothing is
+    pending**: no question asked, no selector being filled, no sketch shape being drawn, nothing being typed. Otherwise
+    Enter keeps its meaning (C15's owners of Enter, above). What repeats is a command that makes or edits (Fillet,
+    Extrude, Hole here…), never undo, redo, delete, save, a view or a selection. A repeat starts the command afresh on
+    the selection there is now, asking what it always asks. The view's menu's first entry is **Repeat <command>**
+    ("Repeat Fillet"), and the status line says "Repeated: Fillet".
+  - **A set, and your own keys** (D8). **The maker's own keys always win over a set.** Choosing a set that clashes with
+    them asks once, listing each clash, with **Keep mine** (the default), **Use the set's** and **Choose one by one**; with
+    no clash, nothing is asked. Nothing is merged silently, and the keys page shows each key's source. Going back to
+    Swarf's own keeps the maker's keys; **Reset to the set** clears them, after asking. The preferences keep the set
+    chosen and the maker's changes on top of it, never a copy of the set, so a later fix to a set's table reaches the
+    maker.
+  - **A 3D mouse** (D9). On Linux, through libspnav (BSD-3; spacenavd runs as its own service), built with the
+    navigation table (the roadmap's keys step 3) behind it. A spike (`spike/3d-mouse`, its write-up in `docs/spikes/`)
+    reads 3Dconnexion's current licence at its source and quotes it whole, confirms how Blender and FreeCAD reach a 3D
+    mouse on Windows and macOS (believed to be raw HID on Windows and a driver framework loaded at run time on macOS,
+    neither checked), and tries reading the device directly on Windows. No vendor's SDK goes into the repository until
+    the owner has read its terms. The owner decides Windows and macOS from the write-up; it doesn't hold up 1.0.
+  - **The first-run question** (D10): **"Which CAD program are you used to?"**, answered by Fusion, Onshape, SOLIDWORKS,
+    FreeCAD, Tinkercad or Shapr3D, Blender, Creo or NX, Plasticity, or **None, or I'm new** (the default: Swarf's own).
+    The answer sets both **Navigation as in…** and **Keys as in…**; a program with no key set gets its preset and Swarf's
+    own keys. It can be skipped (**Ask me later**, or Esc) and changed later on the keys page, where the two stay separate
+    settings. On a Mac it also asks **"Trackpad or mouse?"** (point 5 of the keys batch, owner, 1 December 2026), as Avalonia can't
+    tell them apart; elsewhere the trackpad setting starts off, changeable on the keys page. The desktop asks once; the
+    browser once in each browser; the VS Code viewer never; tests and the command line never. Afterwards the status line
+    says once where to change it.
+  - **To change**, where today's code differs from these rulings: a left drag orbits (D5); Space is fixed as the palette
+    (D6); one list of fixed keys (D6); sketch mode's letters fixed in `SketchTools`, outside the table (D1); the
+    SOLIDWORKS preset's Shift+middle orbits (D3); one key per command (D1); commands without an operation's id kept by
+    their title (D1); the camera never rolls (the roll ruling). The roadmap's "Keys and navigation, before 1.0" has the order of work.
+- *Settled* (owner, 1 December 2026, the keys batch: the common core and the four sets as proposed, with the fifteen open
+  points as recommended but for the changes said here, and point 6 replaced by the roll ruling below; *proposed* the same
+  day): **Swarf's own keys, the common core.** Settled with it: a key is kept against an operation's id, and every
+  command now kept by its title gets an id of its own (point 1); a command keeps Swarf's own key as a second key unless
+  the set gives that key away (2); S for the palette and Enter to repeat are the core's, not the SOLIDWORKS set's (3);
+  F2, the Menu key, Shift+F10, F10, Ctrl+P, Ctrl+Space, Ctrl+Shift+S and + and − stay fixed (7); "the 3D view's focus"
+  includes sketch mode (9); the trademark line is written in full (13); the chooser of views and Show or hide what's
+  picked are made in the roadmap's keys step 2 (14). **Figures and punctuation are physical keys** (15): Shift+1, /, .,
+  [, ], ` and the rest are the key in that place on the keyboard, whatever it prints, and the keys page, the menus and
+  the guide show the label the maker's own layout gives it; tested with UK, German and French layouts. Each row says why: the programs whose binding it is, with "‡" where
+  the report could not confirm it. Ties are broken first by how many of the six weighted programs share a binding, then
+  by the binding that takes no key from anything else, then by Fusion's habit (the largest maker audience, in the
+  report's judgement). A command a set gives a key keeps Swarf's own key as well, unless the set gives that key to
+  something else. "Today" is `integration/offline` on 1 December 2026.
+
+  *The mouse, in the view*
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Orbit | Right drag | D5; Onshape, Tinkercad, Shapr3D | Left drag |
+  | Pan | Middle drag; Shift+right drag; Ctrl+right drag | Onshape, Tinkercad, Shapr3D: middle; Tinkercad, Shapr3D: Shift+right; Onshape: Ctrl+right. The right-button pans serve a mouse with no middle button (beyond D5, which names only the middle) | Right or middle drag |
+  | Zoom | The wheel, forward zooms in, about the pointer | D5; Onshape. SOLIDWORKS's and Creo's opposite way is the one their users complain of | The wheel, about the pointer |
+  | Box | Left drag on empty space; left to right inside, right to left crossing; Shift adds, Ctrl (Cmd) toggles | D5; Fusion, SOLIDWORKS: a left drag, the same direction rule | Shift+left drag |
+  | The menu | A still right click | Every program studied | The same |
+  | Fit all | A double click of the middle button | SOLIDWORKS; Fusion ‡; Solid Edge, AutoCAD, Inventor ‡ | — |
+  | Previous, next view | The mouse's back and forward buttons | Swarf's own (a browser's habit) | The same, on the desktop |
+  | What's under the pointer | A long press; Alt+wheel | Fusion: a long press | The same |
+  | A trackpad | Two fingers orbit; Shift and two fingers pan; a pinch zooms | D5; Shapr3D, Blender on a Mac | Two fingers zoom, or pan |
+
+  *Views* (the 3D view's context)
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Fit all | F | SOLIDWORKS, Onshape; FreeCAD's V, F. Fusion's F is Fillet, which keeps Shift+F | F |
+  | Fit the selection | / | No two of the six agree: Tinkercad's F is fit all's here, FreeCAD's is a sequence; Plasticity's focus is /. Weak: none at all is the other choice | — |
+  | Zoom in, out | Shift+Z, Z; Page Up, Page Down | SOLIDWORKS, Onshape: Shift+Z, Z; FreeCAD: Page Up, Page Down | — |
+  | Front, back, left, right, top, bottom, isometric | Shift+1 to Shift+7 | Onshape, the one of the six whose view keys work in a browser; SOLIDWORKS's Ctrl+1 to 8 are the desktop's only (D6), FreeCAD's bare figures take 5 | — |
+  | Isometric, a second key | Home | FreeCAD | — |
+  | Look square at the picked face (again flips it) | N | Onshape; SOLIDWORKS's Ctrl+8 is the desktop's only | A double click on a face |
+  | Perspective or orthographic | 5 | Blender, Plasticity (the keypad's 5, which Swarf folds into 5) | 5 |
+  | Section | Shift+X | Onshape | — (a button in the VS Code viewer) |
+  | Previous, next view | [, ] | Swarf's own; none of the six binds it (SOLIDWORKS's Ctrl+Shift+Z is redo here) | [, ] |
+  | Turn the view 15° | The arrows | SOLIDWORKS, Onshape; D6 | — (the arrows are the graph's) |
+  | Turn the view 90° | Shift+arrows | SOLIDWORKS, Onshape; FreeCAD's Shift+Left and Shift+Right | — |
+  | Roll 15°, 90° | Alt+Left, Alt+Right; Alt+Shift+Left, Alt+Shift+Right (Ctrl+Alt+Left, Right where a head can't hold Alt+Left) | SOLIDWORKS: Alt+Left and Right; the roll ruling below | — |
+  | Level the view | Alt+Up | The roll ruling below | — |
+  | Pan by keys | Ctrl+arrows (Windows, Linux); Ctrl+Shift+arrows (every platform, once tried on macOS and Windows; where it clashes, the pan is the mouse's only: point 8) | SOLIDWORKS: Ctrl+arrows; Onshape: Ctrl+Shift+arrows, which gives a Mac a way where D6 refuses Ctrl+arrows | — |
+
+  *Selection*
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Select all | Ctrl+A (fixed) | Every program | The same |
+  | Let go of the picks | Esc (fixed) | Every program | The same |
+  | List what's under the pointer | L (the view) | Swarf's own; Onshape's ` and FreeCAD's G, G go to their sets | L |
+
+  *Sketching* (the sketching context; Swarf's own letters that no program uses keep theirs where free)
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Select | S | Swarf's own | S |
+  | Line | L | Fusion, Onshape, Shapr3D; FreeCAD's G, L | L |
+  | Spline | Shift+L | Swarf's own (owner, 24 November 2026) | Shift+L |
+  | Rectangle, by its corners | R | Fusion, Shapr3D; FreeCAD's G, R (Onshape's R draws from the centre) | R |
+  | Centre rectangle | Shift+R | Swarf's own; Onshape's R | Shift+R |
+  | Circle | C | Fusion, Onshape, Shapr3D; FreeCAD's G, C | C |
+  | Ellipse | Shift+C | Swarf's own (owner, 24 November 2026) | Shift+C |
+  | Arc | A | Onshape, Shapr3D; FreeCAD's G, A | A |
+  | Tangent arc | Shift+A | Onshape | T |
+  | Three-point arc | — | Its Shift+A goes to the tangent arc, the one of the two a weighted program binds | Shift+A |
+  | Point | P | Swarf's own | P |
+  | Polygon | G | Shapr3D | G |
+  | Rounded rectangle | U | Swarf's own | U |
+  | Slot | — | Its O goes to Offset | O |
+  | Offset | O | Fusion, Onshape, Shapr3D | — |
+  | Fillet a corner | Shift+F | Onshape (E goes to Equal) | E |
+  | Trim | T | Fusion, Shapr3D; FreeCAD's G, T (NX, Plasticity too); Onshape's M | X |
+  | Extend | X | Onshape | D |
+  | Mirror | M | Tinkercad's M mirrors; I goes to measuring | I |
+  | Pattern in a line | Shift+I | Swarf's own (owner, 24 November 2026) | Shift+I |
+  | Model edge | N | Swarf's own: Fusion's P and Onshape's U are Point's and Rounded rectangle's here | N |
+  | Construction | Q | Onshape (Fusion's X is Extend's here, as Onshape has it) | — |
+  | Dimension | D | Fusion, Onshape, FreeCAD (Inventor, NX too) | — (D extends) |
+  | Horizontal, vertical | H, V | Onshape, FreeCAD | — |
+  | Equal | E | Onshape, FreeCAD | — |
+  | Tangent | Shift+T | Shapr3D and Blender's CAD Sketcher put constraints on Shift with a letter; Onshape's and FreeCAD's T is Trim's here | — |
+  | Parallel | Shift+P | FreeCAD's P with Shift, as P is Point; Shapr3D's and CAD Sketcher's Shift+P ‡ | — |
+  | Perpendicular | Shift+N | FreeCAD's N with Shift, as N is Model edge | — |
+  | Concentric | Shift+O | Onshape | — |
+  | Coincident | — | Onshape's I and FreeCAD's C disagree, and both are taken | — |
+  | Measure, Clear the pinned measurements | I, Shift+M | As in the view (General, below) | M, Shift+M |
+  | A polygon's sides; a size typed; Enter; Esc; Alt held | + and −; a figure; finishes a spline, opens a dimension; steps back; no inference | Swarf's own, as today | The same |
+
+  *Features* (the 3D view's context)
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | Sketch | Shift+S | Onshape; owner, 24 November 2026 | Shift+S |
+  | Extrude | E; Shift+E | Fusion, Shapr3D (Inventor, Plasticity): E; Onshape: Shift+E, kept (owner, 24 November 2026) | Shift+E |
+  | Revolve | Shift+W | Onshape (Shapr3D's V) | — |
+  | Fillet | Shift+F | Onshape; owner, 24 November 2026. Fusion's and Shapr3D's F is fit all's here | Shift+F |
+  | Hole | H; Shift+H | Fusion (Inventor): H; Shift+H kept (owner, 24 November 2026) | Shift+H |
+  | Move | M; Shift+V | Fusion, Shapr3D (SketchUp): M; Shift+V kept (owner, 24 November 2026) | Shift+V |
+  | Chamfer, Shell, Pattern, Mirror | — | No two of the six agree; Shapr3D's F and H are taken | — |
+
+  *General*
+
+  | Action | Swarf's own | Why | Today |
+  |---|---|---|---|
+  | The palette | Ctrl+K everywhere; Space and S in the view | Fusion, SOLIDWORKS, Onshape: S opens their finder of commands; Ctrl+K and Space are Swarf's own (vision.md) | Ctrl+K, Space |
+  | Repeat the last command | Enter, in the view (D7) | SOLIDWORKS | — |
+  | Undo, redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z (fixed) | Every program | The same |
+  | Delete | Delete; Backspace on a Mac (fixed) | Every program | The same |
+  | Pin the measurement | I | Fusion. Onshape's [ and Tinkercad's R each have one program too; Fusion's breaks the tie | M |
+  | Clear the pinned measurements | Shift+M | Swarf's own | Shift+M |
+  | Peel the face under the pointer | V | Fusion's V shows or hides; Onshape's Y does too, and both are free, so Fusion's breaks the tie. H goes to Hole | H |
+  | Isolate the picked faces | . | Plasticity; I goes to measuring (Onshape's Shift+I is Pattern in a line's) | I |
+  | Show all | A | Swarf's own | A |
+  | The rest of the model | G | Swarf's own | G |
+  | Focus on the selected shape | Q | Swarf's own | Q |
+  | New, open, save, save as, the guide, the next and previous problem | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, F1, F8 and Shift+F8 | Every program; Swarf's own for problems | The same |
+  | The graph's keys (name, duplicate, suppress, group, move, copy, cut, paste) | As settled above | Swarf's own | The same |
+
+  The five Shift keys the owner settled on 24 November 2026 stay, as second keys where the core adds a single letter.
+  **The conflicts, resolved:** F is fit all (SOLIDWORKS, Onshape, FreeCAD's V, F; Tinkercad's F fits the selection) against Fusion's fillet, so
+  Fillet keeps Shift+F and the Fusion set gives F to Fillet and F6 to fit all; T is Trim (Fusion, Shapr3D) against
+  Onshape's and FreeCAD's tangent, so tangent is Shift+T; X is Extend with Construction on Q (both Onshape's, not a
+  made-up key) against Fusion's X for construction; M is Move in the view (Fusion, Shapr3D) and Mirror in a sketch
+  (Tinkercad), so pinning a measurement moves to Fusion's I and isolating to Plasticity's "."; H is Hole (Fusion) and
+  peeling moves to Fusion's V; O is Offset (three of the six), so Slot loses its letter; E is Equal (Onshape, FreeCAD), so
+  a sketch's fillet takes Onshape's Shift+F; D is Dimension, so Extend takes X.
+
+  *The sets, only the keys that differ from the core* (settled with it).
+
+  **Keys as in Fusion**
+
+  | Action | As in Fusion | Swarf's own, and what then has no key |
+  |---|---|---|
+  | Fillet | F | Shift+F, which it keeps |
+  | Fit all | F6 (on the desktop; the browsers take F6, so there the keys page offers a double click of the middle button) | F |
+  | Construction (sketching) | X | Q; Extend has no key, as Fusion has none |
+  | Model edge (sketching) | P | N; Point has no key |
+
+  **Keys as in Onshape**
+
+  | Action | As in Onshape | Swarf's own, and what then has no key |
+  |---|---|---|
+  | Isolate | Shift+I (the view; in a sketch Shift+I stays Pattern in a line) | . |
+  | Peel (hide) | Y | V |
+  | Show all | Shift+Y | A |
+  | Measure | [ | I; Previous view has only the mouse's back button |
+  | The palette | Alt+C | Ctrl+K, Space, S |
+  | List what's under the pointer | ` | L |
+  | Turn the view 5° | Ctrl+arrows (Windows, Linux) | Pan keeps Ctrl+Shift+arrows, Onshape's own |
+  | Rectangle by its corners, centre rectangle (sketching) | G, R | R, Shift+R; Polygon has no key |
+  | Trim (sketching) | M | T; Mirror has no key |
+  | Tangent (sketching) | T | Shift+T |
+  | Model edge (sketching) | U | N; Rounded rectangle has no key |
+  | Coincident (sketching) | I | — |
+  | Parallel, perpendicular (sketching) | B, Shift+L | Shift+P, Shift+N; Spline has no key |
+  | Midpoint, symmetric, fix (sketching) | Shift+M, Shift+Q, Shift+J | —; clearing measurements has no key in a sketch |
+
+  **Keys as in SOLIDWORKS**
+
+  | Action | As in SOLIDWORKS | Swarf's own |
+  |---|---|---|
+  | Front, back, left, right, top, bottom, isometric, look square | Ctrl+1 to Ctrl+8 (the desktop; elsewhere the keys page offers Shift+1 to 7 and N) | Shift+1 to Shift+7, N |
+  | Choose a view | Space | Space opens the palette; Ctrl+K and S still do |
+
+  S for the palette, Enter to repeat, F, Z, Shift+Z and the arrows are Swarf's own already, so the set needn't carry them.
+
+  **Keys as in FreeCAD** (single keys, D4)
+
+  | Action | As in FreeCAD | Swarf's own, and what then has no key |
+  |---|---|---|
+  | Isometric, front, top, right, back, bottom, left | 0, 1, 2, 3, 4, 5, 6 | Shift+7, Shift+1, Shift+5, Shift+4, Shift+2, Shift+6, Shift+3; Perspective or orthographic has no key |
+  | Show or hide what's picked | Space | Space opens the palette; Ctrl+K and S still do |
+  | Coincident (sketching) | C | —; Circle takes Shift+C, so Ellipse has no key (point 12) |
+  | Parallel, perpendicular, tangent, symmetric (sketching) | P, N, T, S | Shift+P, Shift+N, Shift+T, —; Point, Model edge, Trim and Select have no key |
+- *Settled* (owner, 1 December 2026, before 1.0; it replaces point 6 of the keys batch): **the view can roll.** The camera
+  gains a third angle, a **roll** about the line of sight, on top of its turn and tilt. Orbiting is still a turntable's,
+  but a drag is read in the rolled screen's directions, so orbiting while rolled follows the screen as the maker sees it.
+  **Alt+Left** and **Alt+Right** roll 15°, **Alt+Shift+Left** and **Alt+Shift+Right** 90°; the SOLIDWORKS preset adds
+  **Alt+middle drag**; a Mac's **rotate gesture** rolls. **Level the view** takes the roll away and nothing else (moved
+  there smoothly, the angle, zoom and pivot kept): **Alt+Up** by default, an entry on the view's menu, and a **level
+  button beside the view cube**, shown only while the view is rolled; the cube tilts with the roll, and the status line
+  says "Rolled 30°". The standard views (Shift+1 to 7, Home, a face of the cube) set the roll to nought; **N** looks
+  square at the face in the upright frame first, and N again (or Alt+Shift+arrows) turns it in 90° steps; fit, zoom and
+  orbit keep the roll. Alt+Left is tried in Chrome, Firefox, Safari and the VS Code viewer; a head that can't hold it
+  rolls by **Ctrl+Alt+Left** and **Ctrl+Alt+Right**, which its keys page says. vision.md's camera says it in the owner's
+  words.
 - *Proposed* (22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
   selected node's handles, on one pattern for every tool.** No change to the file: handles are never saved or undone.
   - **Declared by the parameter** (`Parameter.Grips`, C11): from the node's inputs as the evaluator gave them, where the
@@ -4058,6 +4385,9 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   selections, but has no live regions, so on Linux the announcements aren't heard unless the screen reader reads a
   name's change of its own accord. **The browser head reaches nothing**: it draws the whole app to a canvas, and
   Avalonia's browser head builds no accessibility tree. Nothing of this has been heard on a real screen reader yet.
+- *Settled* (owner, 1 December 2026, C15's keys and navigation, D1): **a one-character key acts only while the view or
+  a sketch has the focus, and one setting (Single-letter keys) turns them all off**, as WCAG 2.1's success criterion
+  2.1.4 asks. *To change:* sketch mode's letters can be neither changed nor turned off today.
 - **Keys.** Every control named can be reached by Tab, or by a key where it isn't a tab stop: sketch mode's typing box
   (a figure typed in the view), a number box's step buttons (Up and Down in its box), the graph's rows and the palette's
   results (the arrows). **Tab, and the tree, go down the view as it is drawn**: its parts are laid out top to bottom in
@@ -4771,6 +5101,18 @@ node after the selected one, named after the file, one undo step. Every head imp
   typed. With no pointer, the points and the distance are boxes in the inspector. **Hide the reference image** is the
   view's alone, as a body's eye is (`ViewOptions.HiddenPictures`; Show all faces and shapes brings it back), and Suppress
   works on it as on any node.
+  *Changed* (*settled*, owner, 1 December 2026, E1; not yet built): **a reference image can be made easier to draw over.** The
+  picture's own transparency is honoured. New properties of the node, beside its Opacity: **Transparent colour** (off by
+  default; chosen by picking a point of the picture in the view, or typed as a hex colour), with its **Tolerance**
+  (0 to 100%, how far from the colour a pixel may be and still go) and a **soft edge**, so a pixel just past the tolerance
+  fades rather than cutting off hard; **Invert colours** and **Invert lightness** (each colour's lightness in HSL, L,
+  made 1 − L, so a dark drawing on white becomes light on dark and keeps its hues), two check boxes, not one;
+  **Greyscale**, a check box; and **Contrast**, a slider. They are applied in **one fixed order, said in the guide and the
+  inspector's help**: the file's own transparency, the transparent colour, greyscale, the inversions, contrast, then
+  opacity. **They are properties of the node, saved in the file**, so the next file-format draft adds them (35, after
+  draft 34, unless another lane takes it first), and they must land **before the format freeze (F13)**; a file without
+  them means each off, and contrast unchanged. **Worked out once for each change**, on the decoded picture, off the UI
+  thread, and kept (cached) until the picture or one of them changes, so a drag in the view never redoes it.
 - **A document's text in the exported C# is never code** (*added* by the review, 23 November 2026, *proposed*; C9): a
   picture's file name holding U+2028 had ended its comment. There are two ways in (`CodeText`): `Comment` (every line
   ending C# knows, CR, LF, U+0085, U+2028 and U+2029, and every control character a space, and `*/` broken) and
@@ -5398,6 +5740,16 @@ one day warn of (K-40b).
     mode (which has the model behind the sketch), while choosing, while showing a selector's selection, while focused
     (focus ghosts the shapes it's among), or while the selected node failed (its marks are what's looked at; the end
     after it hasn't run). The end selected, or nothing selected, the view is exactly as it was.
+  - *Changed* (*settled*, owner, 1 December 2026, E3; not yet built): **the rest of the model has three states**, said by name in
+    the view's bar and on the status line: **Shown** (drawn as the model is, but still never picked), **Ghosted** (faded
+    and tinted, as today) and **Hidden**. **G** steps on through them and **Shift+G** steps back. Two preferences of the
+    machine, never in the file: **Ghost opacity** (5 to 90%, today's by default) and **Ghost tint** (a colour, today's
+    grey by default, or **No tint**, which keeps each body's own colour, faded). It applies **behind the selected nodes**
+    (with several selected, everything not among them) and **behind a sketch in sketch mode**, which remembers a state of
+    its own (the model behind the sketch, above); on the desktop and in the browser, the VS Code viewer later. In every
+    state it is **never picked**; **Fit all fits what is drawn** (so a hidden rest is left out, a change from "the ghost
+    included" above); the command is **disabled, saying why, when the selection is the whole model** (the end selected,
+    or nothing). **Colour is never the only cue**: the state's name is always said in words.
   - **Whether the end uses the node.** Said where the selected node comes before the end and the end doesn't use it,
     however indirectly: a node with blocks uses each block's last node, a list every item, a group every named node
     and its shape, a sketch every node in it. A node after the end (a sketch begun) isn't said to be unused: it can't
@@ -5491,6 +5843,16 @@ one day warn of (K-40b).
   desktop's viewer turns a Mac's `PointerTouchPadGestureMagnify` and a touch screen's `Pinch` into `Magnify`, and gives the
   wheel's sideways delta; the browser's sends the sideways steps as an event of their own before the wheel's, and Ctrl on
   a Mac as the menu's key. Today's bindings are `NavigationSettings.Default`.
+  *To change* (owner, 1 December 2026, C15's keys and navigation, D3, D5 and D9): `Navigation` becomes rows of (button,
+  keys held) to an action (orbit, pan, zoom, roll, box), each decided when the drag starts and held until the button is
+  let go; a left drag on empty space boxes in Swarf's own, and orbiting by it is a preset's option; each preset carries
+  its wheel's direction; a trackpad is a setting of its own; a 3D mouse on Linux drives the camera through the same
+  session. *Settled* (owner, 1 December 2026, the roll ruling in C15): **the camera has a roll** about the line of sight
+  beside its turn and tilt, a drag read in the rolled screen's directions; **Level the view** takes it away, the view
+  cube tilts with it and gains a level button while rolled, and the standard views and the cube's faces set it to
+  nought. **To check:** the browser's viewer (`webgl.js`, line 20) takes every button but the left and the middle as the
+  right, so a mouse's back and forward buttons may pan or open the menu there, where the desktop steps through the
+  camera's history.
 
 - *Proposed* (22 November 2026, `view/handles-and-placement`; C15's handles): **handles are a host command**
   (`ViewerSession.Grips`, each a `GripMark`: an arrow or a ring, its value's words and whether it is refused or has the
@@ -6400,7 +6762,9 @@ Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is re
   palette's descriptions say which.
 - **Sketch mode on the sketch's plane:** the drawing plane is the sketch's, and entering it, or the plane moving, turns
   the camera to look square at it, against its normal (on XY, straight down, as before; the turntable never rolls, so
-  on a face facing down X runs as the frame has it, seen from below). Its marks, notes, the size and dimension boxes,
+  on a face facing down X runs as the frame has it, seen from below). *Changed* (owner, 1 December 2026, the roll ruling in C15):
+  looking square at a plane sets the roll to nought, so the sketch is seen in its upright frame first; N again, or
+  Alt+Shift+arrows, turns it in 90° steps. Its marks, notes, the size and dimension boxes,
   the toolbar and the arrows of what's free are worked out in the sketch's own XY and put on the plane at the view's
   edge (`ModelView.World`, `Local`); clicks and drags are read back into it. **It keeps the plane it knows**
   (`SketchMode.Frame`, kept on entering and as results come in, `SketchCommands.Frame`) while the results are of an
