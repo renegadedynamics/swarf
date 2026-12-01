@@ -1615,6 +1615,21 @@ readings, the assistants' "Result", an export's check of its mesh (`BodyMeshes`)
 the panel), a part placed into another (`Placing.Overlap`) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
 copies, a thread's or taper's own measure against its formula, a body's identity in the view) stay Kerf's usual figure,
 measured alike on both sides.
+*Changed* (*proposed*, 1 December 2026, `fix/kerf-warnings-everywhere`, PR A of four): **a volume's warnings travel
+with the figure.** What Kerf warns in measuring a volume, finely or by its usual figure, is kept on the cache's entry with
+the figure (`Volumes.Figure.Warnings`; a compound's, each part's), so every reader finds them, the first or the hundredth,
+in a node or not. A measure is made apart from whoever asked for it, in an empty flow (Kerf's cancellation alone carried
+in), so its warnings never land in the asker's capture by accident, and **a worker inherits nobody's flow** (started with
+the flow suppressed), so a node whose warm happened to start one never says the warnings of what it measures for others. A
+node is given a figure's warnings where **its own asking measured it** (its check that it made a volume measured the usual
+figure afresh, or its warm waited for a fine figure not yet kept: the node that made a shell says the shell's), and where
+**its own decision reads it** (`Volumes.ForDecision`: a part placed into another, a hole's cut behind its face; each
+distinct warning once for the decision, however many of its figures share it; and a solid refused for having no volume,
+on the refusal); a node that only reads a figure kept already, such as a Move after the shell, says nothing, so a shell's
+warning isn't said again by every Move after it. Where no empty flow can be had (a browser without threads) a node's
+measure is made in place inside a capture of Kerf's own, so the entry keeps the warnings and the node, which Kerf raises
+them into too, is given them once. Showing them beside the figure (the inspector, Measure, Check fit, an export, the
+assistants) is the next step.
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to

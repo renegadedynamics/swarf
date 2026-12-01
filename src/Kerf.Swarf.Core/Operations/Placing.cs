@@ -405,6 +405,9 @@ public static class Placing
         // reads its kept figures, said unconfirmed where the finer measure failed.
         System.Func<Part, double> measure = Fine;
         // <not-exported>
+        // The three figures measured together for the decision, their warnings the node's, each once (ForDecision); read
+        // from what is kept after.
+        _ = Volumes.ForDecision(shared, placed, target);
         measure = part => Volumes.Of(part).Value;
         // </not-exported>
         var volume = measure(shared);

@@ -238,11 +238,37 @@ public static partial class BuiltIn
     /// <summary>
     /// What an operation gave, unless it is a solid with no volume, which is an error (F10's review: a circle on XY
     /// revolved about Z gave a part of volume 0, shown as though it were one). Every operation's result passes here,
-    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause.
+    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause. Kerf's warnings in measuring
+    /// the figure are the node's where this measured it afresh (<see cref="Volumes.Usual"/>), and the refusal's where the
+    /// figure refuses it; a figure kept already (a Move's, of a shell measured before it) passes saying nothing, so a shell's
+    /// warning isn't said again by every Move after it.
     /// </summary>
-    public static Value WithVolume(Operation operation, Value value) =>
-        value is PartValue { Part: var part } && (part.Solids().Count == 0 || Volumes.Usual(part) < 1e-9)
-            ? new ErrorValue(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
+    public static Value WithVolume(Operation operation, Value value)
+    {
+        if (value is not PartValue { Part: var part })
+        {
+            return value;
+        }
+
+        if (part.Solids().Count > 0)
+        {
+            var usual = Volumes.Usual(part, out var said);
+            if (usual.Value >= 1e-9)
+            {
+                return value;
+            }
+
+            if (!said)
+            {
+                Warned.KeepOnce(usual.Warnings);
+            }
+        }
+
+        return NoVolumeOf(operation);
+    }
+
+    private static ErrorValue NoVolumeOf(Operation operation) =>
+        new(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
             {
                 Try = operation.Id == "op.revolve"
                     ? "A sketch turned about an axis square to its plane only turns within that plane, as a circle on XY does about Z. " +
@@ -250,8 +276,7 @@ public static partial class BuiltIn
                       "with the sketch to one side of it; or draw " +
                       "the sketch on a plane that holds the axis (XZ or YZ, for Z)."
                     : "Check its sizes, and that what it works on has a volume.",
-            }
-            : value;
+            };
 
     /// <summary>The error of an operation whose solid has no volume.</summary>
     public const string NoVolume = "swarf.no-volume";

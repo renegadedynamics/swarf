@@ -530,6 +530,10 @@ how to use it all.
   fit round, each checked against the copies before it is given. Copies that only touch say nothing. Where they're meant to overlap (a star of six from one box), the new
   switch **Meant to overlap**, under More options and saved in the file, says nothing of it; the warning's **They're
   meant to overlap** button switches it on. Files from an earlier development build aren't opened (draft 33).
+- **A warning Kerf gives in measuring a volume stays with the figure,** for whoever reads it later, rather than being
+  not only by the node that measured it, and never by a node that only happened to start the measure for another. The
+  node that measured it says it, and so do a part placed into another and a hole's cut where their figures rest on it,
+  once each; a Move after a shell doesn't say the shell's again.
 
 ### Editing a sketch in the view
 
