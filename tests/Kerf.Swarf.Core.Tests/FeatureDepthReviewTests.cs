@@ -914,4 +914,38 @@ public sealed class FeatureDepthReviewTests
         var thrown = Assert.Throws<TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
         Assert.StartsWith(error.Code + ": " + error.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
     }
+
+    // Where Kerf says a taper's outline changes shape is said rounded up to a hundredth from its bound less a millionth
+    // (Kerf's tolerance): to the nearest, a bound of 2.344 read "past 2.34", and a Distance of 2.342 builds past that.
+    [Theory]
+    [InlineData(2.344, "2.35")]
+    [InlineData(2.3400011, "2.35")]
+    [InlineData(2.3400005, "2.34")]
+    [InlineData(2.34, "2.34")]
+    [InlineData(2.3399999999, "2.34")]
+    [InlineData(1.0000000002, "1")]
+    public void Where_Kerf_says_a_taper_changes_shape_is_said_rounded_up(double bound, string said)
+    {
+        Assert.Equal(said, FeatureDepth.Past(bound));
+        Assert.True(double.Parse(said, System.Globalization.CultureInfo.InvariantCulture) >= bound - 1e-6);
+    }
+
+    // Where Swarf's search found it fails is said at or past the true point, which lies in (fits, fails]: the hundredth over
+    // the last place that held where a probe there fails, else the hundredth over the first place found failing. From the
+    // last place that held alone, a true point of 2.34015 read 2.34, and a Distance of 2.3401 builds.
+    [Theory]
+    [InlineData(2.3401, 2.3402, 2.34015, 2.35)]
+    [InlineData(2.3399, 2.3401, 2.34, 2.34)]
+    [InlineData(2.3399, 2.3401, 2.34005, 2.35)]
+    [InlineData(3.99999, 4.00003, 4.0, 4.0)]
+    [InlineData(3.99999, 4.00003, 4.00001, 4.01)]
+    [InlineData(0.5841, 0.5843, 0.5842, 0.59)]
+    [InlineData(2.33, 2.3333, 2.3301, 2.34)]
+    public void Where_the_search_found_a_taper_fails_is_said_at_or_past_the_true_point(double fits, double fails, double truth, double said)
+    {
+        var probes = 0;
+        var reached = FeatureDepth.Reached(fits, fails, d => { probes++; return d >= truth; });
+        Assert.Equal(said, reached, 12);
+        Assert.True(reached >= truth && probes <= 1, $"{reached} for a true point of {truth}, {probes} probes");
+    }
 }

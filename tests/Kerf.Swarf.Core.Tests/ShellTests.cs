@@ -108,7 +108,7 @@ public sealed class ShellTests
         TestContext.Current.TestOutputHelper?.WriteLine($"{error.Code}: {error.Message} | {error.Try} | {error.Detail}");
         Assert.Equal("modeling.taper-changes-shape", error.Code);
         Assert.Equal($"The shell couldn't be made with walls {t:0} mm thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
-                     $"would cross itself (a side shrinks away, or a hole meets the outline), so the thickest walls that keep its shape are just under {most}.", error.Message);
+                     $"would cross itself (a side shrinks away, or a hole meets the outline), so walls thinner than {most} keep its shape.", error.Message);
         Assert.Equal($"Make the walls {fits} thick or less.", error.Try);
         Assert.False(string.IsNullOrWhiteSpace(error.Detail));
     }

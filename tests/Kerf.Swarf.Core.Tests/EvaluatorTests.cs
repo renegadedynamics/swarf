@@ -29,7 +29,7 @@ public sealed class EvaluatorTests
         Assert.StartsWith("A fillet of radius 50 mm is too large for", error.Message);
         Assert.Contains("the most that fits is 10", error.Detail);
         Assert.DoesNotContain("the most that fits", error.Message);
-        Assert.Contains("the largest that fits is just under 10 mm", error.Message);
+        Assert.Contains("a radius under 9.999 mm fits", error.Message);
         var notRun = Assert.IsType<ErrorValue>(results[moved.Id]);
         Assert.Equal("swarf.not-run", notRun.Code);
         Assert.Equal(fillet.Id, notRun.Cause);

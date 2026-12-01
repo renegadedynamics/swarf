@@ -666,7 +666,9 @@ public sealed class EllipseSplineTaperTests
         var x = Node("sketch.text", ("text", new Literal(new TextValue("X"))), ("size", Mm(10)));
         var refused = Assert.IsType<ErrorValue>(await Last(x, Tapered(x, 1, 30)));
         Assert.Equal("swarf.taper-closes", refused.Code);
-        Assert.Equal("A taper of 30° over a Distance of 1 mm can't be made: part of the profile closes 0.58 mm along, where each side has moved 0.34 mm.", refused.Message);
+        // Where it closes is said rounded up (FeatureDepth.Past): 0.585 or so, "0.59", where to the nearest it read 0.58, under
+        // it; the Distance advised, 0.58, is under it and built.
+        Assert.Equal("A taper of 30° over a Distance of 1 mm can't be made: part of the profile closes 0.59 mm along, where each side has moved 0.34 mm.", refused.Message);
         Assert.Equal("Make the taper at most 18.63°, or the Distance at most 0.58 mm.", refused.Try);
     }
 }
