@@ -1554,17 +1554,21 @@ apart from Kerf (`RevolvedSplineShellTests`). Shell outside builds too, and was 
 leaning bowl at 2 mm: its rim a B-spline 0.003 mm out of round, the wall right away from it), and Kerf.Modeling's `Volume`,
 integrated to 1e-6, read the bowl at 0.5 mm 7115.37 mm³ where it is 7126.21 (0.15% low; 7126.2127 integrated to 1e-10,
 7126.2145 by Pappus with the side's tangent carried on to the rim, worked apart from Kerf). So an outward shell whose walls
-include a free-form face (a B-spline, Bézier or turned spline) warns `swarf.shell-rim-approximate`, "The shell is built,
-but its outside walls over the solid's free-form faces … are approximate where they meet the open faces …"; and **every
-Shell's and Thicken's solid with a face on an offset surface has its volume checked** (`OffsetChecks.Volume`): Kerf's
-measure at its usual precision against one at 1e-10, warning `swarf.volume-unconfirmed` with both figures where they differ
-by more than a part in a million, "The shell is built, but its volume as shown, 7115.3737 mm³, isn't confirmed: measured
-more finely it is 7126.2127 mm³, 0.15% more …". 1e-8 isn't fine enough: it agrees with the default there (to 5e-8). The
-check is chosen over a warning on outward shells alone because it catches the siblings: a spline Loft shelled *inside* reads
-1867.2848 mm³ at 1e-6 and 1867.2997 at 1e-10 (8e-6 low), and is warned. It costs nothing on a solid with no offset face
-(threads, fillets, shells of planes, cylinders, cones, spheres and tori, whose offsets are of the same kinds), a few
-hundred milliseconds on a small spline shell, and on the leaning bowl shelled inside 2 mm about 8 s on a loaded machine
-(the default 2.5 s again and 1e-10 in 5.9 s), half its evaluation: the price of a volume that isn't quietly 0.15% out.
+where a free-form face (a B-spline, Bézier or turned spline) meets an open face warns `swarf.shell-rim-approximate`, "The
+shell is built, but its outside walls over the solid's free-form faces … are approximate where they meet the open faces
+…"; and **every volume Swarf shows or reports is read through one figure, `Volumes.Of`**: for a solid with a face on an
+offset surface, measured to 1e-10, and shown so; where that measure fails, Kerf's usual figure marked "(unconfirmed)";
+for any other solid, Kerf's usual figure, bit for bit. 1e-8 isn't fine enough: it agrees with the default there (to 5e-8).
+The check is where the volume is read, not where the solid is made (round 2 warned at the Shell node, and the warning was
+lost at the next: a Move showed 7115.37 mm³), so a moved, joined or filleted shell shows the finer figure too, and so do a
+spline Loft shelled *inside* (1867.2848 mm³ at 1e-6, 1867.2997 at 1e-10, 8e-6 low) and any solid made from these. It is
+kept by the solid, weakly, and found again for any solid sharing its shape (a moved copy), so it is measured once, when a
+volume is first shown; a step's own check that it made a volume reads Kerf's usual figure, kept alike. Where a volume is
+read: a value's summary (`PartValue.Summary`, `Settings.Show`, `NodeText`), the inspector, Measure's overall and together
+readings, the assistants' "Result", an export's check of its mesh (`BodyMeshes`), Check fit's overlap (its message and
+the panel) and a hole's cut behind its face; volumes compared inside a check (a Boolean that changed nothing, a pattern's
+copies, a thread's or taper's own measure against its formula, a body's identity in the view) stay Kerf's usual figure,
+measured alike on both sides.
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to

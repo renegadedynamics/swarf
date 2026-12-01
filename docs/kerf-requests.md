@@ -112,8 +112,8 @@ measure proved where it was sampled (decisions 12201 to 12203). Swarf compiled u
 - *A solid turned from a spline shells, where Kerf refused it (`result.invalid`, "it reaches 34.02 past its input's box
   and more"): Kerf's bowls drawn in Swarf, shelled inside, open at the rim or at both ends, build within 1.6e-9 of
   Pappus and with walls the thickness to 1e-6, both worked apart from Kerf. Shelled outside they build, but quietly
-  wrong at the rim and in the volume shown (request 60), now warned: an outward shell over a free-form face, and every
-  Shell's and Thicken's solid with an offset face whose volume at 1e-6 differs from one at 1e-10 by more than 1e-6. Walls too thick are refused by their own causes (C10's
+  wrong at the rim and in the volume shown (request 60): the rim is now warned, and every volume Swarf shows of a solid
+  with an offset face is measured to 1e-10. Walls too thick are refused by their own causes (C10's
   *Changed* of 30 November, `kerf/offline-13`).*
 - *A piece of a closed curve too short for Kerf to resolve: a drawing's arc is read as its chord (offline.12 made it a
   whole circle, unsaid; offline.13 failed the drawing); a STEP file's edge is warned in Swarf's words; and the code has a
@@ -223,7 +223,8 @@ S-19's). What changed in Swarf:*
 - **Why:** both are quietly wrong, and Swarf shows the volume as the solid's. (a) The default and 1e-8 agree with each other
   (to 5e-8) and both are 1.5e-3 off the figure at 1e-10, so the ten-times-finer confirmation (decisions 2456, 2460) passes
   a wrong figure. (b) The rim is 0.003 mm out of round at 2 mm, 1.9e-4 at 0.5 mm; the wall is right away from it. Swarf
-  now checks every offset solid's volume at 1e-10 (up to 8 s more on a loaded machine) and warns of the rim.
+  now measures every shown volume of a solid with an offset face at 1e-10 (5.9 s the first time on the leaning bowl
+  shelled inside, loaded) and warns of the rim.
 - **Example:** a cubic Bézier side (20, 0), (35, 10), (30, 40), (40, 60) in (r, z), closed by the rim z = 60, the axis
   and the floor z = 0, turned about the axis (Kerf's own `RevolvedShellTests` leaning bowl), shelled **outwards** by
   `Offset(bowl, t, new OffsetOptions { Openings = [top] })`. (a) At t = 0.5, `Volume` 7115.373726, `IntegrateVolume` at
