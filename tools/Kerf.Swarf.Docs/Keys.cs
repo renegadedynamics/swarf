@@ -295,7 +295,8 @@ public static class Keys
         // all, the palette and the menu themselves) is on the page too, as the palette's are by their titles above.
         var all = text.ToString();
         var paletteIds = palette.Select(c => c.CommandId).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        missing.AddRange(App.SwarfKeys.Rows.Where(r => !paletteIds.Contains(r.Command) && !all.Contains($"**{r.Chord.Text}**", StringComparison.Ordinal))
+        // A quiet row (a key with Shift or Alt only let be) is the page's one sentence on them, not a row each.
+        missing.AddRange(App.SwarfKeys.Rows.Where(r => !r.Quiet && !paletteIds.Contains(r.Command) && !all.Contains($"**{r.Chord.Text}**", StringComparison.Ordinal))
                                 .Select(r => $"Swarf's own key {r.Chord.Text} ({r.Command}, {App.KeyTable.Said(r.Context)}) isn't on the keys page."));
 
         // Every key a handler acts on is on the page, in the section for where it works.
