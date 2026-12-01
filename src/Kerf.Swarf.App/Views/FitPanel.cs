@@ -255,6 +255,11 @@ public sealed class FitPanel : UserControl
             _body.Children.Add(Wrapped(line.Said, Tokens.Warning));
         }
 
+        foreach (var warned in report.KerfWarned)
+        {
+            _body.Children.Add(Wrapped($"Kerf warned in the check: {warned.Line}", Tokens.Warning));
+        }
+
         if (!report.Finished)
         {
             _body.Children.Add(Wrapped("Not finished: it was cancelled, so nothing is known of the pairs it didn't reach.", Tokens.Warning));

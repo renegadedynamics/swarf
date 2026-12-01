@@ -36,11 +36,9 @@ public sealed class SurfaceWarningsTests : IDisposable
     // A box of a size no other test makes, whose volume's measure warns as Kerf would, and the box's node.
     private static Node WarnedBox(string name, double length, string words)
     {
-        lock (Volumes.WarnsWhen)
-        {
-            Volumes.WarnsWhen.Add((shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.17) < 1e-9,
-                                   [Warning(words)]));
-        }
+        // On this flow and those it starts (the evaluation, the tools), so no other test's solids are touched.
+        Volumes.WarnsWhen.Value = (shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.17) < 1e-9,
+                                   [Warning(words)]);
 
         return Op("part.box", name, ("length", Mm(length)), ("width", Mm(3.17)), ("height", Mm(2.9)));
     }
@@ -101,9 +99,18 @@ public sealed class SurfaceWarningsTests : IDisposable
             var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
             var text = FitChecks.Text(report, id => id.Value);
             Assert.Contains(report.Pairs, p => p.Kind == FitKind.Overlap);
-            Assert.Single(report.Unchecked, u => u.Said.Contains(words, StringComparison.Ordinal));
-            Assert.Single(report.Unchecked, u => u.Said.Contains("Raised as a box would (fit).", StringComparison.Ordinal) && u.Code == "measurement.surface-test");
+            // Said apart from what wasn't checked, as Kerf warned in the check, naming where each arose, and counted.
+            Assert.DoesNotContain(report.Unchecked, u => u.Said.Contains(words, StringComparison.Ordinal) || u.Said.Contains("Raised as a box would", StringComparison.Ordinal));
+            var volume = Assert.Single(report.KerfWarned, n => n.Detail == words);
+            Assert.Contains(volume.Where, p => p.Description == "a and b_at"); // the pair whose overlap read the figures
+            var raised = Assert.Single(report.KerfWarned, n => n.Detail == "Raised as a box would (fit).");
+            Assert.Equal("measurement.surface-test", raised.Code);
+            // The seam raises one warning in every step taken: one raise, said once, naming each body and pair it arose in.
+            Assert.Equal(1, raised.Count);
+            Assert.Equal(["a", "b_at", "a and b_at"], raised.Where.Select(p => p.Description));
             Assert.Equal(1, Times(text, words));
+            Assert.Contains($"Kerf warned in the check ({report.KerfWarned.Count})", report.Counted, StringComparison.Ordinal);
+            Assert.Contains("WARNING Kerf warned in the check: ", text, StringComparison.Ordinal);
         }
     }
 
@@ -114,7 +121,9 @@ public sealed class SurfaceWarningsTests : IDisposable
         using (KerfSeam.Raising(Warning("Raised as a turn would (print).")))
         {
             var report = PrintChecks.Run(state, Printer.Default, cancellationToken: Token);
-            Assert.Single(report.Unchecked, u => u.Contains("Raised as a turn would (print).", StringComparison.Ordinal));
+            Assert.DoesNotContain(report.Unchecked, u => u.Contains("Raised as a turn would (print).", StringComparison.Ordinal));
+            Assert.Single(report.KerfWarned, n => n.Detail == "Raised as a turn would (print).");
+            Assert.EndsWith("Kerf warned in the checks (1)", report.Counted, StringComparison.Ordinal);
             Assert.Equal(1, Times(PrintChecks.Text(report, id => id.Value), "Raised as a turn would (print)."));
             Assert.Empty(report.Orientation.Warnings); // said by the checks' own taking, not again by the way up
 
