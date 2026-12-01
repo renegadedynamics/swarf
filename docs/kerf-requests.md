@@ -215,7 +215,7 @@ S-19's). What changed in Swarf:*
 
 ## Open
 
-### 62. Say which figure couldn't be confirmed, and give the figure with the doubt
+### 64. Say which figure couldn't be confirmed, and give the figure with the doubt
 
 - **What:** (a) where `Measure(Dimension.Volume)` or `MassProperties` fails because the centre or the moments couldn't
   be confirmed (not the mass), say so: today it says "The volume couldn't be confirmed to 1E-09." and names no face, as

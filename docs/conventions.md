@@ -1656,20 +1656,27 @@ likewise stays the parent of the node's and hears what Kerf raises in it too. Ke
 *Changed* (*proposed*, 1 December 2026, `fix/a-volume-kerf-cannot-confirm`; the rest stands as settled): **a figure Kerf
 can't confirm is shown unconfirmed, with Kerf's words, never thrown, never quiet.** Where Kerf can't confirm even its
 usual figure of a solid's volume or area (`measurement.unconfirmed`: a face whose figures finer integrations don't agree
-with, or whose boundary can't be read; NIST's CTC-02 in its AP203 file with PMI, face 369), the figure is Kerf's at the
-first coarser precision it confirms (1e-5, 1e-4, 1e-3), and failing those its fixed rule's, marked "(unconfirmed)", and
-Kerf's error is kept with it as a warning (`Volumes.IsDoubt`, carrying `asked`, `confirmed` and `dimension`), so every
+with, or whose boundary can't be read; NIST's CTC-02 in its AP203 file with PMI, face 369), the figure is Kerf.Modeling's
+own sum made piece by piece (a compound's volume its solids' and shells' alone, at any depth, as `CompoundExtensions.VolumeOf`
+adds it; its area every face's), each piece Kerf can't confirm taken at the first coarser precision Kerf confirms (1e-5,
+1e-4, 1e-3), and failing those by its fixed rule; the whole is marked "(unconfirmed)", and each such piece's error is kept
+with it as a warning (`Volumes.IsDoubt`, carrying `asked`, `confirmed` and `dimension`), so every
 surface that says a figure's warnings says why: "Kerf couldn't confirm this volume to 1 part in 1,000,000, so it is
 shown unconfirmed: Kerf confirms it only to 1 part in 100,000." It isn't also "Kerf warned". Such a solid was refused at
 every step's check that it made a volume, and its STEP file as one that "couldn't be read"; a STEP import's check that a
-body is inside out now reads the sign by Kerf's fixed rule. Where the fine measure of a solid with an offset face fails,
+body is inside out reads Kerf's usual volume, and where Kerf can't confirm it, the sign by Kerf's fixed rule, which the
+warning then says. **The app's thread never makes the coarser tries** (a whole integration each, about 25 s on that
+file): where Kerf can't confirm a usual figure asked for there, it says "volume: working…" while the tries are made off
+it, and the app is told when the figure lands, as a fine measure's is. Where the fine measure of a solid with an offset face fails,
 why is said the same way (asked 1e-10, confirmed 1e-6); it was only marked. **A solid's area is read through
-`Volumes.AreaOf`** by the same rule, kept with its volume (the inspector, Measure's overall reading, the assistants'
-describe, an export's check of its mesh), where Kerf's `Area` threw. **A body's fingerprint** (`BodyPrint`, C17) takes its
+`Volumes.AreaOf`** by the same rule, kept with its volume (Measure's overall reading, the assistants' describe, an
+export's check of its mesh), where Kerf's `Area` threw; the inspector reads it by `Volumes.ShownArea`, which never measures
+on the app's thread: "working…" until it is measured off it, on first asking (an area isn't measured after every step, as
+nothing in a step reads it). **A body's fingerprint** (`BodyPrint`, C17) takes its
 centre and inertia from Kerf, which may not confirm them (to 1e-9) where it confirms the volume (NIST's CTC-02, AP203
-geometry only: its volume confirmed to 1e-10, 47,100,608.47 mm³, shown rightly; Check fit, the print checks and an export
+geometry only: its volume confirmed at every precision from 1e-6 to 1e-10, and shown rightly as Kerf's usual figure, 47,100,608.3925 mm³; Check fit, the print checks and an export
 died on it); a print is never shown, only compared with one worked out alike, so there it is Kerf's fixed rule's, all from
-one measure. Kerf is asked to say which figure it couldn't confirm, and to give it with the doubt (request 62).
+one measure. Kerf is asked to say which figure it couldn't confirm, and to give it with the doubt (request 64).
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
