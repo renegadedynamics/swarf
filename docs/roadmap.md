@@ -753,6 +753,11 @@ Beside it, in the lanes it leaves free:
   a step in the middle, never picked or measured, and not shown, saying why, while it's worked out or failed; Model
   and G turn it off; each solid shown its own colour, with an eye in the sidebar while there are several, known again
   by its shape and place. Not yet: knowing a body again after it has moved, which waits for Kerf's history.*
+  *Before 1.0 (owner, 1 December 2026, E3; conventions.md C17):* the rest of the model **Shown**, **Ghosted** or
+  **Hidden**, G stepping on and Shift+G back, named in the view's bar and on the status line; **Ghost opacity** (5 to
+  90%) and **Ghost tint** (or No tint) as the machine's preferences; behind the selected nodes and behind a sketch in
+  sketch mode, with a state of its own there; never picked, Fit all fitting what is drawn, disabled with a reason when
+  the selection is the whole model, the state always said in words. Desktop and browser; the VS Code viewer later.
 
 ### Phase 3. Touch and reach
 
@@ -841,7 +846,11 @@ Beside it, in the lanes it leaves free:
   isn't made editable); a drawing whose open line crosses a face made editable; tracing a picture automatically; a 3MF's bodies hidden one by one in the view
   (a mesh is one item; made solids, they are bodies); a watch of files kept by path while the document is
   open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
-  again). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one
+  again). *Before 1.0 (owner, 1 December 2026, E1; conventions.md C28):* a reference image's **Transparent colour**
+  (picked in the view or typed, with Tolerance and a soft edge), **Invert colours**, **Invert lightness** (HSL's L made
+  1 − L), **Greyscale** and **Contrast**, applied in one fixed order after the file's own transparency and before
+  opacity, worked out off the UI thread and cached; properties of the node, so a file-format draft of their own (35, if
+  no other lane takes it first), which must land before the freeze (F13). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one
   outside offered with Read it and remembered on the machine; never a network path; what an SVG paints and what a cutter
   reads told apart; every call into Kerf that can't be stopped bounded first (C28). *Reviewed again:* a closed path
   drawn twice is one, said; faces never overlap (checked behind every import, said if they do); ordinary files (text
@@ -912,6 +921,13 @@ A printer's fit profile; parameters as a customiser, then a page to share one; d
 text on curved faces; splitting with connectors; a shared library of functions; variable fillets and per-face shells;
 variants; colour by body in 3MF; checks an assistant can assert; curated hardware; laser basics. Assemblies
 ([assemblies.md](assemblies.md)) follow once one part is right.
+
+**Relief from an image** (owner, 1 December 2026, E2: approved as proposed, *not before 1.0*). A picture made into a
+relief on a flat face or a sketch's plane: a base thickness, a relief depth, dark is high or light is high, a
+lithophane, the sample spacing and smoothing; embossed into a face, engraved into it, or a plate of its own. Curved
+faces later still. **A spike comes first** (`spike/image-relief`, its write-up in `docs/spikes/`): the exact route
+through Kerf's B-spline surfaces tried at 50, 100 and 150 mm and at 0.2 and 0.4 mm sample spacing, with a mesh as the
+fallback route; the owner chooses the route from the write-up.
 
 ### Deliberately not
 
