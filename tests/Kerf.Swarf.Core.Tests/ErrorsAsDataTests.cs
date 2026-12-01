@@ -67,7 +67,7 @@ public sealed class ErrorsAsDataTests
         Assert.Contains("the most that fits is 15", error.Detail, StringComparison.Ordinal);
 
         // Kerf carries the most that fits as a number (its limit, Kerf 0.10.0), which Swarf says: never read from the words.
-        Assert.Contains("the largest that fits is just under 15 mm", error.Message, StringComparison.Ordinal);
+        Assert.Contains("a radius under 14.999 mm fits", error.Message, StringComparison.Ordinal);
         Assert.Equal("Make the radius 14.99 mm or less.", error.Try);
     }
 
@@ -146,6 +146,253 @@ public sealed class ErrorsAsDataTests
         Assert.Equal("Kerf's words.", said.Detail);
     }
 
+    // Every limit message is literally true at a rounding boundary. A limit is said as what fits under a figure cut down
+    // from it less a margin (a millionth of it or 0.00001 mm, clear of the band within which Kerf takes a size as the
+    // limit and may refuse it), so every size under the figure fits; a bound (or a limit said as "no more than") as a
+    // figure rounded up from it, so nothing over the figure fits. Limits on a three-place figure (10, 2.346, 5.08, 0.2 in,
+    // 0.0105), a hair either side of one, near what to try's change of rule (0.002), and huge. Explain's words are in
+    // millimetres whatever the document's unit, so an inch document's limit (5.08, 0.2 in) is said so too. What to try
+    // stays strictly under the figure, by one rule.
+    [Theory]
+    [InlineData(10.0, "9.999 mm", "10 mm", "9.99 mm")]
+    [InlineData(2.346, "2.345 mm", "2.346 mm", "2.34 mm")]
+    [InlineData(2.3459999997, "2.345 mm", "2.346 mm", "2.34 mm")]
+    [InlineData(2.3460000003, "2.345 mm", "2.347 mm", "2.34 mm")]
+    [InlineData(2.3451, "2.345 mm", "2.346 mm", "2.34 mm")]
+    [InlineData(5.08, "5.079 mm", "5.08 mm", "5.07 mm")]
+    [InlineData(5.0799999997, "5.079 mm", "5.08 mm", "5.07 mm")]
+    [InlineData(5.0800000003, "5.079 mm", "5.081 mm", "5.07 mm")]
+    [InlineData(0.0105, "0.01049 mm", "0.0105 mm", "0.0095 mm")]
+    [InlineData(0.0104999999997, "0.01048 mm", "0.0105 mm", "0.00949 mm")]
+    [InlineData(0.0020001, "0.00199 mm", "0.002001 mm", "0.001 mm")]
+    [InlineData(0.002, "0.00199 mm", "0.002 mm", "0.001 mm")]
+    [InlineData(0.0019999, "0.001989 mm", "0.002 mm", "0.000999 mm")]
+    [InlineData(1e6, "999999 mm", "1000000 mm", "999998.99 mm")]
+    public void A_limit_is_said_so_that_what_is_under_the_figure_fits_and_a_bound_so_that_nothing_over_it_does(double most, string under, string over, string fits)
+    {
+        var said = Limits(most, thickness: 2 * most + 1);
+        Assert.EndsWith($": a radius under {under} fits.", said.Fillet.Message, StringComparison.Ordinal);
+        Assert.Equal($"Make the radius {fits} or less.", said.Fillet.Try);
+        Assert.EndsWith($": a length under {under} fits.", said.Chamfer.Message, StringComparison.Ordinal);
+        Assert.Equal($"Make the length {fits} or less.", said.Chamfer.Try);
+        Assert.EndsWith($"meet, so walls thinner than {under} fit.", said.Shell.Message, StringComparison.Ordinal);
+        Assert.Equal($"Make the walls {fits} thick or less.", said.Shell.Try);
+        Assert.EndsWith($"so walls thinner than {under} keep its shape.", said.Taper.Message, StringComparison.Ordinal);
+        Assert.Equal($"Make the walls {fits} thick or less.", said.Taper.Try);
+        Assert.EndsWith($"so a thickness under {under} fits.", said.One.Message, StringComparison.Ordinal);
+        Assert.Equal($"Thicken by {fits} or less.", said.One.Try);
+
+        // Nothing over the figure fits: one of several faces' thickening (another face may take less, so no size is said
+        // to fit), a shell's walls where Kerf's figure is a bound, a taper's extrusion past its bound.
+        Assert.EndsWith($"so it takes no more than {over}.", said.Several.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"Thicken by less: that face takes no more than {over}, and another face may take less", said.Several.Try, StringComparison.Ordinal);
+        Assert.EndsWith($"meet, so walls of {over} or more can't fit.", said.Bound.Message, StringComparison.Ordinal);
+        Assert.Equal($"The taper changes the profile's shape before the extrusion's end: past {over} its sides would meet or turn over.", said.Extruded.Message);
+
+        // Literally true of the numbers themselves, not only of the words: under the limit by its margin at least, over
+        // it, and what to try strictly under the figure.
+        double Figure(string text) => double.Parse(text[..^3], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(Figure(under) <= most - Math.Max(most * 1e-6, 1e-5) && Figure(over) >= most && Figure(fits) < Figure(under) && Figure(fits) >= 1e-5,
+                    $"{under} under {most:R} by its margin, {over} over it, {fits} under {under}");
+    }
+
+    // A limit of nought or less (Kerf's, where a face can't move that way at all), or one within the margin (1e-20), has
+    // no figure that fits: said without one, never "under 0 mm" or "0 mm or less".
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-1.0)]
+    [InlineData(1e-20)]
+    [InlineData(5e-6)]
+    public void A_limit_of_nought_or_within_its_margin_is_said_with_no_figure(double most)
+    {
+        var said = Limits(most, thickness: 1);
+        var none = most > 0 ? "over 0.00001 mm fits" : "fits";
+        Assert.EndsWith($": no radius {none}.", said.Fillet.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Round other edges", said.Fillet.Try, StringComparison.Ordinal);
+        Assert.EndsWith($": no length {none}.", said.Chamfer.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"meet, so no wall {none}.", said.Shell.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"so no wall {none}.", said.Taper.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"so no thickness {none}.", said.One.Message, StringComparison.Ordinal);
+        Assert.Equal("Thicken it the other way, away from the centre it curves about.", said.One.Try);
+        if (most > 0)
+        {
+            // Rounded up, a bound is never nought: 1e-20 is "0.000000000000001", over it.
+            Assert.DoesNotContain(" 0 mm", said.Several.Message + said.Bound.Message + said.Extruded.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.EndsWith("can't be thickened towards the centre it curves about at all.", said.Several.Message, StringComparison.Ordinal);
+            Assert.EndsWith("faces 0 and 1 meet.", said.Bound.Message, StringComparison.Ordinal);
+            Assert.Equal("The taper changes the profile's shape before the extrusion's end.", said.Extruded.Message);
+        }
+
+        foreach (var error in new[] { said.Fillet, said.Chamfer, said.Shell, said.Taper, said.One, said.Several, said.Bound, said.Extruded })
+        {
+            Assert.DoesNotContain(" 0 mm", error.Message + " " + error.Try, StringComparison.Ordinal);
+        }
+    }
+
+    // The maker's own figure is said with places enough to differ from Kerf's: 9.9999999 against a limit of 10 read "10
+    // mm", the limit itself. And a bound rounded up is said with places enough to stay at or under the size that failed:
+    // walls of 2.3455 against a bound of 2.3451 read "walls of 2.346 mm or more can't fit", over the walls that failed.
+    [Fact]
+    public void The_makers_figure_and_a_bound_beside_it_keep_their_order()
+    {
+        var one = Limits(10, thickness: 9.9999999).One;
+        Assert.Equal("The face couldn't be thickened by 9.9999999 mm: a curved face can't be thickened past the centre it curves about, so a thickness under 9.999 mm fits.", one.Message);
+        var near = Limits(2.3451, thickness: 2.3455);
+        Assert.EndsWith("walls 2.3455 mm thick: faces 0 and 1 meet, so walls of 2.3451 mm or more can't fit.", near.Bound.Message, StringComparison.Ordinal);
+        Assert.Equal("The faces couldn't be thickened by 2.3455 mm: one of them can't be thickened past the centre it curves about, so it takes no more than 2.3451 mm.", near.Several.Message);
+        // At the bound exactly, the figure is the bound's own.
+        Assert.EndsWith("so walls of 2.3451 mm or more can't fit.", Limits(2.3451, thickness: 2.3451).Bound.Message, StringComparison.Ordinal);
+        // Well over it, three places as ever.
+        Assert.EndsWith("walls 16 mm thick: faces 0 and 1 meet, so walls of 2.346 mm or more can't fit.", Limits(2.3451, thickness: 16).Bound.Message, StringComparison.Ordinal);
+    }
+
+    // The sweep: limits on three-place and four-figure boundaries at every scale, a hair either side of them, and in
+    // between; each figure said is checked against the limit itself, not against words (a figure rounded up may sit under
+    // it by the last few units of the double, which Checks.Rounded takes as on the figure: 9.996e-5 for
+    // 9.996000000000001e-5).
+    [Fact]
+    public void Every_figure_said_is_on_its_safe_side_across_the_rounding_boundaries()
+    {
+        static double Figure(Match m) => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var checkedCount = 0;
+        foreach (var scale in new[] { 1e-4, 1e-3, 0.01, 0.1, 1.0, 10.0, 100.0, 1e4, 1e6 })
+        {
+            foreach (var on in new[] { 1.0, 1.234, 2.346, 5.08, 9.999, 7.5 })
+            {
+                foreach (var hair in new[] { 0.0, 1e-12, -1e-12, 1e-9, -1e-9, 1e-7, -1e-7, 1e-5, -1e-5, 4e-4, -4e-4 })
+                {
+                    var most = on * scale * (1 + hair);
+                    var said = Limits(most, thickness: most * 1.5);
+                    var margin = Math.Max(most * 1e-6, 1e-5);
+                    var under = Regex.Match(said.Fillet.Message, @"under ([0-9.]+) mm fits");
+                    if (under.Success)
+                    {
+                        Assert.True(Figure(under) <= (most - margin) * (1 + 1e-14), $"{most:R}: {said.Fillet.Message}");
+                        var fits = Regex.Match(said.Fillet.Try ?? "", @"radius ([0-9.]+) mm or less");
+                        Assert.True(!fits.Success || Figure(fits) < Figure(under) && Figure(fits) >= 1e-5, $"{most:R}: {said.Fillet.Try}");
+                    }
+                    else
+                    {
+                        Assert.True(most <= margin, $"{most:R}: no figure in {said.Fillet.Message}");
+                    }
+
+                    var over = Regex.Match(said.Several.Message, @"no more than ([0-9.]+) mm");
+                    Assert.True(over.Success && Figure(over) >= most * (1 - 1e-14) && Figure(over) <= most * 1.5, $"{most:R}: {said.Several.Message}");
+                    var bound = Regex.Match(said.Bound.Message, @"walls of ([0-9.]+) mm or more");
+                    Assert.True(bound.Success && Figure(bound) >= most * (1 - 1e-14) && Figure(bound) <= most * 1.5, $"{most:R}: {said.Bound.Message}");
+                    checkedCount++;
+                }
+            }
+        }
+
+        Assert.Equal(9 * 6 * 11, checkedCount);
+    }
+
+    // The reviewer's sweep: 20,000 bounds from 1e-7 to 1e5, each beside a size that failed at it, a hair over it (within
+    // 1e-12, 1e-9 or 1e-6 of it), well over it, or tiny. In every message the bound said is at or over the bound, at or
+    // under the size said, and the size said is the size to four significant figures or better; where no precision of
+    // fifteen significant figures can keep that order, the bound's figure is left out and the size itself said ("walls
+    // this thick or more"). No size or bound is ever "0 mm".
+    [Fact]
+    public void A_bound_beside_the_size_that_failed_keeps_its_order_across_a_random_sweep()
+    {
+        var box = new Kerf.Modeling.Box(40, 30, 20);
+        var faces = box.Faces();
+        var two = new FacesValue([.. faces.Take(2)], box);
+        var shapes = new[] { faces[0].AsShape(), faces[1].AsShape() };
+        var random = new Random(30112026);
+        static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var (ordered, dropped) = (0, 0);
+        for (var n = 0; n < 20000; n++)
+        {
+            var bound = Math.Pow(10, -7 + 12 * random.NextDouble());
+            var size = (n % 6) switch
+            {
+                0 => bound,
+                1 => bound * (1 + random.NextDouble() * 1e-12),
+                2 => bound * (1 + random.NextDouble() * 1e-9),
+                3 => bound * (1 + random.NextDouble() * 1e-6),
+                4 => bound * (1 + random.NextDouble()),
+                _ => Math.Max(bound, 1e-7 * (1 + random.NextDouble())),
+            };
+            var walls = new Dictionary<string, Value> { ["openings"] = new FacesValue(faces, box), ["thickness"] = new NumberValue(size, Dimension.Length) };
+            var thicken = new Dictionary<string, Value> { ["faces"] = two, ["thickness"] = new NumberValue(size, Dimension.Length) };
+            var shell = Explain.Error("op.shell", null, new Operations.Inputs(walls),
+                ErrorValue.From(Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "Its own words.").WithValue(DiagnosticValue.Bound, bound).WithShapes(shapes)));
+            var thick = Explain.Error("op.thicken", null, new Operations.Inputs(thicken),
+                ErrorValue.From(Diagnostic.Error(new DiagnosticCode("offset.too-large"), "Its own words.").WithValue(DiagnosticValue.Limit, bound)));
+            foreach (var (message, pattern) in new[]
+                     {
+                         (shell.Message, @"^The shell couldn't be made with walls ([0-9.]+) mm thick: faces 0 and 1 meet, so walls (?:of ([0-9.]+) mm|this thick) or more can't fit\.$"),
+                         (thick.Message, @"^The faces couldn't be thickened by ([0-9.]+) mm: one of them can't be thickened past the centre it curves about, so it takes no more than (?:([0-9.]+) mm|this thickness)\.$"),
+                     })
+            {
+                var match = Regex.Match(message, pattern);
+                Assert.True(match.Success, $"{bound:R} beside {size:R}: {message}");
+                Assert.DoesNotMatch(@"(?<![0-9.])0 mm", message);
+                var said = Number(match.Groups[1].Value);
+                Assert.True(Math.Abs(said - size) <= size * 5e-4, $"{bound:R} beside {size:R}: {message}");
+                if (match.Groups[2].Success)
+                {
+                    var over = Number(match.Groups[2].Value);
+                    Assert.True(over >= bound * (1 - 1e-14) && over <= said, $"{bound:R} beside {size:R}: {message}");
+                    ordered++;
+                }
+                else
+                {
+                    dropped++;
+                }
+            }
+        }
+
+        // Most keep a figure; the bound itself and a size a hair over it often can't.
+        Assert.True(ordered > dropped && dropped > 0, $"{ordered} with the bound's figure, {dropped} without");
+    }
+
+    // The reviewer's three: a size 4e-17 over its bound read "walls 0.0118 mm thick … walls of 0.01180001 mm or more", the
+    // bound over the size; a tiny size read "0 mm"; and a size equal to its bound read a bound under the true one.
+    [Fact]
+    public void The_reviewers_three_bounds_keep_their_order()
+    {
+        var hair = Limits(0.01180001, thickness: 0.011800010000000421).Bound.Message;
+        // Both to eight places, where the bound is on its figure (but for the last units of the double) and the size reads it too.
+        Assert.EndsWith("walls 0.01180001 mm thick: faces 0 and 1 meet, so walls of 0.01180001 mm or more can't fit.", hair, StringComparison.Ordinal);
+        var tiny = Limits(3e-7, thickness: 3.229e-7).Bound.Message;
+        Assert.EndsWith("walls 0.0000003229 mm thick: faces 0 and 1 meet, so walls of 0.0000003 mm or more can't fit.", tiny, StringComparison.Ordinal);
+        var equal = Limits(312.8849268944114, thickness: 312.8849268944114);
+        Assert.EndsWith("walls 312.8849 mm thick: faces 0 and 1 meet, so walls this thick or more can't fit.", equal.Bound.Message, StringComparison.Ordinal);
+        Assert.EndsWith("so it takes no more than this thickness.", equal.Several.Message, StringComparison.Ordinal);
+        // A size under the four places is never "0 mm", in any message that says it.
+        Assert.Contains("walls 0.0000003229 mm thick", Limits(1, thickness: 3.229e-7).Shell.Message, StringComparison.Ordinal);
+    }
+
+    private sealed record Said(ErrorValue Fillet, ErrorValue Chamfer, ErrorValue Shell, ErrorValue Taper, ErrorValue One, ErrorValue Several, ErrorValue Bound, ErrorValue Extruded);
+
+    // Each message kind for one of Kerf's figures, the node given the thickness it failed at.
+    private static Said Limits(double most, double thickness)
+    {
+        var box = new Kerf.Modeling.Box(40, 30, 20);
+        var faces = box.Faces();
+        Diagnostic Kerf(string code, string kind) => Diagnostic.Error(new DiagnosticCode(code), "Its own words.").WithValue(kind, most);
+        ErrorValue Of(string operation, Diagnostic kerf, Dictionary<string, Value>? inputs = null) =>
+            Explain.Error(operation, null, inputs is null ? null : new Operations.Inputs(inputs), ErrorValue.From(kerf));
+        Dictionary<string, Value> Thicken(int count) => new() { ["faces"] = new FacesValue([.. faces.Take(count)], box), ["thickness"] = new NumberValue(thickness, Dimension.Length) };
+        Dictionary<string, Value> Walls() => new() { ["thickness"] = new NumberValue(thickness, Dimension.Length) };
+        var named = Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "Its own words.").WithValue(DiagnosticValue.Bound, most).WithShapes([faces[0].AsShape(), faces[1].AsShape()]);
+        return new Said(
+            Of("op.fillet", Kerf("fillet.too-large", DiagnosticValue.Limit)),
+            Of("op.chamfer", Kerf("fillet.too-large", DiagnosticValue.Limit)),
+            Of("op.shell", Kerf("offset.faces-meet", DiagnosticValue.Limit), Walls()),
+            Of("op.shell", Kerf("modeling.taper-changes-shape", DiagnosticValue.Limit), Walls()),
+            Of("op.thicken", Kerf("offset.too-large", DiagnosticValue.Limit), Thicken(1)),
+            Of("op.thicken", Kerf("offset.too-large", DiagnosticValue.Limit), Thicken(2)),
+            Explain.Error("op.shell", null, new Operations.Inputs(new Dictionary<string, Value> { ["openings"] = new FacesValue(faces, box), ["thickness"] = new NumberValue(thickness, Dimension.Length) }), ErrorValue.From(named)),
+            Of("op.extrude", Kerf("modeling.taper-changes-shape", DiagnosticValue.Bound)));
+    }
+
     [Fact]
     public void Kerfs_numbers_are_said_by_name_not_read_from_its_words()
     {
@@ -163,15 +410,15 @@ public sealed class ErrorsAsDataTests
 
         // A limit is what fits: a thousandth under it builds, so what to try is the hundredth below that.
         var limit = Shell(Diagnostic.Error(new DiagnosticCode("offset.faces-meet"), "They meet at 99.").WithValue(DiagnosticValue.Limit, 10));
-        Assert.EndsWith("so the thickest walls that fit are just under 10 mm.", limit.Message, StringComparison.Ordinal);
+        Assert.EndsWith("so walls thinner than 9.999 mm fit.", limit.Message, StringComparison.Ordinal);
         Assert.Equal("Make the walls 9.99 mm thick or less.", limit.Try);
 
         // A limit too small for hundredths keeps its figures, and what to try is never zero; a limit is never said above itself.
         ErrorValue Fillet(double most) => Explain.Error("op.fillet", "Fillet", null,
             ErrorValue.From(Diagnostic.Error(new DiagnosticCode("fillet.too-large"), "The most that fits is 99.").WithValue(DiagnosticValue.Limit, most)));
         Assert.Equal("Make the radius 0.0095 mm or less.", Fillet(0.0105).Try);
-        Assert.EndsWith("the largest that fits is just under 0.0105 mm.", Fillet(0.0105).Message, StringComparison.Ordinal);
-        Assert.EndsWith("the largest that fits is just under 4.995 mm.", Fillet(4.9955).Message, StringComparison.Ordinal);
+        Assert.EndsWith("a radius under 0.01049 mm fits.", Fillet(0.0105).Message, StringComparison.Ordinal);
+        Assert.EndsWith("a radius under 4.995 mm fits.", Fillet(4.9955).Message, StringComparison.Ordinal);
         Assert.Equal("Make the radius 4.99 mm or less.", Fillet(4.9955).Try);
 
         // A face's offset left out: the result came back wrong, and the face is named.
@@ -294,10 +541,21 @@ public sealed class ErrorsAsDataTests
         Node In(Node of, double by) => Node("op.thicken", ("faces", Select("select.faces", of, ".Where(GeomType.Cylinder)")), ("thickness", Mm(by)), ("direction", Choice("in")));
         var one = In(big, 12);
         var error = Assert.IsType<ErrorValue>((await Run(big, one))[one.Id]);
-        Assert.Contains("the largest that fits is just under 10 mm", error.Message, StringComparison.Ordinal);
+        Assert.Contains("so a thickness under 9.999 mm fits", error.Message, StringComparison.Ordinal);
         Assert.Equal("Thicken by 9.99 mm or less.", error.Try);
         var advised = In(big, 9.99);
         Assert.IsType<PartValue>((await Run(big, advised))[advised.Id]);
+
+        // A hair under the limit, within Kerf's band: refused, and said with the maker's own figure and one under it that
+        // builds (to "under 10 mm fits" it read "couldn't be thickened by 10 mm", and 9.9999999 is under 10 and doesn't fit).
+        var hair = In(big, 9.9999999);
+        var refused = Assert.IsType<ErrorValue>((await Run(big, hair))[hair.Id]);
+        Assert.Equal("The face couldn't be thickened by 9.9999999 mm: a curved face can't be thickened past the centre it curves about, so a thickness under 9.999 mm fits.", refused.Message);
+        foreach (var under in new[] { 9.999, 9.99899 })
+        {
+            var fits = In(big, under);
+            Assert.IsType<PartValue>((await Run(big, fits))[fits.Id]);
+        }
 
         // Two round faces, of radius 10 and 5: the limit Kerf gives is one face's, so it is said as that face's, with no
         // number to type that the other face would refuse.
@@ -306,7 +564,7 @@ public sealed class ErrorsAsDataTests
         var both = Node("op.join", ("target", Ref(big)), ("tool", Ref(apart)));
         var two = In(both, 12);
         var said = Assert.IsType<ErrorValue>((await Run(big, small, apart, both, two))[two.Id]);
-        Assert.Contains("takes no more than just under", said.Message, StringComparison.Ordinal);
+        Assert.Contains("so it takes no more than 10 mm", said.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("Thicken by 9.99", said.Try ?? "", StringComparison.Ordinal);
         Assert.Contains("another face may take less", said.Try ?? "", StringComparison.Ordinal);
     }

@@ -1243,8 +1243,35 @@ list taken a tool at a time, the shared code the exported program runs too) is g
 for the node (and, in the exported program, in `Warned.Said`); a failure's, a probe's and a trial's (`Warned.Trying`) aren't kept.
 And from Kerf 0.10.0 (request 14), a number Kerf's error carries by name (`Diagnostic.Values`: a fillet's most
 that fits, `limit`; a shell's thickest walls, `limit` or `bound`) is said in Swarf's message and what to try, never read
-from Kerf's words. A limit is said "just under" it, rounded down, with a thousandth under it to try (Kerf says that
-builds), rounded down to two places or three significant figures and never zero. A shell's bound is where two faces
+from Kerf's words. *Changed* (*proposed*, 30 November 2026, `fix/fit-faster-and-limits`): **a limit is said as what
+fits under a figure cut down from it less a margin** ("a radius under 4.995 mm fits", of a limit of 4.9955), never "the
+largest that fits is just under" it, which a figure cut down makes false, nor to its nearest, which can say a figure
+over the limit (a limit of 2.3459999997 read "just under 2.346", as the old cut rounded to six places first, and
+0.0104999999997 read 0.0105 through `NumberValue.Format`'s four places). Kerf takes a size within a tolerance band of
+its limit as the limit and may refuse it (a cylinder of radius 10 thickened in by 9.999999 builds, by 9.9999999 is
+refused, and that read "under 10 mm fits"); the band isn't among the numbers its error carries, so the figure is cut
+down from the limit less a millionth of it or 0.00001 mm, whichever is more (ten times the band measured there), by
+`Checks.Rounded`'s strict rule, at three places or four significant figures ("under 9.999 mm" for that cylinder).
+**Guaranteed:** every size under the figure is under the limit by that margin; a shape of looser tolerance than about
+1e-6 mm has a wider band, and a size just under the figure may still be refused there. A limit of nought or less, or
+within its margin, is said with no figure ("no radius fits", "no wall over 0.00001 mm fits"), never "under 0 mm". **A
+bound**, or a limit said as what can't be passed ("it takes no more than", of one of several faces' thickening; "walls
+of 2.346 mm or more can't fit"; a taper's "past 2.346 mm its sides would meet"), is rounded up, so nothing over the
+figure fits, and beside the maker's size that failed is said, with the size, a place more of each at a time up to
+fifteen significant figures, until the bound said is at or under the size said (walls of 2.3455 against a bound of
+2.3451: "2.3451 mm or more can't fit", not 2.346); where no such precision exists (the size is the bound, or a hair over
+it), the bound's figure is left out and the size said instead ("walls this thick or more can't fit", "takes no more than
+this thickness"), true as the size is at or over the bound. The maker's own size is said with significant figures
+enough to differ from Kerf's figure ("thickened by 9.9999999 mm", not "10 mm"), and to four significant figures at
+least, so a size is never "0 mm" (3.229e-7 is "0.0000003229 mm"). Explain's words are in millimetres whatever the
+document's unit. What to try is a thousandth under the limit or half of it, whichever is more, cut down to two places or
+three significant figures, strictly under the figure said and never under the margin (else none is offered). A taper's
+refusal says where it fails at a hundredth at or past the true point: where Swarf's search found it, which lies
+between the last place that held and the first that failed, the hundredth over the last place that held where one
+probe there fails, else the hundredth over the first place found failing (`FeatureDepth.Reached`; so a hole closing at
+4 is "4", not 4.01, and never under the truth); where Kerf found it, its bound less a millionth rounded up, so the figure
+may be under the bound by up to that millionth, Kerf's tolerance, and the words say "as Kerf finds it, to a millionth".
+A shell's bound is where two faces
 meet, and walls a little under it fail too (on the kept box, 14.98 of 15 fails and 14.97 builds), so what to try is clear
 of it (half a percent or 0.05 mm under); a thickness under the bound is said as the faces coming too close to make, with
 the gap it leaves (twice the bound less the thickness), not as past it. A thickening's limit is the face Kerf names, so a
