@@ -472,6 +472,8 @@ and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait t
   switches the keyboard layout where more than one is installed, which a Ctrl+Shift drag may meet (pressed and let go
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
   Which keys, the owner's question.
+- The browser's viewer may take a mouse's back and forward buttons as the right button (`webgl.js`, line 20): to check
+  in a real browser ("Keys and navigation, before 1.0").
 - Place against in a List (C15's "in an item's place", 23 November 2026): a part that is an item of a List or a Group
   and uses another item of it (a Rotate of the lid, in the List with the lid) can't be taken out for the placed one to
   take its place, so the List then holds both the part as it was and the placed one. The edit says so, why, and what
@@ -572,8 +574,13 @@ without its run (Alt+Up and Down move the run); click, Shift+click and Ctrl+clic
 a range, or add one, with Shift+Up, Shift+Down and Ctrl+A beside them; on a Mac Ctrl+click opens the menu, as the Menu
 key and Shift+F10 do everywhere. Still for the owner:
 
-- Every command's key changeable, kept on the machine, a clash asked about; five navigation presets (the wheel reversed,
-  zooming to the middle, a scroll that pans among them).
+- ~~Every command's key changeable, kept on the machine, a clash asked about; five navigation presets (the wheel reversed,
+  zooming to the middle, a scroll that pans among them).~~ *Settled* (owner, 1 December 2026, D1 to D10: conventions.md
+  C15's keys and navigation), with three layers, contexts, several keys, fixed keys by head and context, Swarf's own
+  mouse as Onshape's, six presets and four key sets, Enter to repeat and a first-run question.
+- Swarf's own keys, the common core, and the Fusion, Onshape, SOLIDWORKS and FreeCAD sets (C15, *proposed* 1 December
+  2026): each default with its reason, and the conflicts resolved there (F fit, T trim, X extend, M move, H hole, I
+  measure).
 - What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).
 - A question moves no focus, and only the first Tab after one goes to its answers.
 - An export's Cancel, result and warnings shown at once, before a message waiting to be dismissed, never over a question.
@@ -898,7 +905,66 @@ Beside it, in the lanes it leaves free:
   screen's pinch, a Windows precision touchpad and the browsers' Ctrl+wheel pinch, which are tested only by raising
   their events headlessly; whether a screen reader says the menu's opening and its disabled items' help as Avalonia's
   bridges promise. *Not done:* Hole here at several picked points (a sketch's points stay the way); a second key for one
-  command; the menu drawn over the view in the browser (its entries are offered in the palette there).
+  command (now keys 1, below); the menu drawn over the view in the browser (its entries are offered in the palette there).
+  *Settled* (owner, 1 December 2026): the keys page and the presets, with the changes "Keys and navigation, before 1.0"
+  below carries out.
+
+### Keys and navigation, before 1.0 (owner, 1 December 2026)
+
+*The owner's rulings of 1 December 2026 (D1 to D10 on the report on other CAD programs' keys and mice; conventions.md
+C15's "keys and navigation", settled, and the common core and the four key sets, proposed for his review). The report's
+phase 0, the rulings, is done; its check of today's presets on real devices joins phase 3's "not tried on real
+devices". The steps go in this order, each one lane's pull request or a few, and all of them before phase 4.*
+
+- **Keys 1. One table for every key.** The window's hard-coded key switch goes: every key, Swarf's own included, is a
+  row of `KeyTable` naming a command, dispatched from the table; keys with no command today (Esc's and Enter's owners,
+  Ctrl+A, Ctrl+C, X and V, the graph's arrows) get rows or are marked fixed. Sketch mode's letters move out of
+  `SketchTools` into the table's sketching context, so they can be changed and turned off. Contexts (everywhere, the 3D
+  view, sketching, a text box), with single letters acting only in the view or a sketch, and the **Single-letter keys**
+  switch. Several keys per command. A stable id for every command a key can reach, and a test that every set's ids
+  resolve. Fixed keys by head and context (D6), refused with the platform's reason. The middle layer, **Keys as in…**,
+  kept as the set chosen (`keys.set`) with the maker's changes over it (D8). The saved format with room for a two-key
+  entry later (D4).
+- **Keys 2. The commands the key sets need.** Front, back, left, right, top, bottom and isometric (on
+  `ViewerSession.LookAlong`; the guide says which way Front looks, as Swarf is Z up); look square at the picked face,
+  again to flip (on `FaceOn`); fit the selection (on `Fit(box)`); zoom in and out by a wheel's step; turn the view by
+  15° and 90°, pan, and roll once there is a rule for rolling a turntable; **Repeat <command>** (D7), with the view's
+  menu's first entry and the status line's "Repeated:"; the section in the main view; a chooser of views (SOLIDWORKS's
+  Space); show or hide what's picked (FreeCAD's Space). Every one is a palette command first, so it has its reason
+  why not, a menu entry and a key.
+- **Keys 3. Navigation presets as a table.** `Navigation` becomes rows of (button, keys held) to orbit, pan, zoom, roll
+  or box, decided when the drag starts and held until the button is let go. **Swarf's own becomes Onshape's** (D5):
+  right drag orbits, middle drag pans, the wheel forward zooms in, a still right click is the menu, and a left drag on
+  empty space boxes (left drag orbits kept as each preset's option; the tests that orbit by a left drag change). Each
+  preset carries its wheel's direction and box behaviour. **The trackpad** as a setting of its own, on by default on a
+  Mac (two fingers orbit, with Shift pan, a pinch zooms); whether Avalonia can tell a trackpad from a wheel is found
+  first, and where it can't the setting is the maker's, said, never guessed. **The six presets** of D3, as **Navigation
+  as in…**: Fusion (adds Ctrl+Shift+middle zoom); Onshape, Tinkercad and Shapr3D (adds Ctrl+right and Shift+right pan);
+  SOLIDWORKS (mended: middle orbits, Ctrl+middle pans, Shift+middle zooms, the wheel forward zooms out); Blender, Creo,
+  NX and SketchUp (adds Ctrl+middle zoom); Plasticity (new: middle orbits, right pans); FreeCAD's "CAD" (new: middle
+  pans, a chord orbits). The VS Code viewer takes the preset as a setting. **A 3D mouse on Linux** through libspnav
+  (D9), driving the camera through the session, as the presets do.
+- **Keys 4. The key sets.** **Keys as in…** Fusion, Onshape, SOLIDWORKS and FreeCAD (single keys), each a data file of
+  only the keys that differ from Swarf's own, in Swarf's own words; the keys page's choice, each key's source shown, the
+  question when a set clashes with the maker's own keys (Keep mine, Use the set's, Choose one by one), Reset to the set
+  (D8). A key a head refuses is said on the keys page with another way in, and the set still loads.
+- **Keys 5. The first run, the guide, and the checks.** The first-run question (D10), "Which CAD program are you used
+  to?", setting both, skippable, once on the desktop, once in each browser, never in the VS Code viewer, the tests or
+  the command line. The guide's pages from the same data (`tools/Kerf.Swarf.Docs/Keys.cs`): Swarf's own, a page for each
+  set, the presets' table, a "coming from…" page for each program (FreeCAD's mapping its common sequences to Swarf's
+  keys), and the trademark line there and on the keys page. Accessibility: the Single-letter keys switch and every
+  mouse action reachable by a key. Tests: each row of each set pressed headlessly and its command seen to run; no key
+  twice in one context, no fixed key for a head where the set is offered, no chord macOS keeps after Ctrl becomes Cmd;
+  each preset's buttons and keys held against the action expected, a modifier let go mid-drag included.
+- **The 3D mouse spike** (`spike/3d-mouse`, its write-up in `docs/spikes/`, not merged): 3Dconnexion's current licence
+  read at its source and quoted whole; how Blender and FreeCAD reach a 3D mouse on Windows and macOS (believed: raw HID
+  on Windows, a driver framework loaded at run time on macOS); reading the device directly on Windows tried. No
+  vendor's SDK in the repository until the owner has read the terms; he decides Windows and macOS from the write-up,
+  which doesn't hold up 1.0.
+- **To check:** the browser's viewer (`src/Kerf.Swarf.Viewer.Web/wwwroot/webgl.js`, line 20) takes every button but the
+  left and the middle as the right, so a mouse's back and forward buttons may pan or open the menu, where the desktop
+  steps through the camera's history. Seen in reading, not in a browser: to try in a real one, then mend in keys 3
+  (and check that the browser's own Back doesn't fire).
 
 ### Phase 4. Ship
 
@@ -962,6 +1028,7 @@ part. Each is closed where the table says.
   "STEP" write the sheet's result (its last row's, as the C# export's method returns) in millimetres, with Kerf's
   exporters and default mesh deflections. Kerf's warnings show with the file's name; a result that can't be written
   (still being worked out, failed, or a sketch as a mesh) says why. STEP takes a sketch's faces too.
-- A 3D mouse.
+- A 3D mouse on Windows and macOS, once the owner has read the spike's write-up and the vendor's terms (on Linux it
+  comes before 1.0, in keys 3).
 - Assemblies: the big feature for 0.3.0, planned in [assemblies.md](assemblies.md), with a 3D joint solver asked of
   Kerf (request 13).
