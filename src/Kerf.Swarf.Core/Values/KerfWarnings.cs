@@ -347,3 +347,11 @@ public static class KerfWarnings
 /// <summary>What a call of Kerf's outside a node's work gave (<see cref="KerfWarnings.Taken{T}"/>), with every warning
 /// Kerf raised in it, for the surface that made it to say; none where it was taken inside a node's or another's.</summary>
 public readonly record struct Taken<T>(T Value, IReadOnlyList<Kerf.Diagnostic> Warnings);
+
+/// <summary>
+/// A node's work begun inside a warning scope it would have inherited (<see cref="KerfWarnings.ForNode"/>): thrown only by
+/// the tests' guard (the app sets the scope aside and goes on), so a store that is strict lets it through to the test that
+/// caused it rather than making it an error on the nodes.
+/// </summary>
+public sealed class InheritedScopeException(string message) : InvalidOperationException(message);
+

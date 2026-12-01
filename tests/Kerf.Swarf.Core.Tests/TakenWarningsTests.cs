@@ -153,8 +153,12 @@ public sealed class TakenWarningsTests
     public void Armed_for_every_test_a_node_begun_inside_a_scope_it_did_not_expect_fails_the_test()
     {
         // As every other test runs: nothing expected, so the guard throws, naming the test, before the node's scope opens.
-        var failed = Assert.Throws<InvalidOperationException>(() => KerfWarnings.Around(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
+        var failed = Assert.Throws<InheritedScopeException>(() => KerfWarnings.Around(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
         Assert.Contains(nameof(Armed_for_every_test_a_node_begun_inside_a_scope_it_did_not_expect_fails_the_test), failed.Message, StringComparison.Ordinal);
+
+        // Recorded for the run's end too, where a catch could have hidden it: this test meant it, so it takes its own back.
+        var mine = Assert.Single(Kerf.Swarf.TestSupport.InheritedScopeGuard.Violations, v => v.Value == failed.Message);
+        Assert.True(Kerf.Swarf.TestSupport.InheritedScopeGuard.Violations.TryRemove(mine.Key, out _));
     }
 
     // A box whose volume's measure warns, by a rule on this flow (Volumes.WarnsWhen), so the node that makes it says it.
