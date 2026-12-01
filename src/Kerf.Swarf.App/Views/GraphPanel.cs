@@ -865,7 +865,6 @@ public sealed partial class GraphPanel : UserControl
             ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => ProblemText.WaitingOn(s, node.Id) is { } cause ? $"not run: waits on {cause}" : e.Message,
             ErrorValue e => $"error: {e.Message}",
             { Warnings.Count: > 0 } warned => $"{(warned.Warnings.Count == 1 ? "a warning" : $"{warned.Warnings.Count} warnings")}: {NodeText.Output(warned, node.Operation, s.Graph.Settings)}",
-            PartValue part when VolumeWarned(part).Count > 0 => $"{NodeText.Output(value, node.Operation, s.Graph.Settings)}, Kerf warned in measuring its volume",
             _ => NodeText.Output(value, node.Operation, s.Graph.Settings),
         };
         // A Number's description is its value ("Number: 90 mm"): its result again would be said twice.

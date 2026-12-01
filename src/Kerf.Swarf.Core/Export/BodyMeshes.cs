@@ -494,7 +494,7 @@ public static class BodyMeshes
         var held = Operations.Volumes.OfShape(solid);
         var exact = held.Value;
         // What Kerf warned in measuring the volume the mesh is checked against, said with the file, by the body's name.
-        notices.AddRange(KerfWarnings.Said(held.Warnings, "measure", $"volume of {called}", already: notices));
+        notices.AddRange(KerfWarnings.Said(held.Warnings, "measure", $"{called}'s volume", already: notices));
         if (mesh.Volume < 0 && exact > 0)
         {
             throw new ShapeExportException($"{called}'s mesh is inside out: its triangles face inwards, so a slicer would print its inside.",

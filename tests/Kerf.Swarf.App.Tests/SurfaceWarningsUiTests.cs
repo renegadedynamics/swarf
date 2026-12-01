@@ -30,11 +30,8 @@ public sealed class SurfaceWarningsUiTests
 
     private static Graph Moved(double length, string words)
     {
-        lock (Volumes.WarnsWhen)
-        {
-            Volumes.WarnsWhen.Add((shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.19) < 1e-9,
-                                   [Warning(words)]));
-        }
+        Volumes.WarnsWhen.Value = (shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.19) < 1e-9,
+                                   [Warning(words)]);
 
         var box = Op("part.box", "box", ("length", Mm(length)), ("width", Mm(3.19)), ("height", Mm(2.9)));
         return Graph.Of(box, Op("op.move", "moved", ("shape", new NodeReference(box.Id)), ("by", Literals.Vector(5, 0, 0))));
@@ -104,7 +101,9 @@ public sealed class SurfaceWarningsUiTests
             // The row's figure is marked, with Kerf's words on hover, though the node warned of nothing.
             var marked = Find<DockPanel>(view, "VolumeWarned");
             Assert.Contains(words, ((TextBlock)ToolTip.GetTip(marked)!).Text, StringComparison.Ordinal);
-            Assert.Contains("Kerf warned in measuring its volume", GraphPanel.RowWords(store.State, move, 1, "Move", 0, []), StringComparison.Ordinal);
+            // Read aloud once, by the figure's own mark, not again in words of the row's.
+            var words2 = GraphPanel.RowWords(store.State, move, 1, "Move", 0, []);
+            Assert.Equal(1, words2.Split("Kerf warned").Length - 1);
         }
         finally
         {
