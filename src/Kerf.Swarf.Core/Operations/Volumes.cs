@@ -1,5 +1,6 @@
 using Kerf.Measurement;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
@@ -44,12 +45,31 @@ namespace Kerf.Swarf.Core.Operations;
 /// are read and written under one lock, never held while measuring, finding faces or raising an event, so there is no second
 /// lock to meet it in another order; dropping an entry only ever costs measuring again.
 /// </para>
+/// <para>
+/// <b>A figure's warnings travel with it.</b> Whatever Kerf warns in a measure is kept on the entry with the figure
+/// (<see cref="Figure.Warnings"/>), so every reader, the first or the hundredth, in a node or not, finds them; a measure is
+/// made apart from whoever asked for it (<see cref="Apart"/>), so its warnings never land in the asker's own capture by
+/// accident, and a worker inherits nobody's flow, so a node that happened to start one never says the warnings of what
+/// it measures for others. A node is given them only where its own decision reads the figure (<see cref="ForDecision"/>:
+/// a part placed into another, a hole's cut, a solid refused for having no volume); its warm discards them, so a shell's
+/// warning isn't repeated by every Move after it.
+/// </para>
 /// </summary>
 public static class Volumes
 {
     /// <summary>A volume as shown: the figure, and whether it is confirmed (false only where the finer measure failed).</summary>
     public readonly record struct Figure(double Value, bool Confirmed)
     {
+        private readonly IReadOnlyList<Diagnostic>? _warnings;
+
+        /// <summary>Every warning Kerf gave in measuring it (a compound's, each part's), kept with the figure for whoever
+        /// shows it or decides by it; none where Kerf gave none.</summary>
+        public IReadOnlyList<Diagnostic> Warnings
+        {
+            get => _warnings ?? [];
+            init => _warnings = value;
+        }
+
         /// <summary>The figure as a place says it, marked where it isn't confirmed.</summary>
         public string Said(string figure) => Confirmed ? figure : $"{figure} (unconfirmed)";
     }
@@ -76,6 +96,10 @@ public static class Volumes
     /// own, so no other test's figure is touched.</summary>
     internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Func<double>> StandIns { get; } = new();
 
+    /// <summary>Warnings a test has a solid's measures (fine or usual) raise, as Kerf would raise them into whatever capture
+    /// is open where the measure runs: only tests give them, for solids of their own.</summary>
+    internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Diagnostic[]> Warns { get; } = new();
+
     // Finer than Kerf's usual 1e-6: at 1e-8 the bowl above still reads 7115.374.
     private const double Finer = 1e-10;
 
@@ -86,7 +110,7 @@ public static class Volumes
     {
         public WeakReference<ModelShape> Holder { get; } = new(holder);
         public int Child { get; } = child;
-        public double? Usual { get; set; }
+        public Figure? Usual { get; set; }
         public Figure? Shown { get; set; }
         public bool? Offset { get; set; }
         public TaskCompletionSource<Figure?>? Landing { get; set; } // while queued or begun; null given: dropped, look again
@@ -133,6 +157,18 @@ public static class Volumes
         }
     }
 
+    /// <summary>
+    /// The volume shown of a solid, as <see cref="Of(ModelShape)"/>, for a node whose own decision reads it (a part placed
+    /// into another, a hole's cut): its warnings are kept as the node's, as they bear on what the node says. Read once for
+    /// each figure the node decides by, as each reading keeps them again.
+    /// </summary>
+    public static Figure ForDecision(ModelShape part)
+    {
+        var figure = Of(part);
+        Warned.KeepOnce(figure.Warnings);
+        return figure;
+    }
+
     /// <summary>The volume shown of a shape not held as a solid (an export's body), as <see cref="Of(ModelShape)"/>.</summary>
     public static Figure OfShape(Shape shape) => Of(new Part(shape));
 
@@ -149,7 +185,7 @@ public static class Volumes
     /// <summary>
     /// Measures a solid's volume finely, if it has a face on an offset surface, waiting under the cancellation in force (the
     /// evaluator's, for the node that made it): cancelled, it throws at once, and the shape, if not yet begun and wanted by
-    /// nobody else, is dropped from the queue.
+    /// nobody else, is dropped from the queue. The figure's warnings stay with it for its readers, not the node warming it.
     /// </summary>
     public static void Warm(ModelShape part) => _ = Of(part);
 
@@ -163,10 +199,10 @@ public static class Volumes
     }
 
     /// <summary>
-    /// Kerf's usual figure (its <c>Volume</c>, to 1e-6), kept as the shown one is: for a step's check that it made a volume at
-    /// all. Never shown for a solid with a face on an offset surface.
+    /// Kerf's usual figure (its <c>Volume</c>, to 1e-6), kept as the shown one is, with its warnings: for a step's check that
+    /// it made a volume at all. Never shown for a solid with a face on an offset surface.
     /// </summary>
-    public static double Usual(ModelShape part) => UsualOf(Find(part, -1, (Shape)part.Shape), part);
+    public static Figure Usual(ModelShape part) => UsualOf(Find(part, -1, (Shape)part.Shape), part);
 
     /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result).</summary>
     public static void Seed(ModelShape part, double volume)
@@ -174,7 +210,7 @@ public static class Volumes
         var entry = Find(part, -1, (Shape)part.Shape);
         lock (Gate)
         {
-            entry.Usual = volume;
+            entry.Usual = new Figure(volume, true);
         }
     }
 
@@ -206,7 +242,7 @@ public static class Volumes
 
         if (!HasOffset(whole, part))
         {
-            return (Keep(whole, new Figure(UsualOf(whole, part), true)), []);
+            return (Keep(whole, UsualOf(whole, part)), []);
         }
 
         // A compound of several shapes: the sum of theirs (see the class's remarks), each its own entry.
@@ -216,6 +252,7 @@ public static class Volumes
         var waits = new List<(Entry, Task<Figure?>)>();
         double sum = 0;
         var confirmed = true;
+        var warnings = new List<Diagnostic>();
         foreach (var (entry, own, unit) in units)
         {
             var known = Kept(entry);
@@ -224,7 +261,7 @@ public static class Volumes
                 var piece = new Part(unit);
                 if (!HasOffset(entry, piece))
                 {
-                    known = Keep(entry, new Figure(UsualOf(entry, piece), true));
+                    known = Keep(entry, UsualOf(entry, piece));
                 }
             }
 
@@ -232,6 +269,7 @@ public static class Volumes
             {
                 sum += k.Value;
                 confirmed &= k.Confirmed;
+                warnings.AddRange(k.Warnings);
             }
             else
             {
@@ -239,7 +277,7 @@ public static class Volumes
             }
         }
 
-        return waits.Count > 0 ? (null, waits) : (Keep(whole, new Figure(sum, confirmed)), waits);
+        return waits.Count > 0 ? (null, waits) : (Keep(whole, new Figure(sum, confirmed) { Warnings = warnings }), waits);
     }
 
     private static Figure? Kept(Entry entry)
@@ -304,7 +342,20 @@ public static class Volumes
 
         if (start)
         {
-            _ = Task.Run(Work, CancellationToken.None);
+            // Started with no flow of the asker's: a worker measures for everyone, one shape after another, and the asker's
+            // capture scopes (a node's, Kerf's) flowing into it would take in the warnings of every shape it measures,
+            // long after the asker has moved on. Its cancellation is its own (none), as before.
+            if (ExecutionContext.IsFlowSuppressed())
+            {
+                _ = Task.Run(Work, CancellationToken.None);
+            }
+            else
+            {
+                using (ExecutionContext.SuppressFlow())
+                {
+                    _ = Task.Run(Work, CancellationToken.None);
+                }
+            }
         }
 
         return landing;
@@ -395,12 +446,13 @@ public static class Volumes
                 // Under no caller's cancellation (Kerf's ambient one flows into tasks): the measure is shared.
                 using (Kerf.Cancellation.Use(CancellationToken.None))
                 {
-                    figure = new Figure(StandIn(part) is { } standIn ? standIn() : Fine(part), true);
+                    var (value, warnings) = Apart(part, () => StandIn(part) is { } standIn ? standIn() : Fine(part));
+                    figure = new Figure(value, true) { Warnings = warnings };
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                figure = new Figure(UsualOf(entry, part), false);
+                figure = UsualOf(entry, part) with { Confirmed = false };
             }
 
             TaskCompletionSource<Figure?>? landing;
@@ -427,7 +479,7 @@ public static class Volumes
     private static Part PartOf(Entry entry, ModelShape holder) =>
         entry.Child < 0 ? holder as Part ?? new Part(holder.Shape) : new Part(((Shape)holder.Shape).Children.ElementAt(entry.Child));
 
-    private static double UsualOf(Entry entry, ModelShape part)
+    private static Figure UsualOf(Entry entry, ModelShape part)
     {
         lock (Gate)
         {
@@ -437,14 +489,91 @@ public static class Volumes
             }
         }
 
-        var volume = part.Volume;
+        var (volume, warnings) = Apart(part, () => part.Volume);
+        var usual = new Figure(volume, true) { Warnings = warnings };
         lock (Gate)
         {
-            entry.Usual = volume;
+            entry.Usual = usual;
         }
 
-        return volume;
+        return usual;
     }
+
+    /// <summary>
+    /// A measure of <paramref name="part"/> and every warning Kerf raised in it, made apart from whoever asked: in an empty
+    /// flow, so neither Kerf's capture scopes nor a node's (<see cref="KerfWarnings"/>) open where it was asked see them,
+    /// and they are kept on the entry instead, where every reader finds them. The one thing of the asker's flow it keeps is
+    /// its cancellation (Kerf's, in force), carried in by hand.
+    /// </summary>
+    private static (double Value, IReadOnlyList<Diagnostic> Warnings) Apart(ModelShape part, Func<double> measure)
+    {
+        var token = Kerf.Cancellation.Current;
+        (double, IReadOnlyList<Diagnostic>) taken = default;
+        void Measure()
+        {
+            using (Kerf.Cancellation.Use(token))
+            {
+                taken = KerfWarnings.Gathered(() =>
+                {
+                    var value = measure();
+                    if (WarnsOf(part) is { } forced)
+                    {
+                        // As Kerf raises a warning: into whatever is open where the measure runs (a trial's depth aside).
+                        Warned.Relay?.Invoke(forced);
+                    }
+
+                    return value;
+                });
+            }
+        }
+
+        if (EmptyFlow.Value is { } empty)
+        {
+            ExecutionContext.Run(empty, _ => Measure(), null);
+        }
+        else if (KerfWarnings.InNode)
+        {
+            // No empty flow to be had (a browser without threads), inside a node's work: what Kerf raises is the node's
+            // already, by its own capture, and can't be taken from it, so the node says it and the entry keeps none.
+            using (Kerf.Cancellation.Use(token))
+            {
+                taken = (measure(), []);
+            }
+        }
+        else
+        {
+            // No empty flow, and nothing open to take the warnings in: measured here, and they are kept on the entry.
+            Measure();
+        }
+
+        return taken;
+    }
+
+    // The test's warnings for this shape, if one gave them for it or its partner.
+    private static Diagnostic[]? WarnsOf(ModelShape part) =>
+        Warns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+
+    // A flow with nothing in it: no capture scope of Kerf's or of a node's, no cancellation. .NET gives it only to a thread
+    // that inherits none, so one is started once, flow suppressed, to take it; null where threads can't be started.
+    private static readonly Lazy<ExecutionContext?> EmptyFlow = new(() =>
+    {
+        ExecutionContext? empty = null;
+        try
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                var thread = new Thread(() => empty = ExecutionContext.Capture()) { IsBackground = true, Name = "Swarf empty flow" };
+                thread.Start();
+                thread.Join();
+            }
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return null;
+        }
+
+        return empty;
+    });
 
     // Whether the shape has a face on an offset surface, found once for each.
     private static bool HasOffset(Entry entry, ModelShape part)
