@@ -238,9 +238,10 @@ public static partial class BuiltIn
     /// <summary>
     /// What an operation gave, unless it is a solid with no volume, which is an error (F10's review: a circle on XY
     /// revolved about Z gave a part of volume 0, shown as though it were one). Every operation's result passes here,
-    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause. Where the figure refuses it,
-    /// Kerf's warnings on the figure are the refusal's too (<see cref="Volumes.Figure.Warnings"/>); where it passes, they
-    /// stay with the figure for whoever shows it, so a shell's warning isn't said again by every Move after it.
+    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause. Kerf's warnings in measuring
+    /// the figure are the node's where this measured it afresh (<see cref="Volumes.Usual"/>), and the refusal's where the
+    /// figure refuses it; a figure kept already (a Move's, of a shell measured before it) passes saying nothing, so a shell's
+    /// warning isn't said again by every Move after it.
     /// </summary>
     public static Value WithVolume(Operation operation, Value value)
     {
@@ -251,13 +252,16 @@ public static partial class BuiltIn
 
         if (part.Solids().Count > 0)
         {
-            var usual = Volumes.Usual(part);
+            var usual = Volumes.Usual(part, out var said);
             if (usual.Value >= 1e-9)
             {
                 return value;
             }
 
-            Warned.KeepOnce(usual.Warnings);
+            if (!said)
+            {
+                Warned.KeepOnce(usual.Warnings);
+            }
         }
 
         return NoVolumeOf(operation);

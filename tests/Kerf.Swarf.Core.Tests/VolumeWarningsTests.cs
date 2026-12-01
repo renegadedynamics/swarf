@@ -8,10 +8,11 @@ namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
 /// Kerf's warnings in measuring a volume travel with the figure (Volumes): kept on the cache's entry, found by every later
-/// reader, in a node or not, and given to a node only where its own decision reads the figure. A measure is made apart from
-/// whoever asked, and a worker inherits nobody's flow, so a node that warms a solid, or starts the worker that measures
-/// it, never says the measure's warnings as its own. Each test forces a warning on its own solids (Volumes.Warns), as Kerf
-/// would raise one into whatever capture is open where the measure runs, touching no other test's figures.
+/// reader, in a node or not. A node is given them where its own asking measured the figure (the node that made a shell),
+/// and where its own decision reads it (a part placed into another), each once; a node that only reads a figure kept
+/// already (a Move after the shell) says nothing. A measure is made apart from whoever asked, and a worker inherits nobody's
+/// flow. Each test forces a warning on its own solids (Volumes.Warns), as Kerf would raise one into whatever capture is open
+/// where the measure runs, touching no other test's figures.
 /// </summary>
 public sealed class VolumeWarningsTests
 {
@@ -34,14 +35,19 @@ public sealed class VolumeWarningsTests
     private static Task<Value> InNode(Func<Value> work) => Task.Run(() => KerfWarnings.Around(work), Token);
 
     [Fact]
-    public async Task A_worker_started_by_a_nodes_warm_says_nothing_to_that_node_and_its_figure_keeps_the_warning()
+    public async Task The_node_whose_warm_measured_a_shell_says_its_warning_once_and_a_move_or_a_reader_after_it_none()
     {
         var skin = Skin(1.37);
-        Volumes.Warns.Add(skin, [Warning("The fine measure of the skin warned.")]);
+        // The fine measure alone warns (a stand-in for it, raising as Kerf would into whatever is open where it runs).
+        Volumes.StandIns.Add(skin, () =>
+        {
+            Core.Warned.Relay?.Invoke([Warning("The fine measure of the skin warned.")]);
+            return 1234;
+        });
         var inherited = new List<bool>();
         void Began(Part part, int _)
         {
-            if (ReferenceEquals(part, skin) || ((Kerf.Topology.Shape)part.Shape).IsPartner((Kerf.Topology.Shape)skin.Shape))
+            if (((Kerf.Topology.Shape)part.Shape).IsPartner((Kerf.Topology.Shape)skin.Shape))
             {
                 lock (inherited)
                 {
@@ -50,17 +56,22 @@ public sealed class VolumeWarningsTests
             }
         }
 
+        var move = Registry.Default.Find("op.move")!;
         Volumes.Beginning += Began;
         try
         {
-            // The node warms its own solid, which starts the worker from inside its work.
+            // The shell's node, as the evaluator runs it: its check that it made a volume, then its warm, which starts the
+            // worker from inside its work and waits for the fine measure it asked for.
             var value = await InNode(() =>
             {
+                var checkedValue = BuiltIn.WithVolume(move, new PartValue(skin));
                 Volumes.Warm(skin);
-                return new PartValue(skin);
+                return checkedValue;
             }).WaitAsync(TimeSpan.FromSeconds(120), Token);
 
-            Assert.Empty(value.Warnings);
+            var said = Assert.Single(value.Warnings);
+            Assert.Equal("The fine measure of the skin warned.", said.Detail);
+            Assert.Equal(1, said.Count);
             lock (inherited)
             {
                 Assert.Equal([false], inherited); // the worker began with no node's flow
@@ -71,71 +82,95 @@ public sealed class VolumeWarningsTests
             Volumes.Beginning -= Began;
         }
 
-        // Every later reader outside a node finds the warning on the figure: the waiting one, the app's, a moved copy's.
+        // A Move after it: its figure is the shell's, kept, so it says nothing of it.
+        var moved = skin.Translate(new Vector3D(5, 0, 0));
+        var after = await InNode(() =>
+        {
+            var checkedValue = BuiltIn.WithVolume(move, new PartValue(moved));
+            Volumes.Warm(moved);
+            return checkedValue;
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.Empty(after.Warnings);
+
+        // A second node that only reads the kept figure (its summary, say) says nothing either.
+        var reader = await InNode(() =>
+        {
+            _ = Volumes.Of(skin);
+            return new PartValue(skin);
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.Empty(reader.Warnings);
+
+        // Every reader outside a node finds the warning on the figure: the waiting one, the app's, the moved copy's.
         Assert.Equal(["The fine measure of the skin warned."], Volumes.Of(skin).Warnings.Select(w => w.Message));
         Assert.Equal(["The fine measure of the skin warned."], Volumes.Shown(skin)!.Value.Warnings.Select(w => w.Message));
-        var moved = skin.Translate(new Vector3D(5, 0, 0));
         Assert.Equal(["The fine measure of the skin warned."], Volumes.Of(moved).Warnings.Select(w => w.Message));
     }
 
     [Fact]
-    public async Task Kerfs_usual_figure_measured_first_in_a_node_lands_on_the_entry_not_in_the_nodes_capture()
+    public async Task Kerfs_usual_figure_measured_in_a_node_is_said_by_it_once_and_kept_on_the_entry()
     {
         Part box = new Box(13.37, 7.1, 3.3);
         Volumes.Warns.Add(box, [Warning("The usual measure of the box warned.")]);
 
-        // The node's own warm and its check that it made a volume read the figure first, inside its work; neither decides
-        // anything by it, so the node says nothing of it.
-        var operation = Registry.Default.Find("op.move")!;
+        // The node's check that it made a volume measures the usual figure; its warm reads the same figure, kept.
+        var move = Registry.Default.Find("op.move")!;
         var value = await InNode(() =>
         {
-            var checkedValue = BuiltIn.WithVolume(operation, new PartValue(box));
+            var checkedValue = BuiltIn.WithVolume(move, new PartValue(box));
             Volumes.Warm(box);
             return checkedValue;
         }).WaitAsync(TimeSpan.FromSeconds(60), Token);
         Assert.IsType<PartValue>(value);
-        Assert.Empty(value.Warnings);
+        var said = Assert.Single(value.Warnings);
+        Assert.Equal("The usual measure of the box warned.", said.Detail);
+        Assert.Equal(1, said.Count);
 
         // Measured once, in that node; read since, outside one, with its warning.
         Assert.Equal(["The usual measure of the box warned."], Volumes.Of(box).Warnings.Select(w => w.Message));
-        Assert.Equal(["The usual measure of the box warned."], Volumes.Usual(box).Warnings.Select(w => w.Message));
+        Assert.Equal(["The usual measure of the box warned."], Volumes.Usual(box, out _).Warnings.Select(w => w.Message));
     }
 
     [Fact]
-    public async Task A_cached_figures_warning_reaches_a_node_that_decides_by_it_and_not_a_move_that_only_shares_it()
+    public async Task Measured_in_place_where_no_empty_flow_can_be_had_the_node_says_it_once_and_the_entry_keeps_it()
+    {
+        Part box = new Box(13.38, 7.2, 3.4);
+        Volumes.Warns.Add(box, [Warning("The usual measure in place warned.")]);
+        var move = Registry.Default.Find("op.move")!;
+        var value = await InNode(() =>
+        {
+            Volumes.InPlace.Value = true; // as a browser without threads measures: in the node's own flow
+            var checkedValue = BuiltIn.WithVolume(move, new PartValue(box));
+            Volumes.Warm(box);
+            return checkedValue;
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        var said = Assert.Single(value.Warnings);
+        Assert.Equal("The usual measure in place warned.", said.Detail);
+        Assert.Equal(1, said.Count);
+        Assert.Equal(["The usual measure in place warned."], Volumes.Of(box).Warnings.Select(w => w.Message));
+    }
+
+    [Fact]
+    public async Task A_decision_reading_cached_figures_that_share_a_warning_says_it_once()
     {
         Part target = new Box(11.13, 9.7, 4.1);
-        Part placed = new Box(2.2, 2.3, 2.4).Translate(new Vector3D(1, 1, 1));
         Volumes.Warns.Add(target, [Warning("The usual measure of the target warned.")]);
+        // The placed part is the target moved half into it: its partner, so its figure shares the target's warning.
+        var placed = target.Translate(new Vector3D(5, 0, 0));
 
         // Measured first outside any node (the app's summary, say), so the figure is cached with its warning.
         Assert.Equal(["The usual measure of the target warned."], Volumes.Of(target).Warnings.Select(w => w.Message));
 
-        // A part placed into it: what Placing says rests on the target's figure, so the node says the figure's warning,
-        // once, though it is read from the cache and was raised in another flow.
+        // What Placing says rests on the figures, so the node says their warning, raised in another flow: once, for both.
         var said = (string?)null;
         var placing = await InNode(() =>
         {
             said = Placing.Overlap(placed, target);
             return new PartValue(placed);
         }).WaitAsync(TimeSpan.FromSeconds(60), Token);
-        Assert.NotNull(said); // the small box lies inside the target: an overlap
+        Assert.NotNull(said); // half of one inside the other: an overlap
         var warning = Assert.Single(placing.Warnings);
         Assert.Equal("The usual measure of the target warned.", warning.Detail);
         Assert.Equal(1, warning.Count);
-
-        // A Move of the target downstream shares its entry (a moved copy is its partner): its check that it made a volume
-        // and its warm read the figure, but decide nothing by it that could be wrong, so the warning isn't said again.
-        var moved = target.Translate(new Vector3D(0, 0, 20));
-        var operation = Registry.Default.Find("op.move")!;
-        var move = await InNode(() =>
-        {
-            var checkedValue = BuiltIn.WithVolume(operation, new PartValue(moved));
-            Volumes.Warm(moved);
-            return checkedValue;
-        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
-        Assert.Empty(move.Warnings);
-        Assert.Equal(["The usual measure of the target warned."], Volumes.Of(moved).Warnings.Select(w => w.Message));
     }
 
     [Fact]

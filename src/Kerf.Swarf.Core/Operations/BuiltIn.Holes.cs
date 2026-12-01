@@ -747,7 +747,7 @@ public static partial class BuiltIn
             // "Up to" is a most, so rounded up at Format's four places, never said under it.
             static string Most(double v) => NumberValue.Format(Checks.Rounded(v, 4, up: true));
             // As Swarf shows every volume (Volumes): what a hole cuts from a shelled part has offset faces.
-            var figures = (all is null ? regions : new List<Part> { all }).Select(p => Volumes.ForDecision(p)).ToList();
+            var figures = Volumes.ForDecision(all is null ? regions : [all]);
             var cut = new Volumes.Figure(figures.Sum(f => f.Value), figures.All(f => f.Confirmed)) { Warnings = [.. figures.SelectMany(f => f.Warnings)] };
             var removed = all is null ? $"up to {Most(cut.Value)}"
                 : atMost ? $"up to {Most(cut.Value)}"

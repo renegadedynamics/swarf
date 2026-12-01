@@ -132,15 +132,31 @@ public static class Volumes
     /// The volume shown of a solid, waiting for its fine measure if need be (under the cancellation in force): for work off
     /// the app's thread that reports a volume (an export, the assistants, Check fit, Measure, the evaluator's warm).
     /// </summary>
-    public static Figure Of(ModelShape part)
+    public static Figure Of(ModelShape part) => Measure(part, owed: null);
+
+    // As Of; where owed is given, the warnings this call's own asking measured are added to it: a usual figure measured
+    // afresh here (not one kept already), and a fine figure this call waited for (it wasn't kept when asked). A figure kept
+    // already (a Move's partner, a second reader) owes nothing: whoever measured it was given its warnings.
+    private static Figure Measure(ModelShape part, List<Diagnostic>? owed)
     {
+        var awaited = new List<Entry>();
         while (true)
         {
-            var (figure, waits) = Look(part, app: false, wait: true);
+            var (figure, waits) = Look(part, app: false, wait: true, owed);
             if (figure is { } ready)
             {
+                if (owed is not null)
+                {
+                    foreach (var entry in awaited.Distinct())
+                    {
+                        owed.AddRange(Kept(entry)?.Warnings ?? []);
+                    }
+                }
+
                 return ready;
             }
+
+            awaited.AddRange(waits.Select(w => w.Entry));
 
             Waiting?.Invoke(Environment.CurrentManagedThreadId);
             try
@@ -158,15 +174,16 @@ public static class Volumes
     }
 
     /// <summary>
-    /// The volume shown of a solid, as <see cref="Of(ModelShape)"/>, for a node whose own decision reads it (a part placed
-    /// into another, a hole's cut): its warnings are kept as the node's, as they bear on what the node says. Read once for
-    /// each figure the node decides by, as each reading keeps them again.
+    /// The volumes shown of the solids a node's own decision reads (a part placed into another, a hole's cut), as
+    /// <see cref="Of(ModelShape)"/>: their warnings are kept as the node's, as they bear on what it says, each distinct one
+    /// once for the decision however many of its figures share it (a shell's warning on the shell and on the part it shares
+    /// with another is one warning, not "×2").
     /// </summary>
-    public static Figure ForDecision(ModelShape part)
+    public static IReadOnlyList<Figure> ForDecision(params IEnumerable<ModelShape> parts)
     {
-        var figure = Of(part);
-        Warned.KeepOnce(figure.Warnings);
-        return figure;
+        var figures = parts.Select(Of).ToList();
+        Warned.KeepOnce(figures.SelectMany(f => f.Warnings).Distinct());
+        return figures;
     }
 
     /// <summary>The volume shown of a shape not held as a solid (an export's body), as <see cref="Of(ModelShape)"/>.</summary>
@@ -177,7 +194,7 @@ public static class Volumes
     /// usual figure (measured now if need be, as it always was); null where the fine measure hasn't landed, which this asks
     /// for (the app is told when it lands: <see cref="Measured"/>).
     /// </summary>
-    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false).Figure;
+    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false, owed: null).Figure;
 
     /// <summary>The volume as the app says it, by <paramref name="said"/>; <see cref="Working"/> where it isn't measured yet.</summary>
     public static string Showing(ModelShape part, Func<Figure, string> said) => Shown(part) is { } figure ? said(figure) : Working;
@@ -185,9 +202,16 @@ public static class Volumes
     /// <summary>
     /// Measures a solid's volume finely, if it has a face on an offset surface, waiting under the cancellation in force (the
     /// evaluator's, for the node that made it): cancelled, it throws at once, and the shape, if not yet begun and wanted by
-    /// nobody else, is dropped from the queue. The figure's warnings stay with it for its readers, not the node warming it.
+    /// nobody else, is dropped from the queue. The figure's warnings go with it to its readers; the node warming it is given
+    /// them only where its own asking measured it (it wasn't kept already), so the node that made a shell says its measure's
+    /// warning, and a Move of it after, whose figure is the shell's kept, doesn't say it again.
     /// </summary>
-    public static void Warm(ModelShape part) => _ = Of(part);
+    public static void Warm(ModelShape part)
+    {
+        var owed = new List<Diagnostic>();
+        _ = Measure(part, owed);
+        Warned.KeepOnce(owed);
+    }
 
     /// <summary>As <see cref="Warm(ModelShape)"/>, under <paramref name="token"/>.</summary>
     public static void Warm(ModelShape part, CancellationToken token)
@@ -200,9 +224,18 @@ public static class Volumes
 
     /// <summary>
     /// Kerf's usual figure (its <c>Volume</c>, to 1e-6), kept as the shown one is, with its warnings: for a step's check that
-    /// it made a volume at all. Never shown for a solid with a face on an offset surface.
+    /// it made a volume at all. Never shown for a solid with a face on an offset surface. Where this call measured it afresh,
+    /// its warnings are kept as the calling node's (it is the node that measured it); <paramref name="said"/> is whether the
+    /// node has them so (that way, or as Kerf raised them into its capture), so a refusal by the figure adds them only where
+    /// it hasn't.
     /// </summary>
-    public static Figure Usual(ModelShape part) => UsualOf(Find(part, -1, (Shape)part.Shape), part);
+    public static Figure Usual(ModelShape part, out bool said)
+    {
+        var owed = new List<Diagnostic>();
+        var usual = UsualOf(Find(part, -1, (Shape)part.Shape), part, owed, out said);
+        Warned.KeepOnce(owed);
+        return usual;
+    }
 
     /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result).</summary>
     public static void Seed(ModelShape part, double volume)
@@ -231,7 +264,7 @@ public static class Volumes
 
     // The figure if every shape it needs is known; else, each missing one asked for, what to wait on (each counted as a
     // waiter if waiting, kept wanted if the app asked).
-    private static (Figure? Figure, List<(Entry Entry, Task<Figure?> Landing)> Waits) Look(ModelShape part, bool app, bool wait)
+    private static (Figure? Figure, List<(Entry Entry, Task<Figure?> Landing)> Waits) Look(ModelShape part, bool app, bool wait, List<Diagnostic>? owed)
     {
         var shape = (Shape)part.Shape;
         var whole = Find(part, -1, shape);
@@ -242,7 +275,7 @@ public static class Volumes
 
         if (!HasOffset(whole, part))
         {
-            return (Keep(whole, UsualOf(whole, part)), []);
+            return (Keep(whole, UsualOf(whole, part, owed, out _)), []);
         }
 
         // A compound of several shapes: the sum of theirs (see the class's remarks), each its own entry.
@@ -261,7 +294,7 @@ public static class Volumes
                 var piece = new Part(unit);
                 if (!HasOffset(entry, piece))
                 {
-                    known = Keep(entry, UsualOf(entry, piece));
+                    known = Keep(entry, UsualOf(entry, piece, owed, out _));
                 }
             }
 
@@ -446,13 +479,13 @@ public static class Volumes
                 // Under no caller's cancellation (Kerf's ambient one flows into tasks): the measure is shared.
                 using (Kerf.Cancellation.Use(CancellationToken.None))
                 {
-                    var (value, warnings) = Apart(part, () => StandIn(part) is { } standIn ? standIn() : Fine(part));
+                    var (value, warnings, _) = Apart(part, () => StandIn(part) is { } standIn ? standIn() : Fine(part));
                     figure = new Figure(value, true) { Warnings = warnings };
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                figure = UsualOf(entry, part) with { Confirmed = false };
+                figure = UsualOf(entry, part, owed: null, out _) with { Confirmed = false };
             }
 
             TaskCompletionSource<Figure?>? landing;
@@ -479,18 +512,28 @@ public static class Volumes
     private static Part PartOf(Entry entry, ModelShape holder) =>
         entry.Child < 0 ? holder as Part ?? new Part(holder.Shape) : new Part(((Shape)holder.Shape).Children.ElementAt(entry.Child));
 
-    private static Figure UsualOf(Entry entry, ModelShape part)
+    // Kerf's usual figure, kept, or measured now: where measured now, its warnings are added to owed (the caller's own),
+    // unless Kerf gave them to the caller already (said: measured in place, inside its capture), or said is true where the
+    // caller has them either way.
+    private static Figure UsualOf(Entry entry, ModelShape part, List<Diagnostic>? owed, out bool said)
     {
         lock (Gate)
         {
             if (entry.Usual is { } kept)
             {
+                said = false;
                 return kept;
             }
         }
 
-        var (volume, warnings) = Apart(part, () => part.Volume);
+        var (volume, warnings, delivered) = Apart(part, () => part.Volume);
         var usual = new Figure(volume, true) { Warnings = warnings };
+        if (!delivered)
+        {
+            owed?.AddRange(warnings);
+        }
+
+        said = delivered || owed is not null;
         lock (Gate)
         {
             entry.Usual = usual;
@@ -502,14 +545,20 @@ public static class Volumes
     /// <summary>
     /// A measure of <paramref name="part"/> and every warning Kerf raised in it, made apart from whoever asked: in an empty
     /// flow, so neither Kerf's capture scopes nor a node's (<see cref="KerfWarnings"/>) open where it was asked see them,
-    /// and they are kept on the entry instead, where every reader finds them. The one thing of the asker's flow it keeps is
-    /// its cancellation (Kerf's, in force), carried in by hand.
+    /// and they are kept on the entry instead, where every reader finds them. <c>Delivered</c> is whether the asker's own
+    /// capture had them too (measured in place, below), so they aren't given it again.
     /// </summary>
-    private static (double Value, IReadOnlyList<Diagnostic> Warnings) Apart(ModelShape part, Func<double> measure)
+    /// <remarks>
+    /// The one thing of the asker's flow carried in is its cancellation (Kerf's, in force). Nothing else of it is: no
+    /// AsyncLocal at all, so not Kerf's operation context, its parallel settings for the kernel (serial forced, the most
+    /// threads), its recorder of inexact fits, its test seams, nor a culture set on the flow. Swarf sets none of those round a
+    /// volume today; one that came to need them would carry it in here as the cancellation is.
+    /// </remarks>
+    private static (double Value, IReadOnlyList<Diagnostic> Warnings, bool Delivered) Apart(ModelShape part, Func<double> measure)
     {
         var token = Kerf.Cancellation.Current;
-        (double, IReadOnlyList<Diagnostic>) taken = default;
-        void Measure()
+        (double Value, IReadOnlyList<Diagnostic> Warnings) taken = (0, []);
+        void Gather()
         {
             using (Kerf.Cancellation.Use(token))
             {
@@ -527,27 +576,35 @@ public static class Volumes
             }
         }
 
-        if (EmptyFlow.Value is { } empty)
+        if (!InPlace.Value && EmptyFlow.Value is { } empty)
         {
-            ExecutionContext.Run(empty, _ => Measure(), null);
-        }
-        else if (KerfWarnings.InNode)
-        {
-            // No empty flow to be had (a browser without threads), inside a node's work: what Kerf raises is the node's
-            // already, by its own capture, and can't be taken from it, so the node says it and the entry keeps none.
-            using (Kerf.Cancellation.Use(token))
-            {
-                taken = (measure(), []);
-            }
-        }
-        else
-        {
-            // No empty flow, and nothing open to take the warnings in: measured here, and they are kept on the entry.
-            Measure();
+            ExecutionContext.Run(empty, _ => Gather(), null);
+            return (taken.Value, taken.Warnings, false);
         }
 
-        return taken;
+        if (KerfWarnings.InNode)
+        {
+            // No empty flow to be had (a browser without threads), inside a node's work: a capture of Kerf's own round the
+            // measure takes what Kerf raises for the entry, while Kerf raises it into the node's capture too (into every
+            // scope open, innermost first), so the node says it, and the caller doesn't give it the node again.
+            using (Kerf.Cancellation.Use(token))
+            using (var scope = Kerf.Modeling.Warnings.Capture())
+            {
+                var value = measure();
+                var forced = WarnsOf(part) ?? [];
+                Warned.Relay?.Invoke(forced); // as Kerf would raise it into the node's capture
+                return (value, [.. scope.Diagnostics, .. forced], true);
+            }
+        }
+
+        // No empty flow, and no node's capture open: measured here, gathered as it would be apart.
+        Gather();
+        return (taken.Value, taken.Warnings, false);
     }
+
+    /// <summary>A test's way to have this flow's measures made in place, as where no empty flow can be had (a browser
+    /// without threads).</summary>
+    internal static AsyncLocal<bool> InPlace { get; } = new();
 
     // The test's warnings for this shape, if one gave them for it or its partner.
     private static Diagnostic[]? WarnsOf(ModelShape part) =>
@@ -567,8 +624,10 @@ public static class Volumes
                 thread.Join();
             }
         }
-        catch (PlatformNotSupportedException)
+        catch (Exception)
         {
+            // Any failure to start it (not only a platform without threads): Lazy would keep a thrown factory and throw it
+            // at every measure after, so each is measured in place instead.
             return null;
         }
 
