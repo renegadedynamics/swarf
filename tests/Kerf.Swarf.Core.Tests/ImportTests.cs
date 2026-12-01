@@ -283,12 +283,14 @@ public sealed class ImportTests
         // Kerf 0.10.0-offline.12 made an arc spanning less than 1e-9 of its angle the whole circle, unsaid: a DXF arc of
         // radius 2 from 10° to 10.00000000001° came in as an edge 4π long, a whole circle beside the square. Offline.13
         // refuses it (construction.piece-too-short, its decision 12001), which failed the whole drawing. It is its chord to
-        // within r·θ²/8, so it is read as that: here 3.5e-13 long, a piece of no length, dropped.
+        // within r·θ²/8, so it is read as that: here 3.5e-13 long, shorter than a path closes by, dropped and said.
         const string tiny = "0\r\nARC\r\n10\r\n20\r\n20\r\n0\r\n40\r\n2\r\n50\r\n10\r\n51\r\n10.00000000001\r\n";
         var sketch = await Drawing("tiny.dxf", Dxf(4, Square + tiny));
         Assert.Equal(4, sketch.Sketch.Area, 9);
         Assert.Equal(8, sketch.Sketch.Edges().Sum(e => e.Length), 9);
         Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle);
+        // Dropped, it is said once, as an arc of no size.
+        Assert.Contains("1 circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
 
         // At a radius of 1e5 and 5e-10 radians (2.8647889757e-8°) the chord is 5e-5 long, and kept, a line.
         const string far = "0\r\nARC\r\n10\r\n0\r\n20\r\n0\r\n40\r\n100000\r\n50\r\n0\r\n51\r\n2.8647889757e-8\r\n";

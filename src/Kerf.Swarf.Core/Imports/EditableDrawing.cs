@@ -349,7 +349,7 @@ public static class EditableDrawing
 
             if (cant is null)
             {
-                return (new Made(sketch, checkedTally!, new SortedDictionary<string, int>(drawing.LeftOut, StringComparer.Ordinal)), null);
+                return (new Made(sketch, checkedTally!, new SortedDictionary<string, int>(plan.LeftOut.ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal)), null);
             }
 
             reasons.Add($"{(closedPaths ? "By Every closed path" : "By Every region")}, {cant}");

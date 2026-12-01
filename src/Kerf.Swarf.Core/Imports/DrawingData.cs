@@ -356,6 +356,11 @@ public static partial class DrawingSketch
         /// <summary>Pairs of faces (by their places in <see cref="Faces"/>) that might overlap, by how their paths stand:
         /// checked once they are made, and said if they do (the drawing's invariant: no face overlaps another).</summary>
         public IReadOnlyList<(int A, int B)> Suspects { get; init; } = [];
+
+        /// <summary>What was left out, by kind and count: the file's own, as read, and what planning left out (an arc too
+        /// short for Kerf whose chord is shorter than a path closes by). Planning tallies its own, never changing the drawing,
+        /// so planning a drawing twice (Make editable plans, then builds) counts each once.</summary>
+        public IReadOnlyDictionary<string, int> LeftOut { get; init; } = new SortedDictionary<string, int>(StringComparer.Ordinal);
     }
 
     private sealed record Loop(IReadOnlyList<Piece> Pieces, IReadOnlyList<P2> Outline, double SignedArea, Box Box, int Shape, bool Filled, bool EvenOdd)
@@ -427,6 +432,7 @@ public static partial class DrawingSketch
         }
 
         var warnings = new List<Notice>(drawing.Notes);
+        var leftOut = new SortedDictionary<string, int>(drawing.LeftOut, StringComparer.Ordinal);
         var loops = new List<Loop>();
         var open = new List<IReadOnlyList<Piece>>();
         var construction = new List<IReadOnlyList<Piece>>();
@@ -447,7 +453,7 @@ public static partial class DrawingSketch
 
             if (!path.Filled && outlinesAreLines)
             {
-                construction.Add([.. Joined(path.Pieces, path.Closed, drawing)]);
+                construction.Add([.. Joined(path.Pieces, path.Closed, leftOut)]);
                 continue;
             }
 
@@ -464,7 +470,7 @@ public static partial class DrawingSketch
                 gaps.Add(gap);
             }
 
-            var pieces = Joined(path.Pieces, isClosed, drawing).ToList();
+            var pieces = Joined(path.Pieces, isClosed, leftOut).ToList();
             if (pieces.Count == 0)
             {
                 continue;
@@ -886,16 +892,16 @@ public static partial class DrawingSketch
             });
         }
 
-        if (drawing.LeftOut.Count > 0)
+        if (leftOut.Count > 0)
         {
-            var kinds = string.Join(", ", drawing.LeftOut.Select(k => Invariant($"{k.Value} {k.Key}")));
+            var kinds = string.Join(", ", leftOut.Select(k => Invariant($"{k.Value} {k.Key}")));
             warnings.Add(new Notice("swarf.import-drawing-left-out", $"{name}: left out, as Swarf imports only its curves: {kinds}."));
         }
 
         if (live.Count == 0 && open.Count == 0 && construction.Count == 0 && branched.Count == 0)
         {
             return Fails(new ErrorValue("swarf.import-drawing-empty",
-                $"{name} holds no curves Swarf can import{(drawing.LeftOut.Count > 0 ? $" (only {string.Join(", ", drawing.LeftOut.Keys)})" : "")}.")
+                $"{name} holds no curves Swarf can import{(leftOut.Count > 0 ? $" (only {string.Join(", ", leftOut.Keys)})" : "")}.")
             {
                 Try = "A drawing is imported as its paths, lines, arcs and curves; text is better converted to paths (outlines) in the program that made it.",
             });
@@ -921,6 +927,7 @@ public static partial class DrawingSketch
 
         return new Planned(oriented, faces, open, construction, warnings, null)
         {
+            LeftOut = leftOut,
             Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline, l.Times, l.Copies)),
                      .. branched.Select(b => (false, false, (IReadOnlyList<P2>)b.SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)).ToList(), 1, 1))],
             Suspects = [.. Suspected(faces.Take(faces.Count - clusters.Count).ToList(), relations, work), .. branchedSuspects],
@@ -1858,7 +1865,7 @@ public static partial class DrawingSketch
     // read as its chord, whose chord is shorter than a gap that closes a path (Closes) is dropped and counted as left out, as
     // an arc of no size is: it changes nothing a path's ends join by, and alone it would close on itself, enclosing nothing,
     // and vanish unsaid.
-    private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed, DrawingData drawing)
+    private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed, IDictionary<string, int> leftOut)
     {
         var kept = new List<Piece>();
         foreach (var piece in pieces)
@@ -1866,7 +1873,7 @@ public static partial class DrawingSketch
             var resolved = Resolvable(piece);
             if (piece is ConicPiece && resolved is LinePiece && (resolved.End - resolved.Start).Length < Closes)
             {
-                drawing.Leave("circles and arcs of no size");
+                leftOut["circles and arcs of no size"] = leftOut.TryGetValue("circles and arcs of no size", out var n) ? n + 1 : 1;
                 continue;
             }
 
