@@ -760,7 +760,7 @@ Beside it, in the lanes it leaves free:
   and G turn it off; each solid shown its own colour, with an eye in the sidebar while there are several, known again
   by its shape and place. Not yet: knowing a body again after it has moved, which waits for Kerf's history.*
   *Before 1.0 (owner, 1 December 2026, E3 as amended; conventions.md C17):* the rest of the model **Ghosted** or
-  **Hidden**, G toggling (Shift+G in sketch mode), named in the view's bar and on the status line; **Ghost opacity** (5
+  **Hidden**, Shift+G toggling in every mode and G too outside sketch mode, named in the view's bar and on the status line; **Ghost opacity** (5
   to 90%), drawn towards grey by default with **Keep colours**, and an optional **Ghost tint**, as the machine's
   preferences; behind the selected nodes and behind a sketch in sketch mode, with a state of its own there; never
   picked (a hover says how to select it), Fit all fitting what is drawn, disabled with a reason when the selection is
