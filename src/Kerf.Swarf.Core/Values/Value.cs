@@ -666,6 +666,14 @@ public sealed record Notice(string Code, string Message)
     /// <summary>What to do about it, where Swarf knows.</summary>
     public string? Try { get; init; }
 
+    /// <summary>
+    /// Whether it is as serious as an error, though the node keeps its result (the owner's ruling of 1 December 2026, C10): a
+    /// check made after the node built met a bug in Kerf, so what it checks isn't known (<see cref="Unchecked"/>). Every
+    /// place that shows a warning shows such a one as an error is shown: the graph's row, the problems list, the inspector,
+    /// an export's notes, Check fit, the assistants and the command line.
+    /// </summary>
+    public bool Grave { get; init; }
+
     /// <summary>The edges, faces, points or sketch entities it concerns.</summary>
     public IReadOnlyList<Place> Where { get; init; } = [];
 
@@ -705,7 +713,7 @@ public sealed record Notice(string Code, string Message)
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
         other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
-        Count == other.Count && Where.SequenceEqual(other.Where);
+        Count == other.Count && Grave == other.Grave && Where.SequenceEqual(other.Where);
 
     public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
 
@@ -717,6 +725,14 @@ public sealed record Notice(string Code, string Message)
         KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
         Unexplained = true,
     };
+
+    /// <summary>
+    /// A check made after the node built that met a bug in Kerf (<see cref="KerfFaulted"/>): the node keeps its result, and
+    /// this says, as seriously as an error (<see cref="Grave"/>), what isn't known and why, under Swarf's notice's code, with
+    /// Swarf's notice of the step and the fault's own words beneath, in Kerf's order (the owner's ruling of 1 December 2026).
+    /// </summary>
+    public static Notice Unchecked(KerfFaulted fault, string noun, string unknown) =>
+        new(KerfFaults.Interrupted, fault.Unknown(noun, unknown)) { Grave = true, Try = KerfFaulted.UnknownTry, Detail = ErrorValue.Words(string.Join(' ', fault.Composed([]).Select(d => d.Message))) };
 
     /// <summary>The warnings among Kerf's diagnostics.</summary>
     public static IReadOnlyList<Notice> Of(IEnumerable<Diagnostic> diagnostics) =>

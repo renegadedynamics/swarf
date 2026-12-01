@@ -27,6 +27,13 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     /// <summary>How many times a warning was raised.</summary>
     public int Count { get; init; } = 1;
 
+    /// <summary>Whether a warning is as serious as an error (<see cref="Notice.Grave"/>): shown as an error is, though the node
+    /// kept its result.</summary>
+    public bool Grave { get; init; }
+
+    /// <summary>Whether it is shown as an error is: an error, or a grave warning.</summary>
+    public bool Serious => Kind == ProblemKind.Error || Grave;
+
     /// <summary>The nodes waiting on this failure, in reading order: not run, or failed because a node inside them did. For a
     /// warning raised to travel (<see cref="Notice.RaisedAt"/>), the nodes that carry it: made from what it was raised at.</summary>
     public IReadOnlyList<NodeId> Waiting { get; init; } = [];
@@ -67,16 +74,20 @@ public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, str
         : $"{Plural(Suppressed.Count, "node")} suppressed" + (OffWith.Count == 0 ? "" : $", {OffWith.Count} off with {(Suppressed.Count == 1 ? "it" : "them")}");
 
     public int Errors => Items.Count(p => p.Kind == ProblemKind.Error);
+
+    /// <summary>How many warnings are as serious as an error (<see cref="Problem.Grave"/>), shown as errors are.</summary>
+    public int Grave => Items.Count(p => p.Grave);
     public int Warnings => Items.Count(p => p.Kind == ProblemKind.Warning);
 
-    /// <summary>"2 errors and 1 warning", "1 warning", "no problems".</summary>
+    /// <summary>"2 errors and 1 warning", "1 warning", "no problems"; and how many warnings are as serious as an error,
+    /// where any are ("1 warning, as serious as an error").</summary>
     public string Counted => (Errors, Warnings) switch
     {
         (0, 0) => "no problems",
         (var e, 0) => Plural(e, "error"),
         (0, var w) => Plural(w, "warning"),
         var (e, w) => $"{Plural(e, "error")} and {Plural(w, "warning")}",
-    };
+    } + (Grave == 0 ? "" : Grave == Warnings ? (Grave == 1 ? ", as serious as an error" : ", each as serious as an error") : $", {Grave} as serious as an error");
 
     private static string Plural(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
 }
@@ -166,7 +177,7 @@ public static class Problems
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
         value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
         {
-            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message,
+            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message, Grave = w.Grave,
         });
 
     // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with

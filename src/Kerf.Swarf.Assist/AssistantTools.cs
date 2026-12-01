@@ -128,7 +128,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         OffValue { Passed: { } passed } => $"off, handing on {Result(passed, operation)}",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
         ErrorValue e => $"ERROR {e.Message} ({e.Code})",
-        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; WARNING {string.Join(" ", v.Warnings)}",
+        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; {(v.Warnings.Any(w => w.Grave) ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {string.Join(" ", v.Warnings)}",
         var v => Said(v, operation),
     };
 
@@ -362,7 +362,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         foreach (var warning in value?.Warnings ?? [])
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{(warning.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
             Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
         }
 
@@ -412,7 +412,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             if (problem.Kind == ProblemKind.Warning)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{(problem.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
                 Explained(text, problem.Try, problem.Where, problem.Detail, false, all: false);
                 // A warning that travels with what is made from where it was raised (C24): said once, with what carries it.
                 if (problem.Waiting.Count > 0)

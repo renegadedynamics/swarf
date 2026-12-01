@@ -120,6 +120,13 @@ public sealed class KerfFaulted(string tried, System.Collections.Generic.IReadOn
     public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Composed(System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> own) =>
         Asked ? Diagnostics : [.. own, Notice, .. Faults];
 
+    /// <summary>What a check made after the node built says where it met this fault: what isn't known, and why (the owner's
+    /// ruling of 1 December 2026: the node keeps its result, with this as seriously as an error).</summary>
+    public string Unknown(string noun, string unknown) => $"A check on this {noun} met a bug in Kerf, so {unknown} isn't known. Report Kerf's fault.";
+
+    /// <summary>What to try about such a check.</summary>
+    public const string UnknownTry = "Please report it, with the file: Kerf's words below are for the report. Until then, look it over yourself in the view.";
+
     /// <summary>The figure asked's own failure as Swarf refuses it, with the notice and the fault after it, where a step
     /// after it met the fault; where the figure asked did, the fault itself, as nothing shows the figure was at fault.</summary>
     public System.Exception After(Refused own) => Asked ? this

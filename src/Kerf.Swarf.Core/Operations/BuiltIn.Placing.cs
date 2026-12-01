@@ -161,7 +161,20 @@ public static partial class BuiltIn
 
         var placed = (Part)(landing.Location * shape);
         var warnings = new List<Notice>();
-        if (Placing.Overlap(placed, target) is { } overlap)
+        string? overlap;
+        try
+        {
+            overlap = Placing.Overlap(placed, target);
+        }
+        catch (KerfFaulted fault)
+        {
+            // A check after the part was placed met a bug in Kerf: the placed part is kept, the check said unknown, as
+            // seriously as an error (the owner's ruling of 1 December 2026).
+            overlap = null;
+            warnings.Add(Notice.Unchecked(fault, "placement", "whether the placed part goes into the part it is placed against"));
+        }
+
+        if (overlap is not null)
         {
             warnings.Add(new Notice(Placing.Overlaps, overlap)
             {

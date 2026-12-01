@@ -64,6 +64,11 @@ public static class Exports
         return id;
     }
 
+    // A warning as serious as an error on what is exported (a check of its own that met a bug in Kerf): said in the file's
+    // notes, as seriously, so the file is never taken for a checked part (the owner's ruling of 1 December 2026).
+    private static IEnumerable<Notice> Grave(AppState s, NodeId node) =>
+        (s.ResultOf(node)?.Warnings ?? []).Where(w => w.Grave).Select(w => w with { Message = $"{NodeText.GraveLabel}, on what is exported: {w.Message}" });
+
     // What is suppressed, said first with every export (D2, "Suppress"): a model with steps off is never taken for the whole.
     private static IReadOnlyList<Notice> Suppressed(AppState s) =>
         HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off ? [off] : [];
@@ -301,10 +306,11 @@ public static class Exports
         if (ShapeExport.IsOutline(format))
         {
             var (outline, of) = Outline(s, node, face);
-            return Outlines.Write(outline, of, format, s.Graph.Settings.Export, cancellationToken);
+            return Outlines.Write(outline with { Notes = [.. outline.Notes, .. Grave(s, of)] }, of, format, s.Graph.Settings.Export, cancellationToken);
         }
 
         var target = Target(s, format, node, withHidden, asDrawn);
+        target = target with { Notes = [.. target.Notes, .. Grave(s, target.Node)] };
         string? remark = null;
         if (ShapeExport.IsMesh(format) && target.Shape is Part)
         {

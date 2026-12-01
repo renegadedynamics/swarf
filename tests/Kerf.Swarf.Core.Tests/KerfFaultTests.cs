@@ -252,36 +252,93 @@ public sealed class KerfFaultTests
     private static Node Row(Node cube, double count, double spacing) =>
         Node("op.pattern-line", ("shape", Ref(cube)), ("count", Plain(count)), ("spacing", Mm(spacing)), ("spacing-is", Choice("between")), ("result", Choice("new")));
 
+    // A check made after the node built that met a bug in Kerf: the part kept, the warning as serious as an error, under
+    // Swarf's notice's code, with the fault's words beneath (the owner's ruling of 1 December 2026).
+    private static Notice Grave(Value value, string message, Diagnostic fault)
+    {
+        Assert.True(value is PartValue, value is ErrorValue e ? $"{e.Code}: {e.Message} | {e.Detail}" : value.Summary);
+        var grave = Assert.Single(value.Warnings, w => w.Grave);
+        Assert.Equal(KerfFaults.Interrupted, grave.Code);
+        Assert.Equal(message, grave.Message);
+        Assert.StartsWith("While Swarf tried ", grave.Detail, StringComparison.Ordinal);
+        Assert.EndsWith(fault.Message, grave.Detail, StringComparison.Ordinal);
+        Assert.Equal(1, Count(grave.Detail!, fault.Message));
+        return grave;
+    }
+
     [Fact]
-    public async Task A_fault_in_a_patterns_Boolean_ends_the_check_and_a_doubtful_step_is_never_called_least()
+    public async Task A_fault_in_a_patterns_check_keeps_the_pattern_and_warns_as_seriously_as_an_error()
     {
         var cube = Box(10, 10, 10);
         var fault = Fault();
         var (value, _) = await Run("boolean", n => n == 1 ? [Error("boolean.failed", "The Boolean failed."), fault] : null, cube, Row(cube, 4, 5));
-        var error = Assert.IsType<ErrorValue>(value);
-        Assert.Contains("Kerf met a fault of its own, a bug in Kerf", error.Message, StringComparison.Ordinal);
-        Assert.EndsWith(fault.Message, error.Detail, StringComparison.Ordinal);
+        Grave(value, "A check on this pattern met a bug in Kerf, so whether its copies overlap isn't known. Report Kerf's fault.", fault);
+        // Nothing downstream is told they're clear: no overlap warning says a step that stands them apart.
+        Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
 
         // A fault in the search for the step that stands them apart (its last Boolean, after the check that finds which
-        // copies overlap) ends it too, never a step taken as overlapping.
+        // copies overlap): the same, and no step is given.
         var (_, booleans) = await Run("boolean", _ => null, cube, Row(cube, 4, 5));
         var (searched, _) = await Run("boolean", n => n == booleans ? [Error("boolean.failed", "The Boolean failed."), fault] : null, cube, Row(cube, 4, 5));
-        var stopped = Assert.IsType<ErrorValue>(searched);
-        Assert.Contains("While Swarf tried whether copies ", stopped.Detail, StringComparison.Ordinal);
-        Assert.Contains(" apart overlap, to find a step that stands them apart, Kerf met a fault (a bug)", stopped.Detail, StringComparison.Ordinal);
+        var grave = Grave(searched, "A check on this pattern met a bug in Kerf, so whether its copies overlap isn't known. Report Kerf's fault.", fault);
+        Assert.Contains(" apart overlap, to find a step that stands them apart, Kerf met a fault (a bug)", grave.Detail, StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public async Task A_doubtful_step_is_never_called_least()
+    {
         // The Booleans of the search for a step that stands them apart left in doubt (a copy moved by other than the
         // Spacing's multiples): overlapping is taken, the safe side, so the step found, which Kerf surely clears, isn't
         // known to be the least, and is said so.
+        var cube = Box(10, 10, 10);
         static bool Searched(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Math.Abs(Math.IEEERemainder(b.Bounds().Min.X + 5, 5)) > 1e-6;
         using (KerfSeam.Booleans(Searched, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made again.")))
         {
             var pattern = Row(cube, 4, 5);
             var row = (await new Evaluator().Evaluate(Graph.Of(cube, pattern), Token))[pattern.Id];
-            Assert.True(row.Warnings.Count > 0, $"No warning: {row.Summary}");
             var said = Assert.Single(row.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
             Assert.StartsWith("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too).", said.Try, StringComparison.Ordinal);
             Assert.DoesNotContain("least", said.Try, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_fault_in_a_holes_check_of_what_it_cuts_behind_keeps_the_hole()
+    {
+        // A U channel: a hole into the inside of its left wall cuts the right wall too, which the check finds; Kerf faulting
+        // on its first Boolean keeps the hole and says what isn't known.
+        var fault = Fault();
+        var outer = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(20)));
+        var inner = Node("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(20)));
+        var raised = Node("op.move", ("shape", Ref(inner)), ("by", Vector(0, 0, 5)));
+        var channel = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(raised)));
+        var hole = Node("op.hole", ("at", Vector(-10, 0, 12)), ("target", Ref(channel)));
+        Value value;
+        using (KerfSeam.Faults((site, n) => site == "boolean" && n == 1 ? [Error("boolean.failed", "The Boolean failed."), fault] : null))
+        {
+            var graph = Linked(outer, inner, raised, channel, hole) with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
+            value = (await new Evaluator().Evaluate(graph, Token))[hole.Id];
+        }
+
+        Grave(value, "A check on this hole met a bug in Kerf, so what it cuts behind the face it starts on isn't known. Report Kerf's fault.", fault);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
+    }
+
+    [Fact]
+    public async Task A_fault_in_a_nut_traps_check_of_its_pockets_keeps_the_traps()
+    {
+        // Two M3 traps 6.93 apart on a slant, whose pockets' boxes meet though the pockets don't (each reaches 3.05 towards the
+        // other), so whether they do is asked of Kerf; Kerf faulting on it, so it isn't known, and the traps are cut all
+        // the same.
+        var fault = Fault();
+        var plate = Box(30, 30, 10);
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector", ("x", Mm(-2.5)), ("y", Mm(-2.4)), ("z", Mm(5))), Node("value.vector", ("x", Mm(2.5)), ("y", Mm(2.4)), ("z", Mm(5)))));
+        var hole = Node("op.hole", ("at", Ref(list)), ("target", Ref(plate)), ("kind", Choice("nut")));
+        var graph = Linked(plate, list, hole) with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
+        using (KerfSeam.Faults((site, n) => site == "boolean" && n == 1 ? [Error("boolean.failed", "The Boolean failed."), fault] : null))
+        {
+            var value = (await new Evaluator().Evaluate(graph, Token))[hole.Id];
+            Grave(value, "A check on this nut trap met a bug in Kerf, so whether the traps' pockets and slots run into one another isn't known. Report Kerf's fault.", fault);
         }
     }
 

@@ -802,6 +802,10 @@ public sealed partial class GraphPanel : UserControl
                 case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
                     failed++;
                     break;
+                case { Warnings.Count: > 0 } graveOrNot when graveOrNot.Warnings.Any(w => w.Grave):
+                    // A grave warning (a check that met a bug in Kerf) is marked as a failure is.
+                    failed++;
+                    break;
                 case { Warnings.Count: > 0 }:
                     warned++;
                     break;
@@ -945,11 +949,17 @@ public sealed partial class GraphPanel : UserControl
                 ToolTip.SetTip(panel, Tip(ProblemText.Of(s, id, e)));
                 return panel;
             case { Warnings.Count: > 0 }:
-                // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector.
-                var mark = Icons.Create(Icons.CircleAlert, 14, Tokens.Warning);
+                // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector. A grave warning (a
+                // check that met a bug in Kerf) is marked in the error's colour, as the owner ruled (1 December 2026).
+                var grave = value.Warnings.Any(w => w.Grave);
+                var mark = Icons.Create(Icons.CircleAlert, 14, grave ? Tokens.Error : Tokens.Warning);
                 mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(mark, Dock.Left);
-                var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
+                var warned = new DockPanel
+                {
+                    Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, grave ? Tokens.Error : Tokens.Warning) },
+                    Name = grave ? "WarnedGravely" : "Warned",
+                };
                 ToolTip.SetTip(warned, Tip(string.Join("\n\n", value.Warnings.Select(ProblemText.Of))));
                 return warned;
             default:

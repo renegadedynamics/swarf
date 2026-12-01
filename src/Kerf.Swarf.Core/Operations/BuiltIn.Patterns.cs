@@ -37,7 +37,18 @@ public static partial class BuiltIn
             var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
             var mirrored = Kerf.Modeling.Operations.Mirror(shape, plane);
             var result = Combined(i, "mirror", mirrored);
-            var onto = result is PartValue ? OntoItself(shape, mirrored) : false;
+            bool? onto;
+            try
+            {
+                onto = result is PartValue ? OntoItself(shape, mirrored) : false;
+            }
+            catch (KerfFaulted fault)
+            {
+                // A check after the mirror was built met a bug in Kerf: the mirror is kept, the check said unknown, as
+                // seriously as an error (the owner's ruling of 1 December 2026).
+                return result with { Warnings = [.. result.Warnings, Notice.Unchecked(fault, "mirror", "whether the mirror fills the solid's own space")] };
+            }
+
             if (onto is null)
             {
                 // Kerf left in doubt whether the mirror fills the solid's own space: that it may is said, never decided.
@@ -540,11 +551,21 @@ public static partial class BuiltIn
         result = part with { Copies = [.. places.Select(RigidTransform.Of)] };
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
-        var warning = list.Count == 0
-            ? new Notice(PatternOne, Checks.PatternOneSaid) { Try = Checks.PatternOneTry }
-            : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
-                ? new Notice(PatternSame, Checks.PatternSameSaid) { Try = same }
-                : null;
+        // The checks below are made after the pattern is built: one that meets a bug in Kerf keeps the pattern and says what
+        // isn't known, as seriously as an error (Notice.Unchecked; the owner's ruling of 1 December 2026), never as clear.
+        Notice? warning;
+        try
+        {
+            warning = list.Count == 0
+                ? new Notice(PatternOne, Checks.PatternOneSaid) { Try = Checks.PatternOneTry }
+                : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
+                    ? new Notice(PatternSame, Checks.PatternSameSaid) { Try = same }
+                    : null;
+        }
+        catch (KerfFaulted fault)
+        {
+            warning = Notice.Unchecked(fault, "pattern", "whether its copies all land on the solid itself");
+        }
         if (warning is not null)
         {
             // That the pattern adds nothing to the solid is the news; that joining it to the solid added nothing follows.
@@ -554,13 +575,29 @@ public static partial class BuiltIn
         // Copies that run into each other are joined where they meet, and said (the owner's ruling, 24 November 2026), unless
         // they are meant to.
         var meant = i[MeantToOverlapName] is BooleanValue { Boolean: true };
-        List<Notice> said = !meant && joined.TryGetValue(out var whole) && Checks.Overlap(shape, list, whole, spread) is { } overlap
-            ? [new Notice(CopiesOverlap, overlap.Said)
-            {
-                Try = $"{apart(overlap)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
-            }]
-            : [];
-        said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
+        List<Notice> said;
+        try
+        {
+            said = !meant && joined.TryGetValue(out var whole) && Checks.Overlap(shape, list, whole, spread) is { } overlap
+                ? [new Notice(CopiesOverlap, overlap.Said)
+                {
+                    Try = $"{apart(overlap)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
+                }]
+                : [];
+        }
+        catch (KerfFaulted fault)
+        {
+            said = [Notice.Unchecked(fault, "pattern", "whether its copies overlap")];
+        }
+
+        try
+        {
+            said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
+        }
+        catch (KerfFaulted fault)
+        {
+            said.Add(Notice.Unchecked(fault, "pattern", "whether every copy met the target"));
+        }
         return said.Count > 0 ? result with { Warnings = [.. result.Warnings, .. said] } : result;
     }
 

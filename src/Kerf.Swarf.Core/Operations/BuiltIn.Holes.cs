@@ -597,7 +597,7 @@ public static partial class BuiltIn
                 };
             })],
         };
-        var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
+        var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try, Grave = f.Grave, Detail = f.Detail }).ToList();
         if (cut.Solids().Count > target.Solids().Count)
         {
             warnings.Insert(0, new Notice(CutApart, $"Cutting the nut trap from the target leaves {cut.Solids().Count} separate solids, where the target was " +
@@ -657,6 +657,20 @@ public static partial class BuiltIn
     /// </para>
     /// </summary>
     private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why = null)
+    {
+        // Made after the hole is cut: a bug in Kerf met here keeps the hole and says what isn't known, as seriously as an
+        // error (Notice.Unchecked; the owner's ruling of 1 December 2026).
+        try
+        {
+            return Behind(target, hole, locations, points, why);
+        }
+        catch (KerfFaulted fault)
+        {
+            return Notice.Unchecked(fault, "hole", "what it cuts behind the face it starts on");
+        }
+    }
+
+    private static Notice? Behind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why)
     {
         var box = hole.Shape.Bounds();
         if (box.Max.Z <= 1e-9)

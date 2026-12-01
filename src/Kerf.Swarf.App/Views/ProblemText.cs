@@ -54,7 +54,7 @@ public static class ProblemText
     /// <summary>A warning in full, as text.</summary>
     public static string Of(Notice w)
     {
-        var lines = new List<string> { NodeText.Counted(w.Message, w.Count) };
+        var lines = new List<string> { (w.Grave ? NodeText.GraveLabel + ": " : "") + NodeText.Counted(w.Message, w.Count) };
         Explain(lines, w.Try, w.Where, w.Detail, false, ProblemKind.Warning);
         lines.Add($"({w.Code})");
         return string.Join('\n', lines);
