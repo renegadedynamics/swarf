@@ -1,61 +1,82 @@
-# The window's key switch as it was at b69351cd (src/Kerf.Swarf.App/MainView.Commands.cs), each case's pattern line as
-# written, extracted by git, not by hand: git show b69351cd:src/Kerf.Swarf.App/MainView.Commands.cs, the lines between
-# 'Action? action = (e.Key, ctrl, shift, alt) switch' and '_ => null,' that start with a pattern. OneTableUiTests holds
-# every chord they acted on to a row of the key table (keys step 1: today's keys unchanged).
-(Key.Escape, false, _, _) when Model.Session.StackOpen
-(Key.Escape, false, _, _) when choosing
-(Key.Enter, false, false, false) when choosing
-(Key.Escape, false, _, _) when sketching
-(Key.Delete or Key.Back, false, _, _) when sketching
-(Key.Enter, false, false, false) when sketching && SketchCommands.DrawingSpline(Store.State)
-(Key.Enter, false, false, false) when sketching && Model.DimensionSelected
-(Key.K, true, _, _)
-(Key.Apps, false, false, false)
-(Key.F10, false, true, false)
-(Key.Space, false, false, false)
-(Key.F1, _, _, _)
-(Key.F8, false, var back, false)
-(Key.OemQuotes, true, var back, false)
-(Key.F2, false, false, false) when !sketching
-(Key.Enter, false, false, false) when selected is { } named && !sketching
-(Key.A, true, false, false) when !sketching
-(Key.N, true, _, _)
-(Key.O, true, _, _)
-(Key.S, true, var s, _)
-(Key.Z, true, false, _)
-(Key.Z, true, true, _) or (Key.Y, true, _, _)
-(Key.Delete, false, _, _)
-(Key.Back, false, _, _) when BackspaceDeletesNode
-(Key.D, true, false, false) when !sketching
-(Key.E, true, false, false) when !sketching
-(Key.G, true, false, false) when !sketching
-(Key.G, true, true, false) when !sketching
-(Key.Up or Key.Down or Key.Right or Key.Left, true, true, _) when selected is null
-(Key.Up or Key.Down or Key.Right or Key.Left, false, var sh, true) when selected is null
-(Key.Up or Key.Down, true, true, _) when selected is not null =>
-(Key.Right or Key.Left, true, true, _) when selected is not null =>
-(Key.Up or Key.Down, false, var sh, true) when selected is not null =>
-(Key.Right or Key.Left, false, var sh, true) when selected is not null =>
-(Key.C, true, false, false) when !sketching
-(Key.X, true, false, false) when !sketching
-(Key.V, true, false, false) when !sketching
-(Key.Up, false, true, false)
-(Key.Down, false, true, false)
-(Key.Up, false, false, false)
-(Key.Down, false, false, false)
-(Key.Right, false, false, false) when selected is { } id
-(Key.Left, false, false, false)
-(Key.F, false, false, false)
-(Key.H, false, false, false)
-(Key.OemOpenBrackets, false, false, false)
-(Key.OemCloseBrackets, false, false, false)
-(Key.D5 or Key.NumPad5, false, false, false)
-(Key.I, false, false, false)
-(Key.A, false, false, false)
-(Key.Q, false, false, false)
-(Key.G, false, false, false)
-(Key.M, false, false, false)
-(Key.M, false, true, false)
-(Key.L, false, false, false)
-(Key.Escape, false, _, _) when Model.HasActiveHandle
-(Key.Escape, false, _, _)
+# The window's key switch as it was at b69351cd (src/Kerf.Swarf.App/MainView.Commands.cs): each case, its pattern and
+# its action, extracted by git and a script (not by hand) from the lines between 'Action? action = (e.Key, ctrl, shift,
+# alt) switch' and '_ => null,', a case's lines joined into one and comments left out. KeyTableTests holds every chord
+# each acted on to a row of the key table whose command is that action's (keys step 1: today's keys unchanged).
+(Key.Escape, false, _, _) when Model.Session.StackOpen => Model.Session.CloseStack
+(Key.Escape, false, _, _) when choosing => () => Store.Dispatch(Choose.Cancel)
+(Key.Enter, false, false, false) when choosing => () => Store.Dispatch(Choose.Finish)
+(Key.Escape, false, _, _) when sketching => () => Store.Dispatch(SketchCommands.Escape)
+(Key.Delete or Key.Back, false, _, _) when sketching => () => Ui.Observe(SketchDeleteAsync())
+(Key.Enter, false, false, false) when sketching && SketchCommands.DrawingSpline(Store.State) => () => Store.Dispatch(st => SketchCommands.FinishSpline(st))
+(Key.Enter, false, false, false) when sketching && Model.DimensionSelected => Model.EditSelectedDimension
+(Key.K, true, _, _) => () => _palette.Show()
+(Key.Apps, false, false, false) => () => MenuForFocus()
+(Key.F10, false, true, false) => () => MenuForFocus()
+(Key.Space, false, false, false) => () => _palette.Show()
+(Key.F1, _, _, _) => () => Ui.Observe(HelpAsync())
+(Key.F8, false, var back, false) => () => NextProblem(back ? -1 : 1)
+(Key.OemQuotes, true, var back, false) => () => NextProblem(back ? -1 : 1)
+(Key.F2, false, false, false) when !sketching => Through("Name the node", () => _graph.EditName(Store.State.Selected!.Value))
+(Key.Enter, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named)
+(Key.A, true, false, false) when !sketching => () => Store.Dispatch(Selecting.All)
+(Key.N, true, _, _) => () => Ui.Observe(NewAsync())
+(Key.O, true, _, _) => () => Ui.Observe(OpenAsync())
+(Key.S, true, var s, _) => () => Ui.Observe(SaveAsync(s))
+(Key.Z, true, false, _) => () => Store.Dispatch(Commands.Undo)
+(Key.Z, true, true, _) or (Key.Y, true, _, _) => () => Store.Dispatch(Commands.Redo)
+(Key.Delete, false, _, _) => Through("Delete the node", () => Ui.Observe(DeleteAsync()))
+(Key.Back, false, _, _) when BackspaceDeletesNode => Through("Delete the node", () => Ui.Observe(DeleteAsync()))
+(Key.D, true, false, false) when !sketching => Through("Duplicate the node", () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, s.SelectedInOrder)))
+(Key.E, true, false, false) when !sketching => Through(SuppressToggle, ToggleSuppressed)
+(Key.G, true, false, false) when !sketching => Through(GroupTheseTitle, () => Ui.Observe(GroupAsync()))
+(Key.G, true, true, false) when !sketching => Through(UngroupTitle, () => Ui.Observe(UngroupAsync()))
+(Key.Up or Key.Down or Key.Right or Key.Left, true, true, _) when selected is null => Through("Move the node alone up", () => { })
+(Key.Up or Key.Down or Key.Right or Key.Left, false, var sh, true) when selected is null => Through(sh ? "Splice the node up" : "Move the node up", () => { })
+(Key.Up or Key.Down, true, true, _) when selected is not null => () => Ui.Observe(MoveAsync(e.Key == Key.Up ? -1 : 1, MoveMode.Carry))
+(Key.Right or Key.Left, true, true, _) when selected is not null => () => Ui.Observe(MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, MoveMode.Carry))
+(Key.Up or Key.Down, false, var sh, true) when selected is not null => () => Ui.Observe(MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Splice : MoveMode.Run))
+(Key.Right or Key.Left, false, var sh, true) when selected is not null => () => Ui.Observe(MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Splice : MoveMode.Run))
+(Key.C, true, false, false) when !sketching => Through("Copy the node", () => Copy(Store.State.SelectedInOrder))
+(Key.X, true, false, false) when !sketching => Through("Cut the node", () => Ui.Observe(CutAsync(Store.State.SelectedInOrder)))
+(Key.V, true, false, false) when !sketching => Paste
+(Key.Up, false, true, false) => () => Store.Dispatch(s => Selecting.ExtendBy(s, -1))
+(Key.Down, false, true, false) => () => Store.Dispatch(s => Selecting.ExtendBy(s, 1))
+(Key.Up, false, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1))
+(Key.Down, false, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1))
+(Key.Right, false, false, false) when selected is { } id => () => Store.Dispatch(s => Commands.Expand(s, id, true))
+(Key.Left, false, false, false) => () => Store.Dispatch(Commands.CollapseOrUp)
+(Key.F, false, false, false) => Model.FitAll
+(Key.H, false, false, false) => Model.PeelHovered
+(Key.OemOpenBrackets, false, false, false) => Model.Session.Back
+(Key.OemCloseBrackets, false, false, false) => Model.Session.Forward
+(Key.D5 or Key.NumPad5, false, false, false) => () => Store.Dispatch(s => Commands.View(s, v => v with { Orthographic = !v.Orthographic }))
+(Key.I, false, false, false) => Model.IsolatePicked
+(Key.A, false, false, false) => () => Store.Dispatch(Commands.ShowAll)
+(Key.Q, false, false, false) => Focus
+(Key.G, false, false, false) => Model.ToggleModelBehind
+(Key.M, false, false, false) => PinMeasurement
+(Key.M, false, true, false) => Model.Measures.Clear
+(Key.L, false, false, false) => Model.Session.OpenStack
+(Key.Escape, false, _, _) when Model.HasActiveHandle => () => Model.LetGoOfHandle()
+(Key.Escape, false, _, _) => () => { Model.Session.CloseStack(); Store.Dispatch(s => s.Picked.Count > 0 ? Commands.Pick(s, new HashSet<Scene.ElementRef>()) : s.Selection.Several ? Selecting.One(s) : Commands.Unfocus(s)); }
+# Sketch mode's tools' letters, which ModelView.SketchKey took ahead of the switch in sketch mode (b69351cd's
+# src/Kerf.Swarf.App/Views/ModelView.Sketching.cs, SketchTools, extracted by git): 'sketch (key, shift) => tool'.
+sketch (Key.S, false) => SketchTool.Select
+sketch (Key.L, false) => SketchTool.Line
+sketch (Key.L, true) => SketchTool.Spline
+sketch (Key.R, false) => SketchTool.Rectangle
+sketch (Key.R, true) => SketchTool.CentreRectangle
+sketch (Key.C, false) => SketchTool.Circle
+sketch (Key.C, true) => SketchTool.Ellipse
+sketch (Key.A, false) => SketchTool.Arc
+sketch (Key.A, true) => SketchTool.ThreePointArc
+sketch (Key.T, false) => SketchTool.TangentArc
+sketch (Key.P, false) => SketchTool.Point
+sketch (Key.G, false) => SketchTool.Polygon
+sketch (Key.O, false) => SketchTool.Slot
+sketch (Key.U, false) => SketchTool.RoundedRectangle
+sketch (Key.E, false) => SketchTool.Fillet
+sketch (Key.I, false) => SketchTool.Mirror
+sketch (Key.X, false) => SketchTool.Trim
+sketch (Key.D, false) => SketchTool.Extend
+sketch (Key.N, false) => SketchTool.ModelEdge

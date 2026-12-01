@@ -591,17 +591,113 @@ public sealed class KeyTableTests
     }
 
     [Fact]
-    public void Every_chord_the_old_key_switch_acted_on_still_has_a_row()
+    public void A_commands_set_aside_keys_are_carried_through_every_edit_still_set_aside_and_said()
+    {
+        // The review's probe: About and Welcome both given Ctrl+Alt+J, then Ctrl+Alt+M added to Welcome.
+        var (table, problems, _) = Read("""{"format":1,"changes":[{"command":"help.about","context":"everywhere","keys":[["Ctrl+Alt+J"]]},""" +
+                                        """{"command":"help.welcome","context":"everywhere","keys":[["Ctrl+Alt+J"]]}]}""");
+        Assert.Equal("help.welcome", Assert.Single(table.Aside).Command);
+        Assert.Single(problems);
+        var added = table.Give("help.welcome", KeyContext.Everywhere, K("Ctrl+Alt+M"), add: true);
+        Assert.Equal(["Ctrl+Alt+J", "Ctrl+Alt+M"], added.Changes.Single(c => c.Command == "help.welcome").Keys.Select(k => k.Text));
+        Assert.Equal(("help.welcome", "Ctrl+Alt+J"), (Assert.Single(added.Aside).Command, added.Aside[0].Chord.Text));
+        Assert.Equal("Ctrl+Alt+M", added.Shown("help.welcome"));
+
+        // A change of its keys, and a key taken away, carry it too; only taking it away by name drops it.
+        var changed = added.Give("help.welcome", KeyContext.Everywhere, K("Ctrl+Alt+K"), add: false);
+        Assert.Contains(changed.Aside, a => a.Command == "help.welcome" && a.Chord.Text == "Ctrl+Alt+J");
+        Assert.Contains(added.Without("help.welcome", KeyContext.Everywhere, K("Ctrl+Alt+M")).Aside, a => a.Chord.Text == "Ctrl+Alt+J");
+        Assert.DoesNotContain(added.Without("help.welcome", KeyContext.Everywhere, K("Ctrl+Alt+J")).Aside, a => a.Command == "help.welcome");
+
+        // Written and read back: still kept, still set aside, still said.
+        var preferences = new MemoryPreferences();
+        added.Write(preferences);
+        var (again, said, _) = KeyTable.Read(preferences, KeyPlace.Default);
+        Assert.Contains(again.Aside, a => a.Command == "help.welcome" && a.Chord.Text == "Ctrl+Alt+J");
+        Assert.Contains(said, w => w.Contains("Ctrl+Alt+J", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Forgetting_a_change_that_couldnt_be_read_forgets_only_that_one()
+    {
+        var (table, _, _) = Read("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["V","F"]]},{"command":"view.peel","context":"the moon","keys":[]}]}""");
+        Assert.Equal(2, table.Unread.Count);
+        var left = table.ForgetUnread(table.Unread[0]);
+        Assert.Contains("the moon", Assert.Single(left.Unread).Json, StringComparison.Ordinal);
+        Assert.Empty(table.ForgetUnread().Unread);
+    }
+
+    // What each old case's action became: the command whose row the chord now finds. Every action is a command of the
+    // same work, but for Esc's and Enter's owners, which are one command each now (app.step-back, app.enter; Enter's
+    // pending owners, choosing and a spline and a dimension, are modal ahead of app.enter's row, D7), and the moves, whose
+    // one action took its direction and mode from the key and is now a command for each (by the chord).
+    private static string Became(string action, KeyChord chord)
+    {
+        string Dir(string up, string down, string right, string left) => chord.Key switch { Key.Up => up, Key.Down => down, Key.Right => right, _ => left };
+        (string Has, Func<string> Id)[] map =
+        [
+            ("Model.Session.CloseStack", () => "app.step-back"), ("Choose.Cancel", () => "app.step-back"), ("SketchCommands.Escape", () => "app.step-back"),
+            ("LetGoOfHandle", () => "app.step-back"),
+            ("Choose.Finish", () => "app.enter"), ("FinishSpline", () => "app.enter"), ("EditSelectedDimension", () => "app.enter"),
+            ("_graph.EditName(named)", () => "app.enter"), ("\"Name the node\"", () => "node.name"),
+            ("SketchDeleteAsync", () => "sketch.delete"), ("DeleteAsync", () => "node.delete"),
+            ("_palette.Show", () => "app.palette"), ("MenuForFocus", () => "app.menu"), ("HelpAsync", () => "help.guide"),
+            ("NextProblem(", () => chord.Shift ? "problems.previous" : "problems.next"),
+            ("Selecting.All", () => "node.select-all"), ("NewAsync", () => "file.new"), ("OpenAsync", () => "file.open"),
+            ("SaveAsync", () => chord.Shift ? "file.save-as" : "file.save"), ("Commands.Undo", () => "edit.undo"), ("Commands.Redo", () => "edit.redo"),
+            ("Commands.Duplicate", () => "node.duplicate"), ("ToggleSuppressed", () => "node.suppress-toggle"), ("UngroupAsync", () => "node.ungroup"),
+            ("GroupAsync", () => "node.group"),
+            ("Move", () => chord.Ctrl ? Dir("node.move-alone-up", "node.move-alone-down", "node.move-alone-in", "node.move-alone-out")
+                                      : chord.Shift ? Dir("node.splice-up", "node.splice-down", "node.splice-in", "node.splice-out")
+                                      : Dir("node.move-up", "node.move-down", "node.move-in", "node.move-out")),
+            ("Copy(", () => "node.copy"), ("CutAsync", () => "node.cut"), ("Paste", () => "node.paste"),
+            ("ExtendBy(s, -1)", () => "select.extend-up"), ("ExtendBy(s, 1)", () => "select.extend-down"),
+            ("SelectBy(s, -1)", () => "select.previous"), ("SelectBy(s, 1)", () => "select.next"),
+            ("Commands.Expand(s, id, true)", () => "node.expand"), ("CollapseOrUp", () => "node.collapse"),
+            ("FitAll", () => "view.fit"), ("PeelHovered", () => "view.peel"), ("Session.Back", () => "view.back"), ("Session.Forward", () => "view.forward"),
+            ("Orthographic", () => "view.orthographic"), ("IsolatePicked", () => "view.isolate"), ("ShowAll", () => "view.show-all"),
+            ("ToggleModelBehind", () => "view.model-behind"), ("PinMeasurement", () => "measure.pin"), ("Measures.Clear", () => "measure.clear"),
+            ("OpenStack", () => "view.list-under"),
+        ];
+        return action.Trim() == "Focus" ? "view.focus"
+            : map.FirstOrDefault(m => action.Contains(m.Has, StringComparison.Ordinal)).Id?.Invoke() ?? throw new InvalidOperationException($"No command is known for the old action “{action}”.");
+    }
+
+    [Fact]
+    public void Every_chord_the_old_key_switch_acted_on_still_has_a_row_of_the_same_command()
     {
         var pattern = new Regex(@"\((?<keys>Key\.\w+(?: or Key\.\w+)*), *(?<c>[^,]+), *(?<s>[^,]+), *(?<a>[^)]+)\)");
         static bool[] Either(string flag) => flag.Trim() switch { "true" => [true], "false" => [false], _ => [false, true] };
-        var missing = new List<string>();
+        var wrong = new List<string>();
         var count = 0;
-        foreach (var line in OldSwitch())
+        // The switch took the first case that matched: a chord an earlier case took (Delete in sketch mode, the sketch's)
+        // is that case's, whatever a later one says. Conditions other than sketch mode's are taken as true.
+        var claimed = new HashSet<(KeyChord, bool)>();
+        // Sketch mode's tools' letters came first in sketch mode (ModelView.SketchKey, ahead of the switch): each is its
+        // tool's row in the sketching context now.
+        var tool = new Regex(@"^sketch \(Key\.(?<key>\w+), (?<shift>true|false)\) => SketchTool\.(?<tool>\w+)$");
+        foreach (var line in OldSwitch().Where(l => l.StartsWith("sketch ", StringComparison.Ordinal)))
         {
-            var when = line.Contains(" when ", StringComparison.Ordinal) ? line[line.IndexOf(" when ", StringComparison.Ordinal)..] : "";
+            var t = tool.Match(line);
+            Assert.True(t.Success, line);
+            var chord = new KeyChord(Enum.Parse<Key>(t.Groups["key"].Value), Shift: t.Groups["shift"].Value == "true");
+            claimed.Add((chord, true));
+            count++;
+            var found = KeyTable.Defaults.Find(chord, new KeyLookup([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], true, true, true))?.Command;
+            var expected = SwarfKeys.Tool(Enum.Parse<SketchTool>(t.Groups["tool"].Value));
+            if (found != expected)
+            {
+                wrong.Add($"{chord.Text} in sketch mode: {found ?? "no row"}, where it was {expected} ({line})");
+            }
+        }
+
+        foreach (var line in OldSwitch().Where(l => !l.StartsWith("sketch ", StringComparison.Ordinal)))
+        {
+            var arrow = line.IndexOf(" => ", StringComparison.Ordinal);
+            var (head, action) = (line[..arrow], line[(arrow + 4)..]);
+            var when = head.Contains(" when ", StringComparison.Ordinal) ? head[head.IndexOf(" when ", StringComparison.Ordinal)..] : "";
             bool[] modes = when.Contains("!sketching", StringComparison.Ordinal) ? [false] : when.Contains("sketching", StringComparison.Ordinal) ? [true] : [false, true];
-            foreach (Match m in pattern.Matches(line))
+            foreach (Match m in pattern.Matches(head))
             {
                 foreach (var name in m.Groups["keys"].Value.Split(" or ").Select(k => k["Key.".Length..]))
                 {
@@ -609,14 +705,16 @@ public sealed class KeyTableTests
                     {
                         var modifiers = (ctrl ? KeyModifiers.Control : 0) | (shift ? KeyModifiers.Shift : 0) | (alt ? KeyModifiers.Alt : 0);
                         var chord = KeyChord.Of(Enum.Parse<Key>(name), modifiers)!;
-                        foreach (var sketching in modes)
+                        foreach (var sketching in modes.Where(m => claimed.Add((chord, m))))
                         {
                             count++;
                             var lookup = new KeyLookup(sketching ? [KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere] : [KeyContext.View, KeyContext.Everywhere],
                                                        ModelFocused: true, BackspaceDeletes: true, ViewFocused: true);
-                            if (KeyTable.Defaults.Find(chord, lookup) is null)
+                            var expected = Became(action, chord);
+                            var found = KeyTable.Defaults.Find(chord, lookup)?.Command;
+                            if (found != expected)
                             {
-                                missing.Add($"{chord.Text}{(sketching ? " in sketch mode" : "")} ({line})");
+                                wrong.Add($"{chord.Text}{(sketching ? " in sketch mode" : "")}: {found ?? "no row"}, where it was {expected} ({line})");
                             }
                         }
                     }
@@ -624,7 +722,7 @@ public sealed class KeyTableTests
             }
         }
 
-        Assert.True(count > 150, $"Only {count} chords were read from the old switch: the file or the pattern is wrong.");
-        Assert.Empty(missing);
+        Assert.True(count > 120, $"Only {count} chords were read from the old switch: the file or the pattern is wrong.");
+        Assert.Empty(wrong);
     }
 }

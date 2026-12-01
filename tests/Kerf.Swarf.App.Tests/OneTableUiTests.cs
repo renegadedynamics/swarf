@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Swarf.App.Views;
@@ -559,6 +560,73 @@ public sealed class OneTableUiTests
         await Sketching(view);
         Assert.Null(view.PaletteCommands().Single(i => i.CommandId == "node.copy").Unavailable);
         Assert.Null(view.PaletteCommands().Single(i => i.CommandId == "node.duplicate").Unavailable);
+        window.Close();
+    }
+
+    // ----- Round 3 of the review
+
+    [AvaloniaFact]
+    public async Task With_single_letters_on_Tab_moves_the_focus_as_ever_even_with_a_polygon_chosen()
+    {
+        var (window, view) = Open();
+        await Sketching(view);
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon)); // a size can be typed at once: its sides
+        await Settle(view);
+        FocusView(view);
+        var viewer = view.Model.GetVisualDescendants().OfType<Viewer.Desktop.DesktopViewer>().Single();
+        Press(window, Key.Tab);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Size);
+        Assert.False(viewer.IsFocused); // Tab went on to the next stop
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task With_single_letters_off_Tab_opens_the_size_and_Shift_Tab_leaves_it()
+    {
+        var preferences = new MemoryPreferences();
+        preferences.Set(KeyTable.SingleLettersPreference, "off");
+        var (window, view) = Open(preferences);
+        await Sketching(view);
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Polygon));
+        await Settle(view);
+        FocusView(view);
+        Press(window, Key.Tab);
+        await Settle(view);
+        Assert.NotNull(view.Store.State.Sketching!.Size);
+        Assert.True(view.Model.EntryFocused);
+        Press(window, Key.Tab, RawInputModifiers.Shift);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Size); // left, nothing kept
+        Assert.True(view.Model.GetVisualDescendants().OfType<Viewer.Desktop.DesktopViewer>().Single().IsFocused);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Every_word_naming_a_key_names_the_makers_key_now_and_its_own_label_once_learnt()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        // The problems' list is out of sight until opened: its buttons are found among the window's controls, shown or not.
+        string Accelerator(string name) => Avalonia.Automation.AutomationProperties.GetAcceleratorKey(
+            view.GetLogicalDescendants().OfType<Control>().First(c => c.Name == name)) ?? "";
+        Assert.Equal("F8 or Ctrl+' (US label)", Accelerator("NextProblem"));
+
+        // The problems' keys changed: their buttons say so at once.
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("problems.next", KeyChord.Parse("F7")!);
+        view.KeysPage!.Give("edit.undo", KeyChord.Parse("Ctrl+Shift+U")!, add: true);
+        await Settle(view);
+        Assert.Equal("F7", Accelerator("NextProblem"));
+        Assert.Equal("Ctrl+Z or Ctrl+Shift+U", Accelerator("Undo"));
+
+        // The ' key pressed on a German keyboard (ä): its label is learnt, and the words drop "(US label)".
+        view.Graph.Focus();
+        Press(window, Key.Oem7, RawInputModifiers.None, PhysicalKey.Quote, "ä");
+        await Settle(view);
+        Assert.Equal("Shift+F8 or Ctrl+Shift+Ä", Accelerator("PreviousProblem"));
+        Assert.DoesNotContain("US label", Accelerator("PreviousProblem"), StringComparison.Ordinal);
         window.Close();
     }
 }
