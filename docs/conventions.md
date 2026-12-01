@@ -1630,7 +1630,7 @@ warning isn't said again by every Move after it. Where no empty flow can be had 
 measure is made in place inside a capture of Kerf's own, so the entry keeps the warnings and the node, which Kerf raises
 them into too, is given them once. Showing them beside the figure (the inspector, Measure, Check fit, an export, the
 assistants) is the next step.
-*Changed* (*proposed*, 1 December 2026, `fix/kerf-warnings-surfaces`, PR B of four): **every surface outside a node
+*Changed* (*settled*, owner, 1 December 2026; *proposed* 1 December 2026, `fix/kerf-warnings-surfaces`, PR B of four): **every surface outside a node
 keeps and says Kerf's warnings.** A surface calls Kerf's measuring and checking through one helper,
 `KerfWarnings.Taken(() => …)`, which runs the work inside a capture and gives back what it gave with every warning Kerf
 raised in it, gave on a result it went on with, or carried on a volume it read (`Figure.Warnings`), but a probe's. Inside
