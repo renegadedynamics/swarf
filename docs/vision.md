@@ -99,7 +99,8 @@ only to keep the user oriented (camera moves, panels opening).
 
 - **Orbit about the point under the cursor,** found when the button goes down, with a small marker at the pivot.
   Over empty space, the last pivot or the model's centre.
-- **Turntable rotation by default** (Z stays up, the view never rolls); free trackball as an option.
+- **Turntable rotation by default:** Z stays up unless you roll the view, and Level the view brings it back (the
+  owner's ruling, 1 December 2026); free trackball as an option.
 - **Zoom towards the cursor,** never through the model. Fit all; fit the selection.
 - **A clickable view cube,** animated moves between views. Double-click a face to look straight at it. Perspective
   or orthographic.
