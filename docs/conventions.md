@@ -1678,11 +1678,14 @@ the fault's words dropped (the review of `kerf/offline-14`).
   `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
   given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
   asked `KerfFaults.IsKerfBug` (Kerf's `Diagnostic.IsKernelBug`: an argument out of range among them; or a failure holding a
-  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. Each throws `KerfFaulted`,
-  saying what was being tried and whether it was the figure asked.
+  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. A refusal made from a
+  failed Kerf result with advice for another figure asks `Check` first too: a thread's cut ("Try another Allowance…"), its
+  chamfered start's ring ("Leave the Chamfered start off"), a nut trap's pocket ("Try another Allowance or Turn…"). Each
+  throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. (Selectors, which State and the
+  app call outside a node, and an export's mesh, which advises no other figure, still say Kerf's failure as their own,
+  the fault's words beneath.)
 - **What is said.** Where the figure asked met it, the bug, as Kerf's diagnostics give it: "Kerf couldn't build this
-  extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model. No size Kerf's words below suggest is
-  known to help.", asking for a report. Where a step after it did, the figure asked's own failure, then Swarf's notice
+  extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model.", asking for a report. Where a step after it did, the figure asked's own failure, then Swarf's notice
   `swarf.search-interrupted` ("While Swarf tried a taper of 30° over 10 mm, to find what fits, Kerf met a fault (a bug);
   its details follow."), then the fault: the chamfer's own Kerf failure (`KerfFaulted.Composed`), or the taper's own as its
   judgement found it, a Swarf refusal carrying the notice and fault in `Refused.Diagnostics` (`KerfFaulted.After`), which
@@ -1695,10 +1698,13 @@ the fault's words dropped (the review of `kerf/offline-14`).
   Every refusal becomes an error through `ErrorValue.Of`, so none drops it.
 - **Kerf's own words are kept.** Kerf.Modeling's 3D fillet and chamfer still word a fault as any failure, "…failed; try a
   smaller radius, or MaxFillet …" (K-39 sorted only the 2D ones: request 63). Swarf doesn't hold them back, as they are
-  Kerf's, beneath; its message says "No size Kerf's words below suggest is known to help."
+  Kerf's, beneath; for a fillet or chamfer (the operation, or Kerf's fillet or chamfer code), whose words advise one, its
+  message adds "No size Kerf's words below suggest is known to help."
 - **Doubt is not least.** A pattern's step that stands its copies apart is found by halving, each Boolean in doubt taken as
-  overlapping; where any was, the step found isn't known to be the least, so the solid's length along the way, which is
-  proved, is said in its place ("A Spacing of 10 mm or more stands them apart, as the solid is 10 mm long …").
+  overlapping, so the step found, every pair at it surely clear, is one that clears; where any Boolean on the way was in
+  doubt it isn't known to be the least and is said so ("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf
+  tried on the way in doubt, so a smaller one may too)"); a ring's turn is never called least. Where no turn is given and a
+  Boolean was in doubt, the ring says that, never that copies meet copies further apart.
 
 A chamfer of two figures Kerf finds too large is said by both ("A chamfer with lengths of 2 mm and 25 mm is too large for
 its edge"), as Kerf's limit is of whichever length it found too large. A face the taper can't be built for alone is said to
