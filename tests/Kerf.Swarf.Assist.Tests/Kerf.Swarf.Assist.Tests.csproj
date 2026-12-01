@@ -11,4 +11,8 @@
     <ProjectReference Include="..\..\src\Kerf.Swarf.Cli\Kerf.Swarf.Cli.csproj" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Chat\Kerf.Swarf.Chat.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Fails a test whose node's work began inside a scope it would inherit (InheritedScopeGuard.cs). -->
+    <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
+  </ItemGroup>
 </Project>

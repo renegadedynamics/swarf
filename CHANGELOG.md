@@ -534,6 +534,11 @@ how to use it all.
   not only by the node that measured it, and never by a node that only happened to start the measure for another. The
   node that measured it says it, and so do a part placed into another and a hole's cut where their figures rest on it,
   once each; a Move after a shell doesn't say the shell's again.
+- **Every place that measures or checks outside a node says Kerf's warnings,** where before they were lost: Measure, the
+  inspector's figures, Check fit, the print checks and the way up, an export (with the file's other warnings), and the
+  assistants' describe and check, each once, in Swarf's words with Kerf's code and words. A volume Kerf warned in
+  measuring reads "(Kerf warned)" where it is summarised, and a graph row's figure so is marked, with Kerf's words on
+  hover, though its node said nothing.
 
 ### Editing a sketch in the view
 

@@ -1332,6 +1332,15 @@ public sealed class AppStore
 
                 Publish(finished: true);
 
+                // A node begun inside a scope it would inherit, which only the tests' guard throws: a strict store (the
+                // tests') throws it on where the store's work is carried out, so it lands on the test that caused it and no
+                // test that expects an error on the nodes passes with it. Never so in the app, whose guard never throws.
+                if (Strict && e is InheritedScopeException inherited)
+                {
+                    _post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(inherited));
+                    return;
+                }
+
                 // And said as the fault it is, through the fault boundary (C23), where it is logged with its stack: a fault
                 // in Swarf's own code (a sketch's solve, say) is never only a value on the nodes. Where nothing listens, the
                 // nodes still say it.

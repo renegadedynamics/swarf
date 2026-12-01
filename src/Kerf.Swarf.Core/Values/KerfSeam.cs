@@ -82,7 +82,7 @@ internal static class KerfSeam
     /// Plants Kerf's failure where a test needs one, no input being known to make Kerf fault: each Kerf result a search or
     /// judgement of Swarf's reads, at its site ("taper" the build of a taper, "taper-face" a face of it tapered alone,
     /// "question" an offset or other question asked, "boolean" a Boolean asked, "chamfer" a chamfer of two figures and its
-    /// trials), is given to <paramref name="which"/> with how many that site has seen (from 1); the diagnostics it gives
+    /// trials, "thread-cut", "thread-chamfer" and "nut-cut" those cuts, "selector" a selector's steps applied), is given to <paramref name="which"/> with how many that site has seen (from 1); the diagnostics it gives
     /// (Kerf's fault among them, as Kerf gives it) replace the result as a failure, null leaving it. Until disposed.
     /// </summary>
     internal static IDisposable Faults(Func<string, int, IReadOnlyList<Diagnostic>?> which)
@@ -95,6 +95,21 @@ internal static class KerfSeam
     /// <summary>The result as Kerf gave it, or the failure planted at this site.</summary>
     internal static Result<T> Planted<T>(string site, Result<T> result) =>
         Planting.Value?.At(site) is { } planted ? Result<T>.Failure([.. planted]) : result;
+
+    private static readonly AsyncLocal<IReadOnlyList<Diagnostic>?> OnTaking = new();
+
+    /// <summary>Raises <paramref name="warnings"/>, as a Kerf call inside it would raise them (a box, a turn), in every
+    /// surface's taking (<see cref="KerfWarnings.Taken{T}"/>) until disposed: Kerf's measures of boxes and turns raise
+    /// nothing today, so a test that a surface takes and says what they would raise has them raised so.</summary>
+    internal static IDisposable Raising(params Diagnostic[] warnings)
+    {
+        var before = OnTaking.Value;
+        OnTaking.Value = [.. before ?? [], .. warnings];
+        return new Restore(() => OnTaking.Value = before);
+    }
+
+    /// <summary>The warnings <see cref="Raising"/> has raised in a taking (none outside a test's scope).</summary>
+    internal static IReadOnlyList<Diagnostic> Raised => OnTaking.Value ?? [];
 
     private sealed class Restore(Action restore) : IDisposable
     {

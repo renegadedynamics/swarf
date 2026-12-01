@@ -985,10 +985,23 @@ public sealed partial class Inspector : UserControl
 
     private void PartProperties(Part part)
     {
+        // Measured here, outside any node: taken, so what Kerf warned of in measuring (the volume's own, kept with its figure,
+        // and the area's or the box's) is said under the figures, never dropped.
+        var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: part.Area, Box: part.Bounds()));
+        var (shownVolume, area, b) = taken.Value;
         // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
-        _properties.Children.Add(Property("Volume", Core.Operations.Volumes.Shown(part) is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
-        _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(part.Area)));
-        var b = part.Bounds();
+        _properties.Children.Add(Property("Volume", shownVolume is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
+        _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(area)));
+        var ofVolume = KerfWarnings.Said(shownVolume?.Warnings ?? [], "measure", "volume");
+        IReadOnlyList<Notice> said = [.. ofVolume, .. KerfWarnings.Said(taken.Warnings, "measure", already: ofVolume)];
+        for (var i = 0; i < said.Count; i++)
+        {
+            var warned = Ui.Text(said[i].Line, Tokens.TextSmall, Tokens.Warning);
+            warned.TextWrapping = TextWrapping.Wrap;
+            warned.Name = $"Property.warning.{i}"; // for tests
+            _properties.Children.Add(warned);
+        }
+
         _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.

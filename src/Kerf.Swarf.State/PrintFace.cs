@@ -26,6 +26,11 @@ public sealed record PrintWayUp(Vector3 Down)
     /// none: as drawn).</summary>
     public string? Doubt { get; init; }
 
+    /// <summary>What Kerf warned in finding the way up (the part's and the face's boxes, the turn), in Swarf's words: said
+    /// with it by whoever shows it. None where it was worked out within another's taking (the print checks, an export),
+    /// which says them itself.</summary>
+    public IReadOnlyList<Notice> Warnings { get; init; } = [];
+
     /// <summary>The face on the bed now, by its number in the printed part's faces; null as drawn or in doubt.</summary>
     public int? Face { get; init; }
 
@@ -91,8 +96,16 @@ public static class PrintFace
     /// </summary>
     public static PrintWayUp Of(AppState s) => Printed(s) is var (node, shape) ? Of(s, node, shape) : PrintWayUp.AsDrawn;
 
-    /// <summary>Which way up the printed part goes (<see cref="Of(AppState)"/>), for a given node's shape.</summary>
+    /// <summary>Which way up the printed part goes (<see cref="Of(AppState)"/>), for a given node's shape, with what Kerf
+    /// warned in working it out (<see cref="PrintWayUp.Warnings"/>).</summary>
     public static PrintWayUp Of(AppState s, NodeId node, ModelShape shape)
+    {
+        // Every box, turn and face found here is Kerf's measuring, outside any node: taken, so its warnings are said.
+        var taken = KerfWarnings.Taken(() => Finding(s, node, shape));
+        return taken.Warnings.Count == 0 ? taken.Value : taken.Value with { Warnings = KerfWarnings.Said(taken.Warnings, "measure", "print orientation") };
+    }
+
+    private static PrintWayUp Finding(AppState s, NodeId node, ModelShape shape)
     {
         var print = s.Graph.Settings.Print;
         if (print.Face is not { } face)
