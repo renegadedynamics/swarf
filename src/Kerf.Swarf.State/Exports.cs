@@ -296,6 +296,8 @@ public static class Exports
                                   IProgress<ExportProgress>? progress = null, CancellationToken cancellationToken = default,
                                   PrintReport? checkedReport = null, bool asDrawn = false)
     {
+        // Under the export's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
+        using var cancelling = Kerf.Cancellation.Use(cancellationToken);
         if (ShapeExport.IsOutline(format))
         {
             var (outline, of) = Outline(s, node, face);

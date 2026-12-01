@@ -108,6 +108,57 @@ public sealed class VolumesQueueTests
     }
 
     [Fact]
+    public async Task A_waiter_on_a_partner_whose_asking_solid_is_collected_is_woken_and_measured_by_its_own()
+    {
+        // A caller asks through a solid made for the asking (OfShape's way: a new Part of a shape), and is cancelled; a second
+        // waits on the same queued entry through a partner it holds. The asking solid is collected, so the queue drops the
+        // entry before it is begun: the second waiter is woken with nothing, looks again by its own solid, and is measured.
+        var skins = Skins([.. Enumerable.Range(0, Volumes.Workers).Select(i => 1.05 + (0.01 * i)), 1.33]);
+        var busy = skins[..^1];
+        var skin = skins[^1];
+        foreach (var b in busy)
+        {
+            Volumes.StandIns.Add(b, () =>
+            {
+                Thread.Sleep(1500);
+                return 1;
+            });
+        }
+
+        Volumes.StandIns.Add(skin, () => 55);
+        var occupied = busy.Select(b => Task.Run(() => Volumes.Warm(b, Token), Token)).ToList();
+        await Until(() => busy.All(b => Volumes.StateOf(b).Begun), "every worker busy");
+
+        using var cancel = new CancellationTokenSource();
+        var (first, asking) = AskThroughAPartOfItsOwn(skin.Shape, cancel.Token);
+        await Until(() => Volumes.StateOf(skin).Queued, "the asking queued");
+        var second = Task.Run(() => Volumes.Of(skin), Token);
+        await Task.Delay(100, Token);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first!);
+        first = null;
+        for (var i = 0; i < 3 && asking.TryGetTarget(out _); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(asking.TryGetTarget(out _), "the asking solid wasn't collected");
+        var figure = await second.WaitAsync(TimeSpan.FromSeconds(30), Token);
+        Assert.Equal(55, figure.Value);
+        await Task.WhenAll(occupied).WaitAsync(TimeSpan.FromSeconds(30), Token);
+    }
+
+    // A wait through a part made for it alone, kept by nothing but the wait: its solid can be collected once the wait ends.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (Task? Wait, WeakReference<Part> Part) AskThroughAPartOfItsOwn(Kerf.Topology.Shape shape, CancellationToken token)
+    {
+        var part = new Part(shape);
+        var weak = new WeakReference<Part>(part);
+        return (Task.Run(() => Volumes.Warm(part, token), CancellationToken.None), weak);
+    }
+
+    [Fact]
     public async Task A_compound_is_the_sum_of_its_parts_and_asks_only_for_those_missing()
     {
         // Two solids measured (stand-ins: 10 and 20) shown together, as Shown.Combined makes a node's several shapes one: 30,
@@ -129,6 +180,9 @@ public sealed class VolumesQueueTests
         await Until(() => Volumes.Shown(both) is not null, "the compound's missing part landing");
         Assert.Equal(50, Volumes.Shown(both)!.Value.Value);
         Assert.True(Volumes.StateOf(c).Kept);
+        // Held to the end: a solid let go of takes its kept figure and its stand-in with it, and would be measured afresh.
+        GC.KeepAlive(a);
+        GC.KeepAlive(b);
     }
 
     [Fact]

@@ -134,7 +134,51 @@ public sealed class VolumeOffTheUiThreadUiTests
         }
     }
 
-    // The leaning bowl turned and shelled outwards by Kerf alone, outside the evaluator.
+    [AvaloniaFact]
+    public async Task A_measure_overtaken_while_it_waits_for_a_fine_volume_stops_and_holds_the_next_up_for_nothing()
+    {
+        // A node shown whose result is a solid never measured finely (the leaning bowl shelled inside 2 mm, some seconds to
+        // measure): Measure's size of it waits for that volume. Overtaken by showing a box instead, it stops at once, under
+        // its own cancellation, and the box's size follows within a moment, not after the bowl's measure ends.
+        var plate = Op("part.box", "plate", ("length", new Literal(new NumberValue(40, Dimension.Length))), ("width", new Literal(new NumberValue(30, Dimension.Length))),
+                       ("height", new Literal(new NumberValue(10, Dimension.Length))));
+        var slot = Op("part.box", "slot", ("length", new Literal(new NumberValue(4, Dimension.Length))), ("width", new Literal(new NumberValue(3, Dimension.Length))),
+                      ("height", new Literal(new NumberValue(1, Dimension.Length))));
+        var bowl = KerfBowlShell(-2);
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        var window = new Window { Width = 1440, Height = 1200, Content = view };
+        window.Show();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, slot), "measure.swarf"));
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.WithResults(s, s.Graph, new Dictionary<NodeId, Value>(s.Results) { [slot.Id] = new PartValue(bowl) }, evaluating: false));
+        view.Store.Dispatch(s => Commands.Select(s, slot.Id));
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (view.Model.Measures.Idle.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.False(view.Model.Measures.Idle.IsCompleted, "Measure isn't waiting for the bowl's volume");
+        Assert.False(Volumes.StateOf(bowl).Kept, "the bowl measured too soon to overtake");
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!(view.Model.Measures.Idle.IsCompleted && view.Model.Measures.Current is { Pending: false } m && m.Title.Contains("plate", StringComparison.Ordinal)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the box's size never came");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"the box measured {clock.ElapsedMilliseconds} ms after the bowl's measure was overtaken");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the box waited {clock.ElapsedMilliseconds} ms behind the overtaken measure");
+        window.Close();
+    }
+
+    // The leaning bowl turned and shelled by Kerf alone, outside the evaluator: by t outwards, or −t inwards.
     private static Part KerfBowlShell(double t)
     {
         static Kerf.Geometry.Point3D P(double x, double y) => new(x, y, 0);

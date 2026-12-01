@@ -89,7 +89,7 @@ public static class Volumes
         public double? Usual { get; set; }
         public Figure? Shown { get; set; }
         public bool? Offset { get; set; }
-        public TaskCompletionSource<Figure>? Landing { get; set; } // while queued or begun
+        public TaskCompletionSource<Figure?>? Landing { get; set; } // while queued or begun; null given: dropped, look again
         public bool Queued { get; set; }
         public bool Begun { get; set; }
         public bool AppWants { get; set; }
@@ -178,19 +178,24 @@ public static class Volumes
         }
     }
 
-    /// <summary>Whether a solid's fine measure is queued, begun or kept: for the tests of the queue.</summary>
+    /// <summary>Whether a solid's fine measure is queued, begun or kept, looked at without making an entry for it: for the
+    /// tests of the queue.</summary>
     internal static (bool Queued, bool Begun, bool Kept) StateOf(ModelShape part)
     {
-        var entry = Find(part, -1, (Shape)part.Shape);
+        var shape = (Shape)part.Shape;
+        var hash = shape.Located(default).GetHashCode();
         lock (Gate)
         {
-            return (entry.Queued, entry.Begun, entry.Shown is not null);
+            var entry = Index.TryGetValue(hash, out var bucket)
+                ? bucket.FirstOrDefault(e => e.Holder.TryGetTarget(out var held) && (ReferenceEquals(held, part) && e.Child < 0 || PartnerOf(e, held, shape)))
+                : null;
+            return entry is null ? (false, false, false) : (entry.Queued, entry.Begun, entry.Shown is not null);
         }
     }
 
     // The figure if every shape it needs is known; else, each missing one asked for, what to wait on (each counted as a
     // waiter if waiting, kept wanted if the app asked).
-    private static (Figure? Figure, List<(Entry Entry, Task<Figure> Landing)> Waits) Look(ModelShape part, bool app, bool wait)
+    private static (Figure? Figure, List<(Entry Entry, Task<Figure?> Landing)> Waits) Look(ModelShape part, bool app, bool wait)
     {
         var shape = (Shape)part.Shape;
         var whole = Find(part, -1, shape);
@@ -208,7 +213,7 @@ public static class Volumes
         var children = shape.Type == ShapeType.Compound ? shape.Children.ToList() : [];
         var units = children.Count > 1 ? children.Select((c, i) => (Entry: Find(part, i, c), Part: (ModelShape?)null, Shape: c)).ToList() : [(Entry: whole, Part: part, Shape: shape)];
 
-        var waits = new List<(Entry, Task<Figure>)>();
+        var waits = new List<(Entry, Task<Figure?>)>();
         double sum = 0;
         var confirmed = true;
         foreach (var (entry, own, unit) in units)
@@ -257,10 +262,10 @@ public static class Volumes
 
     // Asks for a shape's fine measure: joins it if queued or begun, queues it (newest first) otherwise, and starts a worker
     // if one is free. The app's asking keeps it wanted; a waiter is counted until it stops waiting.
-    private static Task<Figure> Ask(Entry entry, bool app, bool wait)
+    private static Task<Figure?> Ask(Entry entry, bool app, bool wait)
     {
         var start = false;
-        Task<Figure> landing;
+        Task<Figure?> landing;
         lock (Gate)
         {
             if (entry.Shown is { } kept)
@@ -271,7 +276,7 @@ public static class Volumes
                     entry.Waiters++;
                 }
 
-                return Task.FromResult(kept);
+                return Task.FromResult<Figure?>(kept);
             }
 
             entry.AppWants |= app;
@@ -281,7 +286,7 @@ public static class Volumes
             }
 
             entry.Asked = ++s_asked;
-            entry.Landing ??= new TaskCompletionSource<Figure>(TaskCreationOptions.RunContinuationsAsynchronously);
+            entry.Landing ??= new TaskCompletionSource<Figure?>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (!entry.Queued && !entry.Begun)
             {
                 entry.Queued = true;
@@ -306,7 +311,7 @@ public static class Volumes
     }
 
     // Waiters stop waiting: a shape queued but not begun that nobody wants any more is dropped.
-    private static void Unwait(List<(Entry Entry, Task<Figure> Landing)> waits)
+    private static void Unwait(List<(Entry Entry, Task<Figure?> Landing)> waits)
     {
         lock (Gate)
         {
@@ -315,18 +320,23 @@ public static class Volumes
                 entry.Waiters--;
                 if (entry.Queued && entry.Waiters <= 0 && !entry.AppWants)
                 {
-                    Drop(entry);
+                    _ = Drop(entry);
                 }
             }
         }
     }
 
-    // Under the gate: a queued shape taken out unmeasured. Nobody waits for its landing; asked again, it is queued afresh.
-    private static void Drop(Entry entry)
+    // Under the gate: a queued shape taken out unmeasured. Whoever still waits on it (a partner's caller, where the solid it
+    // was kept by is gone) is woken with nothing, and looks again by its own solid; whether the app had asked for it is
+    // returned, so the caller, once out of the gate, can tell the app to look again too (Measured), never leaving "working…"
+    // waiting on a rebuild for some other cause. Asked again, it is queued afresh.
+    private static bool Drop(Entry entry)
     {
         Queue.Remove(entry);
         entry.Queued = false;
+        entry.Landing?.TrySetResult(null);
         entry.Landing = null;
+        return entry.AppWants;
     }
 
     // A worker: takes the newest shape asked for that is still wanted and still held, measures it outside the gate, keeps
@@ -337,7 +347,8 @@ public static class Volumes
         {
             Entry? entry = null;
             ModelShape? holder = null;
-            int begun;
+            var begun = 0;
+            var redraw = false;
             lock (Gate)
             {
                 while (Queue.Count > 0)
@@ -345,7 +356,7 @@ public static class Volumes
                     var newest = Queue.MaxBy(e => e.Asked)!;
                     if (!newest.Holder.TryGetTarget(out var held) || (newest.Waiters <= 0 && !newest.AppWants))
                     {
-                        Drop(newest);
+                        redraw |= Drop(newest);
                         continue;
                     }
 
@@ -359,10 +370,21 @@ public static class Volumes
                 if (entry is null)
                 {
                     s_workers--;
-                    return;
                 }
+                else
+                {
+                    begun = ++s_begun;
+                }
+            }
 
-                begun = ++s_begun;
+            if (redraw)
+            {
+                Measured?.Invoke();
+            }
+
+            if (entry is null)
+            {
+                return;
             }
 
             var part = PartOf(entry, holder!);
@@ -381,7 +403,7 @@ public static class Volumes
                 figure = new Figure(UsualOf(entry, part), false);
             }
 
-            TaskCompletionSource<Figure>? landing;
+            TaskCompletionSource<Figure?>? landing;
             lock (Gate)
             {
                 entry.Shown = figure;
@@ -451,6 +473,22 @@ public static class Volumes
     private static Entry Find(ModelShape holder, int child, Shape shape)
     {
         var hash = shape.Located(default).GetHashCode();
+        var redraw = false;
+        try
+        {
+            return Found(holder, child, shape, hash, ref redraw);
+        }
+        finally
+        {
+            if (redraw)
+            {
+                Measured?.Invoke();
+            }
+        }
+    }
+
+    private static Entry Found(ModelShape holder, int child, Shape shape, int hash, ref bool redraw)
+    {
         lock (Gate)
         {
             if (Index.TryGetValue(hash, out var bucket))
@@ -464,7 +502,7 @@ public static class Volumes
                         {
                             if (candidate.Queued)
                             {
-                                Drop(candidate);
+                                redraw |= Drop(candidate);
                             }
 
                             bucket.RemoveAt(i);

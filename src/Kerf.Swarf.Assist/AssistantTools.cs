@@ -301,7 +301,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({now}{ParameterLine(op, p)})");
         }
 
-        text.Append(Detail(workspace.State.ResultOf(id)));
+        // Under the call's cancellation, as the solid's volume may be waited for (Volumes.Of).
+        using (Kerf.Cancellation.Use(cancellationToken))
+        {
+            text.Append(Detail(workspace.State.ResultOf(id)));
+        }
         // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
         var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || Flow.TakesFrom(v.Node.Operation)).ToList();
         if (visible.Count > 0)

@@ -259,6 +259,8 @@ public static class FitChecks
                                 IProgress<double>? progress = null, CancellationToken cancellationToken = default, bool gapChosen = true,
                                 int mostBooleans = MostBooleans, int mostDistances = MostDistances)
     {
+        // Under the check's cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of).
+        using var cancelling = Kerf.Cancellation.Use(cancellationToken);
         var (id, what, items) = ItemsOf(s, node);
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.
