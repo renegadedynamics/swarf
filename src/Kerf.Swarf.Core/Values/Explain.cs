@@ -581,7 +581,9 @@ public static class Explain
 
         if (!c.Codes.Any(KerfFaults.IsNotice))
         {
-            return ($"Kerf couldn't build this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model. {Unhelped}",
+            // Kerf's 3D fillet and chamfer still advise a smaller size under a fault (request 63): answered where they can be.
+            var advised = c.Operation is "op.fillet" or "op.chamfer" || c.Codes.Any(code => code is "modeling.fillet-failed" or "modeling.chamfer-failed");
+            return ($"Kerf couldn't build this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.{(advised ? $" {Unhelped}" : "")}",
                     $"{Report} Meanwhile a slightly different size or input may avoid it, though nothing says yours is wrong.");
         }
 
@@ -602,7 +604,8 @@ public static class Explain
     /// <summary>Said after a refusal of Swarf's resting on a Kerf result that met a fault itself.</summary>
     internal const string Beneath = "But Kerf met a fault of its own, a bug in Kerf, in what this rests on, so this may not be the cause; its words are below.";
 
-    /// <summary>Said where Kerf's own words under a fault may still advise a size (its 3D fillet's and chamfer's).</summary>
+    /// <summary>Said where Kerf's own words under a fault may still advise a size: a fillet's or chamfer's (its 3D ones'
+    /// advise a smaller one).</summary>
     internal const string Unhelped = "No size Kerf's words below suggest is known to help.";
 
     /// <summary>What to try about a fault in Kerf.</summary>

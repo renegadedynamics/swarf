@@ -1695,7 +1695,9 @@ public static class FeatureDepth
             return cannot.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle))
                 ? new Refused("swarf.taper-not-built",
                     $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: Kerf's draft of {(cannot.Count == 1 ? "its" : "their")} sides of lines and arcs fails.",
-                    "Extrude it straight, with a Taper of 0°; Kerf's words below say what failed.") { Detail = fault.KerfWords }
+                    fault.KerfWords is null
+                        ? "Extrude it straight, with a Taper of 0°."
+                        : "Extrude it straight, with a Taper of 0°. Kerf's words below are from its taper of the whole profile, not of the face alone.") { Detail = fault.KerfWords }
                 : new Refused("swarf.taper-not-built",
                     $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
                     "tapers by building each side out to its edge loop's offset copy, and for these the offset or the sides to it can't be made. (A font's letters are drawn " +

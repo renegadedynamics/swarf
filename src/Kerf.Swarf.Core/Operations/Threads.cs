@@ -744,12 +744,17 @@ public static class Threads
                             System.Collections.Generic.List<global::Kerf.Diagnostic>? warned = null)
     {
         var made = Warned.Kept(target.Subtract(tools));
+        // <not-exported>
+        made = Values.KerfSeam.Planted("thread-cut", made);
+        // </not-exported>
         if (made.TryGetValue(out var cut))
         {
             warned?.AddRange(made.Diagnostics.Where(d => d.Severity == global::Kerf.Severity.Warning));
             return cut;
         }
 
+        // A fault in Kerf is no thread that can't be made here, and no Allowance to change (KerfFaults).
+        KerfFaults.Check(made.Diagnostics, $"the cut of {size}'s thread into the target", asked: !Warned.InTrial);
         var invalid = made.Diagnostics.Any(d => d.IsError && d.Code == global::Kerf.DiagnosticCode.InvalidResult);
         throw new Refused("swarf.thread-wrong",
             invalid ? $"Kerf couldn't cut {size}'s thread into the target and be sure it came out right: what it made failed its own check, so it was refused rather than given wrong."
@@ -1271,7 +1276,13 @@ public static class Threads
             var ring = Kerf.Modeling.Operations.Revolve(
                 (Shape)Face.Make(Wire.MakePolygon([new Point3D(rMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - rMinor))])),
                 Axis.Z, 360);
-            if (!Warned.Kept(ring).TryGetValue(out var turned))
+            var kept = Warned.Kept(ring);
+            // <not-exported>
+            kept = Values.KerfSeam.Planted("thread-chamfer", kept);
+            // </not-exported>
+            // A fault in Kerf is no chamfer to leave off (KerfFaults).
+            KerfFaults.Check(kept.Diagnostics, $"{size}'s chamfer, a ring turned round the axis", asked: !Warned.InTrial);
+            if (!kept.TryGetValue(out var turned))
             {
                 throw new Refused("swarf.thread-wrong", $"Kerf couldn't make {size}'s chamfer.", "Leave the Chamfered start off.");
             }

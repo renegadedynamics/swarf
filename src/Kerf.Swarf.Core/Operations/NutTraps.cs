@@ -456,9 +456,14 @@ public static class NutTraps
         Overlapping(at, nut, corner, entry, pockets, said);
         WarnAbout(target, ways, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
         var made = Warned.Kept(target.Subtract(tools));
+        // <not-exported>
+        made = Values.KerfSeam.Planted("nut-cut", made);
+        // </not-exported>
         var other = entry == FromSide ? "Slot direction" : "Turn";
         if (!made.TryGetValue(out var cut))
         {
+            // A fault in Kerf is no Allowance or Turn to change (KerfFaults).
+            KerfFaults.Check(made.Diagnostics, $"the cut of the {nut}'s pocket into the target", asked: !Warned.InTrial);
             throw new Refused("swarf.nut-wrong", $"Kerf couldn't cut the {nut}'s pocket into the target.",
                 $"Try another Allowance or {other}; if it persists, make the pocket with a Sketch, an Extrude and a Cut.")
             {

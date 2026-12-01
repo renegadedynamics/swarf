@@ -328,7 +328,7 @@ public static partial class BuiltIn
     // it, the copies' own way (a negative Spacing runs back); first to last, a Count that fits too, where the copies at it
     // are checked to clear. The least where the step found for neighbours clears every pair; else the solid's length along
     // the Direction, which always does, given as no more than that.
-    private static string RowApart(Checks.Overlapping overlap, double spacing, int count, bool whole)
+    internal static string RowApart(Checks.Overlapping overlap, double spacing, int count, bool whole)
     {
         if (overlap.Clear is not { } clear)
         {
@@ -339,9 +339,11 @@ public static partial class BuiltIn
         var sign = spacing < 0 ? -1 : 1;
         var what = whole ? "Spacing, first to last," : "Spacing";
         var given = whole ? c * (count - 1) : c;
-        var said = clear.Least
+        var said = clear is { Least: true, InDoubt: false }
             ? $"The least {what} that stands them apart is {Checks.Figure(sign * given)} mm"
-            : $"A {what} of {Checks.Figure(sign * given)} mm or more stands them apart, as the solid is {Checks.Figure(c)} mm long along the Direction";
+            : clear.Least
+                ? $"A {what} of {Checks.Figure(sign * given)} mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too)"
+                : $"A {what} of {Checks.Figure(sign * given)} mm or more stands them apart, as the solid is {Checks.Figure(c)} mm long along the Direction";
         if (!whole)
         {
             return said + ".";
@@ -358,12 +360,14 @@ public static partial class BuiltIn
     // the copies at it are checked to clear. Moving the solid further from the axis always helps. A turn found about an
     // axis isn't said to be the least: turning isn't sliding, and a solid may clear its copy at a smaller turn than one
     // it overlaps at, so the turn found is one that clears, not the least that does.
-    private static string RingApart(Checks.Overlapping overlap, double angle, int count)
+    internal static string RingApart(Checks.Overlapping overlap, double angle, int count)
     {
         const string further = "move the solid further from the axis";
         if (overlap.Clear is not { } clear)
         {
-            return overlap.Unsure
+            return overlap is { Unsure: true, InDoubt: true }
+                ? $"Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, so no turn is given as one that does: {further}, or give a smaller Count."
+                : overlap.Unsure
                 ? $"The copies meet copies other than their neighbours, so no turn is given as one that stands them all apart: {further}, or give a smaller Count."
                 : $"No turn up to half a turn was found that stands two copies apart as the solid lies: {further}.";
         }

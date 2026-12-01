@@ -3,6 +3,7 @@ using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
@@ -270,8 +271,8 @@ public sealed class KerfFaultTests
         Assert.Contains(" apart overlap, to find a step that stands them apart, Kerf met a fault (a bug)", stopped.Detail, StringComparison.Ordinal);
 
         // The Booleans of the search for a step that stands them apart left in doubt (a copy moved by other than the
-        // Spacing's multiples): overlapping is taken, the safe side, so the step found isn't known to be the least, and the
-        // solid's length along the Direction, which is proved, is given in its place.
+        // Spacing's multiples): overlapping is taken, the safe side, so the step found, which Kerf surely clears, isn't
+        // known to be the least, and is said so.
         static bool Searched(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Math.Abs(Math.IEEERemainder(b.Bounds().Min.X + 5, 5)) > 1e-6;
         using (KerfSeam.Booleans(Searched, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made again.")))
         {
@@ -279,7 +280,7 @@ public sealed class KerfFaultTests
             var row = (await new Evaluator().Evaluate(Graph.Of(cube, pattern), Token))[pattern.Id];
             Assert.True(row.Warnings.Count > 0, $"No warning: {row.Summary}");
             var said = Assert.Single(row.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
-            Assert.StartsWith("A Spacing of 10 mm or more stands them apart, as the solid is 10 mm long along the Direction.", said.Try, StringComparison.Ordinal);
+            Assert.StartsWith("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too).", said.Try, StringComparison.Ordinal);
             Assert.DoesNotContain("least", said.Try, StringComparison.Ordinal);
         }
     }
@@ -332,5 +333,75 @@ public sealed class KerfFaultTests
         Assert.Single(faces[0].InnerWires());
         Assert.Equal(400 - 4 * radius * radius * (1 - Math.PI / 4) - 9 * Math.PI, faces[0].Area, 6);
         Assert.Equal(9 * Math.PI, faces[1].Area, 6);
+    }
+
+    [Fact]
+    public void A_ring_left_in_doubt_says_so_and_never_blames_copies_further_apart()
+    {
+        // A ring whose solid spans half a turn or more has no proved turn; where Kerf left a Boolean in doubt, no turn is
+        // given, and the doubt is the reason said, not copies meeting copies further apart.
+        var doubted = new Checks.Overlapping("They overlap.", null, [(1, 2)], Unsure: true) { InDoubt = true };
+        Assert.StartsWith("Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, so no turn is given",
+                          BuiltIn.RingApart(doubted, 30, 4), StringComparison.Ordinal);
+        Assert.StartsWith("The copies meet copies other than their neighbours", BuiltIn.RingApart(doubted with { InDoubt = false }, 30, 4), StringComparison.Ordinal);
+
+        // A turn found is one that clears, never the least, and with no "as the solid spans" clause, doubt or none.
+        var found = new Checks.Overlapping("They overlap.", new Checks.Clearing(40, true, (_, _) => true) { InDoubt = true }, [(1, 2)]) { InDoubt = true };
+        var said = BuiltIn.RingApart(found, 30, 4);
+        Assert.StartsWith("A turn of 40° between copies stands them apart", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("least", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("spans", said, StringComparison.Ordinal);
+
+        // A row's step found in doubt: one that clears, not the least.
+        var row = new Checks.Overlapping("They overlap.", new Checks.Clearing(10, true, (_, _) => true) { InDoubt = true }, [(1, 2)]);
+        Assert.Equal("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too).", BuiltIn.RowApart(row, 5, 4, false));
+        Assert.Equal("The least Spacing that stands them apart is 10 mm.", BuiltIn.RowApart(row with { Clear = row.Clear! with { InDoubt = false } }, 5, 4, false));
+    }
+
+    // ----- A thread's and a nut trap's cuts, and a thread's chamfer
+
+    private static async Task<ErrorValue> Faulted(string site, Graph graph)
+    {
+        using (KerfSeam.Faults((at, n) => at == site && n == 1 ? [Error("modeling.cut-failed", "The cut failed: a fault."), Fault()] : null))
+        {
+            var value = (await new Evaluator().Evaluate(graph, Token))[graph.Nodes[^1].Id];
+            return Assert.IsType<ErrorValue>(value);
+        }
+    }
+
+    [Fact]
+    public async Task A_fault_cutting_a_thread_or_a_nut_trap_or_making_a_threads_chamfer_is_Kerfs_bug()
+    {
+        // A bolt: a head of 16 and a shank of 8, threaded with its chamfered start, which the ring is cut for.
+        Node[] Bolt()
+        {
+            var head = Node("part.cylinder", ("diameter", Mm(16)), ("height", Mm(5)));
+            var body = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(20)));
+            var moved = Node("op.move", ("shape", Ref(body)), ("by", Vector(0, 0, 5)));
+            var bolt = Node("op.join", ("target", Ref(head)), ("tool", Ref(moved)));
+            return [head, body, moved, bolt, Node("op.thread", ("face", Select("select.faces", Ref(bolt), ".Where(GeomType.Cylinder).GroupBy(Axis.Z).Last()")), ("thread", Choice("M8")))];
+        }
+
+        // A plate 30 × 30 × 10 with a nut trap in its middle.
+        Node[] Plate()
+        {
+            var plate = Box(30, 30, 10);
+            return [plate, Node("op.hole", ("at", Vector(0, 0, 5)), ("target", Ref(plate)), ("kind", Choice("nut")))];
+        }
+
+        foreach (var (site, nodes, noun) in new (string, Node[], string)[]
+                 {
+                     ("thread-cut", Bolt(), "thread"),
+                     ("thread-chamfer", Bolt(), "thread"),
+                     ("nut-cut", Plate(), "hole"),
+                 })
+        {
+            var linked = Linked(nodes);
+            var error = await Faulted(site, linked with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() });
+            Assert.StartsWith($"Kerf couldn't build this {noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("Allowance", error.Message + error.Try, StringComparison.Ordinal);
+            Assert.DoesNotContain("Leave the Chamfered start off", error.Try ?? "", StringComparison.Ordinal);
+            Assert.EndsWith("planted in a test", error.Detail, StringComparison.Ordinal);
+        }
     }
 }
