@@ -1646,11 +1646,12 @@ the warning colour with Kerf's words on hover, though its node said nothing (a M
 seeded figure keeps its measure's warnings for later readers, and its node still says them. **A node's work never
 inherits another's scope:** the evaluator runs each node through `KerfWarnings.ForNode`, which, where a scope of Swarf's
 is already open (a scheduler running it inline, or a task carrying its starter's flow), sets it aside for the node's work
-and opens the node's own at the root: the node says its warnings once, on its own value, and the starter takes none of
-them. It never throws, so the maker never loses a correct result to it; the case is told to the trace, and made loud in
-tests (`KerfWarnings.Inherited`). Nothing else of the flow is set aside, as a node needs the test seams and Kerf's other
-flowing settings, so a bare capture of Kerf's open where the work began stays the parent of the node's and hears its
-warnings too: over-loud, never lost. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes.
+and opens the node's own at the root: the node says its warnings once, on its own value. The starter's own capture
+still hears what Kerf raises in the node (over-loud, never lost); what is kept on results stays the node's alone. It
+never throws, so the maker never loses a correct result to it; the case is told to the trace, and in the tests
+(`KerfWarnings.Inherited`, armed for every test) it fails the test that did it. Nothing else of the flow is set aside, as
+a node needs the test seams and Kerf's other flowing settings, so a bare capture of Kerf's open where the work began
+likewise stays the parent of the node's and hears what Kerf raises in it too. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes.
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
