@@ -19,9 +19,12 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
     public string Text => Label(null);
 
     /// <summary>As <see cref="Text"/>, a figure or a punctuation key by the label the maker's own layout gives it, where
-    /// <paramref name="labels"/> has seen it pressed.</summary>
+    /// <paramref name="labels"/> has seen it pressed; a punctuation key not yet seen says its label is a US keyboard's
+    /// ("[ (US label)"), as it may not be what the maker's key shows. Wherever a key is shown to the maker (the palette,
+    /// the menus, the tooltips, the keys page) it is written so.</summary>
     public string Label(KeyLabels? labels) =>
-        (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "") + (labels?.Name(Key) ?? Name(Key));
+        (Ctrl ? "Ctrl+" : "") + (Alt ? "Alt+" : "") + (Shift ? "Shift+" : "") + (labels?.Name(Key) ?? Name(Key)) +
+        (labels?.Unsure(Key) == true ? " (US label)" : "");
 
     public override string ToString() => Text;
 
@@ -44,8 +47,9 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
         }
 
         // A figure's or punctuation's place, not what the layout calls it: a German keyboard's ü is where a US one has [,
-        // and Shift+1 is the 1 key whatever Shift makes of it.
-        var at = IsFigureOrPunctuation(physical) ? physical.ToQwertyKey() : key;
+        // and Shift+1 is the 1 key whatever Shift makes of it. But a letter is always the layout's, wherever it sits: an
+        // AZERTY keyboard's M is where a US one has ;, and Dvorak's Z where a US one has /, so Ctrl+Z must stay Ctrl+Z.
+        var at = key is not (>= Key.A and <= Key.Z) && IsFigureOrPunctuation(physical) ? physical.ToQwertyKey() : key;
         return new KeyChord(Same(at), modifiers.HasFlag(KeyModifiers.Control) || modifiers.HasFlag(KeyModifiers.Meta), modifiers.HasFlag(KeyModifiers.Shift),
                             modifiers.HasFlag(KeyModifiers.Alt));
     }
@@ -58,7 +62,7 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
     /// <summary>Whether a key is a figure or a punctuation key, as a chord names it.</summary>
     public static bool IsFigureOrPunctuation(Key key) => key is >= Key.D0 and <= Key.D9 or Key.OemMinus or Key.OemPlus or Key.OemOpenBrackets or
         Key.OemCloseBrackets or Key.OemPipe or Key.OemSemicolon or Key.OemQuotes or Key.OemTilde or Key.OemComma or Key.OemPeriod or Key.OemQuestion or
-        Key.OemBackslash;
+        Key.OemBackslash or Key.Multiply or Key.Divide or Key.Decimal;
 
     /// <summary>The chord a written key is ("Ctrl+Shift+F"; Cmd and Option read as Ctrl and Alt), or null for one Swarf
     /// can't read (a wheel, words).</summary>
@@ -70,9 +74,8 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
         }
 
         var parts = text.Trim().Split('+');
-        // "Ctrl++" is the plus key with Ctrl: the last part is the key, empty where it was a plus.
-        var name = parts[^1].Length == 0 && parts.Length > 1 ? "+" : parts[^1];
-        var held = parts.Length > 1 && parts[^1].Length == 0 ? parts[..^2] : parts[..^1];
+        var name = parts[^1];
+        var held = parts[..^1];
         bool ctrl = false, shift = false, alt = false;
         foreach (var h in held)
         {
@@ -127,6 +130,10 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
         Key.Apps => "Menu",
         Key.PageUp => "Page Up",
         Key.PageDown => "Page Down",
+        // The keypad's, which have no key of their own elsewhere: named so as not to be taken for / and . on the keyboard.
+        Key.Multiply => "Num *",
+        Key.Divide => "Num /",
+        Key.Decimal => "Num .",
         _ => key.ToString(),
     };
 
@@ -194,4 +201,12 @@ public sealed class KeyLabels
 
     /// <summary>Whether the key is shown by its US label, not yet learnt from the maker's layout.</summary>
     public bool UsLabel(Key key) => KeyChord.IsFigureOrPunctuation(key) && !_learnt.ContainsKey(key);
+
+    /// <summary>Whether the key's label may be wrong for the maker's keyboard: a punctuation key not yet learnt. A figure's
+    /// label is printed on its key on every layout (a French keyboard's 1 key has 1 on it, with Shift), so it is never
+    /// in doubt; the keypad's are named by the keypad.</summary>
+    public bool Unsure(Key key) => UsLabel(key) && key is not (>= Key.D0 and <= Key.D9 or Key.Multiply or Key.Divide or Key.Decimal);
+
+    /// <summary>No label learnt: what a control drawn before any key was pressed shows, each unsure label marked.</summary>
+    public static KeyLabels None => new();
 }

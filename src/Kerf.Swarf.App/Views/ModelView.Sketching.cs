@@ -364,12 +364,27 @@ public sealed partial class ModelView
     /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (the line's
     /// length, the rectangle's width then its height, the circle's diameter, the arc's radius), shown beside the pointer,
     /// and the text box takes the keys from there (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is
-    /// typed (25 mm, 1 in); + and − step a polygon's sides or a pattern's count. A modal owner, ahead of the key table:
-    /// false for any other key, for the table to look it up (a tool's letter is a row in its sketching context).
+    /// typed (25 mm, 1 in); + and − step a polygon's sides or a pattern's count. Those are keys of one character, so they
+    /// act only where <paramref name="characters"/> says (the model focused, the Single-letter keys switch on, D1). Tab,
+    /// with the view focused (<paramref name="tab"/>), starts a size empty whatever the switch, so a size can always be
+    /// typed. A modal owner, ahead of the key table: false for any other key, for the table to look it up (a tool's
+    /// letter is a row in its sketching context).
     /// </summary>
-    public bool SketchKey(KeyEventArgs e)
+    public bool SketchKey(KeyEventArgs e, bool characters, bool tab)
     {
         if (_store.State.Sketching is not { Editing: null, Size: null } m || Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return false;
+        }
+
+        // Tab where a size can be typed: its box, empty, as Tab opens a handle's.
+        if (tab && e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && SketchCommands.StartsSize(m, "0"))
+        {
+            _store.Dispatch(st => SketchCommands.SizeType(st, ""));
+            return true;
+        }
+
+        if (!characters)
         {
             return false;
         }

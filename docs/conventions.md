@@ -3570,30 +3570,53 @@ written inline in an argument.
       says the node's keys act only where the focus is about the node, and D1's aim is that a letter never acts while
       typing; the Single-letter keys switch and the maker's own keys meet WCAG 2.1's success criterion 2.1.4 on their
       own. A box, a choice, a list, a checkbox, a menu, a banner, the inspector and the sidebar's pages never let a
-      letter through. *Changed by it:* a letter no longer acts with the focus on a banner's button or a body's eye.
+      letter through. *Changed by it:* a letter no longer acts with the focus on a banner's button or a body's eye. A
+      key of one character pressed where it doesn't act says once a run where it does ("F acts with the view or the graph
+      focused"). **D6's keys of a list** (the arrows, Space, Enter, Home, End, Page Up and Down, Ctrl with a figure),
+      given in the view, act only while **the 3D view itself** has the focus: the graph keeps its own (the review, round
+      2).
     - **Dispatch.** The window's handler asks, in order and each before the table, its **modal owners** (a handle
       dragged, the keys page taking a key, the banner's Esc, a drag in the graph, a picture's two points, sketch mode's
       typing box, a handle's typing box, a question's first Tab, the focused control by `Ui.Keeps`, a figure starting a
       size or + and − in sketch mode, a handle taken); they are listed in one place (`MainView.Keyed`), and their keys are
-      fixed. Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
+      fixed. **Enter's pending owners** (choosing keeps its rule, a spline is finished, the one dimension selected is
+      opened) are modal too, after the focused control and ahead of any key given Enter (D7); `app.enter` only names the
+      node. Sketch mode's figures and + and − are keys of one character, so they act only with the model's focus and the
+      switch on; **Tab**, with the view focused, opens a size's box empty whatever the switch, so a size can always be
+      typed. Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
       owners and Enter's are window commands of their own (`app.step-back`, `app.enter`), as are the graph's arrows,
       select all, the palette and the menu (`MainView.WindowCommands`). In sketch mode the graph's node keys (Ctrl+C, X,
-      V, D, E, G, Ctrl+Shift+G, Ctrl+A, F2) now say why they do nothing, as a notice, where they were silent.
+      V, D, E, G, Ctrl+Shift+G, Ctrl+A, F2) now say why they do nothing, as a notice, where they were silent; the palette's
+      and the menus' entries of them are as they were. **Every chord the window's key switch acted on is a row** (a test
+      reads that switch's cases as git kept them): those it took with Shift or Alt held as well (Shift+Esc, Ctrl+Shift+K,
+      Ctrl+Alt+Z, Alt+Delete, a Mac's Option+Backspace) are **quiet** rows, which act and are fixed as their key is, and
+      which the palette and the menus don't show.
     - **Ids.** Every command a key can reach has an id `area.verb` in lower-case words joined by hyphens (`view.fit`,
       `node.move-alone-up`, `sketch.centre-rectangle`), or is an operation by its own id (`op.fillet`); `SwarfKeys.Commands`
       lists them, and a test holds it equal to what the palette and the window offer. A command that comes and goes with
       the document (a recent file, a function's call, a pinned measurement, a handle's) has none and can't be given a key.
-      Commands a head adds (Claude Desktop's) have none yet.
+      Commands a head adds (Claude Desktop's) have none yet. **A fixed key is always its command's own**: a change holds
+      only the maker's keys over those that can be changed, so every command with an id can be given another key or have
+      its others changed, its fixed ones shown as fixed and never taken away.
     - **Kept** (D4, D8): `keys.set` (`swarf`, the only set yet), `keys.single-letters` (`on` or `off`), and `keys`, the
       maker's changes as JSON: `{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}`,
       each replacing a command's keys in a context over the set's (`[]` for none). A key is a list of chords, so a two-key
-      entry can be written later without a change of format; one is refused today, said. Anything that can't be read
-      (the tab-separated form of builds before this, which no release wrote: 0.1 keeps no keys) sets every change aside,
-      said, and Swarf's own are used.
+      entry can be written later without a change of format. **Nothing kept is lost** (the review, round 2): a value
+      that isn't the form at all (the tab-separated form of builds before this, which no release wrote: 0.1 keeps no keys;
+      another format) is moved untouched to `keys.unread`, said, and Swarf's own are used; the keys page offers to forget
+      it. A change that can't be read (a two-key entry, a context or a key Swarf doesn't know) is kept as written, written
+      back untouched, and said; the rest apply. **A key refused on this head or platform** (D6), or given to two commands
+      in one context, is set aside there and said, with the platform's reason, on start and on the keys page, and kept
+      for where it can act; the rest apply. **The maker's own key wins** over the set's (D8): a key of the set's it takes
+      is said.
     - **Figures and punctuation** are read by their place (Avalonia's physical key, as a US keyboard names it); a letter
       by the layout. Avalonia 12 can't ask a layout what a key prints, so a key's label is learnt from a plain press of it
       (learnt again at every press, so a change of layout never leaves a stale one) and until then the keys page marks
-      it "(US label)". In tests only: no real UK, German or French keyboard has been tried.
+      it "(US label)", **wherever a key is shown** (the palette, the menus, the tooltips, the accelerator keys, the keys
+      page): a US label is never shown as if it were right. A figure isn't marked, as every layout prints its figure on its
+      key. **A letter is always the layout's**, even where it sits in a US keyboard's punctuation place (AZERTY's M, Dvorak's
+      Z and S, Colemak's O), so Ctrl+Z, S and V stay themselves; the keypad's *, / and . are keys of one character of their
+      own. In tests only: no real keyboard of another layout has been tried.
     - **Shift+G** shows or hides the rest of the model in the view and in sketch mode, and G does too in the view (owner,
       1 December 2026): one row of the view's, as the view's keys act in sketch mode wherever no tool has them (a second
       row in sketching would change nothing, and the self-attack found it so). The command is today's, which E3 changes.

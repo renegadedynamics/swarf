@@ -41,8 +41,21 @@ public sealed partial class MainView
     /// keys page.</summary>
     private void RestoreKeys()
     {
-        var (table, problems) = KeyTable.Read(Preferences, Head, Platform);
+        var (table, problems, unread) = KeyTable.Read(Preferences, new KeyPlace(Head, Platform));
         _keys = table;
+        if (unread is not null && Preferences is { } kept)
+        {
+            // Never lost: what couldn't be read is moved aside untouched (after anything set aside before), so the next
+            // write of the keys can't wipe it, and the keys page offers to forget it.
+            var before = kept.Get(KeyTable.UnreadPreference);
+            if (before is null || !before.Contains(unread, StringComparison.Ordinal))
+            {
+                kept.Set(KeyTable.UnreadPreference, string.IsNullOrEmpty(before) ? unread : before + "\n" + unread);
+            }
+
+            kept.Set(KeyTable.Preference, "");
+        }
+
         foreach (var problem in problems)
         {
             ShowMessage(problem, error: false, warning: true);
@@ -101,7 +114,9 @@ public sealed partial class MainView
     /// <summary>Opens the keys and navigation page in the sidebar.</summary>
     public void ShowKeys()
     {
-        _keysPage = new KeysPage(KeyCommands, () => _keys, KeepKeys, () => Model.Session.Navigation, Steer, CloseKeys, Head, Platform, _labels);
+        _keysPage = new KeysPage(KeyCommands, () => _keys, KeepKeys, () => Model.Session.Navigation, Steer, CloseKeys, _labels,
+                                 () => Preferences?.Get(KeyTable.UnreadPreference) is { Length: > 0 } text ? text : null,
+                                 () => Preferences?.Set(KeyTable.UnreadPreference, ""));
         _keysBorder!.Child = _keysPage;
         _keysBorder.IsVisible = true;
     }
@@ -136,7 +151,7 @@ public sealed partial class MainView
     /// never does, so a letter there is never a command.
     /// </summary>
     internal bool ModelFocused(object? focused) =>
-        focused is null || focused is Visual v && (v == Model || v == _graph || v.GetVisualAncestors().Any(a => a == Model || a == _graph)) &&
+        focused is null or TopLevel || focused is Visual v && (v == Model || v == _graph || v.GetVisualAncestors().Any(a => a == Model || a == _graph)) &&
         (Ui.KindOf(focused).Uses(focused) & (KeyUse.Finding | KeyUse.Everything)) == KeyUse.None && !Ui.InBanner(focused);
 
     /// <summary>The contexts a press is looked up in now, most particular first (<see cref="KeyContext"/>): sketching
@@ -144,6 +159,8 @@ public sealed partial class MainView
     internal KeyLookup Lookup(object? focused)
     {
         var model = ModelFocused(focused);
+        // The 3D view itself, not the graph: where D6's keys of a list given in the view act (the graph keeps them).
+        var view = focused is null or TopLevel || focused is Visual v && (v == Model || v.GetVisualAncestors().Any(a => a == Model)) && model;
         List<KeyContext> contexts = [];
         if (Store.State.Sketching is not null)
         {
@@ -156,7 +173,7 @@ public sealed partial class MainView
         }
 
         contexts.Add(KeyContext.Everywhere);
-        return new KeyLookup(contexts, model, BackspaceDeletesNode);
+        return new KeyLookup(contexts, model, BackspaceDeletesNode, view);
     }
 
     /// <summary>
@@ -167,6 +184,13 @@ public sealed partial class MainView
     /// </summary>
     private bool RunKey(KeyRow row)
     {
+        // A key of the graph's nodes that was off in sketch mode says why, where it did nothing in silence.
+        if (Store.State.Sketching is not null && OffInSketchMode.TryGetValue(row.Command, out var what))
+        {
+            Say(InSketchMode(what));
+            return true;
+        }
+
         if (WindowCommands().FirstOrDefault(c => c.Id == row.Command) is { } own)
         {
             if (own.Unavailable() is { } why)
@@ -200,8 +224,8 @@ public sealed partial class MainView
     [
         new("app.step-back", "Step back", "Esc: closes the list of what's under the pointer; else cancels choosing edges or faces; else steps back in sketch mode; " +
             "else lets go of a handle; else of the picks; else of all but one of several nodes selected; else stops focusing on a shape.", () => null, StepBack),
-        new("app.enter", "Keep, open or name", "Enter: keeps a choice's rule; else in sketch mode finishes a spline or opens the selected dimension; else names the " +
-            "selected node.", () => null, Enter),
+        new("app.enter", "Name the node, with Enter", "Enter, where nothing is pending (choosing, a spline, a dimension, which take Enter first): names the selected node.",
+            () => null, Enter),
         new("app.palette", "Open the palette", "To add a node or run any command.", () => null, () =>
         {
             _palette.Show();
@@ -259,33 +283,17 @@ public sealed partial class MainView
         return true;
     }
 
-    // Enter's owners after the focused control: choosing keeps its rule; in sketch mode a spline being drawn is finished,
-    // else the one dimension selected opened; else the selected node is named. With none, the key travels on.
+    // Enter's last owner, once nothing pending took it (PendingEnter): the selected node is named, outside sketch mode.
+    // With nothing to name, the key travels on.
     private bool Enter()
     {
-        var sketching = Store.State.Sketching is not null;
-        if (Store.State.Choosing is not null)
-        {
-            Store.Dispatch(Choose.Finish);
-        }
-        else if (sketching && SketchCommands.DrawingSpline(Store.State))
-        {
-            Store.Dispatch(st => SketchCommands.FinishSpline(st));
-        }
-        else if (sketching && Model.DimensionSelected)
-        {
-            Model.EditSelectedDimension();
-        }
-        else if (!sketching && Store.State.Selected is { } named)
+        if (Store.State.Sketching is null && Store.State.Selected is { } named)
         {
             _graph.EditName(named);
-        }
-        else
-        {
-            return false;
+            return true;
         }
 
-        return true;
+        return false;
     }
 
     /// <summary>Every command a key can be given, as the keys page lists them: the palette's with an id, and the window's

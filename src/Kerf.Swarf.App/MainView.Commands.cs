@@ -380,23 +380,11 @@ public sealed partial class MainView
         ]);
         // Each with the key it has now: Swarf's own, or the maker's (KeyTable), so the palette, the menus, the tooltips and
         // the keys page show the same.
-        // In sketch mode the graph's node commands are off, each saying so wherever it's chosen (its key included), rather
-        // than doing nothing in silence: the sketch, not the graph, is what's worked on there.
-        if (state.Sketching is not null)
-        {
-            for (var i = 0; i < items.Count; i++)
-            {
-                if (items[i].CommandId is { } id && OffInSketchMode.TryGetValue(id, out var what))
-                {
-                    items[i] = items[i] with { Asks = () => InSketchMode(what) };
-                }
-            }
-        }
-
         return _keys.Apply(items, _labels);
     }
 
-    // The graph's node commands that are off in sketch mode, and what each does, as its reason says it.
+    // The graph's node keys that were off in sketch mode (the key switch's "when !sketching"), and what each does, as the
+    // key's reason says it there. Only the key: the palette's and the menus' entries are as they were (C15's keys step 1).
     private static readonly Dictionary<string, string> OffInSketchMode = new(StringComparer.Ordinal)
     {
         ["node.duplicate"] = "duplicating", ["node.suppress"] = "suppressing", ["node.unsuppress"] = "switching back on",
@@ -474,10 +462,10 @@ public sealed partial class MainView
 
     /// <summary>The keys for the next problem and the previous, as the palette shows them: F8, and Ctrl+' for a Mac's
     /// keyboard, where F8 is a media key unless fn is held.</summary>
-    internal static string NextProblemKeys => KeyTable.Own("problems.next") ?? "";
+    internal static string NextProblemKeys => KeyTable.Own("problems.next", KeyLabels.None) ?? "";
 
     /// <inheritdoc cref="NextProblemKeys"/>
-    internal static string PreviousProblemKeys => KeyTable.Own("problems.previous") ?? "";
+    internal static string PreviousProblemKeys => KeyTable.Own("problems.previous", KeyLabels.None) ?? "";
 
     /// <summary>Steps to the next problem (F8) or the previous (Shift+F8), or says there are none.</summary>
     private void NextProblem(int by)
@@ -546,8 +534,12 @@ public sealed partial class MainView
     /// <item>the focused control, for every key it has a use for, and for the node's keys wherever the focus isn't about
     /// the node (<see cref="Ui.Keeps(object?, KeyEventArgs)"/>, the one rule): only a text box's own rows of the key
     /// table reach a box being typed in;</item>
-    /// <item>sketch mode's typing where the view has the keys: a figure starting a size, + and − stepping a polygon's
-    /// sides or a pattern's count (ModelView.SketchKey);</item>
+    /// <item>Enter while something is pending (D7): choosing for a selector keeps its rule, a spline being drawn is
+    /// finished, the one dimension selected in sketch mode is opened to type over (<see cref="PendingEnter"/>), ahead of
+    /// any key given Enter in the view;</item>
+    /// <item>sketch mode's typing where the model has the keys: a figure starting a size, + and − stepping a polygon's
+    /// sides or a pattern's count, each a key of one character, so only with the Single-letter keys switch on; and Tab,
+    /// with the view focused, starting a size whatever the switch (ModelView.SketchKey);</item>
     /// <item>a handle taken in the view: the arrows nudge it, Tab or a figure types it (ModelView.HandleKey).</item>
     /// </list>
     /// Then the key table (<see cref="KeyTable"/>), which has every other key Swarf has, Swarf's own and the maker's, in the
@@ -581,16 +573,59 @@ public sealed partial class MainView
         }
 
         var sketching = Store.State.Sketching is not null;
-        if (sketching && Model.SketchKey(e) || !sketching && Model.HandleKey(e))
+        var lookup = Lookup(focused);
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && PendingEnter() ||
+            sketching && Model.SketchKey(e, characters: lookup.ModelFocused && _keys.SingleLetters, tab: lookup.ViewFocused) || !sketching && Model.HandleKey(e))
         {
             e.Handled = true;
             return;
         }
 
-        if (chord is not null && _keys.Find(chord, Lookup(focused)) is { } row)
+        if (chord is null)
+        {
+            return;
+        }
+
+        if (_keys.Find(chord, lookup) is { } row)
         {
             e.Handled = RunKey(row);
         }
+        else if (chord.SingleCharacter && !lookup.ModelFocused && !_saidWhereLettersAct && _keys.SingleLetters &&
+                 _keys.Find(chord, lookup with { Contexts = [.. Store.State.Sketching is null ? [] : new[] { KeyContext.Sketching }, KeyContext.View, KeyContext.Everywhere], ModelFocused = true }) is not null)
+        {
+            // A key of one character pressed where it doesn't act (D1): said once, so a maker who expected it learns
+            // where it acts, and never again this run.
+            _saidWhereLettersAct = true;
+            Say($"{Ui.Keys(chord.Label(_labels))} acts with the view or the graph focused.");
+        }
+    }
+
+    // Whether the one-time words on where a key of one character acts have been said this run.
+    private bool _saidWhereLettersAct;
+
+    /// <summary>Enter's owners while something is pending (D7), ahead of any key given Enter: choosing keeps the rule
+    /// shown; in sketch mode a spline being drawn is finished, else the one dimension selected opened to type over.</summary>
+    private bool PendingEnter()
+    {
+        var sketching = Store.State.Sketching is not null;
+        if (Store.State.Choosing is not null)
+        {
+            Store.Dispatch(Choose.Finish);
+        }
+        else if (sketching && SketchCommands.DrawingSpline(Store.State))
+        {
+            Store.Dispatch(st => SketchCommands.FinishSpline(st));
+        }
+        else if (sketching && Model.DimensionSelected)
+        {
+            Model.EditSelectedDimension();
+        }
+        else
+        {
+            return false;
+        }
+
+        return true;
     }
 
     // The modal owners before the focused control, in the order Keyed lists them.

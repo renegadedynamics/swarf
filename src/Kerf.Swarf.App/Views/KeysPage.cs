@@ -23,9 +23,9 @@ public sealed class KeysPage : UserControl
     private readonly Action<KeyTable> _keep;
     private readonly Func<NavigationSettings> _navigation;
     private readonly Action<NavigationSettings> _steer;
-    private readonly KeyHead _head;
-    private readonly KeyPlatform _platform;
     private readonly KeyLabels _labels;
+    private readonly Func<string?> _unread;
+    private readonly Action _forgetUnread;
     private readonly TextBox _search;
     private readonly StackPanel _rows = new() { Spacing = 2, Name = "KeysRows" };
     private readonly StackPanel _orphans = new() { Spacing = Tokens.SpaceXs };
@@ -49,13 +49,14 @@ public sealed class KeysPage : UserControl
     /// <param name="navigation">How the view moves now.</param>
     /// <param name="steer">Keeps a changed way of moving the view, and uses it.</param>
     /// <param name="close">Closes the page.</param>
-    /// <param name="head">The head Swarf runs in, for the keys it refuses.</param>
-    /// <param name="platform">The platform, for the keys it keeps.</param>
     /// <param name="labels">The labels the maker's layout gives figures and punctuation keys, as learnt.</param>
+    /// <param name="unread">Keys kept on this machine that couldn't be read at all, set aside untouched, if any.</param>
+    /// <param name="forgetUnread">Forgets those.</param>
     public KeysPage(Func<IReadOnlyList<PaletteItem>> items, Func<KeyTable> table, Action<KeyTable> keep, Func<NavigationSettings> navigation,
-        Action<NavigationSettings> steer, Action close, KeyHead head = KeyHead.Desktop, KeyPlatform platform = KeyPlatform.Windows, KeyLabels? labels = null)
+        Action<NavigationSettings> steer, Action close, KeyLabels? labels = null, Func<string?>? unread = null, Action? forgetUnread = null)
     {
-        (_items, _table, _keep, _navigation, _steer, _head, _platform, _labels) = (items, table, keep, navigation, steer, head, platform, labels ?? new KeyLabels());
+        (_items, _table, _keep, _navigation, _steer, _labels) = (items, table, keep, navigation, steer, labels ?? new KeyLabels());
+        (_unread, _forgetUnread) = (unread ?? (() => null), forgetUnread ?? (() => { }));
         var heading = Ui.Text("Keys and navigation", Tokens.TextTitle, weight: FontWeight.SemiBold);
         heading.VerticalAlignment = VerticalAlignment.Center;
         var shut = Ui.IconButton(Icons.X, "Close keys and navigation", close, "KeysClose");
@@ -196,7 +197,7 @@ public sealed class KeysPage : UserControl
     {
         _capturing = null;
         var context = KeyTable.Where(command, chord);
-        if (KeyTable.Fixed(chord, context, _head, _platform) is { } refused)
+        if (KeyTable.Fixed(chord, context, _table().Place.Head, _table().Place.Platform) is { } refused)
         {
             Tell(command, $"Not given: {refused}.", problem: true);
             return;
@@ -266,6 +267,7 @@ public sealed class KeysPage : UserControl
         }
 
         _orphans.Children.Clear();
+        Aside(table);
         var ids = items.Select(i => i.CommandId).OfType<string>().ToHashSet(StringComparer.Ordinal);
         foreach (var command in table.Orphans(c => ids.Contains(c) || SwarfKeys.Commands.Contains(c)).Select(o => o.Command).Distinct())
         {
@@ -283,14 +285,60 @@ public sealed class KeysPage : UserControl
         }
     }
 
-    // A key as the row shows it: the key, where it acts, and where it comes from. A punctuation key not yet pressed here is
-    // named as a US keyboard names it, and says so; a figure is the same on every keyboard's key.
+    // What isn't in force, each said (wrong must be loud): keys that couldn't be read at all, set aside untouched; changes
+    // kept as written that this Swarf can't read; keys of the maker's refused here or given twice (D6); and the set's keys
+    // a key of the maker's took (D8).
+    private void Aside(KeyTable table)
+    {
+        void Line(string words, string? button = null, Action? act = null)
+        {
+            var line = Ui.Text(words, Tokens.TextSmall, Tokens.Warning);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = "KeysAside";
+            var panel = new StackPanel { Spacing = Tokens.SpaceXs, Children = { line } };
+            if (button is not null)
+            {
+                panel.Children.Add(Ui.Button(button, () =>
+                {
+                    act!();
+                    Show();
+                }).Named(button));
+            }
+
+            _orphans.Children.Add(panel);
+        }
+
+        if (_unread() is { } unread)
+        {
+            Line($"Keys kept on this machine that couldn't be read are set aside, untouched ({unread.Length} characters): they do nothing.",
+                 "Forget the keys that couldn't be read", _forgetUnread);
+        }
+
+        foreach (var kept in table.Unread)
+        {
+            Line($"A change of your keys couldn't be read ({kept.Why}): it's kept as it was, and does nothing here.", "Forget the change that couldn't be read",
+                 () => _keep(_table().ForgetUnread()));
+        }
+
+        foreach (var a in table.Aside)
+        {
+            Line($"{Key(a.Chord)}, your key for {Title(a.Command)} in {KeyTable.Said(a.Context)}, isn't used here: {a.Why}. It's kept, for where it can be.");
+        }
+
+        foreach (var d in table.Displaced)
+        {
+            Line($"{Key(d.Chord)} was {Title(d.Command)}'s in {KeyTable.Said(d.Context)}: your own key for another command takes it.");
+        }
+    }
+
+    // A key as the row shows it: the key (a punctuation key not yet pressed here named as a US keyboard names it, and
+    // saying so), where it acts, where it comes from, and whether it is fixed.
     private string Described(KeyRow row)
     {
         var where = row.Context == KeyContext.Everywhere ? "" : $", {KeyTable.Said(row.Context)}";
-        var us = _labels.UsLabel(row.Chord.Key) && !char.IsAsciiDigit(KeyChord.Name(row.Chord.Key)[0]) ? " (US label)" : "";
         var from = row.Source == KeySource.Mine ? ", your own" : "";
-        return $"{Key(row.Chord)}{us}{where}{from}";
+        var fixedKey = _table().IsFixed(row) ? ", fixed" : "";
+        return $"{Key(row.Chord)}{where}{from}{fixedKey}";
     }
 
     private Control Row(PaletteItem item, KeyTable table)
@@ -298,26 +346,29 @@ public sealed class KeysPage : UserControl
         var command = item.CommandId!;
         var rows = table.Of(command);
         var changed = table.Changes.Any(c => c.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command));
-        var fixedWhy = rows.Where(r => r.Source == KeySource.SwarfsOwn).Select(r => KeyTable.Fixed(r.Chord, r.Context, _head, _platform)).FirstOrDefault(w => w is not null);
+
         var title = Ui.Text(item.Title);
         title.TextWrapping = TextWrapping.Wrap;
-        var key = Ui.Text(rows.Count == 0 ? "No key" : string.Join("; ", rows.Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
+        // A variant kept only so a held modifier isn't refused (Shift+Esc) is left out, as the palette leaves it out.
+        var key = Ui.Text(rows.Count == 0 ? "No key" : string.Join("; ", rows.Where(r => !r.Quiet).Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
         key.Name = "KeysShown";
         key.TextWrapping = TextWrapping.Wrap;
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
-        if (fixedWhy is not null)
+        // Every command can be given another key, or have its keys changed: its fixed keys stay its own, shown as fixed,
+        // with why as their tip, and can't be taken away.
+        foreach (var fixedRow in rows.Where(r => !r.Quiet && table.IsFixed(r)).GroupBy(r => r.Chord).Select(g => g.First()))
         {
-            // A command whose key has a settled meaning keeps it, and says why.
-            buttons.Children.Add(Ui.Text("fixed", Tokens.TextSmall, Tokens.Muted).Tooltip(fixedWhy));
+            buttons.Children.Add(Ui.Text($"{Key(fixedRow.Chord)} fixed", Tokens.TextSmall, Tokens.Muted)
+                                   .Tooltip(KeyTable.Fixed(fixedRow.Chord, fixedRow.Context, table.Place.Head, table.Place.Platform)));
         }
-        else
+
         {
             var capturing = _capturing is { } c && c.Command == command;
             buttons.Children.Add(Ui.Button(capturing && !_capturing!.Value.Add ? "Press a key…" : "Change", () => Change(command)).Named($"Change {item.Title}'s key"));
             buttons.Children.Add(Ui.Button(capturing && _capturing!.Value.Add ? "Press a key…" : "Add a key", () => Add(command)).Named($"Add a key to {item.Title}"));
             // Each named by its place among the command's keys and where it acts, never by the key itself: a key's name read
             // aloud is noise (C26), and the same key may be the command's in two contexts.
-            foreach (var (row, n) in rows.Select((r, n) => (r, n + 1)))
+            foreach (var (row, n) in rows.Where(r => !r.Quiet && !table.IsFixed(r)).Select((r, n) => (r, n + 1)))
             {
                 buttons.Children.Add(Ui.Button($"Take away {Key(row.Chord)}", () =>
                 {

@@ -230,12 +230,17 @@ public static class Keys
     /// folder). Throws, naming what's missing, if either has a key the page hasn't.</summary>
     public static string Page(IReadOnlyList<PaletteItem> palette, string source)
     {
-        var shortcuts = palette.Where(c => c.Shortcut is not null).GroupBy(c => c.Title).ToDictionary(g => g.Key, g => g.First().Shortcut!);
+        // Swarf's own keys, as a US keyboard names them (the page says so), never the labels a machine has learnt.
+        var shortcuts = palette.Where(c => c.CommandId is { } id && App.KeyTable.Own(id) is not null).GroupBy(c => c.Title)
+                               .ToDictionary(g => g.Key, g => App.KeyTable.Own(g.First().CommandId!)!);
         var missing = new List<string>();
         var text = new StringBuilder();
         text.Append("Every key Swarf has, by where it works. Most commands are also in the palette, with their keys beside " +
                     "them, and in the menu a right-click opens. On a Mac, Ctrl is **Cmd** and Alt is **Option**; the second column says so " +
-                    "where it matters. These are Swarf's own keys: **Keys and navigation…** in the palette changes them (see " +
+                    "where it matters. A figure or a punctuation key is the key in that place on the keyboard, named here as a US " +
+                    "keyboard names it; Swarf shows the label your own keyboard gives it once you've pressed it, and until then " +
+                    "marks it \"(US label)\". A key held with **Shift** or **Alt** that the table below doesn't list (**Shift+Esc**, " +
+                    "**Ctrl+Shift+K**) does what the key does alone, as it always has. These are Swarf's own keys: **Keys and navigation…** in the palette changes them (see " +
                     "[the keys page](#on-the-keys-page)), and the palette, the menus and the tooltips then show yours.\n");
         var sectionText = new Dictionary<string, string>();
         foreach (var section in Sections)

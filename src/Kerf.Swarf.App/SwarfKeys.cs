@@ -13,9 +13,15 @@ namespace Kerf.Swarf.App;
 /// </summary>
 public static class SwarfKeys
 {
-    private static KeyRow R(string chord, KeyContext context, string command, string? why = null, bool whereBackspaceDeletes = false) =>
+    private static KeyRow R(string chord, KeyContext context, string command, string? why = null, bool whereBackspaceDeletes = false, bool quiet = false) =>
         new(KeyChord.Parse(chord) ?? throw new InvalidOperationException($"Swarf's own key “{chord}” for {command} can't be read."), context, command, KeySource.SwarfsOwn, why,
-            whereBackspaceDeletes);
+            whereBackspaceDeletes, quiet);
+
+    // The window's key switch let Shift or Alt (and with Ctrl, the other of them) be held with these, so a hand already on
+    // one isn't refused: each such chord is a row of its own, quiet (not shown beside the command), so today's keys are
+    // unchanged (a test holds every chord the old switch acted on to a row).
+    private static IEnumerable<KeyRow> Held(string key, KeyContext context, string command, string why, bool whereBackspaceDeletes = false, string[]? held = null) =>
+        (held ?? ["Shift+", "Alt+", "Alt+Shift+"]).Select(h => R(h + key, context, command, why, whereBackspaceDeletes, quiet: true));
 
     private const KeyContext Everywhere = KeyContext.Everywhere, View = KeyContext.View, Sketching = KeyContext.Sketching;
 
@@ -24,19 +30,30 @@ public static class SwarfKeys
     [
         // Everywhere: the window's own, and the node's keys, which Ui.Keeps lets act only where the focus is about the node.
         R("Esc", Everywhere, "app.step-back", "Every program"),
+        .. Held("Esc", Everywhere, "app.step-back", "Every program, a modifier held"),
         R("Enter", Everywhere, "app.enter", "Swarf's own: keeps a choice, opens a dimension, names the node"),
         R("Ctrl+K", Everywhere, "app.palette", "Swarf's own (vision.md)"),
+        .. Held("K", Everywhere, "app.palette", "Swarf's own, a modifier held", held: ["Ctrl+Shift+", "Ctrl+Alt+", "Ctrl+Alt+Shift+"]),
         R("Space", Everywhere, "app.palette", "Swarf's own (vision.md)"),
         R("Menu", Everywhere, "app.menu", "Every platform"),
         R("Shift+F10", Everywhere, "app.menu", "Windows and Linux"),
         R("F1", Everywhere, "help.guide", "Every program"),
+        .. Held("F1", Everywhere, "help.guide", "Every program, a modifier held",
+                held: ["Shift+", "Alt+", "Alt+Shift+", "Ctrl+", "Ctrl+Shift+", "Ctrl+Alt+", "Ctrl+Alt+Shift+"]),
         R("Ctrl+N", Everywhere, "file.new", "Every program"),
+        .. Held("N", Everywhere, "file.new", "Every program, a modifier held", held: ["Ctrl+Shift+", "Ctrl+Alt+", "Ctrl+Alt+Shift+"]),
         R("Ctrl+O", Everywhere, "file.open", "Every program"),
+        .. Held("O", Everywhere, "file.open", "Every program, a modifier held", held: ["Ctrl+Shift+", "Ctrl+Alt+", "Ctrl+Alt+Shift+"]),
         R("Ctrl+S", Everywhere, "file.save", "Every program"),
+        R("Ctrl+Alt+S", Everywhere, "file.save", "Every program, Alt held", quiet: true),
         R("Ctrl+Shift+S", Everywhere, "file.save-as", "Every program"),
+        R("Ctrl+Alt+Shift+S", Everywhere, "file.save-as", "Every program, Alt held", quiet: true),
         R("Ctrl+Z", Everywhere, "edit.undo", "Every program"),
+        R("Ctrl+Alt+Z", Everywhere, "edit.undo", "Every program, Alt held", quiet: true),
         R("Ctrl+Y", Everywhere, "edit.redo", "Windows and Linux"),
         R("Ctrl+Shift+Z", Everywhere, "edit.redo", "A Mac's"),
+        .. Held("Y", Everywhere, "edit.redo", "Windows and Linux, a modifier held", held: ["Ctrl+Shift+", "Ctrl+Alt+", "Ctrl+Alt+Shift+"]),
+        R("Ctrl+Alt+Shift+Z", Everywhere, "edit.redo", "A Mac's, Alt held", quiet: true),
         R("F8", Everywhere, "problems.next", "VS Code and Visual Studio"),
         R("Ctrl+'", Everywhere, "problems.next", "Xcode's, as F8 is a Mac's media key"),
         R("Shift+F8", Everywhere, "problems.previous", "VS Code and Visual Studio"),
@@ -44,7 +61,9 @@ public static class SwarfKeys
         R("F2", Everywhere, "node.name", "Every file list"),
         R("Ctrl+A", Everywhere, "node.select-all", "Every program"),
         R("Delete", Everywhere, "node.delete", "Every program"),
+        .. Held("Delete", Everywhere, "node.delete", "Every program, a modifier held"),
         R("Backspace", Everywhere, "node.delete", "A Mac's delete key", whereBackspaceDeletes: true),
+        .. Held("Backspace", Everywhere, "node.delete", "A Mac's delete key, a modifier held", whereBackspaceDeletes: true),
         R("Ctrl+D", Everywhere, "node.duplicate", "Swarf's own"),
         R("Ctrl+E", Everywhere, "node.suppress-toggle", "Swarf's own: E for enable (owner, 24 November 2026)"),
         R("Ctrl+G", Everywhere, "node.group", "Drawing programs (owner, 24 November 2026)"),
@@ -68,13 +87,13 @@ public static class SwarfKeys
         R("Alt+Shift+Left", Everywhere, "node.splice-out", "Swarf's own"),
         // Alt held too is let be, so a hand already on it isn't refused (the review of #186).
         R("Ctrl+Shift+Up", Everywhere, "node.move-alone-up", "Swarf's own (owner, 24 November 2026)"),
-        R("Ctrl+Alt+Shift+Up", Everywhere, "node.move-alone-up", "Alt held too is let be"),
+        R("Ctrl+Alt+Shift+Up", Everywhere, "node.move-alone-up", "Alt held too is let be", quiet: true),
         R("Ctrl+Shift+Down", Everywhere, "node.move-alone-down", "Swarf's own"),
-        R("Ctrl+Alt+Shift+Down", Everywhere, "node.move-alone-down", "Alt held too is let be"),
+        R("Ctrl+Alt+Shift+Down", Everywhere, "node.move-alone-down", "Alt held too is let be", quiet: true),
         R("Ctrl+Shift+Right", Everywhere, "node.move-alone-in", "Swarf's own"),
-        R("Ctrl+Alt+Shift+Right", Everywhere, "node.move-alone-in", "Alt held too is let be"),
+        R("Ctrl+Alt+Shift+Right", Everywhere, "node.move-alone-in", "Alt held too is let be", quiet: true),
         R("Ctrl+Shift+Left", Everywhere, "node.move-alone-out", "Swarf's own"),
-        R("Ctrl+Alt+Shift+Left", Everywhere, "node.move-alone-out", "Alt held too is let be"),
+        R("Ctrl+Alt+Shift+Left", Everywhere, "node.move-alone-out", "Alt held too is let be", quiet: true),
 
         // The view: with the model's focus (the view or the graph), sketch mode included.
         R("F", View, "view.fit", "SOLIDWORKS, Onshape; FreeCAD's V, F"),
@@ -100,7 +119,9 @@ public static class SwarfKeys
 
         // Sketching: sketch mode's tools, ahead of the view's letters while sketch mode is on.
         R("Delete", Sketching, "sketch.delete", "Every program"),
+        .. Held("Delete", Sketching, "sketch.delete", "Every program, a modifier held"),
         R("Backspace", Sketching, "sketch.delete", "Drawing programs"),
+        .. Held("Backspace", Sketching, "sketch.delete", "Drawing programs, a modifier held"),
         R("S", Sketching, "sketch.select", "Swarf's own"),
         R("L", Sketching, "sketch.line", "Fusion, Onshape, Shapr3D"),
         R("Shift+L", Sketching, "sketch.spline", "Swarf's own (owner, 24 November 2026)"),

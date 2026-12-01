@@ -50,28 +50,52 @@ public enum KeySource
 
 /// <summary>One key of one command in one context. <paramref name="Why"/> is why Swarf's own key is that key (the
 /// common core records a reason beside each default); <paramref name="WhereBackspaceDeletes"/> marks a row that is there
-/// only where Backspace is the delete key (a Mac).</summary>
+/// only where Backspace is the delete key (a Mac); <paramref name="Quiet"/> one kept so that a hand already on Shift or
+/// Alt isn't refused (as the window's key switch always let them be), which the palette and the menus don't show.</summary>
 public sealed record KeyRow(KeyChord Chord, KeyContext Context, string Command, KeySource Source = KeySource.SwarfsOwn, string? Why = null,
-                            bool WhereBackspaceDeletes = false);
+                            bool WhereBackspaceDeletes = false, bool Quiet = false);
 
-/// <summary>The maker's keys for one command in one context, replacing the set's there (none: an empty list).</summary>
+/// <summary>The maker's keys for one command in one context, in place of the set's keys there that can be changed (a
+/// fixed key is always its command's own and never written here); none: an empty list.</summary>
 public sealed record KeyChange(string Command, KeyContext Context, IReadOnlyList<KeyChord> Keys);
 
+/// <summary>A key of the maker's that isn't in force here, and why: refused on this head or platform (D6), or given to
+/// two commands in one context. Kept, and written back, so it acts again wherever it can; the keys page says it.</summary>
+public sealed record KeyAside(KeyChord Chord, KeyContext Context, string Command, string Why);
+
+/// <summary>A change kept as it was written that this Swarf can't read (a two-key entry, a context it doesn't know):
+/// written back untouched, and said.</summary>
+public sealed record KeyUnread(string Json, string Why);
+
+/// <summary>Where Swarf runs, for the keys it can't be given (D6).</summary>
+public sealed record KeyPlace(KeyHead Head, KeyPlatform Platform)
+{
+    /// <summary>The desktop on Windows: what a table made with no place is for (the tests', the guide's).</summary>
+    public static KeyPlace Default { get; } = new(KeyHead.Desktop, KeyPlatform.Windows);
+}
+
 /// <summary>How a press is looked up: the contexts that apply now, most particular first; whether the model has the
-/// focus, where one-character keys may act; and whether Backspace is the delete key.</summary>
-public sealed record KeyLookup(IReadOnlyList<KeyContext> Contexts, bool ModelFocused, bool BackspaceDeletes);
+/// focus (the view or the graph), where one-character keys may act; whether Backspace is the delete key; and whether the
+/// 3D view itself has the focus, where D6's keys of a list (the arrows, Space, Enter, Home, End, Page Up and Down, Ctrl
+/// with a figure) given in the view act, never in the graph, which keeps them.</summary>
+public sealed record KeyLookup(IReadOnlyList<KeyContext> Contexts, bool ModelFocused, bool BackspaceDeletes, bool ViewFocused = false);
 
 /// <summary>
 /// Every key Swarf has, one table (C15's keys and navigation, D1): Swarf's own rows (<see cref="SwarfKeys"/>), then the
 /// key set chosen (only Swarf's own exists yet), then the maker's changes over them (D8), each a command's keys in a
-/// context. The window's key handler asks <see cref="Find"/> after the modal owners and the focused control have had a
-/// press; the palette, the menus, the tooltips and the keys page show <see cref="Shown"/>. Kept in the preferences on
-/// this machine, never in a document.
+/// context. A fixed key (<see cref="Fixed"/>) is always its command's own: a change holds only the maker's keys over the
+/// keys that can be changed. The window's key handler asks <see cref="Find"/> after the modal owners and the focused
+/// control have had a press; the palette, the menus, the tooltips and the keys page show <see cref="Shown"/>. Kept in the
+/// preferences on this machine, never in a document.
 /// </summary>
 public sealed class KeyTable
 {
     /// <summary>The preference the maker's changes are kept in, as JSON (<see cref="Write"/>).</summary>
     public const string Preference = "keys";
+
+    /// <summary>Where a value of <see cref="Preference"/> that couldn't be read at all is moved, untouched, so nothing a
+    /// maker kept is lost by the next write; the keys page offers to forget it.</summary>
+    public const string UnreadPreference = "keys.unread";
 
     /// <summary>The preference the key set chosen is kept in: <c>swarf</c>, Swarf's own, is the only one yet.</summary>
     public const string SetPreference = "keys.set";
@@ -96,16 +120,25 @@ public sealed class KeyTable
     };
 
     private readonly IReadOnlyList<KeyChange> _changes;
-    private IReadOnlyList<KeyRow>? _rows;
+    private readonly IReadOnlyList<KeyUnread> _unread;
+    private (IReadOnlyList<KeyRow> Rows, IReadOnlyList<KeyAside> Aside, IReadOnlyList<KeyRow> Displaced)? _worked;
 
-    private KeyTable(IReadOnlyList<KeyChange> changes, bool singleLetters)
+    private KeyTable(IReadOnlyList<KeyChange> changes, IReadOnlyList<KeyUnread> unread, bool singleLetters, KeyPlace place)
     {
         _changes = [.. changes.OrderBy(c => c.Command, StringComparer.Ordinal).ThenBy(c => c.Context)];
+        _unread = unread;
         SingleLetters = singleLetters;
+        Place = place;
     }
 
-    /// <summary>Swarf's own keys, nothing changed, single letters on.</summary>
-    public static KeyTable Defaults { get; } = new([], true);
+    /// <summary>Swarf's own keys, nothing changed, single letters on, on the desktop.</summary>
+    public static KeyTable Defaults { get; } = new([], [], true, KeyPlace.Default);
+
+    /// <summary>Swarf's own keys where Swarf runs.</summary>
+    public static KeyTable For(KeyPlace place) => new([], [], true, place);
+
+    /// <summary>Where Swarf runs: what decides the keys it refuses.</summary>
+    public KeyPlace Place { get; }
 
     /// <summary>The key set chosen (<see cref="SetPreference"/>): Swarf's own, the only one yet.</summary>
     public string Set => SwarfsOwn;
@@ -116,15 +149,65 @@ public sealed class KeyTable
     /// <summary>The maker's changes, by command, then context.</summary>
     public IReadOnlyList<KeyChange> Changes => _changes;
 
-    /// <summary>Every key in force: the set's, but where the maker changed a command's keys in a context, the maker's.</summary>
-    public IReadOnlyList<KeyRow> Rows => _rows ??=
-    [
-        .. SwarfKeys.Rows.Where(r => !_changes.Any(c => c.Command == r.Command && c.Context == r.Context)),
-        .. _changes.SelectMany(c => c.Keys.Select(k => new KeyRow(k, c.Context, c.Command, KeySource.Mine))),
-    ];
+    /// <summary>Changes kept as written that this Swarf couldn't read, written back untouched.</summary>
+    public IReadOnlyList<KeyUnread> Unread => _unread;
 
-    /// <summary>The row a press is, looked up in each context in turn, or null where no command has it. A one-character
-    /// key is passed over unless the model has the focus and the Single-letter keys switch is on.</summary>
+    /// <summary>Every key in force: the set's, but where the maker changed a command's keys in a context, the maker's
+    /// over its keys that can be changed; the fixed ones always kept.</summary>
+    public IReadOnlyList<KeyRow> Rows => Worked().Rows;
+
+    /// <summary>The maker's keys not in force here, and why (D6: a set or a key a head refuses still loads, the rest
+    /// applied, and the keys page says which key).</summary>
+    public IReadOnlyList<KeyAside> Aside => Worked().Aside;
+
+    /// <summary>The set's keys a key of the maker's took the place of (D8: the maker's own keys win over a set).</summary>
+    public IReadOnlyList<KeyRow> Displaced => Worked().Displaced;
+
+    /// <summary>Whether a row is fixed here: one of Swarf's own whose key can't be given in its context.</summary>
+    public bool IsFixed(KeyRow row) => row.Source != KeySource.Mine && Fixed(row.Chord, row.Context, Place.Head, Place.Platform) is not null;
+
+    private (IReadOnlyList<KeyRow> Rows, IReadOnlyList<KeyAside> Aside, IReadOnlyList<KeyRow> Displaced) Worked()
+    {
+        if (_worked is { } done)
+        {
+            return done;
+        }
+
+        // The set's rows: a fixed one always; one that can be changed, unless the maker changed its command's keys there.
+        var own = SwarfKeys.Rows.Where(r => IsFixed(r) || !_changes.Any(c => c.Command == r.Command && c.Context == r.Context)).ToList();
+        var mine = new List<KeyRow>();
+        var aside = new List<KeyAside>();
+        foreach (var change in _changes)
+        {
+            foreach (var key in change.Keys)
+            {
+                if (Fixed(key, change.Context, Place.Head, Place.Platform) is { } refused)
+                {
+                    aside.Add(new KeyAside(key, change.Context, change.Command, refused));
+                }
+                else if (mine.FirstOrDefault(m => m.Chord == key && m.Context == change.Context && m.Command != change.Command) is { } first)
+                {
+                    aside.Add(new KeyAside(key, change.Context, change.Command, $"{key.Text} is given to {first.Command} too, in {Said(change.Context)}"));
+                }
+                else
+                {
+                    mine.Add(new KeyRow(key, change.Context, change.Command, KeySource.Mine));
+                }
+            }
+        }
+
+        // The maker's own keys win over the set's (D8): a key of the set's the maker gave another command is that command's.
+        var displaced = own.Where(r => !IsFixed(r) && mine.Any(m => m.Chord == r.Chord && m.Context == r.Context && m.Command != r.Command)).ToList();
+        IReadOnlyList<KeyRow> rows = [.. own.Except(displaced), .. mine];
+        _worked = (rows, aside, displaced);
+        return _worked.Value;
+    }
+
+    /// <summary>
+    /// The row a press is, looked up in each context in turn, or null where no command has it. A one-character key is
+    /// passed over unless the model has the focus and the Single-letter keys switch is on; one of D6's keys of a list
+    /// given in the view or a sketch, unless the 3D view itself has the focus (the graph keeps them).
+    /// </summary>
     public KeyRow? Find(KeyChord chord, KeyLookup lookup)
     {
         if (chord.SingleCharacter && (!SingleLetters || !lookup.ModelFocused))
@@ -134,6 +217,11 @@ public sealed class KeyTable
 
         foreach (var context in lookup.Contexts)
         {
+            if (context is KeyContext.View or KeyContext.Sketching && OnlyInTheView(chord) && !lookup.ViewFocused)
+            {
+                continue;
+            }
+
             if (Rows.FirstOrDefault(r => r.Context == context && r.Chord == chord && (!r.WhereBackspaceDeletes || lookup.BackspaceDeletes)) is { } row)
             {
                 return row;
@@ -142,6 +230,12 @@ public sealed class KeyTable
 
         return null;
     }
+
+    /// <summary>Whether a key is one of D6's keys of a list, a box and the graph (the arrows, Space, Enter, Home, End, Page
+    /// Up and Down, Ctrl with a figure): fixed there, free in the view, and acting there only with the 3D view focused.</summary>
+    public static bool OnlyInTheView(KeyChord chord) =>
+        chord.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown or Key.Enter ||
+        chord is { Key: Key.Space, Ctrl: false, Alt: false } || chord is { Ctrl: true, Key: >= Key.D0 and <= Key.D9 };
 
     /// <summary>A command's keys in force (its toggle's, where it follows one), Swarf's own order kept.</summary>
     public IReadOnlyList<KeyRow> Of(string command)
@@ -152,13 +246,13 @@ public sealed class KeyTable
 
     /// <summary>A command's keys as the palette, the menus and the keys page show them ("F8 or Ctrl+'"), or null for none.
     /// A key there only where Backspace deletes (a Mac's delete key) isn't shown: a Mac's keyboard calls it delete.</summary>
-    public string? Shown(string command, KeyLabels? labels = null) => WithMouse(command, Join(Of(command).Where(r => !r.WhereBackspaceDeletes), labels));
+    public string? Shown(string command, KeyLabels? labels = null) => WithMouse(command, Join(Of(command).Where(r => !r.WhereBackspaceDeletes && !r.Quiet), labels));
 
-    /// <summary>A command's keys as Swarf gives them, before the maker's changes.</summary>
-    public static string? Own(string command)
+    /// <summary>A command's keys as Swarf gives them, before the maker's changes, as a US keyboard names them (the guide's).</summary>
+    public static string? Own(string command, KeyLabels? labels = null)
     {
         command = Follows.GetValueOrDefault(command) ?? command;
-        return WithMouse(command, Join(SwarfKeys.Rows.Where(r => r.Command == command && !r.WhereBackspaceDeletes), null));
+        return WithMouse(command, Join(SwarfKeys.Rows.Where(r => r.Command == command && !r.WhereBackspaceDeletes && !r.Quiet), labels));
     }
 
     private static string? WithMouse(string command, string keys) =>
@@ -167,7 +261,7 @@ public sealed class KeyTable
     /// <summary>The palette's items with the keys they have now and Swarf's own, by their command ids; an item with no id
     /// has no key.</summary>
     public IReadOnlyList<PaletteItem> Apply(IReadOnlyList<PaletteItem> items, KeyLabels? labels = null) =>
-        [.. items.Select(i => i.CommandId is { } id ? i with { Shortcut = Shown(id, labels), Default = Own(id) } : i with { Shortcut = null, Default = null })];
+        [.. items.Select(i => i.CommandId is { } id ? i with { Shortcut = Shown(id, labels), Default = Own(id, labels) } : i with { Shortcut = null, Default = null })];
 
     private static string Join(IEnumerable<KeyRow> rows, KeyLabels? labels) =>
         string.Join(" or ", rows.Select(r => r.Chord.Label(labels)).Distinct());
@@ -187,10 +281,10 @@ public sealed class KeyTable
             : KeyContext.Everywhere;
     }
 
-    /// <summary>Where a key given to a command acts: its home, but a one-character key given to a command of everywhere
-    /// acts with the model's focus only, so it goes into the view (D1).</summary>
+    /// <summary>Where a key given to a command acts: its home; but a one-character key, or one of D6's keys of a list,
+    /// given to a command of everywhere acts in the view only, so it goes there (D1, D6).</summary>
     public static KeyContext Where(string command, KeyChord chord) =>
-        Home(command) is var home && home == KeyContext.Everywhere && chord.SingleCharacter ? KeyContext.View : home;
+        Home(command) is var home && home == KeyContext.Everywhere && (chord.SingleCharacter || OnlyInTheView(chord)) ? KeyContext.View : home;
 
     /// <summary>The command other than <paramref name="except"/> that has <paramref name="chord"/> in
     /// <paramref name="context"/>, or null.</summary>
@@ -216,6 +310,7 @@ public sealed class KeyTable
             {
                 (KeyContext.View, KeyContext.Sketching) => $"In sketch mode {key} stays {theirs}'s (sketching's keys come first); in the view outside sketch mode it is {mine}'s.",
                 (KeyContext.Sketching, _) => $"In sketch mode {key} is {mine}'s; outside sketch mode it stays {theirs}'s ({Said(other.Context)}).",
+                (KeyContext.View, KeyContext.Everywhere) when OnlyInTheView(chord) => $"With the view focused {key} is {mine}'s; in the graph and everywhere else it stays {theirs}'s.",
                 (KeyContext.View, KeyContext.Everywhere) => $"With the view or the graph focused {key} is {mine}'s; elsewhere it stays {theirs}'s (everywhere).",
                 (KeyContext.Everywhere, _) => $"{key} is {mine}'s everywhere but {Said(other.Context)}, where it stays {theirs}'s ({Said(other.Context)}'s keys come first).",
                 _ => null,
@@ -234,25 +329,37 @@ public sealed class KeyTable
         _ => "everywhere",
     };
 
-    /// <summary>The table with <paramref name="command"/>'s keys in <paramref name="context"/> made
-    /// <paramref name="keys"/> (none: no key there), forgotten as a change where they are the set's own.</summary>
+    private KeyTable With(IReadOnlyList<KeyChange> changes) => new(changes, _unread, SingleLetters, Place);
+
+    // The set's keys of a command in a context that can be changed: what a change takes the place of.
+    private IEnumerable<KeyChord> Changeable(string command, KeyContext context) =>
+        SwarfKeys.Rows.Where(r => r.Command == command && r.Context == context && !IsFixed(r)).Select(r => r.Chord);
+
+    /// <summary>The table with <paramref name="command"/>'s keys in <paramref name="context"/> that can be changed made
+    /// <paramref name="keys"/> (none: no key there but its fixed ones), forgotten as a change where they are the set's own.
+    /// A fixed key among them is its own already and isn't written.</summary>
     public KeyTable With(string command, KeyContext context, IReadOnlyList<KeyChord> keys)
     {
         command = Follows.GetValueOrDefault(command) ?? command;
+        var fixedOwn = SwarfKeys.Rows.Where(r => r.Command == command && r.Context == context && IsFixed(r)).Select(r => r.Chord).ToHashSet();
+        IReadOnlyList<KeyChord> mine = [.. keys.Where(k => !fixedOwn.Contains(k)).Distinct()];
         var changes = _changes.Where(c => !(c.Command == command && c.Context == context)).ToList();
-        var own = SwarfKeys.Rows.Where(r => r.Command == command && r.Context == context).Select(r => r.Chord).ToList();
-        if (!own.SequenceEqual(keys))
+        if (!Changeable(command, context).SequenceEqual(mine))
         {
-            changes.Add(new KeyChange(command, context, keys));
+            changes.Add(new KeyChange(command, context, mine));
         }
 
-        return new KeyTable(changes, SingleLetters);
+        return With(changes);
     }
+
+    // A command's keys in a context that aren't fixed, as in force now.
+    private IEnumerable<KeyChord> Free(string command, KeyContext context) =>
+        Rows.Where(r => r.Command == command && r.Context == context && !IsFixed(r)).Select(r => r.Chord);
 
     /// <summary>
     /// The table with <paramref name="chord"/> given to <paramref name="command"/> in <paramref name="context"/>: added to
-    /// its keys (<paramref name="add"/>), or in place of every key it has; any other command holding it there losing it
-    /// (the maker said to give it over).
+    /// its keys (<paramref name="add"/>), or in place of every key of it that can be changed; any other command holding it
+    /// there losing it (the maker said to give it over). Its fixed keys stay.
     /// </summary>
     public KeyTable Give(string command, KeyContext context, KeyChord chord, bool add)
     {
@@ -260,57 +367,70 @@ public sealed class KeyTable
         var table = this;
         foreach (var holder in Rows.Where(r => r.Context == context && r.Chord == chord && r.Command != command).Select(r => r.Command).Distinct().ToList())
         {
-            table = table.With(holder, context, [.. table.Rows.Where(r => r.Command == holder && r.Context == context && r.Chord != chord).Select(r => r.Chord)]);
+            table = table.With(holder, context, [.. table.Free(holder, context).Where(k => k != chord)]);
         }
 
         if (!add)
         {
-            foreach (var elsewhere in table.Rows.Where(r => r.Command == command && r.Context != context).Select(r => r.Context).Distinct().ToList())
+            foreach (var elsewhere in table.Rows.Where(r => r.Command == command && r.Context != context && !table.IsFixed(r)).Select(r => r.Context).Distinct().ToList())
             {
                 table = table.With(command, elsewhere, []);
             }
         }
 
-        var kept = add ? table.Rows.Where(r => r.Command == command && r.Context == context && r.Chord != chord).Select(r => r.Chord).ToList() : [];
+        var kept = add ? table.Free(command, context).Where(k => k != chord).ToList() : [];
         return table.With(command, context, [.. kept, chord]);
     }
 
-    /// <summary>The table with <paramref name="command"/>'s <paramref name="chord"/> in <paramref name="context"/> taken away.</summary>
+    /// <summary>The table with <paramref name="command"/>'s <paramref name="chord"/> in <paramref name="context"/> taken
+    /// away; a fixed key stays its own.</summary>
     public KeyTable Without(string command, KeyContext context, KeyChord chord)
     {
         command = Follows.GetValueOrDefault(command) ?? command;
-        return With(command, context, [.. Rows.Where(r => r.Command == command && r.Context == context && r.Chord != chord).Select(r => r.Chord)]);
+        return With(command, context, [.. Free(command, context).Where(k => k != chord)]);
     }
 
     /// <summary>The table with <paramref name="command"/> given the set's keys back.</summary>
     public KeyTable Reset(string command)
     {
         command = Follows.GetValueOrDefault(command) ?? command;
-        return new KeyTable([.. _changes.Where(c => c.Command != command)], SingleLetters);
+        return With([.. _changes.Where(c => c.Command != command)]);
     }
 
     /// <summary>The table without the maker's keys for a command it hasn't got.</summary>
     public KeyTable Forget(string command) => Reset(command);
 
-    /// <summary>The table with every change of the maker's taken away, the switch kept.</summary>
-    public KeyTable ResetAll() => new([], SingleLetters);
+    /// <summary>The table without the changes kept that couldn't be read.</summary>
+    public KeyTable ForgetUnread() => new(_changes, [], SingleLetters, Place);
+
+    /// <summary>The table with every change of the maker's taken away, the switch kept (and what couldn't be read, which
+    /// only Forget takes away).</summary>
+    public KeyTable ResetAll() => With([]);
 
     /// <summary>The table with the Single-letter keys switch on or off.</summary>
-    public KeyTable WithSingleLetters(bool on) => new(_changes, on);
+    public KeyTable WithSingleLetters(bool on) => new(_changes, _unread, on, Place);
 
     /// <summary>The maker's changes for commands this Swarf hasn't got (renamed, or gone): listed, never quietly lost.</summary>
     public IReadOnlyList<KeyChange> Orphans(Func<string, bool> known) => [.. _changes.Where(c => !known(c.Command))];
 
+    /// <summary>Two commands given one key in one context among the keys in force, in words, or null (never, once the
+    /// table is worked out: a second is set aside; kept for the tests' sake).</summary>
+    public string? Clash() =>
+        Rows.GroupBy(r => (r.Chord, r.Context, r.WhereBackspaceDeletes)).FirstOrDefault(g => g.Select(r => r.Command).Distinct().Count() > 1) is { } two
+            ? $"{two.Key.Chord.Text} is given to {string.Join(" and ", two.Select(r => r.Command).Distinct())} in {Said(two.Key.Context)}"
+            : null;
+
     // ----- Kept on this machine
 
     /// <summary>
-    /// The maker's keys as kept in <paramref name="preferences"/>, with what couldn't be read said: a value that isn't the
-    /// format (an older form included), a key Swarf can't read, a two-key entry (not yet, D4), a key fixed where it was
-    /// given, a one-character key anywhere but the view or a sketch, or two commands given one key in one context. Any of
-    /// those sets every change aside and Swarf's own are used, never some of them quietly. A set Swarf hasn't got, or a
-    /// switch it can't read, is said and Swarf's own used for it.
+    /// The maker's keys as kept in <paramref name="preferences"/>, for <paramref name="place"/>, with what couldn't be
+    /// used said. A value that isn't Swarf's form at all (an older form included) is <c>Unread</c>, to be set aside
+    /// untouched (<see cref="UnreadPreference"/>), and Swarf's own are used. A change that can't be read (a two-key entry,
+    /// D4; a context or a key Swarf doesn't know; a one-character key given everywhere; a command's keys written twice)
+    /// is kept as written and said; the rest apply. A key refused here, or given twice, is set aside (<see cref="Aside"/>).
+    /// A set Swarf hasn't got, or a switch it can't read, is said and Swarf's own used for it.
     /// </summary>
-    public static (KeyTable Table, IReadOnlyList<string> Problems) Read(IPreferences? preferences, KeyHead head, KeyPlatform platform)
+    public static (KeyTable Table, IReadOnlyList<string> Problems, string? Unread) Read(IPreferences? preferences, KeyPlace place)
     {
         var problems = new List<string>();
         var set = preferences?.Get(SetPreference);
@@ -329,35 +449,40 @@ public sealed class KeyTable
         var text = preferences?.Get(Preference);
         if (string.IsNullOrWhiteSpace(text))
         {
-            return (new KeyTable([], singleLetters), problems);
+            return (new KeyTable([], [], singleLetters, place), problems, null);
         }
 
-        var (changes, bad) = Parse(text, head, platform);
+        var (changes, unread, bad) = Parse(text);
         if (bad is not null)
         {
-            problems.Add($"Your keys couldn't be read ({bad}), so Swarf's own are used. Choose Keys and navigation… in the palette to set them again.");
-            return (new KeyTable([], singleLetters), problems);
+            problems.Add($"Your keys couldn't be read ({bad}), so Swarf's own are used. What was kept is set aside, untouched: Keys and navigation… in the palette can forget it.");
+            return (new KeyTable([], [], singleLetters, place), problems, text);
         }
 
-        var table = new KeyTable(changes, singleLetters);
-        if (table.Clash() is { } clash)
+        foreach (var u in unread)
         {
-            problems.Add($"Your keys couldn't be read ({clash}), so Swarf's own are used. Choose Keys and navigation… in the palette to set them again.");
-            return (new KeyTable([], singleLetters), problems);
+            problems.Add($"One of your keys couldn't be read ({u.Why}): it's kept as it was, and your other keys are used.");
         }
 
-        return (table, problems);
+        var table = new KeyTable(changes, unread, singleLetters, place);
+        foreach (var d in table.Displaced)
+        {
+            var taker = table.Rows.First(r => r.Chord == d.Chord && r.Context == d.Context);
+            problems.Add($"{d.Chord.Text} was “{d.Command}”'s in {Said(d.Context)}; your own key gives it to “{taker.Command}”, as your own keys win.");
+        }
+
+        foreach (var a in table.Aside)
+        {
+            problems.Add($"{a.Chord.Text}, kept for “{a.Command}” in {Said(a.Context)}, isn't used here: {a.Why}. Your other keys are; Keys and navigation… lists it.");
+        }
+
+        return (table, problems, null);
     }
 
-    /// <summary>Two commands given one key in one context, in words, or null where there are none.</summary>
-    public string? Clash() =>
-        Rows.GroupBy(r => (r.Chord, r.Context, r.WhereBackspaceDeletes)).FirstOrDefault(g => g.Select(r => r.Command).Distinct().Count() > 1) is { } two
-            ? $"{two.Key.Chord.Text} is given to {string.Join(" and ", two.Select(r => r.Command).Distinct())} in {Said(two.Key.Context)}"
-            : null;
-
-    private static (List<KeyChange> Changes, string? Bad) Parse(string text, KeyHead head, KeyPlatform platform)
+    private static (List<KeyChange> Changes, List<KeyUnread> Unread, string? Bad) Parse(string text)
     {
         var changes = new List<KeyChange>();
+        var unread = new List<KeyUnread>();
         JsonDocument document;
         try
         {
@@ -366,7 +491,7 @@ public sealed class KeyTable
         catch (JsonException)
         {
             // The tab-separated lines builds before December 2026 kept, which no release wrote (0.1 kept no keys).
-            return (changes, text.Contains('\t', StringComparison.Ordinal) ? "they're in the older form Swarf kept before December 2026" : "they aren't in the form Swarf keeps them in");
+            return (changes, unread, text.Contains('\t', StringComparison.Ordinal) ? "they're in the older form Swarf kept before December 2026" : "they aren't in the form Swarf keeps them in");
         }
 
         using (document)
@@ -375,91 +500,93 @@ public sealed class KeyTable
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.Number ||
                 !root.TryGetProperty("changes", out var list) || list.ValueKind != JsonValueKind.Array)
             {
-                return (changes, "they aren't in the form Swarf keeps them in");
+                return (changes, unread, "they aren't in the form Swarf keeps them in");
             }
 
             if (!format.TryGetInt32(out var number) || number != Format)
             {
-                return (changes, $"they're in form {format.GetRawText()}, which this Swarf can't read");
+                return (changes, unread, $"they're in form {format.GetRawText()}, which this Swarf can't read");
             }
 
-            var i = 0;
             foreach (var entry in list.EnumerateArray())
             {
-                i++;
-                string Bad(string why) => $"change {i}: {why}";
-                if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("command", out var command) || command.ValueKind != JsonValueKind.String ||
-                    command.GetString() is not { Length: > 0 } id || !entry.TryGetProperty("context", out var where) || where.ValueKind != JsonValueKind.String ||
-                    !entry.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array)
+                if (Entry(entry) is { } why)
                 {
-                    return (changes, Bad("not a command, a context and its keys"));
+                    unread.Add(new KeyUnread(entry.GetRawText(), why));
                 }
-
-                if (ContextOf(where.GetString()) is not { } context)
-                {
-                    return (changes, Bad($"“{where.GetString()}” isn't a place keys act in"));
-                }
-
-                var chords = new List<KeyChord>();
-                foreach (var key in keys.EnumerateArray())
-                {
-                    // A key is a list of chords, pressed one after another, so a two-key entry can be added later without a
-                    // change of format (D4); none is read yet.
-                    if (key.ValueKind != JsonValueKind.Array || key.GetArrayLength() == 0 || key.EnumerateArray().Any(c => c.ValueKind != JsonValueKind.String))
-                    {
-                        return (changes, Bad($"a key of {id}'s isn't a list of keys"));
-                    }
-
-                    if (key.GetArrayLength() > 1)
-                    {
-                        return (changes, Bad($"{id} is given {string.Join(", ", key.EnumerateArray().Select(c => c.GetString()))}, a key after a key, which Swarf doesn't have yet"));
-                    }
-
-                    var written = key[0].GetString();
-                    if (KeyChord.Parse(written) is not { } chord)
-                    {
-                        return (changes, Bad($"“{written}” isn't a key Swarf knows"));
-                    }
-
-                    if (Fixed(chord, context, head, platform) is { } why)
-                    {
-                        return (changes, Bad(why));
-                    }
-
-                    if (chord.SingleCharacter && context is not (KeyContext.View or KeyContext.Sketching))
-                    {
-                        return (changes, Bad($"{chord.Text} is one character, which acts only in the view or a sketch, and it's given {Said(context)}"));
-                    }
-
-                    chords.Add(chord);
-                }
-
-                if (changes.Any(c => c.Command == id && c.Context == context))
-                {
-                    return (changes, Bad($"{id}'s keys in {Said(context)} are written twice"));
-                }
-
-                changes.Add(new KeyChange(id, context, chords));
             }
         }
 
-        return (changes, null);
+        return (changes, unread, null);
+
+        // One change read into the list, or why it can't be.
+        string? Entry(JsonElement entry)
+        {
+            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("command", out var command) || command.ValueKind != JsonValueKind.String ||
+                command.GetString() is not { Length: > 0 } id || !entry.TryGetProperty("context", out var where) || where.ValueKind != JsonValueKind.String ||
+                !entry.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array)
+            {
+                return "not a command, a context and its keys";
+            }
+
+            if (ContextOf(where.GetString()) is not { } context)
+            {
+                return $"“{where.GetString()}” isn't a place keys act in";
+            }
+
+            var chords = new List<KeyChord>();
+            foreach (var key in keys.EnumerateArray())
+            {
+                // A key is a list of chords, pressed one after another, so a two-key entry can be added later without a
+                // change of format (D4); none is read yet.
+                if (key.ValueKind != JsonValueKind.Array || key.GetArrayLength() == 0 || key.EnumerateArray().Any(c => c.ValueKind != JsonValueKind.String))
+                {
+                    return $"a key of {id}'s isn't a list of keys";
+                }
+
+                if (key.GetArrayLength() > 1)
+                {
+                    return $"{id} is given {string.Join(", ", key.EnumerateArray().Select(c => c.GetString()))}, a key after a key, which Swarf doesn't have yet";
+                }
+
+                var written = key[0].GetString();
+                if (KeyChord.Parse(written) is not { } chord)
+                {
+                    return $"“{written}” isn't a key Swarf knows";
+                }
+
+                if (chord.SingleCharacter && context is not (KeyContext.View or KeyContext.Sketching))
+                {
+                    return $"{chord.Text} is one character, which acts only in the view or a sketch, and it's given {Said(context)}";
+                }
+
+                chords.Add(chord);
+            }
+
+            if (changes.Any(c => c.Command == id && c.Context == context))
+            {
+                return $"{id}'s keys in {Said(context)} are written twice";
+            }
+
+            changes.Add(new KeyChange(id, context, chords));
+            return null;
+        }
     }
 
-    /// <summary>Keeps the maker's changes, the set and the switch in <paramref name="preferences"/>, in the order of their
-    /// commands, so the file doesn't change for nothing.</summary>
+    /// <summary>Keeps the maker's changes, those kept that couldn't be read (untouched), the set and the switch in
+    /// <paramref name="preferences"/>, in the order of their commands, so the file doesn't change for nothing.</summary>
     public void Write(IPreferences preferences)
     {
         preferences.Set(SetPreference, Set);
         preferences.Set(SingleLettersPreference, SingleLetters ? "on" : "off");
-        if (_changes.Count == 0)
+        if (_changes.Count == 0 && _unread.Count == 0)
         {
             preferences.Set(Preference, "");
             return;
         }
 
         using var stream = new MemoryStream();
-        // Written as a maker would read it: "Shift+J", not "Shift\u002BJ" (it is never put in a web page).
+        // Written as a maker would read it: "Shift+J", not "Shift+J" (it is never put in a web page).
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             json.WriteStartObject();
@@ -480,6 +607,11 @@ public sealed class KeyTable
 
                 json.WriteEndArray();
                 json.WriteEndObject();
+            }
+
+            foreach (var kept in _unread)
+            {
+                json.WriteRawValue(kept.Json);
             }
 
             json.WriteEndArray();
@@ -534,8 +666,11 @@ public sealed class KeyTable
             { Key: Key.F11 or Key.F12 } => "F11 and F12 are the system's and the browsers' (full screen, the developer tools)",
             { Key: Key.F4, Alt: true } => "Alt+F4 closes the window on Windows and Linux",
             { Key: Key.Space, Ctrl: true } or { Key: Key.Space, Alt: true } => $"{text} is the system's (switching input, the window's menu)",
-            { Ctrl: true, Alt: false, Key: Key.K or Key.N or Key.O or Key.S } => $"{text} is the window's own (the palette, new, open, save, save as)",
-            { Ctrl: true, Alt: false, Key: Key.Z or Key.Y or Key.C or Key.X or Key.V or Key.A } => $"{text} is every text box's (undo, redo, copy, cut, paste, select all), and the node's",
+            // With Shift or Alt held as well: the window has always taken those too (its key switch's wildcards), so they are
+            // its own as much as the plain chord is.
+            { Ctrl: true, Key: Key.K or Key.N or Key.O or Key.S } => $"{text} is the window's own (the palette, new, open, save, save as)",
+            { Ctrl: true, Key: Key.Z or Key.Y } => $"{text} is every text box's (undo, redo), and the window's",
+            { Ctrl: true, Alt: false, Key: Key.C or Key.X or Key.V or Key.A } => $"{text} is every text box's (copy, cut, paste, select all), and the node's",
             { Ctrl: true, Alt: false, Shift: false, Key: Key.Q or Key.W or Key.P } => $"{text} is the system's or the browser's (quit, close, print)",
             { Ctrl: false, Alt: false, Shift: false, Key: Key.OemPlus or Key.OemMinus } => "+ and − step a polygon's sides and a pattern's count in sketch mode",
             _ => null,
@@ -607,8 +742,10 @@ public sealed class KeyTable
             return "Enter keeps what's typed, presses, or names the node: outside the view it can't be given to a command";
         }
 
-        // A text box keeps every key it types or edits with.
-        if (context == KeyContext.TextBox && (chord is { Ctrl: false, Alt: false } || chord.Key is Key.Home or Key.End))
+        // A text box keeps every key it types or edits with: Alt, and Ctrl with Alt, with a letter, a figure or punctuation
+        // type characters too (AltGr on a PC, Option on a Mac).
+        if (context == KeyContext.TextBox && (chord is { Ctrl: false, Alt: false } || chord.Key is Key.Home or Key.End ||
+                                               chord.Alt && (chord.Key is >= Key.A and <= Key.Z || KeyChord.IsFigureOrPunctuation(chord.Key))))
         {
             return $"A text box types or edits with {text}";
         }
