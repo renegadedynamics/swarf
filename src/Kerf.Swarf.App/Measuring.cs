@@ -270,7 +270,18 @@ public static class Measuring
     /// Measures picks on a shape: one, two, or several. <paramref name="of"/> names the node whose result it is ("plate"),
     /// so the readout says which shape it measured.
     /// </summary>
-    public static Measurement Picks(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of)
+    public static Measurement Picks(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of) =>
+        WithKerfs(KerfWarnings.Taken(() => Picking(shape, picks, settings, of)));
+
+    // A measurement with what Kerf warned in making it (a box, an area, a volume read) said among its warnings, each once
+    // with Kerf's code; a distance's own are said already, with the figures. Measure is no node's work, so it is taken.
+    private static Measurement WithKerfs(Taken<Measurement> taken)
+    {
+        var more = KerfWarnings.Said(taken.Warnings, "measure");
+        return more.Count == 0 ? taken.Value : taken.Value with { Warnings = [.. taken.Value.Warnings, .. more.Select(n => n.Line)] };
+    }
+
+    private static Measurement Picking(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of)
     {
         // A mesh's triangles are one face with no surface to Kerf, whose area isn't the mesh's (D19): said, never shown.
         if (Core.Values.MeshValue.IsMesh(shape))
@@ -891,7 +902,9 @@ public static class Measuring
     /// A shape's overall size, with nothing picked: the box that holds it, length × width × height (along X, Y and Z, as
     /// a Box's sizes are named), and its volume and area, of the shape as modelled.
     /// </summary>
-    public static Measurement Overall(ModelShape shape, Settings settings, string of)
+    public static Measurement Overall(ModelShape shape, Settings settings, string of) => WithKerfs(KerfWarnings.Taken(() => Sizing(shape, settings, of)));
+
+    private static Measurement Sizing(ModelShape shape, Settings settings, string of)
     {
         try
         {
