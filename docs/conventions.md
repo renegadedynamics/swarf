@@ -1683,11 +1683,10 @@ file): where Kerf can't confirm a usual figure asked for there, it says "volume:
 it, and the app is told when the figure lands, as a fine measure's is. Kerf's first try at its usual figure can still run
 on the app's thread, for a part no step measured (every step's result is measured in its step), but at most once a
 figure: a drawing after it reads "working…" without trying again. Where the work off the app's thread fails outright (not
-Kerf's unconfirmed), the app says so, never "working…" for ever, under the one fault rule (`KerfFaults`): a bug in Kerf
-(`engine.fault`) "not measured: a bug in Kerf", with Kerf's words and a request to report it; Kerf's refusal "not measured:
-Kerf failed", with Kerf's code and words; and anything else, a fault in Swarf's own code (an exception of a kind Kerf calls
-a bug but thrown in Swarf's code, as the innermost frame of Kerf's or Swarf's says), "not measured: a fault in Swarf",
-never put on Kerf. Work off the app's thread measures for itself, and fails where it does. Where the fine measure of a solid with an offset face fails,
+Kerf's unconfirmed), the app says so, never "working…" for ever, sorted by Swarf's one answer to whose fault it is
+(`KerfFaults.Whose`, under C10's fault rule below): a bug in Kerf "not measured: a bug in Kerf", with Kerf's words and a
+request to report it; Kerf's refusal "not measured: Kerf failed", with Kerf's code and words; a fault in Swarf "not
+measured: a fault in Swarf", never put on Kerf. Work off the app's thread measures for itself, and fails where it does. Where the fine measure of a solid with an offset face fails,
 why is said the same way (asked 1e-10, confirmed 1e-6); it was only marked. **A solid's area is read through
 `Volumes.AreaOf`** by the same rule, kept with its volume (Measure's overall reading, the assistants' describe, an
 export's check of its mesh), where Kerf's `Area` threw; the inspector reads it by `Volumes.ShownArea`, which never measures
@@ -1731,11 +1730,25 @@ that doesn't fit: a 20 × 10 rectangle 10 mm long at 5°, its taper faulting in 
 the fault's words dropped (the review of `kerf/offline-14`).
 
 **The rule** (`KerfFaults`, in the code the exported program shares, read by code, never by words):
+- **Whose fault it is: one answer for all of Swarf** (`KerfFaults.Whose`; *Changed*, *proposed*, 1 December 2026,
+  `fix/a-volume-kerf-cannot-confirm`). An exception is a **bug in Kerf** where it is a fault already met (`KerfFaulted`),
+  Kerf's failure holding `engine.fault`, or of a kind Kerf calls a bug (`Diagnostic.IsKernelBug`: a null reference, a bad
+  cast, an index or argument out of range, a division by zero) **thrown inside Kerf**; **Kerf's refusal** where it is
+  Kerf's failure (`ModelingException`) or anything else thrown inside Kerf; and **a fault in Swarf** where it was thrown in
+  Swarf's own code, of whatever kind. Where it was thrown is the innermost frame of Kerf's or Swarf's code (a frame of
+  .NET's own belongs to whoever called it; an exception rethrown across a task keeps its first frames); with neither (a
+  stack cut short), it is Swarf's, as putting it on Kerf needs evidence. `IsKerfBug` is `Whose` giving a bug in Kerf, and
+  `KerfFaults.Sort`, where a search or judgement catches one, ends the work at a bug in Kerf, lets a fault in Swarf go on
+  as thrown, to the evaluator's safety net ("… failed in a way Swarf doesn't expect", what was thrown as the detail), and
+  returns only Kerf's refusal, to be read as a failure. What changed for the searches and judgements: `IsKerfBug` called a
+  bug of Kerf's kind a bug in Kerf wherever it was thrown, so an index out of range in Swarf's own code there was said as
+  Kerf's bug; now it goes to the safety net, never said as Kerf's, nor as a size or a shape. The volumes' and areas'
+  failures off the app's thread (C10's volumes, above) are sorted by the same answer.
 - **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
   `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
   given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
-  asked `KerfFaults.IsKerfBug` (Kerf's `Diagnostic.IsKernelBug`: an argument out of range among them; or a failure holding a
-  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. A refusal made from a
+  sorted by whose fault it is (`KerfFaults.Sort`, below): a thread's shape, its sewing, a taper's outline areas, a hole's
+  cut behind its face; a selector's steps too. A refusal made from a
   failed Kerf result with advice for another figure asks `Check` first too: a thread's cut ("Try another Allowance…"), its
   chamfered start's ring ("Leave the Chamfered start off"), a nut trap's pocket ("Try another Allowance or Turn…"). Each
   throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. A selector's steps

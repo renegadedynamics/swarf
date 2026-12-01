@@ -1224,10 +1224,8 @@ public static class FeatureDepth
         }
         catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
         {
-            if (KerfFaults.IsKerfBug(e))
-            {
-                throw KerfFaults.Of(e, Tried(distance, both, taper), asked: !Warned.InTrial);
-            }
+            // A bug in Kerf ends the work, a fault in Swarf's own code goes on to the safety net: only Kerf's refusal is read below.
+            KerfFaults.Sort(e, Tried(distance, both, taper), asked: !Warned.InTrial);
 
             return NotBuilt;
         }
@@ -1448,11 +1446,8 @@ public static class FeatureDepth
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
-            // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults).
-            if (KerfFaults.IsKerfBug(e))
-            {
-                throw KerfFaults.Of(e, "a face of one of the profile's outlines, to judge the taper by its area");
-            }
+            // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            KerfFaults.Sort(e, "a face of one of the profile's outlines, to judge the taper by its area");
 
             var box = wire.Bounds();
             return (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y) + (box.Max.Y - box.Min.Y) * (box.Max.Z - box.Min.Z) + (box.Max.X - box.Min.X) * (box.Max.Z - box.Min.Z);
@@ -1469,11 +1464,8 @@ public static class FeatureDepth
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
-            // A bug in Kerf is no outline it can't offset (KerfFaults).
-            if (KerfFaults.IsKerfBug(e))
-            {
-                throw KerfFaults.Of(e, $"an offset of one of the profile's outlines by {F(by)} mm, to judge the taper by its area");
-            }
+            // A bug in Kerf is no outline it can't offset (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            KerfFaults.Sort(e, $"an offset of one of the profile's outlines by {F(by)} mm, to judge the taper by its area");
 
             return null;
         }
@@ -1675,10 +1667,8 @@ public static class FeatureDepth
             }
             catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
             {
-                if (KerfFaults.IsKerfBug(e))
-                {
-                    throw KerfFaults.Of(e, $"a face of the profile tapered alone by {F(lean)}°, to find which can't be");
-                }
+                // A bug in Kerf ends the work, a fault in Swarf's own code goes on to the safety net: only Kerf's refusal is read below.
+                KerfFaults.Sort(e, $"a face of the profile tapered alone by {F(lean)}°, to find which can't be");
 
                 return true;
             }

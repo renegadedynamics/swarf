@@ -430,68 +430,23 @@ public static class Volumes
     /// <summary>The warning of a figure the app was to show that Kerf failed to measure, refusing it (not a bug in Kerf).</summary>
     public const string KerfFailed = "swarf.measure-failed";
 
-    // Why a measure for the app failed, as a warning the app says, under the one fault rule (KerfFaults, C10): a bug in Kerf
-    // (engine.fault: Kerf's fault found, or an exception of the kinds Kerf calls a bug thrown inside Kerf) said as Kerf's
-    // bug, in its words; Kerf's refusal of the measure said as Kerf's failure, its code and words kept in the words; and
-    // anything else, a fault in Swarf's own code (a null reference thrown in Swarf's), said as Swarf's, never put on Kerf.
+    // Why a measure for the app failed, as a warning the app says, by Swarf's one answer to whose fault it is
+    // (KerfFaults.Whose, C10): a bug in Kerf said as Kerf's bug, in its words (engine.fault); Kerf's refusal as Kerf's
+    // failure, its code and words kept; a fault in Swarf's own code as Swarf's, never put on Kerf.
     private static Diagnostic Failure(Exception e)
     {
         static Diagnostic Warn(string code, string words) => Diagnostic.Warning(new DiagnosticCode(code), words);
-        var diagnostics = e switch
+        switch (KerfFaults.Whose(e))
         {
-            KerfFaulted f => f.Diagnostics,
-            ModelingException m => m.Diagnostics,
-            _ => [],
-        };
-        if (diagnostics.FirstOrDefault(d => d.Code.Value == KerfFaults.Fault) is { } fault)
-        {
-            return fault with { Severity = Severity.Warning };
+            case FaultOf.KerfBug:
+                var fault = (e switch { KerfFaulted f => f.Diagnostics, ModelingException m => m.Diagnostics, _ => [] }).FirstOrDefault(d => d.Code.Value == KerfFaults.Fault)
+                            ?? Diagnostic.FromException(e);
+                return fault.Code.Value == KerfFaults.Fault ? fault with { Severity = Severity.Warning } : Warn(KerfFaults.Fault, fault.Message);
+            case FaultOf.KerfRefused:
+                return Warn(KerfFailed, e is ModelingException modeling ? modeling.Error.ToString() : Diagnostic.FromException(e).ToString());
+            default:
+                return Warn(SwarfFault, $"{e.GetType().Name}: {e.Message}");
         }
-
-        if (e is ModelingException modeling)
-        {
-            return Warn(KerfFailed, modeling.Error.ToString());
-        }
-
-        if (Diagnostic.IsKernelBug(e) && !InSwarf(e))
-        {
-            return Diagnostic.FromException(e) is { } kerf && kerf.Code.Value == KerfFaults.Fault
-                ? kerf with { Severity = Severity.Warning }
-                : Warn(KerfFaults.Fault, $"{e.GetType().Name}: {e.Message}");
-        }
-
-        if (Diagnostic.IsKernelFailure(e) || Diagnostic.IsKernelArgumentError(e))
-        {
-            return Warn(KerfFailed, Diagnostic.FromException(e).ToString());
-        }
-
-        return Warn(SwarfFault, $"{e.GetType().Name}: {e.Message}");
-    }
-
-    // Whether an exception was thrown in Swarf's code, not Kerf's: the innermost frame of either decides (a frame of .NET's
-    // own, a LINQ call or a collection, belongs to whoever called it); one thrown in neither isn't Kerf's.
-    private static bool InSwarf(Exception e)
-    {
-        foreach (var frame in new System.Diagnostics.StackTrace(e).GetFrames())
-        {
-            var where = frame.GetMethod()?.DeclaringType?.Namespace;
-            if (where is null)
-            {
-                continue;
-            }
-
-            if (where.StartsWith("Kerf.Swarf", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (where.StartsWith("Kerf", StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>A measure to make in Kerf's place for a solid's usual volume, on whichever thread measures it: only the tests

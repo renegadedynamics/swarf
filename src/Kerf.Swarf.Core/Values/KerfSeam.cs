@@ -92,9 +92,28 @@ internal static class KerfSeam
         return new Restore(() => Planting.Value = before);
     }
 
-    /// <summary>The result as Kerf gave it, or the failure planted at this site.</summary>
-    internal static Result<T> Planted<T>(string site, Result<T> result) =>
-        Planting.Value?.At(site) is { } planted ? Result<T>.Failure([.. planted]) : result;
+    /// <summary>The result as Kerf gave it, or the failure planted at this site; or, where a test plants a throw there
+    /// (<see cref="Throwing"/>), what its thrower throws, as a call into Kerf at the site would throw it.</summary>
+    internal static Result<T> Planted<T>(string site, Result<T> result)
+    {
+        if (Throwers.Value is { } thrower && thrower.Site == site)
+        {
+            thrower.Throw();
+        }
+
+        return Planting.Value?.At(site) is { } planted ? Result<T>.Failure([.. planted]) : result;
+    }
+
+    private static readonly AsyncLocal<(string Site, Action Throw)?> Throwers = new();
+
+    /// <summary>Has every result read at <paramref name="site"/> throw what <paramref name="thrower"/> throws, until disposed:
+    /// so a test shows whose fault a search or judgement there says it is (KerfFaults.Whose) by where the throw is made.</summary>
+    internal static IDisposable Throwing(string site, Action thrower)
+    {
+        var before = Throwers.Value;
+        Throwers.Value = (site, thrower);
+        return new Restore(() => Throwers.Value = before);
+    }
 
     private static readonly AsyncLocal<IReadOnlyList<Diagnostic>?> OnTaking = new();
 
