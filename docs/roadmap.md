@@ -759,11 +759,12 @@ Beside it, in the lanes it leaves free:
   a step in the middle, never picked or measured, and not shown, saying why, while it's worked out or failed; Model
   and G turn it off; each solid shown its own colour, with an eye in the sidebar while there are several, known again
   by its shape and place. Not yet: knowing a body again after it has moved, which waits for Kerf's history.*
-  *Before 1.0 (owner, 1 December 2026, E3; conventions.md C17):* the rest of the model **Shown**, **Ghosted** or
-  **Hidden**, G stepping on and Shift+G back, named in the view's bar and on the status line; **Ghost opacity** (5 to
-  90%) and **Ghost tint** (or No tint) as the machine's preferences; behind the selected nodes and behind a sketch in
-  sketch mode, with a state of its own there; never picked, Fit all fitting what is drawn, disabled with a reason when
-  the selection is the whole model, the state always said in words. Desktop and browser; the VS Code viewer later.
+  *Before 1.0 (owner, 1 December 2026, E3 as amended; conventions.md C17):* the rest of the model **Ghosted** or
+  **Hidden**, Shift+G toggling in every mode and G too outside sketch mode, named in the view's bar and on the status line; **Ghost opacity** (5
+  to 90%), drawn towards grey by default with **Keep colours**, and an optional **Ghost tint**, as the machine's
+  preferences; behind the selected nodes and behind a sketch in sketch mode, with a state of its own there; never
+  picked (a hover says how to select it), Fit all fitting what is drawn, disabled with a reason when the selection is
+  the whole model, the state always said in words. Desktop and browser; the VS Code viewer later.
 
 ### Phase 3. Touch and reach
 

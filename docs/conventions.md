@@ -73,7 +73,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Choice** (`value.choice`): a named choice, one of the options it offers, which a node's choice can take by name, as a Number node is a named number. A **row** of a **table** is one screw size's figures, the document's own; **Swarf's table** and **your own rows** are what a row is copied in from | C8, C11, C13 (F12) |
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
-| (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn. *Changed* (*settled*, owner, 1 December 2026, E3): it is **Shown**, **Ghosted** or **Hidden** (G steps on, Shift+G back), behind the selected nodes and behind a sketch; **Ghost opacity** and **Ghost tint** are the machine's preferences | C12, C17 |
+| (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn. *Changed* (*settled*, owner, 1 December 2026, E3 as amended): it is **Ghosted** or **Hidden** (Shift+G toggles in every mode, G too outside sketch mode), behind the selected nodes and behind a sketch; **Ghost opacity**, **Keep colours** (grey by default) and **Ghost tint** (off by default) are the machine's preferences | C12, C17 |
 | (new) | **Suppress**: switch a step of the model off without deleting it (the node's `Suppressed`, `"suppressed": true` in the file; Suppressed in the inspector; "Suppress the node", "Unsuppress the node" in the palette; the tool `suppress`). A **suppressed** node is left out as a delete would leave it; a node **off with** one is left out because what it needs is (`OffValue`, its root the suppressed node); **off** says either. Not "disabled", "inactive", "hidden" (a body's eye hides only in the view) or "excluded" | C7, C12 (F15) |
 | "The selected node", with several selected | **The selection** (`AppState.Selection`, a `NodeSelection`): the nodes **selected**, siblings in one block; its **primary** (`AppState.Selected`), the one the view shows and the inspector edits, the last clicked; its **anchor**, where Shift extends from. "Several selected" in words a maker reads, "3 nodes selected"; not "multi-select" there (*proposed*, 22 November 2026) | C15, C26 |
 | (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
@@ -3189,7 +3189,7 @@ written inline in an argument.
   view, as **Model** in the view's bar does: a palette command with its key, like Q's focus, handled with the view's
   other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the Polygon tool's, as every
   letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
-  *Changed* (*settled*, owner, 1 December 2026, E3, C17): G steps through Shown, Ghosted and Hidden, and **Shift+G** steps back.
+  *Changed* (*settled*, owner, 1 December 2026, E3 as amended the same day, C17): **Shift+G** toggles the rest of the model between Ghosted and Hidden in every mode, and **G** does too outside sketch mode (in sketch mode G is the Polygon tool; owner, 1 December 2026).
 - *Proposed* (21 November 2026, the roadmap's phase 2, "double-click to enter"; `view/into-a-sketch-and-small-faults`):
   **what a double-click does, everywhere,** one meaning to each place, none taken from what had one:
 
@@ -5660,16 +5660,21 @@ one day warn of (K-40b).
     mode (which has the model behind the sketch), while choosing, while showing a selector's selection, while focused
     (focus ghosts the shapes it's among), or while the selected node failed (its marks are what's looked at; the end
     after it hasn't run). The end selected, or nothing selected, the view is exactly as it was.
-  - *Changed* (*settled*, owner, 1 December 2026, E3; not yet built): **the rest of the model has three states**, said by name in
-    the view's bar and on the status line: **Shown** (drawn as the model is, but still never picked), **Ghosted** (faded
-    and tinted, as today) and **Hidden**. **G** steps on through them and **Shift+G** steps back. Two preferences of the
-    machine, never in the file: **Ghost opacity** (5 to 90%, today's by default) and **Ghost tint** (a colour, today's
-    grey by default, or **No tint**, which keeps each body's own colour, faded). It applies **behind the selected nodes**
-    (with several selected, everything not among them) and **behind a sketch in sketch mode**, which remembers a state of
-    its own (the model behind the sketch, above); on the desktop and in the browser, the VS Code viewer later. In every
-    state it is **never picked**; **Fit all fits what is drawn** (so a hidden rest is left out, a change from "the ghost
-    included" above); the command is **disabled, saying why, when the selection is the whole model** (the end selected,
-    or nothing). **Colour is never the only cue**: the state's name is always said in words.
+  - *Changed* (*settled*, owner, 1 December 2026, E3 as amended the same day; not yet built): **the rest of the model has
+    two states**, said by name in the view's bar and on the status line: **Ghosted** and **Hidden**. A third, "Shown"
+    (drawn as the model is, never picked), was dropped by the owner: geometry that looks like the part but can't be
+    clicked would confuse, and a tint stops telling them apart once parts have colours and materials. **Shift+G**
+    toggles between the two in every mode, and **G** does too outside sketch mode (where G is the Polygon tool); the view's
+    bar has the control too. **How a ghost looks**, preferences of the machine, never in the file: **Ghost opacity** (5
+    to 90%, today's by default); drawn **towards grey** by default, so it reads as not the thing worked on whatever its
+    colour or material, with **Keep colours** to show each body's own colour, faded; and a **Ghost tint**, off by
+    default. No contrast control of its own: the opacity and the grey lower it. Hovering a ghost says "part of the rest
+    of the model: select it in the graph". It applies **behind the selected nodes** (with several selected, everything
+    not among them) and **behind a sketch in sketch mode**, which remembers a state of its own (the model behind the
+    sketch, above); on the desktop and in the browser, the VS Code viewer later. It is **never picked**; **Fit all fits
+    what is drawn** (so a hidden rest is left out, a change from "the ghost included" above); the command is
+    **disabled, saying why, when the selection is the whole model** (the end selected, or nothing). **Colour is never
+    the only cue**: the state's name is always said in words.
   - **Whether the end uses the node.** Said where the selected node comes before the end and the end doesn't use it,
     however indirectly: a node with blocks uses each block's last node, a list every item, a group every named node
     and its shape, a sketch every node in it. A node after the end (a sketch begun) isn't said to be unused: it can't
