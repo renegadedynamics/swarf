@@ -123,7 +123,7 @@ public sealed class TakenWarningsTests
     public void A_nodes_work_sets_aside_a_scope_it_would_inherit_and_says_it_in_tests()
     {
         var told = new List<string>();
-        KerfWarnings.Inherited.Value = told.Add;
+        Kerf.Swarf.TestSupport.InheritedScopeGuard.Expecting.Value = told; // this test means it: recorded, not failed
         try
         {
             Value? inner = null;
@@ -143,10 +143,18 @@ public sealed class TakenWarningsTests
         }
         finally
         {
-            KerfWarnings.Inherited.Value = null;
+            Kerf.Swarf.TestSupport.InheritedScopeGuard.Expecting.Value = null;
         }
 
         Assert.IsType<NumberValue>(KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None)));
+    }
+
+    [Fact]
+    public void Armed_for_every_test_a_node_begun_inside_a_scope_it_did_not_expect_fails_the_test()
+    {
+        // As every other test runs: nothing expected, so the guard throws, naming the test, before the node's scope opens.
+        var failed = Assert.Throws<InvalidOperationException>(() => KerfWarnings.Around(() => KerfWarnings.ForNode(() => new NumberValue(1, Dimension.None))));
+        Assert.Contains(nameof(Armed_for_every_test_a_node_begun_inside_a_scope_it_did_not_expect_fails_the_test), failed.Message, StringComparison.Ordinal);
     }
 
     // A box whose volume's measure warns, by a rule on this flow (Volumes.WarnsWhen), so the node that makes it says it.
@@ -164,7 +172,7 @@ public sealed class TakenWarningsTests
         var words = $"The box's measure warned ({oneThread}, in a scope).";
         var box = WarnedBox(length, words);
         var told = new List<string>();
-        KerfWarnings.Inherited.Value = told.Add;
+        Kerf.Swarf.TestSupport.InheritedScopeGuard.Expecting.Value = told; // this test means it: recorded, not failed
         try
         {
             IReadOnlyDictionary<NodeId, Value>? results = null;
@@ -182,7 +190,7 @@ public sealed class TakenWarningsTests
         }
         finally
         {
-            KerfWarnings.Inherited.Value = null;
+            Kerf.Swarf.TestSupport.InheritedScopeGuard.Expecting.Value = null;
         }
     }
 

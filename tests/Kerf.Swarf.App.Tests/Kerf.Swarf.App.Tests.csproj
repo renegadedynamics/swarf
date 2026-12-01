@@ -23,4 +23,8 @@
     <!-- What the export sweeps share: compiling and running exported C#, and measuring a value against what it gave. -->
     <Compile Include="..\Kerf.Swarf.Core.Tests\ExportSweep.cs" Link="ExportSweep.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Fails a test whose node's work began inside a scope it would inherit (InheritedScopeGuard.cs). -->
+    <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
+  </ItemGroup>
 </Project>

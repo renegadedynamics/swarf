@@ -10,4 +10,8 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Fails a test whose node's work began inside a scope it would inherit (InheritedScopeGuard.cs). -->
+    <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
+  </ItemGroup>
 </Project>

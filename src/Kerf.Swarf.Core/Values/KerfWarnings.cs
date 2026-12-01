@@ -126,14 +126,16 @@ public static class KerfWarnings
     /// A node's own work, as the evaluator runs it (<see cref="Around"/>), never inside a scope it inherited. A node's work
     /// is begun only by the evaluator, outside any node, so a scope of Swarf's already open here came with whoever started
     /// the computation (a scheduler running it inline, or a task carrying the starter's flow): it is set aside for the
-    /// work, which opens a scope of its own at the root, so the node says its warnings once, on its own value, and the
-    /// starter's scope takes none of them (nor its value, as Keep gives the innermost only). Nothing else of the flow is set
-    /// aside: a node needs the test seams and Kerf's other flowing settings.
+    /// work, which opens a scope of its own at the root, so the node says its warnings once, on its own value. The
+    /// starter's own capture of Kerf's still hears what Kerf raises in the node (over-loud, never lost); what is kept on
+    /// results stays the node's alone. Nothing else of the flow is set aside: a node needs the test seams and Kerf's other
+    /// flowing settings.
     /// </summary>
     /// <remarks>
     /// Never thrown on: a node's correct result is never lost to a fault of where it was started. It is told to
-    /// <see cref="Inherited"/> (a test's) and to the trace. A bare capture of Kerf's open where the work began (not
-    /// Swarf's, so not seen here) stays the parent of the node's own, and hears its warnings too: over-loud, never lost.
+    /// <see cref="Inherited"/> (the tests', which fails the test) and to the trace. A capture of Kerf's open where the work
+    /// began (the set-aside scope's own, or a bare one, not Swarf's, so not seen here) stays the parent of the node's own,
+    /// and hears what Kerf raises in it too: over-loud, never lost.
     /// </remarks>
     public static Value ForNode(Func<Value> work)
     {
@@ -145,7 +147,7 @@ public static class KerfWarnings
 
         const string said = "A node's work began inside another's warning scope, which it would have inherited; it was set aside.";
         System.Diagnostics.Trace.TraceWarning(said);
-        Inherited.Value?.Invoke(said);
+        Inherited?.Invoke(said);
         Current.Value = null;
         try
         {
@@ -157,9 +159,9 @@ public static class KerfWarnings
         }
     }
 
-    /// <summary>Told when a node's work began inside a scope it would have inherited (<see cref="ForNode"/>): a test sets it
-    /// to make that loud, as it can't happen by any path Swarf has.</summary>
-    internal static AsyncLocal<Action<string>?> Inherited { get; } = new();
+    /// <summary>Told when a node's work began inside a scope it would have inherited (<see cref="ForNode"/>): null in the app;
+    /// the tests arm it, for every test, to fail the test that does it, as no path Swarf has should.</summary>
+    internal static Action<string>? Inherited { get; set; }
 
     /// <summary>A figure's warnings (a volume's), read in a surface's taking: given it, as it shows the figure. In a node's
     /// work nothing is given: a node is given them only where its own decision reads them (Volumes.ForDecision).</summary>
@@ -190,6 +192,12 @@ public static class KerfWarnings
     /// <paramref name="operation"/> by <see cref="Explain"/> where it knows the code, and otherwise plainly with Kerf's code
     /// and words, never dropped.
     /// </summary>
+    /// <remarks>
+    /// The count rests on one raise being one diagnostic. It would count too many if Kerf both carried a warning on a result
+    /// and raised a copy of it, downgraded, into the scopes (as Warn's newer record may), and that result's warnings were
+    /// passed on through <see cref="Warned.Kept"/> within the taking: the two are different objects. It would count too few
+    /// if Kerf reused one diagnostic object for separate raises. Neither is reachable today.
+    /// </remarks>
     public static IReadOnlyList<Notice> Said(IEnumerable<(Kerf.Diagnostic Warning, string? At)> warnings, string operation, string? noun = null,
                                              IEnumerable<Notice>? already = null)
     {
