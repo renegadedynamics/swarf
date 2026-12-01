@@ -443,6 +443,22 @@ public sealed class Evaluator
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
+            // A grave warning (a check that met a bug in Kerf, Notice.Grave) travels with what is made from this node, as a
+            // warning raised to travel does (Notice.RaisedAt, C24): a part built on an unchecked result is never shown,
+            // exported or fit-checked as checked, and the problems list says it once, here (the review of kerf/offline-14).
+            if (result.Value is { Warnings.Count: > 0 } carrying && carrying.Warnings.Any(w => w.Grave && w.RaisedAt is null))
+            {
+                result = (carrying with { Warnings = [.. carrying.Warnings.Select(w => w.Grave && w.RaisedAt is null ? w with { RaisedAt = node.Id } : w)] }, result.FromCache);
+            }
+
+            // A list or a group holds its items' warnings on them, not its own: those raised to travel are said on it too, so
+            // its row and the inspector mark it as they mark what is made from it (the problems list says each once, where it
+            // was raised, as it does any that travel).
+            if (result.Value is ListValue or GroupValue && Travelling(result.Value).Where(w => !result.Value.Warnings.Contains(w)).Distinct().ToList() is { Count: > 0 } held)
+            {
+                result = (result.Value with { Warnings = [.. result.Value.Warnings, .. held] }, result.FromCache);
+            }
+
             // The threads this node cut are named by it, so a mirror further on can say whose hand it turned: by its name, or
             // by its place; in a function's body, an unnamed node's by what it is, and the call names the function (the
             // review: "2 M3 threads of ycyze96j7e" named a node no maker sees).
@@ -1205,7 +1221,7 @@ public sealed class Evaluator
             // carries it, since that may be wrong too: the problems list says it once, where it was raised (C24).
             foreach (var given in values)
             {
-                foreach (var travelling in given?.Warnings.Where(w => w.RaisedAt is not null) ?? [])
+                foreach (var travelling in Travelling(given))
                 {
                     if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling))
                     {
@@ -1216,6 +1232,17 @@ public sealed class Evaluator
 
             return inline.Count == 0 ? (value, fromCache) : (value with { Warnings = [.. value.Warnings, .. inline] }, fromCache);
         }
+
+        // The warnings raised to travel (Notice.RaisedAt) a value carries: its own, and its list's items' and group's values'
+        // at any depth, as a list or a group keeps what it holds with its own warnings (the review of kerf/offline-14: a Join
+        // whose tool was a List of the faulted pattern's Move carried none).
+        internal static IEnumerable<Notice> Travelling(Value? value) => value switch
+        {
+            null => [],
+            ListValue l => value.Warnings.Where(w => w.RaisedAt is not null).Concat(l.Items.SelectMany(Travelling)),
+            GroupValue g => value.Warnings.Where(w => w.RaisedAt is not null).Concat(g.Named.Values.SelectMany(Travelling)).Concat(Travelling(g.Shape)),
+            _ => value.Warnings.Where(w => w.RaisedAt is not null),
+        };
 
         // A value without its warnings, and so a list's items and a group's values: what an operation is given.
         private static Value Bare(Value value) => value switch
@@ -2444,11 +2471,16 @@ public sealed class Evaluator
             {
                 return ErrorValue.From(e.Diagnostics);
             }
+            catch (KerfFaulted e)
+            {
+                // A fault in Kerf that ended a search or judgement of Swarf's (KerfFaults): said as Kerf's bug, never as a size.
+                return ErrorValue.Of(e);
+            }
             catch (Refused e)
             {
                 // Swarf's own refusal, from a check the exported code makes too (a point Kerf couldn't place inside or
                 // outside, Checks.Decided): the node's error in its own words, as the exported code throws it.
-                return new ErrorValue(e.Code, e.Said) { Try = e.Try.Length > 0 ? e.Try : null, Detail = e.Detail };
+                return ErrorValue.Of(e);
             }
             catch (Exception e)
             {

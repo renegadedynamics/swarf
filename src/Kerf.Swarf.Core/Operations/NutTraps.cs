@@ -79,7 +79,19 @@ public static class NutTraps
     public const string Stepped = "stepped";
 
     /// <summary>What a nut trap warns of: its code, its words and what to try, as the node says them.</summary>
-    public sealed record Finding(string Code, string Said, string Try);
+    public sealed record Finding(string Code, string Said, string Try)
+    {
+        /// <summary>Whether it is as serious as an error: a check that met a bug in Kerf (<see cref="Unchecked"/>).</summary>
+        public bool Grave { get; init; }
+
+        /// <summary>Kerf's words beneath it, where it has any.</summary>
+        public string? Detail { get; init; }
+
+        /// <summary>A check of the traps that met a bug in Kerf: the traps are cut, and what isn't known is said, as seriously
+        /// as an error (the owner's ruling of 1 December 2026).</summary>
+        public static Finding Unchecked(KerfFaulted fault, string unknown) =>
+            new(KerfFaults.Interrupted, fault.Unknown("nut trap", unknown), KerfFaulted.UnknownTry) { Grave = true, Detail = string.Join(" ", System.Linq.Enumerable.Select(fault.Composed([]), d => d.Message)) };
+    }
 
     // A figure as a maker reads it: up to two places, no trailing zeros, never "-0".
     private static string F(double x)
@@ -453,12 +465,34 @@ public static class NutTraps
             where?.Add((at[n], angle, top, bottom, layers == 0 ? 0 : layerTop, layerTop + step * layers));
         }
 
-        Overlapping(at, nut, corner, entry, pockets, said);
-        WarnAbout(target, ways, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
+        // Checks of the traps: one that meets a bug in Kerf cuts the traps all the same, the safe side being to say it, never
+        // to take them as clear (Finding.Unchecked).
+        try
+        {
+            Overlapping(at, nut, corner, entry, pockets, said);
+        }
+        catch (KerfFaulted fault)
+        {
+            said.Add(Finding.Unchecked(fault, "whether the traps' pockets and slots run into one another"));
+        }
+
+        try
+        {
+            WarnAbout(target, ways, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
+        }
+        catch (KerfFaulted fault)
+        {
+            said.Add(Finding.Unchecked(fault, "whether each nut has a way in"));
+        }
         var made = Warned.Kept(target.Subtract(tools));
+        // <not-exported>
+        made = Values.KerfSeam.Planted("nut-cut", made);
+        // </not-exported>
         var other = entry == FromSide ? "Slot direction" : "Turn";
         if (!made.TryGetValue(out var cut))
         {
+            // A fault in Kerf is no Allowance or Turn to change (KerfFaults).
+            KerfFaults.Check(made.Diagnostics, $"the cut of the {nut}'s pocket into the target", asked: !Warned.InTrial);
             throw new Refused("swarf.nut-wrong", $"Kerf couldn't cut the {nut}'s pocket into the target.",
                 $"Try another Allowance or {other}; if it persists, make the pocket with a Sketch, an Extrude and a Cut.")
             {

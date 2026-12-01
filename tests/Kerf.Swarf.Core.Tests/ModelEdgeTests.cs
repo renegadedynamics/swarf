@@ -252,6 +252,32 @@ public sealed class ModelEdgeTests
     }
 
     [Fact]
+    public async Task A_warning_raised_to_travel_goes_through_a_list_to_what_is_made_from_it()
+    {
+        // As above, the model edge's changed selection carried by the sketch and its Extrude; the Extrude moved inside a
+        // List, and the List joined to a box: the List and the Join carry it too, as a list keeps what it holds on its items
+        // (the review of kerf/offline-14, which found the same gap for a grave warning).
+        var plate = Plate(60, 40);
+        var holes = Sketched(plate, [("left", Edge(plate, TopLeft))],
+            "circle hole (-20, 0) 3", "distance hole.center left = 10 mm", "radius hole = 3 mm", "horizontal hole.center origin");
+        var filled = await Filled(Linked(plate, holes));
+        var block = Node("part.box", ("length", Mm(10)), ("width", Mm(20)), ("height", Mm(30)));
+        var placed = Node("op.move", ("shape", Ref(block)), ("by", Vector(-25, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(placed)));
+        var sketch = filled.Nodes[1];
+        var left = SketchNodes.NodesOf(sketch).Single(n => n.Name == "left");
+        var repointed = SketchNodes.With(sketch, left.Id, n => n.WithArgument(ModelEdges.Of,
+            ((Selector)n.Arguments[ModelEdges.Of]) with { Of = Ref(joined) }));
+        var peg = Node("op.extrude", ("profile", Ref(repointed)), ("distance", Mm(5)));
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(peg)), ("by", Vector(0, 0, 100)))));
+        var apart = Node("part.box", ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5)));
+        var after = Node("op.join", ("target", Ref(apart)), ("tool", Ref(list)));
+        var results = await Results(Linked(filled.Nodes[0], block, placed, joined, repointed, peg, list, apart, after));
+        Assert.Contains(results[list.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt == left.Id);
+        Assert.Contains(results[after.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt == left.Id);
+    }
+
+    [Fact]
     public async Task A_model_edge_and_a_drawn_point_held_on_it_in_conflict_names_the_constraints_and_keeps_the_model_edge_where_it_is()
     {
         // A point fixed 5 mm from the left edge, then held on it: the two can't both hold, and the model edge doesn't move.

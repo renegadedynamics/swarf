@@ -85,6 +85,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
 | (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026; the keys and the presets *settled*, owner, 1 December 2026, with the row below) | C15, C17, C26 |
 | (new) | **Keys as in…** a program (**Keys as in Fusion**): a **key set**, the keys where that program differs from **Swarf's own**, laid between Swarf's own and **your own keys**. **Navigation as in…** a program (**Navigation as in SOLIDWORKS**): a navigation preset, named for the program whose mouse it follows, in place of a bare preset name; **Swarf's own** is the default of each. A key's **source** on the keys page: Swarf's own, the set or your own. Other programs' names are plain text, never a logo, under one **trademark line** on the keys page and in the guide: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them." **Single-letter keys**: the setting that turns every one-character key off. **Repeat <command>** ("Repeat Fillet"; Enter in the view, the view's menu's first entry, "Repeated: Fillet" on the status line): the last command that made or edited, started again on the selection now; not the **Repeat** node (`flow.repeat`), which is a loop. Not "keymap", "scheme", "profile" or "compatible with" where a maker reads it (*settled*, owner, 1 December 2026, D2 and D7) | C15, C17 |
+| (new) | **Report a problem…**: the one way to report, a zip of the document, the fault log and the versions, shown to the maker, then a mail to swarf@renegadedynamics.co.uk they send themselves, the zip attached by hand. **Machine-translated**: a language translated by AI and not yet reviewed by a native speaker, said in that language. **Coming from…** a program: the guide's pages on what is the same and what differs, in ideas and in keys. **What Swarf isn't (yet)**: the website's page on what Swarf doesn't do, why, and when it might. **The tour**: the optional walk through Swarf's main features on a real part, offered after the guided first project. A FreeCAD document is **imported as its final shapes**, never "converted" (*settled*, owner, 1 December 2026) | C23, C28, C31 |
 | (new) | **Roll**: the view turned about the line of sight, the camera's third angle (Alt+Left, Alt+Right; "Rolled 30°" on the status line). **Level the view** (Alt+Up, the view's menu, the level button beside the view cube): the roll taken away, nothing else changed. Not "twist", "spin" or "bank" where a maker reads it (*settled*, owner, 1 December 2026) | C15, C17 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
@@ -295,8 +296,18 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.13`** (30 November 2026,
-  `kerf/offline-13`), Kerf's `integration/offline` at 3893948b3, which adds to offline.12 an offset's size checked against a
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.14`** (1 December 2026,
+  `kerf/offline-14`), Kerf's `integration/offline` at 2a7191d6e, which adds to offline.13 2D fillet and chamfer failures in
+  plain words, each naming its corner by its point, with a bug in Kerf's port sorted from OCCT's own failure and reported
+  after the size asked's own failure, by a notice of its own (K-39, decisions 12301 to 12304: `fillet.too-small`,
+  `fillet.leaves-sliver`, `fillet.interrupted`, `modeling.fillet-interrupted`, `Diagnostic.IsKernelBug`; C10's *Changed*
+  of 1 December, `kerf/offline-14`), a draft's failure in plain words (12303, `draft.face-failed` unchanged), and a
+  proved-bounds core nothing calls yet (K-40b, PR 1). Swarf compiled unchanged. Probed against offline.13, the topology
+  probe's models (109 printed) come out alike line for line, to the last bit, boxes included, and Check fit's cases give
+  the same kinds, codes, words and figures to the last bit, so K-40b's core moves nothing; but the probe has no sketch with
+  a curve rounded, and Round corners **changes saved results**: a sketch with a circle or ellipse in it now rounds where
+  it failed (C10's *Changed* of 1 December). offline.13 (30 November 2026,
+  `kerf/offline-13`), Kerf's `integration/offline` at 3893948b3, added to offline.12 an offset's size checked against a
   proved enclosure, so a solid turned from a spline shells where it was refused (K-34, decision 12101; C10's *Changed* of
   30 November, `kerf/offline-13`), loose boxes that hold what they bound across a periodic surface's seam and on a part
   of a Bézier surface (K-40, decisions 12401 to 12406; an optimal box can still fall short where `AdjustFaceBox` cuts it,
@@ -1704,6 +1715,97 @@ meets it may take it for the whole curve, or fail", so worded as Kerf names the 
 first, `sketching.degenerate`), for a sketch or an import as "A curve of the sketch is a piece of a circle or other closed
 curve too short …", and for any other operation as an edge it made, "Change a size … a little", never "draw a line"
 (`ImportTests`).
+
+*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, Kerf 0.10.0-offline.14, its decisions 12301 to 12304):
+**a bug in Kerf is said as one, never as the maker's size, by one rule for every search and judgement Swarf makes over
+Kerf's results.** Kerf sorts a 2D fillet's or chamfer's failure into OCCT's own and a bug in its port (`engine.fault`),
+and where a step after the size asked (a larger size tried, a corner built alone, a face read for a sliver) meets a bug,
+composes the failure as the size asked's own, then a notice (`fillet.interrupted` in the kernel,
+`modeling.fillet-interrupted` in Kerf.Modeling), then the fault's own entries. Swarf read the first entry alone, so the
+notice and the fault were dropped, and a fault met by the size asked itself read, on a fillet, as "Try a smaller size";
+and Swarf's own searches over Kerf's trials (a chamfer of two figures, a taper, a pattern's step) took a fault as a figure
+that doesn't fit: a 20 × 10 rectangle 10 mm long at 5°, its taper faulting in Kerf, was refused "Make the taper smaller",
+the fault's words dropped (the review of `kerf/offline-14`).
+
+**The rule** (`KerfFaults`, in the code the exported program shares, read by code, never by words):
+- **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
+  `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
+  given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
+  asked `KerfFaults.IsKerfBug` (Kerf's `Diagnostic.IsKernelBug`: an argument out of range among them; or a failure holding a
+  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. A refusal made from a
+  failed Kerf result with advice for another figure asks `Check` first too: a thread's cut ("Try another Allowance…"), its
+  chamfered start's ring ("Leave the Chamfered start off"), a nut trap's pocket ("Try another Allowance or Turn…"). Each
+  throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. A selector's steps
+  are held to it too, and stay a `SelectorException`, so State and the app catch it unchanged: Kerf faulting as it applies
+  them, or as Swarf applies them one more at a time to find the step that doesn't apply, is "Kerf couldn't apply the
+  selector's steps: it met a fault of its own, a bug in Kerf, not a problem with the steps or the shape", never a step said
+  not to suit the shapes. (An export's mesh and write, which advise no other figure, still say Kerf's failure as their own,
+  the fault's words beneath.)
+- **What is said.** Where the figure asked met it, the bug, as Kerf's diagnostics give it: "Kerf couldn't build this
+  extrusion: it met a fault of its own, a bug in Kerf, not a problem with your model.", asking for a report. Where a step after it did, the figure asked's own failure, then Swarf's notice
+  `swarf.search-interrupted` ("While Swarf tried a taper of 30° over 10 mm, to find what fits, Kerf met a fault (a bug);
+  its details follow."), then the fault: the chamfer's own Kerf failure (`KerfFaulted.Composed`), or the taper's own as its
+  judgement found it, a Swarf refusal carrying the notice and fault in `Refused.Diagnostics` (`KerfFaulted.After`), which
+  `ErrorValue.Of(Refused)` says with "While this was looked into further, Kerf met a fault of its own, a bug in Kerf …" and
+  "And report Kerf's fault". A fault in a check with no failure of its own (the offset the judgement asks first) is "Swarf
+  couldn't finish the extrusion: Kerf met a fault of its own …". No figure from a search cut short is given.
+- **In the detail, in Kerf's order, each once.** An error keeps the first entry's code and words and the places of the
+  entries before the notice (its corner was only being tried); the notice's and the fault's words follow, so the inspector,
+  a node's tooltip, the problems list, the assistants and the command line, which all show the detail, keep the order.
+  Every refusal becomes an error through `ErrorValue.Of`, so none drops it.
+- **Kerf's own words are kept.** Kerf.Modeling's 3D fillet and chamfer still word a fault as any failure, "…failed; try a
+  smaller radius, or MaxFillet …" (K-39 sorted only the 2D ones: request 63). Swarf doesn't hold them back, as they are
+  Kerf's, beneath; for a fillet or chamfer (the operation, or Kerf's fillet or chamfer code), whose words advise one, its
+  message adds "No size Kerf's words below suggest is known to help."
+- **Doubt is not least.** A pattern's step that stands its copies apart is found by halving, each Boolean in doubt taken as
+  overlapping, so the step found, every pair at it surely clear, is one that clears; where any Boolean on the way was in
+  doubt it isn't known to be the least and is said so ("A Spacing of 10 mm stands them apart (Kerf left some spacings Swarf
+  tried on the way in doubt, so a smaller one may too)"); a ring's turn is never called least. Where no turn is given and a
+  Boolean was in doubt, the ring says that, never that copies meet copies further apart.
+
+A chamfer of two figures Kerf finds too large is said by both ("A chamfer with lengths of 2 mm and 25 mm is too large for
+its edge"), as Kerf's limit is of whichever length it found too large. A face the taper can't be built for alone is said to
+have free-form curves only where it has them. No input is known to make Kerf fault, so the tests plant Kerf's own
+diagnostic of a bug's exception where Swarf reads each result (`KerfSeam.Faults`, by site: the taper asked, a trial, a face
+tapered alone, a question, a Boolean, a chamfer), and show each site's words; with the rule turned off, seven of them fail
+(`KerfFaultTests`).
+
+**Round corners changed results** (decision 12304): a sketch with a circle or ellipse in it, given every vertex, failed
+("Vertex must connect exactly two edges", the curve's seam) on offline.13, and now rounds its corners and leaves the
+smooth seam as it is: a 20 square less a circle of 3 rounds to 400 − 4r²(1 − π/4) − 9π (370.867 at 1, 364 at 3; the
+disc the drawing also makes, 9π, whole). Only a closed curve kinked at its seam (a closed spline that isn't periodic) still
+fails, `modeling.fillet-failed`, saying why. A radius from 1e-12 to 1e-6 on a square fails `modeling.fillet-failed`,
+naming a radius shown to build, where it failed `construction.disconnected-wire`. **This changes saved models' results**
+(an error is now a sketch), allowed before 1.0. Kerf's other new words (one that all but uses an edge up, one that overruns
+it) reach a maker through Round corners as "Kerf couldn't build this rounding." with Kerf's words beneath; Swarf meets the
+kernel's 2D codes (`fillet.too-small`, `fillet.leaves-sliver`) only through a 2D chamfer, which it doesn't offer.
+
+*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, the owner's ruling of 1 December 2026): **a check made after a
+node has built that meets a bug in Kerf keeps the node's result, with a warning as serious as an error.** The fault rule
+above ends Swarf's own work at a fault; where that work is a check of a result already made, failing the node would take
+the part away for a question about it, where a doubt only warned. So the part is kept, and what the check left open is said as unknown, what was
+established before the fault as known: "This pattern's copies overlap each other: their joined volume is less than theirs
+together. Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's
+fault." (a pattern's Booleans are asked only once its joined volume shows the overlap; a mirror's, once it has the solid's
+volume and box; a hole's, a nut trap's and a placed part's establish nothing first: "A check on this hole met a bug in
+Kerf, so what it cuts behind the face it starts on isn't known. …") (`Notice.Unchecked`; a nut trap's `Finding.Unchecked`, in the exported code), under `swarf.search-interrupted`, with
+Swarf's notice of the step and the fault's own words beneath, in Kerf's order. Such a warning is **grave**
+(`Notice.Grave`, a new severity a warning carries): shown as an error is wherever warnings are shown, the graph's row in
+the error's colour (and a group's own mark and tooltip, "1 node inside warned as seriously as an error", apart from those
+that failed), the view's count of problems, the problems list (its entry, its label "Warning, as serious as an error", its
+count "2 errors, and 1 warning as serious as an error"), the inspector, a hover's words, the assistants' and the command
+line's "WARNING, AS SERIOUS AS AN ERROR" and their summary ("0 errors, 1 warning (it is as serious as an error).").
+**It never vanishes downstream:** it travels with what is made from its node, as a warning raised to travel does
+(`Notice.RaisedAt`, C24), so a Join of the pattern is marked too and the problems list says it once, where it was raised;
+and an export's notes and Check fit say every grave warning on what they take, or on anything it was made from, or a whole
+model's list items, first, naming the node it was raised at ("On row (node 2): …", `GraveWarnings.On`). The checks
+it covers: a pattern's overlap, its search for a step that stands the copies apart, whether its copies land on the solid
+and whether each met its target; a mirror's landing on the solid; a hole's cut behind its start face (a threaded or nut
+hole's too); a nut trap's check of its pockets and slots and of each nut's way in; a placed part's overlap. Nothing after
+treats the result as checked: no overlap, step or cut behind is said of it. A fault while building the result itself, or in
+a search for the figure asked, still fails the node, as above. Tested at each kind of site with `KerfSeam.Faults`: the part
+kept, the warning grave with the fault's words, in words (`GraveWarningTests`) and in the app's colours
+(`GraveWarningUiTests`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -4086,6 +4188,17 @@ the variable, so each test names a data folder of its own, made for it and remov
 a variable of the whole process or touches the maker's. A row the tools are asked to keep or forget that can't be
 written to the preferences fails the call, saying so (on the command line, exit 1), never only a note for this run.
 
+*Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers", item 1): **Report a problem
+gathers what a report needs and sends nothing itself.** One entry, **Report a problem…** (the palette, About Swarf, and
+the button under a fault's message, which until now opened the issues page), builds a zip: the open document as saved
+or as it stands, the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
+system, the head). Before anything leaves the machine it **shows what the zip holds**, file by file. Then it opens the
+maker's mail program on a message to **swarf@renegadedynamics.co.uk**, its subject and body filled in (the versions,
+and headings for the steps, what was expected and what happened), and opens the zip's folder, so the maker attaches it
+by hand: a mail link can't carry a file. **Nothing is sent without the maker**, and nothing goes anywhere else. In the
+browser the zip is downloaded, and the mail link opened as on the desktop. The guide's "Reporting a problem" page
+says the same.
+
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
 "Legible failure"; its keys accepted by the owner the same day). On D17's data (C10), in both heads; the command
@@ -4143,6 +4256,13 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   raised, with the nodes carrying it folded under it ("2 nodes made with it carry this"), as a failure is with what
   waits on it; `check` names them ("Carried by what is made with it: …"). Where the node it was raised at doesn't say
   it, each that carries it does, never hidden.
+- *Added* (*proposed*, 1 December 2026, `kerf/offline-14`): **a grave warning travels too, and nothing that holds a value
+  stops one.** A warning as serious as an error (C10: a check that met a bug in Kerf) is raised to travel at its node. The
+  evaluator gathers a value's travelling warnings from a list's items and a group's values at any depth, as a list or group
+  keeps what it holds on its items, so a Join whose tool is a List of a Move of the warned node carries it (it was lost
+  there, for a model edge's warning too); and a List or Group node says those it holds as its own, so its row and the
+  inspector mark it, the list still saying each once, where raised. Two warnings in the same words raised at two nodes are
+  two (`Notice` equality includes `RaisedAt`), each named.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
@@ -4684,7 +4804,12 @@ node after the selected one, named after the file, one undo step. Every head imp
   two meet along a segment of some length, so crossings at whole-number coordinates, through edges and corners, are found,
   and touching faces, a corner on a face or faces in one plane are not crossings; checked up to 200,000 triangles, said
   beyond), separate pieces (a shell inside a shell is two). STL says no unit: millimetres, said with the size
-  (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. Text with a byte-order mark or a
+  (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. *Changed* (*settled*, owner, 1 December 2026,
+  before 1.0, "Switching, annoyances and reviewers", item 4; not yet built): **every STL import asks its unit**, as an
+  STL says none: millimetres, inches or centimetres, **Swarf's guess from the mesh's size chosen already**, and the
+  answer kept on the machine as the next import's default. The one exception to "the simple case asks nothing" (above):
+  a wrong unit is a part 25.4 or 10 times wrong, which no one should find at the slicer. The inspector's Unit still
+  changes it afterwards. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
@@ -4978,6 +5103,17 @@ node after the selected one, named after the file, one undo step. Every head imp
   and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
   **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
   `swarf export` and the assistants' tool (all through `Exports`) and Core's own export of a graph alike ("kept, lid").
+- **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; not yet
+  built): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
+  solid, a body named from the document's own label, with no history (no sketches, no features, no expressions). It is a
+  file like any other here: kept in the document or beside it, read and refused by the rules above (a zip, so bounded
+  before it is opened, as a 3MF is), and followed when it changes. What the document holds that isn't a solid is left
+  out and said. **Its history is a spike's question** (`spike/freecad-history`, in parallel): whether Sketcher sketches,
+  Pad, Pocket, Revolve, Fillet, Chamfer, Part's primitives and Booleans, and spreadsheet cells and expressions can become
+  a Swarf graph; FreeCAD's references by number ("Edge7") turned into Swarf's selectors by matching geometry against the
+  shape each feature stored; a feature that can't be translated brought in as a solid from its stored shape, with a
+  warning naming it; and the rebuilt graph checked against FreeCAD's final shape, a mismatch loud. The owner decides from
+  its write-up whether history comes before 1.0.
 - **A reference image** (*added* 23 November 2026, *proposed*; the roadmap's "a reference image scaled by two points";
   *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
   **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
@@ -5563,6 +5699,25 @@ counted, naming the bodies and pairs it arose in, with Kerf's code ("Kerf warns 
 Kerf: …"), never among what wasn't checked. The summary adds "Kerf warned in the check (n)", and with no overlap says "no
 overlap found, though Kerf warned", never the sure "nothing overlaps": a pair cleared by its boxes rests on boxes Kerf may
 one day warn of (K-40b).
+
+**C31. Text a maker reads can be translated.** *Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances
+and reviewers", item 2; not yet built). English, as Swarf writes it (British), is the source; every other language is a
+translation of it.
+
+- **Every word a maker reads is in resource files**, never in code: Swarf's interface, its messages and warnings, the
+  names assistive technology reads (C26), and Kerf's messages, which Kerf moves into resources of its own (Kerf's work,
+  asked of it, not done from here).
+- **A glossary for each language** keeps the vocabulary rules of this document's glossary: one word per idea, the words
+  a maker reads and the words not to use, each with its chosen translation, so "node", "suppress" or "the rest of the
+  model" read the same everywhere in that language.
+- **What stays English:** codes (`swarf.mesh-open`, `modeling.fillet-failed`), the file format and its keys, operation
+  ids, the exported C#, and the names of the assistants' tools. A translated message carries its code unchanged, so a
+  report can be read whatever the language.
+- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified
+  Chinese. They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
+  language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
+- *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
+  blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own.
 
 ## The viewer
 

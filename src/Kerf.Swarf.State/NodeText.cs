@@ -404,9 +404,14 @@ public static class NodeText
                   error.IsNotRun && error.Cause is { } cause && graph?.Find(cause) is { } place ? place.Node.Name ?? Tree.Label(graph, cause) : null),
         }.Concat(error.Warnings.Select(Explained))); // the warnings Kerf raised before it failed
 
-    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error.</summary>
+    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error; a grave one
+    /// (<see cref="Notice.Grave"/>) labelled as being as serious as an error.</summary>
     public static string Explained(Notice warning) =>
-        Lines(warning.Message, warning.Try, warning.Where, warning.Detail, false, warning.Count, null);
+        (warning.Grave ? GraveLabel + ": " : "") + Lines(warning.Message, warning.Try, warning.Where, warning.Detail, false, warning.Count, null);
+
+    /// <summary>How a warning as serious as an error (<see cref="Notice.Grave"/>) is labelled wherever warnings are listed in
+    /// words: the problems list, the assistants, the command line.</summary>
+    public const string GraveLabel = "Warning, as serious as an error";
 
     /// <summary>The places a problem concerns, in words: the first few, and how many more.</summary>
     public static string Places(IReadOnlyList<Place> where) =>

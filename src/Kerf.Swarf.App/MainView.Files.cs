@@ -428,7 +428,7 @@ public sealed partial class MainView
     {
         var label = Tree.Label(s.Graph, file.Node);
         var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export)}.";
-        var said = string.Concat(file.Warnings.Select(w => $" {w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
+        var said = string.Concat(file.Warnings.Select(w => $" {(w.Grave ? NodeText.GraveLabel + ". " : "")}{w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
         var beside = more is { Count: > 0 } ? string.Concat(more.Select(m => $" {m}.")) : "";
         // What is neither a warning nor a refusal (the print checks not run on it): said, quietly, after.
         var remarks = string.Concat(file.Remarks.Select(r => $" {r}"));
@@ -436,7 +436,9 @@ public sealed partial class MainView
         // The choice where the maker is: a part turned for printing can go out again as drawn, from the message itself.
         (string, string, Action)? action = hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again)
             : file.Turned && asDrawn is not null ? ("Export again as drawn", "ExportAsDrawn", asDrawn) : null;
-        ShowMessage(message + said + beside + remarks, error: false, warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
+        // A grave warning on what was exported (a check that met a bug in Kerf, on it or on what it was made from) is said as
+        // seriously as an error.
+        ShowMessage(message + said + beside + remarks, error: file.Warnings.Any(w => w.Grave), warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
                     action: action, now: true);
     }
 

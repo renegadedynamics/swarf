@@ -513,7 +513,7 @@ public static partial class BuiltIn
         }
         catch (Refused refused)
         {
-            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+            return ErrorValue.Of(refused);
         }
 
         // A threaded hole is one cut of its tools, the lead-in among them, but its mouth's and far end's plain bores are a
@@ -578,7 +578,7 @@ public static partial class BuiltIn
         }
         catch (Refused refused)
         {
-            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+            return ErrorValue.Of(refused);
         }
 
         // Where each pocket is, for the print checks' advice about it (found again on the part they check).
@@ -597,7 +597,7 @@ public static partial class BuiltIn
                 };
             })],
         };
-        var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
+        var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try, Grave = f.Grave, Detail = f.Detail }).ToList();
         if (cut.Solids().Count > target.Solids().Count)
         {
             warnings.Insert(0, new Notice(CutApart, $"Cutting the nut trap from the target leaves {cut.Solids().Count} separate solids, where the target was " +
@@ -657,6 +657,20 @@ public static partial class BuiltIn
     /// </para>
     /// </summary>
     private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why = null)
+    {
+        // Made after the hole is cut: a bug in Kerf met here keeps the hole and says what isn't known, as seriously as an
+        // error (Notice.Unchecked; the owner's ruling of 1 December 2026).
+        try
+        {
+            return Behind(target, hole, locations, points, why);
+        }
+        catch (KerfFaulted fault)
+        {
+            return Notice.Unchecked(fault, "hole", "what it cuts behind the face it starts on");
+        }
+    }
+
+    private static Notice? Behind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why)
     {
         var box = hole.Shape.Bounds();
         if (box.Max.Z <= 1e-9)
@@ -790,6 +804,12 @@ public static partial class BuiltIn
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)
         {
+            // A bug in Kerf is no answer to take the safe side of (KerfFaults): it ends the work.
+            if (KerfFaults.IsKerfBug(e))
+            {
+                throw KerfFaults.Of(e, "the cut behind the hole's start face, to work out what it takes off");
+            }
+
             return behind;
         }
     }

@@ -791,7 +791,7 @@ public sealed partial class GraphPanel : UserControl
             return;
         }
 
-        int failed = 0, warned = 0, working = 0, assistant = 0, suppressed = 0;
+        int failed = 0, grave = 0, warned = 0, working = 0, assistant = 0, suppressed = 0;
         foreach (var id in hidden)
         {
             switch (s.ResultOf(id))
@@ -801,6 +801,11 @@ public sealed partial class GraphPanel : UserControl
                     break;
                 case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
                     failed++;
+                    break;
+                case { Warnings.Count: > 0 } graveOrNot when graveOrNot.Warnings.Any(w => w.Grave):
+                    // A grave warning (a check that met a bug in Kerf) is marked in the error's colour, counted apart: its
+                    // node kept its result, so it didn't fail.
+                    grave++;
                     break;
                 case { Warnings.Count: > 0 }:
                     warned++;
@@ -832,6 +837,7 @@ public sealed partial class GraphPanel : UserControl
         }
 
         Add(Icons.CircleAlert, Tokens.Error, failed, "failed", "FailedInside");
+        Add(Icons.CircleAlert, Tokens.Error, grave, "warned as seriously as an error (a check that met a bug in Kerf; the result kept)", "GraveInside");
         Add(Icons.CircleAlert, Tokens.Warning, warned, "warned", "WarnedInside");
         Add(Icons.LoaderCircle, Tokens.Muted, working, "still being worked out", "WorkingInside");
         Add(Icons.Sparkles, Tokens.Accent, assistant, "added or changed by an assistant", "AssistantInside");
@@ -904,10 +910,16 @@ public sealed partial class GraphPanel : UserControl
         }
 
         var failed = hidden.Count(id => s.ResultOf(id) is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") });
-        var warnedInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 });
+        var graveInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 } v && v.Warnings.Any(w => w.Grave));
+        var warnedInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 }) - graveInside;
         if (failed > 0)
         {
             words.Add($"{failed} node{(failed == 1 ? "" : "s")} inside failed");
+        }
+
+        if (graveInside > 0)
+        {
+            words.Add($"{graveInside} node{(graveInside == 1 ? "" : "s")} inside warned as seriously as an error");
         }
 
         if (warnedInside > 0)
@@ -949,11 +961,17 @@ public sealed partial class GraphPanel : UserControl
                 ToolTip.SetTip(panel, Tip(ProblemText.Of(s, id, e)));
                 return panel;
             case { Warnings.Count: > 0 }:
-                // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector.
-                var mark = Icons.Create(Icons.CircleAlert, 14, Tokens.Warning);
+                // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector. A grave warning (a
+                // check that met a bug in Kerf) is marked in the error's colour, as the owner ruled (1 December 2026).
+                var grave = value.Warnings.Any(w => w.Grave);
+                var mark = Icons.Create(Icons.CircleAlert, 14, grave ? Tokens.Error : Tokens.Warning);
                 mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(mark, Dock.Left);
-                var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
+                var warned = new DockPanel
+                {
+                    Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, grave ? Tokens.Error : Tokens.Warning) },
+                    Name = grave ? "WarnedGravely" : "Warned",
+                };
                 ToolTip.SetTip(warned, Tip(string.Join("\n\n", value.Warnings.Select(ProblemText.Of))));
                 return warned;
             case PartValue part when VolumeWarned(part) is { Count: > 0 } volumeSaid:

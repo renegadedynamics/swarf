@@ -37,7 +37,27 @@ public static partial class BuiltIn
             var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
             var mirrored = Kerf.Modeling.Operations.Mirror(shape, plane);
             var result = Combined(i, "mirror", mirrored);
-            var onto = result is PartValue ? OntoItself(shape, mirrored) : false;
+            bool? onto;
+            try
+            {
+                onto = result is PartValue ? OntoItself(shape, mirrored) : false;
+            }
+            catch (KerfFaulted fault)
+            {
+                // A check after the mirror was built met a bug in Kerf: the mirror is kept, the check said unknown, as
+                // seriously as an error (the owner's ruling of 1 December 2026).
+                // OntoItself asks Kerf only once the mirror has the solid's volume and box, which are so known.
+                return result with
+                {
+                    Warnings =
+                    [
+                        .. result.Warnings,
+                        Notice.Unchecked(fault, "The mirror has the solid's volume and box, but whether it fills the solid's own space isn't known: a check on it met a " +
+                                                "bug in Kerf. Report Kerf's fault."),
+                    ],
+                };
+            }
+
             if (onto is null)
             {
                 // Kerf left in doubt whether the mirror fills the solid's own space: that it may is said, never decided.
@@ -245,7 +265,7 @@ public static partial class BuiltIn
             }
             catch (Refused refused)
             {
-                return new ErrorValue(refused.Code, refused.Said) { Input = "path", Try = refused.Try };
+                return ErrorValue.Of(refused) with { Input = "path" };
             }
 
             var copies = places.Select(p => (Shape)(p * shape).Shape).ToList();
@@ -328,7 +348,7 @@ public static partial class BuiltIn
     // it, the copies' own way (a negative Spacing runs back); first to last, a Count that fits too, where the copies at it
     // are checked to clear. The least where the step found for neighbours clears every pair; else the solid's length along
     // the Direction, which always does, given as no more than that.
-    private static string RowApart(Checks.Overlapping overlap, double spacing, int count, bool whole)
+    internal static string RowApart(Checks.Overlapping overlap, double spacing, int count, bool whole)
     {
         if (overlap.Clear is not { } clear)
         {
@@ -339,9 +359,11 @@ public static partial class BuiltIn
         var sign = spacing < 0 ? -1 : 1;
         var what = whole ? "Spacing, first to last," : "Spacing";
         var given = whole ? c * (count - 1) : c;
-        var said = clear.Least
+        var said = clear is { Least: true, InDoubt: false }
             ? $"The least {what} that stands them apart is {Checks.Figure(sign * given)} mm"
-            : $"A {what} of {Checks.Figure(sign * given)} mm or more stands them apart, as the solid is {Checks.Figure(c)} mm long along the Direction";
+            : clear.Least
+                ? $"A {what} of {Checks.Figure(sign * given)} mm stands them apart (Kerf left some spacings Swarf tried on the way in doubt, so a smaller one may too)"
+                : $"A {what} of {Checks.Figure(sign * given)} mm or more stands them apart, as the solid is {Checks.Figure(c)} mm long along the Direction";
         if (!whole)
         {
             return said + ".";
@@ -358,12 +380,14 @@ public static partial class BuiltIn
     // the copies at it are checked to clear. Moving the solid further from the axis always helps. A turn found about an
     // axis isn't said to be the least: turning isn't sliding, and a solid may clear its copy at a smaller turn than one
     // it overlaps at, so the turn found is one that clears, not the least that does.
-    private static string RingApart(Checks.Overlapping overlap, double angle, int count)
+    internal static string RingApart(Checks.Overlapping overlap, double angle, int count)
     {
         const string further = "move the solid further from the axis";
         if (overlap.Clear is not { } clear)
         {
-            return overlap.Unsure
+            return overlap is { Unsure: true, InDoubt: true }
+                ? $"Kerf left a Boolean in doubt while Swarf looked for a turn that stands every pair of copies apart, and no turn is given as one that does: {further}, or give a smaller Count."
+                : overlap.Unsure
                 ? $"The copies meet copies other than their neighbours, so no turn is given as one that stands them all apart: {further}, or give a smaller Count."
                 : $"No turn up to half a turn was found that stands two copies apart as the solid lies: {further}.";
         }
@@ -536,11 +560,23 @@ public static partial class BuiltIn
         result = part with { Copies = [.. places.Select(RigidTransform.Of)] };
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
-        var warning = list.Count == 0
-            ? new Notice(PatternOne, Checks.PatternOneSaid) { Try = Checks.PatternOneTry }
-            : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
-                ? new Notice(PatternSame, Checks.PatternSameSaid) { Try = same }
-                : null;
+        // The checks below are made after the pattern is built: one that meets a bug in Kerf keeps the pattern and says what
+        // isn't known, as seriously as an error (Notice.Unchecked; the owner's ruling of 1 December 2026), never as clear.
+        Notice? warning;
+        try
+        {
+            warning = list.Count == 0
+                ? new Notice(PatternOne, Checks.PatternOneSaid) { Try = Checks.PatternOneTry }
+                : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
+                    ? new Notice(PatternSame, Checks.PatternSameSaid) { Try = same }
+                    : null;
+        }
+        catch (KerfFaulted fault)
+        {
+            // The joined volume, the solid's own, is known before the check that met the fault.
+            warning = Notice.Unchecked(fault, "This pattern adds nothing to the solid's volume, but whether its copies all land on the solid itself isn't known: " +
+                                              "a check on it met a bug in Kerf. Report Kerf's fault.");
+        }
         if (warning is not null)
         {
             // That the pattern adds nothing to the solid is the news; that joining it to the solid added nothing follows.
@@ -550,13 +586,38 @@ public static partial class BuiltIn
         // Copies that run into each other are joined where they meet, and said (the owner's ruling, 24 November 2026), unless
         // they are meant to.
         var meant = i[MeantToOverlapName] is BooleanValue { Boolean: true };
-        List<Notice> said = !meant && joined.TryGetValue(out var whole) && Checks.Overlap(shape, list, whole, spread) is { } overlap
-            ? [new Notice(CopiesOverlap, overlap.Said)
-            {
-                Try = $"{apart(overlap)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
-            }]
-            : [];
-        said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
+        List<Notice> said;
+        try
+        {
+            said = !meant && joined.TryGetValue(out var whole) && Checks.Overlap(shape, list, whole, spread) is { } overlap
+                ? [new Notice(CopiesOverlap, overlap.Said)
+                {
+                    Try = $"{apart(overlap)} If they're meant to overlap, switch on Meant to overlap (under More options), which says nothing of it.",
+                }]
+                : [];
+        }
+        catch (KerfFaulted fault)
+        {
+            // Checks.Overlap asks Kerf's Booleans only once the joined volume has shown less than the copies' together: so
+            // that they overlap is known, and only which do, and what stands them apart, is left open by the fault. A shape
+            // of several solids may have its own pieces overlap, which the volume can't tell from the copies.
+            said =
+            [
+                Notice.Unchecked(fault, (shape.Solids().Count == 1
+                    ? "This pattern's copies overlap each other: their joined volume is less than theirs together. "
+                    : "This pattern's copies, or the solid's own pieces, overlap: the joined volume is less than theirs together. ") +
+                    "Which of them do, and what stands them apart, isn't known: a check on it met a bug in Kerf. Report Kerf's fault."),
+            ];
+        }
+
+        try
+        {
+            said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
+        }
+        catch (KerfFaulted fault)
+        {
+            said.Add(Notice.Unchecked(fault, "pattern", "whether every copy met the target"));
+        }
         return said.Count > 0 ? result with { Warnings = [.. result.Warnings, .. said] } : result;
     }
 

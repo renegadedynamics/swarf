@@ -970,7 +970,7 @@ public sealed partial class ModelView : UserControl
     private void ShowCount()
     {
         var p = Problems.Current;
-        var (text, colour) = p.Items.Count > 0 ? (p.Counted.Replace(" and ", ", ", StringComparison.Ordinal), p.Errors > 0 ? Tokens.Error : Tokens.Warning)
+        var (text, colour) = p.Items.Count > 0 ? (p.Counted.Replace(", and ", ", ", StringComparison.Ordinal).Replace(" and ", ", ", StringComparison.Ordinal), p.Errors + p.Grave > 0 ? Tokens.Error : Tokens.Warning)
             : p.Working ? ("Working…", Tokens.Muted)
             : ("No problems", Tokens.Muted);
         var label = Ui.Text(text, Tokens.TextSmall, colour, p.Items.Count > 0 ? FontWeight.SemiBold : FontWeight.Normal);

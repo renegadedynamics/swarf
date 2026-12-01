@@ -229,6 +229,13 @@ public sealed class FitPanel : UserControl
             _body.Children.Add(Wrapped("Out of date: the model has changed since this was found, so it isn't drawn on it. Check fit again for the model as it is now.", Tokens.Warning).Named("FitChecksStale"));
         }
 
+        // What was checked carries a warning as serious as an error (a check of its own that met a bug in Kerf): said first, in
+        // the error's colour, as nothing here makes up for it (the owner's ruling of 1 December 2026).
+        foreach (var grave in report.Grave)
+        {
+            _body.Children.Add(Wrapped($"{NodeText.GraveLabel}. {grave.Message}", Tokens.Error).Named("FitGrave"));
+        }
+
         var asked = _only is { Count: > 0 } only ? $", the pairs among {string.Join(", ", only)}" : "";
         _body.Children.Add(Wrapped($"Checked: {Lower(report.What)}, {(report.Bodies.Count == 1 ? "1 body" : $"{report.Bodies.Count} bodies")}{asked}.", Tokens.Text));
         _body.Children.Add(Gap(report));
