@@ -4001,7 +4001,11 @@ written inline in an argument.
     answered** (`first-run.program`: `answered` or `later`, the machine's preferences on the desktop, the page's storage in
     a browser, so once in each browser and each address). **A maker who chose already isn't asked**: one with
     `view.navigation`, `keys.set` or keys of their own kept. A set or a preset chosen on the keys page while it waits
-    answers it, and it is withdrawn; the Mac's question then waits until the next start. **Shown is put off**: the answer
+    answers it, and it is withdrawn; the Mac's question then waits until the next start. **Two starts at once** (two tabs,
+    two desktop windows; *proposed*, the Keys 5 follow-ups, 2 December 2026) share the answer: `later` is written only where
+    what's kept, read afresh at that moment (`IPreferences.SetUnless`, the desktop's file read again under its lock), isn't
+    `answered` already, both when the question is shown (not shown then) and on Ask me later or Esc (which then says it was
+    answered in another window, and that this one keeps the keys and mouse it started with until the next start). **Shown is put off**: the answer
     is kept `later` as soon as the question is shown, so a run that ends with it unanswered asks again, and whether the
     maker chose already is asked only of one from before the question (nothing kept of it), so a checkbox ticked on the
     keys page, which keeps the navigation and the keys whole, never silences it (the review, round 1). The keys page, open

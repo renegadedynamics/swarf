@@ -23,7 +23,7 @@ public sealed class FirstRunUiTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
-    private static async Task<(Window Window, MainView View)> Open(MemoryPreferences preferences, KeyPlatform platform = KeyPlatform.Windows, bool ask = true)
+    private static async Task<(Window Window, MainView View)> Open(IPreferences preferences, KeyPlatform platform = KeyPlatform.Windows, bool ask = true)
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { Head = KeyHead.Desktop, Platform = platform };
         preferences.Set("welcome-seen", "yes");
@@ -315,5 +315,125 @@ public sealed class FirstRunUiTests
         Assert.Equal("fusion", preferences.Get("view.navigation"));
         Assert.Equal("yes", preferences.Get("view.trackpad"));
         window.Close();
+    }
+    // Two starts at once, sharing what's kept: two browser tabs share the page's local storage, read afresh at every look
+    // (a memory store shared stands in for it); two desktop processes share the preferences file, each reading it once as
+    // it starts.
+    private static (Func<IPreferences> Store, Action Done) Shared(bool files)
+    {
+        if (!files)
+        {
+            var shared = new MemoryPreferences();
+            return (() => shared, () => { });
+        }
+
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-first-run-" + Guid.NewGuid().ToString("N"));
+        return (() => new FilePreferences(folder), () =>
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Two_starts_at_once_answered_in_one_then_put_off_in_the_other_stays_answered(bool files, bool esc)
+    {
+        var (store, done) = Shared(files);
+        try
+        {
+            var (windowA, a) = await Open(store());
+            var (windowB, b) = await Open(store());
+            Assert.True(a.FirstRunWaiting);
+            Assert.True(b.FirstRunWaiting);
+
+            Click(a, Answer(FirstRun.Answers[0])); // Fusion
+            await Settle(windowA, a);
+            if (esc)
+            {
+                b.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "FirstRunLater").Focus();
+                await Press(windowB, b, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+            }
+            else
+            {
+                Click(b, "FirstRunLater");
+                await Settle(windowB, b);
+            }
+
+            Assert.False(b.FirstRunWaiting);
+            Assert.Equal("answered", store().Get(FirstRun.ProgramPreference));
+            // Said as it is: not "asks again next time", which it won't.
+            Assert.Contains("answered in another Swarf window", b.Model.Note, StringComparison.Ordinal);
+            windowA.Close();
+            windowB.Close();
+
+            var (again, next) = await Open(store());
+            Assert.False(next.FirstRunWaiting);
+            Assert.Equal("fusion", next.Keys.KeySet.Name);
+            again.Close();
+        }
+        finally
+        {
+            done();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Two_starts_at_once_the_second_asked_after_the_first_answered_isnt_asked_and_puts_nothing_back(bool files)
+    {
+        // The second read what's kept before the first was answered, and asks only after: it reads again before asking.
+        var (store, done) = Shared(files);
+        try
+        {
+            var (windowA, a) = await Open(store());
+            var (windowB, b) = await Open(store(), ask: false);
+            Click(a, Answer(FirstRun.Answers[1])); // Onshape
+            await Settle(windowA, a);
+            b.AskFirstRun();
+            await Settle(windowB, b);
+            Assert.False(b.FirstRunWaiting);
+            Assert.Equal("answered", store().Get(FirstRun.ProgramPreference));
+            windowA.Close();
+            windowB.Close();
+        }
+        finally
+        {
+            done();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task On_a_mac_two_starts_at_once_the_trackpad_answered_in_one_then_put_off_in_the_other_stays_answered(bool files)
+    {
+        var (store, done) = Shared(files);
+        try
+        {
+            store().Set(FirstRun.ProgramPreference, "answered");
+            var (windowA, a) = await Open(store(), KeyPlatform.Mac);
+            var (windowB, b) = await Open(store(), KeyPlatform.Mac);
+            Assert.True(a.FirstRunWaiting);
+            Assert.True(b.FirstRunWaiting);
+            Click(a, "FirstRunTrackpad");
+            await Settle(windowA, a);
+            Click(b, "FirstRunPointerLater");
+            await Settle(windowB, b);
+            Assert.Equal("answered", store().Get(FirstRun.PointerPreference));
+            Assert.Contains("answered in another Swarf window", b.Model.Note, StringComparison.Ordinal);
+            windowA.Close();
+            windowB.Close();
+        }
+        finally
+        {
+            done();
+        }
     }
 }
