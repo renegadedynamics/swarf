@@ -64,6 +64,18 @@ internal static partial class Program
             }
         });
 
+    /// <summary>A view command a VS Code key sent (the extension's keybindings, Keys 5): run, or what it couldn't do said to
+    /// the extension, which shows it.</summary>
+    [JSExport]
+    internal static void View(string command) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (s_view?.Command(command) is { } said)
+            {
+                Problem(said);
+            }
+        });
+
     /// <summary>How the mouse moves the view, from VS Code's settings: a preset's key and whether scrolling is a trackpad's.
     /// One the viewer hasn't got is said to the extension, which shows it, and Swarf's own is used.</summary>
     [JSExport]

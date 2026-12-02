@@ -75,6 +75,13 @@ export class ViewerPanel {
     }
   }
 
+  /** Runs one of the view's commands (a key VS Code reached it by): sent to the viewer, if it's open and ready. */
+  command(id: string): void {
+    if (this.panel && this.ready) {
+      void this.panel.webview.postMessage({ type: 'view', command: id });
+    }
+  }
+
   private flush(): void {
     if (this.panel && this.ready && this.latest) {
       const scene = this.latest;

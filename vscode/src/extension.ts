@@ -84,6 +84,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<SwarfA
 
   context.subscriptions.push(
     vscode.commands.registerCommand('swarf.openViewer', () => viewer.open()),
+    // The view's commands VS Code's keys reach (package.json's keybindings, active only while the viewer is focused, so
+    // VS Code's own Keyboard Shortcuts changes them): each sends its Swarf command id to the viewer.
+    ...Object.entries(viewCommands).map(([command, id]) => vscode.commands.registerCommand(command, () => viewer.command(id))),
     vscode.commands.registerCommand('swarf.viewerAddress', async () => {
       if (!api.listening) {
         void vscode.window.showErrorMessage('The Swarf viewer isn\'t listening: see the Swarf output for why.');
@@ -97,5 +100,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<SwarfA
   );
   return api;
 }
+
+/** The viewer's commands VS Code's keys reach, by their VS Code ids, each with Swarf's own id (Keys 5). */
+export const viewCommands: Record<string, string> = {
+  'swarf.viewer.rollLeft': 'view.roll-left',
+  'swarf.viewer.rollRight': 'view.roll-right',
+  'swarf.viewer.rollLeft90': 'view.roll-left-90',
+  'swarf.viewer.rollRight90': 'view.roll-right-90',
+  'swarf.viewer.level': 'view.level',
+};
 
 export function deactivate(): void {}

@@ -183,6 +183,50 @@ public sealed class ShowView : UserControl
     }
 
     /// <summary>
+    /// The view's commands VS Code's keys reach (Keys 5): the extension contributes keybindings for them, active only while
+    /// this viewer is focused, so VS Code's own Keyboard Shortcuts changes them (the "your own" layer there), and sends the
+    /// command's id; the page handles no key itself, as VS Code is sent every key the viewer gets. Returns what to tell
+    /// the maker where it did nothing (an id this viewer hasn't got, or nothing to level), else null.
+    /// </summary>
+    public string? Command(string id)
+    {
+        switch (id)
+        {
+            case "view.roll-left":
+                Session.Roll(-RollStep);
+                break;
+            case "view.roll-right":
+                Session.Roll(RollStep);
+                break;
+            case "view.roll-left-90":
+                Session.Roll(-90);
+                break;
+            case "view.roll-right-90":
+                Session.Roll(90);
+                break;
+            case "view.level":
+                if (!Session.Level())
+                {
+                    return "The view isn't rolled, so there's nothing to level.";
+                }
+
+                break;
+            default:
+                return $"The Swarf viewer has no command “{id}”.";
+        }
+
+        ShowStatus();
+        return null;
+    }
+
+    /// <summary>The view's commands VS Code's keys reach, by their ids, as Swarf's own keys name them (a test holds the
+    /// extension's keybindings to Swarf's own rows for these).</summary>
+    public static IReadOnlyList<string> Commands { get; } = ["view.roll-left", "view.roll-right", "view.roll-left-90", "view.roll-right-90", "view.level"];
+
+    // A small roll, as the app's Alt+Left gives (the roll ruling in C15).
+    private const float RollStep = 15;
+
+    /// <summary>
     /// Shows a scene as <c>Kerf.Swarf.Show</c> sends it, replacing the last and keeping the camera (the first is fitted).
     /// The problem if it can't be read, also shown over the view, with the last scene kept; else null.
     /// </summary>
