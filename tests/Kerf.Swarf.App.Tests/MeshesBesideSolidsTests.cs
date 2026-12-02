@@ -70,7 +70,7 @@ public sealed class MeshesBesideSolidsTests
         Assert.Equal(2, shown.Items.Count);
         Assert.Single(shown.Items, i => MeshValue.IsMesh(i.Shape));
         Assert.Single(shown.Items, i => i.Shape is Kerf.Modeling.Part);
-        Assert.Contains("2 shapes together", shown.Note, StringComparison.Ordinal);
+        Assert.Contains("2 shapes together", shown.Note?.ToString(), StringComparison.Ordinal);
         // Shown together as an assembly, never a part: nothing reads the mesh's triangles as a solid's faces.
         Assert.IsNotType<Kerf.Modeling.Part>(shown.Shape);
         // And a body each in the view's list, so either can be hidden.

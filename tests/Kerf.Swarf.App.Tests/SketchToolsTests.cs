@@ -373,7 +373,7 @@ public sealed class SketchToolsTests
         await Click(store, 40, 0);
         await Type(store, "25", 38, 2); // right is only 20 long
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("doesn't fit", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("doesn't fit", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(before, Text(store.State));
     }
 
@@ -394,10 +394,10 @@ public sealed class SketchToolsTests
         Assert.Equal(["a", "b"], store.State.Sketching!.Chosen);
         await Type(store, "5", 2, 1);
         var said = store.State.Sketching!.Said!;
-        Assert.True(said.Problem, said.Text);
-        var figure = System.Text.RegularExpressions.Regex.Match(said.Text, @"so a radius under ([0-9.]+) mm fits\.").Groups[1].Value;
+        Assert.True(said.Problem, said.Text.ToString());
+        var figure = System.Text.RegularExpressions.Regex.Match(said.Text.ToString(), @"so a radius under ([0-9.]+) mm fits\.").Groups[1].Value;
         Assert.Equal("4.0414", figure);
-        Assert.True(double.Parse(figure, System.Globalization.CultureInfo.InvariantCulture) <= 7 * Math.Tan(Math.PI / 6), said.Text);
+        Assert.True(double.Parse(figure, System.Globalization.CultureInfo.InvariantCulture) <= 7 * Math.Tan(Math.PI / 6), said.Text.ToString());
 
         // A radius a hair under the figure said is within what the corner's lines reach: never refused as not fitting.
         // (So near the limit the line left is a ten-thousandth long, and the sketch may not solve: said as such, a
@@ -407,7 +407,7 @@ public sealed class SketchToolsTests
         again.Dispatch(s => SketchCommands.Tool(s, SketchTool.Fillet));
         await Click(again, 0, 0);
         await Type(again, under, 2, 1);
-        Assert.DoesNotContain("doesn't fit this corner", again.State.Sketching?.Said?.Text ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("doesn't fit this corner", again.State.Sketching?.Said?.Text.ToString() ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -434,7 +434,7 @@ public sealed class SketchToolsTests
             Assert.True(store.State.Sketching!.Chosen.Count == 2, $"The corner at {corner} wasn't chosen: {store.State.Sketching!.Said?.Text}");
             await Type(store, radius, corner.X, corner.Y);
             var said = store.State.Sketching!.Said!;
-            Assert.False(said.Problem, said.Text);
+            Assert.False(said.Problem, said.Text.ToString());
             Assert.Equal(++arcs, View(store.State).Solution.Entities.OfType<Kerf.Sketching.SketchArc>().Count());
             Assert.Equal(free, Free(store.State));
             Clean(store.State);
@@ -482,8 +482,8 @@ public sealed class SketchToolsTests
         await Click(store, 0, 0);
         var said = store.State.Sketching!.Said!;
         Assert.True(said.Problem);
-        Assert.Contains("three lines end here: a, b and c", said.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("a line, a line", said.Text, StringComparison.Ordinal);
+        Assert.Contains("three lines end here: a, b and c", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("a line, a line", said.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -498,13 +498,13 @@ public sealed class SketchToolsTests
         {
             await Click(store, x, y);
             Assert.True(store.State.Sketching!.Said!.Problem);
-            Assert.Contains("already rounded, by arc1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
-            Assert.Contains("change arc1's radius", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+            Assert.Contains("already rounded, by arc1", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
+            Assert.Contains("change arc1's radius", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         }
 
         await Click(store, 20, 0); // its two lines, one then the other
         await Click(store, 40, 12);
-        Assert.Contains("already rounded, by arc1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("already rounded, by arc1", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Empty(store.State.Sketching!.Chosen);
         Assert.Equal(text, Text(store.State));
     }
@@ -520,8 +520,8 @@ public sealed class SketchToolsTests
         await Click(store, 40, 0);
         await Type(store, "5", 38, 2);
         var said = store.State.Sketching!.Said!;
-        Assert.False(said.Problem, said.Text);
-        Assert.Contains("On: b.start on a joined them at the corner, and arc1 joins them now", said.Text, StringComparison.Ordinal);
+        Assert.False(said.Problem, said.Text.ToString());
+        Assert.Contains("On: b.start on a joined them at the corner, and arc1 joins them now", said.Text.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("on b.start a", Text(store.State));
         Assert.Equal(1, Free(store.State));
         Clean(store.State);
@@ -546,7 +546,7 @@ public sealed class SketchToolsTests
         await Click(store, 40, 0);
         await Type(store, "5", 38, 2);
         var said = store.State.Sketching!.Said!;
-        Assert.False(said.Problem, said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
         var text = Text(store.State);
         Assert.Contains("point a_b_corner (40, 0) construction", text);
         Assert.Single(text.Split('\n'), l => l.StartsWith("coincident a_b_corner p", StringComparison.Ordinal) || l.StartsWith("coincident p a_b_corner", StringComparison.Ordinal));
@@ -574,10 +574,10 @@ public sealed class SketchToolsTests
         var after = await Sketching("line h (0, 0) (10, 0)\nhorizontal h\nhorizontal h");
         var said = SketchCommands.EditRefused("Trim", View(before.State), View(after.State))!;
         Assert.True(said.Problem);
-        Assert.StartsWith("Trim wasn't done: with it, ", said.Text, StringComparison.Ordinal);
-        Assert.Contains("Horizontal: h", said.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("horizontal1", said.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("horizontal2", said.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Trim wasn't done: with it, ", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Horizontal: h", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("horizontal1", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("horizontal2", said.Text.ToString(), StringComparison.Ordinal);
         Assert.StartsWith("Kerf: ", said.Detail, StringComparison.Ordinal);
         Assert.Null(SketchCommands.EditRefused("Trim", View(before.State), View(before.State)));
     }
@@ -590,8 +590,8 @@ public sealed class SketchToolsTests
         var store = await Sketching(Core.Sketching.Drawing.Rectangle);
         var said = SketchCommands.EditRefused("Fillet", View(store.State), null)!;
         Assert.True(said.Problem);
-        Assert.StartsWith("Fillet wasn't done:", said.Text, StringComparison.Ordinal);
-        Assert.Contains("left as it was", said.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Fillet wasn't done:", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("left as it was", said.Text.ToString(), StringComparison.Ordinal);
     }
 
     // ----- Mirror
@@ -662,7 +662,7 @@ public sealed class SketchToolsTests
         // Held whole if Kerf can hold it cleanly, else by its centre and one end, which is said.
         if (text.Contains("symmetric r.center arc1.center", StringComparison.Ordinal))
         {
-            Assert.Contains("held by the centre and one end only", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+            Assert.Contains("held by the centre and one end only", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         }
     }
 

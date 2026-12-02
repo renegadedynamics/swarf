@@ -67,6 +67,8 @@ public sealed class KeysUiTests
 
     private static PaletteItem Command(MainView view, string title) => view.PaletteCommands().First(i => i.Title == title);
 
+    private const string PatternInALine = "Sketch: Pattern in a line";
+
     private static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None) =>
         window.KeyPress(key, modifiers, PhysicalKey.None, null);
 
@@ -88,26 +90,27 @@ public sealed class KeysUiTests
         view.ShowKeys();
         await Settle(view);
         var page = Assert.IsType<KeysPage>(view.KeysPage);
-        page.Change("Fit the model in the view");
+        var turned = Turned(view);
+        page.Change("view.fit");
         Assert.True(page.Capturing);
-        Press(window, Key.G, RawInputModifiers.Shift); // the key is the page's, before anything (G alone shows the rest of the model)
+        Press(window, Key.J, RawInputModifiers.Shift); // the key is the page's, a modal owner ahead of the table
         await Settle(view);
         Assert.False(page.Capturing);
-        Assert.Equal("Shift+G", Command(view, "Fit the model in the view").Shortcut);
-        Assert.Equal("Fit the model in the view\tShift+G\n", preferences.Get(KeyTable.Preference));
-        Assert.Contains("Shift+G", view.ViewMenuEntries(ViewMenuKind.View).Single(e => e.Title == "Fit the model in the view").Keys, StringComparison.Ordinal);
+        Assert.Equal(turned, view.Model.Session.Destination); // nothing else took it
+        Assert.Equal("Shift+J", Command(view, "Fit the model in the view").Shortcut);
+        Assert.Equal("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}""", preferences.Get(KeyTable.Preference));
+        Assert.Contains("Shift+J", view.ViewMenuEntries(ViewMenuKind.View).Single(e => e.Title == "Fit the model in the view").Keys, StringComparison.Ordinal);
 
         view.Graph.Focus();
-        var turned = Turned(view);
         Press(window, Key.F);
         await Settle(view);
         Assert.Equal(turned, view.Model.Session.Destination); // F does nothing now
-        Press(window, Key.G, RawInputModifiers.Shift);
+        Press(window, Key.J, RawInputModifiers.Shift);
         await Settle(view);
         Assert.NotEqual(turned, view.Model.Session.Destination); // fitted
 
         // Put back: F again.
-        page.Give("Fit the model in the view", KeyChord.Parse("F")!);
+        page.Give("view.fit", KeyChord.Parse("F")!);
         Assert.Equal("F", Command(view, "Fit the model in the view").Shortcut);
         Assert.Equal("", preferences.Get(KeyTable.Preference));
         window.Close();
@@ -121,12 +124,12 @@ public sealed class KeysUiTests
         view.ShowKeys();
         await Settle(view);
         var page = view.KeysPage!;
-        page.Give("Fit the model in the view", KeyChord.Parse("Shift+E")!); // Extrude's, added
+        page.Give("view.fit", KeyChord.Parse("Shift+E")!); // Extrude's
         await Settle(view);
         Assert.Equal("F", Command(view, "Fit the model in the view").Shortcut); // not yet
         var said = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysSaid");
-        Assert.Contains("Shift+E is Extrude's now", said.Text, StringComparison.Ordinal);
-        var give = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Give Shift+E to Fit the model in the view");
+        Assert.Contains("Shift+E is Extrude's now (the view)", said.Text, StringComparison.Ordinal);
+        var give = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Give the key to Fit the model in the view");
         give.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Settle(view);
         Assert.Equal("Shift+E", Command(view, "Fit the model in the view").Shortcut);
@@ -142,14 +145,14 @@ public sealed class KeysUiTests
         view.ShowKeys();
         await Settle(view);
         var page = view.KeysPage!;
-        page.Change("Fit the model in the view");
+        page.Change("view.fit");
         Press(window, Key.Z, RawInputModifiers.Control);
         await Settle(view);
         Assert.Contains("Not given: Ctrl+Z is every text box's", view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysSaid").Text, StringComparison.Ordinal);
         Assert.Equal("F", Command(view, "Fit the model in the view").Shortcut);
         var undos = view.Store.State.History.Undo.Count;
 
-        page.Change("Fit the model in the view");
+        page.Change("view.fit");
         Press(window, Key.Escape);
         await Settle(view);
         Assert.False(page.Capturing);
@@ -165,12 +168,12 @@ public sealed class KeysUiTests
         await Plate(view);
         view.ShowKeys();
         await Settle(view);
-        view.KeysPage!.Give("Fit the model in the view", KeyChord.Parse("Shift+G")!);
+        view.KeysPage!.Give("view.fit", KeyChord.Parse("Shift+J")!);
         var search = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "KeysSearch");
         search.Focus();
         var turned = Turned(view);
         search.Focus();
-        Press(window, Key.G, RawInputModifiers.Shift);
+        Press(window, Key.J, RawInputModifiers.Shift);
         await Settle(view);
         Assert.Equal(turned, view.Model.Session.Destination);
         window.Close();
@@ -207,9 +210,10 @@ public sealed class KeysUiTests
         // Shown in the palette, the one command with it (sketch mode's letters, the window's own keys and every other
         // command's leave it be), and in sketch mode's menu with something selected.
         var chord = KeyChord.Parse("Shift+I")!;
-        Assert.Equal("Shift+I", Command(view, KeyTable.PatternInALine).Shortcut);
-        Assert.Equal(KeyTable.PatternInALine, KeyTable.Holder(view.PaletteCommands(), chord)?.Key);
-        Assert.Null(KeyTable.InSketchMode(chord));
+        Assert.Equal("Shift+I", Command(view, PatternInALine).Shortcut);
+        Assert.Equal("sketch.pattern-line", view.Keys.Holder(chord, KeyContext.View)?.Command);
+        Assert.Null(view.Keys.Holder(chord, KeyContext.Sketching));
+        Assert.Null(view.Keys.Holder(chord, KeyContext.Everywhere));
 
         // Outside sketch mode, with the sketch selected, it opens the sketch to draw in, as the palette's entry does; with
         // nothing selected in it, the tool says what to select.
@@ -221,7 +225,7 @@ public sealed class KeysUiTests
         // In sketch mode, with a line selected: the tool.
         view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
         await Settle(view);
-        Assert.Equal(Ui.Keys("Shift+I"), view.ViewMenuEntries(ViewMenuKind.Sketch).Single(e => e.Title == KeyTable.PatternInALine).Keys);
+        Assert.Equal(Ui.Keys("Shift+I"), view.ViewMenuEntries(ViewMenuKind.Sketch).Single(e => e.Title == PatternInALine).Keys);
         view.Graph.Focus();
         Press(window, Key.I, RawInputModifiers.Shift);
         await Settle(view);
@@ -232,10 +236,10 @@ public sealed class KeysUiTests
         // Changed on the keys page: Shift+J chooses it, kept on this machine, and Shift+I does nothing.
         view.ShowKeys();
         await Settle(view);
-        view.KeysPage!.Give(KeyTable.PatternInALine, KeyChord.Parse("Shift+J")!);
+        view.KeysPage!.Give("sketch.pattern-line", KeyChord.Parse("Shift+J")!);
         await Settle(view);
-        Assert.Equal("Shift+J", Command(view, KeyTable.PatternInALine).Shortcut);
-        Assert.Equal($"{KeyTable.PatternInALine}\tShift+J\n", preferences.Get(KeyTable.Preference));
+        Assert.Equal("Shift+J", Command(view, PatternInALine).Shortcut);
+        Assert.Equal("""{"format":1,"changes":[{"command":"sketch.pattern-line","context":"view","keys":[["Shift+J"]]}]}""", preferences.Get(KeyTable.Preference));
         view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
         view.Graph.Focus();
         await Settle(view);
@@ -256,7 +260,7 @@ public sealed class KeysUiTests
         var (window, view) = Open(preferences);
         await Settle(view);
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Your keys couldn't be read", StringComparison.Ordinal) == true);
-        Assert.Empty(view.Keys.Mine);
+        Assert.Empty(view.Keys.Changes);
         window.Close();
     }
 
@@ -264,13 +268,13 @@ public sealed class KeysUiTests
     public async Task A_key_kept_for_a_command_swarf_hasnt_got_is_said_and_listed()
     {
         var preferences = new MemoryPreferences();
-        preferences.Set(KeyTable.Preference, "Fit the whole thing\tShift+J\n");
+        preferences.Set(KeyTable.Preference, """{"format":1,"changes":[{"command":"view.fit-the-whole-thing","context":"view","keys":[["Shift+J"]]}]}""");
         var (window, view) = Open(preferences);
         await Settle(view);
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("kept for a command Swarf hasn't got", StringComparison.Ordinal) == true);
         view.ShowKeys();
         await Settle(view);
-        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("“Fit the whole thing”, which Swarf hasn't got", StringComparison.Ordinal) == true);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("“view.fit-the-whole-thing”, which Swarf hasn't got", StringComparison.Ordinal) == true);
         window.Close();
     }
 

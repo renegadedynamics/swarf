@@ -113,7 +113,7 @@ public sealed class ModelEdgeUiTests
         Assert.Equal("edge1", made.Name);
         var line = Assert.IsType<GroupValue>(view.Store.State.ResultOf(made.Id));
         Assert.Equal(-30, Assert.IsType<VectorValue>(line.Named["start"]).X, 6);
-        Assert.Contains("edge1 is an edge of plate", view.Store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("edge1 is an edge of plate", view.Store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Shot(window, "sketch-model-edge-made.png");
 
         // A click on the sketch's own circle, over the plate's top face, picks through it to the face: four model edges

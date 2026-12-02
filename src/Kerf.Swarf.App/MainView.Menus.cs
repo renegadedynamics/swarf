@@ -82,7 +82,7 @@ public sealed partial class MainView
     ];
 
     /// <summary>Sketch mode's menu with something selected: the tools that copy it.</summary>
-    internal static readonly string[] CopyingMenu = ["Sketch: Mirror", KeyTable.PatternInALine, "Sketch: Pattern round a circle", "Sketch: Offset"];
+    internal static readonly string[] CopyingMenu = ["Sketch: Mirror", "Sketch: Pattern in a line", "Sketch: Pattern round a circle", "Sketch: Offset"];
 
     /// <summary>What follows the pick's actions in its menu.</summary>
     internal static readonly string[] PicksMenu = ["Pin the measurement", "Section box round the picks", "Isolate the picked faces"];

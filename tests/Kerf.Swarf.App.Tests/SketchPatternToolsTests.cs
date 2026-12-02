@@ -58,7 +58,7 @@ public sealed class SketchPatternToolsTests
         var store = await Sketching(Hole);
         store.Dispatch(s => SketchCommands.Tool(s, SketchTool.PatternLine));
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("select", store.State.Sketching.Said.Text, StringComparison.Ordinal);
+        Assert.Contains("select", store.State.Sketching.Said.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class SketchPatternToolsTests
         await Click(store, 20, 5);
         Assert.Same(before, store.State.Graph);
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("at most", store.State.Sketching.Said.Text, StringComparison.Ordinal);
+        Assert.Contains("at most", store.State.Sketching.Said.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class SketchPatternToolsTests
 
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["row[1]/hole"]));
         store.Dispatch(s => SketchCommands.Delete(s, Kerf.Swarf.Core.Operations.Registry.Default));
-        Assert.Contains("can't be deleted on its own: it is made by row", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("can't be deleted on its own: it is made by row", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

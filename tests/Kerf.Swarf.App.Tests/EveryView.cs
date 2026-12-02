@@ -19,10 +19,10 @@ internal static class EveryView
 {
     /// <summary>Opens the app in a window of its own size and walks every view, handing each to <paramref name="look"/>
     /// with the window, the main view and where it is, in words.</summary>
-    public static async Task Walk(Action<Window, MainView, string> look)
+    public static async Task Walk(Action<Window, MainView, string> look, IPreferences? preferences = null)
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
-        view.UsePreferences(new MemoryPreferences());
+        view.UsePreferences(preferences ?? new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
 
@@ -168,7 +168,7 @@ internal static class EveryView
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(sketch), "sketch.swarf"));
         view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
         await Settle();
-        foreach (var (tool, label, _, _, _) in ModelView.SketchTools)
+        foreach (var (tool, label) in ModelView.SketchTools)
         {
             view.Store.Dispatch(s => SketchCommands.Tool(s, tool));
             await Settle();
@@ -328,10 +328,10 @@ internal static class EveryView
         view.ShowKeys();
         await Settle();
         Look("the keys page");
-        view.KeysPage!.Change("Fit the model in the view");
+        view.KeysPage!.Change("view.fit");
         await Settle();
         Look("the keys page, a key being changed");
-        view.KeysPage!.Give("Fit the model in the view", KeyChord.Parse("Shift+E")!);
+        view.KeysPage!.Give("view.fit", KeyChord.Parse("Shift+E")!);
         await Settle();
         Look("the keys page, a clash asked about");
         view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "KeysClose").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

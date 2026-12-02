@@ -847,7 +847,7 @@ public sealed partial class ModelView
             yield return new PaletteItem("Change a value in the view", "View", Icons.Move, () => { },
                 Description: "Types the selected step's value at its handle in the view (an Extrude's Distance, a Fillet's Radius, a Rotate's Angle).")
             {
-                Unavailable = why ?? driven ?? $"{Handles.Called(s.Graph, s.Selected!.Value)} has no value with a handle in the view: change it in the inspector.",
+                Unavailable = Keys.Fill(why) ?? driven ?? $"{Handles.Called(s.Graph, s.Selected!.Value)} has no value with a handle in the view: change it in the inspector.",
             };
         }
 
@@ -864,7 +864,7 @@ public sealed partial class ModelView
                         "X, Y or Z through its middle. Dragging one adds a Move or a Rotate after it (a Move's own arrows and a Rotate's own ring " +
                         "change it), and the next drag changes what was added. Esc puts them away.")
         {
-            Unavailable = why
+            Unavailable = Keys.Fill(why)
                 ?? (solid && _moveOffered == selected ? "The triad is in the view already: drag one of its handles, or Esc to put it away." : null)
                 ?? (solid ? null : $"{Handles.Called(s.Graph, selected!.Value)} isn't a solid or a mesh, so it can't be moved in the view."),
         };

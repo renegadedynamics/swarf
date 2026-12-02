@@ -80,6 +80,37 @@ public sealed partial class Inspector : UserControl
     /// <param name="store">The app's state.</param>
     /// <param name="measures">The view's measuring, shown above the picks (none: a view made alone shows none).</param>
     /// <param name="bodies">The view's list of bodies, under the measuring (none: a view made alone shows none).</param>
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key: built again whenever
+    /// they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= ShowKeys;
+            _keyNames = value;
+            value.Changed += ShowKeys;
+            ShowKeys();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // The Suppressed switch shown now, whose tooltip names its key: named again when the keys change, never rebuilt
+    // (that would take a box being typed in away from under the maker).
+    private CheckBox? _suppressedBox;
+
+    private static string SuppressedTip(KeyNames keys) =>
+        $"The model is worked out without it, as if it were deleted, keeping every value it has.{keys.Bracketed("node.suppress-toggle")}";
+
+    private void ShowKeys()
+    {
+        if (_suppressedBox is { } box)
+        {
+            ToolTip.SetTip(box, SuppressedTip(Keys));
+        }
+    }
+
     public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {
         _store = store;
@@ -210,7 +241,8 @@ public sealed partial class Inspector : UserControl
         if (HandingOn.CanSuppress(S.Graph, node.Id))
         {
             var suppressed = new CheckBox { IsChecked = node.Suppressed, Content = Ui.Text("Suppressed"), Name = "Edit.suppressed" };
-            ToolTip.SetTip(suppressed, $"The model is worked out without it, as if it were deleted, keeping every value it has. {Ui.Keys("Ctrl+E")}");
+            ToolTip.SetTip(suppressed, SuppressedTip(Keys));
+            _suppressedBox = suppressed;
             suppressed.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.Suppress(s, node.Id, suppressed.IsChecked == true));
             _parameters.Children.Add(suppressed);
             if (S.ResultOf(node.Id) is OffValue off)

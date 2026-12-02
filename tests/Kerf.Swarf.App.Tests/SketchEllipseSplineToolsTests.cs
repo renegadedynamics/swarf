@@ -194,7 +194,7 @@ public sealed class SketchEllipseSplineToolsTests
         await Click(store, 10, 10, snapping: false);
         Assert.False(SketchCommands.CanFinish(store.State));
         store.Dispatch(s => SketchCommands.FinishSpline(s));
-        Assert.Contains("needs 3 or more control points: click 1 more", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("needs 3 or more control points: click 1 more", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, store.State.Sketching!.Clicks.Count);
         await Click(store, 20, 0, snapping: false);
         Assert.True(SketchCommands.CanFinish(store.State));
@@ -285,9 +285,9 @@ public sealed class SketchEllipseSplineToolsTests
         var store = await Sketching("ellipse e (0, 0) (20, 0) 8\nfix e\nline l (-30, 4) (30, 4)\nfix l\nspline s (-30, -20) (0, 10) (30, -20)\nfix s");
         var before = Text(store.State);
         await Using(store, SketchTool.Trim, 0, -8);
-        Assert.Contains("elliptical arc", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("elliptical arc", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         await Click(store, -25, -15.4); // on the spline (at t = 1/12 it is at (-25, -15.42)), which crosses e
-        Assert.Contains("a spline ends at its first and last control points", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("a spline ends at its first and last control points", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(before, Text(store.State));
     }
 
@@ -302,7 +302,7 @@ public sealed class SketchEllipseSplineToolsTests
         Assert.Equal(15, up.End.Y, 6);
         Clean(store.State);
         await Click(store, 39, 2);
-        Assert.Contains("Extend can't carry arch on", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Extend can't carry arch on", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed class SketchEllipseSplineToolsTests
         Assert.Contains("spline spline1 (-5, 0) (-10, 10) (-20, -10) (-30, 0)", text);
         Assert.Contains("symmetric s.p2 spline1.p2 about", text);
         Assert.Contains("ellipse ellipse1 (-40, 0) (-50, 0) 3", text);
-        Assert.Contains("minor radius is drawn as the original's but free", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("minor radius is drawn as the original's but free", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Contains("minor", string.Join(' ', View(store.State).Entities.First(e => e.Id == "ellipse1").Free));
     }
 
@@ -326,7 +326,7 @@ public sealed class SketchEllipseSplineToolsTests
     {
         var store = await Sketching("line l (-20, 0) (0, 0)\nspline s (0, 0) (10, 10) (20, 0)\ncoincident l.end s.start\nfix l\nfix s");
         await Using(store, SketchTool.Fillet, 0, 0);
-        Assert.Contains("a line and a spline end here: l and s", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("a line and a spline end here: l and s", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -350,7 +350,7 @@ public sealed class SketchEllipseSplineToolsTests
         await Click(store, 10, 10, snapping: false);
         await Click(store, 0.2, 0.1, snapping: false);
         Assert.Equal(2, store.State.Sketching!.Clicks.Count);
-        Assert.StartsWith("Closing a spline needs 3 or more control points", store.State.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Closing a spline needs 3 or more control points", store.State.Sketching.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal("", Text(store.State).Trim());
     }
 
@@ -367,7 +367,7 @@ public sealed class SketchEllipseSplineToolsTests
         store.Dispatch(s => SketchCommands.Delete(s, Registry));
         await store.Settle();
         Assert.Equal("", Text(store.State).Trim()); // the ellipse, its two axes and all that held them, one step
-        Assert.Contains("with its helpers ellipse1_major_axis and ellipse1_minor_axis", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("with its helpers ellipse1_major_axis and ellipse1_minor_axis", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
 
         store.Dispatch(Commands.Undo);
         await store.Settle();
@@ -381,7 +381,7 @@ public sealed class SketchEllipseSplineToolsTests
         var text = Text(store.State);
         Assert.Contains("line ellipse1_minor_axis", text);
         Assert.DoesNotContain("ellipse1_major_axis", text);
-        Assert.Contains("ellipse1_minor_axis, drawn as its helper, stays", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("ellipse1_minor_axis, drawn as its helper, stays", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -398,7 +398,7 @@ public sealed class SketchEllipseSplineToolsTests
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["spline1_closing"]));
         store.Dispatch(s => SketchCommands.Delete(s, Registry));
         await store.Settle();
-        Assert.Contains("spline1's closing leg: without it spline1 still closes, but with a corner where it began", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("spline1's closing leg: without it spline1 still closes, but with a corner where it began", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(10, Free(store.State)); // its start's two freedoms back: it may bend there
         store.Dispatch(Commands.Undo);
         await store.Settle();
@@ -413,6 +413,6 @@ public sealed class SketchEllipseSplineToolsTests
     {
         var store = await Sketching("ellipse e (0, 0) (20, 0) 8\nfix e\nline l (-30, 4) (30, 4)\nfix l.start\nhorizontal l");
         await Using(store, SketchTool.Trim, 0, 4);
-        Assert.Contains("ending where e cuts it", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("ending where e cuts it", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 }

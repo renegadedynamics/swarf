@@ -236,9 +236,17 @@ public sealed class WhoseKeysUiTests
         var (window, view, beside) = await Open();
         var check = await Put(window, view, beside, "checkbox", "inspector");
         await FocusOn(window, view, check, "checkbox");
+        // Ctrl+K, which a checkbox has no use for, travels on: the palette opens.
+        await Press(window, view, Key.K, RawInputModifiers.Control, PhysicalKey.K);
+        Assert.True(view.GetVisualDescendants().OfType<Palette>().Single().IsOpen);
+        await Press(window, view, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+        await FocusOn(window, view, check, "checkbox");
+
+        // A one-character key travels on too, but acts only with the view or the graph focused (C15's keys step 1,
+        // *proposed*): 5 on a checkbox in the inspector switches nothing.
         var orthographic = view.Store.State.View.Orthographic;
         await Type(window, view, Key.D5, PhysicalKey.Digit5, "5");
-        Assert.NotEqual(orthographic, view.Store.State.View.Orthographic);
+        Assert.Equal(orthographic, view.Store.State.View.Orthographic);
         window.Close();
     }
 

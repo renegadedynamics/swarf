@@ -42,7 +42,7 @@ public sealed class GroupViewTests
         var shown = Assert.IsType<Shown>(Shown.For(s));
         Assert.False(shown.IsWhole);
         Assert.Equal(cylinder.Id, shown.Node); // its own node, so picking on it works
-        Assert.Contains("shows its last shape", shown.Note);
+        Assert.Contains("shows its last shape", shown.Note?.ToString());
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class GroupViewTests
 
         var shown = Assert.IsType<Shown>(Shown.For(s));
         Assert.Equal(plate.Id, shown.Node);
-        Assert.Contains("not a shape", shown.Note);
+        Assert.Contains("not a shape", shown.Note?.ToString());
         Assert.Null(Shown.WholeOf(s, group.Id));
     }
 

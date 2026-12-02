@@ -10,8 +10,11 @@ namespace Kerf.Swarf.App.Views;
 
 /// <summary>One thing the palette can do: add a node of an operation, or run a command. The description, if any, shows
 /// under the list while the item is highlighted (an operation's own documentation), so a maker can tell what it does
-/// before adding it. The id is an operation's; a command, which has none, is known by its title.</summary>
-public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null, string? Id = null)
+/// before adding it. The id is an operation's; a command, which has none, is known by its title. The command is its stable
+/// id where it isn't an operation (<see cref="SwarfKeys.Commands"/>): what a key is kept against, so a title can be
+/// reworded without losing a key (C15, D1).</summary>
+public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null, string? Id = null,
+                                 string? Command = null)
 {
     /// <summary>What the synonyms, the absences, the recently used and the maker's keys know the item by: its operation's
     /// id, or its title.</summary>
@@ -35,9 +38,13 @@ public sealed record PaletteItem(string Title, string Detail, string Icon, Actio
     private readonly string? _unavailable;
     private readonly Lazy<string?>? _asked;
 
-    /// <summary>Its key as Swarf gives it, before the maker's changes (<see cref="KeyTable"/>): what the keys page puts
-    /// back, and what the window's own handler knows it by.</summary>
+    /// <summary>Its keys as Swarf gives them, before the maker's changes (<see cref="KeyTable"/>): what the keys page puts
+    /// back.</summary>
     public string? Default { get; init; }
+
+    /// <summary>What a key is kept against: the command's id, or its operation's; null for a command that comes and goes
+    /// with the document (a recent file, a function, a pinned measurement), which can't be given a key.</summary>
+    public string? CommandId => Command ?? Id;
 
     /// <summary>Does it, or says why it can't (<see cref="Unavailable"/>): how every way in runs a command.</summary>
     public void Invoke(Action<string> say)

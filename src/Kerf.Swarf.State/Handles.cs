@@ -548,7 +548,7 @@ public static class Handles
     /// Why the selected node can have no handle now, in words for the maker, as the palette's "Change … in the view" and
     /// "Move in the view" say it (C15: a command's one shape); null where it can. The same tests <see cref="For"/> makes.
     /// </summary>
-    public static string? Unavailable(AppState s)
+    public static Words? Unavailable(AppState s)
     {
         if (s.Sketching is not null)
         {
@@ -576,7 +576,7 @@ public static class Handles
         }
 
         return s.ResultOf(node.Id) is null || s.Stale ? $"{Called(s.Graph, node.Id)} is still being worked out: try again when it is."
-            : s.ResultOf(node.Id) is OffValue ? $"{Called(s.Graph, node.Id)} is suppressed: switch it back on (Ctrl+E) to change it in the view."
+            : s.ResultOf(node.Id) is OffValue ? $"{Called(s.Graph, node.Id)} is suppressed: switch it back on ({KeyText.Key("node.suppress-toggle")}) to change it in the view."
             : null;
     }
 

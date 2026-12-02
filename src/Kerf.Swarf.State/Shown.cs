@@ -14,7 +14,7 @@ namespace Kerf.Swarf.State;
 /// Edges and faces are marked by their index in the shape's own <c>Edges()</c> or <c>Faces()</c>, the numbering the
 /// viewer uses (C17).
 /// </summary>
-public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, string? Note)
+public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, Words? Note)
 {
     // A curve's segments as one Kerf curve to show, made once per value so the view sees the same shape each time and
     // doesn't mesh it again.
@@ -574,7 +574,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return null;
         }
 
-        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and press Q to focus on it among the rest";
+        var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest";
         return Together(target.Id, items, failed > 0 ? $"{note}; {failed} failed and aren't shown" : note);
     }
 

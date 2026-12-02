@@ -340,6 +340,14 @@ public sealed partial class ModelView
             return false;
         }
 
+        // Shift+Tab leaves the box, the way back out of it as Tab is the way in where single letters are off: the focus
+        // goes back to the view, which closes the box, keeping nothing typed (said in the bar, as any way out is).
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.Shift)
+        {
+            FocusView();
+            return true;
+        }
+
         Func<AppState, AppState>? act = (m.Editing, e.Key) switch
         {
             (not null, Key.Enter) => st => SketchCommands.EditApply(st, _store.Registry),
@@ -364,11 +372,27 @@ public sealed partial class ModelView
     /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (the line's
     /// length, the rectangle's width then its height, the circle's diameter, the arc's radius), shown beside the pointer,
     /// and the text box takes the keys from there (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is
-    /// typed (25 mm, 1 in). False for any other key, for it to do what it does in sketch mode.
+    /// typed (25 mm, 1 in); + and − step a polygon's sides or a pattern's count. Those are keys of one character, so they
+    /// act only where <paramref name="characters"/> says (the model focused, the Single-letter keys switch on, D1). Where
+    /// they can't (the switch off), Tab with the view focused starts a size empty (<paramref name="tab"/>), so a size can
+    /// always be typed; with the switch on, Tab is as it always was, moving the focus. A modal owner, ahead of the key table: false for any other key, for the table to look it up (a tool's
+    /// letter is a row in its sketching context).
     /// </summary>
-    public bool SketchKey(KeyEventArgs e)
+    public bool SketchKey(KeyEventArgs e, bool characters, bool tab)
     {
         if (_store.State.Sketching is not { Editing: null, Size: null } m || Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return false;
+        }
+
+        // Tab where a size can be typed: its box, empty, as Tab opens a handle's.
+        if (tab && e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && SketchCommands.StartsSize(m, "0"))
+        {
+            _store.Dispatch(st => SketchCommands.SizeType(st, ""));
+            return true;
+        }
+
+        if (!characters)
         {
             return false;
         }
@@ -377,14 +401,6 @@ public sealed partial class ModelView
         {
             _entryStarted = typed;
             _store.Dispatch(st => SketchCommands.SizeType(st, typed));
-            return true;
-        }
-
-        // A tool's letter (C15): only here, where no size is being typed, so a letter in "25 mm" is never a tool.
-        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (SketchTools.FirstOrDefault(t => t.Key == e.Key && t.Shift == shift) is { Label: not null } chosen)
-        {
-            _store.Dispatch(st => SketchCommands.Tool(st, chosen.Tool));
             return true;
         }
 
@@ -405,41 +421,35 @@ public sealed partial class ModelView
         return false;
     }
 
-    /// <summary>Sketch mode's tools, in the order the bar has them: what each is called, its key (with Shift or not), and
-    /// the key as the tip and the guide write it. A letter is the tool's first, else one in its name; a second way to draw
-    /// a shape is its letter with Shift (C15). The palette names each too, with the words other programs use.</summary>
-    public static readonly IReadOnlyList<(SketchTool Tool, string Label, Key Key, bool Shift, string Keys)> SketchTools =
+    /// <summary>Sketch mode's tools, in the order the bar has them, and what each is called. Their keys are rows of the key
+    /// table in the sketching context (C15's keys and navigation, D1), so each can be changed or turned off; the palette
+    /// names each too, with the words other programs use.</summary>
+    public static readonly IReadOnlyList<(SketchTool Tool, string Label)> SketchTools =
     [
-        (SketchTool.Select, "Select", Key.S, false, "S"),
-        (SketchTool.Line, "Line", Key.L, false, "L"),
-        // A curve drawn click by click, as a line chain is: Line's letter with Shift (every letter of "Spline" is taken).
-        (SketchTool.Spline, "Spline", Key.L, true, "Shift+L"),
-        (SketchTool.Rectangle, "Rectangle", Key.R, false, "R"),
-        (SketchTool.CentreRectangle, "Centre rectangle", Key.R, true, "Shift+R"),
-        (SketchTool.Circle, "Circle", Key.C, false, "C"),
-        // A second way to draw a round shape: Circle's letter with Shift, as Centre rectangle is Rectangle's (every letter of
-        // "Ellipse" is taken: E Fillet, L Line, I Mirror, P Point, S Select).
-        (SketchTool.Ellipse, "Ellipse", Key.C, true, "Shift+C"),
-        (SketchTool.Arc, "Arc", Key.A, false, "A"),
-        (SketchTool.ThreePointArc, "Three-point arc", Key.A, true, "Shift+A"),
-        (SketchTool.TangentArc, "Tangent arc", Key.T, false, "T"),
-        (SketchTool.Point, "Point", Key.P, false, "P"),
-        (SketchTool.Polygon, "Polygon", Key.G, false, "G"),
-        (SketchTool.Slot, "Slot", Key.O, false, "O"),
-        (SketchTool.RoundedRectangle, "Rounded rectangle", Key.U, false, "U"),
-        (SketchTool.Fillet, "Fillet", Key.E, false, "E"),
-        (SketchTool.Mirror, "Mirror", Key.I, false, "I"),
-        (SketchTool.Trim, "Trim", Key.X, false, "X"),
-        (SketchTool.Extend, "Extend", Key.D, false, "D"),
-        // N: every letter of "Model edge" is taken (M pins a measurement, O is Slot, D Extend, E Fillet, L Line, G
-        // Polygon), so it keeps the key it had as Reference.
-        (SketchTool.ModelEdge, "Model edge", Key.N, false, "N"),
+        (SketchTool.Select, "Select"),
+        (SketchTool.Line, "Line"),
+        (SketchTool.Spline, "Spline"),
+        (SketchTool.Rectangle, "Rectangle"),
+        (SketchTool.CentreRectangle, "Centre rectangle"),
+        (SketchTool.Circle, "Circle"),
+        (SketchTool.Ellipse, "Ellipse"),
+        (SketchTool.Arc, "Arc"),
+        (SketchTool.ThreePointArc, "Three-point arc"),
+        (SketchTool.TangentArc, "Tangent arc"),
+        (SketchTool.Point, "Point"),
+        (SketchTool.Polygon, "Polygon"),
+        (SketchTool.Slot, "Slot"),
+        (SketchTool.RoundedRectangle, "Rounded rectangle"),
+        (SketchTool.Fillet, "Fillet"),
+        (SketchTool.Mirror, "Mirror"),
+        (SketchTool.Trim, "Trim"),
+        (SketchTool.Extend, "Extend"),
+        (SketchTool.ModelEdge, "Model edge"),
     ];
 
     /// <summary>The tools that copy what's selected as a node of their own (C20, 22 November 2026): on the bar after the
     /// others and in the palette, with no letter of their own (every letter of their names is taken), each with what it
-    /// does. Pattern in a line has Shift+I, a command key the maker can change (<see cref="KeyTable.Added"/>), so it isn't
-    /// here: the palette, the menus and the keys page show it.</summary>
+    /// does. Pattern in a line has Shift+I, a row of the key table as the tools' letters are.</summary>
     public static readonly IReadOnlyList<(SketchTool Tool, string Label, string Tip)> CopyingTools =
     [
         (SketchTool.PatternLine, "Pattern in a line", "Copy what's selected in a line, the count kept as a value: click where the first copy goes"),
