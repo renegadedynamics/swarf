@@ -13,9 +13,10 @@ namespace Kerf.Swarf.App;
 /// </summary>
 public static class SwarfKeys
 {
-    private static KeyRow R(string chord, KeyContext context, string command, string? why = null, bool whereBackspaceDeletes = false, bool quiet = false) =>
+    private static KeyRow R(string chord, KeyContext context, string command, string? why = null, bool whereBackspaceDeletes = false, bool quiet = false,
+        bool onlyWhereFree = false) =>
         new(KeyChord.Parse(chord) ?? throw new InvalidOperationException($"Swarf's own key “{chord}” for {command} can't be read."), context, command, KeySource.SwarfsOwn, why,
-            whereBackspaceDeletes, quiet);
+            whereBackspaceDeletes, quiet, onlyWhereFree);
 
     // The window's key switch let Shift or Alt (and with Ctrl, the other of them) be held with these, so a hand already on
     // one isn't refused: each such chord is a row of its own, quiet (not shown beside the command), so today's keys are
@@ -110,6 +111,37 @@ public static class SwarfKeys
         R("M", View, "measure.pin", "Swarf's own (the common core moves it to I)"),
         R("Shift+M", View, "measure.clear", "Swarf's own"),
         R("L", View, "view.list-under", "Swarf's own"),
+        // The view's commands the key sets need (the roadmap's keys step 2; C15's common core, Views).
+        R("Shift+1", View, "view.look-front", "Onshape, the one of the six whose view keys work in a browser"),
+        R("Shift+2", View, "view.look-back", "Onshape"),
+        R("Shift+3", View, "view.look-left", "Onshape"),
+        R("Shift+4", View, "view.look-right", "Onshape"),
+        R("Shift+5", View, "view.look-top", "Onshape"),
+        R("Shift+6", View, "view.look-bottom", "Onshape"),
+        R("Shift+7", View, "view.look-isometric", "Onshape"),
+        R("Home", View, "view.look-isometric", "FreeCAD"),
+        R("N", View, "view.face-on", "Onshape; SOLIDWORKS's Ctrl+8 is the desktop's only"),
+        R("/", View, "view.fit-selection", "Plasticity's focus: no two of the six agree"),
+        R("Shift+Z", View, "view.zoom-in", "SOLIDWORKS, Onshape"),
+        R("Page Up", View, "view.zoom-in", "FreeCAD"),
+        R("Z", View, "view.zoom-out", "SOLIDWORKS, Onshape"),
+        R("Page Down", View, "view.zoom-out", "FreeCAD"),
+        R("Shift+X", View, "view.section-toggle", "Onshape"),
+        R("Left", View, "view.turn-left", "SOLIDWORKS, Onshape (D6: the graph keeps its arrows)"),
+        R("Right", View, "view.turn-right", "SOLIDWORKS, Onshape"),
+        R("Up", View, "view.turn-up", "SOLIDWORKS, Onshape"),
+        R("Down", View, "view.turn-down", "SOLIDWORKS, Onshape"),
+        R("Shift+Left", View, "view.turn-left-90", "SOLIDWORKS, Onshape; FreeCAD's Shift+Left"),
+        R("Shift+Right", View, "view.turn-right-90", "SOLIDWORKS, Onshape; FreeCAD's Shift+Right"),
+        R("Shift+Up", View, "view.turn-up-90", "SOLIDWORKS, Onshape"),
+        R("Shift+Down", View, "view.turn-down-90", "SOLIDWORKS, Onshape"),
+        // Ctrl+arrows on Windows and Linux only: macOS keeps them (D6). Ctrl+Shift+arrows stay the node's own (moving it
+        // alone, owner, 24 November 2026), so the pan is the mouse's only on a Mac (point 8).
+        R("Ctrl+Left", View, "view.pan-left", "SOLIDWORKS (Windows and Linux: macOS keeps Ctrl+arrows)", onlyWhereFree: true),
+        R("Ctrl+Right", View, "view.pan-right", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
+        R("Ctrl+Up", View, "view.pan-up", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
+        R("Ctrl+Down", View, "view.pan-down", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
+        R("Enter", View, "edit.repeat", "SOLIDWORKS (D7): with the 3D view itself focused and nothing pending"),
         R("Shift+S", View, Core.Operations.Flow.Sketch, "Onshape (owner, 24 November 2026)"),
         R("Shift+E", View, "op.extrude", "Onshape (owner, 24 November 2026)"),
         R("Shift+F", View, "op.fillet", "Onshape (owner, 24 November 2026)"),
@@ -178,6 +210,11 @@ public static class SwarfKeys
         "view.section-none", "view.grid", "view.origin", "view.bed", "view.bed-centred", "view.bed-corner", "view.bed-own", "view.back", "view.forward",
         "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.focus", "view.list-under",
         "view.theme-light", "view.theme-dark", "view.theme-system",
+        "view.look-front", "view.look-back", "view.look-left", "view.look-right", "view.look-top", "view.look-bottom", "view.look-isometric",
+        "view.face-on", "view.fit-selection", "view.zoom-in", "view.zoom-out", "view.section-toggle", "view.choose", "view.hide-picked",
+        "view.turn-left", "view.turn-right", "view.turn-up", "view.turn-down", "view.turn-left-90", "view.turn-right-90", "view.turn-up-90", "view.turn-down-90",
+        "view.turn-left-5", "view.turn-right-5", "view.turn-up-5", "view.turn-down-5", "view.pan-left", "view.pan-right", "view.pan-up", "view.pan-down",
+        "edit.repeat",
         "measure.pin", "measure.clear",
         "place.on", "place.flush", "place.axes",
         "keys.page",

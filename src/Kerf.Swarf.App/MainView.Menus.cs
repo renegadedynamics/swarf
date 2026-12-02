@@ -75,9 +75,9 @@ public sealed partial class MainView
     /// <summary>The view's own menu, over empty space.</summary>
     internal static readonly string[][] ViewOwnMenu =
     [
-        ["Fit the model in the view", "Previous view", "Next view"],
-        ["Orthographic or perspective", "Hidden edges dashed, or not", "The rest of the model, shown or hidden", "Show all faces and shapes"],
-        ["Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
+        ["Fit the model in the view", "Fit the selection in the view", "Previous view", "Next view"],
+        ["Orthographic or perspective", "Hidden edges dashed, or not", "The rest of the model, shown or hidden", "Show all faces and shapes", "Hide or show what's picked"],
+        ["Section, on or off", "Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
         ["Print checks: will it print?", CheckFitTitle],
     ];
 
@@ -85,7 +85,20 @@ public sealed partial class MainView
     internal static readonly string[] CopyingMenu = ["Sketch: Mirror", "Sketch: Pattern in a line", "Sketch: Pattern round a circle", "Sketch: Offset"];
 
     /// <summary>What follows the pick's actions in its menu.</summary>
-    internal static readonly string[] PicksMenu = ["Pin the measurement", "Section box round the picks", "Isolate the picked faces"];
+    internal static readonly string[] PicksMenu =
+        ["Pin the measurement", "Section box round the picks", "Isolate the picked faces", "Look square at the picked face", "Fit the selection in the view", "Hide or show what's picked"];
+
+    /// <summary>The view's own menu's submenus, by command id: the views (with the chooser), and moving the view by steps,
+    /// as the keys do.</summary>
+    internal static readonly (string Title, string[] Commands)[] ViewSubmenus =
+    [
+        ("Views", ["view.look-front", "view.look-back", "view.look-left", "view.look-right", "view.look-top", "view.look-bottom", "view.look-isometric", "view.choose"]),
+        ("Move the view", ["view.zoom-in", "view.zoom-out", "view.turn-left", "view.turn-right", "view.turn-up", "view.turn-down", "view.turn-left-90", "view.turn-right-90",
+                           "view.turn-up-90", "view.turn-down-90", "view.pan-left", "view.pan-right", "view.pan-up", "view.pan-down"]),
+    ];
+
+    // Repeat <command> (D7): the first entry of the view's menus, by its id, as its title names the command.
+    private static MenuEntry RepeatEntry(IReadOnlyList<PaletteItem> palette) => MenuEntry.Of(palette.First(i => i.CommandId == "edit.repeat"));
 
     /// <summary>The menu open now, if any (for tests).</summary>
     internal ContextMenu? OpenMenu { get; private set; }
@@ -159,12 +172,13 @@ public sealed partial class MainView
                 // Sketch here and Hole here are what Sketch and Hole do with one flat face picked: their keys, shown.
                 var actions = PickActions.For(Store, picks, () => PicksPanel.Simplest(Store, picks), Model.ClickedAt(picks), HoleMade)
                     .Select(a => MenuEntry.Of(a, a.Id switch { "sketch" => KeyOf(Core.Operations.Flow.Sketch), "hole" => KeyOf("op.hole"), _ => null })).ToList();
-                return [.. actions, MenuEntry.Separator, .. PicksMenu.Where(k => k != "Isolate the picked faces" || picks.Of == Core.Selection.Selects.Faces).Select(k => Named(palette, k))];
+                return [RepeatEntry(palette), MenuEntry.Separator, .. actions, MenuEntry.Separator,
+                        .. PicksMenu.Where(k => k is not ("Isolate the picked faces" or "Look square at the picked face") || picks.Of == Core.Selection.Selects.Faces).Select(k => Named(palette, k))];
             }
 
             case ViewMenuKind.Picks when PicksPanel.ReadPair(s).Pair is { } pair:
                 // Two faces on two parts: the placements, from the one place they're declared.
-                return [.. PickActions.ForPair(Store, pair).Select(a => MenuEntry.Of(a)), MenuEntry.Separator, Named(palette, "Pin the measurement")];
+                return [RepeatEntry(palette), MenuEntry.Separator, .. PickActions.ForPair(Store, pair).Select(a => MenuEntry.Of(a)), MenuEntry.Separator, Named(palette, "Pin the measurement")];
 
             case ViewMenuKind.Picks or ViewMenuKind.Vertex:
                 // Picks no selector can take (vertices, or edges and faces together): what can still be done, and Hole here
@@ -172,6 +186,8 @@ public sealed partial class MainView
                 var why = kind == ViewMenuKind.Vertex ? PickActions.HoleNeedsAFace : NotTakenWhy(s);
                 return
                 [
+                    RepeatEntry(palette),
+                    MenuEntry.Separator,
                     .. PickActions.NotTaken(why).Select(a => MenuEntry.Of(a, a.Id == "hole" ? KeyOf("op.hole") : null)),
                     MenuEntry.Separator,
                     Named(palette, "Pin the measurement"),
@@ -180,7 +196,10 @@ public sealed partial class MainView
             case ViewMenuKind.Sketch:
                 return SketchMenuEntries(palette);
             default:
-                return Groups(palette, ViewOwnMenu);
+                var own = Groups(palette, ViewOwnMenu);
+                own.InsertRange(own.FindIndex(e => e.Title == "Next view") + 1,
+                    ViewSubmenus.Select(m => new MenuEntry(m.Title, null, null, _ => { }, [.. m.Commands.Select(id => MenuEntry.Of(palette.First(i => i.CommandId == id)))])));
+                return [RepeatEntry(palette), MenuEntry.Separator, .. own];
         }
     }
 

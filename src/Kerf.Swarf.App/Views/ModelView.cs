@@ -2246,6 +2246,11 @@ public sealed partial class ModelView : UserControl
     {
         var parts = new List<string>();
         var details = new List<string>(); // Kerf's own words, for the line's tip, never on the line
+        if (Repeated is { } repeated)
+        {
+            parts.Add($"Repeated: {repeated}");
+        }
+
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);

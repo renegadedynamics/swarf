@@ -1170,6 +1170,163 @@ public sealed partial class ViewerSession
     /// <summary>Looks along a direction (from the eye towards the model) at the whole scene.</summary>
     public void LookAlong(Vector3 direction, bool animate = true) => MoveTo(Fitting(direction), animate);
 
+    // ----- The view moved by keys (the roadmap's keys step 2): each a step from where the view was going, so presses in
+    // quick succession add up exactly, and a run of them, each soon after the last, one step back as the wheel's is.
+
+    /// <summary>
+    /// Looks at the whole scene from a standard view (<see cref="StandardViews"/>): the keys', the chooser's and the
+    /// palette's way in. The view cube's faces look the same way.
+    /// </summary>
+    /// <remarks>Keys 3's seam (the roll ruling in C15): when the camera gets a roll, a standard view sets it to nought here,
+    /// as the cube's faces will; today the camera never rolls, so there is nothing to set.</remarks>
+    public void Look(StandardView view, bool animate = true) => LookAlong(StandardViews.Direction(view), animate);
+
+    /// <summary>
+    /// Turns to look square at a face (the picked one, N): along its normal at <paramref name="at"/> (where it was clicked,
+    /// in the scene's coordinates), or at the middle of its largest triangle where no click is known; from the side the
+    /// view sees it from, the zoom kept, that point in the middle of the view and the pivot. Looking square at it already,
+    /// it turns to look at it from the other side (as Onshape's N does pressed again). False, and nothing moves, where the
+    /// face isn't one drawn.
+    /// </summary>
+    /// <remarks>Keys 3's seam: with a roll, this looks square upright first and then turns in 90° steps (the roll ruling);
+    /// today it is always upright.</remarks>
+    public bool FaceOn(ElementRef face, Vector3? at = null)
+    {
+        if (face.Kind != ElementKind.Face || _scene.Find(face.Item) is not { } item || face.Index < 0 || face.Index >= item.FaceCount)
+        {
+            return false;
+        }
+
+        Finish();
+        var reach = _scene.Bounds.Diagonal + 1;
+        Ray ray;
+        if (at is { } point)
+        {
+            var direction = Camera.Orthographic ? Camera.Forward : Vector3.Normalize(point - Camera.Eye);
+            ray = new Ray(point - direction * reach, direction);
+        }
+        else
+        {
+            // The largest triangle's middle, along its own normal from the side the view sees, so the ray meets it there.
+            var (best, area) = (-1, -1f);
+            for (var t = item.FaceTriangles[face.Index]; t < item.FaceTriangles[face.Index + 1]; t++)
+            {
+                var (a, b, c) = item.Tree.Corners(t);
+                var size = Vector3.Cross(b - a, c - a).Length();
+                if (size > area)
+                {
+                    (best, area) = (t, size);
+                }
+            }
+
+            if (best < 0 || area <= 0)
+            {
+                return false;
+            }
+
+            var (p, q, r) = item.Tree.Corners(best);
+            var middle = (p + q + r) / 3 + _scene.OffsetOf(face.Item);
+            var n = Vector3.Normalize(Vector3.Cross(q - p, r - p));
+            n = Vector3.Dot(n, Camera.Forward) > 0 ? -n : n;
+            ray = new Ray(middle + n * reach, -n);
+        }
+
+        if (item.NormalAt(face.Index, Local(face.Item, ray)) is not { } normal)
+        {
+            return false;
+        }
+
+        // The point the ray was aimed at, on the face.
+        var target = ray.Origin + ray.Direction * reach;
+        var looking = -normal;
+        if (Vector3.Dot(Camera.Forward, looking) > 1 - 1e-5f)
+        {
+            looking = normal; // square to it already: from the other side
+        }
+
+        var (yaw, pitch) = Camera.Looking(looking);
+        var depth = MathF.Max(Vector3.Dot(target - Camera.Eye, Camera.Forward), 1e-3f);
+        (_pivot, _pivotSet) = (target, true);
+        MoveTo(new CameraPose(target - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half));
+        return true;
+    }
+
+    /// <summary>Zooms by wheel steps towards the middle of the view (positive in), as the wheel rolled forward zooms in,
+    /// whatever way the maker has the wheel turned: a key says which way it zooms.</summary>
+    public void ZoomStep(double steps)
+    {
+        if (steps == 0)
+        {
+            return;
+        }
+
+        Finish();
+        Run();
+        ZoomAt(Width / 2.0, Height / 2.0, (float)(1 - Math.Pow(0.85, Math.Clamp(steps, -5, 5))), hover: false);
+    }
+
+    /// <summary>
+    /// Turns the view about the point in the middle of it, at the depth of the scene's centre, by angles in degrees, as a
+    /// drag that way does: <paramref name="right"/> positive as a drag to the right (about Z, which stays up), and
+    /// <paramref name="up"/> positive as a drag upwards (about the view's horizontal), stopping at straight up and straight
+    /// down as an orbit does. A turn of 90° or more is animated, so it can be followed; a smaller one is at once.
+    /// </summary>
+    /// <remarks>Keys 3's seam: with a roll, the drags' directions are the rolled screen's, so these follow them.</remarks>
+    public void Turn(float right, float up)
+    {
+        Finish();
+        var before = Camera.Pose;
+        var pivot = Camera.Eye + Camera.Forward * Vector3.Dot(Middle - Camera.Eye, Camera.Forward);
+        Camera.Orbit(pivot, -right * MathF.PI / 180, up * MathF.PI / 180);
+        var after = Camera.Pose;
+        Camera.Pose = before;
+        if (MathF.Max(MathF.Abs(right), MathF.Abs(up)) >= 90)
+        {
+            MoveTo(after);
+            return;
+        }
+
+        Run();
+        Go(after, animate: false);
+    }
+
+    /// <summary>Slides the view by device-independent pixels, the model following (positive right and down, as on
+    /// screen), at the depth of the scene's centre, as a drag pans.</summary>
+    public void PanStep(double dx, double dy)
+    {
+        Finish();
+        Run();
+        var depth = MathF.Max(Vector3.Dot(Middle - Camera.Eye, Camera.Forward), 1e-3f);
+        Camera.Pan(dx * Scale, dy * Scale, depth, Height);
+        CameraChanged?.Invoke();
+        Request();
+    }
+
+    // What the keys turn and pan about: the scene's centre, or the pivot where nothing is drawn.
+    private Vector3 Middle => _scene.Bounds.IsEmpty ? (_pivotSet ? _pivot : Vector3.Zero) : _scene.Bounds.Centre;
+
+    // A move under way finished at once, so a step by a key is from where the view was going.
+    private void Finish()
+    {
+        if (_move is { } m)
+        {
+            _move = null;
+            Camera.Pose = m.To;
+            CameraChanged?.Invoke();
+        }
+    }
+
+    // A run of steps by the wheel or the keys, each soon after the last, is one step back.
+    private void Run()
+    {
+        if (Now - _lastWheel > WheelRun.TotalMilliseconds)
+        {
+            Remember();
+        }
+
+        _lastWheel = Now;
+    }
+
     public void MoveTo(CameraPose pose, bool animate = true)
     {
         Remember();
@@ -1712,6 +1869,7 @@ public sealed partial class ViewerSession
             {
                 if (ViewCube.Pick(Camera, x, y, Width, Scale) == region)
                 {
+                    // Keys 3's seam: a face of the cube sets the roll to nought, as a standard view does (Look).
                     LookAlong(-region);
                 }
             }
@@ -1884,7 +2042,7 @@ public sealed partial class ViewerSession
 
     // Zooms a fraction of the way towards the point under the pointer (or the view's middle, where the maker zooms
     // there), or a point at the pivot's depth along that line of sight.
-    private void ZoomAt(double x, double y, float fraction)
+    private void ZoomAt(double x, double y, float fraction, bool hover = true)
     {
         var (atX, atY) = Navigation.ZoomToPointer ? (x, y) : (Width / 2.0, Height / 2.0);
         var ray = Camera.RayThrough(atX, atY, Width, Height, _scene.Bounds);
@@ -1894,7 +2052,11 @@ public sealed partial class ViewerSession
         // No nearer than a ten-thousandth of the scene's size: close enough to see anything, far enough to stay precise.
         Camera.Zoom(target, fraction, MathF.Max(_scene.Bounds.Diagonal * 1e-4f, 1e-5f));
         CameraChanged?.Invoke();
-        UpdateHover(x, y);
+        if (hover)
+        {
+            UpdateHover(x, y);
+        }
+
         Request();
     }
 

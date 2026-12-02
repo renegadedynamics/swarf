@@ -223,6 +223,8 @@ public sealed partial class MainView : UserControl
         // The one place what a maker must hear is said from (C26): of no size, so the layout is as it was.
         layout.Children.Add(Announcer);
         _ = new Announcements(Announcer, store, Model);
+        // A pick's action that makes or edits, from the panel, the toolbar or the menu, is what Repeat starts again (D7).
+        PickActions.WhenRun(store, Made);
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 

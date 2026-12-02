@@ -31,6 +31,9 @@ public sealed partial class MainView
     /// maker is answering is never hidden, and Esc answers it as before), the outcome then waiting first behind it. One
     /// banner at a time, so the keys are only ever the shown message's.
     /// </summary>
+    /// <summary>Whether a question is shown in the banner, waiting for its answer: something pending, as D7 has it.</summary>
+    internal bool QuestionPending => _banner.IsVisible && _bannerShown is { Question: true };
+
     private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false, bool Now = false)
     {
         /// <summary>What Esc does to it: a question answered Cancel, its safe answer; an offer answered Later; a message

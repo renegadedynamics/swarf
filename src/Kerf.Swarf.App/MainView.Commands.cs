@@ -378,10 +378,11 @@ public sealed partial class MainView
             new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light), Command: "view.theme-light"),
             new("Dark theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Dark), Command: "view.theme-dark"),
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default), Command: "view.theme-system"),
+            .. ViewKeyCommands(state),
         ]);
         // Each with the key it has now: Swarf's own, or the maker's (KeyTable), so the palette, the menus, the tooltips and
         // the keys page show the same.
-        return _keys.Apply(items, _labels);
+        return _keys.Apply([.. Remembering(items)], _labels);
     }
 
     // The graph's node keys that were off in sketch mode (the key switch's "when !sketching"), and what each does, as the
