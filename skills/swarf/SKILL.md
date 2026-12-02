@@ -183,7 +183,9 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   warn; a part turned by another angle does. **Where the change fits more than one reading, it says so and never
   guesses:** "This may not be what was chosen: the part changed in a way that fits more than one of its edges" (a row
   of holes from one end, the plate grown by two pitches; a part the same each way round, turned). Check it, and
-  `remember` it if it's right. In a loop's body it remembers the last pass and which pass that was, and is checked at
+  `remember` it if it's right. Every node made from it says so too (`swarf.made-from-changed-selection`: "Made from
+  root, whose selection changed: …"), until it is remembered at the node that changed, which clears them all; never
+  `remember` at a node that only carries it. In a loop's body it remembers the last pass and which pass that was, and is checked at
   that pass, so one more pass doesn't warn; fewer, and it is checked at the last, saying which pass. In a function's
   body it remembers what it selects with the function's reference case (its inputs' defaults if every input has one,
   else its first call; if that call is never reached, it says the case can't be worked out and remembers nothing); its

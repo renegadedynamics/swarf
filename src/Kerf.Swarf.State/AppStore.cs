@@ -1277,7 +1277,9 @@ public sealed class AppStore
 
                     if (Tree.PreviewsReference(graph, f.Id, editing, previewWith))
                     {
-                        return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot).ConfigureAwait(false);
+                        // The reference case: its changed selections travel to what the body makes from them (C14); in any other
+                        // case below they would warn falsely, so nothing is raised there.
+                        return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, reference: true).ConfigureAwait(false);
                     }
 
                     var reference = Tree.ReferenceCall(graph, f.Id) is { } r && calls.TryGetValue(r, out var referenceInputs) ? referenceInputs.Inputs : null;

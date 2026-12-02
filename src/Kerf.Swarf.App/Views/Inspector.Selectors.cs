@@ -200,8 +200,11 @@ public sealed partial class Inspector
     /// </summary>
     private void Remembered(StackPanel panel, Node node, string? parameter, Selector selector, Value? selection)
     {
+        // Only what this selector says of itself: a warning carried with its shape from above (raised to travel) is another
+        // node's to remember. A step's changed selection is carried under a code of its own, but a model edge's is carried
+        // as swarf.selection-changed, so the code alone can't tell (C14, C24).
         if (selection is not SelectionValue { NoRule: false } selected ||
-            selected.Warnings.FirstOrDefault(w => w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered
+            selected.Warnings.FirstOrDefault(w => w.RaisedAt is null && w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered
                                                       or Core.Operations.BuiltIn.PassNotRun) is not { } warning)
         {
             return;

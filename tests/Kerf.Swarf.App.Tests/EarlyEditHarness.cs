@@ -245,6 +245,55 @@ internal static class EarlyEdits
         }
     }
 
+    /// <summary>
+    /// The steps judged again as the maker would leave them: every step whose selection changed, and which the oracle judges
+    /// right, remembered there (its warning is a nuisance, and Remember is what the maker does with one), the model worked
+    /// out again, and every step judged anew. A step wrong for a reason of its own, said only by a warning carried from one
+    /// of those right steps, then says nothing, and is silently wrong (the review of round 1: a harmless change travelling
+    /// to it hid it); so is any wrong step that says nothing once they are remembered. A wrong step must be said by its own
+    /// warning, a carrier from a step judged wrong, or not running.
+    /// </summary>
+    internal static async Task<List<Judged>> AsTheMakerRemembers(EarlyModel model, Edit edit, Graph edited, SoakHarness.Outcome now,
+        IReadOnlyDictionary<string, Value> meant, List<Judged> judged, Evaluator evaluator, List<Task> abandoned, List<string> problems)
+    {
+        var right = judged.Where(j => j.Class is A or Unneeded).Select(j => j.Step).ToHashSet(StringComparer.Ordinal);
+        var remembered = edited;
+        foreach (var step in edited.Nodes.Where(n => right.Contains(n.Name ?? n.Id.ToString())))
+        {
+            foreach (var (node, _) in Own(step))
+            {
+                foreach (var (path, _) in SelectorPlace.In(node))
+                {
+                    if (now.Raw.GetValueOrDefault(new SelectorPlace(node.Id, path)) is SelectionValue { Now: { } selected } selection &&
+                        selection.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null))
+                    {
+                        remembered = remembered.Replace(SelectorPlace.With(remembered[node.Id], path, r => r with { Expect = selected }));
+                    }
+                }
+            }
+        }
+
+        if (ReferenceEquals(remembered, edited))
+        {
+            return judged;
+        }
+
+        var again = await SoakHarness.Evaluate(evaluator, remembered, abandoned, Limit);
+        if (again.Fault is not null)
+        {
+            problems.Add($"{edit.Label}, the right selections remembered: {again.Fault}");
+            return judged;
+        }
+
+        var after = Judge(model, edit.After, remembered, again, meant).ToDictionary(j => j.Step, StringComparer.Ordinal);
+        return
+        [
+            .. judged.Select(j => after.TryGetValue(j.Step, out var a) && a.Class.StartsWith(Silent, StringComparison.Ordinal) && !j.Class.StartsWith(Silent, StringComparison.Ordinal)
+                ? j with { Class = a.Class, Route = $"silent once the right selections above are remembered (it was {j.Class}{(j.Route.Length > 0 ? ", " + j.Route : "")})" }
+                : j),
+        ];
+    }
+
     /// <summary>The variable that sets, in seconds, how long one evaluation of the early edits may run.</summary>
     public const string LimitSwitch = "SWARF_EARLY_LIMIT";
 
@@ -318,7 +367,9 @@ internal static class EarlyEdits
             var (meant, said) = await Fresh(model, edit.After, fresh, token);
             problems.AddRange(said.Select(o => $"{edit.Label}: {o}"));
             // Every step is judged, those above the edit too: they must all be (a), as nothing they use changed.
-            report.Edits.Add((edit, Judge(model, edit.After, edited, now, meant), ms));
+            var judged = Judge(model, edit.After, edited, now, meant);
+            judged = await AsTheMakerRemembers(model, edit, edited, now, meant, judged, evaluator, abandoned, problems);
+            report.Edits.Add((edit, judged, ms));
         }
 
         if (abandoned.Count > 0)
@@ -332,10 +383,11 @@ internal static class EarlyEdits
     /// <summary>
     /// Every step of the model, judged. Right: each of its selections is what its intent says, and its
     /// result is the fresh build's. Loud: an error, its own or not run for one above, or a warning (the model was clean
-    /// as built, so every warning is new). A grave warning raised to travel (<c>Notice.RaisedAt</c>, C10) is one the maker
-    /// sees on this step, as seriously as an error, for a problem above; an ordinary one carried here doesn't make a wrong
-    /// step said, as the maker can't tell it from the warning of a step that is right. A step wrong and showing nothing is silently wrong, whatever is said above it:
-    /// the maker looking at it sees nothing wrong.
+    /// as built, so every warning is new). A warning raised to travel (<c>Notice.RaisedAt</c>, C24) and carried here, grave
+    /// or not, is one the maker sees on this step for a problem above: it says the step is made from something that may
+    /// be wrong, and where (since 2 December 2026, when a changed selection began to travel; before, only a grave one
+    /// counted). A step wrong and showing nothing is silently wrong, whatever is said above it: the maker looking at it
+    /// sees nothing wrong.
     /// </summary>
     public static List<Judged> Judge(EarlyModel model, P p, Graph graph, SoakHarness.Outcome outcome, IReadOnlyDictionary<string, Value> fresh)
     {
@@ -393,7 +445,6 @@ internal static class EarlyEdits
             var notRun = value is ErrorValue { IsNotRun: true };
             var carried = (value?.Warnings ?? []).Where(w => w.RaisedAt is { } at && !ids.Contains(at)).ToList();
             var travelling = carried.Select(w => $"{w.Code}{(w.Grave ? " (grave)" : "")}").ToList();
-            var grave = carried.Where(w => w.Grave).Select(w => $"{w.Code} (grave)").ToList();
             var uncovered = wrong.Any(w => w.StartsWith("UNCOVERED", StringComparison.Ordinal));
 
             string cls, route = "", detail = string.Join("; ", wrong);
@@ -426,15 +477,14 @@ internal static class EarlyEdits
             {
                 (cls, route) = (NotRun, "not run");
             }
-            else if (grave.Count > 0)
+            else if (travelling.Count > 0)
             {
-                (cls, route) = (Travelling, string.Join(", ", grave));
+                (cls, route) = (Travelling, string.Join(", ", travelling));
             }
             else
             {
                 cls = loudAbove.Count > 0 ? SilentBelowAWarning : Silent;
-                route = (loudAbove.Count > 0 ? "said above, at " + string.Join(", ", loudAbove) : "") +
-                        (travelling.Count > 0 ? (loudAbove.Count > 0 ? "; " : "") + "carrying only an ordinary warning, " + string.Join(", ", travelling) : "");
+                route = loudAbove.Count > 0 ? "said above, at " + string.Join(", ", loudAbove) : "";
             }
 
             if (ownWords.Count > 0)

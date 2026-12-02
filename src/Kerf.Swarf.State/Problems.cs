@@ -45,6 +45,10 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     /// (<see cref="Notice.Own"/>), so a carried warning is matched with the one raised by them, never by reading the message.</summary>
     public string? Own { get; init; }
 
+    /// <summary>A warning's code as first said, where a carried form says it under another (<see cref="Notice.OwnCode"/>):
+    /// matched with <see cref="Own"/>.</summary>
+    public string? OwnCode { get; init; }
+
     /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
     /// hidden, since something is wrong and nothing else says so.</summary>
     public bool Orphan { get; init; }
@@ -187,7 +191,7 @@ public static class Problems
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
         value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
         {
-            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message, Grave = w.Grave,
+            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message, OwnCode = w.OwnCode ?? w.Code, Grave = w.Grave,
         });
 
     // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with
@@ -196,7 +200,7 @@ public static class Problems
     private static IEnumerable<Problem> Travelled(AppState s, List<Problem> warnings)
     {
         bool Raised(Problem p) => p.From is { } from && from == p.Node;
-        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && r.From == p.From && r.Code == p.Code && p.Own == r.Own);
+        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && r.From == p.From && r.OwnCode == p.OwnCode && p.Own == r.Own);
         var carried = warnings.Where(p => p.From is not null && !Raised(p) && RootOf(p) is not null).ToList();
         foreach (var p in warnings)
         {

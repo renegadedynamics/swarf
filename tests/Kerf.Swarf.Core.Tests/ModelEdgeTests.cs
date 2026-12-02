@@ -252,6 +252,57 @@ public sealed class ModelEdgeTests
     }
 
     [Fact]
+    public async Task A_model_edges_changed_selection_goes_on_through_a_fillets_selection_and_a_chamfers()
+    {
+        // As above, the model edge's changed selection carried by the sketch and its Extrude; then the peg's top rounded
+        // and the rounding's lowest circle chamfered, each given its shape only through a selection of its edges: each
+        // carries it, once, in the model edge's words (it was lost at the Fillet, the early edits found, 2 December 2026).
+        var plate = Plate(60, 40);
+        var holes = Sketched(plate, [("left", Edge(plate, TopLeft))],
+            "circle hole (-20, 0) 3", "distance hole.center left = 10 mm", "radius hole = 3 mm", "horizontal hole.center origin");
+        var filled = await Filled(Linked(plate, holes));
+        var block = Node("part.box", ("length", Mm(10)), ("width", Mm(20)), ("height", Mm(30)));
+        var placed = Node("op.move", ("shape", Ref(block)), ("by", Vector(-25, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(placed)));
+        var left = SketchNodes.NodesOf(filled.Nodes[1]).Single(n => n.Name == "left");
+        var repointed = SketchNodes.With(filled.Nodes[1], left.Id, n => n.WithArgument(ModelEdges.Of,
+            ((Selector)n.Arguments[ModelEdges.Of]) with { Of = Ref(joined) }));
+        var peg = Node("op.extrude", ("profile", Ref(repointed)), ("distance", Mm(5)));
+        var round = Node("op.fillet", ("edges", Edge(peg, ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")), ("radius", Mm(1)));
+        var chamfer = Node("op.chamfer", ("edges", Edge(round, ".Where(GeomType.Circle).GroupBy(Axis.Z).First()")), ("length", Mm(0.5)));
+        var results = await Results(Linked(filled.Nodes[0], block, placed, joined, repointed, peg, round, chamfer));
+        var said = results[peg.Id].Warnings.Single(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt == left.Id);
+        foreach (var node in new[] { round, chamfer })
+        {
+            Assert.IsNotType<ErrorValue>(results[node.Id]);
+            Assert.Equal(said, Assert.Single(results[node.Id].Warnings, w => w.RaisedAt == left.Id));
+        }
+    }
+
+    [Fact]
+    public async Task A_sketch_on_a_carrier_with_a_model_edge_of_it_says_what_it_carries_once_in_one_form()
+    {
+        // The plate's uprights rounded by a fillet whose selection changed (remembered as the left pair alone); a sketch on
+        // the rounded plate's top, holding a model edge of it: the plane and the model edge's selection each carry the
+        // fillet's change, and the sketch says it once, as made from it, never also put after the edge's name.
+        var plate = Plate(60, 40);
+        var leftPair = Expected(new Box(60, 40, 10), Selection.Selects.Edges, Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First()"))!;
+        var round = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)", leftPair)), ("radius", Mm(2))).Named("round");
+        var holes = Sketched(round, [("left", Edge(round, TopLeft))],
+            "circle hole (-20, 0) 3", "distance hole.center left = 10 mm", "radius hole = 3 mm", "horizontal hole.center origin");
+        var peg = Node("op.extrude", ("profile", Ref(holes)), ("distance", Mm(5)));
+        var filled = await Filled(Linked(plate, round, holes, peg));
+        var results = await Results(filled);
+        foreach (var node in new[] { holes, peg })
+        {
+            var about = results[node.Id].Warnings.Where(w => w.RaisedAt == round.Id).ToList();
+            Assert.True(about.Count == 1, $"{node.Name ?? "peg"}: {string.Join(" | ", results[node.Id].Warnings.Select(w => $"{w.Code} {w.Message} ({w.Try}; {w.Where.Count} places; {w.Count}; {w.Detail}; {w.Grave}; {w.RaisedAt})"))}");
+            Assert.True(about[0].IsCarried);
+            Assert.StartsWith("Made from round, whose selection changed", about[0].Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task A_warning_raised_to_travel_goes_through_a_list_to_what_is_made_from_it()
     {
         // As above, the model edge's changed selection carried by the sketch and its Extrude; the Extrude moved inside a

@@ -350,15 +350,7 @@ public static class Tree
     /// reverse of <see cref="PreviewCall"/>'s choice when nothing is chosen, the first call and else the defaults: what
     /// the preview shows is unchanged, and only what is remembered goes by this.
     /// </summary>
-    public static NodeId? ReferenceCall(Graph graph, string function)
-    {
-        if (graph.Function(function) is not { } f || f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue))
-        {
-            return null;
-        }
-
-        return CallsOf(graph, function) is [var first, ..] ? first.Id : null;
-    }
+    public static NodeId? ReferenceCall(Graph graph, string function) => graph.ReferenceCall(function);
 
     /// <summary>Whether a function is previewed with its reference case: in the app, the call chosen for the function
     /// being edited, or the preview's own choice for any other (<see cref="PreviewCall"/>).</summary>

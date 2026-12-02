@@ -2142,7 +2142,9 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   inputs reach an operation without their warnings, a Number, a Yes or no or a Choice node no longer echoes the
   warnings of the value it takes, as it did by returning its input as it was: a sketch's dimension `extra` that is
   redundant says `sketching.redundant`, but a Number `n1` taking `sk.extra`, and a Number `n2` taking `n1`, now say
-  nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`).
+  nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`). *Changed* (*proposed*,
+  2 December 2026, `fix/a-changed-selection-travels`): a step's changed selection is raised to travel (C14, C24), and a
+  selection carries what its shape carries, so what reaches a Fillet or a Chamfer through its edges isn't lost.
 - **A fault in a solve is a fault** (*proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
   solve isn't made an error value or cached; it reaches the store, every node says Swarf couldn't work it out, and it is
   raised through `Faulted`, where it is logged with its stack. The next run tries again. A snapshot a sketch owes is told
@@ -2750,6 +2752,34 @@ written inline in an argument.
     `NowSelected` are two more sources beside Named and Given.) Where the change fits more than one reading, each
     element it could be is marked too, solid (`PlaceSource.Candidate`: "…: what the change fits as well: which was
     meant can't be told").
+  - *Added* (*proposed*, 2 December 2026, `fix/a-changed-selection-travels`, from the early edits' finding): **a changed
+    selection travels with what is made from its step**, until it is remembered there or the selector is changed. What is
+    made from a step whose selection changed may be wrong with it, and before this said nothing (the enclosure's pilot
+    holes, feet and rim after its pilots' sketch landed on the front wall; the flange's chamfered bore and keyway after
+    its root fillet rounded the disc's rim). The warning is raised to travel at the step (C24's `Notice.RaisedAt`) and
+    stays an ordinary warning, not a grave one (C10's ruling of 1 December is untouched). On the step itself it says what
+    changed, as before, with its marks and its Remember; **each step made from it says where it came from and what clears
+    it**, under a code of its own, never as its own fault: `swarf.made-from-changed-selection`, "Made from root, whose
+    selection changed: check it there, and remember the selection if it's what you meant." (`Notice.CarriedAs`,
+    `CarriedCode`; without the marks, which are of the step's shape; naming the input where one step has two changed:
+    "(Edges)"; offering no Remember of its own, and the assistants' `remember` says to remember at the source). A node
+    that holds it (a loop, an if, a call, a list, a group) carries it in the same words. The problems list says it once,
+    at the step, with what carries it folded under it, so a changed selection is still one line and one decision;
+    **Remember at the step clears the whole chain in one undoable step.** Where the change is what was meant (fewer
+    edges once corners aren't rounded, a grown circle, a pocket more), the steps below are marked too until it is
+    remembered: of the early edits' 16 such changes, 9 have steps below, 20 in all. Nothing is saved: the file, and the
+    code exported without results, are as before (`TravelFileTests`). **In a function's body only for its reference
+    case** (D6): its reference call, whose carriers name it ("Made from a Fillet in Round, as rounded calls it, …"), and a
+    preview of that case. Any other call, or a preview of any other case or of a body whose reference case can't be
+    worked out, is compared with the reference case's selections, so it raises nothing (`Scope.Raises`,
+    `Evaluator.Preview`'s `reference`). *Known, a limit of D6:* a call other than the reference call whose body's
+    selection really changed for its own inputs says nothing below it, as its selections can't be checked for its inputs
+    at all (only the reference case is remembered); and a function whose inputs all have defaults has no reference call,
+    so none of its calls raises. *Known, loud:* a reference call inside a loop raises on every pass, so a pass whose
+    inputs differ from the remembered case can say "Made from …" of a body that is right for it; kept so, as raising only
+    at the last pass could silence a real wrong. Not travelling yet, and said only where they are: a loop's selection that can't be
+    checked because the loop no longer reaches the pass it was remembered at (`swarf.selection-pass-not-run`), and a
+    body's that can't be checked as its reference case isn't reached (`swarf.selection-unchecked`).
   - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
     selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
     otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
@@ -4382,6 +4412,16 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   there, for a model edge's warning too); and a List or Group node says those it holds as its own, so its row and the
   inspector mark it, the list still saying each once, where raised. Two warnings in the same words raised at two nodes are
   two (`Notice` equality includes `RaisedAt`), each named.
+- *Added* (*proposed*, 2 December 2026, `fix/a-changed-selection-travels`): **a step's changed selection travels too**
+  (C14), as an ordinary warning raised at the step, and each step carrying it says it in words and under a code of its
+  own (`swarf.made-from-changed-selection`, "Made from root, whose selection changed: check it there, …",
+  `Notice.CarriedAs`, `CarriedCode`), so a carrier never reads as at fault; the list still folds it under the step,
+  matched by its own words and code (`Notice.Own`, `OwnCode`). A node holding what was raised at another (a loop's, an
+  if's or a call's body's result, a list's or a group's item) carries it in those words, each once however many ways it
+  came: a sketch on a face of a carrier, holding a model edge of it, says it once, in one form. **A selection carries
+  what its shape carries**, as a list or a group does what it holds: a Fillet's or a Chamfer's shape reaches it only
+  through the selection of its edges, and a grave warning or a model edge's above one was lost there, so nothing below
+  it said anything. A loop's later pass, made from an earlier one that said the same, carries it once.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
