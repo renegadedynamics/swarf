@@ -16,8 +16,29 @@
   "contributes": {
     "commands": [
       { "command": "swarf.openViewer", "title": "Open viewer", "category": "Swarf" },
-      { "command": "swarf.viewerAddress", "title": "Viewer address", "category": "Swarf" }
+      { "command": "swarf.viewerAddress", "title": "Viewer address", "category": "Swarf" },
+      { "command": "swarf.viewer.rollLeft", "title": "Roll the view left by 15°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.rollRight", "title": "Roll the view right by 15°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.rollLeft90", "title": "Roll the view left by 90°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.rollRight90", "title": "Roll the view right by 90°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.level", "title": "Level the view", "category": "Swarf viewer" }
     ],
+    "keybindings": [
+      { "command": "swarf.viewer.rollLeft", "key": "alt+left", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollRight", "key": "alt+right", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollLeft90", "key": "shift+alt+left", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollRight90", "key": "shift+alt+right", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.level", "key": "alt+up", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "swarf.viewer.rollLeft", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.rollRight", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.rollLeft90", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.rollRight90", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.level", "when": "activeWebviewPanelId == 'swarf.viewer'" }
+      ]
+    },
     "configuration": {
       "title": "Swarf",
       "properties": {

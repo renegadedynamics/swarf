@@ -56,11 +56,13 @@ public sealed partial class ModelView
         ShowStatus();
     }
 
-    /// <summary>What Alt with the arrows does in the view, said on the status line where a key of theirs has nothing here
-    /// (Alt+Down, Alt+Shift with Up and Down): the view owns them with its focus, so they never move the node from it.</summary>
+    /// <summary>What the arrows do in the view, said on the status line where an arrow chord has nothing here (Alt+Down,
+    /// Alt+Shift with Up and Down, Ctrl+Alt+Shift with any, and any other the view has no row for): the view owns every
+    /// arrow chord with its focus, so none moves the node from it (Keys 5: one rule).</summary>
     public static readonly Kerf.Swarf.State.Words AltArrowsWords = new(
-        $"The view has nothing on that key: {Kerf.Swarf.State.KeyText.Key("view.roll-left")} and {Kerf.Swarf.State.KeyText.Key("view.roll-right")} roll it and " +
-        $"{Kerf.Swarf.State.KeyText.Key("view.level")} levels it. In the graph, Alt with the arrows moves the node.");
+        $"The view has nothing on that key: the arrows turn it, {Kerf.Swarf.State.KeyText.Key("view.pan-left")} and the like pan it, " +
+        $"{Kerf.Swarf.State.KeyText.Key("view.roll-left")} and {Kerf.Swarf.State.KeyText.Key("view.roll-right")} roll it and " +
+        $"{Kerf.Swarf.State.KeyText.Key("view.level")} levels it. In the graph, Alt or Ctrl+Shift with the arrows moves the node.");
 
     /// <summary>Says <see cref="AltArrowsWords"/> on the status line, filled with the keys as they are now.</summary>
     public void SayAltArrows() => ShowNote(Keys.Fill(AltArrowsWords) ?? "");

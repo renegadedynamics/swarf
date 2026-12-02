@@ -37,6 +37,9 @@ internal static class Program
             {
                 view.UsePreferences(new BrowserPreferences());
                 BrowserSession.Start(view);
+                // Which CAD program the maker is used to, once in each browser (D10), after the window is up; nothing waits
+                // on it.
+                Avalonia.Threading.Dispatcher.UIThread.Post(view.AskFirstRun, Avalonia.Threading.DispatcherPriority.Background);
             };
         }
 

@@ -405,16 +405,16 @@ public sealed partial class ModelView
         }
 
         // A polygon's sides, one more or one fewer, before its centre is placed.
-        if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 } && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
+        if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 } && Step(e) is { } sides)
         {
-            _store.Dispatch(st => SketchCommands.StepSides(st, e.Key is Key.OemPlus or Key.Add ? 1 : -1));
+            _store.Dispatch(st => SketchCommands.StepSides(st, sides));
             return true;
         }
 
         // A pattern's count, one more or one fewer, before its click.
-        if (m is { Tool: SketchTool.PatternLine or SketchTool.PatternCircle } && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
+        if (m is { Tool: SketchTool.PatternLine or SketchTool.PatternCircle } && Step(e) is { } count)
         {
-            _store.Dispatch(st => SketchCommands.Count(st, (st.Sketching?.Count ?? 3) + (e.Key is Key.OemPlus or Key.Add ? 1 : -1)));
+            _store.Dispatch(st => SketchCommands.Count(st, (st.Sketching?.Count ?? 3) + count));
             return true;
         }
 
@@ -557,6 +557,14 @@ public sealed partial class ModelView
     }
 
     // The text a key types, if it types any: not a control character.
+    // One more (+) or one fewer (−): the key a US keyboard calls = and -, the keypad's, or whatever key types + or - on the
+    // maker's layout (a French keyboard's - is its 6 key, its + Shift with =; a German's + has a key of its own), so the
+    // step is where the maker sees it (Keys 5's layouts).
+    private static int? Step(KeyEventArgs e) =>
+        e.KeySymbol is "+" || e.Key is Key.OemPlus or Key.Add ? 1
+        : e.KeySymbol is "-" or "−" || e.Key is Key.OemMinus or Key.Subtract ? -1
+        : null;
+
     private static string? Printable(string? symbol) =>
         symbol is { Length: > 0 } s && s.All(c => !char.IsControl(c)) ? s : null;
 

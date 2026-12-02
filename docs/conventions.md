@@ -88,6 +88,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Report a problem…**: the one way to report, a zip of the document, the fault log and the versions, shown to the maker, then a mail to swarf@renegadedynamics.co.uk they send themselves, the zip attached by hand. **Machine-translated**: a language translated by AI and not yet reviewed by a native speaker, said in that language. **Coming from…** a program: the guide's pages on what is the same and what differs, in ideas and in keys. **What Swarf isn't (yet)**: the website's page on what Swarf doesn't do, why, and when it might. **The tour**: the optional walk through Swarf's main features on a real part, offered after the guided first project. A FreeCAD document is **imported as its final shapes**, never "converted" (*settled*, owner, 1 December 2026) | C23, C28, C31 |
 | (new) | **Roll**: the view turned about the line of sight, the camera's third angle (Alt+Left, Alt+Right; "Rolled 30°" on the status line). **Level the view** (Alt+Up, the view's menu, the level button beside the view cube): the roll taken away, nothing else changed. Not "twist", "spin" or "bank" where a maker reads it (*settled*, owner, 1 December 2026) | C15, C17 |
 | (new) | **Keep mine**, **Use the set's**, **Choose one by one** (D8's), **Leave the keys as they were**, **Reset to the set (as in Onshape)** and **Reset to Swarf's own** (was "Put back every key"), a key that **can't act here** with what to use **instead**; a set's **file** (not "keymap file" or "profile") (*proposed*, keys step 4, 2 December 2026) | C15 |
+| (new) | **Which CAD program are you used to?** (the first run's question), **None, or I'm new**, **Ask me later**, **Trackpad or mouse?**; a key **kept over the set's** (a clash answered Keep mine, remembered); **Navigation and the mouse** (the guide's page of the presets). Not "onboarding", "profile" or "keymap" where a maker reads it (*proposed*, keys step 5, 2 December 2026) | C15 |
 | (new) | **A trackpad** (the keys page's setting: two fingers orbit, with Shift pan, a pinch zooms; never guessed), **Left drag orbits** (the setting over every preset), **Roll the view left by 15°** (and right, and by 90°), the **level button** ("Level the view", under the view cube while rolled), **As in Fusion** and the other presets' names, a box that **replaces**, **adds to** or **toggles** the picks. Not "touchpad mode", "turntable roll" or "window selection" where a maker reads it (*proposed*, keys step 3, 2 December 2026) | C15 |
 | (new) | The **standard views** (**Front view**, **Back view**, **Left view**, **Right view**, **Top view**, **Bottom view**, **Isometric view**; Front looks along +Y, as Swarf is Z up), **Look square at the picked face** (again: from the other side), **Fit the selection in the view**, **Choose a view…**, **Hide or show what's picked** (the bodies the picks are on), **Orbit the view left by 15°** (titled so, as "turn" finds Rotate), **Pan the view left**. Not "normal to", "zoom to selection", "orientation dialog", "visibility" or "rotate the model" where a maker reads it (*proposed*, keys step 2, 2 December 2026) | C15 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
@@ -3622,6 +3623,9 @@ written inline in an argument.
     and 5** (screenshots) and **Cmd+`** (with or without Shift: the program's next window) are macOS's (Cmd+Tab and
     Cmd+Option+Esc were fixed already, as Tab's and Esc's). A key of the maker's own that one of these now refuses is set
     aside, said at start and on the keys page with another way in, as before.
+    *Added* (keys step 5, *proposed*, the directing session's ruling, for the owner): **the browsers' keys in two tiers**,
+    those no page can have refused and no key of Swarf's own there, those a page may stop refused for giving, each with its
+    source (below the sets). The VS Code viewer's own keys are VS Code keybindings (below the sets).
   - **Enter repeats the last command** (D7), in Swarf's own keys, **only while the 3D view has the focus and nothing is
     pending**: no question asked, no selector being filled, no sketch shape being drawn, nothing being typed. Otherwise
     Enter keeps its meaning (C15's owners of Enter, above). What repeats is a command that makes or edits (Fillet,
@@ -3641,13 +3645,14 @@ written inline in an argument.
     neither checked), and tries reading the device directly on Windows. No vendor's SDK goes into the repository until
     the owner has read its terms. The owner decides Windows and macOS from the write-up; it doesn't hold up 1.0.
   - **The first-run question** (D10): **"Which CAD program are you used to?"**, answered by Fusion, Onshape, SOLIDWORKS,
-    FreeCAD, Tinkercad or Shapr3D, Blender, Creo or NX, Plasticity, or **None, or I'm new** (the default: Swarf's own).
+    FreeCAD, Tinkercad or Shapr3D, Blender, Creo or NX (**Blender, Creo, NX or SketchUp**, matching the preset: *proposed*,
+    keys step 5, the directing session's ruling, for the owner), Plasticity, or **None, or I'm new** (the default: Swarf's own).
     The answer sets both **Navigation as in…** and **Keys as in…**; a program with no key set gets its preset and Swarf's
     own keys. It can be skipped (**Ask me later**, or Esc) and changed later on the keys page, where the two stay separate
     settings. On a Mac it also asks **"Trackpad or mouse?"** (point 5 of the keys batch, owner, 1 December 2026), as Avalonia can't
     tell them apart; elsewhere the trackpad setting starts off, changeable on the keys page. The desktop asks once; the
     browser once in each browser; the VS Code viewer never; tests and the command line never. Afterwards the status line
-    says once where to change it.
+    says once where to change it. *Done* (keys step 5, 2 December 2026; below the key sets).
   - **To change**, where today's code differs from these rulings: a left drag orbits (D5); Space is fixed as the palette
     (D6); one list of fixed keys (D6); sketch mode's letters fixed in `SketchTools`, outside the table (D1); the
     SOLIDWORKS preset's Shift+middle orbits (D3); one key per command (D1); commands without an operation's id kept by
@@ -3735,7 +3740,9 @@ written inline in an argument.
       (learnt again at every press, so a change of layout never leaves a stale one) and until then the keys page marks
       it "(US label)", **wherever a key is shown** (the palette, the menus, the tooltips, the accelerator keys, the keys
       page): a US label is never shown as if it were right. A figure isn't marked, as every layout prints its figure on its
-      key. **A letter is always the layout's**, even where it sits in a US keyboard's punctuation place (AZERTY's M, Dvorak's
+      key. *Changed* (keys step 5, the directing session's ruling, *proposed*, for the owner): **a figure is always named by
+      its figure**, never by what it types alone (a French keyboard's 1 key types &, and "Shift+&" named Swarf's Shift+1 by
+      what it isn't). **A letter is always the layout's**, even where it sits in a US keyboard's punctuation place (AZERTY's M, Dvorak's
       Z and S, Colemak's O), so Ctrl+Z, S and V stay themselves; the keypad's *, / and . are keys of one character of their
       own. In tests only: no real keyboard of another layout has been tried.
     - **Shift+G** shows or hides the rest of the model in the view and in sketch mode, and G does too in the view (owner,
@@ -3787,7 +3794,7 @@ written inline in an argument.
   | Turn the view 90° | Shift+arrows | SOLIDWORKS, Onshape; FreeCAD's Shift+Left and Shift+Right | — |
   | Roll 15°, 90° | Alt+Left, Alt+Right; Alt+Shift+Left, Alt+Shift+Right (Ctrl+Alt+Left, Right where a head can't hold Alt+Left) | SOLIDWORKS: Alt+Left and Right; the roll ruling below | — |
   | Level the view | Alt+Up | The roll ruling below | — |
-  | Pan by keys | Ctrl+arrows (Windows, Linux); Ctrl+Shift+arrows (every platform, once tried on macOS and Windows; where it clashes, the pan is the mouse's only: point 8) | SOLIDWORKS: Ctrl+arrows; Onshape: Ctrl+Shift+arrows, which gives a Mac a way where D6 refuses Ctrl+arrows | — |
+  | Pan by keys | Ctrl+arrows (Windows, Linux); Ctrl+Shift+arrows (every platform, once tried on macOS and Windows; where it clashes, the pan is the mouse's only: point 8). *Built* (keys step 5): Ctrl+Shift+arrows with the 3D view itself focused, every head and platform, the graph keeping them for moving the node alone (*proposed*, below) | SOLIDWORKS: Ctrl+arrows; Onshape: Ctrl+Shift+arrows, which gives a Mac a way where D6 refuses Ctrl+arrows | — |
 
   *Selection*
 
@@ -3894,7 +3901,7 @@ written inline in an argument.
   | Measure | [ | I; Previous view has only the mouse's back button |
   | The palette | Alt+C | Ctrl+K, Space, S |
   | List what's under the pointer | ` | L |
-  | Turn the view 5° | Ctrl+arrows (Windows, Linux) | Pan keeps Ctrl+Shift+arrows, Onshape's own (*not built*, keys step 4: Ctrl+Shift+arrows stay Move the node alone, the owner's ruling of 24 November 2026, so in this set panning has no key, only the mouse and the palette; a question for the owner) |
+  | Turn the view 5° | Ctrl+arrows (Windows, Linux) | Pan keeps Ctrl+Shift+arrows, Onshape's own (*built*, keys step 5: with the 3D view itself focused, the graph keeping them for moving the node alone; *proposed*, below) |
   | Rectangle by its corners, centre rectangle (sketching) | G, R | R, Shift+R; Polygon has no key |
   | Trim (sketching) | M | T; Mirror has no key |
   | Tangent (sketching) | T | Shift+T |
@@ -3924,7 +3931,7 @@ written inline in an argument.
   *Done* (keys step 4, `keys/key-sets`, 2 December 2026): the four sets above, each a data file of only its keys that
   differ (`src/Kerf.Swarf.App/KeySets/*.json`), chosen on the keys page, every row of each pressed headlessly and seen to
   reach its command. Nothing was tried on a real keyboard or in a real browser. *Not built*: Onshape's pan on
-  Ctrl+Shift+arrows (its table, above). *Proposed* (keys step 4, the lane's own choices and words, for the owner):
+  Ctrl+Shift+arrows (its table, above); *built* by keys step 5. *Proposed* (keys step 4, the lane's own choices and words, for the owner):
   - **A set's file** has the shape of the maker's own keys in the preferences (`{"format":1,"set":"fusion","program":
     "Fusion","keys":[{"command":"op.fillet","context":"view","keys":[["F"]],"why":"…"}]}`), a key a list of chords so a
     two-key entry can come later (D4), each with why in Swarf's own words. It is embedded in Swarf, so a fix to a set
@@ -3979,6 +3986,111 @@ written inline in an argument.
   - **A set kept that Swarf hasn't got** (or can't read) is said, Swarf's own used, and its name kept as written, so a
     later Swarf that has it uses it again.
 
+  *Done* (keys step 5, `keys/first-run-and-guide`, 2 December 2026): the first-run question, the guide's pages of the sets
+  and the presets, the accessibility checks, the Mac's pan by keys, the browsers' keys, the VS Code viewer's keys, the
+  physical keys with three layouts, and Keys 4's review nits. Nothing was tried on a real keyboard, trackpad, browser or
+  VS Code: every press is headless. *Proposed* (keys step 5, the lane's own choices and words, and the directing session's
+  rulings, for the owner):
+  - **The first run** (D10; the directing session's rulings, for the owner). **The head asks, never the window**: the
+    desktop and the browser heads call `MainView.AskFirstRun` once the window is up, so the VS Code viewer, the command
+    line and the tests never ask, by construction. It is an unprompted banner question (C26's banner), so it waits its
+    turn and **holds up nothing**: whatever the maker does meanwhile is done, and the store refuses nothing (a test works,
+    edits and presses keys while it waits). Each answer sets **Navigation as in…** and **Keys as in…** as the keys page
+    would; a set that clashes with the maker's own keys takes **Keep mine** (D8's default), remembered as below, and says
+    in the banner how many clashed. **Ask me later** (Esc, with the focus in the banner) asks again at **each start until
+    answered** (`first-run.program`: `answered` or `later`, the machine's preferences on the desktop, the page's storage in
+    a browser, so once in each browser and each address). **A maker who chose already isn't asked**: one with
+    `view.navigation`, `keys.set` or keys of their own kept. A set or a preset chosen on the keys page while it waits
+    answers it, and it is withdrawn; the Mac's question then waits until the next start. **Shown is put off**: the answer
+    is kept `later` as soon as the question is shown, so a run that ends with it unanswered asks again, and whether the
+    maker chose already is asked only of one from before the question (nothing kept of it), so a checkbox ticked on the
+    keys page, which keeps the navigation and the keys whole, never silences it (the review, round 1). The keys page, open
+    while it's answered, shows the answer at once, and each of its controls changes only its own setting over the
+    navigation in force, so a tick there never puts an older choice back. On a Mac **"Trackpad or mouse?"** follows the
+    answer (`first-run.pointer`; Trackpad, Mouse, Ask me later), asked only once the program question is answered. The status line says once where to change
+    them ("Keys as in Fusion and the mouse as in Fusion: Keys and navigation… in the palette changes them.").
+  - **Put back and Reset count what differs** (Keys 4's review nit N1): **Put back** shows under a command only where the
+    maker changed that command's own keys and the change does something here: its keys in force differ from the keys
+    below the maker's (`KeyTable.Differs`), or a key of the maker's is set aside there (a command whose key another took
+    has nothing of its own to put back: the review, round 1); **Reset** counts distinct commands whose keys differ, and says apart those with only a key set aside here
+    ("kept for where it can act") and those whose change does nothing with these keys ("kept for another set"), as Reset
+    forgets them too.
+  - **Keep mine is remembered** (nit N2): each clash answered Keep mine is kept for its set (`keys.kept`, JSON:
+    `{"format":1,"kept":[{"set":"fusion","key":"F","context":"view","command":"op.fillet","holder":"view.hide-picked"}]}`),
+    and so is what the maker keeps out of a set as it is left (a key given on the keys page under Swarf's own, which asked
+    then), so **the same clash isn't asked again**; a different one is. The keys page marks each such key **"your own,
+    kept over the set's"** (or over Swarf's own), and under the command it keeps out, so a remembered answer is never
+    silent. **Reset to the set** forgets them; Put back forgets a command's own. A memory that can't be read is said and
+    forgotten: the clashes are asked again, never guessed.
+  - **The Mac's pan by keys** (the directing session's ruling, for the owner): **Ctrl+Shift+arrows** (Cmd+Shift on a Mac)
+    **pan with the 3D view itself focused, on every head and platform**, and the graph keeps them for **moving the node
+    alone**: D6's keys of a list given in the view act only with the 3D view focused, **one rule with the roll ruling's
+    Alt+arrows**. It reconciles two rulings: the owner's of 24 November 2026 (Ctrl+Shift+arrows move the node alone) and
+    the common core's pan row and Onshape table (settled 1 December 2026: Ctrl+Shift+arrows pan), as N's steps reconciled
+    two. Kept in one place (`SwarfKeys.PanByCtrlShift`), so it is cheap to take out. It also builds Onshape's pan, so the
+    Onshape set's Ctrl+arrows (5° turns) leave panning a key. **One rule for every arrow chord** (the review, round 1, the
+    directing session's ruling): with the 3D view itself focused, no arrow chord, whatever keys are held, falls through to
+    everywhere's keys, where the graph's node moves are (`KeyTable.Find`); one the view has no row for (Alt+Down,
+    Ctrl+Alt+Shift with any arrow, Cmd with the arrows on a Mac) leaves the model alone and says on the status line what
+    the arrows do in the view, as Alt+Down did. In the graph every one is the graph's, as before.
+  - **The browsers' keys, in two tiers.** **The first tier never reaches a page**, so it is refused, and Swarf's own key of
+    it is **no key at all** on that head, nor its quiet variants (Ctrl+Alt+N), and the keys page says why under the command
+    ("No key here: Ctrl+N is the browser's…"), as the guide does (`KeyTable.Unreachable`, checked before every other
+    reason; New's Ctrl+N is the palette's in a browser): a new,
+    closed or reopened tab or window (Ctrl+T, N, W and Shift with each), Ctrl+Shift+P (Firefox's private window), quitting
+    (Ctrl+Q), the next and previous tab (Ctrl+Page Up, Page Down; on a Mac Cmd+Shift+[ and ] and Cmd+Option+Left and
+    Right), Ctrl+F4. Sources: Chromium's `BrowserCommandController::IsReservedCommandOrKey`
+    (chromium.googlesource.com, `chrome/browser/ui/browser_command_controller.cc`), whose reserved commands, as an earlier
+    revision (57f212f) lists them, are IDC_CLOSE_TAB, IDC_CLOSE_WINDOW, IDC_NEW_INCOGNITO_WINDOW, IDC_NEW_TAB, IDC_NEW_WINDOW,
+    IDC_RESTORE_TAB, IDC_SELECT_NEXT_TAB, IDC_SELECT_PREVIOUS_TAB and IDC_EXIT, none in an app's window, and in full screen
+    only exit and full screen (the current list itself wasn't fetched: the file's page shows only the call to
+    `IsReservedCommand`); Firefox's keys marked `reserved="true"`, which a page never sees (bugzilla.mozilla.org bugs
+    1593883 and 1325692; `browser-sets.inc` itself couldn't be fetched from searchfox.org). **The second tier a page may
+    stop**, and Avalonia's browser head stops every key it is given (`avalonia.js`, `subscribeKeyEvents`: `preventDefault`
+    after the key is handled, read in Avalonia.Browser 12.1.6), but a maker expects the browser's own, so each is **refused
+    for giving**, as Ctrl+D was, and Swarf's own key of it still acts, fixed (Ctrl+G, Ctrl+Shift+G, Ctrl+E): find (Ctrl+F,
+    F3, Shift+F3), Ctrl+G, Ctrl+Shift+G, zoom (Ctrl with = and -; Ctrl+0 was the tab keys'), the page's source (Ctrl+U), the
+    search box (Ctrl+E), the developer tools (Ctrl+Shift+I, J, C), bookmarks (Ctrl+Shift+B, O), clearing data
+    (Ctrl+Shift+Delete), the address (Alt+D), home (Alt+Home), caret browsing (F7), and on a Mac Cmd with Left, Right, [
+    and ] (back and forward). The second tier is **not tried in a real browser**; **Safari's own are unknown** (WebKit's
+    source is on GitHub, which wasn't reached).
+  - **The VS Code viewer's keys** (the directing session's ruling, for the owner): a VS Code webview forwards **every**
+    keydown to the workbench, whatever the page does with it (`out/vs/workbench/contrib/webview/browser/pre/index.html`,
+    `handleInnerKeydown`, read in VS Code 1.147.0), and VS Code's own Alt+Left is Go Back on Windows and its Ctrl+Alt+Left
+    moves the editor between groups, so the page handles no key. Instead **the extension contributes keybindings**, with
+    `when: activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus`
+    (the active editor stays the viewer while the maker types in the Explorer or Search, so the focus is guarded too; VS
+    Code 1.147.0 has no context key for a webview's own focus), which win over VS Code's own while the viewer is focused: Alt+Left and
+    Alt+Right roll 15°, Alt+Shift+Left and Alt+Shift+Right 90°, Alt+Up levels (`swarf.viewer.rollLeft` and the rest, in
+    VS Code's palette under "Swarf viewer" while the viewer is focused), each sending Swarf's own command id to the viewer
+    (`ShowView.Command`). **VS Code's own Keyboard Shortcuts is the "your own" layer there.** A test holds the
+    keybindings equal to Swarf's own keys for the same commands, stand-ins left out. Level the view with nothing to level
+    says so on the viewer's own status line, not as a VS Code warning. **Not tried in VS Code.** The guide's set pages say
+    the viewer has no key sets.
+  - **Every mouse action by keys** (`MouseByKeys`; WCAG 2.1's success criterion 2.1.1): each mouse action, with the
+    commands that do it by keys, each with a key of Swarf's own on every head and platform, or its way in said (a handle
+    through **Change … in the view**), or why there is none yet. A test requires every drag a preset can name to be
+    listed, and orbit, pan, zoom and roll to have a key on a Mac in every set. **Known gaps, for the owner**: **picking** a
+    face, an edge or a vertex (so a box, and the list under the pointer, whose L needs a pointer), where a selector typed in
+    the inspector is the keyboard's way to choose an operation's edges and faces; and **placing a sketch's points**, where
+    a size can be typed but where a shape starts is a click. **"Pick by keys"** is a later design (the roadmap). The guide
+    prints the list.
+  - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
+    focus; every command whose keys are all of one character is in the palette.
+  - **The physical keys with three layouts**: UK, German and French written out as Windows gives them (Key, what a plain
+    press types and what one with Shift types, by place; Microsoft's KBDUK, KBDGR and KBDFR), every letter, figure and
+    punctuation key of the view and sketch mode pressed on each, Swarf's own and the sets', and seen to reach its command;
+    each shown by its layout's label once pressed. **Mended** with it: a polygon's sides and a pattern's count step by
+    whatever key types + or - on the maker's layout too (a French keyboard's - is its 6 key), not only by a US keyboard's
+    places. A figure on a French keyboard starts a size with Shift, as it types it; alone it is the key in that place.
+  - **The guide's pages from the tables** (`KeyGuide`, written by the docs tool): **Swarf's own** (reference/shortcuts,
+    its mouse paragraph now made from Swarf's own preset's rows, as it said a left drag orbited after keys step 3 made it
+    box); **a page for each set** (reference/key-sets/…: its keys with what each does and why, what of Swarf's own then
+    has no key or another, what a narrower key hides, where a key can't act with another way in); **Navigation and the
+    mouse** (reference/navigation: the presets' table, the options over every preset, every mouse action by keys with its
+    gaps, and the first run's answers). Each carries the trademark line, one string with the keys page's
+    (`KeyGuide.Trademarks`). A test reads each page back against the tables. The "Coming from…" pages are a later lane's.
+
   *Done* (keys step 2, `keys/view-commands`, 2 December 2026): Swarf's own keys are the common core's, every row above
   (`SwarfKeys.Rows`, each with its why), and the "Today" column is history. The keys a maker's hands knew that now do
   something else: in the view H (peel, now V; H adds a Hole), I (isolate, now "."; I pins a measurement), M (pin, now I;
@@ -4014,6 +4126,7 @@ written inline in an argument.
   - **Pan by keys** (point 8): Ctrl+arrows on Windows and Linux, a row that is no key at all where macOS or the VS Code
     viewer keeps them (`KeyRow.OnlyWhereFree`). Ctrl+Shift+arrows stay Move the node alone (owner, 24 November 2026), so
     on a Mac the pan is the mouse's and the palette's only: a gap for keys step 5's "every mouse action reachable by a key".
+    *Closed* (keys step 5): Ctrl+Shift+arrows pan with the 3D view itself focused (below the key sets).
   - **The section by a key** (Shift+X): with none, a section square to the axis nearest the line of sight, through the
     model's middle, cutting away the half nearer the eye; with a section plane or box, none. A section square to a picked
     face at any angle is for later (the roadmap).
@@ -4061,7 +4174,7 @@ written inline in an argument.
   rolls by **Ctrl+Alt+Left** and **Ctrl+Alt+Right**, which its keys page says. vision.md's camera says it in the owner's
   words.
   *Done* (keys step 3, `keys/navigation-table`, 2 December 2026), with the navigation table: each of the roll ruling's
-  points but the browsers' rotate gesture (later) and the VS Code viewer's keys (it has none yet: keys step 5). Nothing was
+  points but the browsers' rotate gesture (later) and the VS Code viewer's keys (it has none yet: keys step 5, *done*). Nothing was
   tried on a real mouse, trackpad, browser or keyboard; every press, drag and gesture is raised headlessly. *Proposed*
   (keys step 3, the lane's own choices and words, for the owner):
   - **The rows** (`Navigation`, `DragRow`): a drag with these buttons and exactly these keys (Shift, Ctrl, Alt) does
@@ -4105,7 +4218,7 @@ written inline in an argument.
     the point under them as a run of them begins, the rolled screen's way; with Shift they pan; Ctrl with the scroll (a
     pinch, as Windows and the browsers send it) and a Mac's magnify zoom, in as the fingers part whatever the preset's
     wheel; Alt with it still lists what's under the pointer. A run of them is one step back. The first-run question on a
-    Mac ("Trackpad or mouse?") is keys step 5's.
+    Mac ("Trackpad or mouse?") is keys step 5's (*done*).
   - **The browser's buttons** (the roadmap's "to check"): a mouse's back and forward buttons step through the camera's
     history, as the desktop's do, and the browser's own Back and Forward are stopped (their presses and releases
     `preventDefault`ed); any other button (a pen's eraser) is ignored, never taken for the right button
@@ -4148,8 +4261,8 @@ written inline in an argument.
   - **A Mac's rotate gesture** rolls, its delta taken as degrees anticlockwise as macOS gives them, the model turning with
     the fingers: not tried on a real trackpad, as Avalonia's units for it aren't documented.
   - *Later* (the roadmap's keys entries): the 3D mouse on Linux (libspnav) as a lane of its own; the first-run trackpad
-    question with keys step 5's; the browsers' rotate gesture (Safari's gesture events; Chrome and Firefox give none); the
-    roll's and level's keys in the VS Code viewer, which has no keys yet (keys step 5).
+    question with keys step 5's (*done*); the browsers' rotate gesture (Safari's gesture events; Chrome and Firefox give none); the
+    roll's and level's keys in the VS Code viewer, which has no keys yet (keys step 5, *done*).
 - *Proposed* (22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
   selected node's handles, on one pattern for every tool.** No change to the file: handles are never saved or undone.
   - **Declared by the parameter** (`Parameter.Grips`, C11): from the node's inputs as the evaluator gave them, where the

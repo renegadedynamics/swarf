@@ -135,12 +135,12 @@ public static class SwarfKeys
         R("Shift+Right", View, "view.turn-right-90", "SOLIDWORKS, Onshape; FreeCAD's Shift+Right"),
         R("Shift+Up", View, "view.turn-up-90", "SOLIDWORKS, Onshape"),
         R("Shift+Down", View, "view.turn-down-90", "SOLIDWORKS, Onshape"),
-        // Ctrl+arrows on Windows and Linux only: macOS keeps them (D6). Ctrl+Shift+arrows stay the node's own (moving it
-        // alone, owner, 24 November 2026), so the pan is the mouse's only on a Mac (point 8).
+        // Ctrl+arrows on Windows and Linux only: macOS keeps them (D6).
         R("Ctrl+Left", View, "view.pan-left", "SOLIDWORKS (Windows and Linux: macOS keeps Ctrl+arrows)", onlyWhereFree: true),
         R("Ctrl+Right", View, "view.pan-right", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
         R("Ctrl+Up", View, "view.pan-up", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
         R("Ctrl+Down", View, "view.pan-down", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
+        .. PanByCtrlShift,
         // The roll (the roll ruling in C15): Alt with the arrows, with the 3D view itself focused, ahead of the node's moves
         // on the same keys, which the graph keeps. In a browser on Windows and Linux, whose Back and Forward are Alt+Left
         // and Alt+Right, Ctrl+Alt+Left and Right stand in beside them.
@@ -203,6 +203,23 @@ public static class SwarfKeys
         R("Shift+P", Sketching, Relation("parallel"), "FreeCAD's P with Shift, as P is Point"),
         R("Shift+N", Sketching, Relation("perpendicular"), "FreeCAD's N with Shift, as N is Model edge"),
         R("Shift+O", Sketching, Relation("concentric"), "Onshape"),
+    ];
+
+    /// <summary>
+    /// Ctrl+Shift+arrows (Cmd+Shift on a Mac) pan the view, with the 3D view itself focused, on every head and platform:
+    /// the pan by keys a Mac had none of (Keys 5). They are D6's keys of a list given in the view, so they act only with
+    /// the 3D view focused, and the graph keeps them for moving the node alone, as Alt with the arrows is shared (one rule
+    /// with the roll ruling's). It reconciles two rulings: the owner's of 24 November 2026, Ctrl+Shift+arrows move the node
+    /// alone, which the graph keeps; and C15's common core (settled 1 December 2026), whose pan row and Onshape table give
+    /// Ctrl+Shift+arrows to the pan. *Proposed* (the directing session's ruling, for the owner): kept here, in one place,
+    /// so it is cheap to take out.
+    /// </summary>
+    private static IEnumerable<KeyRow> PanByCtrlShift =>
+    [
+        R("Ctrl+Shift+Left", View, "view.pan-left", "Onshape (the common core's pan row): with the 3D view focused; the graph keeps it for moving the node alone"),
+        R("Ctrl+Shift+Right", View, "view.pan-right", "Onshape: with the 3D view focused"),
+        R("Ctrl+Shift+Up", View, "view.pan-up", "Onshape: with the 3D view focused"),
+        R("Ctrl+Shift+Down", View, "view.pan-down", "Onshape: with the 3D view focused"),
     ];
 
     /// <summary>What a command's keys are shown with that is the mouse's, not a key's.</summary>
