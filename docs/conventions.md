@@ -1666,6 +1666,36 @@ never throws, so the maker never loses a correct result to it; the case is told 
 strict store passes on to the test that caused it, and is recorded, so the run fails at its end even where a catch hid it. Nothing else of the flow is set aside, as
 a node needs the test seams and Kerf's other flowing settings, so a bare capture of Kerf's open where the work began
 likewise stays the parent of the node's and hears what Kerf raises in it too. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes.
+*Changed* (*proposed*, 1 December 2026, `fix/a-volume-kerf-cannot-confirm`; the rest stands as settled): **a figure Kerf
+can't confirm is shown unconfirmed, with Kerf's words, never thrown, never quiet.** Where Kerf can't confirm even its
+usual figure of a solid's volume or area (`measurement.unconfirmed`: a face whose figures finer integrations don't agree
+with, or whose boundary can't be read; NIST's CTC-02 in its AP203 file with PMI, face 369), the figure is Kerf.Modeling's
+own sum made piece by piece (a compound's volume its solids' and shells' alone, at any depth, as `CompoundExtensions.VolumeOf`
+adds it; its area every face's), each piece Kerf can't confirm taken at the first coarser precision Kerf confirms (1e-5,
+1e-4, 1e-3), and failing those by its fixed rule; the whole is marked "(unconfirmed)", and each such piece's error is kept
+with it as a warning (`Volumes.IsDoubt`, carrying `asked`, `confirmed` and `dimension`), so every
+surface that says a figure's warnings says why: "Kerf couldn't confirm this volume to 1 part in 1,000,000, so it is
+shown unconfirmed: Kerf confirms it only to 1 part in 100,000." It isn't also "Kerf warned". Such a solid was refused at
+every step's check that it made a volume, and its STEP file as one that "couldn't be read"; a STEP import's check that a
+body is inside out reads Kerf's usual volume, and where Kerf can't confirm it, the sign by Kerf's fixed rule, which the
+warning then says. **The app's thread never makes the coarser tries** (a whole integration each, about 25 s on that
+file): where Kerf can't confirm a usual figure asked for there, it says "volume: working…" while the tries are made off
+it, and the app is told when the figure lands, as a fine measure's is. Kerf's first try at its usual figure can still run
+on the app's thread, for a part no step measured (every step's result is measured in its step), but at most once a
+figure: a drawing after it reads "working…" without trying again. Where the work off the app's thread fails outright (not
+Kerf's unconfirmed), the app says so, never "working…" for ever, sorted by Swarf's one answer to whose fault it is
+(`KerfFaults.Whose`, under C10's fault rule below): a bug in Kerf "not measured: a bug in Kerf", with Kerf's words and a
+request to report it; Kerf's refusal "not measured: Kerf failed", with Kerf's code and words; a fault in Swarf "not
+measured: a fault in Swarf", never put on Kerf. Work off the app's thread measures for itself, and fails where it does. Where the fine measure of a solid with an offset face fails,
+why is said the same way (asked 1e-10, confirmed 1e-6); it was only marked. **A solid's area is read through
+`Volumes.AreaOf`** by the same rule, kept with its volume (Measure's overall reading, the assistants' describe, an
+export's check of its mesh), where Kerf's `Area` threw; the inspector reads it by `Volumes.ShownArea`, which never measures
+on the app's thread: "working…" until it is measured off it, on first asking (an area isn't measured after every step, as
+nothing in a step reads it). **A body's fingerprint** (`BodyPrint`, C17) takes its
+centre and inertia from Kerf, which may not confirm them (to 1e-9) where it confirms the volume (NIST's CTC-02, AP203
+geometry only: its volume confirmed at every precision from 1e-6 to 1e-10, and shown rightly as Kerf's usual figure, 47,100,608.3925 mm³; Check fit, the print checks and an export
+died on it); a print is never shown, only compared with one worked out alike, so there it is Kerf's fixed rule's, all from
+one measure. Kerf is asked to say which figure it couldn't confirm, and to give it with the doubt (request 64).
 Thicken outward and inward of the turned face, and an extruded spline shelled outward, measure alike and their rims are
 round to 1e-6, so they aren't warned. Walls too thick outside are refused with advice of their own ("outside, they must
 turn round the solid's hollows and inside corners …"), not "fit inside the solid's thinnest part". Kerf is asked to
@@ -1700,11 +1730,25 @@ that doesn't fit: a 20 × 10 rectangle 10 mm long at 5°, its taper faulting in 
 the fault's words dropped (the review of `kerf/offline-14`).
 
 **The rule** (`KerfFaults`, in the code the exported program shares, read by code, never by words):
+- **Whose fault it is: one answer for all of Swarf** (`KerfFaults.Whose`; *Changed*, *proposed*, 1 December 2026,
+  `fix/a-volume-kerf-cannot-confirm`). An exception is a **bug in Kerf** where it is a fault already met (`KerfFaulted`),
+  Kerf's failure holding `engine.fault`, or of a kind Kerf calls a bug (`Diagnostic.IsKernelBug`: a null reference, a bad
+  cast, an index or argument out of range, a division by zero) **thrown inside Kerf**; **Kerf's refusal** where it is
+  Kerf's failure (`ModelingException`) or anything else thrown inside Kerf; and **a fault in Swarf** where it was thrown in
+  Swarf's own code, of whatever kind. Where it was thrown is the innermost frame of Kerf's or Swarf's code (a frame of
+  .NET's own belongs to whoever called it; an exception rethrown across a task keeps its first frames); with neither (a
+  stack cut short), it is Swarf's, as putting it on Kerf needs evidence. `IsKerfBug` is `Whose` giving a bug in Kerf, and
+  `KerfFaults.Sort`, where a search or judgement catches one, ends the work at a bug in Kerf, lets a fault in Swarf go on
+  as thrown, to the evaluator's safety net ("… failed in a way Swarf doesn't expect", what was thrown as the detail), and
+  returns only Kerf's refusal, to be read as a failure. What changed for the searches and judgements: `IsKerfBug` called a
+  bug of Kerf's kind a bug in Kerf wherever it was thrown, so an index out of range in Swarf's own code there was said as
+  Kerf's bug; now it goes to the safety net, never said as Kerf's, nor as a size or a shape. The volumes' and areas'
+  failures off the app's thread (C10's volumes, above) are sorted by the same answer.
 - **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
   `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
   given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
-  asked `KerfFaults.IsKerfBug` (Kerf's `Diagnostic.IsKernelBug`: an argument out of range among them; or a failure holding a
-  fault): a thread's shape, its sewing, a taper's outline areas, a hole's cut behind its face. A refusal made from a
+  sorted by whose fault it is (`KerfFaults.Sort`, below): a thread's shape, its sewing, a taper's outline areas, a hole's
+  cut behind its face; a selector's steps too. A refusal made from a
   failed Kerf result with advice for another figure asks `Check` first too: a thread's cut ("Try another Allowance…"), its
   chamfered start's ring ("Leave the Chamfered start off"), a nut trap's pocket ("Try another Allowance or Turn…"). Each
   throws `KerfFaulted`, saying what was being tried and whether it was the figure asked. A selector's steps
@@ -4247,13 +4291,26 @@ written to the preferences fails the call, saying so (on the command line, exit 
 *Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers", item 1): **Report a problem
 gathers what a report needs and sends nothing itself.** One entry, **Report a problem…** (the palette, About Swarf, and
 the button under a fault's message, which until now opened the issues page), builds a zip: the open document as saved
-or as it stands, the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
+or as it stands (**included unless the maker unticks it**, for a design they can't share; with no document open the zip
+holds only the log and the versions, and says so), the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
 system, the head). Before anything leaves the machine it **shows what the zip holds**, file by file. Then it opens the
 maker's mail program on a message to **swarf@renegadedynamics.co.uk**, its subject and body filled in (the versions,
 and headings for the steps, what was expected and what happened), and opens the zip's folder, so the maker attaches it
 by hand: a mail link can't carry a file. **Nothing is sent without the maker**, and nothing goes anywhere else. In the
 browser the zip is downloaded, and the mail link opened as on the desktop. The guide's "Reporting a problem" page
 says the same.
+
+*Settled* (owner, 2 December 2026, the six points left by the above): **what it shows, where it is, and GitHub.**
+
+- **The fault log is shown in full** before anything leaves the machine, as file paths in it can name a client or a
+  project. Where the document is left out, the mail's body offers a smaller part that shows the problem.
+- **Where it is:** the palette, the Help menu, About Swarf, and a button under each fault that is **Swarf's or a bug in
+  Kerf** (`KerfFaults.Whose`, C10), the safety net's notice of a failure included. **Never under a refusal** ("Kerf
+  refused: the fillet is larger than the edge"), which is the model's problem, not a fault; and not on the toolbar or
+  the welcome page.
+- **GitHub:** until it is back, email is the only route. When it is, **an issue comes first**: Report a problem opens a
+  new issue in the browser with the versions and the log as text, and the email route stays for a document the maker
+  would rather not make public.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
@@ -4865,7 +4922,10 @@ node after the selected one, named after the file, one undo step. Every head imp
   STL says none: millimetres, inches or centimetres, **Swarf's guess from the mesh's size chosen already**, and the
   answer kept on the machine as the next import's default. The one exception to "the simple case asks nothing" (above):
   a wrong unit is a part 25.4 or 10 times wrong, which no one should find at the slicer. The inspector's Unit still
-  changes it afterwards. Text with a byte-order mark or a
+  changes it afterwards. *Settled* (owner, 2 December 2026): where no one can be asked (the command line, the
+  assistants' `import` tool, tests), **an optional `units` argument** gives the unit, and **without it the mesh is read in
+  millimetres with a warning** (`swarf.mesh-unit-assumed`: "STL has no unit; read as millimetres. Give `units` to be
+  sure."), never a guess from the size, so the same file always reads the same way. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
@@ -5769,8 +5829,12 @@ translation of it.
 - **What stays English:** codes (`swarf.mesh-open`, `modeling.fillet-failed`), the file format and its keys, operation
   ids, the exported C#, and the names of the assistants' tools. A translated message carries its code unchanged, so a
   report can be read whatever the language.
-- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified
-  Chinese. They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
+- **What is translated, and when** (*settled*, owner, 2 December 2026): before 1.0, the app's text, Kerf's messages and
+  the website; the guide after 1.0, as its text settles; the command line's output never, as scripts read it. The
+  assistants already answer in the maker's language. **The work is done last before 1.0**, once the text has settled,
+  so nothing is translated twice.
+- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Dutch, Japanese, Simplified
+  Chinese and Korean (Dutch and Korean added by the owner, 2 December 2026). They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
   language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own.

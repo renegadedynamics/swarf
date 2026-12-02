@@ -9,4 +9,8 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Scene\Kerf.Swarf.Scene.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Kerf's own switch that makes every confirmation fail, shared (KerfConfirmsNothing.cs). -->
+    <Compile Include="..\KerfConfirmsNothing.cs" Link="KerfConfirmsNothing.cs" />
+  </ItemGroup>
 </Project>

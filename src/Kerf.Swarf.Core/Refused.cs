@@ -77,15 +77,102 @@ public static class KerfFaults
         return false;
     }
 
-    /// <summary>Whether an exception is a bug in Kerf, so never to be read as a size or a shape: a fault already met, one of
-    /// the kinds Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a bad cast, an index or argument out of
-    /// range, a division by zero), or Kerf's failure holding a fault.</summary>
-    public static bool IsKerfBug(System.Exception e) =>
-        e is KerfFaulted || global::Kerf.Diagnostic.IsKernelBug(e) || e is global::Kerf.Modeling.ModelingException m && Holds(m.Diagnostics);
+    /// <summary>Whether an exception is a bug in Kerf, so never to be read as a size or a shape (<see cref="Whose"/>).</summary>
+    public static bool IsKerfBug(System.Exception e) => Whose(e) == FaultOf.KerfBug;
+
+    /// <summary>
+    /// Whose fault an exception is: the one answer to the question for all of Swarf (C10).
+    /// <list type="bullet">
+    /// <item><see cref="FaultOf.KerfBug"/>: a fault already met (<see cref="KerfFaulted"/>), Kerf's failure holding
+    /// <c>engine.fault</c>, or an exception of a kind Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a
+    /// bad cast, an index or argument out of range, a division by zero) thrown inside Kerf.</item>
+    /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), or any other exception
+    /// thrown inside Kerf: a refusal of what it was asked, which a search may read as a size or a shape.</item>
+    /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
+    /// never put on Kerf nor read as a size or a shape.</item>
+    /// </list>
+    /// Where it was thrown is the innermost frame of Kerf's or Swarf's code (a frame of .NET's own, a LINQ call or a
+    /// collection, belongs to whoever called it); an exception rethrown across a task keeps its first frames. With no frame
+    /// of either (a stack cut short), it is Swarf's: putting it on Kerf would need evidence there isn't.
+    /// </summary>
+    public static FaultOf Whose(System.Exception e)
+    {
+        if (e is KerfFaulted)
+        {
+            return FaultOf.KerfBug;
+        }
+
+        if (e is global::Kerf.Modeling.ModelingException m)
+        {
+            return Holds(m.Diagnostics) ? FaultOf.KerfBug : FaultOf.KerfRefused;
+        }
+
+        if (ThrownInSwarf(e))
+        {
+            return FaultOf.Swarf;
+        }
+
+        return global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused;
+    }
+
+    /// <summary>
+    /// Where a search or judgement over Kerf's results caught an exception: a bug in Kerf ends the work as the fault it is
+    /// (<see cref="Of"/>); a fault in Swarf's own code goes on as it was thrown, to the safety net that says it as Swarf's;
+    /// only Kerf's refusal returns, for the caller to read as it reads a failure.
+    /// </summary>
+    public static void Sort(System.Exception e, string tried, bool asked = false)
+    {
+        switch (Whose(e))
+        {
+            case FaultOf.KerfBug:
+                throw Of(e, tried, asked);
+            case FaultOf.Swarf:
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
+                break;
+        }
+    }
+
+    // Whether the innermost frame of Kerf's or Swarf's code is Swarf's, or there is none of either.
+    private static bool ThrownInSwarf(System.Exception e)
+    {
+        foreach (var frame in new System.Diagnostics.StackTrace(e).GetFrames())
+        {
+            var where = frame.GetMethod()?.DeclaringType?.Namespace;
+            if (where is null)
+            {
+                continue;
+            }
+
+            if (where == "Kerf.Swarf" || where.StartsWith("Kerf.Swarf.", System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (where == "Kerf" || where.StartsWith("Kerf.", System.StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>A bug in Kerf (<see cref="IsKerfBug"/>) as the fault it is, to end the work with.</summary>
     public static KerfFaulted Of(System.Exception e, string tried, bool asked = false) =>
         e as KerfFaulted ?? new KerfFaulted(tried, e is global::Kerf.Modeling.ModelingException m ? m.Diagnostics : [global::Kerf.Diagnostic.FromException(e)], asked, e);
+}
+
+/// <summary>Whose fault an exception is (<see cref="KerfFaults.Whose"/>).</summary>
+public enum FaultOf
+{
+    /// <summary>A bug in Kerf.</summary>
+    KerfBug,
+
+    /// <summary>Kerf's refusal of what it was asked.</summary>
+    KerfRefused,
+
+    /// <summary>A fault in Swarf's own code.</summary>
+    Swarf,
 }
 
 /// <summary>

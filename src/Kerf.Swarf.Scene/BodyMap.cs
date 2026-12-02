@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Topology;
 
@@ -128,15 +129,29 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
         // A solid's centre of mass; a sketch's, a curve's or points' (which Kerf has no centre of mass for), its bounds' middle.
         var (min, max) = (bounds.Min, bounds.Max);
         var isSolid = solid.Type == ShapeType.Solid || solid.Solids().Count > 0; // a solid, or a compound of solids
-        var centre = isSolid ? solid.Center() : new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
-        var print = new BodyPrint(isSolid ? solid.Volume : 0, min, max, centre) { Counts = (solid.Faces().Count, solid.Edges().Count) };
+        var counts = (solid.Faces().Count, solid.Edges().Count);
         if (!isSolid)
         {
-            return print;
+            return new BodyPrint(0, min, max, new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2)) { Counts = counts };
         }
 
-        var m = solid.MatrixOfInertia;
-        return print with { Inertia = (m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]) };
+        try
+        {
+            var m = solid.MatrixOfInertia;
+            return new BodyPrint(solid.Volume, min, max, solid.Center()) { Counts = counts, Inertia = (m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]) };
+        }
+        catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+        {
+            // Kerf couldn't confirm the centre or the inertia to its precision for these (1e-9: NIST's CTC-02, whose volume
+            // alone it confirms to 1e-10), and the throw took down every surface that lists bodies (the view, Check fit, the
+            // print checks, an export) for a solid shown rightly everywhere else. A print is never shown, only compared with
+            // another worked out the same way, so it needs the same figures each time, not confirmed ones: Kerf's fixed rule
+            // gives them, all from one measure, for the same body in every result alike.
+            var rough = solid.MassProperties(Dimension.Volume, new MassOptions { Tolerance = 0 });
+            var m = new double[9];
+            rough.Inertia.CopyTo(m);
+            return new BodyPrint(rough.Mass, min, max, rough.CentreOfMass) { Counts = counts, Inertia = (m[0], m[4], m[8], m[1], m[2], m[5]) };
+        }
     }
 
     public bool Matches(BodyPrint other)
