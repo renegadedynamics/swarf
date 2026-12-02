@@ -158,6 +158,21 @@ public sealed class ShowView : UserControl
     public IReadOnlyList<SceneBody> Bodies => _bodies;
 
     /// <summary>
+    /// How the mouse moves the view, from VS Code's settings (<c>swarf.viewer.navigation</c> and <c>swarf.viewer.trackpad</c>):
+    /// a preset by its key, and whether scrolling is a trackpad's. A preset this viewer hasn't got is said (the returned
+    /// words, for the extension to show) and Swarf's own used, never quietly.
+    /// </summary>
+    public string? Steer(string? preset, bool trackpad)
+    {
+        var found = Navigation.Find(preset);
+        Session.Navigation = new NavigationSettings(found ?? Navigation.Swarf, Trackpad: trackpad);
+        return found is null
+            ? $"The setting swarf.viewer.navigation is “{preset}”, which isn't a way of moving the view this viewer has, so Swarf's own is used. " +
+              $"It may be one of: {string.Join(", ", Navigation.All.Select(n => n.Key))}."
+            : null;
+    }
+
+    /// <summary>
     /// Shows a scene as <c>Kerf.Swarf.Show</c> sends it, replacing the last and keeping the camera (the first is fitted).
     /// The problem if it can't be read, also shown over the view, with the last scene kept; else null.
     /// </summary>

@@ -37,6 +37,44 @@ public sealed class ShowViewTests
         ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
 
     [AvaloniaFact]
+    public void The_navigation_setting_chooses_the_preset_and_one_the_viewer_hasnt_got_is_said_and_swarfs_own_used()
+    {
+        var (window, view) = Open();
+        Assert.Same(Kerf.Swarf.Viewer.Navigation.Swarf, view.Session.Navigation.Preset); // before the extension says
+
+        // Every key the extension's setting offers (vscode/package.json's enum) is one the viewer has.
+        var package = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "vscode", "package.json")));
+        var offered = package.RootElement.GetProperty("contributes").GetProperty("configuration").GetProperty("properties")
+                             .GetProperty("swarf.viewer.navigation").GetProperty("enum").EnumerateArray().Select(e => e.GetString()!).ToList();
+        Assert.Equal(Kerf.Swarf.Viewer.Navigation.All.Select(n => n.Key), offered);
+        foreach (var key in offered)
+        {
+            Assert.Null(view.Steer(key, trackpad: false));
+            Assert.Equal(key, view.Session.Navigation.Preset.Key);
+        }
+
+        Assert.Null(view.Steer("solidworks", trackpad: true));
+        Assert.True(view.Session.Navigation.Trackpad);
+
+        var problem = view.Steer("right-orbits", trackpad: false);
+        Assert.Contains("isn't a way of moving the view this viewer has, so Swarf's own is used", problem, StringComparison.Ordinal);
+        Assert.Same(Kerf.Swarf.Viewer.Navigation.Swarf, view.Session.Navigation.Preset);
+        window.Close();
+    }
+
+    // The repository's root, found from the tests' own folder.
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Swarf.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new InvalidOperationException("The repository's root wasn't found.");
+    }
+
+    [AvaloniaFact]
     public void A_scene_lists_its_bodies_draws_the_meshed_ones_and_says_which_failed()
     {
         var (_, view) = Open();

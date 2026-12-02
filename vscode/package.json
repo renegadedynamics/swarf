@@ -30,6 +30,26 @@
           "type": "boolean",
           "default": true,
           "description": "Take scenes sent to the usual address without the token in SWARF_VIEWER, from programs run outside VS Code's terminals. Turn off to take scenes only from programs that have the token."
+        },
+        "swarf.viewer.navigation": {
+          "type": "string",
+          "default": "swarf",
+          "enum": ["swarf", "fusion", "onshape", "solidworks", "blender", "plasticity", "freecad"],
+          "enumDescriptions": [
+            "Swarf's own: right drag orbits; middle drag, or Shift or Ctrl with a right drag, pans; the wheel rolled forward zooms in.",
+            "As in Fusion: Shift+middle drag orbits, middle drag pans, Ctrl+Shift+middle drag zooms.",
+            "As in Onshape, Tinkercad and Shapr3D: right drag orbits; middle drag, or Shift or Ctrl with a right drag, pans.",
+            "As in SOLIDWORKS: middle drag orbits, Ctrl+middle drag pans, Shift+middle drag zooms; the wheel rolled forward zooms out.",
+            "As in Blender, Creo, NX and SketchUp: middle drag orbits, Shift+middle drag pans, Ctrl+middle drag zooms.",
+            "As in Plasticity: middle drag orbits, right drag pans.",
+            "As in FreeCAD's CAD navigation: middle drag pans; middle held with left or right orbits."
+          ],
+          "markdownDescription": "How the mouse moves the Swarf viewer's view, as in the program you're used to. In every one a left drag draws a box to pick, and a still right click does nothing here."
+        },
+        "swarf.viewer.trackpad": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scrolling is a trackpad's: two fingers orbit, with Shift they pan, and a pinch zooms. Swarf can't tell a trackpad from a mouse's wheel, so a wheel then orbits too."
         }
       }
     }
