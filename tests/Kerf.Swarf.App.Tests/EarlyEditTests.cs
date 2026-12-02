@@ -170,3 +170,9 @@ public sealed class EarlyEditFindingsTests
         Assert.All(suppressed.Steps.Where(s => s.Step is "mouth" or "keyed"), s => Assert.NotEqual(EarlyEdits.SilentBelowAWarning, s.Class));
     }
 }
+
+[RunsLong(60, "a row of holes, rebuilt after two early edits")]
+public sealed class EarlyEditHoleRowTests : EarlyEditTests
+{
+    private protected override EarlyModel Model { get; } = new HoleRow();
+}

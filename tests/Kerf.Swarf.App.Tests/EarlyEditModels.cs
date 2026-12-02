@@ -604,3 +604,63 @@ internal sealed class Bin(int across, int deep) : EarlyModel
         yield return Delete("the base's corners' rounding deleted", "corners", "c00");
     }
 }
+
+/// <summary>
+/// C14's own example of a change that fits more than one reading: a row of five holes held to a plate's left end and
+/// front edge, a pitch apart, cut through, and the second hole's rim chamfered, picked as a maker picks one hole: the
+/// edge nearest the pick's centre (<c>.Near</c>, a point anchored in space). The plate grown by two pitches moves the
+/// row with its left end, so the point now lies on the third hole; the first and the third readings disagree.
+/// </summary>
+internal sealed class HoleRow : EarlyModel
+{
+    public override string Name => "hole-row";
+
+    public override P Start { get; } = P.Of(("L", 60), ("W", 20), ("T", 6), ("d", 4), ("pitch", 10), ("first", 5), ("front", 10), ("mc", 0.5));
+
+    private static double X(P p, int i) => -p["L"] / 2 + p["first"] + i * p["pitch"];
+
+    public override Graph Build(P p)
+    {
+        var (L, W, T) = (p["L"], p["W"], p["T"]);
+        var plate = Make.N("plate", "part.box", ("length", Make.Mm(L)), ("width", Make.Mm(W)), ("height", Make.Mm(T)));
+        var lines = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            // Drawn where the row is at the start; held there by its distances from the left end and the front.
+            var x = -Start["L"] / 2 + Start["first"] + i * Start["pitch"];
+            lines.AddRange([$"circle h{i} ({Make.F(x)}, {Make.F(-W / 2 + p["front"])}) {Make.F(p["d"] / 2)}", $"diameter h{i} = {Make.F(p["d"])} mm",
+                $"distance h{i}.center left = {Make.F(p["first"] + i * p["pitch"])} mm", $"distance h{i}.center front = {Make.F(p["front"])} mm"]);
+        }
+
+        var holes = Make.Held("holes", Make.Faces(plate, ".GroupBy(Axis.Z).Last()"),
+            [("left", Make.Edges(plate, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()")),
+             ("front", Make.Edges(plate, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()"))], lines);
+        var drilled = Make.N("drilled", "op.extrude", ("profile", Make.Ref(holes)), ("distance", Make.Mm(20)), ("extent", Make.Choice("symmetric")),
+            ("result", Make.Choice("cut")), ("target", Make.Ref(plate)));
+        // The pick's centre: the second hole's rim, where it was when picked.
+        var at = $"{Make.F(X(Start, 1))}, {Make.F(-Start["W"] / 2 + Start["front"])}, {Make.F(Start["T"])}";
+        var one = Make.N("one", "op.chamfer", ("edges", Make.Edges(drilled, $".Where(GeomType.Circle).Near({at})")), ("length", Make.Mm(p["mc"])));
+        return Make.Graph(plate, holes, drilled, one);
+    }
+
+    public override IReadOnlyDictionary<string, Intent> Intents(P p)
+    {
+        var (L, W, T) = (p["L"], p["W"], p["T"]);
+        Intent TopEdge(int along, int across, double at) =>
+            new(1, e => e.Type == GeomType.Line && e.Along(along) && e.FlatAt(2, T) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
+        return new Dictionary<string, Intent>(StringComparer.Ordinal)
+        {
+            ["holes:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, T), "the plate's top"),
+            ["holes/left:of"] = TopEdge(1, 0, -L / 2),
+            ["holes/front:of"] = TopEdge(0, 1, -W / 2),
+            ["one:edges"] = new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, T) && El.Near(e.Centre(0), X(p, 1)) && El.Near(e.Centre(1), -W / 2 + p["front"]),
+                "the second hole from the left end's top rim"),
+        };
+    }
+
+    public override IEnumerable<Edit> Edits()
+    {
+        yield return Dimension("the plate 60 → 80 long (two pitches; the row keeps to its left end)", "plate", "length", "L", 80);
+        yield return Dimension("the plate 6 → 8 thick", "plate", "height", "T", 8);
+    }
+}
