@@ -984,7 +984,16 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   each a data file of
   only the keys that differ from Swarf's own, in Swarf's own words; the keys page's choice, each key's source shown, the
   question when a set clashes with the maker's own keys (Keep mine, Use the set's, Choose one by one), Reset to the set
-  (D8). A key a head refuses is said on the keys page with another way in, and the set still loads.
+  (D8). A key a head refuses is said on the keys page with another way in, and the set still loads. *Done* (2 December
+  2026, `keys/key-sets`; conventions.md C15, below the sets' tables): the four sets as embedded data files, read loudly
+  and checked against C15's tables; the layers, the maker's changes kept as keys added and taken away (form 2), so
+  switching sets never copies one; Fusion's F in a sketch for its sketch fillet (proposed, for the owner); the keys page's choice, the line under it made from the rows, each key's
+  source, the question on a clash (Keep mine, Use the set's, Choose one by one), Reset to the set after asking, the
+  trademark line; the keys a head refuses said with another way in; F5 and F6 the browsers', and macOS's screenshot
+  and window keys its own. Every row of every set is pressed headlessly; nothing was tried on a real keyboard or
+  browser. *Not built*: Onshape's pan on Ctrl+Shift+arrows, which C15's table names but the owner's ruling of 24
+  November 2026 keeps for moving the node alone: a question for the owner (recommended: give it with the 3D view focused
+  only, as the roll's Alt+arrows are), so in the Onshape set panning by keys has none for now.
 - **Keys 5. The first run, the guide, and the checks.** The first-run question (D10), "Which CAD program are you used
   to?", setting both, skippable, once on the desktop, once in each browser, never in the VS Code viewer, the tests or
   the command line. The guide's pages from the same data (`tools/Kerf.Swarf.Docs/Keys.cs`): Swarf's own, a page for each

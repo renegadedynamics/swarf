@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "set": "solidworks",
+  "program": "SOLIDWORKS",
+  "keys": [
+    { "command": "view.look-front", "context": "view", "keys": [["Ctrl+1"]], "why": "SOLIDWORKS's Ctrl+1 looks from the front (on the desktop: the browsers take Ctrl with a figure)" },
+    { "command": "view.look-back", "context": "view", "keys": [["Ctrl+2"]], "why": "SOLIDWORKS's Ctrl+2 looks from the back (on the desktop)" },
+    { "command": "view.look-left", "context": "view", "keys": [["Ctrl+3"]], "why": "SOLIDWORKS's Ctrl+3 looks from the left (on the desktop)" },
+    { "command": "view.look-right", "context": "view", "keys": [["Ctrl+4"]], "why": "SOLIDWORKS's Ctrl+4 looks from the right (on the desktop)" },
+    { "command": "view.look-top", "context": "view", "keys": [["Ctrl+5"]], "why": "SOLIDWORKS's Ctrl+5 looks down from the top (on the desktop)" },
+    { "command": "view.look-bottom", "context": "view", "keys": [["Ctrl+6"]], "why": "SOLIDWORKS's Ctrl+6 looks up from the bottom (on the desktop)" },
+    { "command": "view.look-isometric", "context": "view", "keys": [["Ctrl+7"]], "why": "SOLIDWORKS's Ctrl+7 looks from a corner (on the desktop)" },
+    { "command": "view.face-on", "context": "view", "keys": [["Ctrl+8"]], "why": "SOLIDWORKS's Ctrl+8 looks square at the picked face (on the desktop)" },
+    { "command": "view.choose", "context": "view", "keys": [["Space"]], "why": "SOLIDWORKS's Space offers a choice of views; Ctrl+K and S still open the palette" }
+  ]
+}

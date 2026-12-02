@@ -98,7 +98,7 @@ public sealed class KeysUiTests
         Assert.False(page.Capturing);
         Assert.Equal(turned, view.Model.Session.Destination); // nothing else took it
         Assert.Equal("Shift+J", Command(view, "Fit the model in the view").Shortcut);
-        Assert.Equal("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}""", preferences.Get(KeyTable.Preference));
+        Assert.Equal("""{"format":2,"changes":[{"command":"view.fit","context":"view","add":[["Shift+J"]],"remove":[["F"]]}]}""", preferences.Get(KeyTable.Preference));
         Assert.Contains("Shift+J", view.ViewMenuEntries(ViewMenuKind.View).Single(e => e.Title == "Fit the model in the view").Keys, StringComparison.Ordinal);
 
         view.Graph.Focus();
@@ -239,7 +239,7 @@ public sealed class KeysUiTests
         view.KeysPage!.Give("sketch.pattern-line", KeyChord.Parse("Shift+J")!);
         await Settle(view);
         Assert.Equal("Shift+J", Command(view, PatternInALine).Shortcut);
-        Assert.Equal("""{"format":1,"changes":[{"command":"sketch.pattern-line","context":"view","keys":[["Shift+J"]]}]}""", preferences.Get(KeyTable.Preference));
+        Assert.Equal("""{"format":2,"changes":[{"command":"sketch.pattern-line","context":"view","add":[["Shift+J"]],"remove":[["Shift+I"]]}]}""", preferences.Get(KeyTable.Preference));
         view.Store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
         view.Graph.Focus();
         await Settle(view);

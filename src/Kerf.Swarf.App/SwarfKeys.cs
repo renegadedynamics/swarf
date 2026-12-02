@@ -211,6 +211,19 @@ public static class SwarfKeys
         ["view.list-under"] = "Alt+wheel",
     };
 
+    /// <summary>What the mouse does for a command, said as another way in where a head refuses its key (D6), and not
+    /// shown beside its keys, as the mouse's way may be the preset's.</summary>
+    public static IReadOnlyDictionary<string, string> MouseWays { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["view.fit"] = "a double click of the middle button",
+        ["view.back"] = "the mouse's back button",
+        ["view.forward"] = "the mouse's forward button",
+        ["view.pan-left"] = "dragging to pan",
+        ["view.pan-right"] = "dragging to pan",
+        ["view.pan-up"] = "dragging to pan",
+        ["view.pan-down"] = "dragging to pan",
+    };
+
     /// <summary>
     /// Every command a key can reach that isn't an operation (an operation is reached by its own id, `op.fillet`): its
     /// stable id, kept against a key in place of its words, so a title can be reworded without losing a key (D1). Each is

@@ -10,9 +10,10 @@ namespace Kerf.Swarf.App.Views;
 
 /// <summary>
 /// The keys and navigation page (C15's keys and navigation): how the mouse and the touchpad move the view (a preset, and
-/// the wheel's choices); which keys Swarf's are as (Keys as in…, Swarf's own the only set yet); the Single-letter keys
-/// switch; and every command's keys, found by a search, each key with where it acts and where it comes from, changed,
-/// added or taken away by pressing a key, a clash shown and resolved by the maker, one command's or every key put back.
+/// the wheel's choices); which program's keys Swarf's follow (Keys as in…, D1 and D8), a clash with the maker's own keys
+/// asked about once; the Single-letter keys switch; and every command's keys, found by a search, each key with where it
+/// acts and where it comes from, changed, added or taken away by pressing a key, a clash shown and resolved by the maker,
+/// one command's keys put back or every key reset to the set, after asking.
 /// What it changes is the machine's preferences, never the document. In the sidebar, as the welcome is: in the browser
 /// the view's canvas would cover anything drawn over it.
 /// </summary>
@@ -32,6 +33,23 @@ public sealed class KeysPage : UserControl
     private readonly ComboBox _preset;
     private readonly TextBlock _presetWords;
     private readonly CheckBox _toPointer, _reverse, _trackpad, _leftOrbits, _letters;
+    private readonly ComboBox _set;
+    private readonly TextBlock _setWords;
+    private readonly StackPanel _setQuestion = new() { Spacing = Tokens.SpaceXs, Name = "KeySetQuestion" };
+    private readonly StackPanel _resetQuestion = new() { Spacing = Tokens.SpaceXs, Name = "KeysResetQuestion" };
+    private readonly Button _resetAll;
+    private bool _settingSet;
+
+    // A set chosen whose keys clash with the maker's own, waiting for the answer (D8): view state of the page only, never
+    // the store's, so nothing waits on it; closing the page or choosing again leaves the keys as they were. With one by
+    // one, which clashes are to be the set's.
+    private (KeySet Set, IReadOnlyList<KeyClash> Clashes, HashSet<KeyClash>? OneByOne)? _asking;
+
+    // What was said under the choice when a set was chosen: its keys this head refuses, said once (D6).
+    private string? _setSaid;
+
+    // Whether Reset to the set is asking first.
+    private bool _resetting;
 
     // Whether the keys are a Mac's, so the words name Cmd and Option.
     private readonly bool _mac;
@@ -93,14 +111,26 @@ public sealed class KeysPage : UserControl
             box.IsCheckedChanged += (_, _) => Steer();
         }
 
-        // Keys as in…: the middle layer (D1, D8). Only Swarf's own exists yet; the other programs' sets come later.
-        var set = new ComboBox
+        // Keys as in…: the middle layer (D1, D8), a set of only the keys where a program differs from Swarf's own.
+        _set = new ComboBox
         {
-            ItemsSource = new[] { "Swarf's own" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "KeySet",
+            ItemsSource = KeySets.All.Select(k => k.Choice).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Name = "KeySet",
         }.Named("Keys as in");
-        var setWords = Ui.Text("Swarf's own keys are the ones most common among other CAD programs. Sets that follow one program's keys come later.",
-                               Tokens.TextSmall, Tokens.Muted);
-        setWords.TextWrapping = TextWrapping.Wrap;
+        _set.SelectionChanged += (_, _) =>
+        {
+            if (!_settingSet && _set.SelectedIndex >= 0)
+            {
+                ChooseSet(KeySets.All[_set.SelectedIndex].Name);
+            }
+        };
+        _setWords = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        _setWords.TextWrapping = TextWrapping.Wrap;
+        _setWords.Name = "KeySetWords";
+        // Other programs' names are plain text, under one line (D2).
+        var trademarks = Ui.Text("Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them.",
+                                 Tokens.TextSmall, Tokens.Muted);
+        trademarks.TextWrapping = TextWrapping.Wrap;
+        trademarks.Name = "KeysTrademarks";
 
         // The Single-letter keys switch (D1, WCAG 2.1's success criterion 2.1.4).
         _letters = new CheckBox
@@ -120,14 +150,14 @@ public sealed class KeysPage : UserControl
 
         _search = new TextBox { PlaceholderText = "Find a command", Name = "KeysSearch" }.Named("Find a command's key");
         _search.TextChanged += (_, _) => Show();
-        var resetAll = Ui.Button("Put back every key", () =>
+        // Reset to the set clears every key of the maker's, so it asks first (D8).
+        _resetAll = Ui.Button("Reset to Swarf's own", () =>
         {
             Cancel();
-            _keep(_table().ResetAll());
-            _said = null;
+            _resetting = true;
             Show();
         });
-        resetAll.Name = "KeysResetAll";
+        _resetAll.Name = "KeysResetAll";
 
         var limits = Ui.Text("A key can't be given where it has a settled meaning: Esc, Tab, Delete and Backspace, F1 and F2, the Menu key and " +
                              "Shift+F10, a text box's editing keys (undo, redo, cut, copy, paste, select all), the window's own (Ctrl+K, Ctrl+N, " +
@@ -150,8 +180,8 @@ public sealed class KeysPage : UserControl
                     Ui.Text("Navigation as in…", weight: FontWeight.SemiBold),
                     _preset, _presetWords, _toPointer, _reverse, _trackpad, _leftOrbits,
                     Ui.Text("Keys", weight: FontWeight.SemiBold),
-                    set, setWords, _letters,
-                    _search, _rows, _orphans, resetAll, limits,
+                    _set, _setWords, _setQuestion, _letters,
+                    _search, _rows, _orphans, _resetAll, _resetQuestion, limits, trademarks,
                 },
             },
         };
@@ -161,6 +191,79 @@ public sealed class KeysPage : UserControl
         ShowNavigation();
         Show();
     }
+
+    /// <summary>The clashes of a set chosen with the maker's own keys, while the page asks about them (D8), else null.</summary>
+    public IReadOnlyList<KeyClash>? Asking => _asking?.Clashes;
+
+    /// <summary>Chooses a key set (as the choice does): with no clash with the maker's own keys it is used at once; with
+    /// some, the page asks first, Keep mine the default, and nothing changes until it's answered.</summary>
+    public void ChooseSet(string name)
+    {
+        var set = KeySets.Find(name) ?? throw new ArgumentException($"Swarf has no key set “{name}”.", nameof(name));
+        Cancel();
+        _asking = null;
+        _resetting = false;
+        if (set.Name == _table().KeySet.Name && set.Name == _table().Set)
+        {
+            Show();
+            return;
+        }
+
+        var clashes = _table().Clashes(set);
+        if (clashes.Count == 0)
+        {
+            UseSet(set, _table().WithSet(set));
+            return;
+        }
+
+        _asking = (set, clashes, null);
+        Show();
+        Announcer.Say(this, $"{Asked(set)} clash with {clashes.Count} of your own. Keep mine, use {Theirs(set)}, or choose one by one.");
+    }
+
+    // The keys a choice brings, as the question names them, and what using them is called.
+    private static string Asked(KeySet set) => set.IsSwarfsOwn ? "Swarf's own keys" : $"Keys as in {set.Program}";
+
+    private static string Theirs(KeySet set) => set.IsSwarfsOwn ? "Swarf's own" : "the set's";
+
+    // The set used, its keys this head refuses said once under the choice (D6), as well as listed below.
+    private void UseSet(KeySet set, KeyTable table)
+    {
+        _asking = null;
+        _keep(table);
+        var refused = _table().SetAside;
+        _setSaid = refused.Count == 0 ? null
+            : $"Here {(refused.Count == 1 ? "one key" : $"{refused.Count} keys")} of the set can't act: " +
+              string.Join("; ", refused.Select(a => $"{Key(a.Chord)} for {Title(a.Command)} ({a.Why}): instead, {Instead(a)}")) + ".";
+        Show();
+        if (_setSaid is not null)
+        {
+            Announcer.Say(this, _setSaid);
+        }
+    }
+
+    // The answer to the question: every clash the maker's way, every one the set's, or those chosen one by one.
+    private void Answer(Func<KeyClash, bool> theSets)
+    {
+        if (_asking is not { } asking)
+        {
+            return;
+        }
+
+        var table = _table().WithSet(asking.Set);
+        foreach (var clash in asking.Clashes.Where(theSets))
+        {
+            table = table.UseTheSets(clash);
+        }
+
+        UseSet(asking.Set, table);
+    }
+
+    /// <summary>Answers the question about a set's clashes: the maker's own kept (the default), or the set's used.</summary>
+    public void AnswerClashes(bool useTheSets) => Answer(_ => useTheSets);
+
+    // Another way in to a command whose key a head refuses (D6): its other keys, the mouse's way, else the palette.
+    private string Instead(KeyAside aside) => _table().OtherWay(aside.Command, aside.Chord, _labels) is { } other ? Ui.Keys(other) : $"{Title(aside.Command)} in the palette";
 
     /// <summary>Whether the next key pressed is a command's new key: the window gives it to the page first.</summary>
     public bool Capturing => _capturing is not null;
@@ -261,8 +364,147 @@ public sealed class KeysPage : UserControl
 
     private string Key(KeyChord chord) => Ui.Keys(chord.Label(_labels));
 
+    // The choice, the line under it made from the set's rows (so it never says other than they do), and the question.
+    // While a question waits, the choice shows the set in force, as nothing has changed yet.
+    private void ShowSet(KeyTable table)
+    {
+        _settingSet = true;
+        var shown = table.KeySet;
+        _set.SelectedIndex = KeySets.All.ToList().FindIndex(k => k.Name == shown.Name);
+        _settingSet = false;
+        _setWords.Text = SetWords(shown) + (_setSaid is null ? "" : " " + _setSaid);
+        var reset = table.KeySet.IsSwarfsOwn ? "Reset to Swarf's own" : $"Reset to the set (as in {table.KeySet.Program})";
+        _resetAll.Content = reset;
+        Avalonia.Automation.AutomationProperties.SetName(_resetAll, reset);
+
+        _setQuestion.Children.Clear();
+        if (_asking is { } asking)
+        {
+            var question = Ui.Text($"{Asked(asking.Set)} give keys your own keep out:", Tokens.TextSmall, Tokens.Warning);
+            question.TextWrapping = TextWrapping.Wrap;
+            question.Name = "KeyKeyClashes";
+            _setQuestion.Children.Add(question);
+            foreach (var clash in asking.Clashes)
+            {
+                var row = clash.Row;
+                var where = row.Context == KeyContext.Everywhere ? "" : $" ({KeyTable.Said(row.Context)})";
+                var from = row.Source == KeySource.Set ? $"as in {asking.Set.Program}" : "Swarf's own";
+                var yours = (clash.Holder, clash.Removed) switch
+                {
+                    ({ } holder, true) => $"you took it from {Title(row.Command)} and gave it to {Title(holder)}",
+                    ({ } holder, false) => $"yours gives it to {Title(holder)}",
+                    _ => $"you took it from {Title(row.Command)}",
+                };
+                var words = $"{Key(row.Chord)}{where}: {Title(row.Command)}, {from}; {yours}.";
+                if (asking.OneByOne is { } chosen)
+                {
+                    var use = $"Use {Theirs(asking.Set)}";
+                    var box = new CheckBox { Content = $"{words} {use}", IsChecked = chosen.Contains(clash) }.Named($"{use} {row.Chord.Text}");
+                    box.IsCheckedChanged += (_, _) =>
+                    {
+                        if (box.IsChecked == true)
+                        {
+                            chosen.Add(clash);
+                        }
+                        else
+                        {
+                            chosen.Remove(clash);
+                        }
+                    };
+                    _setQuestion.Children.Add(box);
+                }
+                else
+                {
+                    var line = Ui.Text("• " + words, Tokens.TextSmall, Tokens.Warning);
+                    line.TextWrapping = TextWrapping.Wrap;
+                    _setQuestion.Children.Add(line);
+                }
+            }
+
+            var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+            if (asking.OneByOne is { } picked)
+            {
+                buttons.Children.Add(Ui.Button("Done", () => Answer(picked.Contains), accent: true).Named("Done choosing one by one"));
+            }
+            else
+            {
+                buttons.Children.Add(Ui.Button("Keep mine", () => Answer(_ => false), accent: true).Named("Keep mine"));
+                buttons.Children.Add(Ui.Button($"Use {Theirs(asking.Set)}", () => Answer(_ => true)).Named($"Use {Theirs(asking.Set)}"));
+                buttons.Children.Add(Ui.Button("Choose one by one", () =>
+                {
+                    _asking = asking with { OneByOne = [] };
+                    Show();
+                }).Named("Choose one by one"));
+            }
+
+            buttons.Children.Add(Ui.Button("Leave the keys as they were", () =>
+            {
+                _asking = null;
+                Show();
+            }).Named("Leave the keys as they were"));
+            _setQuestion.Children.Add(buttons);
+        }
+
+        _resetQuestion.Children.Clear();
+        if (_resetting)
+        {
+            var count = table.Changes.Count;
+            var to = table.KeySet.IsSwarfsOwn ? "Swarf's own keys" : $"the keys as in {table.KeySet.Program}";
+            var ask = Ui.Text(count == 0 ? $"None of your own keys is kept: these are {to} already." : $"Forget your own keys for {count} command{(count == 1 ? "" : "s")} and use {to}?",
+                              Tokens.TextSmall, Tokens.Warning);
+            ask.TextWrapping = TextWrapping.Wrap;
+            ask.Name = "KeysResetAsk";
+            _resetQuestion.Children.Add(ask);
+            var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+            if (count > 0)
+            {
+                buttons.Children.Add(Ui.Button("Reset", () =>
+                {
+                    _resetting = false;
+                    _keep(_table().ResetAll());
+                    _said = null;
+                    Show();
+                }, accent: true).Named("Reset, forgetting your own keys"));
+            }
+
+            buttons.Children.Add(Ui.Button(count > 0 ? "Keep them" : "Close", () =>
+            {
+                _resetting = false;
+                Show();
+            }).Named(count > 0 ? "Keep your own keys" : "Close the reset"));
+            _resetQuestion.Children.Add(buttons);
+        }
+    }
+
+    // What a set does, from its rows: the keys it gives, and the commands left with no key in a context.
+    private string SetWords(KeySet set)
+    {
+        if (set.IsSwarfsOwn)
+        {
+            return "Swarf's own keys are the ones most common among other CAD programs. A program's set changes only the keys where it differs.";
+        }
+
+        var table = _table().WithSet(set);
+        var parts = new List<string>();
+        foreach (var context in new[] { KeyContext.Everywhere, KeyContext.View, KeyContext.Sketching })
+        {
+            var rows = set.Rows.Where(r => r.Context == context).ToList();
+            if (rows.Count > 0)
+            {
+                var where = context == KeyContext.Everywhere ? "everywhere" : $"in {KeyTable.Said(context)}";
+                parts.Add($"{where}, " + string.Join(", ", rows.Select(r => $"{Key(r.Chord)} {Title(r.Command)}")));
+            }
+        }
+
+        var keyless = table.GivenAway.Select(g => g.Lost).Where(l => !l.Quiet && !table.SetRows.Any(r => r.Command == l.Command && r.Context == l.Context && !r.Quiet))
+                           .Select(l => Title(l.Command)).Distinct().ToList();
+        return $"As in {set.Program}: {string.Join("; ", parts)}." + (keyless.Count == 0 ? "" : $" Then with no key of its own: {string.Join(", ", keyless)}.") +
+               " Every other key is Swarf's own.";
+    }
+
     private void Show()
     {
+        ShowSet(_table());
         _rows.Children.Clear();
         var items = _items();
         var table = _table();
@@ -338,7 +580,16 @@ public sealed class KeysPage : UserControl
 
         foreach (var a in table.Aside)
         {
-            Line($"{Key(a.Chord)}, your key for {Title(a.Command)} in {KeyTable.Said(a.Context)}, isn't used here: {a.Why}. It's kept, for where it can be.");
+            // The context is left out where the command's name says it already ("… in the view").
+            var where = Title(a.Command).EndsWith(KeyTable.Said(a.Context), StringComparison.Ordinal) ? "" : $" in {KeyTable.Said(a.Context)}";
+            Line($"{Key(a.Chord)}, your key for {Title(a.Command)}{where}, isn't used here: {a.Why}. It's kept, for where it can be. " +
+                 $"Instead: {Instead(a)}.");
+        }
+
+        // The set's keys this head or platform refuses (D6): the set still loads, and each says another way in.
+        foreach (var a in table.SetAside)
+        {
+            Line($"{Key(a.Chord)}, {table.KeySet.Said} for {Title(a.Command)}, can't act here: {a.Why}. Instead: {Instead(a)}.");
         }
 
         foreach (var d in table.Displaced)
@@ -352,7 +603,10 @@ public sealed class KeysPage : UserControl
     private string Described(KeyRow row)
     {
         var where = row.Context == KeyContext.Everywhere ? "" : $", {KeyTable.Said(row.Context)}";
-        var from = row.Source == KeySource.Mine ? ", your own" : "";
+        // Your own is always said; Swarf's own and the set's only while a set is chosen, where they differ (D2).
+        var from = row.Source == KeySource.Mine ? ", your own"
+            : _table().KeySet.IsSwarfsOwn ? ""
+            : row.Source == KeySource.Set ? $", {_table().KeySet.Said}" : ", Swarf's own";
         var fixedKey = _table().IsFixed(row) ? ", fixed" : "";
         return $"{Key(row.Chord)}{where}{from}{fixedKey}";
     }
@@ -401,13 +655,40 @@ public sealed class KeysPage : UserControl
                 {
                     Cancel();
                     _keep(_table().Reset(command));
-                    _said = (command, $"Back to {(KeyTable.Own(command, _labels) is { } d ? Ui.Keys(d) : "no key")}.", false);
+                    _said = (command, $"Back to {(_table().SetKeys(command, _labels) is { } d ? Ui.Keys(d) : "no key")}.", false);
                     Show();
                 }).Named($"Put back {item.Title}'s key"));
             }
         }
 
         var block = new StackPanel { Spacing = 2, Children = { title, key, buttons }, Name = $"KeysRow.{command}" };
+        // A key of Swarf's own the set gives another command is said where it went, so it isn't lost in silence.
+        foreach (var given in table.GivenAway.Where(g => g.Lost.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command) && !g.Lost.Quiet))
+        {
+            var went = Ui.Text($"{Key(given.Lost.Chord)} is {Title(given.Taker.Command)}'s, {table.KeySet.Said} ({KeyTable.Said(given.Lost.Context)}).",
+                               Tokens.TextSmall, Tokens.Muted);
+            went.TextWrapping = TextWrapping.Wrap;
+            went.Name = "KeysGivenAway";
+            block.Children.Insert(2, went);
+        }
+
+        // A key of the set's in a narrower context hides this command's there: said, with where it still acts.
+        foreach (var hidden in table.Hidden.Where(h => h.Hidden.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command) && !h.Hidden.Quiet))
+        {
+            var hiding = Key(hidden.By.Chord);
+            var by = Title(hidden.By.Command);
+            var words = hidden.By.Context switch
+            {
+                KeyContext.Sketching => $"In sketch mode {hiding} is {by}'s, {table.KeySet.Said}; outside sketch mode it stays this command's.",
+                _ when KeyTable.OnlyInTheView(hidden.By.Chord) => $"With the 3D view focused {hiding} is {by}'s, {table.KeySet.Said}; elsewhere it stays this command's.",
+                _ => $"With the view or the graph focused {hiding} is {by}'s, {table.KeySet.Said}; elsewhere it stays this command's.",
+            };
+            var line = Ui.Text(words, Tokens.TextSmall, Tokens.Muted);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = "KeysHidden";
+            block.Children.Insert(2, line);
+        }
+
         if (_said is { } said && said.Command == command)
         {
             var words = Ui.Text(said.Words, Tokens.TextSmall, said.Problem ? Tokens.Warning : Tokens.Muted);

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "set": "freecad",
+  "program": "FreeCAD",
+  "keys": [
+    { "command": "view.look-isometric", "context": "view", "keys": [["0"]], "why": "FreeCAD's 0 looks from a corner" },
+    { "command": "view.look-front", "context": "view", "keys": [["1"]], "why": "FreeCAD's 1 looks from the front" },
+    { "command": "view.look-top", "context": "view", "keys": [["2"]], "why": "FreeCAD's 2 looks down from the top" },
+    { "command": "view.look-right", "context": "view", "keys": [["3"]], "why": "FreeCAD's 3 looks from the right" },
+    { "command": "view.look-back", "context": "view", "keys": [["4"]], "why": "FreeCAD's 4 looks from the back" },
+    { "command": "view.look-bottom", "context": "view", "keys": [["5"]], "why": "FreeCAD's 5 looks up from the bottom; Perspective or orthographic then has no key" },
+    { "command": "view.look-left", "context": "view", "keys": [["6"]], "why": "FreeCAD's 6 looks from the left" },
+    { "command": "view.hide-picked", "context": "view", "keys": [["Space"]], "why": "FreeCAD's Space shows or hides what's picked; Ctrl+K and S still open the palette" },
+    { "command": "sketch.relation-coincident", "context": "sketching", "keys": [["C"]], "why": "FreeCAD's C makes two points coincide" },
+    { "command": "sketch.circle", "context": "sketching", "keys": [["Shift+C"]], "why": "Circle takes Shift+C, as C makes points coincide; Ellipse then has no key" },
+    { "command": "sketch.relation-parallel", "context": "sketching", "keys": [["P"]], "why": "FreeCAD's P makes two lines parallel; Point then has no key" },
+    { "command": "sketch.relation-perpendicular", "context": "sketching", "keys": [["N"]], "why": "FreeCAD's N makes two lines perpendicular; Model edge then has no key" },
+    { "command": "sketch.relation-tangent", "context": "sketching", "keys": [["T"]], "why": "FreeCAD's T makes two things tangent; Trim then has no key" },
+    { "command": "sketch.relation-symmetric", "context": "sketching", "keys": [["S"]], "why": "FreeCAD's S makes two points symmetric; Select then has no key" }
+  ]
+}

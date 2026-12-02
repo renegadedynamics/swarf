@@ -228,6 +228,10 @@ public sealed partial class MainView
         return new KeyLookup(contexts, model, BackspaceDeletesNode, view);
     }
 
+    /// <summary>The command the last key pressed was looked up to (for tests: each row of each set pressed is seen to
+    /// reach its own command, past the modal owners and the focus rule).</summary>
+    internal string? LastKeyCommand { get; set; }
+
     /// <summary>
     /// Runs the command a key's row names, as every way in runs a command (C15's command of one shape): the window's own
     /// commands first, then the palette's, each saying its reason where it can't be done now. A row for a command that
@@ -236,6 +240,7 @@ public sealed partial class MainView
     /// </summary>
     private bool RunKey(KeyRow row)
     {
+        LastKeyCommand = row.Command;
         // A key of the graph's nodes that was off in sketch mode says why, where it did nothing in silence.
         if (Store.State.Sketching is not null && OffInSketchMode.TryGetValue(row.Command, out var what))
         {
