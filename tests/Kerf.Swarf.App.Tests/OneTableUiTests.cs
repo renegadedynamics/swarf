@@ -480,7 +480,7 @@ public sealed class OneTableUiTests
     [AvaloniaFact]
     public async Task Keys_that_cant_be_read_are_set_aside_untouched_survive_a_later_write_and_can_be_forgotten()
     {
-        const string kept = """{"format":2,"changes":[{"command":"view.fit","context":"view","keys":[["V","F"]]}]}""";
+        const string kept = """{"format":3,"changes":[{"command":"view.fit","context":"view","add":[["V","F"]]}]}""";
         var preferences = new MemoryPreferences();
         preferences.Set(KeyTable.Preference, kept);
         var (window, view) = Open(preferences);
