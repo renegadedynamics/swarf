@@ -345,11 +345,12 @@ public sealed class KeyTable
 
             // With the 3D view itself focused, the view owns every arrow chord (the roll ruling's one rule, Keys 5): one it
             // has no row for never falls through to everywhere's, where the graph's node moves are, but says what the view
-            // does with the arrows instead.
+            // does with the arrows instead. A chord the head itself keeps (a browser's Cmd+Left, Back on a Mac) is left to it:
+            // a maker expects the browser's own there, which is why it can't be given.
             if (context == KeyContext.Everywhere && lookup.ViewFocused && lookup.Contexts.Contains(KeyContext.View) &&
                 chord.Key is Key.Up or Key.Down or Key.Left or Key.Right)
             {
-                return new KeyRow(chord, KeyContext.View, ArrowsSaid);
+                return HeadKeeps(chord) ? null : new KeyRow(chord, KeyContext.View, ArrowsSaid);
             }
 
             if (Rows.FirstOrDefault(r => r.Context == context && r.Chord == chord && (!r.WhereBackspaceDeletes || lookup.BackspaceDeletes)) is { } row)
@@ -360,6 +361,13 @@ public sealed class KeyTable
 
         return null;
     }
+
+    // Whether the head keeps a chord from the view where the desktop on this platform wouldn't: a browser's or VS Code's key
+    // of either tier (Unreachable's, or Fixed's for the head). Asked of the view, where D6 leaves the arrows free, so what
+    // differs from the desktop's is the head's alone; macOS's own (Ctrl+Up) is the same on both and stays the view's.
+    private bool HeadKeeps(KeyChord chord) =>
+        Place.Head != KeyHead.Desktop && Fixed(chord, KeyContext.View, Place.Head, Place.Platform) is { } kept &&
+        kept != Fixed(chord, KeyContext.View, KeyHead.Desktop, Place.Platform);
 
     /// <summary>The command an arrow chord the view has no row for reaches, with the 3D view focused: it says what the view
     /// does with the arrows, and leaves the model alone.</summary>

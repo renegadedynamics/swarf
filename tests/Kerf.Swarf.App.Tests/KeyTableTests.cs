@@ -793,6 +793,26 @@ public sealed class KeyTableTests
     }
 
     [Fact]
+    public void In_a_browser_on_a_Mac_the_arrow_chords_the_browser_keeps_are_left_to_it_with_the_view_focused()
+    {
+        // Cmd+Left and Cmd+Right are the browser's Back and Forward on a Mac (the second tier), and Cmd+Option+Left and Right
+        // its tabs (the first): the view's one rule for the arrows mustn't take them, so the browser still acts.
+        var browser = KeyTable.For(new KeyPlace(KeyHead.Browser, KeyPlatform.Mac));
+        var focused = new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, ViewFocused: true);
+        Assert.All(["Ctrl+Left", "Ctrl+Right", "Ctrl+Alt+Left", "Ctrl+Alt+Right"], key => Assert.Null(browser.Find(K(key), focused)));
+
+        // The rest of the rule stands there: the view's own arrow keys act, and an arrow chord it lacks says what the arrows do.
+        Assert.Equal("view.turn-left", browser.Find(K("Left"), focused)?.Command);
+        Assert.Equal("view.pan-left", browser.Find(K("Ctrl+Shift+Left"), focused)?.Command);
+        Assert.Equal(KeyTable.ArrowsSaid, browser.Find(K("Ctrl+Up"), focused)?.Command);
+        Assert.Equal(KeyTable.ArrowsSaid, browser.Find(K("Ctrl+Alt+Shift+Left"), focused)?.Command);
+
+        // On the desktop the browser keeps nothing: Cmd+Left still says what the arrows do; and a browser on Windows pans by it.
+        Assert.Equal(KeyTable.ArrowsSaid, KeyTable.For(new KeyPlace(KeyHead.Desktop, KeyPlatform.Mac)).Find(K("Ctrl+Left"), focused)?.Command);
+        Assert.Equal("view.pan-left", KeyTable.For(new KeyPlace(KeyHead.Browser, KeyPlatform.Windows)).Find(K("Ctrl+Left"), focused)?.Command);
+    }
+
+    [Fact]
     public void Every_chord_the_old_key_switch_acted_on_still_has_a_row_of_the_same_command()
     {
         var pattern = new Regex(@"\((?<keys>Key\.\w+(?: or Key\.\w+)*), *(?<c>[^,]+), *(?<s>[^,]+), *(?<a>[^)]+)\)");
