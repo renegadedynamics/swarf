@@ -215,6 +215,61 @@ public sealed class EarlyEditOracleTests
         public override IEnumerable<Edit> Edits() => [];
     }
 
+    /// <summary>
+    /// A hole moved inside a plate, its counts, volume and box unchanged, against the same plate unmoved: moved further
+    /// than 10⁻³ mm it is another result, however far the plate is from the origin or however small it is; moved less, it
+    /// is the same. The review's self-attack: with a tolerance that grew with the coordinate, half a millimetre a metre
+    /// out passed.
+    /// </summary>
+    [Theory]
+    [InlineData(1000, 60, 4, 0.5, true)]     // a large offset: half a millimetre a metre out
+    [InlineData(120, 60, 4, 0.5, true)]      // the review's face centre at x = 120
+    [InlineData(0, 2, 0.5, 0.01, true)]      // a small part: a 2 mm plate, its 0.5 mm hole moved 0.01 mm
+    [InlineData(120, 60, 4, 0.0015, true)]   // just over the tolerance
+    [InlineData(120, 60, 4, 0.0005, false)]  // just under it
+    [InlineData(1000, 60, 4, 0.0005, false)] // just under it, far out
+    public async Task A_hole_moved_is_found_at_any_distance_from_the_origin(double offset, double size, double hole, double moved, bool found)
+    {
+        var meant = await Plate(offset, size, hole, 0);
+        var now = await Plate(offset, size, hole, moved);
+        // Counts, volume and box can't tell the two apart: only where the faces are can.
+        Assert.Equal(EarlyEdits.Result(meant), EarlyEdits.Result(now));
+        var said = EarlyEdits.Placed(now, meant);
+        Assert.True(found == said is not null, found ? $"moved {moved} mm at {offset} mm and not found" : $"moved {moved} mm and found: {said}");
+    }
+
+    private static async Task<Value> Plate(double offset, double size, double hole, double moved)
+    {
+        var plate = Make.N("plate", "part.box", ("length", Make.Mm(size)), ("width", Make.Mm(size)), ("height", Make.Mm(size / 10)));
+        var placed = Make.N("placed", "op.move", ("shape", Make.Ref(plate)), ("by", Core.Operations.Literals.Vector(offset, offset, 0)));
+        var bore = Make.N("bore", "part.cylinder", ("diameter", Make.Mm(hole)), ("height", Make.Mm(size)), ("align", Make.Choice(Core.Operations.BuiltIn.Centre)));
+        var at = Make.N("at", "op.move", ("shape", Make.Ref(bore)), ("by", Core.Operations.Literals.Vector(offset + size / 4 + moved, offset, 0)));
+        var cut = Make.N("cut", "op.cut", ("target", Make.Ref(placed)), ("tool", Make.Ref(at)));
+        var values = await new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread).Evaluate(Make.Graph(plate, placed, bore, at, cut),
+            TestContext.Current.CancellationToken);
+        return values[cut.Id];
+    }
+
+    /// <summary>An axis's direction is made one way round by its largest component, so noise in another never turns it.</summary>
+    [Theory]
+    [InlineData(1e-7, 0, 1)]     // Z up, with noise in X either way: the old rule took the noise's sign
+    [InlineData(-1e-7, 0, 1)]
+    [InlineData(-1e-7, 0, -1)]
+    [InlineData(0, -1, 1e-7)]
+    [InlineData(-1, 1e-7, -1e-7)]
+    public void An_axis_is_made_one_way_round_by_its_largest_component(double x, double y, double z)
+    {
+        var (a, b, c) = EarlyEdits.OneWayRound(x, y, z);
+        Assert.True(new[] { a, b, c }.MaxBy(Math.Abs) > 0, $"({a}, {b}, {c})");
+        // The same axis given the other way round comes out the same.
+        Assert.Equal((a, b, c), EarlyEdits.OneWayRound(-x, -y, -z));
+    }
+
+    /// <summary>The two axes the old rule turned over: Z with noise of 10⁻⁷ in X one way and the other.</summary>
+    [Fact]
+    public void Noise_in_a_small_component_doesnt_turn_an_axis_over() =>
+        Assert.Equal(EarlyEdits.OneWayRound(1e-7, 0, 1).Z, EarlyEdits.OneWayRound(-1e-7, 0, 1).Z);
+
     /// <summary>The early edits' limit on one evaluation: ten minutes unless the variable gives a number of seconds.</summary>
     [Theory]
     [InlineData(null, 600)]

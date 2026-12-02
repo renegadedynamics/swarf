@@ -510,8 +510,8 @@ internal static class EarlyEdits
     /// <summary>
     /// Where a result's faces and edges are, against the fresh build's: each face as its geometry type, the centre and
     /// size of its box, its area, and for a face of revolution its axis (the point on it nearest the origin, and its
-    /// direction, sign made one way) and its radius; each edge as its type, box and length. Compared as sets, to the
-    /// oracle's 10⁻³ mm (and 10⁻³ of a measure), so a feature moved inside a part, which leaves its counts, volume and
+    /// direction, made one way round) and its radius; each edge as its type, box and length. Compared as sets, places to
+    /// the oracle's 10⁻³ mm and measures to 10⁻³ of themselves (<see cref="Allowed"/>), so a feature moved inside a part, which leaves its counts, volume and
     /// overall box alone, is found. Null where they agree, or where neither is a shape; else what differs first.
     /// </summary>
     internal static string? Placed(Value? value, Value? meant)
@@ -550,8 +550,29 @@ internal static class EarlyEdits
         return null;
 
         static string Key(double[] v) => string.Join(",", v.Select(z => (Math.Round(z, 2) + 0.0).ToString("0.00", CultureInfo.InvariantCulture)));
-        static bool Close(double[] v, double[] w) => v.Length == w.Length && v.Zip(w).All(p => Math.Abs(p.First - p.Second) <= El.Tolerance * Math.Max(1, Math.Abs(p.Second)));
+        static bool Close(double[] v, double[] w) => v.Length == w.Length && Enumerable.Range(0, v.Length).All(i => Math.Abs(v[i] - w[i]) <= Allowed(i, w[i]));
         static string Words(double[] v) => "(" + string.Join(", ", v.Select(z => (Math.Round(z, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture))) + ")";
+    }
+
+    /// <summary>
+    /// How far a signature's component may differ from the fresh build's. Places and sizes (a box's centre and size, a
+    /// point on an axis, an axis's direction) to 10⁻³ mm absolutely, however far the part is from the origin: a
+    /// tolerance that grew with the coordinate let a hole on a part 1 m out move 1 mm unseen. Measures (an area, a
+    /// length, a radius, at <see cref="MeasureAt"/>) to 10⁻³ of themselves, as a big face's area carries more rounding.
+    /// </summary>
+    internal static double Allowed(int component, double meant) =>
+        MeasureAt.Contains(component) ? El.Tolerance * Math.Max(1, Math.Abs(meant)) : El.Tolerance;
+
+    /// <summary>Where the measures are in a signature: an edge's length or a face's area, then a face of revolution's
+    /// radius.</summary>
+    internal static readonly int[] MeasureAt = [6, 13];
+
+    /// <summary>A direction made one way round: its largest component positive, so noise in a component near nothing
+    /// (10⁻⁷ where it should be 0) never turns it over.</summary>
+    internal static (double X, double Y, double Z) OneWayRound(double x, double y, double z)
+    {
+        var largest = Math.Abs(x) >= Math.Abs(y) && Math.Abs(x) >= Math.Abs(z) ? x : Math.Abs(y) >= Math.Abs(z) ? y : z;
+        return largest < 0 ? (-x, -y, -z) : (x, y, z);
     }
 
     private static ModelShape? ShapeOf(Value? value) => value switch
@@ -575,12 +596,7 @@ internal static class EarlyEdits
             if (f.AxisOfRotation is { } axis)
             {
                 var (d, o) = (axis.Direction, axis.Position);
-                var (dx, dy, dz) = (d.X, d.Y, d.Z);
-                // One way round: the first direction that isn't nothing points up its axis.
-                if (dx < -1e-9 || Math.Abs(dx) <= 1e-9 && (dy < -1e-9 || Math.Abs(dy) <= 1e-9 && dz < 0))
-                {
-                    (dx, dy, dz) = (-dx, -dy, -dz);
-                }
+                var (dx, dy, dz) = OneWayRound(d.X, d.Y, d.Z);
 
                 var along = o.X * dx + o.Y * dy + o.Z * dz;
                 place = [.. place, o.X - along * dx, o.Y - along * dy, o.Z - along * dz, dx, dy, dz, f.Radius ?? 0];
