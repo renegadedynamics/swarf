@@ -85,6 +85,14 @@ public static class PaletteSearch
         "can", "may", "must", "not", "but", "out", "way", "how",
     };
 
+    /// <summary>The work searches on this thread have done: each character split into words and each cell of a typing
+    /// error's distance, which is all a search's loops do. Its test bounds a search by this, not by a clock, which a
+    /// loaded machine made fail when nothing was wrong.</summary>
+    internal static long Work { get => s_work; set => s_work = value; }
+
+    [ThreadStatic]
+    private static long s_work;
+
     /// <summary>Searches the items. <paramref name="catalogue"/> false (a follow-up choice, such as a polygon's sides)
     /// matches titles only: no synonyms, descriptions or absences.</summary>
     public static PaletteResult Find(IReadOnlyList<PaletteItem> items, string? query, bool catalogue = true)
@@ -217,6 +225,7 @@ public static class PaletteSearch
     {
         var words = new List<string>();
         var start = -1;
+        s_work += text.Length;
         for (var i = 0; i <= text.Length; i++)
         {
             var inWord = i < text.Length && char.IsLetterOrDigit(text[i]);
@@ -270,6 +279,7 @@ public static class PaletteSearch
         for (var i = 1; i <= a.Length; i++)
         {
             var best = int.MaxValue;
+            s_work += b.Length;
             for (var j = 1; j <= b.Length; j++)
             {
                 var cost = a[i - 1] == b[j - 1] ? 0 : 1;

@@ -373,6 +373,16 @@ public static class NodeText
         };
     }
 
+    /// <summary>What a node that is off hands on (D2, "Suppress"), which is its base's, not its own: "handing on solid,
+    /// 34 mm³", "handing on nothing". A row's words say this after its state ("suppressed", "off with sketch1"), never
+    /// "off" again, which a screen reader would take for a state the platform says.</summary>
+    public static string HandingOn(OffValue off, Settings settings) => off.Passed switch
+    {
+        ErrorValue => "handing on a failure",
+        { } passed => $"handing on {Plain(passed, settings)}",
+        null => "handing on nothing",
+    };
+
     private static string Plain(Value value, Settings settings)
     {
         var (unit, key) = (settings.Length, settings.Length.Key);
@@ -385,9 +395,7 @@ public static class NodeText
                 : (k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Area(k.Sketch.Area)}" : $"sketch, {faces} faces, {Area(k.Sketch.Area)}") +
                   (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points"),
             // Off (D2, "Suppress"): what it hands on, which is its base's, not its own.
-            OffValue { Passed: ErrorValue } => "off, handing on a failure",
-            OffValue { Passed: { } passed } => $"off, handing on {Plain(passed, settings)}",
-            OffValue => "off, handing on nothing",
+            OffValue off => $"off, {HandingOn(off, settings)}",
             _ => settings.Show(value),
         };
     }

@@ -4671,7 +4671,9 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   purpose, only what the tooltip says beyond the name (`Ui.Tip`, `Ui.Explained`). A control that can't be used says
   why, where the app knows, as its help ("Nothing to undo"; the Selection filter while choosing).
   A node's being suppressed, or off with another, is not a state the platform has a word for, so it is in the row's
-  words ("suppressed", "off with sketch1"), as an assistant's mark is (*proposed*, 22 November 2026, with suppress);
+  words ("suppressed", "off with sketch1"), as an assistant's mark is (*proposed*, 22 November 2026, with suppress),
+  once, then what it hands on ("suppressed, handing on solid, …"): never "off" as a word of its own, which reads as a
+  toggle's state (*proposed*, 2 December 2026);
   the view's bar's count of them is a button named for what it does ("2 nodes suppressed: select the next suppressed
   node"), and the change is announced once, with the edit's result (`Announcements`).
 - **What is said about a control is its help.** A refusal under a box ("\"abc mm\" can't be read: …", `Editors.Say` on
