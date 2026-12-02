@@ -101,6 +101,27 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.16
+
+*2 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 06fe3e939, which adds to offline.15
+a face's optimal box that reads its boundary both ways, each edge's 3D curve and its pcurve's image on the surface
+(decision 12505), so it holds both, as far as Kerf's numerical search of each finds them (short by at most Confusion,
+1e-7, where it reads a side itself). No public API, diagnostic code or message changed. Swarf compiled unchanged, with no
+warnings. What changed in Swarf:*
+
+- *No code, and nothing a test pins: every Swarf suite gives what it gave on offline.15. Optimal boxes only grow and loose
+  boxes don't move. The topology probe's models (907 faces) grow by at most 1.1e-7 (planar faces 1.5e-14, whole models
+  1.3e-8); NIST CTC-02 and CTC-05 face by face by up to 0.031 (CTC-02's cylinders, whose pcurves reach 0.031 past their
+  3D edges), and CTC-02's geometry-only whole box by 2.1e-3 in z. Every large move takes a side from short of one of the
+  face's two readings to holding both, checked against the surface along each edge's own pcurve and the edge's 3D curve
+  (20,001 points each); where a side held the pcurve's image already, it is now looser by the gap, as decision 12505 says.*
+- *Request 65 is answered: face 368's Max.Y holds the surface along its pcurve. That the whole solid's box held it, as
+  the request said, was true of the AP203 file but not of the geometry-only one, whose whole box was 2.1e-3 short in z.*
+- *Face boxes cost more (CTC-02's whole optimal box 12.5 to 31 ms for the AP203 file, 22 to 32 ms for the geometry-only
+  one, whose 664 faces one at a time take 0.65 s where they took 0.55). Swarf's
+  own steps on its samples (evaluating, Check, the print checks, Check fit; 82 graphs) are no slower within the runs'
+  spread; Check fit of CTC-02 beside a box, which Kerf can't intersect, took about 5 s longer of 165 s, in two runs each.*
+
 ## Taking Kerf 0.10.0-offline.15
 
 *2 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 21f26b033, which adds to offline.14
@@ -254,23 +275,6 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
-
-### 65. A face's optimal box short where an edge's pcurve reaches past its 3D curve
-
-- **What:** `Bounds(optimal: true)` of a face should hold the face: its surface over the region its pcurves bound. Where
-  it took a face's sides from its edges, it read each edge's 3D curve alone, and an edge's 3D curve may part from its
-  pcurve on the surface by up to the edge's tolerance, so the box fell short where a pcurve's image reaches further.
-- **Why:** wrong must be loud: a box is read as holding what it bounds (Check fit's overlap box, the print checks). The
-  loose box holds it, and the whole solid's box holds it, so nothing in Swarf shows a wrong figure today.
-- **Example:** NIST PMI STEP files, `AP203 with PMI/nist_ctc_02_asme1_ap203.stp` through `Importers.ImportStep`, face
-  368 of `Faces()` (a B-spline surface, edge tolerances 7.4e-3 to 1e-2): its optimal box's Max.Y is 330.6087149, as far
-  as its edges' 3D curves reach, where the surface along edge 2's pcurve reaches 330.6087382, 2.3e-5 further. (As first raised this
-  said 5.0e-3, at a pcurve's dip past the surface's knot: those figures were read through `Face.PositionAt`, which
-  takes parameters normalised over the face's range, so they were points off the face. The knot wasn't the cause.)
-- **Being fixed in Kerf** (decision 12505, in review, not yet released into Swarf): a face's optimal box reads each edge
-  both ways, its 3D curve and its pcurve's image on the surface, through `Bounds.AddBoundaryOptimal`, on every path that
-  bounds a face.
-- *Raised 2 December 2026 (`kerf/offline-15`); its cause corrected the same day, from Kerf's review.*
 
 ### 64. Say which figure couldn't be confirmed, and give the figure with the doubt
 
@@ -1148,6 +1152,28 @@ What follows is the history.
 - *Raised 23 November 2026 (phase 3, Import: 3MF).*
 
 ## Done
+
+### 65. A face's optimal box short where an edge's pcurve reaches past its 3D curve
+
+*Answered, unreleased, in Kerf 0.10.0-offline.16* (taken 2 December 2026, `kerf/offline-16`; its decision 12505): a
+face's optimal box reads its boundary both ways on every path that bounds a face, each edge's 3D curve and its pcurve's
+image on the surface (`Bounds.AddBoundaryOptimal`), so it holds both. Face 368's Max.Y is now 330.6087389, past the
+surface along edge 2's pcurve (330.6087382, sampled at 20,001 points an edge at the pcurve's own parameters). Each
+reading is OCCT's numerical search, not a proved bound, so a side Kerf reads itself may still be short by up to
+Confusion (1e-7). Nothing changed in Swarf's code; the boxes Swarf reads only grow, by at most the gap between an edge's
+two readings (C5's note on offline.16).
+
+- **What:** `Bounds(optimal: true)` of a face should hold the face: its surface over the region its pcurves bound. Where
+  it took a face's sides from its edges, it read each edge's 3D curve alone, and an edge's 3D curve may part from its
+  pcurve on the surface by up to the edge's tolerance, so the box fell short where a pcurve's image reaches further.
+- **Why:** wrong must be loud: a box is read as holding what it bounds (Check fit's overlap box, the print checks). The
+  loose box holds it, and the whole solid's box holds it, so nothing in Swarf shows a wrong figure today.
+- **Example:** NIST PMI STEP files, `AP203 with PMI/nist_ctc_02_asme1_ap203.stp` through `Importers.ImportStep`, face
+  368 of `Faces()` (a B-spline surface, edge tolerances 7.4e-3 to 1e-2): its optimal box's Max.Y is 330.6087149, as far
+  as its edges' 3D curves reach, where the surface along edge 2's pcurve reaches 330.6087382, 2.3e-5 further. (As first raised this
+  said 5.0e-3, at a pcurve's dip past the surface's knot: those figures were read through `Face.PositionAt`, which
+  takes parameters normalised over the face's range, so they were points off the face. The knot wasn't the cause.)
+- *Raised 2 December 2026 (`kerf/offline-15`); its cause corrected the same day, from Kerf's review.*
 
 ### 58. A shape's sub-shapes listed once each by identity, never by a hash alone (a bug)
 
