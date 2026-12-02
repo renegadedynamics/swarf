@@ -197,8 +197,9 @@ public sealed partial class MainView
     internal KeyLookup Lookup(object? focused)
     {
         var model = ModelFocused(focused);
-        // The 3D view itself, not the graph: where D6's keys of a list given in the view act (the graph keeps them).
-        var view = focused is null or TopLevel || focused is Visual v && (v == Model || v.GetVisualAncestors().Any(a => a == Model)) && model;
+        // The 3D view itself, not the graph, nor nothing focused: where D6's keys of a list given in the view act (the arrows
+        // turn it, Enter repeats); the graph keeps them, as it does while nothing has the focus, as they always did.
+        var view = focused is Visual v && (v == Model || v.GetVisualAncestors().Any(a => a == Model)) && model;
         List<KeyContext> contexts = [];
         if (Store.State.Sketching is not null)
         {

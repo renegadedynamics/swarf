@@ -205,7 +205,8 @@ public sealed class Camera
         pitch = Math.Clamp(Pose.Pitch + pitch, -HalfPi, HalfPi) - Pose.Pitch;
         // System.Numerics applies the right-hand factor first: pitch about the current right axis, then yaw about Z.
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, yaw) * Quaternion.CreateFromAxisAngle(Right, pitch);
-        Pose = new CameraPose(pivot + Vector3.Transform(Eye - pivot, rotation), Pose.Yaw + yaw, Pose.Pitch + pitch);
+        // The orthographic scale kept: an orbit turns the view, it never zooms it.
+        Pose = Pose with { Eye = pivot + Vector3.Transform(Eye - pivot, rotation), Yaw = Pose.Yaw + yaw, Pitch = Pose.Pitch + pitch };
     }
 
     /// <summary>Moves the eye a fraction of the way to <paramref name="towards"/> (negative: away), but no nearer than

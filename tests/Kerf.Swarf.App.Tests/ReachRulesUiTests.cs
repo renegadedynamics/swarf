@@ -186,11 +186,11 @@ public sealed class ReachRulesUiTests
         var (window, view, _, moved) = await Plate();
         view.ShowKeys();
         await Settle(view);
-        view.KeysPage!.Give("node.suppress", KeyChord.Parse("Shift+X")!);
+        view.KeysPage!.Give("node.suppress", KeyChord.Parse("Shift+J")!);
         await Settle(view);
         foreach (var title in new[] { "Suppress the node", "Unsuppress the node", MainView.SuppressToggle })
         {
-            Assert.Equal("Shift+X", view.PaletteCommands().First(i => i.Title == title).Shortcut);
+            Assert.Equal("Shift+J", view.PaletteCommands().First(i => i.Title == title).Shortcut);
         }
 
         // The keys page shows it once, as the toggle.
@@ -203,10 +203,10 @@ public sealed class ReachRulesUiTests
         Press(window, Key.E, RawInputModifiers.Control);
         await Settle(view);
         Assert.False(view.Store.State.Graph.Find(moved.Id)!.Node.Suppressed);
-        Press(window, Key.X, RawInputModifiers.Shift);
+        Press(window, Key.J, RawInputModifiers.Shift);
         await Settle(view);
         Assert.True(view.Store.State.Graph.Find(moved.Id)!.Node.Suppressed);
-        Press(window, Key.X, RawInputModifiers.Shift);
+        Press(window, Key.J, RawInputModifiers.Shift);
         await Settle(view);
         Assert.False(view.Store.State.Graph.Find(moved.Id)!.Node.Suppressed); // a toggle: back on
         window.Close();

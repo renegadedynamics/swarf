@@ -154,6 +154,18 @@ public sealed class CameraTests
 
     // ----- Orthographic
 
+    [Fact]
+    public void Orbiting_an_orthographic_view_keeps_its_scale()
+    {
+        // An orbit turns the view and never zooms it: the scale stays, by the mouse or by the keys (it once fell back to
+        // the pose's default half-height, 50, at the first orbit, found by the keys step 2's variant sweep).
+        var camera = Iso();
+        camera.SetOrthographic(true, Box.Centre);
+        camera.Pose = camera.Pose with { Half = 7.5f };
+        camera.Orbit(Box.Centre, 0.4f, -0.2f);
+        Assert.Equal(7.5f, camera.Pose.Half);
+    }
+
     private static Camera Ortho()
     {
         var camera = Iso();
