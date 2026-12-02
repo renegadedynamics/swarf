@@ -78,8 +78,17 @@ and descriptions last.
 - **Zoom:** the wheel, towards the pointer; or pinch on a touchpad or a touch screen.
 - **Your own way:** **Keys and navigation…** in the palette chooses which button orbits and which pans, as in
   another program you know (see above).
-- **Fit:** **F** fits the whole model in the view.
+- **Fit:** **F** fits the whole model in the view; **/** fits what's picked, or the selected node.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
+- **Standard views:** **Shift+1** to **Shift+7** look from the front, back, left, right, top and bottom and from the
+  isometric corner (**Home** too). Swarf is Z up, so the front is the side facing −Y: Front looks along +Y, with X to
+  the right and Z up, as the view cube's FRONT; Top looks down with Y up the screen. A program that is Y up, such as
+  SOLIDWORKS, has its front facing +Z instead. **Choose a view…** in the palette lists them all.
+- **By the keys,** with the view itself clicked: the arrows turn it 15° (**Shift** for 90°), as a drag that way would;
+  **Shift+Z** and **Z** (or **Page Up** and **Page Down**) zoom in and out a wheel's step; **Ctrl** with the arrows
+  pans, on Windows and Linux (macOS keeps those keys, so on a Mac pan with the mouse). In the graph the arrows still
+  select.
+- **Look square at a face:** pick it and press **N**; again, to look at it from the other side.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
   zoom as it was; on a curved surface, square to it where you clicked. Double-click a sketch's lines instead, and you
   [draw in the sketch](/swarf/concepts/sketches/), what you double-clicked selected.
@@ -220,7 +229,7 @@ picked, never fitted to and never exported.
 On a large part a measurement can take a moment to work out. Until it's done the sidebar says it's being measured,
 with no number, and nothing is drawn; pick something else meanwhile and only the newest picks are measured.
 
-**Pin a measurement** with **M**, or **Pin** in the sidebar, to keep it while you pick other things: up to five, each
+**Pin a measurement** with **I**, or **Pin** in the sidebar, to keep it while you pick other things: up to five, each
 numbered in the view and in the sidebar, each with a **×** to remove it, and **Shift+M** clears them all. With nothing
 picked, pinning keeps the selected node's size. A pinned measurement is measured again whenever the model changes,
 and when its number changes it says what it was before (a change of unit alone changes nothing). If what it measured

@@ -46,15 +46,18 @@ public static class Keys
             "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
             "place of Cmd on a Mac too."),
         new("Adding a node",
-            "The operations added most have a key of their own: **Shift** with the operation's first letter (**V** for Move, the move " +
-            "tool's key in drawing programs). A box you're typing in keeps them, as capital letters. With one flat face picked, " +
-            "**Shift+S** draws the sketch on it and **Shift+H** puts a hole where you clicked it (Sketch here and Hole here).",
+            "The operations added most have keys of their own, with the view or the graph focused: the letter most CAD programs " +
+            "give them (**E** Extrude, **H** Hole, **M** Move), and **Shift** with a letter (**V** for Move, the move tool's key in " +
+            "drawing programs; **Shift+W** for Revolve, as Onshape has it). A box you're typing in keeps them. With one flat face " +
+            "picked, **Shift+S** draws the sketch on it and **H** or **Shift+H** puts a hole where you clicked it (Sketch here and " +
+            "Hole here). **Enter** in the view does the last of these again (Repeat).",
             [
                 P("Sketch", "Add a sketch, and draw in it: on the flat face picked, if one is."),
                 P("Extrude", "Add an Extrude."),
                 P("Fillet", "Add a Fillet, and choose its edges in the view."),
                 P("Hole", "Add a Hole: with a flat face picked, where you clicked it, snapped to a centre near the click."),
                 P("Move", "Add a Move."),
+                P("Revolve", "Add a Revolve."),
             ]),
         new("In the graph",
             "The selected node is the one these act on; with several selected, see [several nodes at once](#several-nodes-at-once).",
@@ -108,19 +111,39 @@ public static class Keys
             "pressing Delete doesn't delete the node. Click the graph to give it the keys back. **Enter** and **Space** " +
             "press a button you've just clicked, so there they don't name the node or open the palette."),
         new("In the view",
-            "Keys for the view act on what's under the pointer, or on the view as a whole.",
+            "Keys for the view act on what's under the pointer, or on the view as a whole. The arrows, **Enter**, **Home**, " +
+            "**Page Up** and **Page Down** act here only with the 3D view itself focused (click it): in the graph the arrows select " +
+            "and **Enter** names the node, as before. Swarf is Z up, so the front is the side facing −Y: **Front** looks along +Y, " +
+            "X to the right and Z up, as the view cube's FRONT; **Top** looks down with Y up the screen. A program that is Y up " +
+            "(SOLIDWORKS) has its front facing +Z instead.",
             [
                 P("Fit the model in the view"),
+                P("Fit the selection in the view", "Look at what's picked, or with nothing picked the selected nodes' shapes."),
+                P("Front view", "Look at the model from the front (along +Y)."), P("Back view", "From the back (along −Y)."),
+                P("Left view", "From the left (along +X)."), P("Right view", "From the right (along −X)."),
+                P("Top view", "From above (down Z, Y up the screen)."), P("Bottom view", "From below (up Z, −Y up the screen)."),
+                P("Isometric view", "From the corner where X is ahead, Y behind and Z above, as the view starts."),
+                P("Look square at the picked face", "Look straight at the one face picked; again, from the other side."),
+                P("Zoom in", "Towards the middle of the view, a wheel's step."), P("Zoom out", "Away, a wheel's step."),
+                P("Turn the view left by 15°", "Turn the model as a drag to the left would, about Z."), P("Turn the view right by 15°"),
+                P("Turn the view up by 15°", "Turn the model as a drag upwards would, stopping at straight up or down."), P("Turn the view down by 15°"),
+                P("Turn the view left by 90°", "A quarter turn: from the front, the left side."), P("Turn the view right by 90°"),
+                P("Turn the view up by 90°"), P("Turn the view down by 90°"),
+                P("Pan the view left", "Slide the model, as a drag with the button that pans. macOS keeps **Ctrl** with the arrows, so on a Mac the pan is the mouse's.", mac: "—"),
+                P("Pan the view right", mac: "—"), P("Pan the view up", mac: "—"), P("Pan the view down", mac: "—"),
+                P("Section, on or off", "With no section, one across the model's middle, square to the axis nearest the way the view looks, the near half cut away; with one, none."),
+                H("S", "Open the palette, as **Ctrl+K** does: Fusion's, SOLIDWORKS's and Onshape's key for their finder of commands."),
+                P("Repeat the last command", "Start the last command that made or edited something again (a Fillet, an Extrude, Hole here), on what's selected and picked now. Not while something is pending (a question, choosing, a shape being drawn)."),
                 P("Previous view", "Back to the view before the last orbit, pan, zoom or fit."),
                 P("Next view", "Forward again."),
                 P("Orthographic or perspective"),
-                P("Peel the face under the cursor", "Peel away the face under the pointer, to see behind it."),
-                P("Isolate the picked faces", "Show only the picked faces."),
+                P("Peel the face under the cursor", "Peel away the face under the pointer, to see behind it (it was **H**, which is now Hole)."),
+                P("Isolate the picked faces", "Show only the picked faces (it was **I**, which now pins a measurement)."),
                 P("Show all faces and shapes", "Show the faces peeled away, the bodies hidden, and every shape round a focused one."),
                 P("The rest of the model, shown or hidden", "Show or hide the rest of the model, ghosted behind a step in the middle of it."),
                 P("Focus on the selected shape", "Focus on the shape under the pointer (or the selected one) among several; again to show them all."),
                 P("List everything under the cursor", "List everything under the pointer, to pick one that's hidden; the wheel with Alt steps through it."),
-                P("Pin the measurement", "Pin what the picks measure, or with nothing picked the shape's size, so it stays while you pick other things (up to five)."),
+                P("Pin the measurement", "Pin what the picks measure, or with nothing picked the shape's size, so it stays while you pick other things (up to five). It was **M**, which now adds a Move."),
                 P("Clear the pinned measurements", "Unpin every measurement."),
                 H("Esc", "Close that list; then let go of the picks; then stop focusing on a shape."),
             ],
@@ -153,7 +176,7 @@ public static class Keys
             ],
             "Each click on the solid picks an edge or a face, and a click on one picked takes it away: no **Shift** needed. " +
             "The rule the picks make is found with each click. Only edges, or only faces, light up under the pointer. " +
-            "**M** leaves choosing, keeping the rule shown. See " +
+            "**I** (pinning a measurement) leaves choosing, keeping the rule shown. See " +
             "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
             "While a sketch is drawn in the view (**Draw in the view** in the inspector, or double-click its lines in the view " +
@@ -162,12 +185,21 @@ public static class Keys
             [
                 P("Sketch: Select", "Select"), P("Sketch: Line", "Line"), P("Sketch: Spline", "Spline"), P("Sketch: Rectangle", "Rectangle"),
                 P("Sketch: Centre rectangle", "Centre rectangle"), P("Sketch: Circle", "Circle"), P("Sketch: Ellipse", "Ellipse"), P("Sketch: Arc", "Arc"),
-                P("Sketch: Three-point arc", "Three-point arc"), P("Sketch: Tangent arc", "Tangent arc"), P("Sketch: Point", "Point"),
-                P("Sketch: Polygon", "Polygon"), P("Sketch: Slot", "Slot"), P("Sketch: Rounded rectangle", "Rounded rectangle"), P("Sketch: Fillet", "Fillet"),
-                P("Sketch: Mirror", "Mirror (what's selected)"),
-                P("Sketch: Pattern in a line", "Pattern in a line (what's selected), a second way to copy beside Mirror's **I**. Outside sketch mode it opens the selected sketch (or the nearest above) and chooses the tool."),
-                P("Sketch: Trim", "Trim"), P("Sketch: Extend", "Extend"),
+                P("Sketch: Tangent arc", "Tangent arc (it was **T**, which is now Trim; the three-point arc has no key)"), P("Sketch: Point", "Point"),
+                P("Sketch: Polygon", "Polygon"), P("Sketch: Rounded rectangle", "Rounded rectangle"),
+                P("Sketch: Fillet", "Fillet a corner (it was **E**, which is now Equal)"),
+                P("Sketch: Mirror", "Mirror (what's selected; it was **I**)"),
+                P("Sketch: Pattern in a line", "Pattern in a line (what's selected), a second way to copy beside Mirror's **M**. Outside sketch mode it opens the selected sketch (or the nearest above) and chooses the tool."),
+                P("Sketch: Offset", "Offset (what's selected; **O** was the Slot's, which has no key now)"),
+                P("Sketch: Trim", "Trim (it was **X**)"), P("Sketch: Extend", "Extend (it was **D**, which is now Dimension)"),
                 P("Sketch: Model edge", "Model edge: an edge of the model, shown behind the sketch, to hold the sketch to"),
+                H("D", "Dimension what's selected: a line's length, a circle's diameter, an arc's radius, two points' or two parallel lines' distance, two lines' angle."),
+                H("Q", "Construction: what's selected made construction, or not; with nothing selected, what's drawn next."),
+                H("H", "Constrain what's selected horizontal (**V** vertical)."), H("V", "Constrain what's selected vertical."),
+                H("E", "Constrain what's selected equal."), H("Shift+T", "Constrain what's selected tangent."),
+                H("Shift+P", "Constrain what's selected parallel."), H("Shift+N", "Constrain what's selected perpendicular."),
+                H("Shift+O", "Constrain what's selected concentric."),
+                H("I", "Pin the measurement, as in the view (**Shift+M** clears them)."),
                 H("Shift+G", "Show or hide the rest of the model, ghosted behind the sketch, as **G** does outside sketch mode (in sketch mode **G** is the Polygon tool)."),
                 H("+ or −", "With the Polygon tool, before its centre is placed: one side more, or one fewer."),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
@@ -343,7 +375,8 @@ public static class Keys
                     "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +
                     "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
                     "a handle you'd clicked; then of the picks; then of all but one of several nodes selected. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
-                    "keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n" +
+                    "keeps a choice's rule, then opens a selected dimension in sketch mode, then, with the 3D view itself focused, repeats the " +
+                    "last command that made or edited something, or in the graph names the node.\n\n" +
                     "A question about the document waiting in the banner (deleting a node others use, a move, discarding " +
                     "changes) doesn't stop you working: whatever you do meanwhile is done, and the question is kept true. " +
                     "If its words change, it's shown again with the new ones; if it no longer applies (what it was about has " +

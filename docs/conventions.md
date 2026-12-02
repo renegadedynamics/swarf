@@ -87,6 +87,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Keys as in…** a program (**Keys as in Fusion**): a **key set**, the keys where that program differs from **Swarf's own**, laid between Swarf's own and **your own keys**. **Navigation as in…** a program (**Navigation as in SOLIDWORKS**): a navigation preset, named for the program whose mouse it follows, in place of a bare preset name; **Swarf's own** is the default of each. A key's **source** on the keys page: Swarf's own, the set or your own. Other programs' names are plain text, never a logo, under one **trademark line** on the keys page and in the guide: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them." **Single-letter keys**: the setting that turns every one-character key off. **Repeat <command>** ("Repeat Fillet"; Enter in the view, the view's menu's first entry, "Repeated: Fillet" on the status line): the last command that made or edited, started again on the selection now; not the **Repeat** node (`flow.repeat`), which is a loop. Not "keymap", "scheme", "profile" or "compatible with" where a maker reads it (*settled*, owner, 1 December 2026, D2 and D7) | C15, C17 |
 | (new) | **Report a problem…**: the one way to report, a zip of the document, the fault log and the versions, shown to the maker, then a mail to swarf@renegadedynamics.co.uk they send themselves, the zip attached by hand. **Machine-translated**: a language translated by AI and not yet reviewed by a native speaker, said in that language. **Coming from…** a program: the guide's pages on what is the same and what differs, in ideas and in keys. **What Swarf isn't (yet)**: the website's page on what Swarf doesn't do, why, and when it might. **The tour**: the optional walk through Swarf's main features on a real part, offered after the guided first project. A FreeCAD document is **imported as its final shapes**, never "converted" (*settled*, owner, 1 December 2026) | C23, C28, C31 |
 | (new) | **Roll**: the view turned about the line of sight, the camera's third angle (Alt+Left, Alt+Right; "Rolled 30°" on the status line). **Level the view** (Alt+Up, the view's menu, the level button beside the view cube): the roll taken away, nothing else changed. Not "twist", "spin" or "bank" where a maker reads it (*settled*, owner, 1 December 2026) | C15, C17 |
+| (new) | The **standard views** (**Front view**, **Back view**, **Left view**, **Right view**, **Top view**, **Bottom view**, **Isometric view**; Front looks along +Y, as Swarf is Z up), **Look square at the picked face** (again: from the other side), **Fit the selection in the view**, **Choose a view…**, **Hide or show what's picked** (the bodies the picks are on), **Turn the view left by 15°**, **Pan the view left**. Not "normal to", "zoom to selection", "orientation dialog", "visibility" or "rotate the model" where a maker reads it (*proposed*, keys step 2, 2 December 2026) | C15 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
@@ -3061,7 +3062,7 @@ written inline in an argument.
     | Expand / collapse the node (Right, Left) | **The primary** (Left going up selects the node holding it, alone) |
     | Up, Down | **The primary's** neighbour, selected alone |
     | Draw the selected sketch in the view, a double-click on a sketch's row or a name | **The primary**; with several selected, a press on one of them waits for its release, so the first double-click selects that row alone and the next one acts |
-    | Open the guide (F1), Focus on the selected shape (Q), Pin the measurement (M), Show the problem on the model, Export as SVG or DXF (the selected sketch), Swap, Accept (the inspector's) | **The primary**, the node the view shows |
+    | Open the guide (F1), Focus on the selected shape (Q), Pin the measurement (I), Show the problem on the model, Export as SVG or DXF (the selected sketch), Swap, Accept (the inspector's) | **The primary**, the node the view shows |
     | Next / previous problem (F8), the problems list, a pick in the view's Go to | Select **one node**, as they always did |
     | Group these (Ctrl+G) | **All**, wrapped in one new group in their place, while side by side; refused, saying why, where they aren't (23 November 2026, below) |
     | Ungroup (Ctrl+Shift+G) | **One group**: with several selected, unavailable, saying to select just the group |
@@ -3235,7 +3236,7 @@ written inline in an argument.
   *Changed* (*settled*, owner, 1 December 2026, the keys and navigation entry below): the table stays one table, but as
   rows of `KeyTable` in the sketching context, so every letter can be changed; and the letters of Swarf's own keys are
   chosen by what other programs commonly use, this first-letter rule now the fallback where none of them binds a tool.
-  *Done* (keys step 1, 1 December 2026): the letters are rows of `KeyTable` in the sketching context (`SwarfKeys`), changed and turned off as any key; the common core's moves of them come with the keys step 2.
+  *Done* (keys step 1, 1 December 2026): the letters are rows of `KeyTable` in the sketching context (`SwarfKeys`), changed and turned off as any key; the common core's moves of them came with the keys step 2 (2 December 2026, below the key sets).
   *Settled* (the owner's ruling of 24 November 2026; *proposed* 22 November 2026, with ellipses and splines): **Shift+C
   for Ellipse and Shift+L for Spline**, by
   that rule's second clause (every letter of each name is taken: E Fillet, L Line, I Mirror, P Point, S Select, N Model
@@ -3637,7 +3638,8 @@ written inline in an argument.
     SOLIDWORKS preset's Shift+middle orbits (D3); one key per command (D1); commands without an operation's id kept by
     their title (D1); the camera never rolls (the roll ruling). The roadmap's "Keys and navigation, before 1.0" has the order of work.
     *Done by the keys step 1* (1 December 2026): Space fixed only outside the view; fixed keys by head and context;
-    sketch mode's letters in the table; several keys per command; every command kept by an id.
+    sketch mode's letters in the table; several keys per command; every command kept by an id. *Done by the keys step 2*
+    (2 December 2026): the common core's keys, the view's commands the sets need, Repeat (below the sets).
   - *Proposed* (keys step 1, `keys/one-table`, 1 December 2026), **how the one table is built**, for the owner:
     - **Rows and contexts.** A row is a key, a context and a command's id (`KeyRow`); Swarf's own rows are `SwarfKeys.Rows`,
       today's keys unchanged, each with why. A press is looked up in **sketching** (sketch mode is on), then **the view**,
@@ -3899,6 +3901,62 @@ written inline in an argument.
   | Show or hide what's picked | Space | Space opens the palette; Ctrl+K and S still do |
   | Coincident (sketching) | C | —; Circle takes Shift+C, so Ellipse has no key (point 12) |
   | Parallel, perpendicular, tangent, symmetric (sketching) | P, N, T, S | Shift+P, Shift+N, Shift+T, —; Point, Model edge, Trim and Select have no key |
+
+  *Done* (keys step 2, `keys/view-commands`, 2 December 2026): Swarf's own keys are the common core's, every row above
+  (`SwarfKeys.Rows`, each with its why), and the "Today" column is history. The keys a maker's hands knew that now do
+  something else: in the view H (peel, now V; H adds a Hole), I (isolate, now "."; I pins a measurement), M (pin, now I;
+  M adds a Move), and with the 3D view itself focused the arrows, Shift+Up and Shift+Down (they selected nodes; the graph
+  keeps them) and Enter (it named the node; F2 and Enter in the graph still do); in sketch mode T (tangent arc, now
+  Shift+A; T trims), Shift+A (three-point arc, which has no key now), O (slot, which has no key now; O offsets), E
+  (fillet, now Shift+F; E is Equal), I (mirror, now M; I pins), X (trim, now T; X extends) and D (extend, now X; D
+  dimensions). New keys: E, Shift+W and S in the view; Q, D, H, V, E, Shift+T, Shift+P, Shift+N and Shift+O in sketch
+  mode; and the views' (below). *Proposed* (keys step 2, the lane's own choices, for the owner):
+  - **The view's commands the key sets need**, each a palette command with its reason why not and a place in the view's
+    menu (its submenus **Views** and **Move the view**): **Front view** to **Isometric view** (`view.look-front` …
+    `view.look-isometric`; `view.back` was already Previous view), **Look square at the picked face** (`view.face-on`),
+    **Fit the selection in the view** (`view.fit-selection`), **Zoom in** and **out**, **Turn the view left by 15°** and
+    the rest (`view.turn-left`, `-90`, `-5`), **Pan the view left** and the rest (`view.pan-left`), **Section, on or off**
+    (`view.section-toggle`), **Choose a view…** (`view.choose`), **Hide or show what's picked** (`view.hide-picked`) and
+    **Repeat <command>** (`edit.repeat`).
+  - **Which way the standard views look** (Swarf is Z up): Front along +Y with X to the right and Z up, as the view
+    cube's FRONT; Back along −Y; Left along +X; Right along −X; Top down Z with Y up the screen; Bottom up Z with −Y up
+    the screen (the turntable's way of looking up, and the cube's BOTTOM label); Isometric from (+X, −Y, +Z). The guide
+    says so, and that a Y-up program's front faces +Z. The roll's seam is `ViewerSession.Look` (and the cube's click): a
+    standard view sets the roll to nought there once the camera has one (the roll ruling, keys step 3).
+  - **Looking square** at the one face picked: along its normal where it was clicked (else the middle of its largest
+    triangle), from the side the view sees it, upright, the zoom kept; pressed again, from the other side. An edge, a
+    vertex or several faces say why.
+  - **Fitting the selection**: the picks' box, else the selected nodes' shapes as drawn, from where the view looks; with
+    neither, why.
+  - **Turning and zooming by keys**: an arrow turns the view as a drag that way does, about the point in the middle of the
+    view at the depth of the model's centre (Right as a drag to the right, Up as a drag upwards), the tilt stopping at
+    straight up and down as an orbit's does; 90° turns animated, 15° and 5° at once. A zoom is one wheel step towards the
+    middle of the view, whichever way the maker has the wheel turned. A pan by keys is a scroll's step (50 pixels). Each
+    is a step from where the view was going, and a run of them one step back, as the wheel's is. The 5° turns have no key
+    of Swarf's own (the Onshape set's Ctrl+arrows, keys step 4).
+  - **Pan by keys** (point 8): Ctrl+arrows on Windows and Linux, a row that is no key at all where macOS or the VS Code
+    viewer keeps them (`KeyRow.OnlyWhereFree`). Ctrl+Shift+arrows stay Move the node alone (owner, 24 November 2026), so
+    on a Mac the pan is the mouse's and the palette's only: a gap for keys step 5's "every mouse action reachable by a key".
+  - **The section by a key** (Shift+X): with none, a section square to the axis nearest the line of sight, through the
+    model's middle, cutting away the half nearer the eye; with a section plane or box, none. A section square to a picked
+    face at any angle is for later (the roadmap).
+  - **Repeat** (D7) starts again the last palette command that adds a node of an operation (Hole here is a Hole's, Sketch
+    here a Sketch's), a starter sketch, a placement, or a sketch's constraint or dimension, whichever way in ran it (the
+    palette, a menu, a key, the picks' panel and toolbar); never toggles (suppress, hide), moves of a node, undo, redo,
+    delete, save, a view or a selection. It is the window's view state, never the store's. It runs the command as it is
+    now, so its reason and its questions are today's: where the command now refuses (a node beside a sketch in sketch
+    mode), that reason is said and nothing changes. With nothing yet, while a question waits, while choosing or while a
+    shape is drawn, Repeat says why. Its title names the command ("Repeat Fillet"), it is the first entry of every menu of
+    the view, and the status line says "Repeated: Fillet" until the graph changes again.
+  - **Hide or show what's picked** hides the bodies the picked faces, edges or vertices are on, whole, as each body's eye
+    does (Peel hides one face), and says which; with nothing picked it shows again the bodies it hid last, and says which,
+    or that they aren't hidden any more (deleted, changed or shown already). Hidden bodies are view state, not undone: an
+    undo that brings a deleted body back brings it shown.
+  - **The chooser of views** is the palette's follow-up choice (as a polygon's sides): the seven views and Look square,
+    each with its key, searchable, from the keys alone, and offered where nothing can be drawn over the view (C17).
+  - **D dimensions what's selected** with the size that fits it: a line's length, an arc's radius, a circle's diameter,
+    an ellipse's major radius, two points' or two parallel lines' distance, two lines' angle; nothing that takes one is
+    said. **Q** makes what's selected construction or not, and with nothing selected toggles the bar's Construction.
 - *Settled* (owner, 1 December 2026, before 1.0; it replaces point 6 of the keys batch): **the view can roll.** The camera
   gains a third angle, a **roll** about the line of sight, on top of its turn and tilt. Orbiting is still a turntable's,
   but a drag is read in the rolled screen's directions, so orbiting while rolled follows the screen as the maker sees it.
@@ -4453,7 +4511,7 @@ reported to him; proposed by Claude).
 - **Units:** the document's length unit, with it: millimetres to four places, inches to six (so a binary fraction of an
   inch down to 1/64 in reads back exactly; a finer one is rounded like any length, 1/128 in to 0.007812 in); areas and
   volumes to two; angles in degrees to four.
-- **Pinned** (M or the sidebar's **Pin**; Shift+M clears; at most five): part of the view (`ViewMeasures`), like what
+- **Pinned** (I, M before keys step 2, or the sidebar's **Pin**; Shift+M clears; at most five): part of the view (`ViewMeasures`), like what
   was copied, not the app state, the history or the file, and let go when the document is replaced (opened, an example,
   new: `AppState.Document`); undo and redo keep them. A pin holds its node, its picks (none: the node's overall size,
   measured again on the node's result) and the Kerf shapes they were. When the node's result changes it is measured
