@@ -42,15 +42,19 @@ public sealed class VolumesQueueTests
     public async Task Ten_quick_edits_keep_to_the_workers_and_never_begin_a_superseded_solid()
     {
         // Ten thicknesses one after another, as ten quick edits evaluate: each node's warm waits for its solid, and is cancelled
-        // as the next edit supersedes it. Each measure takes 400 ms. Never more than the workers are measuring (whoever's), and a
-        // solid whose warm was cancelled before it was begun is dropped, never measured later.
+        // as the next edit supersedes it. Never more than the workers are measuring (whoever's), and a solid whose warm was
+        // cancelled before it was begun is dropped, never measured later.
+        // Each measure waits at a gate the test opens only once every edit is made, never on the clock: so a measure begun
+        // can't land before its edit is superseded (a 400 ms sleep against a 60 ms window once did, on a loaded machine), the
+        // workers stay busy with the first solids, and every later one but the last is superseded while still queued.
         var skins = Skins([.. Enumerable.Range(0, 10).Select(i => 1 + (0.1 * i))]);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         for (var i = 0; i < skins.Count; i++)
         {
             var figure = 1000.0 + i;
             Volumes.StandIns.Add(skins[i], () =>
             {
-                Thread.Sleep(400);
+                gate.Task.Wait();
                 return figure;
             });
         }
@@ -76,33 +80,41 @@ public sealed class VolumesQueueTests
                 var skin = skins[i];
                 var cancel = new CancellationTokenSource();
                 var warm = Task.Run(() => Volumes.Warm(skin, cancel.Token), Token);
+                // The edit's solid asked for, queued or begun, before the next edit supersedes it.
+                await Until(() => Volumes.StateOf(skin) is { Queued: true } or { Begun: true }, $"solid {i} asked for");
                 if (i == skins.Count - 1)
                 {
                     last = warm;
                     break;
                 }
 
-                await Task.Delay(60, Token);
                 await cancel.CancelAsync();
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => warm);
                 var (queued, isBegun, kept) = Volumes.StateOf(skin);
                 Assert.False(queued, "a superseded solid nobody wants is left queued");
-                if (!isBegun && !kept)
+                Assert.False(kept, "a measure landed though its gate was shut");
+                if (!isBegun)
                 {
                     dropped.Add(skin);
                 }
             }
 
+            // Every edit made: the measures begun land, and then the last.
+            gate.TrySetResult();
             await last.WaitAsync(TimeSpan.FromSeconds(60), Token);
-            await Task.Delay(1000, Token); // long enough for any measure wrongly begun after the last to show
+            await Until(() => skins.All(s => !Volumes.StateOf(s).Begun), "the measures begun landing");
             TestContext.Current.TestOutputHelper?.WriteLine($"{begun.Count} begun, {dropped.Count} dropped, at most {most} at once, {Volumes.Workers} workers");
             Assert.InRange(most, 1, Volumes.Workers);
-            Assert.NotEmpty(dropped);
+            // At most the workers' worth of the first nine were begun, so at least the rest were dropped.
+            Assert.True(dropped.Count >= skins.Count - 1 - Volumes.Workers, $"{dropped.Count} dropped");
+            // Dropped is gone from the queue: nothing asks for it again, so nothing can begin it later.
+            Assert.All(dropped, d => Assert.Equal((false, false, false), Volumes.StateOf(d)));
             Assert.DoesNotContain(begun, b => dropped.Any(d => ReferenceEquals(d, b)));
             Assert.Equal(1009, Volumes.Shown(skins[^1])!.Value.Value);
         }
         finally
         {
+            gate.TrySetResult();
             Volumes.Beginning -= Began;
         }
     }
