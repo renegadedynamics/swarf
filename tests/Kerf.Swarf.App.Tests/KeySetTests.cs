@@ -446,6 +446,12 @@ public sealed class KeySetTests
                             failures.Add($"{where}: {row.Chord.Text} ({row.Context}) acts for nobody");
                         }
 
+                        // A key of Swarf's own is taken only by a key of the set's still in force.
+                        foreach (var g in table.GivenAway.Where(g => !table.Rows.Contains(g.Taker)))
+                        {
+                            failures.Add($"{where}: {g.Lost.Chord.Text} taken from {g.Lost.Command} by {g.Taker.Command}, which hasn't it");
+                        }
+
                         if (answer == "use theirs")
                         {
                             foreach (var c in clashes.Where(c => !table.Rows.Any(r => r.Chord == c.Row.Chord && r.Context == c.Row.Context && r.Command == c.Row.Command)))
