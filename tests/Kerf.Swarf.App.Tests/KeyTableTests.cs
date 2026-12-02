@@ -96,7 +96,7 @@ public sealed class KeyTableTests
         Assert.True(labels.UsLabel(bracket.Key));
         Assert.Equal("[ (US label)", bracket.Label(labels));
         labels.Learn(KeyModifiers.None, PhysicalKey.Digit1, "&"); // French
-        Assert.Equal("Shift+&", K("Shift+1").Label(labels));
+        Assert.Equal("Shift+1", K("Shift+1").Label(labels)); // a figure is always its figure (Keys 5), never "Shift+&"
         labels.Learn(KeyModifiers.None, PhysicalKey.Q, "a"); // a letter is never relabelled
         Assert.Equal("A", K("A").Label(labels));
     }

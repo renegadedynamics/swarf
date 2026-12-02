@@ -178,8 +178,10 @@ public sealed class KeyLabels
     /// <inheritdoc cref="Learn(KeyEventArgs)"/>
     public bool Learn(KeyModifiers modifiers, PhysicalKey physical, string? symbol)
     {
-        // Only a plain press: Shift types the key's other character, and Ctrl or Alt may type nothing or something else.
-        if (modifiers != KeyModifiers.None || !KeyChord.IsFigureOrPunctuation(physical))
+        // Only a plain press: Shift types the key's other character, and Ctrl or Alt may type nothing or something else. A
+        // figure is always named by its figure (Keys 5): every layout prints it on its key, though a French keyboard types
+        // it with Shift and its 1 key types & alone, and "Shift+&" for Swarf's Shift+1 would name the key by what it isn't.
+        if (modifiers != KeyModifiers.None || !KeyChord.IsFigureOrPunctuation(physical) || physical is >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9)
         {
             return false;
         }
