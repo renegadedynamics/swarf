@@ -213,7 +213,7 @@ public sealed partial class MainView
             foreach (var (way, right, up, icon) in new[] { ("left", -1f, 0f, Icons.ArrowLeft), ("right", 1f, 0f, Icons.ArrowRight), ("up", 0f, 1f, Icons.ArrowUp), ("down", 0f, -1f, Icons.ArrowDown) })
             {
                 var about = up == 0 ? "about the upright (Z)" : "about the view's horizontal, stopping at straight up and straight down";
-                yield return new PaletteItem($"Turn the view {way} by {angle}°", "View", icon, () => Model.Session.Turn(right * angle, up * angle),
+                yield return new PaletteItem($"Orbit the view {way} by {angle}°", "View", icon, () => Model.Session.Turn(right * angle, up * angle),
                     Description: $"As a drag {(up == 0 ? "to the " + way : way + "wards")} turns it: {about}, round the middle of the view.", Command: $"view.turn-{way}{suffix}");
             }
         }

@@ -87,7 +87,7 @@ public sealed class PaletteSearchTests
     [InlineData("taper", "Draft", "taper")]
     [InlineData("spiral", "Helix", "spiral")]
     [InlineData("help", "Open the guide", "help")]
-    [InlineData("zoom", "Fit the model in the view", "zoom to fit")]
+    [InlineData("zoom extents", "Fit the model in the view", "zoom extents")] // "zoom" alone finds Zoom in (keys step 2)
     [InlineData("measure", "Pin the measurement", "measure")] // measuring is no longer absent: picking measures
     [InlineData("ruler", "Pin the measurement", "ruler")]
     // Typing errors.
@@ -146,7 +146,8 @@ public sealed class PaletteSearchTests
     {
         // "repeat" is Repeat's title and the patterns' synonym; "group" is Group's title and Join's (Tinkercad's)
         // synonym: the title stays first, the synonym's operation next, before titles that only contain it.
-        Assert.Equal(["Repeat", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(3).Select(f => f.Item.Title));
+        // (Repeat the last command, keys step 2, is a title starting with the word, so it comes before the synonym.)
+        Assert.Equal(["Repeat", "Repeat the last command", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(4).Select(f => f.Item.Title));
         // (Group these, 23 November 2026, is a title starting with the word, which comes before a synonym, as the tiers say.)
         Assert.Equal(["Group", "Group these", "Join"], Find("group").Found.Take(3).Select(f => f.Item.Title));
 
