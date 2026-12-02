@@ -69,15 +69,6 @@ internal static class EveryView
             view.Model.Problems.IsVisible = false;
         }
 
-        // A node suppressed, selected: its tag in the graph, the inspector's switch, and why its handles can't be had.
-        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "example.swarf"));
-        await Settle();
-        var last = Tree.AllNodes(view.Store.State.Graph).Last(n => Core.Graphs.HandingOn.CanSuppress(view.Store.State.Graph, n.Id));
-        view.Store.Dispatch(s => Commands.Suppress(Commands.Select(s, last.Id), [last.Id], true));
-        view.Store.Dispatch(s => Commands.Select(s, last.Id));
-        await Settle();
-        Look("the bracket, a node suppressed");
-
         // A function edited: the graph's header.
         view.Store.Dispatch(s => Commands.EditFunction(s, "fn.hole"));
         await Settle();

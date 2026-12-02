@@ -148,6 +148,16 @@ public sealed class KeyWordsUiTests
             }
         });
         Assert.True(looked > 20, $"Only {looked} views were walked.");
+
+        // And a node suppressed, selected, which the walk doesn't reach: the palette's reason for its handles names the
+        // suppress key (the reviewer's probe found it shown as a placeholder).
+        var (window2, view2, _, _) = await Suppressed();
+        foreach (var item in view2.PaletteCommands().Where(i => KeyText.Unfilled(i.Unavailable) || KeyText.Unfilled(i.Description)))
+        {
+            raw.Add($"the palette's {item.Title}'s reason “{item.Unavailable}” (a node suppressed)");
+        }
+
+        window2.Close();
         Assert.Empty(raw);
     }
 
