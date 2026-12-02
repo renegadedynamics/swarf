@@ -216,7 +216,7 @@ public sealed class ViewMeasures
     private sealed record Planned(Measurement? Said, ToMeasure? Measure);
 
     /// <summary>A measurement to make: picks on a node's shape (none: its overall size), named, with a note.</summary>
-    private sealed record ToMeasure(NodeId Node, IReadOnlyList<ElementRef> Picks, ModelShape Shape, string Of, string? Note, bool Pinnable);
+    private sealed record ToMeasure(NodeId Node, IReadOnlyList<ElementRef> Picks, ModelShape Shape, string Of, State.Words? Note, bool Pinnable);
 
     /// <summary>Whether two measurements to make have the very same answer: the same node, picks, shape (by reference: a
     /// changed result is a new shape), label, note and pinnability. Anything else differing, they're measured afresh.</summary>
@@ -271,7 +271,7 @@ public sealed class ViewMeasures
         // A pin of a size is on the node, measured again on its result: so only a node shown as its own result can be
         // pinned (not shapes shown together, or a failed node's input shown in its place).
         var own = !shown.IsWhole && ReferenceEquals(Shown.ShapeOf(s.ResultOf(shown.Node)), shown.Shape);
-        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, shown.Note ?? note, own));
+        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, shown.Note ?? (State.Words?)note, own));
     }
 
     /// <summary>Why a node's shape can't be measured now, or null if it can.</summary>

@@ -37,8 +37,9 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// one thing alone, whose highlight is enough.</summary>
     public MeasureMark? Mark { get; init; }
 
-    /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input).</summary>
-    public string? Note { get; init; }
+    /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input): words that may
+    /// name a key, so whatever shows them fills them (<see cref="State.Words"/>).</summary>
+    public State.Words? Note { get; init; }
 
     /// <summary>Kerf's warnings on what was measured (an approximation it kept past its tolerance in a distance), in
     /// Swarf's words: shown as warnings, apart from the note.</summary>

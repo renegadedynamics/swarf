@@ -61,7 +61,7 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(Row(m.Readings[i], $"Measure.{i}"));
             }
 
-            if (m.Note is { } note)
+            if (_measures.Keys.Fill(m.Note) is { } note)
             {
                 _panel.Children.Add(Wrapped(note, Tokens.Muted, "Measure.note"));
             }

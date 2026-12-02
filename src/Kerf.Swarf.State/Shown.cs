@@ -14,7 +14,7 @@ namespace Kerf.Swarf.State;
 /// Edges and faces are marked by their index in the shape's own <c>Edges()</c> or <c>Faces()</c>, the numbering the
 /// viewer uses (C17).
 /// </summary>
-public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, string? Note)
+public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edges, IReadOnlyList<int> Faces, Words? Note)
 {
     // A curve's segments as one Kerf curve to show, made once per value so the view sees the same shape each time and
     // doesn't mesh it again.

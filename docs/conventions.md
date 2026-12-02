@@ -3622,7 +3622,12 @@ written inline in an argument.
       window's table; the app fills it from its keys as they are now, a US label marked, and again when they change (the
       sketch bar, the status line, the banner); a head with no key table (the command line, the assistants, the guide)
       fills it with the command's words, or leaves a hint out. No placeholder is ever shown as it is: a test walks every
-      view for one. Keys that are fixed
+      view for one. *Proposed* (round 5): **words that may name a key are a type, not a string** (`Words`: what sketch
+      mode says, a shown shape's note, a measurement's note, why handles can't be had, the banner's message), made from a
+      string where written and never turned back into one but by filling it, so the compiler finds every place that shows
+      them; one that forgot would show the command's words (its `ToString`), never a placeholder. What sketch mode says is
+      announced once, when it's said: a key or a label changing names the bar's words again quietly. Core's own words
+      (the operations', a sketch's) name no key that can be changed, and a test reads their literals to keep it so. Keys that are fixed
       (Ctrl+K, Enter, Esc, Ctrl+Z in a message) are written as they are, as they can't be anything else.
     - **Figures and punctuation** are read by their place (Avalonia's physical key, as a US keyboard names it); a letter
       by the layout. Avalonia 12 can't ask a layout what a key prints, so a key's label is learnt from a plain press of it

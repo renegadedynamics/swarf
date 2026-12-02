@@ -548,7 +548,7 @@ public static class Handles
     /// Why the selected node can have no handle now, in words for the maker, as the palette's "Change … in the view" and
     /// "Move in the view" say it (C15: a command's one shape); null where it can. The same tests <see cref="For"/> makes.
     /// </summary>
-    public static string? Unavailable(AppState s)
+    public static Words? Unavailable(AppState s)
     {
         if (s.Sketching is not null)
         {

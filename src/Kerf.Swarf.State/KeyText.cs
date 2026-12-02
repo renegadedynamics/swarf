@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 namespace Kerf.Swarf.State;
@@ -65,3 +66,25 @@ public static partial class KeyText
         };
     });
 }
+
+/// <summary>
+/// Words the state makes that may name a key by a placeholder (<see cref="KeyText"/>): a type of its own, never a string,
+/// so that whatever shows them has to fill them (<see cref="Fill"/>), and the compiler finds every place that does. Made
+/// from a string where it is written (an implicit conversion that way only); there is none back to a string. Shown by a
+/// place that forgets to fill it, it reads as a head with no key table writes it (<see cref="ToString"/>): the command's
+/// words, never a placeholder.
+/// </summary>
+public sealed record Words(string Template)
+{
+    /// <summary>Words written as a string, placeholders and all.</summary>
+    [return: NotNullIfNotNull(nameof(template))]
+    public static implicit operator Words?(string? template) => template is null ? null : new Words(template);
+
+    /// <summary>The words with each key named by <paramref name="keys"/> (a command's keys as the maker reads them, or
+    /// null for none), or, with no key table (null), by the command's words.</summary>
+    public string Fill(Func<string, string?>? keys) => KeyText.Fill(Template, keys);
+
+    /// <summary>As a head with no key table writes them: never a placeholder.</summary>
+    public override string ToString() => Fill(null);
+}
+

@@ -706,6 +706,9 @@ public sealed partial class ModelView : UserControl
 
     private KeyNames _keyNames = KeyNames.Swarfs;
 
+    // What sketch mode said that was last announced, so it is announced once.
+    private SketchSaid? _announcedSaid;
+
     private const string OrthographicTip = "Parallel lines stay parallel, as in a drawing, rather than perspective";
 
     // The view's own buttons that name a key: named as the keys are now, a key taken away named no more.
@@ -1704,9 +1707,12 @@ public sealed partial class ModelView : UserControl
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
         ToolTip.SetTip(_sketchHint, mode.Said?.Detail is { } detail ? Keys.Fill(detail) : null);
-        if (mode.Said is { } said && frame is not null)
+        // What sketch mode says, once, when it says it: never again because a key or its label changed (the bar's words
+        // are named again then, quietly), so a screen reader isn't told a refusal twice.
+        if (mode.Said is { } said && frame is not null && !ReferenceEquals(said, _announcedSaid))
         {
-            Announcer.Say(this, Keys.Fill(said.Text), urgent: said.Problem); // what sketch mode says, once; a refusal at once
+            _announcedSaid = said;
+            Announcer.Say(this, Keys.Fill(said.Text), urgent: said.Problem); // a refusal at once
         }
 
         DescribeView();

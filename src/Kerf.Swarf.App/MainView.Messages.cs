@@ -376,15 +376,20 @@ public sealed partial class MainView
     /// wrote and warned of): shown at once, even before a message that waits, which waits on behind it (see
     /// <see cref="BannerMessage"/>).</param>
     /// <param name="replacing">The words of a message this takes the place of, as an export's progress does.</param>
-    public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
+    public void ShowMessage(Words words, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
         (string Label, string Name, Action Run)? action = null, bool now = false, string? replacing = null)
     {
-        // A key the state's words name by a placeholder, named as the maker's keys are now (KeyText).
-        message = _names.Fill(message);
+        // A key the words name by a placeholder, named as the maker's keys are now (KeyText), and again while it shows.
+        var message = _names.Fill(words);
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
+        if (KeyText.Unfilled(words.Template))
+        {
+            _bannerWords.Add((text, words));
+        }
+
         BannerMessage? said = null;
         Control body = text;
         if (action is var (label, name, run))

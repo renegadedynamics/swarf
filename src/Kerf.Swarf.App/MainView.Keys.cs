@@ -22,9 +22,18 @@ public sealed partial class MainView
     // The toolbar's buttons and the command each names the keys of.
     private readonly (Avalonia.Controls.Button Button, string Tip, string Command)[] _toolbarKeys;
 
-    // The toolbar's buttons name their commands' keys as they are now.
+    // The banner's words that name a key, and the words they were filled from: named again while they show.
+    private readonly List<(TextBlock Text, Words Words)> _bannerWords = [];
+
+    // The toolbar's buttons name their commands' keys as they are now, and the banner's words name theirs.
     private void ShowWindowKeys()
     {
+        _bannerWords.RemoveAll(b => TopLevel.GetTopLevel(b.Text) is null);
+        foreach (var (text, words) in _bannerWords)
+        {
+            text.Text = _names.Fill(words);
+        }
+
         foreach (var (button, tip, command) in _toolbarKeys)
         {
             var keys = _names.Of(command);
