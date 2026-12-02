@@ -1154,10 +1154,11 @@ public sealed class Evaluator
                 values[operation.Parameters.ToList().IndexOf(@base)] is SelectionValue { NoRule: true, Of: Part unchanged } none)
             {
                 var what = none is EdgesValue ? "edges" : "faces";
-                return (Recorded(operation, values, new PartValue(unchanged)
+                // What its selection carries from above goes on with it, as it would with the rule chosen.
+                return (WithTravelling(Recorded(operation, values, new PartValue(unchanged)
                 {
                     Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {@base.NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
-                }), false);
+                }), values), false);
             }
 
             // No rule chosen yet for what an operation that carries another shape on works with (an Extrude or a Thicken of
@@ -1169,10 +1170,10 @@ public sealed class Evaluator
                     if (values[p] is SelectionValue { NoRule: true } unchosen && Carried(operation, arguments, p))
                     {
                         var what = unchosen is EdgesValue ? "edges" : "faces";
-                        return (Recorded(operation, values, kept with
+                        return (WithTravelling(Recorded(operation, values, kept with
                         {
                             Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {operation.Parameters[p].NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
-                        }), false);
+                        }), values), false);
                     }
                 }
             }
@@ -1213,12 +1214,20 @@ public sealed class Evaluator
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
-                    inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w.After(operation.Parameters[p].DisplayName)));
+                    inline.AddRange(values[p].Warnings.Where(w => w.RaisedAt is null && !value.Warnings.Contains(w)).Select(w => w.After(operation.Parameters[p].DisplayName)));
                 }
             }
 
             // A warning raised to travel (a model edge's changed selection, Notice.RaisedAt) goes on with what is made from what
             // carries it, since that may be wrong too: the problems list says it once, where it was raised (C24).
+            return (WithTravelling(value, values, inline), fromCache);
+        }
+
+        // A node's value with what it is given that travels (Notice.RaisedAt) added, each once, after what it says itself
+        // (`said`, its inline selectors' words): a warning raised to travel goes on with what is made from what carries it.
+        private static Value WithTravelling(Value value, Value[] values, List<Notice>? said = null)
+        {
+            var inline = said ?? [];
             foreach (var given in values)
             {
                 foreach (var travelling in Travelling(given))
@@ -1230,7 +1239,7 @@ public sealed class Evaluator
                 }
             }
 
-            return inline.Count == 0 ? (value, fromCache) : (value with { Warnings = [.. value.Warnings, .. inline] }, fromCache);
+            return inline.Count == 0 ? value : value with { Warnings = [.. value.Warnings, .. inline] };
         }
 
         // The warnings raised to travel (Notice.RaisedAt) a value carries: its own, and its list's items' and group's values'
@@ -1948,6 +1957,10 @@ public sealed class Evaluator
             var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index, path);
             // Its shape off: handed what a delete would hand it, or off itself, and so is its node.
             var shape = Handed(await pending.ConfigureAwait(false), SelectorShape);
+            // A warning raised to travel that the shape carries goes on with what is selected of it, and so with the node the
+            // selector is written in: a Fillet's or a Chamfer's shape reaches it only through its selection, and was lost there
+            // (a grave warning or a model edge's, above a fillet, said nothing below it).
+            var carried = Travelling(shape).Distinct().ToList();
             if (shape is OffValue lost)
             {
                 return new OffValue(lost.Root, null);
@@ -1981,7 +1994,7 @@ public sealed class Evaluator
 
             if (selector.Steps is not { } steps)
             {
-                return BuiltIn.Unchosen(model, selector.Selects);
+                return Carrying(BuiltIn.Unchosen(model, selector.Selects), carried);
             }
 
             // What a step takes from elsewhere (which group, from a number node or a loop's pass; an axis from a node; an
@@ -2090,7 +2103,7 @@ public sealed class Evaluator
                     // the node it is written in, or nobody would see it (C14).
                     if (given is SelectionValue && given.Warnings.Count > 0)
                     {
-                        inner.AddRange(given.Warnings.Select(w => w.After("Its faces")));
+                        inner.AddRange(given.Warnings.Select(w => w.RaisedAt is null ? w.After("Its faces") : w).Where(w => !inner.Contains(w)));
                     }
 
                     if (makers.TryGetValue(argument, out var maker))
@@ -2112,8 +2125,14 @@ public sealed class Evaluator
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
             var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
-            return inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] };
+            return Carrying(inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] }, carried);
         }
+
+        // A selection with the warnings raised to travel that its shape carries, each once; an error or an off value is said
+        // as it is, carrying nothing.
+        private static Value Carrying(Value selection, List<Notice> carried) =>
+            selection is ErrorValue or OffValue || carried.All(selection.Warnings.Contains) ? selection
+                : selection with { Warnings = [.. selection.Warnings, .. carried.Where(w => !selection.Warnings.Contains(w))] };
 
         /// <summary>
         /// A selection whose shape may come through a suppressed step (D2, "Suppress"), with what it says of remembering
