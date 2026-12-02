@@ -22,6 +22,10 @@ public sealed class KeyNames(Func<KeyTable> table, KeyLabels labels)
     /// <summary>A command's keys in brackets after a space (" (Shift+M)"), or nothing where it has none.</summary>
     public string Bracketed(string command) => Of(command) is { } keys ? $" ({keys})" : "";
 
+    /// <summary>A text the state made with the placeholders it names keys by (<see cref="State.KeyText"/>) filled from the
+    /// keys as they are now.</summary>
+    public string Fill(string text) => State.KeyText.Fill(text, Of);
+
     /// <summary>Says the keys changed.</summary>
     internal void Changes() => Changed?.Invoke();
 }

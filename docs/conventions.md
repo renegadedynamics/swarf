@@ -3584,8 +3584,10 @@ written inline in an argument.
       node. Sketch mode's figures and + and − are keys of one character, so they act only with the model's focus and the
       switch on. **With the switch off**, a size is reached by **Tab**: with the view focused while a shape that takes a
       size is drawn, Tab opens its box, empty; **Shift+Tab** (or **Esc**) leaves the box, keeping nothing, the view
-      focused again. With the switch on, Tab moves the focus as it always did (the review, round 3: a polygon or a
-      pattern takes a size as soon as it's chosen, so Tab would otherwise never move on from the view). Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
+      focused again. The way on from the view with the switch off is **Shift+Tab** (to the control before it) or **Esc**
+      (dropping the tool, after which Tab moves on). With the switch on, Tab moves the focus as it always did (the
+      review, round 3: a polygon or a pattern takes a size as soon as it's chosen, so Tab would otherwise never move on
+      from the view). Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
       owners and Enter's are window commands of their own (`app.step-back`, `app.enter`), as are the graph's arrows,
       select all, the palette and the menu (`MainView.WindowCommands`). In sketch mode the graph's node keys (Ctrl+C, X,
       V, D, E, G, Ctrl+Shift+G, Ctrl+A, F2) now say why they do nothing, as a notice, where they were silent; the palette's
@@ -3614,8 +3616,13 @@ written inline in an argument.
       its own.
     - **Every word that names a key reads the table as it is now** (round 3): the toolbar's, the problems' buttons and
       count, the measure panel's, the status line's, the view's notes, the inspector's and the graph's tooltips, the
-      palette's words for Focus (`KeyNames`, one for each window, named again when a key or a label changes). Texts the
-      state makes (`Kerf.Swarf.State`, which can't read the table) name the command instead of a key. Keys that are fixed
+      palette's words for Focus (`KeyNames`, one for each window, named again when a key or a label changes). *Proposed*
+      (round 4): **a text the state makes names a key by a placeholder** (`KeyText`: `{hint:sketch.line}` for " (L)",
+      `{press:view.focus}` for "press Q", `{key:node.suppress-toggle}` for the key), as the state can't read the
+      window's table; the app fills it from its keys as they are now, a US label marked, and again when they change (the
+      sketch bar, the status line, the banner); a head with no key table (the command line, the assistants, the guide)
+      fills it with the command's words, or leaves a hint out. No placeholder is ever shown as it is: a test walks every
+      view for one. Keys that are fixed
       (Ctrl+K, Enter, Esc, Ctrl+Z in a message) are written as they are, as they can't be anything else.
     - **Figures and punctuation** are read by their place (Avalonia's physical key, as a US keyboard names it); a letter
       by the layout. Avalonia 12 can't ask a layout what a key prints, so a key's label is learnt from a plain press of it

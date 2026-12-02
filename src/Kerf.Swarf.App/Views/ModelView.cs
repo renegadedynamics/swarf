@@ -212,7 +212,7 @@ public sealed partial class ModelView : UserControl
         _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z", "Section box"],
                           "A section plane or box, with its cut faces filled and hatched; drag its handles in the view", "Section");
         _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
-        _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective", keys: "5");
+        _orthographic = Toggle("Orthographic", "Orthographic", OrthographicTip);
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted", "Tool: a Boolean's tool, ghosted in the view");
         MakeContextControls();
@@ -235,7 +235,7 @@ public sealed partial class ModelView : UserControl
         };
         AutomationProperties.SetLabeledBy(_explode, _exploding.Children[0]); // the slider is called by the word beside it
         _exploding.Children[0].VerticalAlignment = VerticalAlignment.Center;
-        ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces), and the shapes ghosted round a focused one (Q focuses)");
+
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
         _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
         _orthographic.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Orthographic = _orthographic.IsChecked == true }));
@@ -706,11 +706,48 @@ public sealed partial class ModelView : UserControl
 
     private KeyNames _keyNames = KeyNames.Swarfs;
 
+    private const string OrthographicTip = "Parallel lines stay parallel, as in a drawing, rather than perspective";
+
+    // The view's own buttons that name a key: named as the keys are now, a key taken away named no more.
+    private void ShowViewKeys()
+    {
+        static void Accelerator(Control c, string? keys)
+        {
+            if (keys is null)
+            {
+                c.ClearValue(AutomationProperties.AcceleratorKeyProperty);
+            }
+            else
+            {
+                AutomationProperties.SetAcceleratorKey(c, keys);
+            }
+        }
+
+        string? Clause(string command, string does) => Keys.Of(command) is { } k ? $"{k} {does}" : null;
+        var peel = new[] { Clause("view.peel", "peels the face under the cursor"), Clause("view.isolate", "isolates the picked faces") }.OfType<string>().ToList();
+        ToolTip.SetTip(_showAll, "Show the faces peeled away" + (peel.Count > 0 ? $" ({string.Join(", ", peel)})" : "") +
+                                 ", and the shapes ghosted round a focused one" + (Keys.Of("view.focus") is { } q ? $" ({q} focuses)" : ""));
+        var ortho = Keys.Of("view.orthographic");
+        _orthographic.Explained(OrthographicTip, ortho);
+        Accelerator(_orthographic, ortho);
+        if (_modelBehindView is { } behind)
+        {
+            var g = Keys.Of("view.model-behind");
+            behind.Explained(ModelBehindTip, g);
+            Accelerator(behind, g);
+        }
+    }
+
     // Whatever names a key once (a tooltip) names it again; the status line is worked out afresh.
     private void KeysChanged()
     {
+        ShowViewKeys();
         ShowCount();
         ShowStatus();
+        if (_store.State.Sketching is not null)
+        {
+            UpdateSketchMode();
+        }
     }
 
     private IReadOnlyList<MeasureMark> _measureMarks = [];
@@ -1661,14 +1698,15 @@ public sealed partial class ModelView : UserControl
         _modelBehind.IsChecked = _store.State.View.ModelBehindSketch;
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
-        _sketchHint.Text = frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint;
+        // A key the state names by a placeholder is named as the maker's keys are now (KeyText).
+        _sketchHint.Text = Keys.Fill(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint);
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
-        ToolTip.SetTip(_sketchHint, mode.Said?.Detail);
+        ToolTip.SetTip(_sketchHint, mode.Said?.Detail is { } detail ? Keys.Fill(detail) : null);
         if (mode.Said is { } said && frame is not null)
         {
-            Announcer.Say(this, said.Text, urgent: said.Problem); // what sketch mode says, once; a refusal at once
+            Announcer.Say(this, Keys.Fill(said.Text), urgent: said.Problem); // what sketch mode says, once; a refusal at once
         }
 
         DescribeView();
@@ -2248,7 +2286,7 @@ public sealed partial class ModelView : UserControl
             }
             else
             {
-                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
+                parts.Add(shown.Note is { } shownNote ? Keys.Fill(shownNote) : $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
             }
 
             // Several selected (C15): how many, the view showing the primary's model, as it always shows one node's.

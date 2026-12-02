@@ -80,8 +80,21 @@ public sealed partial class Inspector : UserControl
     /// <param name="store">The app's state.</param>
     /// <param name="measures">The view's measuring, shown above the picks (none: a view made alone shows none).</param>
     /// <param name="bodies">The view's list of bodies, under the measuring (none: a view made alone shows none).</param>
-    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key.</summary>
-    public KeyNames Keys { get; set; } = KeyNames.Swarfs;
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key: built again whenever
+    /// they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= BuildParameters;
+            _keyNames = value;
+            value.Changed += BuildParameters;
+            BuildParameters();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
 
     public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {

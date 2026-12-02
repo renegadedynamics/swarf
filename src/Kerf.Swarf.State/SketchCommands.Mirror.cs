@@ -21,7 +21,7 @@ public static partial class SketchCommands
             {
                 Sketching = m with
                 {
-                    Said = new SketchSaid("Mirror copies what's selected: select the lines, circles, arcs and points to mirror with Select (S), Shift adding " +
+                    Said = new SketchSaid("Mirror copies what's selected: select the lines, circles, arcs and points to mirror with Select" + KeyText.Hint("sketch.select") + ", Shift adding " +
                                           "to the selection, then choose Mirror.", Problem: true),
                 },
             };

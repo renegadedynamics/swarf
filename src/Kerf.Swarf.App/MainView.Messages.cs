@@ -379,6 +379,8 @@ public sealed partial class MainView
     public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
         (string Label, string Name, Action Run)? action = null, bool now = false, string? replacing = null)
     {
+        // A key the state's words name by a placeholder, named as the maker's keys are now (KeyText).
+        message = _names.Fill(message);
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;

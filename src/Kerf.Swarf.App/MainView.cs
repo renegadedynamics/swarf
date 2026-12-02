@@ -64,14 +64,15 @@ public sealed partial class MainView : UserControl
         {
             _palette.Show();
             _into = into;
-        }) { Focusable = true, Keys = _names };
+        }) { Focusable = true };
         // The graph is about the node: the node's keys are its (Ui.Keeps).
         _graph.AboutTheNode();
+        _graph.Keys = _names;
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
         var inspector = _inspector = new Inspector(store, Model.Measures, Model.BodiesPanel)
         {
-            Keys = _names, OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
+            OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow, AskHandle = (node, parameter) => Model.AskHandle(node, parameter),
             ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
             ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
@@ -79,6 +80,7 @@ public sealed partial class MainView : UserControl
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
             GroupSelected = () => Ui.Observe(GroupAsync()),
         };
+        inspector.Keys = _names;
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.

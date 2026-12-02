@@ -46,8 +46,21 @@ public sealed partial class GraphPanel : UserControl
 
     /// <param name="store">The store.</param>
     /// <param name="addNode">Opens the palette to add a node: after the selected node, or (given) at the end of a block.</param>
-    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key.</summary>
-    public KeyNames Keys { get; set; } = KeyNames.Swarfs;
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key: the rows built again
+    /// whenever they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= Rebuild;
+            _keyNames = value;
+            value.Changed += Rebuild;
+            Rebuild();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
 
     public GraphPanel(AppStore store, Action<(NodeId Owner, string Block)?> addNode)
     {

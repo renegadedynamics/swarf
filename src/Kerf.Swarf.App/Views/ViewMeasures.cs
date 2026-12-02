@@ -82,8 +82,23 @@ public sealed class ViewMeasures
     /// <summary>How many measurements can be kept on screen at once: a handful, so the view stays readable.</summary>
     public const int MostPinned = 5;
 
-    /// <summary>The window's keys as the maker reads them, for words that name one (the measure panel's buttons).</summary>
-    public KeyNames Keys { get; set; } = KeyNames.Swarfs;
+    /// <summary>The window's keys as the maker reads them, for words that name one (the measure panel's buttons): when
+    /// they change, what shows the measurements shows them again (<see cref="Changed"/>).</summary>
+    public KeyNames Keys
+    {
+        get => _keys;
+        set
+        {
+            _keys.Changed -= KeysChanged;
+            _keys = value;
+            value.Changed += KeysChanged;
+            KeysChanged();
+        }
+    }
+
+    private KeyNames _keys = KeyNames.Swarfs;
+
+    private void KeysChanged() => Changed?.Invoke();
 
     private readonly List<Pin> _pins = [];
     private object? _key;
