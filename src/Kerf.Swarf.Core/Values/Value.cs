@@ -702,6 +702,28 @@ public sealed record Notice(string Code, string Message)
     public Graphs.NodeId? RaisedAt { get; init; }
 
     /// <summary>
+    /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December
+    /// 2026): a changed selection, said where it changed in the selector's words, is said on each step made from it as "Made
+    /// from fillet, whose selection changed: …", so a step carrying it never reads as at fault itself. Null where it is
+    /// carried in its own words (a model edge's, a grave one's). Not part of equality: <see cref="Carried"/> gives the form.
+    /// </summary>
+    public string? CarriedAs { get; init; }
+
+    /// <summary>What to try, said with <see cref="CarriedAs"/> on a step carrying it.</summary>
+    public string? CarriedTry { get; init; }
+
+    /// <summary>
+    /// The warning as a step made from where it was raised carries it (<see cref="CarriedAs"/>): in those words, keeping
+    /// its own (<see cref="Own"/>, so the problems list folds it under where it was raised), without its marks, which are of
+    /// that step's shape. As it is where it has no such words, or is already so.
+    /// </summary>
+    public Notice Carried() =>
+        CarriedAs is { } words && Message != words ? this with { Message = words, Try = CarriedTry, Where = [], Own = Own ?? Message } : this;
+
+    /// <summary>Whether this is a carried form (<see cref="Carried"/>), not the warning where it was raised.</summary>
+    public bool IsCarried => CarriedAs is { } words && Message == words;
+
+    /// <summary>
     /// The words as first said, where the message has since been put after the name of where it came from (an input's
     /// "Edges: …", a model edge's "edge1: …"), so what was said can be found again without reading the message; null where
     /// the message is still its own. Not part of what the maker sees, so not of equality.

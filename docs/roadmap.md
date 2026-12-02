@@ -1030,8 +1030,8 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
     feature in a model of many steps and seeing what follows. *Built, 2 December 2026* (`EarlyEditTests`, in the App
     tests): eight models of 4 to 103 steps, 39 early edits of seven kinds, every step after each judged (a) right, (b)
     said on the step, or (c) silently wrong against an oracle apart from Swarf's selection code; any (c) not listed as
-    known fails it. Known: a changed selection's warning doesn't travel to the steps made from its step (a skipped test
-    names it, for its own lane).
+    known fails it. None is known now: the seven silent steps it found, made from a step whose selection changed, say so
+    since `fix/a-changed-selection-travels` (C14, C24, 2 December 2026).
   - **Speed budgets in CI**, once CI returns: a rebuild of 100 steps, opening the 54 MB wing, orbiting, and the browser's
     first frame. The budgets are the owner's to approve. *Measured locally, 2 December 2026* (`SWARF_SPEED=1`: the App
     tests' `SpeedTests` and the viewer's `OrbitSpeedTests`, reporting without asserting); the browser's first frame

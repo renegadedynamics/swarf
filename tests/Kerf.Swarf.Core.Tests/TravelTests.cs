@@ -1,7 +1,9 @@
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
@@ -72,5 +74,109 @@ public sealed class TravelTests
         var round = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(2)));
         var results = await new Evaluator().Evaluate(Graph.Of(box, round), Token);
         Assert.DoesNotContain(results[round.Id].Warnings, w => w.RaisedAt is not null);
+    }
+
+    // ----- A changed selection travels (C14, C24, 2 December 2026)
+
+    // The upright edges of a 30 × 20 × 10 box: four now. Remembered as the left pair alone, so each run says they changed.
+    private const string Uprights = ".ParallelTo(Axis.Z)";
+
+    private static Expectation LeftPair() => Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First()"))!;
+
+    private static string MadeFrom(string name) => $"Made from {name}, whose selection changed: check it there, and remember the selection if it's what you meant.";
+
+    [Theory]
+    [InlineData("round")]
+    [InlineData(null)]
+    public async Task A_changed_selection_is_said_on_every_step_made_from_its_step_as_made_from_it(string? name)
+    {
+        var box = Box(30, 20, 10);
+        var round = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(box), Uprights, LeftPair())), ("radius", Mm(2)));
+        round = name is null ? round : round.Named(name);
+        var chamfer = Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(round), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5)));
+        var moved = Node("op.move", ("shape", Ref(chamfer)), ("by", Vector(5, 0, 0)));
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(moved)), ("by", Vector(0, 0, 50)))));
+        var graph = await Filled(Graph.Of(box, round, chamfer, moved, list));
+        var results = await new Evaluator().Evaluate(graph, Token);
+
+        // Said where it changed, in the selector's words, raised there.
+        var own = Assert.Single(results[round.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.Equal(round.Id, own.RaisedAt);
+        Assert.StartsWith("Edges: This selector now selects 4 edges instead of 2", own.Message, StringComparison.Ordinal);
+        Assert.False(own.IsCarried);
+
+        // Each step made from it carries it once, saying where it came from and what clears it, never as its own fault.
+        foreach (var node in new[] { chamfer, moved, list })
+        {
+            var value = results[node.Id];
+            var carried = Assert.Single(value.Warnings, w => w.RaisedAt == round.Id);
+            Assert.True(carried.IsCarried);
+            Assert.Equal(MadeFrom(name ?? "node 2"), carried.Message);
+            Assert.Contains("Remember this selection there", carried.Try, StringComparison.Ordinal);
+            Assert.Empty(carried.Where);
+            Assert.Equal(own.Own, carried.Own);
+            Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.SelectionChanged && !w.IsCarried);
+        }
+    }
+
+    [Fact]
+    public async Task A_selection_as_it_was_made_raises_nothing()
+    {
+        var box = Box(30, 20, 10);
+        var round = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(box), Uprights)), ("radius", Mm(2))).Named("round");
+        var moved = Node("op.move", ("shape", Ref(round)), ("by", Vector(5, 0, 0)));
+        var graph = await Filled(Graph.Of(box, round, moved));
+        var results = await new Evaluator().Evaluate(graph, Token);
+        Assert.Empty(results[round.Id].Warnings);
+        Assert.Empty(results[moved.Id].Warnings);
+    }
+
+    [Fact]
+    public async Task In_a_loop_a_changed_selection_said_at_each_pass_is_carried_once()
+    {
+        // Each pass rounds one end's uprights of the running result, the pass made from the last: remembered at pass 1 as
+        // the right pair, pass 1 takes the left, so it changed; pass 2 says what pass 1 said, and is made from pass 1's
+        // result, which carries it. The loop, and what is made from it, say it once.
+        var box = Box(30, 20, 10).Named("plate");
+        var loop = Node("flow.repeat", ("from", Ref(box)), ("count", Plain(2))).Named("rounded");
+        var take = Call("math.subtract", ("a", Plain(0)), ("b", new LoopVariable(loop.Id)));
+        var steps = SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), take)]);
+        var right = Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).Last()"))! with { Pass = 0 };
+        var fillet = Node("op.fillet", ("edges", new Selector(Selects.Edges, Ref(loop), steps, right)), ("radius", Mm(2))).Named("ends");
+        loop = loop.WithBlocks(Block.Of("body", fillet));
+        var after = Node("op.move", ("shape", Ref(loop)), ("by", Vector(0, 0, 0)));
+        var results = await new Evaluator().Evaluate(Graph.Of(box, loop, after), Token);
+
+        Assert.IsType<PartValue>(results[loop.Id]);
+        var own = Assert.Single(results[fillet.Id].Warnings, w => w.RaisedAt == fillet.Id);
+        Assert.False(own.IsCarried);
+        Assert.Single(results[loop.Id].Warnings, w => w.RaisedAt == fillet.Id);
+        Assert.Equal(MadeFrom("ends"), Assert.Single(results[after.Id].Warnings, w => w.RaisedAt == fillet.Id).Message);
+    }
+
+    [Fact]
+    public async Task Nothing_is_raised_in_a_functions_body_so_no_call_carries_another_calls_check()
+    {
+        // A function's body is checked against its reference case: a call with other inputs would warn falsely, so its
+        // changed selection stays where it is (D6) and travels out of no call, to nothing made from one.
+        var body = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, new Input("shape"), Uprights, LeftPair())), ("radius", Mm(2)));
+        var function = new Function("fn.round", "Round", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(body));
+        var small = Box(30, 20, 10);
+        var large = Box(60, 20, 10);
+        var first = Graphs.Node.Create("fn.round", 1, ("shape", Ref(small)));
+        var second = Graphs.Node.Create("fn.round", 1, ("shape", Ref(large)));
+        var afterFirst = Node("op.move", ("shape", Ref(first)), ("by", Vector(0, 0, 0)));
+        var afterSecond = Node("op.move", ("shape", Ref(second)), ("by", Vector(0, 0, 0)));
+        var graph = Graph.Of(small, large, first, second, afterFirst, afterSecond) with { Functions = SchematiqList.Create(function) };
+        var results = await new Evaluator().Evaluate(graph, Token);
+
+        foreach (var node in new[] { first, second, afterFirst, afterSecond })
+        {
+            Assert.IsType<PartValue>(results[node.Id]);
+            Assert.DoesNotContain(results[node.Id].Warnings, w => w.RaisedAt is not null);
+        }
+
+        Assert.DoesNotContain(results[afterFirst.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.DoesNotContain(results[afterSecond.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
     }
 }

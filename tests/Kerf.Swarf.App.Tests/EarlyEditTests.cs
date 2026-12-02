@@ -23,18 +23,7 @@ public abstract class EarlyEditTests
     /// naming it. A known one no longer seen fails the suite too, so the list is kept true.</summary>
     internal static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
-        // A selection that changed warns on its own step, but nothing travels to the steps made from its result: they are
-        // wrong too, and show nothing (the skipped test below).
-        ["enclosure | the box 30 → 40 tall | drilled"] = ChangedSelectionDoesntTravel,
-        ["enclosure | the box 30 → 40 tall | feet"] = ChangedSelectionDoesntTravel,
-        ["enclosure | the box 30 → 40 tall | rim"] = ChangedSelectionDoesntTravel,
-        ["enclosure | the bosses 20 → 34 tall (now above the rim) | drilled"] = ChangedSelectionDoesntTravel,
-        ["enclosure | the bosses 20 → 34 tall (now above the rim) | feet"] = ChangedSelectionDoesntTravel,
-        ["flange | the bolt holes suppressed | mouth"] = ChangedSelectionDoesntTravel,
-        ["flange | the bolt holes suppressed | keyed"] = ChangedSelectionDoesntTravel,
     };
-
-    private const string ChangedSelectionDoesntTravel = "a changed selection's warning (swarf.selection-changed) doesn't travel to what is made from its step";
 
     private protected abstract EarlyModel Model { get; }
 
@@ -143,15 +132,25 @@ public sealed class EarlyEditOracleTests
         var warned = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [new Notice("swarf.selection-changed", "changed")] } } };
         Assert.Equal(EarlyEdits.Needed, Corners(warned).Class);
 
-        // Wrong, carrying only an ordinary warning raised above: the maker can't tell it from a right step's, so silent.
+        // Wrong, carrying a warning raised to travel above, ordinary or grave: said, as made from something that may be
+        // wrong (since 2 December 2026, when a changed selection began to travel; before, only a grave one counted).
         var plate = graph.Named("plate")!.Id;
         Notice Carried(bool grave) => new("swarf.selection-changed", "changed above") { RaisedAt = plate, Grave = grave };
-        var ordinary = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [Carried(false)] } } };
-        Assert.Equal(EarlyEdits.Silent, Corners(ordinary).Class);
+        foreach (var grave in new[] { false, true })
+        {
+            var carrying = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [Carried(grave)] } } };
+            Assert.Equal(EarlyEdits.Travelling, Corners(carrying).Class);
+        }
 
-        // A grave one carried here is said, as seriously as an error.
-        var graveOne = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [Carried(true)] } } };
-        Assert.Equal(EarlyEdits.Travelling, Corners(graveOne).Class);
+        // Wrong, with a warning said above that isn't raised to travel, and nothing carried here: silent, below a warning.
+        var above = wrong with
+        {
+            Values = new Dictionary<NodeId, Value>(outcome.Values)
+            {
+                [plate] = outcome.Values[plate] with { Warnings = [new Notice("swarf.selection-changed", "changed above")] },
+            },
+        };
+        Assert.Equal(EarlyEdits.SilentBelowAWarning, Corners(above).Class);
 
         // A result unlike the fresh build's, though the selection is right, is wrong too.
         var other = new Dictionary<string, Value>(fresh) { ["corners"] = fresh["plate"] };
@@ -282,27 +281,25 @@ public sealed class EarlyEditOracleTests
         Assert.Equal(TimeSpan.FromSeconds(expected), EarlyEdits.LimitFrom(seconds));
 }
 
-/// <summary>Silently wrong steps the suite has found and not yet fixed, one test for each cause, for its own lane. Each is
-/// listed in <see cref="EarlyEditTests.Known"/> by model, edit and step, so the suite runs on round them, and fails
-/// when one of them stops being silent.</summary>
+/// <summary>Silently wrong steps the suite has found, one test for each cause: listed in <see cref="EarlyEditTests.Known"/> by
+/// model, edit and step while not yet fixed, so the suite runs on round them, and each kept here once fixed, so it stays so.</summary>
 public sealed class EarlyEditFindingsTests
 {
     /// <summary>
-    /// A step whose selection changed after an early edit warns (<c>swarf.selection-changed</c>), but the warning isn't
-    /// raised to travel (only a model edge's is, C10's <c>Notice.RaisedAt</c>), so every step made from that step's result
-    /// is wrong and shows nothing: the enclosure's box made 40 tall puts the pilots' sketch on the front wall instead of a
-    /// boss's top (warned), and the pilot holes cut, the feet chamfered and the rim rounded after it say nothing; the bosses
-    /// made 34 tall put it on the rim (warned), and the holes and the feet say nothing; the flange's bolt holes suppressed
-    /// make the hub's root fillet round the disc's rim instead (warned), and the bore's chamfer and the keyway say nothing.
-    /// The fix is its own lane's: whether a changed selection's warning travels, as a model edge's does, or the steps
-    /// below are marked another way the maker sees.
+    /// A step whose selection changed after an early edit warns (<c>swarf.selection-changed</c>), and until 2 December 2026
+    /// the warning wasn't raised to travel (only a model edge's was, C24's <c>Notice.RaisedAt</c>), so every step made from
+    /// that step's result was wrong and showed nothing: the flange's bolt holes suppressed make the hub's root fillet round
+    /// the disc's rim instead (warned), and the bore's chamfer and the keyway said nothing (and the enclosure's pilots'
+    /// sketch, put on the front wall or the rim, likewise). Now each says it is made from the root, whose selection changed.
     /// </summary>
-    [Fact(Skip = "Found by the early edits, not fixed here: a changed selection's warning doesn't travel to the steps made from its step.")]
+    [Fact]
     public async Task A_changed_selections_warning_reaches_the_steps_made_from_it()
     {
         var report = await EarlyEdits.Run(new Flange(), TestContext.Current.CancellationToken);
         var suppressed = report.Edits.Single(e => e.Edit.Kind == "suppress");
-        Assert.All(suppressed.Steps.Where(s => s.Step is "mouth" or "keyed"), s => Assert.False(s.Class.StartsWith(EarlyEdits.Silent, StringComparison.Ordinal), $"{s.Step} is {s.Class}"));
+        var below = suppressed.Steps.Where(s => s.Step is "mouth" or "keyed").ToList();
+        Assert.Equal(2, below.Count);
+        Assert.All(below, s => Assert.True(s.Class == EarlyEdits.Travelling && s.Route.Contains("swarf.selection-changed", StringComparison.Ordinal), $"{s.Step} is {s.Class} ({s.Route})"));
     }
 }
 

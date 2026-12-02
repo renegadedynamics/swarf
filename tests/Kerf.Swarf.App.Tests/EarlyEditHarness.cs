@@ -332,10 +332,11 @@ internal static class EarlyEdits
     /// <summary>
     /// Every step of the model, judged. Right: each of its selections is what its intent says, and its
     /// result is the fresh build's. Loud: an error, its own or not run for one above, or a warning (the model was clean
-    /// as built, so every warning is new). A grave warning raised to travel (<c>Notice.RaisedAt</c>, C10) is one the maker
-    /// sees on this step, as seriously as an error, for a problem above; an ordinary one carried here doesn't make a wrong
-    /// step said, as the maker can't tell it from the warning of a step that is right. A step wrong and showing nothing is silently wrong, whatever is said above it:
-    /// the maker looking at it sees nothing wrong.
+    /// as built, so every warning is new). A warning raised to travel (<c>Notice.RaisedAt</c>, C24) and carried here, grave
+    /// or not, is one the maker sees on this step for a problem above: it says the step is made from something that may
+    /// be wrong, and where (since 2 December 2026, when a changed selection began to travel; before, only a grave one
+    /// counted). A step wrong and showing nothing is silently wrong, whatever is said above it: the maker looking at it
+    /// sees nothing wrong.
     /// </summary>
     public static List<Judged> Judge(EarlyModel model, P p, Graph graph, SoakHarness.Outcome outcome, IReadOnlyDictionary<string, Value> fresh)
     {
@@ -393,7 +394,6 @@ internal static class EarlyEdits
             var notRun = value is ErrorValue { IsNotRun: true };
             var carried = (value?.Warnings ?? []).Where(w => w.RaisedAt is { } at && !ids.Contains(at)).ToList();
             var travelling = carried.Select(w => $"{w.Code}{(w.Grave ? " (grave)" : "")}").ToList();
-            var grave = carried.Where(w => w.Grave).Select(w => $"{w.Code} (grave)").ToList();
             var uncovered = wrong.Any(w => w.StartsWith("UNCOVERED", StringComparison.Ordinal));
 
             string cls, route = "", detail = string.Join("; ", wrong);
@@ -426,15 +426,14 @@ internal static class EarlyEdits
             {
                 (cls, route) = (NotRun, "not run");
             }
-            else if (grave.Count > 0)
+            else if (travelling.Count > 0)
             {
-                (cls, route) = (Travelling, string.Join(", ", grave));
+                (cls, route) = (Travelling, string.Join(", ", travelling));
             }
             else
             {
                 cls = loudAbove.Count > 0 ? SilentBelowAWarning : Silent;
-                route = (loudAbove.Count > 0 ? "said above, at " + string.Join(", ", loudAbove) : "") +
-                        (travelling.Count > 0 ? (loudAbove.Count > 0 ? "; " : "") + "carrying only an ordinary warning, " + string.Join(", ", travelling) : "");
+                route = loudAbove.Count > 0 ? "said above, at " + string.Join(", ", loudAbove) : "";
             }
 
             if (ownWords.Count > 0)

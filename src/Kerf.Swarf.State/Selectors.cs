@@ -537,7 +537,10 @@ public static class Selectors
     public static Value Unremembered(Value value) =>
         value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
 
-    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered or BuiltIn.PassNotRun;
+    // What a selection in the body says of being remembered; not a changed selection carried in from outside the body,
+    // which is no comparison with the reference case (none is raised to travel inside a body: C14, 2 December 2026).
+    private static bool Remembering(Notice notice) =>
+        notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered or BuiltIn.PassNotRun && !notice.IsCarried;
 
     /// <summary>
     /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As

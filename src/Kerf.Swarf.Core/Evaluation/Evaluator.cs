@@ -451,6 +451,17 @@ public sealed class Evaluator
                 result = (carrying with { Warnings = [.. carrying.Warnings.Select(w => w.Grave && w.RaisedAt is null ? w with { RaisedAt = node.Id } : w)] }, result.FromCache);
             }
 
+            // A changed selection travels too (C14, C24, 2 December 2026): what is made from this node's result may be wrong
+            // with it, so every step made from it says so, until the selection is remembered here or the selector changed. Each
+            // says where it came from and what clears it, never as its own fault; the problems list says it once, here.
+            // Not in a function's body, whose selections are compared with its reference case's, so another call's would
+            // warn falsely (D6), nor raised again at a call whose body's result said one.
+            if (scope.Reported && !node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && result.Value is { Warnings.Count: > 0 } changed &&
+                changed.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null))
+            {
+                result = (Raised(changed, node), result.FromCache);
+            }
+
             // A list or a group holds its items' warnings on them, not its own: those raised to travel are said on it too, so
             // its row and the inspector mark it as they mark what is made from it (the problems list says each once, where it
             // was raised, as it does any that travel).
@@ -1223,6 +1234,27 @@ public sealed class Evaluator
             return (WithTravelling(value, values, inline), fromCache);
         }
 
+        // A node's value with its changed selections raised to travel from it, in the words a step made from it says them in;
+        // and, once raised, without the same carried back to it (a loop's later pass is made from its earlier one's).
+        private Value Raised(Value value, Node node)
+        {
+            var name = node.Name ?? Apart.Label(graph, node.Id);
+            var raised = value.Warnings.Select(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null
+                ? w with
+                {
+                    RaisedAt = node.Id,
+                    CarriedAs = $"Made from {name}, whose selection changed: check it there, and remember the selection if it's what you meant.",
+                    CarriedTry = $"Choose {name}: its selector says what it selects now, unlike when it was made. Remember this selection there, if it's " +
+                                 $"right, and this goes from every step made from it; if it isn't, change {name}'s rule.",
+                }
+                : w).ToList();
+            return value with { Warnings = [.. raised.Where(w => !(w.IsCarried && raised.Any(o => !o.IsCarried && Same(o, w))))] };
+        }
+
+        // The same warning raised at the same node, whatever words it is said in here.
+        private static bool Same(Notice a, Notice b) =>
+            a.RaisedAt == b.RaisedAt && a.Code == b.Code && (a.Own ?? a.Message) == (b.Own ?? b.Message);
+
         // A node's value with what it is given that travels (Notice.RaisedAt) added, each once, after what it says itself
         // (`said`, its inline selectors' words): a warning raised to travel goes on with what is made from what carries it.
         private static Value WithTravelling(Value value, Value[] values, List<Notice>? said = null)
@@ -1232,7 +1264,7 @@ public sealed class Evaluator
             {
                 foreach (var travelling in Travelling(given))
                 {
-                    if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling))
+                    if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling) && !inline.Any(w => Same(w, travelling) && w.RaisedAt is not null))
                     {
                         inline.Add(travelling);
                     }
@@ -1248,9 +1280,9 @@ public sealed class Evaluator
         internal static IEnumerable<Notice> Travelling(Value? value) => value switch
         {
             null => [],
-            ListValue l => value.Warnings.Where(w => w.RaisedAt is not null).Concat(l.Items.SelectMany(Travelling)),
-            GroupValue g => value.Warnings.Where(w => w.RaisedAt is not null).Concat(g.Named.Values.SelectMany(Travelling)).Concat(Travelling(g.Shape)),
-            _ => value.Warnings.Where(w => w.RaisedAt is not null),
+            ListValue l => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(l.Items.SelectMany(Travelling)),
+            GroupValue g => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(g.Named.Values.SelectMany(Travelling)).Concat(Travelling(g.Shape)),
+            _ => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()),
         };
 
         // A value without its warnings, and so a list's items and a group's values: what an operation is given.
