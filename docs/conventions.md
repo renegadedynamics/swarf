@@ -4207,13 +4207,26 @@ written to the preferences fails the call, saying so (on the command line, exit 
 *Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers", item 1): **Report a problem
 gathers what a report needs and sends nothing itself.** One entry, **Report a problem…** (the palette, About Swarf, and
 the button under a fault's message, which until now opened the issues page), builds a zip: the open document as saved
-or as it stands, the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
+or as it stands (**included unless the maker unticks it**, for a design they can't share; with no document open the zip
+holds only the log and the versions, and says so), the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
 system, the head). Before anything leaves the machine it **shows what the zip holds**, file by file. Then it opens the
 maker's mail program on a message to **swarf@renegadedynamics.co.uk**, its subject and body filled in (the versions,
 and headings for the steps, what was expected and what happened), and opens the zip's folder, so the maker attaches it
 by hand: a mail link can't carry a file. **Nothing is sent without the maker**, and nothing goes anywhere else. In the
 browser the zip is downloaded, and the mail link opened as on the desktop. The guide's "Reporting a problem" page
 says the same.
+
+*Settled* (owner, 2 December 2026, the six points left by the above): **what it shows, where it is, and GitHub.**
+
+- **The fault log is shown in full** before anything leaves the machine, as file paths in it can name a client or a
+  project. Where the document is left out, the mail's body offers a smaller part that shows the problem.
+- **Where it is:** the palette, the Help menu, About Swarf, and a button under each fault that is **Swarf's or a bug in
+  Kerf** (`KerfFaults.Whose`, C10), the safety net's notice of a failure included. **Never under a refusal** ("Kerf
+  refused: the fillet is larger than the edge"), which is the model's problem, not a fault; and not on the toolbar or
+  the welcome page.
+- **GitHub:** until it is back, email is the only route. When it is, **an issue comes first**: Report a problem opens a
+  new issue in the browser with the versions and the log as text, and the email route stays for a document the maker
+  would rather not make public.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
@@ -4825,7 +4838,10 @@ node after the selected one, named after the file, one undo step. Every head imp
   STL says none: millimetres, inches or centimetres, **Swarf's guess from the mesh's size chosen already**, and the
   answer kept on the machine as the next import's default. The one exception to "the simple case asks nothing" (above):
   a wrong unit is a part 25.4 or 10 times wrong, which no one should find at the slicer. The inspector's Unit still
-  changes it afterwards. Text with a byte-order mark or a
+  changes it afterwards. *Settled* (owner, 2 December 2026): where no one can be asked (the command line, the
+  assistants' `import` tool, tests), **an optional `units` argument** gives the unit, and **without it the mesh is read in
+  millimetres with a warning** (`swarf.mesh-unit-assumed`: "STL has no unit; read as millimetres. Give `units` to be
+  sure."), never a guess from the size, so the same file always reads the same way. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
@@ -5729,8 +5745,12 @@ translation of it.
 - **What stays English:** codes (`swarf.mesh-open`, `modeling.fillet-failed`), the file format and its keys, operation
   ids, the exported C#, and the names of the assistants' tools. A translated message carries its code unchanged, so a
   report can be read whatever the language.
-- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified
-  Chinese. They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
+- **What is translated, and when** (*settled*, owner, 2 December 2026): before 1.0, the app's text, Kerf's messages and
+  the website; the guide after 1.0, as its text settles; the command line's output never, as scripts read it. The
+  assistants already answer in the maker's language. **The work is done last before 1.0**, once the text has settled,
+  so nothing is translated twice.
+- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Dutch, Japanese, Simplified
+  Chinese and Korean (Dutch and Korean added by the owner, 2 December 2026). They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
   language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own.
