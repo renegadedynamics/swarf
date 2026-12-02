@@ -68,7 +68,8 @@ public sealed class KeyGuideTests
         // Onshape's pan keeps Ctrl+Shift with the arrows (Keys 5), so it isn't said to have none.
         var onshape = KeyGuide.SetPage(KeySets.Find("onshape")!, title);
         Assert.DoesNotContain("Pan the view left then has no key", onshape, StringComparison.Ordinal);
-        Assert.Contains("Pan the view left keeps **Ctrl+Shift+Left**.", onshape, StringComparison.Ordinal);
+        Assert.Contains("Pan the view left keeps **Ctrl+Shift+Left** (the view).", onshape, StringComparison.Ordinal);
+        Assert.Contains("Sketch: Pattern in a line keeps **Shift+I** (sketch mode).", onshape, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

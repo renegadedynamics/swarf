@@ -64,9 +64,11 @@ public static class KeyGuide
             text.Append("\n## What changes of Swarf's own\n\n");
             foreach (var given in table.GivenAway.Where(g => !g.Lost.Quiet))
             {
-                var left = table.Shown(given.Lost.Command);
+                // What it keeps, each key with where it acts, as a key kept in sketch mode only isn't the view's.
+                var left = string.Join(" or ", table.Of(given.Lost.Command).Where(r => !r.Quiet && !r.WhereBackspaceDeletes)
+                                                   .Select(r => $"**{r.Chord.Text}** ({KeyTable.Said(r.Context)})"));
                 text.Append($"- **{given.Lost.Chord.Text}** ({KeyTable.Said(given.Lost.Context)}) is {title(given.Taker.Command)}, not {title(given.Lost.Command)}. ")
-                    .Append(left is null ? $"{title(given.Lost.Command)} then has no key: it's in the palette.\n" : $"{title(given.Lost.Command)} keeps {Bold(left)}.\n");
+                    .Append(left.Length == 0 ? $"{title(given.Lost.Command)} then has no key: it's in the palette.\n" : $"{title(given.Lost.Command)} keeps {left}.\n");
             }
         }
 
@@ -144,7 +146,8 @@ public static class KeyGuide
             .Append("the arrows). Where there's no keyboard way yet, it says so.\n\n| With the mouse | By keys | On a Mac |\n| --- | --- | --- |\n");
         foreach (var action in MouseByKeys.All)
         {
-            var keys = action.Commands.Select(c => KeyTable.Own(c) is { } k ? $"{Bold(k)} ({title(c)})" : null).OfType<string>().ToList();
+            // The desktop's keys on Windows and Linux: a browser's stand-ins (Ctrl+Alt with the arrows) are that head's.
+            var keys = action.Commands.Select(c => KeyTable.Defaults.Shown(c) is { } k ? $"{Bold(k)} ({title(c)})" : null).OfType<string>().ToList();
             var mac = action.Commands.Select(c => KeyTable.For(new KeyPlace(KeyHead.Desktop, KeyPlatform.Mac)).Shown(c) is { } k ? Bold(Mac(k)) : null).OfType<string>().ToList();
             var by = keys.Count > 0 ? string.Join("; ", keys) + (action.Way is { } w ? $", {w}" : "") : action.Way ?? "";
             var gap = action.Gap is { } g ? $" Not yet: {g}." : "";
