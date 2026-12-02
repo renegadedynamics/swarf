@@ -54,7 +54,10 @@ public sealed partial class MainView : UserControl
         Store = store;
         Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
         Model = new ModelView(store, time);
+        _names = new KeyNames(() => _keys, _labels);
+        Model.Keys = _names;
         _palette = new Palette(PaletteItems, () => Preferences);
+        ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
         _palette.Done += () => _graph!.Focus();
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>
@@ -64,6 +67,7 @@ public sealed partial class MainView : UserControl
         }) { Focusable = true };
         // The graph is about the node: the node's keys are its (Ui.Keeps).
         _graph.AboutTheNode();
+        _graph.Keys = _names;
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
         var inspector = _inspector = new Inspector(store, Model.Measures, Model.BodiesPanel)
@@ -76,6 +80,7 @@ public sealed partial class MainView : UserControl
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
             GroupSelected = () => Ui.Observe(GroupAsync()),
         };
+        inspector.Keys = _names;
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
@@ -103,16 +108,21 @@ public sealed partial class MainView : UserControl
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
-        _undo = Ui.IconButton(Icons.Undo2, "Undo", () => store.Dispatch(Commands.Undo), "Undo", keys: Ui.Keys("Ctrl+Z"));
-        _redo = Ui.IconButton(Icons.Redo2, "Redo", () => store.Dispatch(Commands.Redo), "Redo", keys: Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z"));
+        _undo = Ui.IconButton(Icons.Undo2, "Undo", () => store.Dispatch(Commands.Undo), "Undo");
+        _redo = Ui.IconButton(Icons.Redo2, "Redo", () => store.Dispatch(Commands.Redo), "Redo");
+        var newButton = Ui.IconButton(Icons.FilePlus, "New", () => Ui.Observe(NewAsync()));
+        var openButton = Ui.IconButton(Icons.FolderOpen, "Open", () => Ui.Observe(OpenAsync()));
+        var saveButton = Ui.IconButton(Icons.Save, "Save", () => Ui.Observe(SaveAsync(false)));
+        // Each names its command's keys as the key table has them now (KeyNames), named again whenever they change.
+        _toolbarKeys = [(newButton, "New", "file.new"), (openButton, "Open", "file.open"), (saveButton, "Save", "file.save"), (_undo, "Undo", "edit.undo"), (_redo, "Redo", "edit.redo")];
+        _names.Changed += ShowWindowKeys;
+        ShowWindowKeys();
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Ui.IconButton(Icons.FilePlus, "New", () => Ui.Observe(NewAsync()), keys: Ui.Keys("Ctrl+N")),
-                Ui.IconButton(Icons.FolderOpen, "Open", () => Ui.Observe(OpenAsync()), keys: Ui.Keys("Ctrl+O")),
-                Ui.IconButton(Icons.Save, "Save", () => Ui.Observe(SaveAsync(false)), keys: Ui.Keys("Ctrl+S")),
+                newButton, openButton, saveButton,
                 _undo, _redo,
             },
         };

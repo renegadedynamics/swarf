@@ -225,7 +225,7 @@ public sealed class SketchTakesStateTests
         var s = store.State;
         Assert.Equal(2, s.Graph.Nodes.Count); // no sketch of its own on the bed
         Assert.Equal(sketch, s.Sketching!.Node);
-        Assert.Contains("Rectangle drawn in", s.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Rectangle drawn in", s.Sketching.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Contains("width: length bottom = 40 mm", SketchNodes.Text(s.Graph[sketch]).Text, StringComparison.Ordinal);
 
         // On the face: the box's front, y = −10, the rectangle centred on the model's origin dropped onto it.
@@ -245,7 +245,7 @@ public sealed class SketchTakesStateTests
         var chosen = Commands.AddStarter(s, Registry, "Rectangle");
         Assert.Same(graph, chosen.Graph);
         Assert.Equal(SketchTool.Rectangle, chosen.Sketching!.Tool);
-        Assert.Contains("its tool is chosen", chosen.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("its tool is chosen", chosen.Sketching.Said!.Text.ToString(), StringComparison.Ordinal);
 
         // A shape whose names are free goes in beside it.
         var both = Commands.AddStarter(s, Registry, "Polygon", sides: 5);

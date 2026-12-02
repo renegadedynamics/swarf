@@ -67,8 +67,12 @@ public sealed class SketchToolsUiTests
     public async Task Each_new_tool_has_its_key_and_a_figure_typed_is_a_size_never_a_tool()
     {
         var (window, view, _) = await Sketch(Core.Sketching.Drawing.Rectangle);
-        foreach (var (tool, _, key, shift, keys) in ModelView.SketchTools)
+        // Each tool's key is its row in the key table's sketching context.
+        foreach (var (tool, _) in ModelView.SketchTools)
         {
+            var row = Assert.Single(KeyTable.Defaults.Of(SwarfKeys.Tool(tool)));
+            Assert.Equal(KeyContext.Sketching, row.Context);
+            var (key, shift, keys) = (row.Chord.Key, row.Chord.Shift, row.Chord.Text);
             window.KeyPress(key, shift ? RawInputModifiers.Shift : RawInputModifiers.None, PhysicalKey.None, null);
             window.KeyRelease(key, shift ? RawInputModifiers.Shift : RawInputModifiers.None, PhysicalKey.None, null);
             await Settle(view);

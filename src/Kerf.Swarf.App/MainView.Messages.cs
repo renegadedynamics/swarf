@@ -376,13 +376,20 @@ public sealed partial class MainView
     /// wrote and warned of): shown at once, even before a message that waits, which waits on behind it (see
     /// <see cref="BannerMessage"/>).</param>
     /// <param name="replacing">The words of a message this takes the place of, as an export's progress does.</param>
-    public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
+    public void ShowMessage(Words words, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
         (string Label, string Name, Action Run)? action = null, bool now = false, string? replacing = null)
     {
+        // A key the words name by a placeholder, named as the maker's keys are now (KeyText), and again while it shows.
+        var message = _names.Fill(words);
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";
+        if (KeyText.Unfilled(words.Template))
+        {
+            _bannerWords.Add((text, words));
+        }
+
         BannerMessage? said = null;
         Control body = text;
         if (action is var (label, name, run))
@@ -908,18 +915,18 @@ public sealed partial class MainView
 
     private PaletteItem[] ClipboardCommands() =>
     [
-        new("Copy the node", "Edit", Icons.Layers2, () => Copy(Store.State.SelectedInOrder), "Ctrl+C",
-            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph. With several selected, all of them, to paste together.")
+        new("Copy the node", "Edit", Icons.Layers2, () => Copy(Store.State.SelectedInOrder),
+            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph. With several selected, all of them, to paste together.", Command: "node.copy")
         {
             Unavailable = Store.State.Selected is null ? "Nothing is selected to copy: select a node first." : null,
         },
-        new("Cut the node", "Edit", Icons.Scissors, () => Ui.Observe(CutAsync(Store.State.SelectedInOrder)), "Ctrl+X",
-            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it. With several selected, all of them.")
+        new("Cut the node", "Edit", Icons.Scissors, () => Ui.Observe(CutAsync(Store.State.SelectedInOrder)),
+            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it. With several selected, all of them.", Command: "node.cut")
         {
             Unavailable = Store.State.Selected is null ? "Nothing is selected to cut: select a node first." : null,
         },
-        new("Paste", "Edit", Icons.Layers, Paste, "Ctrl+V",
-            Description: "A copy of what was copied, after the selected node (with several selected, the last of them), which nothing uses yet. What it used that can't be seen there is taken away, and said.")
+        new("Paste", "Edit", Icons.Layers, Paste,
+            Description: "A copy of what was copied, after the selected node (with several selected, the last of them), which nothing uses yet. What it used that can't be seen there is taken away, and said.", Command: "node.paste")
         {
             Unavailable = _clip is null ? "Nothing has been copied to paste: select a node and copy it first." : null,
         },

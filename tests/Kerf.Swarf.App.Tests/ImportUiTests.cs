@@ -84,7 +84,7 @@ public sealed class ImportUiTests
         // Shown, never as a solid: the view's note says so.
         var shown = Shown.For(s);
         Assert.NotNull(shown);
-        Assert.Contains("is a mesh, not a solid", shown!.Note, StringComparison.Ordinal);
+        Assert.Contains("is a mesh, not a solid", shown!.Note?.ToString(), StringComparison.Ordinal);
         // The inspector says what the file is and how it is kept.
         Assert.Contains("tet.stl", Find<TextBlock>(view, "File.file").Text, StringComparison.Ordinal);
         Assert.Contains("kept in the document", Find<TextBlock>(view, "File.file").Text, StringComparison.Ordinal);

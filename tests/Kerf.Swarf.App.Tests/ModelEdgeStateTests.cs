@@ -70,7 +70,7 @@ public sealed class ModelEdgeStateTests
         var edge = Sel.In(made, ModelEdges.Of);
         Assert.Equal(new NodeReference(plate.Id), edge.Of);
         Assert.NotNull(edge.Expect); // a pick knows what it selects, and remembers it at once (D6)
-        Assert.Contains("edge1 is an edge of plate", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("edge1 is an edge of plate", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.False(store.State.Sketching.Said.Problem);
         Assert.Equal(["edge1"], store.State.Sketching.Selected);
 
@@ -82,7 +82,7 @@ public sealed class ModelEdgeStateTests
         // The same edge again isn't made twice.
         store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
         Assert.Single(SketchNodes.NodesOf(store.State.Graph[sketch]), ModelEdges.Is);
-        Assert.Contains("already has that edge as a model edge: edge1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("already has that edge as a model edge: edge1", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,8 +99,8 @@ public sealed class ModelEdgeStateTests
         // The front face: its two upright edges run straight towards the top's plane, so are left out, said; of the two
         // along X, the top one is a model edge already, and the bottom one is new.
         store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Face, Face(c => c.Y < -19.9)));
-        Assert.True(SketchNodes.NodesOf(store.State.Graph[sketch]).Count(ModelEdges.Is) == 5, store.State.Sketching!.Said!.Text);
-        var said = store.State.Sketching!.Said!.Text;
+        Assert.True(SketchNodes.NodesOf(store.State.Graph[sketch]).Count(ModelEdges.Is) == 5, store.State.Sketching!.Said!.Text.ToString());
+        var said = store.State.Sketching!.Said!.Text.ToString();
         Assert.Contains("2 edges the sketch can't hold left out", said, StringComparison.Ordinal);
         Assert.Contains("only a point", said, StringComparison.Ordinal);
         Assert.Contains("Already model edges", said, StringComparison.Ordinal);
@@ -234,7 +234,7 @@ public sealed class ModelEdgeStateTests
         Assert.Equal(6, part.Faces()[top].Edges().Count);
         store.Dispatch(s => SketchCommands.PickModelEdge(s, again.Id, part, ElementKind.Face, top));
         Assert.Equal(4, SketchNodes.NodesOf(store.State.Graph[sketch.Id]).Count(ModelEdges.Is));
-        Assert.Contains("4 model edges round the outside of that face", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("4 model edges round the outside of that face", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class ModelEdgeStateTests
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 0.5, snapping: false, adding: false));
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(3, 0), 0.5, snapping: false, adding: false));
         Assert.Contains(SketchNodes.NodesOf(store.State.Graph[sketch]), n => n.Name == "circle1");
-        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text.ToString());
         Assert.Equal(-70, ModelEdges.Projection.Stored(EdgeOf(store.State, sketch))!.Points[0].X, 9);
         // The first hole as it was stored: the sketch doesn't solve, so there is no other place to store it.
         Assert.Equal(new VectorValue(-20, -10, 0), Assert.IsType<Literal>(SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Name == "h1").Arguments["center"]).Value);
@@ -407,7 +407,7 @@ public sealed class ModelEdgeStateTests
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-50, 10), 0.5, snapping: false, adding: false));
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-48, 10), 0.5, snapping: false, adding: false));
         Assert.Equal(2, SketchNodes.NodesOf(store.State.Graph[sketch]).Count(n => n.Operation == "geometry.circle" && n.Name != "h1"));
-        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text.ToString());
         Assert.True(store.State.Told is null || store.State.Told.Afresh.Count == 0 || ReferenceEquals(store.State.Told, told));
     }
 
@@ -477,7 +477,7 @@ public sealed class ModelEdgeStateTests
         Assert.True(store.State.Evaluating);
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(10, 0), 0.5, snapping: false, adding: false));
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(13, 0), 0.5, snapping: false, adding: false));
-        Assert.True(store.State.Sketching!.Said?.Problem != true, store.State.Sketching.Said?.Text);
+        Assert.True(store.State.Sketching!.Said?.Problem != true, store.State.Sketching.Said?.Text.ToString());
         Assert.Equal(3, SketchNodes.NodesOf(store.State.Graph[sketch]).Count(n => n.Operation == "geometry.circle"));
         Assert.Equal(-30, ModelEdges.Projection.Stored(EdgeOf(store.State, sketch))!.Points[0].X, 9);
     }

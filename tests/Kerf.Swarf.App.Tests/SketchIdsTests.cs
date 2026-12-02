@@ -66,7 +66,7 @@ public sealed class SketchIdsTests
         var after = Entities(store.State, sketch);
         Assert.Equal(before.Count + 4, after.Count);
         Assert.Equal(after.Count, after.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text.ToString());
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class SketchIdsTests
         store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Mirror));
         store.Dispatch(s => SketchCommands.Click(s, new Point2D(0, 15), tolerance: 1, snapping: true, adding: false));
         await store.Settle();
-        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text.ToString());
         var after = Entities(store.State, sketch);
         Assert.Equal(5, after.Count);
         Assert.Equal(5, after.Distinct(StringComparer.OrdinalIgnoreCase).Count());
@@ -108,8 +108,8 @@ public sealed class SketchIdsTests
         var said = store.State.Sketching!.Said;
         Assert.NotNull(said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Nothing was drawn: Something in the sketch is called origin", said.Text, StringComparison.Ordinal);
-        Assert.EndsWith(". The sketch is as it was.", said.Text, StringComparison.Ordinal); // the cause says what to do; undo wouldn't help
+        Assert.StartsWith("Nothing was drawn: Something in the sketch is called origin", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith(". The sketch is as it was.", said.Text.ToString(), StringComparison.Ordinal); // the cause says what to do; undo wouldn't help
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class SketchIdsTests
         var said = store.State.Sketching!.Said;
         Assert.NotNull(said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Moved, but not joined: Something in the sketch is called origin", said.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Moved, but not joined: Something in the sketch is called origin", said.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class SketchIdsTests
         store.Dispatch(s => s.Sketching is { } m ? SketchCommands.Selecting(s, m, ["a"]) : s);
         store.Dispatch(s => SketchCommands.Delete(s, Registry));
         Assert.Equal(2, SketchNodes.NodesOf(store.State.Graph[id]).Count);
-        Assert.Contains("Nothing was deleted: two things in the sketch are called a,", store.State.Sketching?.Said?.Text, StringComparison.Ordinal);
+        Assert.Contains("Nothing was deleted: two things in the sketch are called a,", store.State.Sketching?.Said?.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

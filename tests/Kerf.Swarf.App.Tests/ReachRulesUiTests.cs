@@ -186,7 +186,7 @@ public sealed class ReachRulesUiTests
         var (window, view, _, moved) = await Plate();
         view.ShowKeys();
         await Settle(view);
-        view.KeysPage!.Give("Suppress the node", KeyChord.Parse("Shift+X")!);
+        view.KeysPage!.Give("node.suppress", KeyChord.Parse("Shift+X")!);
         await Settle(view);
         foreach (var title in new[] { "Suppress the node", "Unsuppress the node", MainView.SuppressToggle })
         {
@@ -195,8 +195,9 @@ public sealed class ReachRulesUiTests
 
         // The keys page shows it once, as the toggle.
         var rows = view.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name?.StartsWith("KeysRow.", StringComparison.Ordinal) == true).Select(p => p.Name).ToList();
-        Assert.Contains($"KeysRow.{MainView.SuppressToggle}", rows);
-        Assert.DoesNotContain("KeysRow.Suppress the node", rows);
+        Assert.Contains("KeysRow.node.suppress-toggle", rows);
+        Assert.DoesNotContain("KeysRow.node.suppress", rows);
+        Assert.DoesNotContain("KeysRow.node.unsuppress", rows);
 
         view.Graph.Focus();
         Press(window, Key.E, RawInputModifiers.Control);
@@ -215,15 +216,10 @@ public sealed class ReachRulesUiTests
     public async Task No_two_commands_share_a_default_key_but_a_toggles_states()
     {
         var (window, view, _, _) = await Plate();
-        var owners = new Dictionary<KeyChord, string>();
-        foreach (var item in view.PaletteCommands().Where(i => !KeyTable.Follows.ContainsKey(i.Key)).GroupBy(i => i.Key).Select(g => g.First()))
-        {
-            foreach (var chord in KeyChord.All(item.Default))
-            {
-                Assert.False(owners.TryGetValue(chord, out var had) && had != item.Key, $"{chord.Text} is both {had}'s and {item.Key}'s.");
-                owners[chord] = item.Key;
-            }
-        }
+        // One key, one command, in each context (KeyTable.Clash; A is Arc in a sketch and Show all in the view, two
+        // contexts); a toggle's states show its key, as the table's Follows has them.
+        Assert.Null(view.Keys.Clash());
+        Assert.All(view.PaletteCommands().Where(i => i.CommandId is not null), i => Assert.Equal(view.Keys.Shown(i.CommandId!, view.KeyLabels), i.Shortcut));
 
         window.Close();
     }
@@ -331,10 +327,6 @@ public sealed class ReachRulesUiTests
 
     [AvaloniaTheory]
     [InlineData(Key.Tab, RawInputModifiers.None)]
-    [InlineData(Key.Enter, RawInputModifiers.None)]
-    [InlineData(Key.Space, RawInputModifiers.None)]
-    [InlineData(Key.Up, RawInputModifiers.Alt)]
-    [InlineData(Key.Home, RawInputModifiers.None)]
     [InlineData(Key.Delete, RawInputModifiers.None)]
     [InlineData(Key.F1, RawInputModifiers.None)]
     [InlineData(Key.F2, RawInputModifiers.None)]
@@ -345,7 +337,6 @@ public sealed class ReachRulesUiTests
     [InlineData(Key.Z, RawInputModifiers.Control)]
     [InlineData(Key.S, RawInputModifiers.Control)]
     [InlineData(Key.W, RawInputModifiers.Control)]
-    [InlineData(Key.D1, RawInputModifiers.Control)]
     [InlineData(Key.OemPlus, RawInputModifiers.None)]
     public async Task Each_kind_of_key_that_cant_be_bound_is_refused_when_pressed_on_the_keys_page(Key key, RawInputModifiers modifiers)
     {
@@ -353,12 +344,14 @@ public sealed class ReachRulesUiTests
         view.ShowKeys();
         await Settle(view);
         var undos = view.Store.State.History.Undo.Count;
-        view.KeysPage!.Change("Fit the model in the view");
+        // A command of everywhere, where every one of these is fixed. D6's keys of a list (Enter, Space, the arrows, Home,
+        // Ctrl+1) given to it go into the view, where they may be given: OneTableUiTests.
+        view.KeysPage!.Change("node.duplicate");
         Press(window, key, modifiers);
         await Settle(view);
         Assert.False(view.KeysPage!.Capturing);
         Assert.StartsWith("Not given:", view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysSaid").Text, StringComparison.Ordinal);
-        Assert.Equal("F", view.PaletteCommands().First(i => i.Title == "Fit the model in the view").Shortcut);
+        Assert.Equal("Ctrl+D", view.PaletteCommands().First(i => i.CommandId == "node.duplicate").Shortcut);
         Assert.Equal(undos, view.Store.State.History.Undo.Count); // nothing else took the key
         window.Close();
     }
@@ -369,7 +362,7 @@ public sealed class ReachRulesUiTests
         var (window, view, _, _) = await Plate();
         view.ShowKeys();
         await Settle(view);
-        view.KeysPage!.Give("Fit the model in the view", KeyChord.Parse("J")!);
+        view.KeysPage!.Give("view.fit", KeyChord.Parse("J")!);
         view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "KeysClose").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Settle(view);
         var session = view.Model.Session;

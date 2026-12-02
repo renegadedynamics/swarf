@@ -121,7 +121,7 @@ public sealed class SuppressUiTests
         var s = view.Store.State;
         Assert.True(s.Graph[moved].Suppressed);
         Assert.Same(s.ResultOf(plate), Assert.IsType<OffValue>(s.ResultOf(moved)).Passed);
-        Assert.Contains("is suppressed; showing the model without it", State.Shown.For(s)!.Note, StringComparison.Ordinal);
+        Assert.Contains("is suppressed; showing the model without it", State.Shown.For(s)!.Note?.ToString(), StringComparison.Ordinal);
         Assert.True(Has(view, "OffNote"));
         window.KeyPress(Key.E, RawInputModifiers.Control, PhysicalKey.E, null);
         await Settle(view);

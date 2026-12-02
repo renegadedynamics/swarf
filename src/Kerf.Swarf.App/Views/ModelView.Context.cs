@@ -22,6 +22,8 @@ public sealed partial class ModelView
 {
     // The rest of the model's items, by shape, so moving the selection from step to step meshes and builds it once: the
     // model's end is the same shape however many of its steps are looked at. One that failed isn't kept.
+    private const string ModelBehindTip = "Show the rest of the model, ghosted, behind the selected node: the model as it finally is";
+
     private static readonly ConditionalWeakTable<ModelShape, Dictionary<string, Task<SceneItem>>> ContextItems = new();
 
     /// <summary>For tests: whether meshing a shape for the rest of the model fails, as Kerf's triangulation might.</summary>
@@ -60,7 +62,7 @@ public sealed partial class ModelView
     /// <summary>The switch for the rest of the model, beside the view's others, and the list of bodies.</summary>
     private void MakeContextControls()
     {
-        _modelBehindView = Toggle("ModelBehind", "Model", "Show the rest of the model, ghosted, behind the selected node: the model as it finally is", "Model: the rest of the model", keys: "G");
+        _modelBehindView = Toggle("ModelBehind", "Model", ModelBehindTip, "Model: the rest of the model");
         _modelBehindView.IsCheckedChanged += (_, _) =>
         {
             if (_modelBehindView.IsChecked is { } on && on != _store.State.View.ModelBehind)
@@ -269,7 +271,7 @@ public sealed partial class ModelView
         if (shown.Context.Count > 0 && _contextProblem is null)
         {
             var of = shown.ContextOf is { } end ? Telling.Name(s.Graph, end) : "the model";
-            parts.Add($"the rest of the model ({of}) ghosted behind it ({Ui.Keys("G")} hides it)");
+            parts.Add($"the rest of the model ({of}) ghosted behind it" + (Keys.Of("view.model-behind") is { } g ? $" ({g} hides it)" : ""));
         }
 
         if (_contextProblem is { } problem)
@@ -280,14 +282,14 @@ public sealed partial class ModelView
 
         if (shown.ContextNote is { } note)
         {
-            parts.Add(note);
+            parts.Add(Keys.Fill(note));
         }
 
         var hidden = _bodies.Bodies.Count(b => b.Hidden);
         if (hidden > 0)
         {
             parts.Add($"{hidden} bod{(hidden == 1 ? "y" : "ies")} hidden in the view, still part of the model: measured in its size and " +
-                      $"checked against the bed, left out of an export ({Ui.Keys("A")} shows all)");
+                      "checked against the bed, left out of an export" + (Keys.Of("view.show-all") is { } a ? $" ({a} shows all)" : ""));
         }
 
         var pinsHidden = Measures.Pinned.Count(p => p.Picks.Any(Session.Concealed));

@@ -14,27 +14,28 @@ public sealed partial class MainView
     /// </summary>
     private IEnumerable<PaletteItem> SketchToolCommands()
     {
-        foreach (var (tool, label, _, _, keys) in ModelView.SketchTools)
+        // Each tool's keys are the key table's (its sketching rows), so a key the maker changes is the one the words name.
+        foreach (var (tool, label) in ModelView.SketchTools)
         {
+            var keys = _keys.Shown(SwarfKeys.Tool(tool), _labels);
             yield return new PaletteItem($"Sketch: {label}", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.Tool(s, tool)),
-                Description: $"{ToolDescription(tool)} In sketch mode, press {keys}.");
+                Description: $"{ToolDescription(tool)}{(keys is null ? "" : $" In sketch mode, press {Ui.Keys(keys)}.")}", Command: SwarfKeys.Tool(tool));
         }
 
-        // Pattern and offset (C20): from the bar and here, with no letter of their own; Pattern in a line's Shift+I is a
-        // command key (KeyTable.Added), so the palette shows it beside the entry and the maker can change it.
+        // Pattern and offset (C20): from the bar and here; Pattern in a line has Shift+I, a row of the key table as any.
         foreach (var (tool, label, _) in ModelView.CopyingTools)
         {
             yield return new PaletteItem($"Sketch: {label}", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.Tool(s, tool)),
-                Description: $"{ToolDescription(tool)} Select what to copy first.");
+                Description: $"{ToolDescription(tool)} Select what to copy first.", Command: SwarfKeys.Tool(tool));
         }
 
         yield return new PaletteItem("Sketch: Mirror about the X axis", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.MirrorAboutAxis(s, horizontal: true)),
-            Description: "Mirror what's selected in the sketch about the X axis, through the origin: a fixed construction line is drawn along it.");
+            Description: "Mirror what's selected in the sketch about the X axis, through the origin: a fixed construction line is drawn along it.", Command: "sketch.mirror-x");
         yield return new PaletteItem("Sketch: Mirror about the Y axis", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.MirrorAboutAxis(s, horizontal: false)),
-            Description: "Mirror what's selected in the sketch about the Y axis, through the origin: a fixed construction line is drawn along it.");
+            Description: "Mirror what's selected in the sketch about the Y axis, through the origin: a fixed construction line is drawn along it.", Command: "sketch.mirror-y");
         yield return new PaletteItem("Sketch: Polygon round its circle, or in it", "Sketch", Icons.PenLine,
             () => ChooseSketchTool(s => SketchCommands.Circumscribe(s, s.Sketching is { Circumscribed: false })),
-            Description: "Whether the Polygon tool's sides touch its construction circle (sized across the flats, as a nut is) or its corners lie on it (across the corners).");
+            Description: "Whether the Polygon tool's sides touch its construction circle (sized across the flats, as a nut is) or its corners lie on it (across the corners).", Command: "sketch.polygon-circumscribed");
     }
 
     /// <summary>

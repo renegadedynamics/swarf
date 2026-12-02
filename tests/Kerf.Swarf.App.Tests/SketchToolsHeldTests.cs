@@ -62,8 +62,8 @@ public sealed class SketchToolsHeldTests
         var m = store.State.Sketching!;
         Assert.Empty(m.Chosen);
         Assert.Equal(SketchTool.Select, m.Tool); // nothing left to mirror
-        Assert.Contains("line1", m.Said!.Text, StringComparison.Ordinal);
-        Assert.Contains("no longer in the sketch", m.Said.Text, StringComparison.Ordinal);
+        Assert.Contains("line1", m.Said!.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("no longer in the sketch", m.Said.Text.ToString(), StringComparison.Ordinal);
 
         await Click(store, 0, 15); // the axis: before, Kerf threw "The sketch has no entity 'line1'"
         Assert.DoesNotContain("line1", Text(store.State));
@@ -84,7 +84,7 @@ public sealed class SketchToolsHeldTests
         await Run(store, Commands.Undo);
         Assert.Equal(["p"], store.State.Sketching!.Chosen);
         Assert.Equal(SketchTool.Mirror, store.State.Sketching!.Tool);
-        Assert.Contains("line1", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("line1", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         await Click(store, 0, 15);
         Assert.Contains("symmetric p point1 about axis", Text(store.State));
     }
@@ -106,8 +106,8 @@ public sealed class SketchToolsHeldTests
         var m = store.State.Sketching!;
         Assert.Empty(m.Chosen);
         Assert.Equal(SketchTool.Fillet, m.Tool);
-        Assert.Contains("Fillet started again", m.Said!.Text, StringComparison.Ordinal);
-        Assert.Contains("line2", m.Said.Text, StringComparison.Ordinal);
+        Assert.Contains("Fillet started again", m.Said!.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("line2", m.Said.Text.ToString(), StringComparison.Ordinal);
 
         await Click(store, 21, 1); // where the radius would have been set: now only a click on nothing
         Assert.DoesNotContain("arc", Text(store.State));
@@ -129,7 +129,7 @@ public sealed class SketchToolsHeldTests
             return Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Without(sketch, ids["a"])));
         });
         Assert.Empty(store.State.Sketching!.Clicks);
-        Assert.Contains("Fillet started again", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Fillet started again", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         await Click(store, 20, 10, snapping: false);
         Assert.Equal("b", store.State.Sketching!.Clicks.Single().Reference);
     }
@@ -146,8 +146,8 @@ public sealed class SketchToolsHeldTests
         Assert.Null(store.State.Sketching!.Said); // nothing held, so nothing started again
         await Click(store, x, y);
         var text = Text(store.State);
-        Assert.False(store.State.Sketching!.Said!.Problem, store.State.Sketching!.Said!.Text);
-        Assert.Contains(tool == SketchTool.Trim ? "Trimmed" : "Extended", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.False(store.State.Sketching!.Said!.Problem, store.State.Sketching!.Said!.Text.ToString());
+        Assert.Contains(tool == SketchTool.Trim ? "Trimmed" : "Extended", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("line1", text);
 
         await Run(store, Commands.Undo);
@@ -183,8 +183,8 @@ public sealed class SketchToolsHeldTests
         Assert.Equal(tool, m.Tool);
         Assert.Empty(m.Clicks);
         Assert.Null(m.Size); // a size typed for the shape that was started goes with it
-        Assert.Contains("started again", m.Said!.Text, StringComparison.Ordinal);
-        Assert.Contains("line1", m.Said.Text, StringComparison.Ordinal);
+        Assert.Contains("started again", m.Said!.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("line1", m.Said.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal("", Text(store.State).Trim());
 
         // The tool goes on from scratch: a tangent arc needs an end to start from, and there's none; the rest start.

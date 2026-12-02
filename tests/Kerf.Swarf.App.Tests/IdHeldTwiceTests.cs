@@ -101,7 +101,7 @@ public sealed class IdHeldTwiceTests
         Assert.Null(SketchCommands.DeletionOf(drawing, Registry));
         var deleted = SketchCommands.Delete(drawing, Registry);
         Assert.Same(s.Graph, deleted.Graph);
-        SaysTwice(deleted.Sketching?.Said?.Text);
+        SaysTwice(deleted.Sketching?.Said?.Text.ToString());
         Assert.True(deleted.Sketching!.Said!.Problem);
         Assert.Equal((null, Commands.HeldTwice(s.Graph)), SketchCommands.Redrawn(s, sketch.Id, (k, _) => k));
     }

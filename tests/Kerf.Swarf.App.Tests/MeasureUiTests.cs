@@ -394,7 +394,7 @@ public sealed class MeasureUiTests
         if (view.Model.Measures.Current is { Readings.Count: > 0 } current)
         {
             Assert.DoesNotContain("drilled", current.Title, StringComparison.Ordinal);
-            Assert.Contains("being worked out", current.Note, StringComparison.Ordinal);
+            Assert.Contains("being worked out", current.Note?.ToString(), StringComparison.Ordinal);
         }
 
         gate.SetResult();
@@ -800,7 +800,7 @@ public sealed class MeasureUiTests
 
         var m = view.Model.Measures.Current!;
         Assert.Equal("20 mm", m.Readings[0].Figures[0].Text); // the model's, not stretched by exploding
-        Assert.Contains("Exploded", m.Note, StringComparison.Ordinal);
+        Assert.Contains("Exploded", m.Note?.ToString(), StringComparison.Ordinal);
         var offset = view.Model.Session.Scene.OffsetOf(block.Id.Value);
         Assert.NotEqual(System.Numerics.Vector3.Zero, offset);
         var mark = Assert.Single(view.Model.Session.Measures);

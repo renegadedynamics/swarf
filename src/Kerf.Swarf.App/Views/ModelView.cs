@@ -212,7 +212,7 @@ public sealed partial class ModelView : UserControl
         _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z", "Section box"],
                           "A section plane or box, with its cut faces filled and hatched; drag its handles in the view", "Section");
         _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
-        _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective", keys: "5");
+        _orthographic = Toggle("Orthographic", "Orthographic", OrthographicTip);
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted", "Tool: a Boolean's tool, ghosted in the view");
         MakeContextControls();
@@ -235,7 +235,7 @@ public sealed partial class ModelView : UserControl
         };
         AutomationProperties.SetLabeledBy(_explode, _exploding.Children[0]); // the slider is called by the word beside it
         _exploding.Children[0].VerticalAlignment = VerticalAlignment.Center;
-        ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces), and the shapes ghosted round a focused one (Q focuses)");
+
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
         _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
         _orthographic.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Orthographic = _orthographic.IsChecked == true }));
@@ -307,9 +307,10 @@ public sealed partial class ModelView : UserControl
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
         // The tools wrap onto a second line in a narrow view rather than push Finish out of sight.
         var tools = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (tool, label, _, _, key) in SketchTools)
+        // Their keys are the key table's, named once the window has it (ShowToolKeys).
+        foreach (var (tool, label) in SketchTools)
         {
-            var button = Toggle($"Sketch{tool}", label, null, keys: key);
+            var button = Toggle($"Sketch{tool}", label, null);
             button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
             _tools[tool] = button;
             tools.Children.Add(button);
@@ -687,6 +688,71 @@ public sealed partial class ModelView : UserControl
     /// <summary>What's picked, measured, and the measurements kept on screen: the view's, never the document's.</summary>
     public ViewMeasures Measures { get; } = new();
 
+    /// <summary>The window's keys as the maker reads them, for the words and tooltips here that name a key (the status
+    /// line, the problems' buttons, the measure panel): set by the window, and shown again whenever they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= KeysChanged;
+            _keyNames = value;
+            Measures.Keys = value;
+            Problems.Keys = value;
+            value.Changed += KeysChanged;
+            KeysChanged();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // What sketch mode said that was last announced, so it is announced once.
+    private SketchSaid? _announcedSaid;
+
+    private const string OrthographicTip = "Parallel lines stay parallel, as in a drawing, rather than perspective";
+
+    // The view's own buttons that name a key: named as the keys are now, a key taken away named no more.
+    private void ShowViewKeys()
+    {
+        static void Accelerator(Control c, string? keys)
+        {
+            if (keys is null)
+            {
+                c.ClearValue(AutomationProperties.AcceleratorKeyProperty);
+            }
+            else
+            {
+                AutomationProperties.SetAcceleratorKey(c, keys);
+            }
+        }
+
+        string? Clause(string command, string does) => Keys.Of(command) is { } k ? $"{k} {does}" : null;
+        var peel = new[] { Clause("view.peel", "peels the face under the cursor"), Clause("view.isolate", "isolates the picked faces") }.OfType<string>().ToList();
+        ToolTip.SetTip(_showAll, "Show the faces peeled away" + (peel.Count > 0 ? $" ({string.Join(", ", peel)})" : "") +
+                                 ", and the shapes ghosted round a focused one" + (Keys.Of("view.focus") is { } q ? $" ({q} focuses)" : ""));
+        var ortho = Keys.Of("view.orthographic");
+        _orthographic.Explained(OrthographicTip, ortho);
+        Accelerator(_orthographic, ortho);
+        if (_modelBehindView is { } behind)
+        {
+            var g = Keys.Of("view.model-behind");
+            behind.Explained(ModelBehindTip, g);
+            Accelerator(behind, g);
+        }
+    }
+
+    // Whatever names a key once (a tooltip) names it again; the status line is worked out afresh.
+    private void KeysChanged()
+    {
+        ShowViewKeys();
+        ShowCount();
+        ShowStatus();
+        if (_store.State.Sketching is not null)
+        {
+            UpdateSketchMode();
+        }
+    }
+
     private IReadOnlyList<MeasureMark> _measureMarks = [];
 
     /// <summary>
@@ -978,8 +1044,9 @@ public sealed partial class ModelView : UserControl
         _count.Content = p.Items.Count > 0
             ? new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.CircleAlert, 12, colour), label } }
             : label;
-        ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys(MainView.NextProblemKeys)} steps to the next, " +
-                               $"{Ui.Keys(MainView.PreviousProblemKeys)} the previous)");
+        var (nextKeys, previousKeys) = (Keys.Of("problems.next"), Keys.Of("problems.previous"));
+        ToolTip.SetTip(_count, "The model's problems: open or close the list" +
+                               (nextKeys is null && previousKeys is null ? "" : $" ({string.Join(", ", new[] { nextKeys is null ? null : $"{nextKeys} steps to the next", previousKeys is null ? null : $"{previousKeys} the previous" }.OfType<string>())})"));
 
         _off.IsVisible = p.Off is not null;
         if (p.Off is { } off)
@@ -988,7 +1055,7 @@ public sealed partial class ModelView : UserControl
             words.Name = "SuppressedCountText";
             _off.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.ToggleLeft, 12, Tokens.Muted), words } };
             _off.Named($"{off}: select the next suppressed node");
-            ToolTip.SetTip(_off, $"{off}. The model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}. Press to select the next suppressed node, then switch it back on in the inspector, or {Ui.Keys("Ctrl+E")}.");
+            ToolTip.SetTip(_off, $"{off}. The model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}. Press to select the next suppressed node, then switch it back on in the inspector{(Keys.Of("node.suppress-toggle") is { } toggle ? $", or {toggle}" : "")}.");
         }
     }
 
@@ -1147,22 +1214,22 @@ public sealed partial class ModelView : UserControl
         var items = new List<PaletteItem>
         {
             new("Grid, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Grid = !_surroundings.Grid },
-                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier."),
+                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier.", Command: "view.grid"),
             new("Origin and axes, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Origin = !_surroundings.Origin },
-                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden."),
+                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden.", Command: "view.origin"),
             new("Printer bed, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Bed = !_surroundings.Bed },
-                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit."),
+                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit.", Command: "view.bed"),
             new("Printer bed centred on the origin", "View", Icons.Search,
-                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }),
+                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }, Command: "view.bed-centred"),
             new("Printer bed with its front-left corner at the origin", "View", Icons.Search,
                 () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Corner } },
-                Description: "As most printers number their beds: X to the right, Y to the back."),
+                Description: "As most printers number their beds: X to the right, Y to the back.", Command: "view.bed-corner"),
             new("Printer bed: a size of your own", "View", Icons.Search, () =>
             {
                 ChoosePrinter(PrinterBed.Common.Count);
                 _bedWidth.Focus();
                 _bedWidth.SelectAll();
-            }, Description: "Type your bed's width, depth and build height in millimetres, under the view."),
+            }, Description: "Type your bed's width, depth and build height in millimetres, under the view.", Command: "view.bed-own"),
         };
         for (var i = 0; i < PrinterBed.Common.Count; i++)
         {
@@ -1208,6 +1275,41 @@ public sealed partial class ModelView : UserControl
     // An option of the view's bar, called by its words (or <paramref name="said"/>, where two would read the same), its
     // key, if it has one, given as its accelerator key, and its tooltip its help.
     // A tooltip of none, where it would only say the words and the key ("Line (L)"): shown so, with no help.
+    /// <summary>
+    /// Names each sketch tool's keys on its button, as the key table has them now (<paramref name="keysOf"/>, a command id's
+    /// keys as the maker reads them, or null for none): the window calls it once it has the table, and again whenever the
+    /// maker changes a key, so a button never names a key that does something else.
+    /// </summary>
+    public void ShowToolKeys(Func<string, string?> keysOf)
+    {
+        foreach (var (tool, label) in SketchTools)
+        {
+            var keys = keysOf(SwarfKeys.Tool(tool));
+            _tools[tool].Tip(label, keys);
+            Accelerator(_tools[tool], keys);
+        }
+
+        foreach (var (tool, _, tip) in CopyingTools)
+        {
+            var keys = keysOf(SwarfKeys.Tool(tool));
+            _tools[tool].Explained(tip, keys);
+            Accelerator(_tools[tool], keys);
+        }
+
+        // A key taken away is no longer named to assistive technology either.
+        static void Accelerator(Control button, string? keys)
+        {
+            if (keys is null)
+            {
+                button.ClearValue(AutomationProperties.AcceleratorKeyProperty);
+            }
+            else
+            {
+                AutomationProperties.SetAcceleratorKey(button, keys);
+            }
+        }
+    }
+
     private static ToggleButton Toggle(string name, string text, string? tip, string? said = null, string? keys = null)
     {
         var toggle = new ToggleButton { Content = text, Name = name, FontSize = Tokens.TextSmall, Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(Tokens.RadiusS) };
@@ -1439,7 +1541,9 @@ public sealed partial class ModelView : UserControl
         {
             if (Session.Hover.Top is not { } hover || whole.Items.FirstOrDefault(i => i.Id == hover.Element.Item)?.Node is not { } node)
             {
-                return "Point at one of the shapes shown and press Q to focus on it, or select it in the graph and focus on it there.";
+                return Keys.Of("view.focus") is { } focus
+                    ? $"Point at one of the shapes shown and press {focus} to focus on it, or select it in the graph and focus on it there."
+                    : "Select one of the shapes shown in the graph and focus on it there.";
             }
 
             _store.Dispatch(st => Commands.Focus(Commands.Select(st, node), whole.Node));
@@ -1597,14 +1701,18 @@ public sealed partial class ModelView : UserControl
         _modelBehind.IsChecked = _store.State.View.ModelBehindSketch;
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
-        _sketchHint.Text = frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint;
+        // A key the state names by a placeholder is named as the maker's keys are now (KeyText).
+        _sketchHint.Text = Keys.Fill(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint);
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
-        ToolTip.SetTip(_sketchHint, mode.Said?.Detail);
-        if (mode.Said is { } said && frame is not null)
+        ToolTip.SetTip(_sketchHint, mode.Said?.Detail is { } detail ? Keys.Fill(detail) : null);
+        // What sketch mode says, once, when it says it: never again because a key or its label changed (the bar's words
+        // are named again then, quietly), so a screen reader isn't told a refusal twice.
+        if (mode.Said is { } said && frame is not null && !ReferenceEquals(said, _announcedSaid))
         {
-            Announcer.Say(this, said.Text, urgent: said.Problem); // what sketch mode says, once; a refusal at once
+            _announcedSaid = said;
+            Announcer.Say(this, Keys.Fill(said.Text), urgent: said.Problem); // a refusal at once
         }
 
         DescribeView();
@@ -2184,7 +2292,7 @@ public sealed partial class ModelView : UserControl
             }
             else
             {
-                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
+                parts.Add(shown.Note is { } shownNote ? Keys.Fill(shownNote) : $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
             }
 
             // Several selected (C15): how many, the view showing the primary's model, as it always shows one node's.
@@ -2238,7 +2346,8 @@ public sealed partial class ModelView : UserControl
         if (Measures.Pinned.Count is var pinned and > 0)
         {
             var followed = Measures.Pinned.Count(p => p.Followed);
-            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")} ({Ui.Keys("Shift+M")} clears)");
+            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")}" +
+                      (Keys.Of("measure.clear") is { } clears ? $" ({clears} clears)" : ""));
         }
 
         if (_surroundings.Problem is { } kept)

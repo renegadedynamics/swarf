@@ -411,10 +411,12 @@ public sealed class BannerKeysUiTests
             Assert.True(selected == view.Store.State.Selected, $"{name} on a body's eye moved the selection.");
         }
 
+        // Nor do the view's one-character keys (C15's keys step 1, *proposed*): they act only with the view or the graph
+        // focused, so 5 on an eye switches nothing (it used to switch to orthographic).
         view.Model.BodiesPanel.GetVisualDescendants().OfType<Button>().First().Focus();
         var orthographic = view.Store.State.View.Orthographic;
         await Press(window, view, Key.D5, RawInputModifiers.None, PhysicalKey.Digit5);
-        Assert.NotEqual(orthographic, view.Store.State.View.Orthographic);
+        Assert.Equal(orthographic, view.Store.State.View.Orthographic);
         window.Close();
     }
 

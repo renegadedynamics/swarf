@@ -176,7 +176,7 @@ public sealed class SketchConstraintTests
         var last = Text(store.State).Split('\n')[^1];
         var word = relation == "on-within" ? "on" : relation;
         Assert.True(last.StartsWith(word + " ", StringComparison.Ordinal) ||
-                    relation == "collinear" && last.StartsWith("parallel ", StringComparison.Ordinal) && said?.Text.StartsWith("Collinear added as Parallel", StringComparison.Ordinal) == true,
+                    relation == "collinear" && last.StartsWith("parallel ", StringComparison.Ordinal) && said?.Text.ToString().StartsWith("Collinear added as Parallel", StringComparison.Ordinal) == true,
                     $"{r.Name} on {selection} wrote \"{last}\"");
         Assert.DoesNotContain("Not solved", SketchView.Of(store.State, store.State.Sketching.Node)!.State);
     }
@@ -214,7 +214,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["el", "c"]));
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "tangent"));
         await store.Settle();
-        Assert.True(store.State.Sketching!.Said is { Problem: true }, store.State.Sketching.Said?.Text);
+        Assert.True(store.State.Sketching!.Said is { Problem: true }, store.State.Sketching.Said?.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -243,7 +243,7 @@ public sealed class SketchConstraintTests
 
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a"]));
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "edit"));
-        Assert.StartsWith("Change value needs one dimension selected, and a line is selected.", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Change value needs one dimension selected, and a line is selected.", store.State.Sketching!.Said!.Text.ToString());
     }
 
     [Fact]
@@ -261,7 +261,7 @@ public sealed class SketchConstraintTests
         // With nothing selected too; and the next thing done takes it away.
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, []));
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "radius"));
-        Assert.Contains("nothing is selected", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("nothing is selected", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         store.Dispatch(SketchCommands.Escape);
         Assert.Null(store.State.Sketching!.Said);
     }
@@ -275,7 +275,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "vertical"));
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Vertical wasn't added: the sketch couldn't be solved with it.", said.Text);
+        Assert.StartsWith("Vertical wasn't added: the sketch couldn't be solved with it.", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -287,7 +287,7 @@ public sealed class SketchConstraintTests
         var before = Text(store.State);
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "parallel")); // both are horizontal already
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.StartsWith("Parallel wasn't added: it already holds", said.Text);
+        Assert.StartsWith("Parallel wasn't added: it already holds", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -302,7 +302,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear"));
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.False(said.Problem, said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
         Assert.Equal("Collinear added as Parallel: the lines are joined, so Parallel puts them in line, and Collinear would repeat the join.", said.Text);
         Assert.EndsWith("\nparallel a b", Text(store.State));
         var b = Assert.IsType<SketchLine>(SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.Solution.Entity("b"));
@@ -336,8 +336,8 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.False(said.Problem, said.Text);
-        Assert.StartsWith("Fix added; On: p on l was taken away", said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
+        Assert.StartsWith("Fix added; On: p on l was taken away", said.Text.ToString());
         Assert.Equal([new SketchTaken(store.State.Graph.Nodes[0].Id, "On: p on l", "on p l", "Fix")], said.Taken);
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
         var text = Text(store.State);
@@ -361,8 +361,8 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
         await store.Settle();
         var said = store.State.Sketching!.Said!;
-        Assert.DoesNotContain("on1", said.Text, StringComparison.Ordinal);
-        Assert.Contains("On: p on l was taken away", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("on1", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("On: p on l was taken away", said.Text.ToString(), StringComparison.Ordinal);
         var taken = Assert.Single(said.Taken);
         Assert.Equal("On: p on l was taken away when you added Fix, as Fix holds what it held. Put it back to keep both: " +
                      "the sketch then warns that part of what they hold is held twice. Or undo, to have neither.", SketchCommands.TakenText(taken));
@@ -408,8 +408,8 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.False(said.Problem, said.Text);
-        Assert.StartsWith("Fix added; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand.", said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
+        Assert.StartsWith("Fix added; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand.", said.Text.ToString());
         Assert.Empty(said.Taken);
         var text = Text(store.State);
         Assert.EndsWith("\nfix p", text);
@@ -428,7 +428,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear")); // level and joined: in line already
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Collinear wasn't added: it already holds", said.Text);
+        Assert.StartsWith("Collinear wasn't added: it already holds", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -444,7 +444,7 @@ public sealed class SketchConstraintTests
         Assert.EndsWith("\nlength top", Text(store.State));
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.False(said.Problem);
-        Assert.StartsWith("Length added driven", said.Text);
+        Assert.StartsWith("Length added driven", said.Text.ToString());
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
     }
 
@@ -465,7 +465,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "distance"));
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Distance between two lines is the gap between parallel lines, and a and b aren't parallel. Make them parallel first", said.Text);
+        Assert.StartsWith("Distance between two lines is the gap between parallel lines, and a and b aren't parallel. Make them parallel first", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -482,7 +482,7 @@ public sealed class SketchConstraintTests
         await store.Settle();
         Assert.EndsWith("\nparallel a b\ndistance a b = 9.95 mm", Text(store.State));
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
-        Assert.StartsWith("Distance added with Parallel", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Distance added with Parallel", store.State.Sketching!.Said!.Text.ToString());
 
         // Held parallel already: only the distance.
         store = await Sketching("line a (0, 0) (30, 3)\nline b (0, 10) (30, 13)\nparallel a b");
@@ -499,6 +499,6 @@ public sealed class SketchConstraintTests
         var store = await Sketching(Loose);
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["c.center", "d.center"])); // level: no vertical distance
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "vdistance"));
-        Assert.StartsWith("Vertical distance wasn't added: it measures nothing now", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Vertical distance wasn't added: it measures nothing now", store.State.Sketching!.Said!.Text.ToString());
     }
 }

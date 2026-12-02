@@ -77,8 +77,9 @@ public sealed class SketchSymbolTests
     public void Every_tools_name_key_and_hint_is_in_the_apps_typeface()
     {
         var inter = new Typeface(new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter")).GlyphTypeface;
-        foreach (var (tool, label, _, _, keys) in Views.ModelView.SketchTools)
+        foreach (var (tool, label) in Views.ModelView.SketchTools)
         {
+            var keys = KeyTable.Defaults.Shown(SwarfKeys.Tool(tool));
             Shown(inter, $"{label} ({keys})", "A tool's button");
             foreach (var round in new[] { false, true })
             {

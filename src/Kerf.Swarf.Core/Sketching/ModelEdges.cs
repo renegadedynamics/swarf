@@ -278,7 +278,7 @@ public static class ModelEdges
                     Ellipse when refused.Words.Contains("edge-on", StringComparison.Ordinal) =>
                         "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge.",
                     Ellipse => "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to " +
-                               "it), or a straight edge; or draw an ellipse of the sketch's own (Ellipse, Shift+C), held by its dimensions, which won't " +
+                               "it), or a straight edge; or draw an ellipse of the sketch's own (the Ellipse tool), held by its dimensions, which won't " +
                                "follow the model.",
                     _ => "Pick a straight edge, or a circle or an arc that lies parallel to the sketch's plane.",
                 },

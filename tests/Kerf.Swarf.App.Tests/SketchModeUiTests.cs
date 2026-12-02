@@ -82,7 +82,7 @@ public sealed class SketchModeUiTests
         await Settle(view);
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await Settle(view);
-        Assert.StartsWith("A spline needs 3 or more control points", view.Store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.StartsWith("A spline needs 3 or more control points", view.Store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Contains("A spline needs 3", Find<TextBlock>(view, "SketchHint").Text);
         view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(25, 30), 0.5, snapping: false, adding: false));
         await Settle(view);
@@ -447,7 +447,7 @@ public sealed class SketchModeUiTests
         Assert.Null(view.Store.State.Sketching!.Editing);
         Assert.Null(view.Model.Session.Entry);
         Assert.Contains("length bottom = 40 mm", Text(view, sketch));
-        Assert.StartsWith("Nothing was changed", view.Store.State.Sketching.Said!.Text);
+        Assert.StartsWith("Nothing was changed", view.Store.State.Sketching.Said!.Text.ToString());
         window.Close();
     }
 
@@ -623,7 +623,7 @@ public sealed class SketchModeUiTests
         await Settle(view);
         Assert.Null(view.Store.State.Sketching!.Editing);
         Assert.Contains("length bottom = 40 mm", Text(view, sketch));
-        Assert.StartsWith("Nothing was changed: \"7\" wasn't kept.", view.Store.State.Sketching.Said?.Text);
+        Assert.StartsWith("Nothing was changed: \"7\" wasn't kept.", view.Store.State.Sketching.Said?.Text.ToString());
         Assert.StartsWith("Nothing was changed", Find<TextBlock>(view, "SketchHint").Text);
 
         session.PointerDown(empty.X, empty.Y, Kerf.Swarf.Viewer.PointerButton.Left);

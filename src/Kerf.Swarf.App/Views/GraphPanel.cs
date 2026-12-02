@@ -46,6 +46,37 @@ public sealed partial class GraphPanel : UserControl
 
     /// <param name="store">The store.</param>
     /// <param name="addNode">Opens the palette to add a node: after the selected node, or (given) at the end of a block.</param>
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key: the rows built again
+    /// whenever they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= ShowKeys;
+            _keyNames = value;
+            value.Changed += ShowKeys;
+            ShowKeys();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // The suppressed tags shown now, whose tooltips name a key: named again when the keys change, the rows never rebuilt
+    // for it (that would take a name being typed away from under the maker).
+    private readonly List<Control> _suppressedTags = [];
+
+    private string SuppressedTip() =>
+        $"Suppressed: the model is worked out without it, as if it were deleted, and every value it has is kept. Switch it back on in the inspector{(Keys.Of("node.suppress-toggle") is { } toggle ? $", or {toggle}" : "")}.";
+
+    private void ShowKeys()
+    {
+        foreach (var tag in _suppressedTags)
+        {
+            ToolTip.SetTip(tag, SuppressedTip());
+        }
+    }
+
     public GraphPanel(AppStore store, Action<(NodeId Owner, string Block)?> addNode)
     {
         _store = store;
@@ -181,6 +212,7 @@ public sealed partial class GraphPanel : UserControl
     /// <summary>Builds the nodes again from the state. Graphs are small, so this is simple and quick enough.</summary>
     private void Rebuild()
     {
+        _suppressedTags.Clear();
         // Where each row was drawn, to slide the rows from there to their new places (pushing).
         var before = _animate ? _views.ToDictionary(v => v.Key, v => Top(v.Value)) : null;
         _animate = false;
@@ -553,8 +585,13 @@ public sealed partial class GraphPanel : UserControl
             var word = Ui.Text(off, Tokens.TextSmall, Tokens.Muted, suppressed ? FontWeight.SemiBold : FontWeight.Normal);
             word.VerticalAlignment = VerticalAlignment.Center;
             var tag = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { mark, word }, Name = $"{(suppressed ? "Suppressed" : "OffWith")}{path}" };
+            if (suppressed)
+            {
+                _suppressedTags.Add(tag);
+            }
+
             ToolTip.SetTip(tag, suppressed
-                ? $"Suppressed: the model is worked out without it, as if it were deleted, and every value it has is kept. Switch it back on in the inspector, or {Ui.Keys("Ctrl+E")}."
+                ? SuppressedTip()
                 : $"Off with {off["off with ".Length..]}: it needs what that suppressed node gave, so it is left out too, handing on what it worked on. It comes back when that node is switched back on.");
             name.Children.Add(tag);
             grid.Opacity = suppressed ? 0.5 : 0.7;

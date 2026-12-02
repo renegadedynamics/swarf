@@ -6,12 +6,13 @@ using Kerf.Swarf.Theme;
 namespace Kerf.Swarf.Docs;
 
 /// <summary>
-/// The guide's page of every key (reference/shortcuts), grouped by where each works. No one place in the code knows
-/// them all: the palette knows its commands' shortcuts, and the rest are cases in the key handlers (MainView's OnKey,
-/// the palette's, the problems list's, naming in the graph, text boxes). So the page is written here by hand, taking
-/// each palette command's keys and title from the palette itself, and two checks keep it in step, failing the guide's
-/// build: every palette command with a shortcut is on the page, and every key a handler under src/ acts on is on the
-/// page, in the section for where it works. A key added to the code and not here stops the build, saying which.
+/// The guide's page of every key (reference/shortcuts), grouped by where each works. The window's keys are one table
+/// (KeyTable, Swarf's own in SwarfKeys); the keys a modal owner takes (a box being typed in, a handle, the palette's own
+/// list, the problems list) are cases in their handlers. So the page is written here by hand, taking each palette
+/// command's keys and title from the palette itself, and three checks keep it in step, failing the guide's build: every
+/// palette command with a key is on the page; every row of Swarf's own table is; and every key a handler under src/ acts
+/// on is on the page, in the section for where it works. A key added to the code and not here stops the build, saying
+/// which.
 /// </summary>
 public static class Keys
 {
@@ -156,15 +157,18 @@ public static class Keys
             "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
             "While a sketch is drawn in the view (**Draw in the view** in the inspector, or double-click its lines in the view " +
-            "or its row in the graph), letters choose the tools, in place of what they do in the view.",
+            "or its row in the graph), letters choose the tools, in place of what they do in the view. They are keys like any " +
+            "other: **Keys and navigation…** changes them, and its Single-letter keys switch turns them off.",
             [
-                H("S", "Select"), H("L", "Line"), H("Shift+L", "Spline"), H("R", "Rectangle"), H("Shift+R", "Centre rectangle"), H("C", "Circle"),
-                H("Shift+C", "Ellipse"), H("A", "Arc"),
-                H("Shift+A", "Three-point arc"), H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"),
-                H("U", "Rounded rectangle"), H("E", "Fillet"), H("I", "Mirror (what's selected)"),
-                P("Sketch: Pattern in a line", "Pattern in a line (what's selected), a second way to copy beside Mirror's **I**. Unlike the letters here, it's a key of the palette's, which **Keys and navigation…** can change; outside sketch mode it opens the selected sketch (or the nearest above) and chooses the tool."),
-                H("X", "Trim"), H("D", "Extend"),
-                H("N", "Model edge: an edge of the model, shown behind the sketch, to hold the sketch to"),
+                P("Sketch: Select", "Select"), P("Sketch: Line", "Line"), P("Sketch: Spline", "Spline"), P("Sketch: Rectangle", "Rectangle"),
+                P("Sketch: Centre rectangle", "Centre rectangle"), P("Sketch: Circle", "Circle"), P("Sketch: Ellipse", "Ellipse"), P("Sketch: Arc", "Arc"),
+                P("Sketch: Three-point arc", "Three-point arc"), P("Sketch: Tangent arc", "Tangent arc"), P("Sketch: Point", "Point"),
+                P("Sketch: Polygon", "Polygon"), P("Sketch: Slot", "Slot"), P("Sketch: Rounded rectangle", "Rounded rectangle"), P("Sketch: Fillet", "Fillet"),
+                P("Sketch: Mirror", "Mirror (what's selected)"),
+                P("Sketch: Pattern in a line", "Pattern in a line (what's selected), a second way to copy beside Mirror's **I**. Outside sketch mode it opens the selected sketch (or the nearest above) and chooses the tool."),
+                P("Sketch: Trim", "Trim"), P("Sketch: Extend", "Extend"),
+                P("Sketch: Model edge", "Model edge: an edge of the model, shown behind the sketch, to hold the sketch to"),
+                H("Shift+G", "Show or hide the rest of the model, ghosted behind the sketch, as **G** does outside sketch mode (in sketch mode **G** is the Polygon tool)."),
                 H("+ or −", "With the Polygon tool, before its centre is placed: one side more, or one fewer."),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
                 H("Enter", "With the Spline tool: finish the spline with the control points clicked so far (a double-click, or a click on the last point again, does the same)."),
@@ -175,6 +179,8 @@ public static class Keys
                 H("Ctrl+Z or Ctrl+Y", "In a dimension's box, or a size being typed: close it, keeping nothing, then undo or redo.", mac: "Cmd+Z or Cmd+Shift+Z"),
                 H("0 to 9", "While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius; a three-point arc's radius once its ends are placed; a polygon's diameter once its centre is), beside the pointer. With a fillet's corner chosen, its radius. With the Polygon tool before its centre is placed, how many sides. Once you've started, letters are part of it (25 mm, 1 in), not tools."),
                 H("Tab", "While a rectangle's width is typed (from a corner or its centre): keep it, and type its height."),
+                H("Tab", "With **Single-letter keys** off (on the keys page), where a figure can't start a size: with the view focused while a shape that takes a size is drawn (a line's length, a polygon's sides), open its box, empty, to type it. With them on, **Tab** moves the focus, as anywhere. To move on from the view with them off, **Shift+Tab** goes back to the control before it, or **Esc** drops the tool, after which **Tab** moves on again."),
+                H("Shift+Tab", "In a size's box or a dimension's: leave it, keeping nothing typed, the view focused again (**Esc** leaves it too)."),
                 H("Enter", "While a size is typed: place the shape at that size, towards the pointer, with the dimension that holds it."),
                 H("Esc", "While a size is typed: let go of the size; again, of the shape."),
                 H("Backspace", "While a rectangle's height is typed and empty: back to its width.", mac: "Delete"),
@@ -186,9 +192,14 @@ public static class Keys
             "**Ctrl+V**, **Ctrl+D**, **Ctrl+E**, **Ctrl+G** and naming a node with **F2** or **Enter** are off. See " +
             "[a constrained sketch](/swarf/tutorials/a-constrained-sketch/)."),
         new("On the keys page",
-            "**Keys and navigation…** in the palette changes any command's key (not those above with a settled meaning: Esc, " +
-            "Tab, Enter, Space, the arrows, Delete, F1, F2, the Menu key, a text box's editing keys, the window's own and the " +
-            "system's). This page shows Swarf's own; your changes are kept on this computer, never in a document.",
+            "**Keys and navigation…** in the palette changes any command's keys, gives a command more than one, or takes them " +
+            "away; not those with a settled meaning (Esc, Tab, Delete, Backspace, F1, F2, the Menu key, a text box's editing " +
+            "keys, the window's own and the system's, and outside the view Enter, Space, the arrows, Home, End, Page Up and Page " +
+            "Down). Each key acts everywhere, in the view (with the view or the graph focused) or in sketch mode, whose keys come " +
+            "first while you sketch. Its **Single-letter keys** switch turns off every key of one character, alone or with " +
+            "**Shift**, for speech input or a keyboard that's easy to brush; keys with Ctrl or Alt still work. A figure or a " +
+            "punctuation key is the key in that place on the keyboard, named as your layout names it once you've pressed it. " +
+            "This page shows Swarf's own; your changes are kept on this computer, never in a document.",
             [
                 H("Esc", "While changing a key: leave it as it was."),
             ]),
@@ -221,12 +232,17 @@ public static class Keys
     /// folder). Throws, naming what's missing, if either has a key the page hasn't.</summary>
     public static string Page(IReadOnlyList<PaletteItem> palette, string source)
     {
-        var shortcuts = palette.Where(c => c.Shortcut is not null).GroupBy(c => c.Title).ToDictionary(g => g.Key, g => g.First().Shortcut!);
+        // Swarf's own keys, as a US keyboard names them (the page says so), never the labels a machine has learnt.
+        var shortcuts = palette.Where(c => c.CommandId is { } id && App.KeyTable.Own(id) is not null).GroupBy(c => c.Title)
+                               .ToDictionary(g => g.Key, g => App.KeyTable.Own(g.First().CommandId!)!);
         var missing = new List<string>();
         var text = new StringBuilder();
         text.Append("Every key Swarf has, by where it works. Most commands are also in the palette, with their keys beside " +
                     "them, and in the menu a right-click opens. On a Mac, Ctrl is **Cmd** and Alt is **Option**; the second column says so " +
-                    "where it matters. These are Swarf's own keys: **Keys and navigation…** in the palette changes them (see " +
+                    "where it matters. A figure or a punctuation key is the key in that place on the keyboard, named here as a US " +
+                    "keyboard names it; Swarf shows the label your own keyboard gives it once you've pressed it, and until then " +
+                    "marks it \"(US label)\". A key held with **Shift** or **Alt** that the table below doesn't list (**Shift+Esc**, " +
+                    "**Ctrl+Shift+K**) does what the key does alone, as it always has. These are Swarf's own keys: **Keys and navigation…** in the palette changes them (see " +
                     "[the keys page](#on-the-keys-page)), and the palette, the menus and the tooltips then show yours.\n");
         var sectionText = new Dictionary<string, string>();
         foreach (var section in Sections)
@@ -249,7 +265,7 @@ public static class Keys
                         continue;
                     }
 
-                    if (keys is not null && !Split(keys).Contains(shortcut))
+                    if (keys is not null && !Split(shortcut).All(Split(keys).Contains))
                     {
                         missing.Add($"The keys page gives \"{title}\" as {keys}, but the palette's shortcut is {shortcut}.");
                     }
@@ -276,6 +292,14 @@ public static class Keys
         var named = Sections.SelectMany(s => s.Rows).Select(r => r.Palette).OfType<string>().ToHashSet();
         missing.AddRange(shortcuts.Keys.Where(t => !named.Contains(t))
                                   .Select(t => $"The palette's \"{t}\" has the shortcut {shortcuts[t]}, which the keys page doesn't list."));
+
+        // Every key of Swarf's own table whose command isn't the palette's (Esc's owners, Enter's, the graph's arrows, select
+        // all, the palette and the menu themselves) is on the page too, as the palette's are by their titles above.
+        var all = text.ToString();
+        var paletteIds = palette.Select(c => c.CommandId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        // A quiet row (a key with Shift or Alt only let be) is the page's one sentence on them, not a row each.
+        missing.AddRange(App.SwarfKeys.Rows.Where(r => !r.Quiet && !paletteIds.Contains(r.Command) && !all.Contains($"**{r.Chord.Text}**", StringComparison.Ordinal))
+                                .Select(r => $"Swarf's own key {r.Chord.Text} ({r.Command}, {App.KeyTable.Said(r.Context)}) isn't on the keys page."));
 
         // Every key a handler acts on is on the page, in the section for where it works.
         foreach (var (file, key, sketching) in Handled(source))
@@ -310,9 +334,10 @@ public static class Keys
                     "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+D**, **Ctrl+E**, **Ctrl+G**, **Ctrl+Shift+G** and **Ctrl+A**) " +
                     "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
                     "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
-                    "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +
-                    "and figures (such as **G** and **A**) change only what the view shows, so they act with the focus on a " +
-                    "button in a banner or an eye in the bodies list too.\n\n" +
+                    "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. A key of one " +
+                    "character, alone or with **Shift** (the view's letters and figures, such as **G** and **A**, sketch mode's " +
+                    "tools, and **Shift+E** and the others that add a node), acts only while the view or the graph has the " +
+                    "focus, never while you type or with a list, a choice, a banner or the inspector focused.\n\n" +
                     "**Esc** goes first to a handle being dragged in the view (it lets go, the model as it was); then to a question in the banner, wherever you are (it answers Cancel), or to a message " +
                     "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
                     "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +

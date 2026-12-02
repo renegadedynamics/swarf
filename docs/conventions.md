@@ -3199,7 +3199,7 @@ written inline in an argument.
   *Changed* (*settled*, owner, 1 December 2026, the keys and navigation entry below): the table stays one table, but as
   rows of `KeyTable` in the sketching context, so every letter can be changed; and the letters of Swarf's own keys are
   chosen by what other programs commonly use, this first-letter rule now the fallback where none of them binds a tool.
-  *To change:* the letters are fixed in `SketchTools` today, and the common core (*settled*, owner, 1 December 2026, below) moves several.
+  *Done* (keys step 1, 1 December 2026): the letters are rows of `KeyTable` in the sketching context (`SwarfKeys`), changed and turned off as any key; the common core's moves of them come with the keys step 2.
   *Settled* (the owner's ruling of 24 November 2026; *proposed* 22 November 2026, with ellipses and splines): **Shift+C
   for Ellipse and Shift+L for Spline**, by
   that rule's second clause (every letter of each name is taken: E Fillet, L Line, I Mirror, P Point, S Select, N Model
@@ -3349,7 +3349,7 @@ written inline in an argument.
     nothing selected says "Nothing is selected to …: select a node first."; a splice with several selected says, in the
     move's own words, to select one. What can be done after a pick is declared once (`PickActions.For`), and the picks'
     panel, the toolbar beside the picks and the view's menu all read it, so an action added there (a later lane's Mirror
-    about it and Plane between them, from the patterns lane, are declared there) appears in all three without any of them naming it. The window's key switch still runs
+    about it and Plane between them, from the patterns lane, are declared there) appears in all three without any of them naming it. *Changed* (keys step 1, 1 December 2026): the window's key switch is gone and every key is a row of the table below. Before, the window's key switch still ran
     the built-in keys as it always did (no key a maker presses today does anything else); the table below decides only
     what the maker changed and the keys Swarf adds here (below).
   - **The menu** (a real `ContextMenu`: named for what it is about, "Menu for fillet1", "Menu for the 3 nodes selected",
@@ -3428,7 +3428,7 @@ written inline in an argument.
     don't take it, so it reaches the command there, and outside sketch mode it opens the selected sketch (or the nearest
     above) and chooses the tool, as the palette's entry does. Nothing else has Shift+I: not the view (I alone isolates
     the picked faces), not sketch mode, not a fixed key, not a browser (Ctrl+Shift+I, the developer tools, keeps Ctrl).
-  - *To change* (owner, 1 December 2026, the keys and navigation entry below): the window's key switch and sketch mode's
+  - *Done* (keys step 1, 1 December 2026; was *to change*, owner, 1 December 2026, the keys and navigation entry below): the window's key switch and sketch mode's
     letters go into this one table; the one list of fixed keys becomes a table of head and context (D6); a command may
     have several keys (D1); Swarf's own and the maker's own get a layer between them, the chosen **Keys as in…** set
     (D1, D8); and Space stops being fixed in the view, where Swarf's own keeps it for the palette and a set may take it.
@@ -3569,7 +3569,7 @@ written inline in an argument.
     The VS Code viewer also refuses whatever VS Code itself binds. Refusals know the platform: Ctrl+arrows and Cmd+H and
     Cmd+M on macOS, the Windows key's chords on Windows, Alt+F1 to F8 on GNOME. **A set that uses a key a head refuses
     still loads there**: the keys page says which key and offers another way in (SOLIDWORKS's Ctrl+1 in the browser:
-    Shift+1). *To change:* `KeyTable.Fixed` is one list today, for every head and every focus.
+    Shift+1). *Done* (keys step 1): `KeyTable.Fixed(chord, context, head, platform)`; the VS Code viewer's head is in the table, though the viewer has no keys yet.
   - **Enter repeats the last command** (D7), in Swarf's own keys, **only while the 3D view has the focus and nothing is
     pending**: no question asked, no selector being filled, no sketch shape being drawn, nothing being typed. Otherwise
     Enter keeps its meaning (C15's owners of Enter, above). What repeats is a command that makes or edits (Fillet,
@@ -3600,6 +3600,90 @@ written inline in an argument.
     (D6); one list of fixed keys (D6); sketch mode's letters fixed in `SketchTools`, outside the table (D1); the
     SOLIDWORKS preset's Shift+middle orbits (D3); one key per command (D1); commands without an operation's id kept by
     their title (D1); the camera never rolls (the roll ruling). The roadmap's "Keys and navigation, before 1.0" has the order of work.
+    *Done by the keys step 1* (1 December 2026): Space fixed only outside the view; fixed keys by head and context;
+    sketch mode's letters in the table; several keys per command; every command kept by an id.
+  - *Proposed* (keys step 1, `keys/one-table`, 1 December 2026), **how the one table is built**, for the owner:
+    - **Rows and contexts.** A row is a key, a context and a command's id (`KeyRow`); Swarf's own rows are `SwarfKeys.Rows`,
+      today's keys unchanged, each with why. A press is looked up in **sketching** (sketch mode is on), then **the view**,
+      then **everywhere**, the first row found winning, so a narrower context shadows a wider one (G is the Polygon tool in
+      sketch mode and the rest of the model in the view). **A text box**'s rows are asked only while a box is typed in,
+      which keeps every other key. A clash is one key given to two commands in one context.
+    - **The model's focus.** The view's context, and every key of one character (a letter, a figure or a punctuation key,
+      alone or with Shift), act only while **the view or the graph** has the focus, or nothing has; a button of the
+      view's own (a sketch tool's) counts, as it takes no typed letters. **The graph counts as the view**: C15 already
+      says the node's keys act only where the focus is about the node, and D1's aim is that a letter never acts while
+      typing; the Single-letter keys switch and the maker's own keys meet WCAG 2.1's success criterion 2.1.4 on their
+      own. A box, a choice, a list, a checkbox, a menu, a banner, the inspector and the sidebar's pages never let a
+      letter through. *Changed by it:* a letter no longer acts with the focus on a banner's button or a body's eye. A
+      key of one character pressed where it doesn't act says once a run where it does ("F acts with the view or the graph
+      focused"). **D6's keys of a list** (the arrows, Space, Enter, Home, End, Page Up and Down, Ctrl with a figure),
+      given in the view, act only while **the 3D view itself** has the focus: the graph keeps its own (the review, round
+      2).
+    - **Dispatch.** The window's handler asks, in order and each before the table, its **modal owners** (a handle
+      dragged, the keys page taking a key, the banner's Esc, a drag in the graph, a picture's two points, sketch mode's
+      typing box, a handle's typing box, a question's first Tab, the focused control by `Ui.Keeps`, a figure starting a
+      size or + and − in sketch mode, a handle taken); they are listed in one place (`MainView.Keyed`), and their keys are
+      fixed. **Enter's pending owners** (choosing keeps its rule, a spline is finished, the one dimension selected is
+      opened) are modal too, after the focused control and ahead of any key given Enter (D7); `app.enter` only names the
+      node. Sketch mode's figures and + and − are keys of one character, so they act only with the model's focus and the
+      switch on. **With the switch off**, a size is reached by **Tab**: with the view focused while a shape that takes a
+      size is drawn, Tab opens its box, empty; **Shift+Tab** (or **Esc**) leaves the box, keeping nothing, the view
+      focused again. The way on from the view with the switch off is **Shift+Tab** (to the control before it) or **Esc**
+      (dropping the tool, after which Tab moves on). With the switch on, Tab moves the focus as it always did (the
+      review, round 3: a polygon or a pattern takes a size as soon as it's chosen, so Tab would otherwise never move on
+      from the view). Then the table names a command, run as every way in runs it, saying its reason where it can't be done. Esc's
+      owners and Enter's are window commands of their own (`app.step-back`, `app.enter`), as are the graph's arrows,
+      select all, the palette and the menu (`MainView.WindowCommands`). In sketch mode the graph's node keys (Ctrl+C, X,
+      V, D, E, G, Ctrl+Shift+G, Ctrl+A, F2) now say why they do nothing, as a notice, where they were silent; the palette's
+      and the menus' entries of them are as they were. **Every chord the window's key switch acted on is a row** (a test
+      reads that switch's cases as git kept them): those it took with Shift or Alt held as well (Shift+Esc, Ctrl+Shift+K,
+      Ctrl+Alt+Z, Alt+Delete, a Mac's Option+Backspace) are **quiet** rows, which act and are fixed as their key is, and
+      which the palette and the menus don't show.
+    - **Ids.** Every command a key can reach has an id `area.verb` in lower-case words joined by hyphens (`view.fit`,
+      `node.move-alone-up`, `sketch.centre-rectangle`), or is an operation by its own id (`op.fillet`); `SwarfKeys.Commands`
+      lists them, and a test holds it equal to what the palette and the window offer. A command that comes and goes with
+      the document (a recent file, a function's call, a pinned measurement, a handle's) has none and can't be given a key.
+      Commands a head adds (Claude Desktop's) have none yet. **A fixed key is always its command's own**: a change holds
+      only the maker's keys over those that can be changed, so every command with an id can be given another key or have
+      its others changed, its fixed ones shown as fixed and never taken away.
+    - **Kept** (D4, D8): `keys.set` (`swarf`, the only set yet), `keys.single-letters` (`on` or `off`), and `keys`, the
+      maker's changes as JSON: `{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}`,
+      each replacing a command's keys in a context over the set's (`[]` for none). A key is a list of chords, so a two-key
+      entry can be written later without a change of format. **Nothing kept is lost** (the review, round 2): a value
+      that isn't the form at all (the tab-separated form of builds before this, which no release wrote: 0.1 keeps no keys;
+      another format) is moved untouched to `keys.unread`, said, and Swarf's own are used; the keys page offers to forget
+      it. A change that can't be read (a two-key entry, a context or a key Swarf doesn't know) is kept as written, written
+      back untouched, and said; the rest apply. **A key refused on this head or platform** (D6), or given to two commands
+      in one context, is set aside there and said, with the platform's reason, on start and on the keys page, and kept
+      for where it can act, through every later edit of that command's keys (round 3); the rest apply. **The maker's own
+      key wins** over the set's (D8): a key of the set's it takes is said. Each change that can't be read is forgotten on
+      its own.
+    - **Every word that names a key reads the table as it is now** (round 3): the toolbar's, the problems' buttons and
+      count, the measure panel's, the status line's, the view's notes, the inspector's and the graph's tooltips, the
+      palette's words for Focus (`KeyNames`, one for each window, named again when a key or a label changes). *Proposed*
+      (round 4): **a text the state makes names a key by a placeholder** (`KeyText`: `{hint:sketch.line}` for " (L)",
+      `{press:view.focus}` for "press Q", `{key:node.suppress-toggle}` for the key), as the state can't read the
+      window's table; the app fills it from its keys as they are now, a US label marked, and again when they change (the
+      sketch bar, the status line, the banner); a head with no key table (the command line, the assistants, the guide)
+      fills it with the command's words, or leaves a hint out. No placeholder is ever shown as it is: a test walks every
+      view for one. *Proposed* (round 5): **words that may name a key are a type, not a string** (`Words`: what sketch
+      mode says, a shown shape's note, a measurement's note, why handles can't be had, the banner's message), made from a
+      string where written and never turned back into one but by filling it, so the compiler finds every place that shows
+      them; one that forgot would show the command's words (its `ToString`), never a placeholder. What sketch mode says is
+      announced once, when it's said: a key or a label changing names the bar's words again quietly. Core's own words
+      (the operations', a sketch's) name no key that can be changed, and a test reads their literals to keep it so. Keys that are fixed
+      (Ctrl+K, Enter, Esc, Ctrl+Z in a message) are written as they are, as they can't be anything else.
+    - **Figures and punctuation** are read by their place (Avalonia's physical key, as a US keyboard names it); a letter
+      by the layout. Avalonia 12 can't ask a layout what a key prints, so a key's label is learnt from a plain press of it
+      (learnt again at every press, so a change of layout never leaves a stale one) and until then the keys page marks
+      it "(US label)", **wherever a key is shown** (the palette, the menus, the tooltips, the accelerator keys, the keys
+      page): a US label is never shown as if it were right. A figure isn't marked, as every layout prints its figure on its
+      key. **A letter is always the layout's**, even where it sits in a US keyboard's punctuation place (AZERTY's M, Dvorak's
+      Z and S, Colemak's O), so Ctrl+Z, S and V stay themselves; the keypad's *, / and . are keys of one character of their
+      own. In tests only: no real keyboard of another layout has been tried.
+    - **Shift+G** shows or hides the rest of the model in the view and in sketch mode, and G does too in the view (owner,
+      1 December 2026): one row of the view's, as the view's keys act in sketch mode wherever no tool has them (a second
+      row in sketching would change nothing, and the self-attack found it so). The command is today's, which E3 changes.
 - *Settled* (owner, 1 December 2026, the keys batch: the common core and the four sets as proposed, with the fifteen open
   points as recommended but for the changes said here, and point 6 replaced by the roll ruling below; *proposed* the same
   day): **Swarf's own keys, the common core.** Settled with it: a key is kept against an operation's id, and every
@@ -4207,13 +4291,26 @@ written to the preferences fails the call, saying so (on the command line, exit 
 *Settled* (owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers", item 1): **Report a problem
 gathers what a report needs and sends nothing itself.** One entry, **Report a problem…** (the palette, About Swarf, and
 the button under a fault's message, which until now opened the issues page), builds a zip: the open document as saved
-or as it stands, the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
+or as it stands (**included unless the maker unticks it**, for a design they can't share; with no document open the zip
+holds only the log and the versions, and says so), the fault log (`faults.log`, `faults.old.log`) and the versions (Swarf's and its commit, Kerf's, the
 system, the head). Before anything leaves the machine it **shows what the zip holds**, file by file. Then it opens the
 maker's mail program on a message to **swarf@renegadedynamics.co.uk**, its subject and body filled in (the versions,
 and headings for the steps, what was expected and what happened), and opens the zip's folder, so the maker attaches it
 by hand: a mail link can't carry a file. **Nothing is sent without the maker**, and nothing goes anywhere else. In the
 browser the zip is downloaded, and the mail link opened as on the desktop. The guide's "Reporting a problem" page
 says the same.
+
+*Settled* (owner, 2 December 2026, the six points left by the above): **what it shows, where it is, and GitHub.**
+
+- **The fault log is shown in full** before anything leaves the machine, as file paths in it can name a client or a
+  project. Where the document is left out, the mail's body offers a smaller part that shows the problem.
+- **Where it is:** the palette, the Help menu, About Swarf, and a button under each fault that is **Swarf's or a bug in
+  Kerf** (`KerfFaults.Whose`, C10), the safety net's notice of a failure included. **Never under a refusal** ("Kerf
+  refused: the fillet is larger than the edge"), which is the model's problem, not a fault; and not on the toolbar or
+  the welcome page.
+- **GitHub:** until it is back, email is the only route. When it is, **an issue comes first**: Report a problem opens a
+  new issue in the browser with the versions and the log as text, and the email route stays for a document the maker
+  would rather not make public.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
@@ -4443,7 +4540,7 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   Avalonia's browser head builds no accessibility tree. Nothing of this has been heard on a real screen reader yet.
 - *Settled* (owner, 1 December 2026, C15's keys and navigation, D1): **a one-character key acts only while the view or
   a sketch has the focus, and one setting (Single-letter keys) turns them all off**, as WCAG 2.1's success criterion
-  2.1.4 asks. *To change:* sketch mode's letters can be neither changed nor turned off today.
+  2.1.4 asks. *Done* (keys step 1, 1 December 2026): sketch mode's letters are rows of the key table, and the switch (`keys.single-letters`) turns them off with the rest; the graph counts as the model's focus (C15's keys step 1, *proposed*).
 - **Keys.** Every control named can be reached by Tab, or by a key where it isn't a tab stop: sketch mode's typing box
   (a figure typed in the view), a number box's step buttons (Up and Down in its box), the graph's rows and the palette's
   results (the arrows). **Tab, and the tree, go down the view as it is drawn**: its parts are laid out top to bottom in
@@ -4825,7 +4922,10 @@ node after the selected one, named after the file, one undo step. Every head imp
   STL says none: millimetres, inches or centimetres, **Swarf's guess from the mesh's size chosen already**, and the
   answer kept on the machine as the next import's default. The one exception to "the simple case asks nothing" (above):
   a wrong unit is a part 25.4 or 10 times wrong, which no one should find at the slicer. The inspector's Unit still
-  changes it afterwards. Text with a byte-order mark or a
+  changes it afterwards. *Settled* (owner, 2 December 2026): where no one can be asked (the command line, the
+  assistants' `import` tool, tests), **an optional `units` argument** gives the unit, and **without it the mesh is read in
+  millimetres with a warning** (`swarf.mesh-unit-assumed`: "STL has no unit; read as millimetres. Give `units` to be
+  sure."), never a guess from the size, so the same file always reads the same way. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
@@ -5729,8 +5829,12 @@ translation of it.
 - **What stays English:** codes (`swarf.mesh-open`, `modeling.fillet-failed`), the file format and its keys, operation
   ids, the exported C#, and the names of the assistants' tools. A translated message carries its code unchanged, so a
   report can be read whatever the language.
-- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified
-  Chinese. They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
+- **What is translated, and when** (*settled*, owner, 2 December 2026): before 1.0, the app's text, Kerf's messages and
+  the website; the guide after 1.0, as its text settles; the command line's output never, as scripts read it. The
+  assistants already answer in the maker's language. **The work is done last before 1.0**, once the text has settled,
+  so nothing is translated twice.
+- **The first languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Dutch, Japanese, Simplified
+  Chinese and Korean (Dutch and Korean added by the owner, 2 December 2026). They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
   language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own.

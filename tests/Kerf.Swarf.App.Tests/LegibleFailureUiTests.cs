@@ -349,8 +349,9 @@ public sealed class LegibleFailureUiTests
         var said = Find<TextBlock>(view, "ProblemsChecked").Text!;
         Assert.StartsWith("Checked: 2 errors and 1 warning.", said, StringComparison.Ordinal);
         Assert.Contains("The graph's result (node 7) is", said);
-        Assert.Contains(view.PaletteCommands(), c => c.Title == "Next problem" && c.Shortcut == "F8 or Ctrl+'");
-        Assert.Contains(view.PaletteCommands(), c => c.Title == "Previous problem" && c.Shortcut == "Shift+F8 or Ctrl+Shift+'");
+        // The ' key's label is a US keyboard's until it's pressed, so it says so (C15's keys step 1).
+        Assert.Contains(view.PaletteCommands(), c => c.Title == "Next problem" && c.Shortcut == "F8 or Ctrl+' (US label)");
+        Assert.Contains(view.PaletteCommands(), c => c.Title == "Previous problem" && c.Shortcut == "Shift+F8 or Ctrl+Shift+' (US label)");
     }
 
     [AvaloniaFact]
