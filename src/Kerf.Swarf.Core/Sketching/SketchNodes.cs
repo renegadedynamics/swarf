@@ -1354,11 +1354,8 @@ public static partial class SketchNodes
         var carried = new List<Notice>();
         IReadOnlyList<Notice> Raised(Node edge, IEnumerable<Notice> notices)
         {
-            var own = notices.Select(w => w.RaisedAt is null ? w with { RaisedAt = edge.Id } : w.RaisedAt == edge.Id ? w : w.Carried()).ToList();
-            // What the edge's shape carried from elsewhere (raised at another node, and so carried with the edge's selection)
-            // is the sketch's to carry as any step made from it does, in its own words: never put after the edge's name, which
-            // would say it twice in two forms where the sketch's plane carries it too.
-            carried.AddRange(own.Select(w => w.RaisedAt == edge.Id ? w.After(edge.Name ?? Unnamed(edge)) : w.Carried()).Where(w => !carried.Contains(w)));
+            var own = notices.Select(w => w with { RaisedAt = w.RaisedAt ?? edge.Id }).ToList();
+            carried.AddRange(own.Select(w => w.After(edge.Name ?? Unnamed(edge))));
             return own;
         }
 

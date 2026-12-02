@@ -1034,9 +1034,22 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
     `fix/a-changed-selection-travels` (C14, C24, 2 December 2026), and the oracle now judges each edit again as the maker
     leaves it, every right changed selection remembered. *Known, D6's limit, outside the suite:* a function's call other
     than its reference call, whose body's selection changed for its own inputs, says nothing below it (only the reference
-    case is remembered and checked), nor does any call of a function whose inputs all have defaults; and a selection
-    that can't be checked (`swarf.selection-pass-not-run`, `swarf.selection-unchecked`) is said where it is but doesn't
-    travel.
+    case is remembered and checked), nor does any call of a function whose inputs all have defaults. *Known, loud:* a
+    reference call inside a loop raises on every pass, so a pass with other inputs can say "Made from …" falsely.
+  - **A selection that can't be checked doesn't travel** (*awaiting the owner's decision*, found 2 December 2026 by
+    `fix/a-changed-selection-travels`). `swarf.selection-pass-not-run`: a Repeat lowered from 3 passes to 1 whose body's
+    fillet was remembered at pass 2 says, at the fillet, that it can't be checked; a chamfer after the loop says nothing,
+    though it may be made from the wrong edges. `swarf.selection-unchecked`: a function whose first call sits in a branch
+    not taken has a body that can't be checked, said on the body's nodes in its preview; nothing made from any call says
+    so. Making them travel needs words and a code of their own for a carrier ("can't be checked" isn't "changed"), and
+    the second is added by the store after evaluation, outside the evaluator's travelling. The early edits have no loop
+    or function edits, so how much they would spread isn't measured.
+  - **A call other than a function's reference call is never checked** (*awaiting the owner's decision*, D6, found the
+    same day). A function Round called twice, first on a 30 mm box and then on a 60 mm one: its body's fillet is
+    remembered from the first call, so only that call is checked and raises "Made from a Fillet in Round, as … calls it";
+    if the second call's fillet selects the wrong edges for its own input, nothing made from it says so, and the
+    in-app preview of that call shows the reference case's warning, not its own. Checking every call needs a remembered
+    case per call, or a rule that holds for any input.
   - **Speed budgets in CI**, once CI returns: a rebuild of 100 steps, opening the 54 MB wing, orbiting, and the browser's
     first frame. The budgets are the owner's to approve. *Measured locally, 2 December 2026* (`SWARF_SPEED=1`: the App
     tests' `SpeedTests` and the viewer's `OrbitSpeedTests`, reporting without asserting); the browser's first frame

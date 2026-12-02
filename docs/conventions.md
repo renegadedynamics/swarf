@@ -2775,7 +2775,9 @@ written inline in an argument.
     `Evaluator.Preview`'s `reference`). *Known, a limit of D6:* a call other than the reference call whose body's
     selection really changed for its own inputs says nothing below it, as its selections can't be checked for its inputs
     at all (only the reference case is remembered); and a function whose inputs all have defaults has no reference call,
-    so none of its calls raises. Not travelling yet, and said only where they are: a loop's selection that can't be
+    so none of its calls raises. *Known, loud:* a reference call inside a loop raises on every pass, so a pass whose
+    inputs differ from the remembered case can say "Made from …" of a body that is right for it; kept so, as raising only
+    at the last pass could silence a real wrong. Not travelling yet, and said only where they are: a loop's selection that can't be
     checked because the loop no longer reaches the pass it was remembered at (`swarf.selection-pass-not-run`), and a
     body's that can't be checked as its reference case isn't reached (`swarf.selection-unchecked`).
   - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
