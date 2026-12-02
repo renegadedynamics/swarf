@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Viewer;
 using Xunit;
 using static Kerf.Swarf.App.Tests.FocusKeysUiTests;
 
@@ -41,6 +42,11 @@ public sealed class FirstRunUiTests
 
     private static void Click(MainView view, string name) =>
         view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name && b.IsEffectivelyVisible).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    // A button by the name it is read out by (Names.Named), as the keys page names its own.
+    private static void Spoken(MainView view, string name) =>
+        view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     private static string Answer(FirstRunAnswer answer) => $"FirstRun.{answer.Navigation}.{answer.Keys}";
 
@@ -467,6 +473,42 @@ public sealed class FirstRunUiTests
         Assert.Null(view.KeysPage.Asking);
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "KeyKeyClashes" && t.IsEffectivelyVisible);
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "Keep mine" && b.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task One_action_on_the_keys_page_rebuilds_it_once()
+    {
+        // The window refreshes the page whenever the keys or the navigation change, and the page's own actions change them:
+        // the refresh from inside waits for the action, which shows the page once, with its own words.
+        var preferences = new MemoryPreferences();
+        preferences.Set(FirstRun.ProgramPreference, "answered");
+        var (window, view) = await Open(preferences);
+        view.ShowKeys();
+        await Settle(window, view);
+        var page = view.KeysPage!;
+
+        async Task Once(string what, Action act)
+        {
+            var before = page.Rebuilds;
+            act();
+            await Settle(window, view);
+            Assert.True(page.Rebuilds - before == 1, $"{what} rebuilt the page {page.Rebuilds - before} times");
+        }
+
+        await Once("The Single-letter switch", () => Tick(view, "SingleLetters"));
+        await Once("A way of zooming", () => Tick(view, "ZoomToPointer"));
+        await Once("A set chosen", () => page.ChooseSet("fusion"));
+        await Once("A key given", () => page.Give("view.fit", KeyChord.Parse("Shift+J")!));
+        Assert.Contains("Shift+J", view.Keys.Of("view.fit").Select(r => r.Chord.Text));
+        await Once("Put back", () => Spoken(view, "Put back Fit the model in the view's key"));
+        await Once("Reset asked", () => Spoken(view, "Reset to the set (as in Fusion)"));
+        Assert.Equal("fusion", view.Keys.KeySet.Name);
+
+        // And a change from outside the page, a way of moving the view chosen elsewhere, still shows on it.
+        view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "NavigationPreset").SelectedIndex = 2;
+        await Settle(window, view);
+        Assert.Equal(Navigation.All[2].Key, view.Model.Session.Navigation.Preset.Key);
         window.Close();
     }
 }

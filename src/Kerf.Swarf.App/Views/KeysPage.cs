@@ -56,6 +56,13 @@ public sealed class KeysPage : UserControl
     private readonly bool _mac;
     private bool _steering;
 
+    // Inside an action of the page's own (Act), and whether the window asked for a refresh meanwhile.
+    private int _acting;
+    private bool _refreshAsked;
+
+    /// <summary>How many times the page has been rebuilt: for the tests that one action rebuilds it once.</summary>
+    internal int Rebuilds { get; private set; }
+
     // The command whose key is being changed or added: the next key pressed is its new one.
     private (string Command, bool Add)? _capturing;
 
@@ -146,8 +153,7 @@ public sealed class KeysPage : UserControl
         {
             if (_table().SingleLetters != (_letters.IsChecked == true))
             {
-                _keep(_table().WithSingleLetters(_letters.IsChecked == true));
-                Show();
+                Act(() => _keep(_table().WithSingleLetters(_letters.IsChecked == true)));
             }
         };
 
@@ -234,13 +240,15 @@ public sealed class KeysPage : UserControl
     // The set used, its keys this head refuses said once under the choice (D6), as well as listed below.
     private void UseSet(KeySet set, KeyTable table)
     {
-        _asking = null;
-        _keep(table);
-        var refused = _table().SetAside;
-        _setSaid = refused.Count == 0 ? null
-            : $"Here {(refused.Count == 1 ? "one key" : $"{refused.Count} keys")} of the set can't act: " +
-              string.Join("; ", refused.Select(a => $"{Key(a.Chord)} for {Title(a.Command)} ({a.Why}): instead, {Instead(a)}")) + ".";
-        Show();
+        Act(() =>
+        {
+            _asking = null;
+            _keep(table);
+            var refused = _table().SetAside;
+            _setSaid = refused.Count == 0 ? null
+                : $"Here {(refused.Count == 1 ? "one key" : $"{refused.Count} keys")} of the set can't act: " +
+                  string.Join("; ", refused.Select(a => $"{Key(a.Chord)} for {Title(a.Command)} ({a.Why}): instead, {Instead(a)}")) + ".";
+        });
         if (_setSaid is not null)
         {
             Announcer.Say(this, _setSaid);
@@ -354,12 +362,14 @@ public sealed class KeysPage : UserControl
     // The new key kept, said with where it acts and what it leaves to another command in another context, if anything.
     private void Keep(string command, KeyChord chord, KeyContext context, bool add)
     {
-        _clash = null;
-        _keep(_table().Give(command, context, chord, add));
-        var where = context == KeyTable.Home(command) ? "" : $" It acts in {KeyTable.Said(context)} only, as a key of one character does.";
-        var shadow = _table().Shadowing(chord, context, command, Title);
-        _said = (command, $"{Key(chord)} now.{where}{(shadow is null ? "" : $" {shadow}")}", false);
-        Show();
+        Act(() =>
+        {
+            _clash = null;
+            _keep(_table().Give(command, context, chord, add));
+            var where = context == KeyTable.Home(command) ? "" : $" It acts in {KeyTable.Said(context)} only, as a key of one character does.";
+            var shadow = _table().Shadowing(chord, context, command, Title);
+            _said = (command, $"{Key(chord)} now.{where}{(shadow is null ? "" : $" {shadow}")}", false);
+        });
     }
 
     private void Cancel()
@@ -489,10 +499,12 @@ public sealed class KeysPage : UserControl
             {
                 buttons.Children.Add(Ui.Button("Reset", () =>
                 {
-                    _resetting = false;
-                    _keep(_table().ResetAll());
-                    _said = null;
-                    Show();
+                    Act(() =>
+                    {
+                        _resetting = false;
+                        _keep(_table().ResetAll());
+                        _said = null;
+                    });
                 }, accent: true).Named("Reset, forgetting your own keys"));
             }
 
@@ -533,6 +545,7 @@ public sealed class KeysPage : UserControl
 
     private void Show()
     {
+        Rebuilds++;
         ShowSet(_table());
         _rows.Children.Clear();
         var items = _items();
@@ -564,8 +577,7 @@ public sealed class KeysPage : UserControl
             line.TextWrapping = TextWrapping.Wrap;
             var forget = Ui.Button("Forget it", () =>
             {
-                _keep(_table().Forget(command));
-                Show();
+                Act(() => _keep(_table().Forget(command)));
             }).Named($"Forget it: the key kept for {command}");
             _orphans.Children.Add(new StackPanel { Spacing = Tokens.SpaceXs, Children = { line, forget } });
         }
@@ -584,11 +596,7 @@ public sealed class KeysPage : UserControl
             var panel = new StackPanel { Spacing = Tokens.SpaceXs, Children = { line } };
             if (button is not null)
             {
-                panel.Children.Add(Ui.Button(button, () =>
-                {
-                    act!();
-                    Show();
-                }).Named(button));
+                panel.Children.Add(Ui.Button(button, () => Act(act!)).Named(button));
             }
 
             _orphans.Children.Add(panel);
@@ -685,9 +693,11 @@ public sealed class KeysPage : UserControl
                 buttons.Children.Add(Ui.Button($"Take away {Key(row.Chord)}", () =>
                 {
                     Cancel();
-                    _keep(_table().Without(command, row.Context, row.Chord));
-                    _said = (command, $"{Key(row.Chord)} taken away.", false);
-                    Show();
+                    Act(() =>
+                    {
+                        _keep(_table().Without(command, row.Context, row.Chord));
+                        _said = (command, $"{Key(row.Chord)} taken away.", false);
+                    });
                 }).Named($"Take away {item.Title}'s key {n}, {KeyTable.Said(row.Context)}"));
             }
 
@@ -696,9 +706,11 @@ public sealed class KeysPage : UserControl
                 buttons.Children.Add(Ui.Button("Put back", () =>
                 {
                     Cancel();
-                    _keep(_table().Reset(command));
-                    _said = (command, $"Back to {(_table().SetKeys(command, _labels) is { } d ? Ui.Keys(d) : "no key")}.", false);
-                    Show();
+                    Act(() =>
+                    {
+                        _keep(_table().Reset(command));
+                        _said = (command, $"Back to {(_table().SetKeys(command, _labels) is { } d ? Ui.Keys(d) : "no key")}.", false);
+                    });
                 }).Named($"Put back {item.Title}'s key"));
             }
         }
@@ -793,8 +805,35 @@ public sealed class KeysPage : UserControl
         }
 
         var now = change(_navigation());
-        _steer(now);
+        Act(() => _steer(now));
         _presetWords.Text = now.Preset.Description(now.LeftOrbits, _mac);
+    }
+
+    // One action of the page's own, rebuilt once: the window's Refresh, which keeping a table or a way of moving the view
+    // calls from inside, waits for the action to end, so the page is shown once, after its own words (what it says under
+    // a row) are set, rather than once with the old words and again with the new.
+    private void Act(Action change)
+    {
+        _acting++;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _acting--;
+        }
+
+        if (_acting == 0)
+        {
+            if (_refreshAsked)
+            {
+                _refreshAsked = false;
+                ShowNavigation();
+            }
+
+            Show();
+        }
     }
 
     /// <summary>Shows the navigation and the keys in force again: the window calls it whenever either changes, from
@@ -802,6 +841,12 @@ public sealed class KeysPage : UserControl
     /// older choice.</summary>
     public void Refresh()
     {
+        if (_acting > 0)
+        {
+            _refreshAsked = true;
+            return;
+        }
+
         ShowNavigation();
         Show();
     }
