@@ -1021,9 +1021,15 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   a real part, skippable, never on by default. A Tinkercad-like start that drops shapes and drags them isn't chosen.
 - **The tests a reviewer would run:**
   - **"Edit an early step"** as a standing suite in the full run: a reviewer's first move, changing an early sketch or
-    feature in a model of many steps and seeing what follows.
+    feature in a model of many steps and seeing what follows. *Built, 2 December 2026* (`EarlyEditTests`, in the App
+    tests): seven models of 8 to 103 steps, 37 early edits of seven kinds, every step after each judged (a) right, (b)
+    said on the step, or (c) silently wrong against an oracle apart from Swarf's selection code; any (c) not listed as
+    known fails it. Known: a changed selection's warning doesn't travel to the steps made from its step (a skipped test
+    names it, for its own lane).
   - **Speed budgets in CI**, once CI returns: a rebuild of 100 steps, opening the 54 MB wing, orbiting, and the browser's
-    first frame. The budgets are the owner's to approve.
+    first frame. The budgets are the owner's to approve. *Measured locally, 2 December 2026* (`SWARF_SPEED=1`: the App
+    tests' `SpeedTests` and the viewer's `OrbitSpeedTests`, reporting without asserting); the browser's first frame
+    isn't, as it needs a real browser.
   - **Linux's display** (Wayland, fractional scaling): a written checklist for a real desktop now, and headless
     automation once CI returns, beside phase 4's Linux package and the packages not yet tried on real machines.
 
