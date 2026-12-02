@@ -317,6 +317,67 @@ public sealed class KeySetsUiTests
     }
 
     [AvaloniaFact]
+    public async Task Keep_mine_is_remembered_so_the_same_clash_isnt_asked_again_and_the_key_says_so()
+    {
+        var preferences = Kept("swarf", FGivenToHide);
+        var (window, view) = Open(preferences);
+        await PlateAndSketch(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.ChooseSet("fusion");
+        await Settle(view);
+        Click(view, "Keep mine");
+        await Settle(view);
+        Assert.Contains("fusion", preferences.Get(KeyTable.KeptPreference), StringComparison.Ordinal);
+
+        // The key kept over the set's says so, under both commands.
+        string Shown(string command) => string.Join(" ", view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == $"KeysRow.{command}")
+                                                            .GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Assert.Contains("F, the view, your own, kept over the set's", Shown("view.hide-picked"), StringComparison.Ordinal);
+        Assert.Contains("would be this command's, as in Fusion: your own key gives it to Hide or show what's picked, kept over the set's", Shown("op.fillet"),
+                        StringComparison.Ordinal);
+
+        // Away and back: nothing asked.
+        view.KeysPage.ChooseSet("swarf");
+        await Settle(view);
+        Assert.Null(view.KeysPage.Asking);
+        view.KeysPage.ChooseSet("fusion");
+        await Settle(view);
+        Assert.Null(view.KeysPage.Asking);
+        Assert.Equal("fusion", view.Keys.KeySet.Name);
+        Assert.Equal("view.hide-picked", view.Keys.Holder(KeyChord.Parse("F")!, KeyContext.View)!.Command);
+
+        // Reset to the set forgets the answers with the keys.
+        Click(view, "Reset to the set (as in Fusion)");
+        await Settle(view);
+        Click(view, "Reset, forgetting your own keys");
+        await Settle(view);
+        Assert.Equal("", preferences.Get(KeyTable.KeptPreference));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Put_back_shows_only_where_the_keys_in_force_differ_or_a_key_is_set_aside_and_reset_says_the_rest_apart()
+    {
+        // F6 taken from Fit all is Fusion's: under Swarf's own nothing differs; Shift+J given to Peel does.
+        var preferences = Kept("swarf", """
+            {"format":2,"changes":[{"command":"view.fit","context":"view","remove":[["F6"]]},{"command":"view.peel","context":"view","add":[["Shift+J"]]}]}
+            """);
+        var (window, view) = Open(preferences);
+        await PlateAndSketch(view);
+        view.ShowKeys();
+        await Settle(view);
+        bool PutBack(string title) => view.GetVisualDescendants().OfType<Button>().Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == $"Put back {title}'s key");
+        Assert.False(PutBack(Command(view, "view.fit").Title));
+        Assert.True(PutBack(Command(view, "view.peel").Title));
+        Click(view, "Reset to Swarf's own");
+        await Settle(view);
+        Assert.Equal("Forget your own keys for 1 command and use Swarf's own keys? Forgotten too: 1 command whose change does nothing with these keys, kept for another set.",
+                     Named(view, "KeysResetAsk"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Clashes_chosen_one_by_one_move_only_the_keys_ticked()
     {
         // (a) F given to Hide or show what's picked; (b) Fusion's F6 taken from Fit all (kept from an earlier choice of it).

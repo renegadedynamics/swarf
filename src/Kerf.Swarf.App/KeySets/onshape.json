@@ -10,7 +10,7 @@
     { "command": "measure.pin", "context": "view", "keys": [["["]], "why": "Onshape's [ measures; Previous view then has only the mouse's back button" },
     { "command": "app.palette", "context": "everywhere", "keys": [["Alt+C"]], "why": "Onshape's Alt+C finds a command" },
     { "command": "view.list-under", "context": "view", "keys": [["`"]], "why": "Onshape's ` lists what's under the pointer" },
-    { "command": "view.turn-left-5", "context": "view", "keys": [["Ctrl+Left"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux: macOS keeps Ctrl+arrows); panning by keys then has no key" },
+    { "command": "view.turn-left-5", "context": "view", "keys": [["Ctrl+Left"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux: macOS keeps Ctrl+arrows); panning by keys stays on Ctrl+Shift+arrows, with the 3D view focused" },
     { "command": "view.turn-right-5", "context": "view", "keys": [["Ctrl+Right"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux)" },
     { "command": "view.turn-up-5", "context": "view", "keys": [["Ctrl+Up"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux)" },
     { "command": "view.turn-down-5", "context": "view", "keys": [["Ctrl+Down"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux)" },

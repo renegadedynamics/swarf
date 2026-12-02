@@ -221,6 +221,52 @@ public sealed class KeySetTests
         Assert.Null(KeyTable.Fixed(K(key), KeyContext.View, KeyHead.Desktop, KeyPlatform.Windows));
     }
 
+    // ----- Keys 5: the keys a browser takes, in two tiers
+
+    [Theory]
+    // The first tier: never reaches a page (Chromium's reserved commands, Firefox's reserved keys).
+    [InlineData("Ctrl+T", true)] [InlineData("Ctrl+Shift+T", true)] [InlineData("Ctrl+N", true)] [InlineData("Ctrl+Shift+N", true)]
+    [InlineData("Ctrl+W", true)] [InlineData("Ctrl+Shift+W", true)] [InlineData("Ctrl+Q", true)] [InlineData("Ctrl+Page Up", true)]
+    [InlineData("Ctrl+Page Down", true)] [InlineData("Ctrl+F4", true)] [InlineData("Ctrl+Shift+P", true)]
+    // The second tier: a page may stop them, but a maker expects the browser's.
+    [InlineData("Ctrl+F", false)] [InlineData("F3", false)] [InlineData("Shift+F3", false)] [InlineData("Ctrl+G", false)] [InlineData("Ctrl+Shift+G", false)]
+    [InlineData("Ctrl+U", false)] [InlineData("Ctrl+E", false)] [InlineData("Ctrl+=", false)] [InlineData("Ctrl+-", false)] [InlineData("Ctrl+0", false)]
+    [InlineData("Ctrl+Shift+I", false)] [InlineData("Ctrl+Shift+J", false)] [InlineData("Ctrl+Shift+C", false)] [InlineData("Ctrl+Shift+B", false)]
+    [InlineData("Ctrl+Shift+O", false)] [InlineData("Ctrl+Shift+Delete", false)] [InlineData("Alt+D", false)] [InlineData("Alt+Home", false)] [InlineData("F7", false)]
+    public void The_browsers_keys_cant_be_given_there_and_the_first_tier_are_no_keys_at_all(string key, bool never)
+    {
+        foreach (var head in new[] { KeyHead.Browser, KeyHead.VsCodeViewer })
+        {
+            foreach (var platform in Enum.GetValues<KeyPlatform>())
+            {
+                Assert.NotNull(KeyTable.Fixed(K(key), KeyContext.View, head, platform));
+                Assert.Equal(never, KeyTable.Unreachable(K(key), head, platform) is not null);
+            }
+        }
+
+        // On the desktop the browser's own don't apply (a key may still be the window's or the system's).
+        Assert.Null(KeyTable.Unreachable(K(key), KeyHead.Desktop, KeyPlatform.Windows));
+    }
+
+    [Fact]
+    public void A_key_the_browser_never_lets_through_is_no_key_of_swarfs_own_there_and_its_others_stay()
+    {
+        var browser = KeyTable.For(new KeyPlace(KeyHead.Browser, KeyPlatform.Windows));
+        Assert.Null(browser.Shown("file.new"));
+        Assert.Equal("Ctrl+N", KeyTable.Defaults.Shown("file.new"));
+        // The second tier's keys of Swarf's own still act there, fixed (as Ctrl+D always was).
+        Assert.Equal("Ctrl+G", browser.Shown("node.group"));
+        Assert.True(browser.IsFixed(browser.Of("node.group").Single()));
+        Assert.False(KeyTable.Defaults.IsFixed(KeyTable.Defaults.Of("node.group").Single()));
+        // A Mac's browser: Cmd with the arrows and the brackets are Back and Forward, Cmd+Shift+[ and ] and Cmd+Option with
+        // the arrows its tabs.
+        Assert.NotNull(KeyTable.Fixed(K("Ctrl+["), KeyContext.View, KeyHead.Browser, KeyPlatform.Mac));
+        Assert.Null(KeyTable.Fixed(K("Ctrl+["), KeyContext.View, KeyHead.Desktop, KeyPlatform.Mac));
+        Assert.NotNull(KeyTable.Unreachable(K("Ctrl+Shift+]"), KeyHead.Browser, KeyPlatform.Mac));
+        Assert.NotNull(KeyTable.Unreachable(K("Ctrl+Alt+Left"), KeyHead.Browser, KeyPlatform.Mac));
+        Assert.Null(KeyTable.Unreachable(K("Ctrl+Alt+Left"), KeyHead.Browser, KeyPlatform.Windows)); // the roll's stand-in there
+    }
+
     [Fact]
     public void Ctrl_shift_figures_other_than_3_4_and_5_are_free_on_a_mac_desktop()
     {
@@ -577,4 +623,102 @@ public sealed class KeySetTests
         Assert.Empty(set.Rows);
         Assert.Contains("couldn't be read", Assert.Single(set.Problems), StringComparison.Ordinal);
     }
+
+    // ----- Keys 5: remembered Keep mine answers (N2), and what Put back and Reset count (N1)
+
+    private const string FToHide = """{"format":2,"changes":[{"command":"view.hide-picked","context":"view","add":[["F"]]}]}""";
+
+    [Fact]
+    public void A_clash_answered_keep_mine_isnt_asked_again_a_different_one_is_and_reset_forgets_them()
+    {
+        var table = Mine(KeySet.Swarf, FToHide);
+        var clash = Assert.Single(table.Clashes(Set("fusion")));
+        var kept = table.WithSet(Set("fusion")).KeptOver(Set("fusion"), [clash]);
+        Assert.Equal(("fusion", "op.fillet", "view.hide-picked"), (Assert.Single(kept.Kept).Set, kept.Kept[0].Command, kept.Kept[0].Holder));
+        Assert.Single(kept.KeptNow);
+
+        // Back to Swarf's own and to Fusion again: not asked again.
+        Assert.Empty(kept.WithSet(KeySet.Swarf).Clashes(Set("fusion")));
+        // The memory is the answer's alone: a table without it still asks.
+        Assert.Single(table.Clashes(Set("fusion")));
+
+        // A different clash (Fusion's F6 for Fit all, which the maker gives Peel too) is asked, the remembered one isn't.
+        var more = kept.WithSet(KeySet.Swarf).Give("view.peel", KeyContext.View, K("F6"), add: true);
+        var asked = Assert.Single(more.Clashes(Set("fusion")));
+        Assert.Equal(("view.fit", K("F6")), (asked.Row.Command, asked.Row.Chord));
+
+        // Answered Use the set's later (the maker's F taken away), the memory no longer holds now, and isn't marked.
+        Assert.Empty(kept.UseTheSets(clash).KeptNow);
+
+        // Reset to the set forgets every answer, and Put back on the command forgets its own.
+        Assert.Empty(kept.ResetAll().Kept);
+        Assert.Empty(kept.Reset("view.hide-picked").Kept);
+        Assert.Single(kept.Reset("view.peel").Kept);
+    }
+
+    [Fact]
+    public void What_the_maker_kept_out_of_the_set_left_isnt_asked_about_on_coming_back()
+    {
+        // F given to Hide under Swarf's own (Fit all's F taken then, as the keys page asked): to Fusion and back.
+        var table = Mine(KeySet.Swarf, FToHide);
+        var fusion = table.KeepingWhatIsKeptOut().WithSet(Set("fusion")).KeptOver(Set("fusion"), table.Clashes(Set("fusion")));
+        var swarf = Assert.Single(fusion.Kept, k => k.Set == "swarf");
+        Assert.Equal(("view.fit", "view.hide-picked", false), (swarf.Command, swarf.Holder, swarf.Removed));
+        Assert.Empty(fusion.KeepingWhatIsKeptOut().Clashes(KeySet.Swarf));
+        // Without the memory it would be asked (Keys 4's behaviour).
+        Assert.Single(table.WithSet(Set("fusion")).Clashes(KeySet.Swarf));
+        // Nothing kept out: nothing remembered.
+        Assert.Same(KeyTable.Defaults, KeyTable.Defaults.KeepingWhatIsKeptOut());
+    }
+
+    [Fact]
+    public void Keep_mine_answers_are_kept_on_the_machine_and_an_unreadable_memory_is_said_and_asked_again()
+    {
+        var preferences = new MemoryPreferences();
+        var table = Mine(KeySet.Swarf, FToHide);
+        var kept = table.WithSet(Set("fusion")).KeptOver(Set("fusion"), table.Clashes(Set("fusion")));
+        kept.Write(preferences);
+        Assert.Contains("\"set\":\"fusion\"", preferences.Get(KeyTable.KeptPreference), StringComparison.Ordinal);
+        var (read, problems, _) = KeyTable.Read(preferences, KeyPlace.Default);
+        Assert.DoesNotContain(problems, p => p.Contains("asks about them again", StringComparison.Ordinal));
+        Assert.Equal(kept.Kept, read.Kept);
+        Assert.Empty(read.WithSet(KeySet.Swarf).Clashes(Set("fusion")));
+
+        foreach (var bad in new[] { "not json", """{"format":2,"kept":[]}""", """{"format":1,"kept":[{"set":"fusion","key":"Ctrl+Nope","context":"view","command":"x"}]}""" })
+        {
+            preferences.Set(KeyTable.KeptPreference, bad);
+            var (again, said, _) = KeyTable.Read(preferences, KeyPlace.Default);
+            Assert.Empty(again.Kept);
+            Assert.Contains(said, p => p.Contains("asks about them again", StringComparison.Ordinal));
+        }
+
+        kept.ResetAll().Write(preferences);
+        Assert.Equal("", preferences.Get(KeyTable.KeptPreference));
+    }
+
+    [Fact]
+    public void Put_back_and_reset_count_only_commands_whose_keys_in_force_differ_and_say_the_rest_apart()
+    {
+        // F6 taken from Fit all is Fusion's key: under Swarf's own it changes nothing here, kept for that set.
+        var elsewhere = Mine(KeySet.Swarf, """{"format":2,"changes":[{"command":"view.fit","context":"view","remove":[["F6"]]}]}""");
+        Assert.False(elsewhere.Differs("view.fit"));
+        Assert.Equal((0, 0, 1), Counts(elsewhere.ChangedCommands()));
+
+        // A key the browser refuses: set aside here, kept for where it can act.
+        var preferences = new MemoryPreferences();
+        preferences.Set(KeyTable.Preference, """{"format":2,"changes":[{"command":"view.fit","context":"view","add":[["F6"]]}]}""");
+        var browser = KeyTable.Read(preferences, new KeyPlace(KeyHead.Browser, KeyPlatform.Windows)).Table;
+        Assert.False(browser.Differs("view.fit"));
+        Assert.Equal((0, 1, 0), Counts(browser.ChangedCommands()));
+
+        // Two changes of one command count once; a toggle's two states are its one command.
+        var two = KeyTable.Defaults.Give("view.fit", KeyContext.View, K("Shift+J"), add: true).Give("view.fit", KeyContext.Sketching, K("Shift+K"), add: true)
+                          .Give("node.suppress", KeyContext.Everywhere, K("Ctrl+Alt+J"), add: true);
+        Assert.True(two.Differs("view.fit"));
+        Assert.True(two.Differs("node.unsuppress"));
+        Assert.Equal((2, 0, 0), Counts(two.ChangedCommands()));
+        Assert.False(two.Differs("view.peel"));
+    }
+
+    private static (int, int, int) Counts((IReadOnlyList<string> A, IReadOnlyList<string> B, IReadOnlyList<string> C) c) => (c.A.Count, c.B.Count, c.C.Count);
 }

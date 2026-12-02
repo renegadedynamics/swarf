@@ -209,10 +209,12 @@ public sealed class KeysPage : UserControl
             return;
         }
 
-        var clashes = _table().Clashes(set);
+        // What the maker keeps out of the set being left is remembered first, so coming back doesn't ask about it (N2).
+        var leaving = _table().KeepingWhatIsKeptOut();
+        var clashes = leaving.Clashes(set);
         if (clashes.Count == 0)
         {
-            UseSet(set, _table().WithSet(set));
+            UseSet(set, leaving.WithSet(set));
             return;
         }
 
@@ -250,11 +252,14 @@ public sealed class KeysPage : UserControl
             return;
         }
 
-        var table = _table().WithSet(asking.Set);
+        var table = _table().KeepingWhatIsKeptOut().WithSet(asking.Set);
         foreach (var clash in asking.Clashes.Where(theSets))
         {
             table = table.UseTheSets(clash);
         }
+
+        // Those answered Keep mine are remembered, so choosing this set again doesn't ask them again (N2).
+        table = table.KeptOver(asking.Set, asking.Clashes.Where(c => !theSets(c)));
 
         UseSet(asking.Set, table);
     }
@@ -448,10 +453,26 @@ public sealed class KeysPage : UserControl
         _resetQuestion.Children.Clear();
         if (_resetting)
         {
-            var count = table.Changes.Count;
+            // Counted by command, and only where the keys in force differ (N1); a change that does nothing here is said
+            // apart, as Reset forgets it too.
+            var (differing, asideOnly, elsewhere) = table.ChangedCommands();
+            var count = differing.Count + asideOnly.Count + elsewhere.Count;
             var to = table.KeySet.IsSwarfsOwn ? "Swarf's own keys" : $"the keys as in {table.KeySet.Program}";
-            var ask = Ui.Text(count == 0 ? $"None of your own keys is kept: these are {to} already." : $"Forget your own keys for {count} command{(count == 1 ? "" : "s")} and use {to}?",
-                              Tokens.TextSmall, Tokens.Warning);
+            var also = new List<string>();
+            if (asideOnly.Count > 0)
+            {
+                also.Add($"{Commands(asideOnly.Count)} with a key of yours that can't act here, kept for where it can");
+            }
+
+            if (elsewhere.Count > 0)
+            {
+                also.Add($"{Commands(elsewhere.Count)} whose change does nothing with these keys, kept for another set");
+            }
+
+            var question = differing.Count > 0
+                ? $"Forget your own keys for {Commands(differing.Count)} and use {to}?{(also.Count > 0 ? $" Forgotten too: {string.Join("; ", also)}." : "")}"
+                : $"Your own keys change nothing here: these are {to} already. Forget them anyway ({string.Join("; ", also)})?";
+            var ask = Ui.Text(count == 0 ? $"None of your own keys is kept: these are {to} already." : question, Tokens.TextSmall, Tokens.Warning);
             ask.TextWrapping = TextWrapping.Wrap;
             ask.Name = "KeysResetAsk";
             _resetQuestion.Children.Add(ask);
@@ -604,18 +625,27 @@ public sealed class KeysPage : UserControl
     {
         var where = row.Context == KeyContext.Everywhere ? "" : $", {KeyTable.Said(row.Context)}";
         // Your own is always said; Swarf's own and the set's only while a set is chosen, where they differ (D2).
-        var from = row.Source == KeySource.Mine ? ", your own"
+        var from = row.Source == KeySource.Mine
+            ? _table().KeptNow.Any(k => k.Holder == row.Command && k.Chord == row.Chord && k.Context == row.Context) ? $", your own, kept over {Over(_table().KeySet)}" : ", your own"
             : _table().KeySet.IsSwarfsOwn ? ""
             : row.Source == KeySource.Set ? $", {_table().KeySet.Said}" : ", Swarf's own";
         var fixedKey = _table().IsFixed(row) ? ", fixed" : "";
         return $"{Key(row.Chord)}{where}{from}{fixedKey}";
     }
 
+    // What a key the maker keeps is kept over: the set's, or Swarf's own.
+    private static string Over(KeySet set) => set.IsSwarfsOwn ? "Swarf's own" : "the set's";
+
+    private static string Commands(int n) => $"{n} command{(n == 1 ? "" : "s")}";
+
     private Control Row(PaletteItem item, KeyTable table)
     {
         var command = item.CommandId!;
         var rows = table.Of(command);
-        var changed = table.Changes.Any(c => c.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command));
+        // Something to put back only where the keys in force differ from the set's, or a key of the maker's is set aside
+        // here (N1): a change that does nothing here isn't offered as one.
+        var followed = KeyTable.Follows.GetValueOrDefault(command) ?? command;
+        var changed = table.Differs(command) || table.Aside.Any(a => a.Command == followed);
 
         var title = Ui.Text(item.Title);
         title.TextWrapping = TextWrapping.Wrap;
@@ -670,6 +700,18 @@ public sealed class KeysPage : UserControl
             went.TextWrapping = TextWrapping.Wrap;
             went.Name = "KeysGivenAway";
             block.Children.Insert(2, went);
+        }
+
+        // A key of the layer below the maker keeps out, answered Keep mine (N2): said under its command, so a remembered
+        // answer is never silent.
+        foreach (var kept in table.KeptNow.Where(k => k.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command)))
+        {
+            var whose = kept.Holder is { } holder ? $"your own key gives it to {Title(holder)}" : "you took it away";
+            var line = Ui.Text($"{Key(kept.Chord)} ({KeyTable.Said(kept.Context)}) would be this command's, {table.KeySet.Said}: {whose}, kept over {Over(table.KeySet)}.",
+                               Tokens.TextSmall, Tokens.Muted);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = "KeysKeptOver";
+            block.Children.Insert(2, line);
         }
 
         // A key of the set's in a narrower context hides this command's there: said, with where it still acts.

@@ -78,6 +78,16 @@ public sealed record KeyUnread(string Json, string Why);
 /// if any; <paramref name="Removed"/> whether the maker took it from <paramref name="Row"/>'s command. Both may hold.</summary>
 public sealed record KeyClash(KeyRow Row, string? Holder, bool Removed);
 
+/// <summary>A clash (<see cref="KeyClash"/>) the maker answered Keep mine to, for <paramref name="Set"/>: remembered
+/// (<see cref="KeyTable.KeptPreference"/>), so the same clash isn't asked again on every change of set; a different one
+/// is. Reset to the set forgets them, and the keys page marks each key so kept "your own, kept over the set's".</summary>
+public sealed record KeyKept(string Set, KeyChord Chord, KeyContext Context, string Command, string? Holder, bool Removed)
+{
+    /// <summary>Whether this is the answer to <paramref name="clash"/> when choosing <paramref name="set"/>.</summary>
+    public bool Answers(string set, KeyClash clash) =>
+        Set == set && Chord == clash.Row.Chord && Context == clash.Row.Context && Command == clash.Row.Command && Holder == clash.Holder && Removed == clash.Removed;
+}
+
 /// <summary>A wider key a set's key in a narrower context hides there (<paramref name="By"/>): SOLIDWORKS's Space in the
 /// view over the palette's Space everywhere, with the 3D view focused; Onshape's I in sketch mode over the view's I.</summary>
 public sealed record KeyHidden(KeyRow Hidden, KeyRow By);
@@ -122,6 +132,10 @@ public sealed class KeyTable
     /// <summary>The preference the Single-letter keys switch is kept in: <c>on</c> or <c>off</c>.</summary>
     public const string SingleLettersPreference = "keys.single-letters";
 
+    /// <summary>The preference the clashes the maker answered Keep mine to are remembered in, as JSON
+    /// (<see cref="KeyKept"/>), so the same clash isn't asked again (Keys 5, N2).</summary>
+    public const string KeptPreference = "keys.kept";
+
     /// <summary>Swarf's own key set's name in <see cref="SetPreference"/>.</summary>
     public const string SwarfsOwn = "swarf";
 
@@ -141,6 +155,7 @@ public sealed class KeyTable
 
     private readonly IReadOnlyList<KeyChange> _changes;
     private readonly IReadOnlyList<KeyUnread> _unread;
+    private readonly IReadOnlyList<KeyKept> _kept;
     private Work? _worked;
     private KeyTable? _bare;
 
@@ -148,8 +163,10 @@ public sealed class KeyTable
     private sealed record Work(IReadOnlyList<KeyRow> Lower, IReadOnlyList<KeyAside> SetAside, IReadOnlyList<KeyRow> Rows, IReadOnlyList<KeyAside> Aside,
                                IReadOnlyList<KeyRow> Displaced, IReadOnlyList<KeyRow> Removed, IReadOnlyList<KeyGiven> Given, IReadOnlyList<KeyHidden> Hidden);
 
-    private KeyTable(IReadOnlyList<KeyChange> changes, IReadOnlyList<KeyUnread> unread, bool singleLetters, KeyPlace place, KeySet set, string setName)
+    private KeyTable(IReadOnlyList<KeyChange> changes, IReadOnlyList<KeyUnread> unread, bool singleLetters, KeyPlace place, KeySet set, string setName,
+                     IReadOnlyList<KeyKept>? kept = null)
     {
+        _kept = kept ?? [];
         _changes = [.. changes.Where(c => c.Add.Count > 0 || c.Remove.Count > 0).OrderBy(c => c.Command, StringComparer.Ordinal).ThenBy(c => c.Context)];
         _unread = unread;
         SingleLetters = singleLetters;
@@ -179,6 +196,9 @@ public sealed class KeyTable
 
     /// <summary>The maker's changes, by command, then context.</summary>
     public IReadOnlyList<KeyChange> Changes => _changes;
+
+    /// <summary>The clashes the maker answered Keep mine to, remembered so they aren't asked again.</summary>
+    public IReadOnlyList<KeyKept> Kept => _kept;
 
     /// <summary>Changes kept as written that this Swarf couldn't read, written back untouched.</summary>
     public IReadOnlyList<KeyUnread> Unread => _unread;
@@ -236,7 +256,10 @@ public sealed class KeyTable
 
         // The layer below: Swarf's own (a row there only where its key is free goes where its head or platform keeps the
         // key) and the set's, those this head or platform refuses set aside, said with another way in (D6).
-        var lower = SwarfKeys.Rows.Where(r => !(r.OnlyWhereFree && IsFixed(r)) && !(r.StandIn && !AltArrowsMayBeLost)).ToList();
+        // A key the head never lets reach the page (Ctrl+N in a browser) isn't one there at all, rather than a fixed key that
+        // never acts.
+        var lower = SwarfKeys.Rows.Where(r => !(r.OnlyWhereFree && IsFixed(r)) && !(r.StandIn && !AltArrowsMayBeLost) &&
+                                              Unreachable(r.Chord, Place.Head, Place.Platform) is null).ToList();
         var setAside = new List<KeyAside>();
         foreach (var row in KeySet.Rows)
         {
@@ -440,11 +463,11 @@ public sealed class KeyTable
         _ => "everywhere",
     };
 
-    private KeyTable With(IReadOnlyList<KeyChange> changes) => new(changes, _unread, SingleLetters, Place, KeySet, Set);
+    private KeyTable With(IReadOnlyList<KeyChange> changes) => new(changes, _unread, SingleLetters, Place, KeySet, Set, _kept);
 
     /// <summary>The table with another key set chosen (Keys as in…), the maker's changes kept over it (D8). Clashes are the
     /// keys page's to ask about first (<see cref="Clashes"/>).</summary>
-    public KeyTable WithSet(KeySet set) => new(_changes, _unread, SingleLetters, Place, set, set.Name);
+    public KeyTable WithSet(KeySet set) => new(_changes, _unread, SingleLetters, Place, set, set.Name, _kept);
 
     // A row's identity, whatever its source: its key, where it acts and its command.
     private static (KeyChord, KeyContext, string) Id(KeyRow r) => (r.Chord, r.Context, r.Command);
@@ -467,7 +490,13 @@ public sealed class KeyTable
         foreach (var row in next.Displaced.Concat(next.Removed).DistinctBy(Id).Where(r => wouldAct.Contains(Id(r)) && !before.Contains(Id(r))))
         {
             var holder = next.Rows.FirstOrDefault(r => r.Source == KeySource.Mine && r.Chord == row.Chord && r.Context == row.Context && r.Command != row.Command)?.Command;
-            clashes.Add(new KeyClash(row, holder, next.Removed.Any(r => Id(r) == Id(row))));
+            var clash = new KeyClash(row, holder, next.Removed.Any(r => Id(r) == Id(row)));
+            // One the maker answered Keep mine to before, choosing this set, isn't asked again (N2): the keys page marks
+            // the key "kept over the set's" instead.
+            if (!_kept.Any(k => k.Answers(set.Name, clash)))
+            {
+                clashes.Add(clash);
+            }
         }
 
         return clashes;
@@ -576,21 +605,87 @@ public sealed class KeyTable
     public KeyTable Reset(string command)
     {
         command = Follows.GetValueOrDefault(command) ?? command;
-        return With([.. _changes.Where(c => c.Command != command)]);
+        return new([.. _changes.Where(c => c.Command != command)], _unread, SingleLetters, Place, KeySet, Set,
+                   [.. _kept.Where(k => k.Command != command && k.Holder != command)]);
     }
 
     /// <summary>The table without the maker's keys for a command it hasn't got.</summary>
     public KeyTable Forget(string command) => Reset(command);
 
     /// <summary>The table without one change kept that couldn't be read, or without every one.</summary>
-    public KeyTable ForgetUnread(KeyUnread? one = null) => new(_changes, one is null ? [] : [.. _unread.Where(u => !ReferenceEquals(u, one))], SingleLetters, Place, KeySet, Set);
+    public KeyTable ForgetUnread(KeyUnread? one = null) => new(_changes, one is null ? [] : [.. _unread.Where(u => !ReferenceEquals(u, one))], SingleLetters, Place, KeySet, Set, _kept);
 
-    /// <summary>The table with every change of the maker's taken away, the switch kept (and what couldn't be read, which
+    /// <summary>The table with every change of the maker's taken away, and the clashes answered Keep mine forgotten with
+    /// them (nothing of the maker's is left for them to be kept over), the switch kept (and what couldn't be read, which
     /// only Forget takes away).</summary>
-    public KeyTable ResetAll() => With([]);
+    public KeyTable ResetAll() => new([], _unread, SingleLetters, Place, KeySet, Set, []);
+
+    /// <summary>The table remembering that the maker answered Keep mine to <paramref name="clashes"/> when choosing
+    /// <paramref name="set"/>, so they aren't asked again (Keys 5, N2).</summary>
+    public KeyTable KeptOver(KeySet set, IEnumerable<KeyClash> clashes)
+    {
+        var kept = _kept.ToList();
+        foreach (var clash in clashes.Where(c => !kept.Any(k => k.Answers(set.Name, c))))
+        {
+            kept.Add(new KeyKept(set.Name, clash.Row.Chord, clash.Row.Context, clash.Row.Command, clash.Holder, clash.Removed));
+        }
+
+        return new(_changes, _unread, SingleLetters, Place, KeySet, Set, kept);
+    }
+
+    /// <summary>
+    /// The table remembering, for the set in use, every key of its layer the maker's own keys keep out now, as if answered
+    /// Keep mine (N2): taken as the set is left, so coming back to it doesn't ask about what the maker kept out while using
+    /// it (a key given on the keys page under Swarf's own, say, which asked then whether to take it).
+    /// </summary>
+    public KeyTable KeepingWhatIsKeptOut()
+    {
+        var acting = SetRows.Select(Id).ToHashSet();
+        var removed = Removed.Select(Id).ToHashSet();
+        var clashes = Displaced.Concat(Removed).DistinctBy(Id).Where(r => acting.Contains(Id(r)))
+                               .Select(row => new KeyClash(row, Rows.FirstOrDefault(m => m.Source == KeySource.Mine && m.Chord == row.Chord && m.Context == row.Context &&
+                                                                                        m.Command != row.Command)?.Command, removed.Contains(Id(row))))
+                               .ToList();
+        return clashes.Count == 0 ? this : KeptOver(KeySet, clashes);
+    }
+
+    /// <summary>The clashes answered Keep mine for the set in use that still hold: a key of the layer below the maker's
+    /// own keys keep out now, as they did when answered. The keys page marks each.</summary>
+    public IReadOnlyList<KeyKept> KeptNow
+    {
+        get
+        {
+            var keptOut = Displaced.Concat(Removed).Select(Id).ToHashSet();
+            return [.. _kept.Where(k => k.Set == KeySet.Name && keptOut.Contains((k.Chord, k.Context, k.Command)))];
+        }
+    }
+
+    /// <summary>
+    /// Whether the maker's changes make <paramref name="command"/>'s keys in force here differ from the keys it has with
+    /// no change of the maker's (Keys 5, N1): only then is there anything for Put back to put back here, and only such
+    /// commands are counted by Reset to the set. Its toggle's, where it follows one.
+    /// </summary>
+    public bool Differs(string command)
+    {
+        command = Follows.GetValueOrDefault(command) ?? command;
+        var now = Rows.Where(r => r.Command == command).Select(r => (r.Chord, r.Context)).ToHashSet();
+        var below = SetRows.Where(r => r.Command == command).Select(r => (r.Chord, r.Context)).ToHashSet();
+        return !now.SetEquals(below);
+    }
+
+    /// <summary>The distinct commands the maker's changes are kept for, by what Reset would do with them here (N1): those
+    /// whose keys in force differ; those with a key of the maker's set aside here, kept for where it can act; and those
+    /// whose changes do nothing here (a key taken from another set's layer, kept for when it is chosen again).</summary>
+    public (IReadOnlyList<string> Differing, IReadOnlyList<string> AsideOnly, IReadOnlyList<string> Elsewhere) ChangedCommands()
+    {
+        var commands = _changes.Select(c => c.Command).Distinct(StringComparer.Ordinal).ToList();
+        var differing = commands.Where(Differs).ToList();
+        var aside = commands.Except(differing).Where(c => Aside.Any(a => a.Command == c)).ToList();
+        return (differing, aside, [.. commands.Except(differing).Except(aside)]);
+    }
 
     /// <summary>The table with the Single-letter keys switch on or off.</summary>
-    public KeyTable WithSingleLetters(bool on) => new(_changes, _unread, on, Place, KeySet, Set);
+    public KeyTable WithSingleLetters(bool on) => new(_changes, _unread, on, Place, KeySet, Set, _kept);
 
     /// <summary>The maker's changes for commands this Swarf hasn't got (renamed, or gone): listed, never quietly lost.</summary>
     public IReadOnlyList<KeyChange> Orphans(Func<string, bool> known) => [.. _changes.Where(c => !known(c.Command))];
@@ -639,17 +734,18 @@ public sealed class KeyTable
         }
 
         var singleLetters = letters != "off";
+        var answered = ReadKept(preferences?.Get(KeptPreference), problems);
         var text = preferences?.Get(Preference);
         if (string.IsNullOrWhiteSpace(text))
         {
-            return (new KeyTable([], [], singleLetters, place, inUse, setName), problems, null);
+            return (new KeyTable([], [], singleLetters, place, inUse, setName, answered), problems, null);
         }
 
         var (changes, unread, bad) = Parse(text);
         if (bad is not null)
         {
             problems.Add($"Your keys couldn't be read ({bad}), so Swarf's own are used. What was kept is set aside, untouched: Keys and navigation… in the palette can forget it.");
-            return (new KeyTable([], [], singleLetters, place, inUse, setName), problems, text);
+            return (new KeyTable([], [], singleLetters, place, inUse, setName, answered), problems, text);
         }
 
         foreach (var u in unread)
@@ -657,7 +753,7 @@ public sealed class KeyTable
             problems.Add($"One of your keys couldn't be read ({u.Why}): it's kept as it was, and your other keys are used.");
         }
 
-        var table = new KeyTable(changes, unread, singleLetters, place, inUse, setName);
+        var table = new KeyTable(changes, unread, singleLetters, place, inUse, setName, answered);
         foreach (var d in table.Displaced)
         {
             var taker = table.Rows.First(r => r.Chord == d.Chord && r.Context == d.Context);
@@ -670,6 +766,50 @@ public sealed class KeyTable
         }
 
         return (table, problems, null);
+    }
+
+    // The clashes answered Keep mine, as kept: a memory of answers only, so one that can't be read is said and forgotten
+    // (the clash is asked again), never guessed.
+    private static IReadOnlyList<KeyKept> ReadKept(string? text, List<string> problems)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        var kept = new List<KeyKept>();
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) || !format.TryGetInt32(out var number) || number != 1 ||
+                !root.TryGetProperty("kept", out var list) || list.ValueKind != JsonValueKind.Array)
+            {
+                throw new FormatException("not the form Swarf keeps them in");
+            }
+
+            foreach (var entry in list.EnumerateArray())
+            {
+                string? Text(string name) => entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                var holder = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("holder", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
+                var removed = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("removed", out var r) && r.ValueKind == JsonValueKind.True;
+                if (Text("set") is not { Length: > 0 } set || Text("command") is not { Length: > 0 } command || ContextOf(Text("context")) is not { } context ||
+                    KeyChord.Parse(Text("key")) is not { } chord)
+                {
+                    throw new FormatException("an answer isn't a set, a key, a context and a command");
+                }
+
+                kept.Add(new KeyKept(set, chord, context, command, holder, removed));
+            }
+        }
+        catch (Exception e) when (e is JsonException or FormatException)
+        {
+            problems.Add($"Which of a set's keys you chose to keep yours over couldn't be read ({(e is FormatException ? e.Message : "not the form Swarf keeps them in")}), " +
+                         "so choosing a set asks about them again.");
+            return [];
+        }
+
+        return kept;
     }
 
     private static (List<KeyChange> Changes, List<KeyUnread> Unread, string? Bad) Parse(string text)
@@ -809,6 +949,7 @@ public sealed class KeyTable
     {
         preferences.Set(SetPreference, Set);
         preferences.Set(SingleLettersPreference, SingleLetters ? "on" : "off");
+        WriteKept(preferences);
         if (_changes.Count == 0 && _unread.Count == 0)
         {
             preferences.Set(Preference, "");
@@ -863,6 +1004,48 @@ public sealed class KeyTable
         }
     }
 
+    // The clashes answered Keep mine (N2), in the order answered.
+    private void WriteKept(IPreferences preferences)
+    {
+        if (_kept.Count == 0)
+        {
+            preferences.Set(KeptPreference, "");
+            return;
+        }
+
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            json.WriteStartObject();
+            json.WriteNumber("format", 1);
+            json.WriteStartArray("kept");
+            foreach (var k in _kept)
+            {
+                json.WriteStartObject();
+                json.WriteString("set", k.Set);
+                json.WriteString("key", k.Chord.Text);
+                json.WriteString("context", Name(k.Context));
+                json.WriteString("command", k.Command);
+                if (k.Holder is { } holder)
+                {
+                    json.WriteString("holder", holder);
+                }
+
+                if (k.Removed)
+                {
+                    json.WriteBoolean("removed", true);
+                }
+
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        preferences.Set(KeptPreference, Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
     /// <summary>A context as the preferences write it.</summary>
     public static string Name(KeyContext context) => context switch
     {
@@ -883,6 +1066,30 @@ public sealed class KeyTable
     };
 
     // ----- What can't be given
+
+    /// <summary>
+    /// Why <paramref name="chord"/> never reaches a page on this head, or null: the keys a browser keeps from every page,
+    /// which no page can stop (the first tier, Keys 5). Chromium reserves its new tab, new window, new incognito window,
+    /// close tab, close window, restore tab, next and previous tab, and quit (<c>BrowserCommandController::
+    /// IsReservedCommandOrKey</c>); Firefox marks the same family <c>reserved</c>. Such a key is refused, and Swarf's own
+    /// key of it isn't a key on that head at all (Ctrl+N's New is the palette's there), as it would never act. Safari's are
+    /// unknown.
+    /// </summary>
+    public static string? Unreachable(KeyChord chord, KeyHead head, KeyPlatform platform)
+    {
+        if (head is not (KeyHead.Browser or KeyHead.VsCodeViewer))
+        {
+            return null;
+        }
+
+        var mac = platform == KeyPlatform.Mac;
+        var text = mac ? chord.Text.Replace("Ctrl+", "Cmd+", StringComparison.Ordinal).Replace("Alt+", "Option+", StringComparison.Ordinal) : chord.Text;
+        var reserved = chord is { Ctrl: true, Alt: false, Key: Key.T or Key.N or Key.W or Key.Q or Key.PageUp or Key.PageDown or Key.F4 } ||
+                       chord is { Ctrl: true, Alt: false, Shift: true, Key: Key.P } ||
+                       mac && chord is { Ctrl: true, Alt: false, Shift: true, Key: Key.OemOpenBrackets or Key.OemCloseBrackets } ||
+                       mac && chord is { Ctrl: true, Alt: true, Shift: false, Key: Key.Left or Key.Right };
+        return reserved ? $"{text} is the browser's, which it never lets a page have (a new, closed or reopened tab or window, the next tab, quitting)" : null;
+    }
 
     /// <summary>
     /// Why <paramref name="chord"/> can't be given to a command in <paramref name="context"/> on this head and platform
@@ -947,9 +1154,30 @@ public sealed class KeyTable
         }
 
         // A browser's, and VS Code's, which take a key before the page sees it.
-        if (browser && chord is { Ctrl: true, Alt: false, Shift: false, Key: Key.T or Key.L or Key.R or Key.H or Key.J or Key.D })
+        if (Unreachable(chord, head, platform) is { } never)
         {
-            return $"{text} is the browser's (a new tab, the address, reload, history, downloads, a bookmark)";
+            return never;
+        }
+
+        if (browser && chord is { Ctrl: true, Alt: false, Shift: false, Key: Key.L or Key.R or Key.H or Key.J or Key.D })
+        {
+            return $"{text} is the browser's (the address, reload, history, downloads, a bookmark)";
+        }
+
+        // Keys a browser acts on that a page may stop (the second tier, Keys 5): Swarf takes them, as Avalonia stops every key
+        // it's given, but a maker expects the browser's own there, so none is given to a command. Not tried in a real
+        // browser; Safari's own are unknown.
+        if (browser && (chord is { Ctrl: true, Alt: false, Shift: false, Key: Key.F or Key.G or Key.U or Key.E or Key.OemPlus or Key.OemMinus } ||
+                        chord is { Ctrl: true, Alt: false, Shift: true, Key: Key.G or Key.I or Key.J or Key.C or Key.B or Key.O or Key.Delete } ||
+                        chord.Key is Key.F3 or Key.F7 ||
+                        chord is { Alt: true, Ctrl: false, Shift: false, Key: Key.D or Key.Home }))
+        {
+            return $"{text} is the browser's (find, zoom, the page's source, the developer tools, bookmarks, the address, home)";
+        }
+
+        if (browser && mac && chord is { Ctrl: true, Alt: false, Shift: false, Key: Key.Left or Key.Right or Key.OemOpenBrackets or Key.OemCloseBrackets })
+        {
+            return $"{text} is the browser's on a Mac (back and forward)";
         }
 
         if (browser && chord.Key is Key.F5 or Key.F6)

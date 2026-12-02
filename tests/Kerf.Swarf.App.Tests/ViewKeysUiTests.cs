@@ -287,16 +287,41 @@ public sealed class ViewKeysUiTests
         Assert.Equal(before.Y - MainView.PanStep, view.Model.Session.Camera.Project(centre, 1000, 800)!.Value.Y, 1e-2f);
         window.Close();
 
-        // macOS keeps Ctrl+arrows (D6): no key there, the pan the palette's and the mouse's; Ctrl+Shift+arrows stay the node's.
+        // macOS keeps Ctrl+arrows (D6): no key there. Ctrl+Shift+arrows (Cmd+Shift) pan with the 3D view focused (Keys 5),
+        // and stay the node's in the graph.
         var (mac, onMac) = Open(KeyPlatform.Mac);
         await Plate(onMac);
-        Assert.Null(Command(onMac, "view.pan-right").Shortcut);
-        Assert.Empty(onMac.Keys.Of("view.pan-right"));
+        Assert.Equal("Ctrl+Shift+Right", Command(onMac, "view.pan-right").Shortcut);
         Assert.Equal("node.move-alone-up", onMac.Keys.Find(KeyChord.Parse("Ctrl+Shift+Up")!, onMac.Lookup(null))!.Command);
         var still = onMac.Model.Session.Destination;
         await Press(mac, onMac, Key.Right, RawInputModifiers.Control, PhysicalKey.ArrowRight);
         Assert.Equal(still, onMac.Model.Session.Destination);
+        var start = onMac.Model.Session.Camera.Project(centre, 1000, 800)!.Value;
+        await Press(mac, onMac, Key.Right, RawInputModifiers.Meta | RawInputModifiers.Shift, PhysicalKey.ArrowRight);
+        Assert.Equal(start.X + MainView.PanStep, onMac.Model.Session.Camera.Project(centre, 1000, 800)!.Value.X, 1e-2f);
         mac.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Ctrl_shift_and_an_arrow_pans_with_the_view_focused_and_moves_the_node_alone_in_the_graph()
+    {
+        var (window, view) = Open();
+        var box = Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("cube");
+        await Plate(view, box);
+        await Digit(window, view, 1);
+        var centre = view.Model.Session.Scene.Bounds.Centre;
+        var before = view.Model.Session.Camera.Project(centre, 1000, 800)!.Value;
+        var graph = view.Store.State.Graph;
+        await Press(window, view, Key.Left, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.ArrowLeft);
+        Assert.Equal(before.X - MainView.PanStep, view.Model.Session.Camera.Project(centre, 1000, 800)!.Value.X, 1e-2f);
+        await Press(window, view, Key.Down, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.ArrowDown);
+        Assert.Equal(before.Y + MainView.PanStep, view.Model.Session.Camera.Project(centre, 1000, 800)!.Value.Y, 1e-2f);
+        Assert.Same(graph, view.Store.State.Graph); // no node moved
+
+        view.Graph.Focus();
+        await Press(window, view, Key.Up, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.ArrowUp);
+        Assert.Equal("node.move-alone-up", view.LastKeyCommand);
+        window.Close();
     }
 
     // ----- Looking square at the picked face, and fitting the selection
