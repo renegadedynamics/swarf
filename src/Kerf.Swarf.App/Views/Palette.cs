@@ -76,11 +76,18 @@ public sealed class Palette : UserControl
     private readonly Border _descriptionBox;
     private List<PaletteFound> _shown = [];
 
-    // Whether the next text typed may be the character of the key that opened the palette (the "k" of Ctrl+K, the
-    // Space). In the multithreaded browser build a key is handled on the UI thread after the browser has already
-    // turned it into text, and that text arrives once the palette has the focus. It's the opening key's echo only if
-    // no key has come down in the box first: a key typed on purpose always does.
-    private bool _openingEcho;
+    // The character of the key that opened the palette (the "k" of Ctrl+K, a Space, the view's S), and when it opened. In
+    // the multithreaded browser build a key is handled on the UI thread after the browser has already turned it into
+    // text, and that text arrives once the palette has the focus. It's the opening key's echo only if it is that very
+    // character, soon after opening (EchoWindow), and no key has come down in the box first: a key typed on purpose always
+    // does. Opened any other way (a click, a menu), nothing is an echo, so no text typed is ever lost.
+    private (string Text, long At)? _echo;
+
+    /// <summary>How long after opening the opening key's own character may still arrive, in milliseconds.</summary>
+    internal const long EchoWindow = 500;
+
+    /// <summary>The clock the echo is timed by, in milliseconds (for tests).</summary>
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
 
     // A follow-up choice the palette asks for in place of everything it offers (a polygon's number of sides), until it
     // closes.
@@ -111,15 +118,17 @@ public sealed class Palette : UserControl
             }
         });
         _search.KeyDown += OnKey;
-        _search.AddHandler(KeyDownEvent, (_, _) => _openingEcho = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _search.AddHandler(KeyDownEvent, (_, _) => _echo = null, RoutingStrategies.Tunnel, handledEventsToo: true);
         _search.AddHandler(TextInputEvent, (_, e) =>
         {
-            if (_openingEcho && e.Text is "k" or "K" or " ")
+            // The opening key's own character (Ctrl+K's k, Space, the view's S, or a key the maker gave the palette), and
+            // only that, soon after opening and before any key came down in the box.
+            if (_echo is { } echo && Clock() - echo.At <= EchoWindow && string.Equals(e.Text, echo.Text, StringComparison.OrdinalIgnoreCase))
             {
                 e.Handled = true;
             }
 
-            _openingEcho = false;
+            _echo = null;
         }, RoutingStrategies.Tunnel);
         _note = Ui.Text("", colour: Tokens.Muted);
         _note.TextWrapping = TextWrapping.Wrap;
@@ -163,8 +172,9 @@ public sealed class Palette : UserControl
 
     public bool IsOpen => _results.IsVisible;
 
-    /// <summary>Opens the palette with the cursor in the search box, and a search typed if one is given.</summary>
-    public void Show(string? text = null)
+    /// <summary>Opens the palette with the cursor in the search box, and a search typed if one is given. <paramref name="echo"/>
+    /// is the character of the key that opened it, if a key did, which isn't typed into the search when it follows.</summary>
+    public void Show(string? text = null, string? echo = null)
     {
         _search.Focus();
         if (text is not null)
@@ -175,7 +185,7 @@ public sealed class Palette : UserControl
         else
         {
             _search.SelectAll();
-            _openingEcho = true;
+            _echo = echo is null ? null : (echo, Clock());
         }
 
         Open();
@@ -198,7 +208,7 @@ public sealed class Palette : UserControl
 
     public void Close()
     {
-        _openingEcho = false;
+        _echo = null;
         _choices = null;
         _search.PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}";
         _results.IsVisible = false;

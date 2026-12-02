@@ -606,7 +606,14 @@ public sealed partial class ModelView : UserControl
 
             if (_store.State.Sketching is not null)
             {
+                var graph = _store.State.Graph;
                 _store.Dispatch(st => SketchCommands.Apply(st, _store.Registry, id));
+                // A constraint or dimension put on from the bar is what Repeat starts again, as from the palette or a key.
+                if (!ReferenceEquals(graph, _store.State.Graph) && SketchCommands.Relations.Any(r => r.Id == id))
+                {
+                    Made?.Invoke(SwarfKeys.Relation(id));
+                }
+
                 return;
             }
 
@@ -805,7 +812,7 @@ public sealed partial class ModelView : UserControl
     /// <summary>What a pin followed by its number says on its label in the view, after its value.</summary>
     public const string FollowedMark = "(check)";
 
-    /// <summary>Keeps the current measurement on screen (M); what's wrong, if it can't be.</summary>
+    /// <summary>Keeps the current measurement on screen (I); what's wrong, if it can't be.</summary>
     public string? PinMeasurement() => Measures.Pin();
 
 
@@ -1449,7 +1456,7 @@ public sealed partial class ModelView : UserControl
     private SceneModel? _explodedScene;
     private float _explodedBy;
 
-    /// <summary>Peels away the face under the cursor (H).</summary>
+    /// <summary>Peels away the face under the cursor (V).</summary>
     public void PeelHovered()
     {
         if (Session.Hover.Top is { Element.Kind: ElementKind.Face } h)
@@ -1458,7 +1465,7 @@ public sealed partial class ModelView : UserControl
         }
     }
 
-    /// <summary>Isolates the picked faces (I): every other face of their solid peeled away.</summary>
+    /// <summary>Isolates the picked faces ("."): every other face of their solid peeled away.</summary>
     public void IsolatePicked()
     {
         if (_item is { } item)
@@ -2246,6 +2253,11 @@ public sealed partial class ModelView : UserControl
     {
         var parts = new List<string>();
         var details = new List<string>(); // Kerf's own words, for the line's tip, never on the line
+        if (_note is { } passing)
+        {
+            parts.Add(passing);
+        }
+
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);

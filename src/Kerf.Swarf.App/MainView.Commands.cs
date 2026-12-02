@@ -378,10 +378,11 @@ public sealed partial class MainView
             new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light), Command: "view.theme-light"),
             new("Dark theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Dark), Command: "view.theme-dark"),
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default), Command: "view.theme-system"),
+            .. ViewKeyCommands(state),
         ]);
         // Each with the key it has now: Swarf's own, or the maker's (KeyTable), so the palette, the menus, the tooltips and
         // the keys page show the same.
-        return _keys.Apply(items, _labels);
+        return _keys.Apply([.. Remembering(items)], _labels);
     }
 
     // The graph's node keys that were off in sketch mode (the key switch's "when !sketching"), and what each does, as the
@@ -457,6 +458,34 @@ public sealed partial class MainView
                 Description: $"{r.Name}, on {r.Needs} selected in the sketch.", Command: SwarfKeys.Relation(id));
         }
 
+        // The common core's D and Q (C15): the dimension that fits what's selected, and construction, either way.
+        var state = Store.State;
+        yield return new PaletteItem("Sketch: Dimension what's selected", "Sketch", Icons.PenLine, () =>
+            {
+                // A guess among the dimensions that fit, so which one is said, with what else would.
+                // Said only where it landed: a refusal (two points on top of each other, a parallel that can't be had) is the
+                // bar's to say, never "added".
+                if (SketchCommands.Dimensioning(Store.State) is { } chosen)
+                {
+                    Views.PickActions.Landing(Store, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, chosen.Relation)), () => Model.ShowNote(chosen.Said));
+                }
+            },
+            Description: "The size that fits what's selected: a line's length, a circle's diameter, an arc's radius, two points' or parallel lines' distance, two lines' angle; " +
+                         "which one is said, with the others that would fit.", Command: "sketch.dimension")
+        {
+            Unavailable = SketchCommands.Dimensioning(state) is null
+                ? "Nothing selected takes a dimension: select a line, a circle or an arc, two points, a point and a line, or two lines."
+                : null,
+        };
+        // Construction for what's selected; with nothing selected, for what's drawn next (the bar's); never the bar's
+        // quietly when what's selected can't be made construction.
+        yield return new PaletteItem("Sketch: Construction, or not", "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
+                s.Sketching is { Selected.Count: 0 } m ? SketchCommands.Construction(s, !m.Construction) : SketchCommands.Apply(s, Store.Registry, "construction")),
+            Description: "What's selected made construction (a helper, not part of the faces), or made part of them again; with nothing selected, what's drawn next is " +
+                         "construction, or not, as the bar's Construction.", Command: "sketch.construction")
+        {
+            Unavailable = SketchCommands.ConstructionWhyNot(state),
+        };
         yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
             Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).", Command: "sketch.edit-dimension");
     }
@@ -470,7 +499,7 @@ public sealed partial class MainView
         }
     }
 
-    /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
+    /// <summary>Keeps the current measurement on screen (I), or says why it can't.</summary>
     private void PinMeasurement()
     {
         // M while choosing for a selector leaves choosing, keeping the rule shown, and pins nothing: the picks were the selector's, not a measurement. The view is then
@@ -541,6 +570,7 @@ public sealed partial class MainView
     /// </summary>
     private void Keyed(KeyEventArgs e)
     {
+        _pressed = e.KeySymbol; // what this press types, for the palette it may open (Echo)
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
         // What the maker's own layout prints on a figure or a punctuation key, learnt again at each press; where a label

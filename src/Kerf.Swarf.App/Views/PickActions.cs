@@ -145,7 +145,44 @@ public static class PickActions
 
         actions.Add(new("similar", "Select similar", "search", () => PicksPanel.SelectSimilar(store, picks), Toolbar: "Similar"));
         actions.Add(Clear(store));
-        return actions;
+        return Remembering(store, actions);
+    }
+
+    // What the window is told when a pick's action that makes or edits has run (Repeat, D7), by the store it acts on: one
+    // window's, never shared, as tests open several windows side by side.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AppStore, Action<string>> Ran = new();
+
+    /// <summary>Tells <paramref name="ran"/> the command id each action that makes or edits stands for, as it runs from
+    /// any way in (the picks' panel, the toolbar beside the picks, the view's menu), so Repeat can start it again.</summary>
+    public static void WhenRun(AppStore store, Action<string> ran) => Ran.AddOrUpdate(store, ran);
+
+    /// <summary>The palette command an action makes or edits by, which Repeat starts again: the operation it adds a node of
+    /// (Hole here is the Hole's, Sketch here the Sketch's), or the placement; null for one that makes nothing (select
+    /// similar, clear, use for an input) or has no palette command of its own (mirror about it, put on the bed).</summary>
+    public static string? Repeats(string id) => id switch
+    {
+        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" => "op." + id,
+        "sketch" => Core.Operations.Flow.Sketch,
+        "between" => "plane.between",
+        "place-on" => "place.on",
+        "place-flush" => "place.flush",
+        "place-axes" => "place.axes",
+        _ => null,
+    };
+
+    private static List<PickAction> Remembering(AppStore store, IEnumerable<PickAction> actions) =>
+        [.. actions.Select(a => Repeats(a.Id) is { } command && Ran.TryGetValue(store, out var ran) ? a with { Run = () => Landing(store, a.Run, () => ran(command)) } : a)];
+
+    /// <summary>Runs <paramref name="run"/>, and then <paramref name="landed"/> only if the graph changed: a command that
+    /// refused (said why, nothing made) is never what Repeat starts again, nor said to have been done.</summary>
+    public static void Landing(AppStore store, Action run, Action landed)
+    {
+        var before = store.State.Graph;
+        run();
+        if (!ReferenceEquals(before, store.State.Graph))
+        {
+            landed();
+        }
     }
 
     /// <summary>
@@ -168,14 +205,14 @@ public static class PickActions
         string? NotRound() => Round(pair.Placed) && Round(pair.Against) ? null
             : $"The face on {(Round(pair.Placed) ? against : placed)} isn't round: Align axes puts two round faces' axes in line (a peg in a hole). For flat faces, Put on that face or Make flush.";
         void Place(string how) => store.Dispatch(st => Commands.AddPlacement(st, store.Registry, Pick(store, pair.Placed), Pick(store, pair.Against), how));
-        return
+        return Remembering(store,
         [
             // Named from the picks, so every way in says which part moves: "Put lid on box".
             new("place-on", $"Put {placed} on {against}", "layers", () => Place("on"), why ?? NotFlat(), Toolbar: $"Put {placed} on {against}"),
             new("place-flush", $"Make {placed} flush with {against}", "scan-line", () => Place("flush"), why ?? NotFlat()),
             new("place-axes", $"Align {placed}'s axis with {against}'s", "circle-dot", () => Place("axes"), why ?? NotRound(), Toolbar: $"Align {placed}'s axis"),
             Clear(store),
-        ];
+        ]);
     }
 
     // The three placements, offered where the picks can't make one yet, each saying what to pick.

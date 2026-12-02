@@ -368,15 +368,15 @@ public sealed class OneTableUiTests
     }
 
     [AvaloniaTheory]
-    [InlineData(Key.Enter, RawInputModifiers.None, "Enter")]
+    [InlineData(Key.End, RawInputModifiers.None, "End")]
     [InlineData(Key.Space, RawInputModifiers.None, "Space")]
     [InlineData(Key.Up, RawInputModifiers.Alt, "Alt+Up")]
-    [InlineData(Key.Home, RawInputModifiers.None, "Home")]
-    [InlineData(Key.PageDown, RawInputModifiers.None, "Page Down")]
+    [InlineData(Key.Down, RawInputModifiers.Alt, "Alt+Down")]
     public async Task In_the_view_enter_space_the_arrows_and_home_may_be_given(Key key, RawInputModifiers modifiers, string written)
     {
         // D6: fixed in a list, a text box or the graph, where they move or press; the view's to give. Shadowing the graph's
-        // own, which the page says.
+        // own, which the page says. (Enter, Home, Page Up and Down and the plain arrows are Swarf's own in the view since the
+        // keys step 2: giving one asks first, as any key another command has.)
         var (window, view) = Open();
         await Plate(view);
         view.ShowKeys();
@@ -417,13 +417,11 @@ public sealed class OneTableUiTests
     [AvaloniaFact]
     public async Task Up_given_in_the_view_turns_nothing_in_the_graph_which_keeps_its_arrows()
     {
-        // D6: the arrows are fixed in the graph; given in the view, they act only with the 3D view itself focused.
+        // D6: the arrows are fixed in the graph; given in the view (Swarf's own turn it), they act only with the 3D view
+        // itself focused.
         var (window, view) = Open();
         var (plate, sketch) = await PlateAndSketch(view);
-        view.ShowKeys();
-        await Settle(view);
-        view.KeysPage!.Give("view.fit", KeyChord.Parse("Up")!, add: true);
-        Assert.Equal("F or Up", view.Keys.Shown("view.fit"));
+        Assert.Equal("Up", view.Keys.Shown("view.turn-up"));
         view.Store.Dispatch(s => Commands.Select(s, sketch.Id));
         await Settle(view);
         var turned = Turned(view);
@@ -435,7 +433,7 @@ public sealed class OneTableUiTests
         FocusView(view);
         Press(window, Key.Up);
         await Settle(view);
-        Assert.NotEqual(turned, view.Model.Session.Destination); // the view's: fitted
+        Assert.NotEqual(turned, view.Model.Session.Destination); // the view's: turned
         Assert.Equal(plate.Id, view.Store.State.Selected);
         window.Close();
     }
@@ -443,24 +441,22 @@ public sealed class OneTableUiTests
     [AvaloniaFact]
     public async Task Enter_given_in_the_view_waits_while_choosing_which_keeps_its_rule_first()
     {
-        // D7: Enter keeps its meaning while something is pending; the key given Enter acts only once nothing is.
+        // D7: Enter keeps its meaning while something is pending; the key given Enter (Swarf's own: Repeat) acts only once
+        // nothing is.
         var (window, view) = Open();
         await Plate(view);
-        view.ShowKeys();
-        await Settle(view);
-        view.KeysPage!.Give("view.fit", KeyChord.Parse("Enter")!, add: true);
-        view.PaletteCommands().Single(i => i.Id == "op.fillet").Run();
+        view.PaletteCommands().Single(i => i.Id == "op.fillet").Invoke(_ => { });
         await Settle(view);
         Assert.NotNull(view.Store.State.Choosing);
-        var turned = Turned(view);
         FocusView(view);
         Press(window, Key.Enter);
         await Settle(view);
         Assert.Null(view.Store.State.Choosing); // the rule kept
-        Assert.Equal(turned, view.Model.Session.Destination); // and nothing fitted
+        Assert.Equal(2, view.Store.State.Graph.Nodes.Count); // and nothing repeated
+        FocusView(view);
         Press(window, Key.Enter);
         await Settle(view);
-        Assert.NotEqual(turned, view.Model.Session.Destination); // nothing pending: Fit's
+        Assert.Equal(3, view.Store.State.Graph.Nodes.Count); // nothing pending: Repeat's, a second Fillet
         window.Close();
     }
 

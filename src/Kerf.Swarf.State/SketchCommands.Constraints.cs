@@ -138,6 +138,64 @@ public static partial class SketchCommands
     }
 
     /// <summary>
+    /// The dimension that fits what's selected (D, as Fusion's and Onshape's dimension does): a line's length, an arc's
+    /// radius, a circle's diameter, an ellipse's major radius, two points' or two parallel lines' distance, two lines'
+    /// angle; else the first dimension that fits, in the order the bar offers them. With it, the words that say which was
+    /// chosen and what else would fit, as it is a guess: "Distance (straight line) added; Horizontal distance or Vertical
+    /// distance from the menu instead". Null where none fits.
+    /// </summary>
+    public static (string Relation, string Said)? Dimensioning(AppState s)
+    {
+        var offered = Offers(s).Select(o => o.Id).Where(id => Relations.Any(r => r.Id == id && r.IsDimension)).ToList();
+        if (offered.Count == 0)
+        {
+            return null;
+        }
+
+        var chosen = offered.Contains("arc-angle") && offered.Contains("radius")
+            ? "radius" // an arc: sized by its radius, as drawings size one
+            : new[] { "length", "diameter", "major-radius", "distance", "angle" }.FirstOrDefault(offered.Contains) ?? offered[0];
+        string Name(string id) => Relations.First(r => r.Id == id).Name;
+        var others = offered.Where(id => id != chosen).Select(Name).ToList();
+        var name = chosen == "distance" && (offered.Contains("hdistance") || offered.Contains("vdistance")) ? "Distance (straight line)" : Name(chosen);
+        var instead = others.Count == 0 ? "" : $"; {(others.Count == 1 ? others[0] : string.Join(", ", others.Take(others.Count - 1)) + " or " + others[^1])} from the menu instead";
+        return (chosen, $"{name} added{instead}.");
+    }
+
+    /// <summary>Why Construction (Q) can't make what's selected construction, or null where it can: nothing selected (it
+    /// then switches the bar's Construction for what's drawn next), or one line, curve or point of the sketch.</summary>
+    public static string? ConstructionWhyNot(AppState s)
+    {
+        if (s.Sketching is not { } m)
+        {
+            return "Construction is for a sketch: draw one in the view first.";
+        }
+
+        if (m.Selected.Count == 0 || Offers(s).Any(o => o.Id == "construction"))
+        {
+            return null;
+        }
+
+        if (SketchView.Of(s, m.Node) is not { } view)
+        {
+            return "Construction can't be changed while the sketch can't be read: its node says why.";
+        }
+
+        if (m.Selected.Count > 1)
+        {
+            return "Construction makes one thing at a time: select just one line, curve or point.";
+        }
+
+        var id = m.Selected[0];
+        return KindOf(view, id) switch
+        {
+            "constraint" or "other" => "A constraint or a dimension can't be construction: select a line, a curve or a point.",
+            "point" => "A line's end is part of its line: select the line itself to make it construction.",
+            _ => "A model edge is never part of the sketch's faces, so it can't be construction: it's there to hold the sketch to.",
+        };
+    }
+
+    /// <summary>
     /// Why a constraint or dimension can't be put on what's selected now, in words for the bar (null if it can): for the
     /// palette, which lists every one, so choosing one that doesn't fit says what it needs rather than doing nothing.
     /// </summary>

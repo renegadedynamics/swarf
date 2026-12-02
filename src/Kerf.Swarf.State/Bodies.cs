@@ -182,6 +182,30 @@ public static class Bodies
         return picked.Count == s.Picked.Count ? next : Commands.Pick(next, picked);
     }
 
+    /// <summary>The bodies of <paramref name="list"/> that picked faces, edges and vertices are on, each once, ordered by
+    /// item and body: a pick on no body drawn solid (a sketch's line, a ghost) is on none.</summary>
+    public static IReadOnlyList<Body> Under(AppState s, BodyList list, IEnumerable<ElementRef> picks)
+    {
+        var drawn = Drawn(Shown.For(s));
+        var found = new List<Body>();
+        foreach (var pick in picks)
+        {
+            if (drawn.FirstOrDefault(i => i.Id == pick.Item) is not { } item)
+            {
+                continue;
+            }
+
+            var index = BodyMap.Of(item.Shape).Of(pick.Kind, pick.Index);
+            if (list.Bodies.FirstOrDefault(b => b.Item == pick.Item && b.Index == index) is { } body && !found.Contains(body))
+            {
+                found.Add(body);
+            }
+        }
+
+        // In the list's order, never the order of a set of picks, which isn't the same from run to run.
+        return [.. list.Bodies.Where(found.Contains)];
+    }
+
     /// <summary>Lets go of hidden entries that no longer stand for a body drawn (<see cref="BodyList.Forget"/>).</summary>
     public static AppState Forget(AppState s, IReadOnlyCollection<HiddenBody> entries) =>
         entries.Count == 0 ? s : Commands.View(s, v => v with { HiddenBodies = [.. v.HiddenBodies.Where(h => !entries.Contains(h))] });

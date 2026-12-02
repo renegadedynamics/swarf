@@ -605,7 +605,7 @@ public static class Choose
     /// <summary>Enter, or Done: the rule shown is kept, and the view shows the node's result again.</summary>
     public static AppState Finish(AppState s) => s.Choosing is null ? s : Ended(s);
 
-    /// <summary>Leaves choosing: what doing something else does (M). The rule shown is kept, as by <see cref="Finish"/>.</summary>
+    /// <summary>Leaves choosing: what doing something else does (pinning a measurement, I). The rule shown is kept, as by <see cref="Finish"/>.</summary>
     public static AppState Leave(AppState s) => Finish(s);
 
     /// <summary>

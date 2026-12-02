@@ -51,9 +51,11 @@ public enum KeySource
 /// <summary>One key of one command in one context. <paramref name="Why"/> is why Swarf's own key is that key (the
 /// common core records a reason beside each default); <paramref name="WhereBackspaceDeletes"/> marks a row that is there
 /// only where Backspace is the delete key (a Mac); <paramref name="Quiet"/> one kept so that a hand already on Shift or
-/// Alt isn't refused (as the window's key switch always let them be), which the palette and the menus don't show.</summary>
+/// Alt isn't refused (as the window's key switch always let them be), which the palette and the menus don't show;
+/// <paramref name="OnlyWhereFree"/> one that is there only where its head and platform let it be given (D6: Ctrl+arrows,
+/// which macOS keeps), and on other heads isn't a key at all rather than a fixed one.</summary>
 public sealed record KeyRow(KeyChord Chord, KeyContext Context, string Command, KeySource Source = KeySource.SwarfsOwn, string? Why = null,
-                            bool WhereBackspaceDeletes = false, bool Quiet = false);
+                            bool WhereBackspaceDeletes = false, bool Quiet = false, bool OnlyWhereFree = false);
 
 /// <summary>The maker's keys for one command in one context, in place of the set's keys there that can be changed (a
 /// fixed key is always its command's own and never written here); none: an empty list.</summary>
@@ -174,7 +176,9 @@ public sealed class KeyTable
         }
 
         // The set's rows: a fixed one always; one that can be changed, unless the maker changed its command's keys there.
-        var own = SwarfKeys.Rows.Where(r => IsFixed(r) || !_changes.Any(c => c.Command == r.Command && c.Context == r.Context)).ToList();
+        // A row of Swarf's own there only where its key is free goes where its head or platform keeps the key.
+        var own = SwarfKeys.Rows.Where(r => !(r.OnlyWhereFree && IsFixed(r)))
+            .Where(r => IsFixed(r) || !_changes.Any(c => c.Command == r.Command && c.Context == r.Context)).ToList();
         var mine = new List<KeyRow>();
         var aside = new List<KeyAside>();
         foreach (var change in _changes)
@@ -341,7 +345,7 @@ public sealed class KeyTable
     public KeyTable With(string command, KeyContext context, IReadOnlyList<KeyChord> keys)
     {
         command = Follows.GetValueOrDefault(command) ?? command;
-        var fixedOwn = SwarfKeys.Rows.Where(r => r.Command == command && r.Context == context && IsFixed(r)).Select(r => r.Chord).ToHashSet();
+        var fixedOwn = SwarfKeys.Rows.Where(r => r.Command == command && r.Context == context && !r.OnlyWhereFree && IsFixed(r)).Select(r => r.Chord).ToHashSet();
         IReadOnlyList<KeyChord> mine = [.. keys.Where(k => !fixedOwn.Contains(k)).Distinct()];
         var changes = _changes.Where(c => !(c.Command == command && c.Context == context)).ToList();
         if (!Changeable(command, context).SequenceEqual(mine))

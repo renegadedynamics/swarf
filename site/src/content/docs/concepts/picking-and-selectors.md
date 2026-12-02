@@ -194,7 +194,7 @@ result follows as you pick; the view shows it once you're done.
 - Undo after you're done takes the whole choice back in one step, to the node as it was added.
 
 The rule is found as part of each pick, so by the time you see the pick the node already holds its rule, and what the
-node keeps is always what the bar shows. Whatever you do next (select another node, press **M**, undo, save, edit
+node keeps is always what the bar shows. Whatever you do next (select another node, press **I** to pin a measurement, undo, save, edit
 another node, or let an assistant edit) happens just as it would with any rule: an edit of another node ends choosing
 and is a step of its own after the choice's, so undo takes it back first; undo straight away takes back what you
 picked. On a very large solid, each pick takes as long as finding its rule does.
@@ -217,7 +217,7 @@ its first picks; any that can't be (a face, an edge of another solid) are named 
 **Choose in the view** under its edges in the inspector, and the view chooses for it again, starting from the edges
 its rule selects now, so you can add one you forgot. Selecting a node doesn't start choosing by itself. In a function, changing what it is **Previewed with** ends
 choosing, keeping the rule, since the shape you were picking on is no longer shown. Measuring
-waits while you choose (pressing **M** ends choosing, keeping the rule), and starting a sketch ends it. Edges of a shape a node
+waits while you choose (pressing **I**, which pins a measurement, ends choosing, keeping the rule), and starting a sketch ends it. Edges of a shape a node
 is given rather than one a node makes (a function's input) can't be picked in the view: the inspector says so, and
 offers its rules. An assistant's node is never chosen for: it is left with nothing chosen, and says so, until you
 choose.

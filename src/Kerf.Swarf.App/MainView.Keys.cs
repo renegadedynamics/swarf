@@ -197,8 +197,9 @@ public sealed partial class MainView
     internal KeyLookup Lookup(object? focused)
     {
         var model = ModelFocused(focused);
-        // The 3D view itself, not the graph: where D6's keys of a list given in the view act (the graph keeps them).
-        var view = focused is null or TopLevel || focused is Visual v && (v == Model || v.GetVisualAncestors().Any(a => a == Model)) && model;
+        // The 3D view itself, not the graph, nor nothing focused: where D6's keys of a list given in the view act (the arrows
+        // turn it, Enter repeats); the graph keeps them, as it does while nothing has the focus, as they always did.
+        var view = focused is Visual v && (v == Model || v.GetVisualAncestors().Any(a => a == Model)) && model;
         List<KeyContext> contexts = [];
         if (Store.State.Sketching is not null)
         {
@@ -229,6 +230,13 @@ public sealed partial class MainView
             return true;
         }
 
+        // The palette opened by a key: that key's own character, if it follows, isn't typed into the search.
+        if (row.Command == "app.palette")
+        {
+            _palette.Show(echo: Echo(row.Chord));
+            return true;
+        }
+
         if (WindowCommands().FirstOrDefault(c => c.Id == row.Command) is { } own)
         {
             if (own.Unavailable() is { } why)
@@ -252,6 +260,18 @@ public sealed partial class MainView
             : $"{key} is kept for “{row.Command}”, a command Swarf hasn't got: Keys and navigation… in the palette lists it.");
         return true;
     }
+
+    // What the press being handled types (its key symbol), if anything.
+    private string? _pressed;
+
+    // The character a key's press types, as the palette may see it arrive after the key opened it: the press's own symbol
+    // (Shift+1's "!", an AZERTY figure's own), where the platform gave one; else a letter (either case) or a Space; none for
+    // any other key, so nothing typed is ever taken for an echo it isn't.
+    private string? Echo(KeyChord chord) =>
+        _pressed is { Length: 1 } typed && !char.IsControl(typed[0]) ? typed
+        : chord.Key is >= Avalonia.Input.Key.A and <= Avalonia.Input.Key.Z ? ((char)('a' + (chord.Key - Avalonia.Input.Key.A))).ToString()
+        : chord.Key == Avalonia.Input.Key.Space ? " "
+        : null;
 
     /// <summary>A command of the window's own, which no palette entry is: what Esc, Enter, the graph's arrows and select
     /// all do, and the palette and the menu themselves. Run says whether it did anything.</summary>

@@ -289,7 +289,7 @@ public sealed class KeyTableTests
         var keys = KeyTable.Defaults;
         Assert.Equal("op.extrude", keys.Holder(K("Shift+E"), KeyContext.View)?.Command);
         var given = keys.Give("view.fit", KeyContext.View, K("Shift+E"), add: false);
-        Assert.Null(given.Shown("op.extrude"));
+        Assert.Equal("E", given.Shown("op.extrude")); // its other key kept
         Assert.Equal("view.fit", given.Find(K("Shift+E"), InTheView)?.Command);
         Assert.Null(given.Clash());
         // G in the view to Fit: the Polygon tool keeps G in sketch mode, and the rest of the model keeps Shift+G.
@@ -362,7 +362,7 @@ public sealed class KeyTableTests
     public void The_makers_keys_are_kept_as_the_set_the_switch_and_the_changes_and_read_back()
     {
         var table = KeyTable.Defaults.Give("view.fit", KeyContext.View, K("Shift+J"), add: true).Give("node.duplicate", KeyContext.Everywhere, K("Ctrl+Shift+D"), add: false)
-                                     .Without("view.peel", KeyContext.View, K("H")).WithSingleLetters(false);
+                                     .Without("view.peel", KeyContext.View, K("V")).WithSingleLetters(false);
         var preferences = new MemoryPreferences();
         table.Write(preferences);
         Assert.Equal("swarf", preferences.Get(KeyTable.SetPreference));
@@ -437,19 +437,19 @@ public sealed class KeyTableTests
     public void A_key_refused_on_this_head_or_platform_is_set_aside_there_said_and_kept_and_the_rest_apply()
     {
         // D6: a set that uses a key a head refuses still loads there; the keys page says which key.
-        const string kept = """{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Ctrl+Left"],["Shift+J"]]}]}""";
+        const string kept = """{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Ctrl+H"],["Shift+J"]]}]}""";
         var (windows, none, _) = Read(kept, platform: KeyPlatform.Windows);
         Assert.Empty(none);
-        Assert.Equal("Ctrl+Left or Shift+J", windows.Shown("view.fit"));
+        Assert.Equal("Ctrl+H or Shift+J", windows.Shown("view.fit"));
         var (mac, problems, _) = Read(kept, platform: KeyPlatform.Mac);
         Assert.Equal("Shift+J", mac.Shown("view.fit"));
         var aside = Assert.Single(mac.Aside);
-        Assert.Equal(("Ctrl+Left", "view.fit"), (aside.Chord.Text, aside.Command));
-        Assert.Contains("Cmd+Left is macOS's", aside.Why, StringComparison.Ordinal);
+        Assert.Equal(("Ctrl+H", "view.fit"), (aside.Chord.Text, aside.Command));
+        Assert.Contains("Cmd+H is macOS's", aside.Why, StringComparison.Ordinal);
         Assert.Contains("isn't used here", Assert.Single(problems), StringComparison.Ordinal);
         var preferences = new MemoryPreferences();
         mac.Write(preferences);
-        Assert.Contains("Ctrl+Left", preferences.Get(KeyTable.Preference), StringComparison.Ordinal); // kept, for the desktop on Windows
+        Assert.Contains("Ctrl+H", preferences.Get(KeyTable.Preference), StringComparison.Ordinal); // kept, for the desktop on Windows
 
         // A key fixed everywhere is set aside the same way, never the whole of the maker's keys.
         var (z, said, _) = Read("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Ctrl+Z"]]}""" + "," + Good + "]}");
@@ -465,7 +465,7 @@ public sealed class KeyTableTests
                                         """{"command":"view.peel","context":"view","keys":[["Shift+E"]]}]}""");
         Assert.Equal("view.fit", table.Find(K("Shift+E"), InTheView)?.Command); // D8: the maker's own, over the set's Extrude
         Assert.Equal("op.extrude", Assert.Single(table.Displaced).Command);
-        Assert.Null(table.Shown("op.extrude"));
+        Assert.Equal("E", table.Shown("op.extrude")); // its other key kept
         Assert.Equal("view.peel", Assert.Single(table.Aside).Command); // the second of the maker's, set aside, said
         Assert.Null(table.Clash());
         Assert.Equal(2, problems.Count);
@@ -643,7 +643,10 @@ public sealed class KeyTableTests
         }
 
         Assert.NotNull(root);
-        var keys = SwarfKeys.Rows.Where(r => !KeyTable.Defaults.IsFixed(r)).Select(r => r.Chord).Distinct().ToList();
+        // A key fixed somewhere (Enter: a spline's finish and a dimension's box own it, whatever Enter is given in the view)
+        // means that there, and words may name it.
+        var fixedSomewhere = SwarfKeys.Rows.Where(KeyTable.Defaults.IsFixed).Select(r => r.Chord).ToHashSet();
+        var keys = SwarfKeys.Rows.Where(r => !KeyTable.Defaults.IsFixed(r) && !fixedSomewhere.Contains(r.Chord)).Select(r => r.Chord).Distinct().ToList();
         var literal = new Regex("\"(?:[^\"\\\\]|\\\\.)*\"");
         var named = new List<string>();
         foreach (var project in new[] { "Kerf.Swarf.Core", "Kerf.Swarf.State" })
@@ -713,6 +716,77 @@ public sealed class KeyTableTests
             : map.FirstOrDefault(m => action.Contains(m.Has, StringComparison.Ordinal)).Id?.Invoke() ?? throw new InvalidOperationException($"No command is known for the old action “{action}”.");
     }
 
+    // The keys the common core moved (C15's keys and navigation, settled 1 December 2026; the roadmap's keys step 2): each
+    // chord the old switch or sketch mode's letters had, in the view (false) or sketch mode (true), and what it is now. The
+    // arrows and Enter aren't here: given in the view, they act only with the 3D view itself focused, and the graph keeps
+    // them as they were (D6), which is what the old switch's test asks of them.
+    internal static readonly Dictionary<(string Chord, bool Sketching), string> Moved = new()
+    {
+        [("H", false)] = "op.hole", [("H", true)] = SwarfKeys.Relation("horizontal"),
+        [("I", false)] = "measure.pin", [("I", true)] = "measure.pin",
+        [("M", false)] = "op.move", [("M", true)] = "sketch.mirror",
+        [("T", true)] = "sketch.trim", [("Shift+A", true)] = "sketch.tangent-arc", [("O", true)] = "sketch.offset",
+        [("E", true)] = SwarfKeys.Relation("equal"), [("X", true)] = "sketch.extend", [("D", true)] = "sketch.dimension",
+        [("Q", true)] = "sketch.construction", // the view's Q (focus) in sketch mode
+    };
+
+    // Where each command the core moved went, and the commands it left with no key (C15: the three-point arc and the slot).
+    internal static readonly Dictionary<string, string?> MovedTo = new()
+    {
+        ["view.peel"] = "V", ["view.isolate"] = ".", ["measure.pin"] = "I", ["sketch.tangent-arc"] = "Shift+A", ["sketch.trim"] = "T",
+        ["sketch.extend"] = "X", ["sketch.fillet"] = "Shift+F", ["sketch.mirror"] = "M", ["sketch.offset"] = "O",
+        ["sketch.three-point-arc"] = null, ["sketch.slot"] = null,
+    };
+
+    [Fact]
+    public void Every_key_the_common_core_moved_runs_its_command_and_the_old_key_no_longer_does()
+    {
+        foreach (var ((text, sketching), now) in Moved)
+        {
+            var lookup = new KeyLookup(sketching ? [KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere] : [KeyContext.View, KeyContext.Everywhere], true, true, true);
+            Assert.Equal(now, KeyTable.Defaults.Find(K(text), lookup)?.Command);
+        }
+
+        foreach (var (command, key) in MovedTo)
+        {
+            Assert.Equal(key, KeyTable.Defaults.Shown(command));
+        }
+
+        // The new keys of the core, each its command's (the view's, sketch mode's).
+        (string Key, KeyContext Context, string Command)[] added =
+        [
+            ("E", KeyContext.View, "op.extrude"), ("Shift+W", KeyContext.View, "op.revolve"), ("S", KeyContext.View, "app.palette"),
+            ("V", KeyContext.View, "view.peel"), (".", KeyContext.View, "view.isolate"), ("Q", KeyContext.Sketching, "sketch.construction"),
+            ("V", KeyContext.Sketching, SwarfKeys.Relation("vertical")), ("Shift+T", KeyContext.Sketching, SwarfKeys.Relation("tangent")),
+            ("Shift+P", KeyContext.Sketching, SwarfKeys.Relation("parallel")), ("Shift+N", KeyContext.Sketching, SwarfKeys.Relation("perpendicular")),
+            ("Shift+O", KeyContext.Sketching, SwarfKeys.Relation("concentric")), ("Shift+F", KeyContext.Sketching, "sketch.fillet"),
+        ];
+        Assert.All(added, a => Assert.Equal(a.Command, KeyTable.Defaults.Holder(K(a.Key), a.Context)?.Command));
+    }
+
+    [Fact]
+    public void The_arrows_and_enter_given_in_the_view_turn_and_repeat_there_and_the_graph_keeps_them()
+    {
+        (string Key, string View, string Graph)[] keys =
+        [
+            ("Up", "view.turn-up", "select.previous"), ("Down", "view.turn-down", "select.next"), ("Left", "view.turn-left", "node.collapse"),
+            ("Right", "view.turn-right", "node.expand"), ("Shift+Up", "view.turn-up-90", "select.extend-up"), ("Shift+Down", "view.turn-down-90", "select.extend-down"),
+            ("Enter", "edit.repeat", "app.enter"), ("Ctrl+Shift+Up", "node.move-alone-up", "node.move-alone-up"),
+        ];
+        foreach (var (key, inView, inGraph) in keys)
+        {
+            Assert.Equal(inView, KeyTable.Defaults.Find(K(key), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, ViewFocused: true))?.Command);
+            Assert.Equal(inGraph, KeyTable.Defaults.Find(K(key), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, ViewFocused: false))?.Command);
+        }
+
+        // Ctrl+arrows pan on Windows and Linux; on a Mac, which keeps them (D6), they are no key at all, not a fixed one.
+        Assert.Equal("Ctrl+Left", KeyTable.Defaults.Of("view.pan-left").Single().Chord.Text);
+        var mac = KeyTable.For(new KeyPlace(KeyHead.Desktop, KeyPlatform.Mac));
+        Assert.Empty(mac.Of("view.pan-left"));
+        Assert.Null(mac.Find(K("Ctrl+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true)));
+        Assert.Empty(KeyTable.For(new KeyPlace(KeyHead.VsCodeViewer, KeyPlatform.Windows)).Of("view.pan-up"));
+    }
+
     [Fact]
     public void Every_chord_the_old_key_switch_acted_on_still_has_a_row_of_the_same_command()
     {
@@ -734,7 +808,7 @@ public sealed class KeyTableTests
             claimed.Add((chord, true));
             count++;
             var found = KeyTable.Defaults.Find(chord, new KeyLookup([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], true, true, true))?.Command;
-            var expected = SwarfKeys.Tool(Enum.Parse<SketchTool>(t.Groups["tool"].Value));
+            var expected = Moved.GetValueOrDefault((chord.Text, true)) ?? SwarfKeys.Tool(Enum.Parse<SketchTool>(t.Groups["tool"].Value));
             if (found != expected)
             {
                 wrong.Add($"{chord.Text} in sketch mode: {found ?? "no row"}, where it was {expected} ({line})");
@@ -758,9 +832,10 @@ public sealed class KeyTableTests
                         foreach (var sketching in modes.Where(m => claimed.Add((chord, m))))
                         {
                             count++;
+                            // A key of a list given in the view (the arrows, Enter) is the graph's as it was: looked up there.
                             var lookup = new KeyLookup(sketching ? [KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere] : [KeyContext.View, KeyContext.Everywhere],
-                                                       ModelFocused: true, BackspaceDeletes: true, ViewFocused: true);
-                            var expected = Became(action, chord);
+                                                       ModelFocused: true, BackspaceDeletes: true, ViewFocused: !KeyTable.OnlyInTheView(chord));
+                            var expected = Moved.GetValueOrDefault((chord.Text, sketching)) ?? Became(action, chord);
                             var found = KeyTable.Defaults.Find(chord, lookup)?.Command;
                             if (found != expected)
                             {

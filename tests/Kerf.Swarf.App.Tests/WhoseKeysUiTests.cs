@@ -147,7 +147,8 @@ public sealed class WhoseKeysUiTests
         window.Close();
     }
 
-    /// <summary>The graph's own keys still work where the focus is about the node, and where nothing has it.</summary>
+    /// <summary>The graph's own keys still work where the focus is about the node, and where nothing has it; but for the
+    /// arrows, which the 3D view itself, focused, turns with (D6).</summary>
     [AvaloniaTheory]
     [InlineData("graph")]
     [InlineData("view")]
@@ -170,9 +171,13 @@ public sealed class WhoseKeysUiTests
             await Settle(window, view);
         }
 
+        // The arrows given in the view (Swarf's own: they turn it, D6) act there only with the 3D view itself focused; the
+        // graph, and nothing focused, keep them.
+        var turned = view.Model.Session.Destination;
         await FocusPlace();
         await Press(window, view, Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp);
-        Assert.NotEqual(round, view.Store.State.Selected);
+        Assert.Equal(place != "view", round != view.Store.State.Selected);
+        Assert.Equal(place == "view", turned != view.Model.Session.Destination);
         await FocusPlace();
         await Press(window, view, Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown);
         Assert.Equal(round, view.Store.State.Selected);

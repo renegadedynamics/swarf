@@ -940,7 +940,12 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   15° and 90°, and pan (Ctrl+Shift+arrows tried on macOS and Windows first, the pan left to the mouse where it clashes); **Repeat <command>** (D7), with the view's
   menu's first entry and the status line's "Repeated:"; the section in the main view; a chooser of views (SOLIDWORKS's
   Space); show or hide what's picked (FreeCAD's Space). Every one is a palette command first, so it has its reason
-  why not, a menu entry and a key.
+  why not, a menu entry and a key. *Done* (2 December 2026, `keys/view-commands`; conventions.md C15, below the key
+  sets): each of these, the 5° turns for the Onshape set, D and Q in sketch mode, and the common core's moves of the keys
+  Swarf had. Ctrl+Shift+arrows stay Move the node alone, so the pan by keys is Ctrl+arrows on Windows and Linux and, on a
+  Mac, the mouse's and the palette's only: keys 5's accessibility check has that gap to close. Nothing was tried on a real
+  keyboard; every key is pressed headlessly. *Later:* a section square to a picked face at any angle (the section by a
+  key is square to the axis nearest the line of sight), which needs the view's section to have a normal of its own.
 - **Keys 3. Navigation presets as a table.** `Navigation` becomes rows of (button, keys held) to orbit, pan, zoom, roll
   or box, decided when the drag starts and held until the button is let go. **Swarf's own becomes Onshape's** (D5):
   right drag orbits, middle drag pans, the wheel forward zooms in, a still right click is the menu, and a left drag on
