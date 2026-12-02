@@ -296,8 +296,14 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.14`** (1 December 2026,
-  `kerf/offline-14`), Kerf's `integration/offline` at 2a7191d6e, which adds to offline.13 2D fillet and chamfer failures in
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.15`** (2 December 2026,
+  `kerf/offline-15`), Kerf's `integration/offline` at 21f26b033, which adds to offline.14 boxes that hold a B-spline or
+  Bézier curve or surface where a face's or edge's range runs past its knots (decisions 12501 to 12504; a range past a
+  knot by no more than its rounding keeps OCCT's loose box) and outside STEP files (NIST, NASA CRM) kept as Kerf's own
+  tests, with no public API or diagnostic changed. Swarf compiled unchanged. Probed against offline.14, the topology
+  probe's models come out alike to the last bit, boxes included, as do the whole boxes of NIST's CTC-02 (both files) and
+  CTC-05; only single faces of CTC-02's AP203 file move, each a little larger. offline.14 (1 December 2026,
+  `kerf/offline-14`), Kerf's `integration/offline` at 2a7191d6e, added to offline.13 2D fillet and chamfer failures in
   plain words, each naming its corner by its point, with a bug in Kerf's port sorted from OCCT's own failure and reported
   after the size asked's own failure, by a notice of its own (K-39, decisions 12301 to 12304: `fillet.too-small`,
   `fillet.leaves-sliver`, `fillet.interrupted`, `modeling.fillet-interrupted`, `Diagnostic.IsKernelBug`; C10's *Changed*
