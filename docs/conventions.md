@@ -4000,22 +4000,31 @@ written inline in an argument.
     The keys page's line under the choice is made from the rows, so it never says other than they do. Names: **Swarf's
     own**, **As in Fusion**, **As in Onshape, Tinkercad and Shapr3D**, **As in SOLIDWORKS**, **As in Blender, Creo, NX and
     SketchUp**, **As in Plasticity**, **As in FreeCAD (CAD navigation)**; kept as `swarf`, `fusion`, `onshape`,
-    `solidworks`, `blender`, `plasticity`, `freecad`. A key kept by an earlier build (`right-orbits` and the rest) is said,
-    and Swarf's own used; never mapped (owner, 2 December 2026).
+    `solidworks`, `blender`, `plasticity`, `freecad`. A key kept by an earlier build (`right-orbits` and the rest) is said
+    once, and Swarf's own used and kept in its place; never mapped (owner, 2 December 2026).
   - **The box** (D5): a plain left drag boxes, from empty space or from a face, in every preset; a box with no keys held
     as it began **replaces** the picks, with Shift **adds** to them, with Ctrl (Cmd on a Mac) **toggles** each thing it
     caught (Ctrl wins over Ctrl+Shift), by the keys held as it began, never those held as it ended (`BoxPicks`, the one
-    rule for the app and the VS Code viewer). A still left click, Shift or not, is a click. **Left drag orbits**
-    (`view.left-orbits`): over any preset, a plain left drag orbits and Shift or Ctrl with it box. **In sketch mode**,
-    with the Select tool, a box selects the sketch's own lines, curves and points the same way (left to right those wholly
-    inside, right to left those it crosses, each judged by its run of points as drawn); with a drawing or editing tool
-    chosen, the drag is the tool's: nothing moves and no box is drawn, and where it is let go is a click (owner, 2 December
-    2026).
+    rule for the app, choosing a step's edges or faces, sketch mode and the VS Code viewer). A still left click, Shift or
+    not, is a click. **The left button's one rule**: with Shift or Ctrl among the keys held, a box; otherwise (none, or
+    Alt alone), the plain left drag's: a box, or with **Left drag orbits** (`view.left-orbits`) an orbit. **The mode
+    decides first** (`ViewerSession.LeftDragIs`; the review, owner, 2 December 2026: Left drag orbits yields to sketch
+    mode): in sketch mode, with the Select tool and the sketch's plane known, a box selects the sketch's own lines, curves
+    and points the same way (left to right those wholly inside, right to left those it crosses, each judged by its run of
+    points as drawn, by the selection as the box lands); with any other tool (Model edge too), or before the plane is
+    known, and while picking a reference image's two points, the drag is the tool's: nothing moves and no box is drawn,
+    the tool's preview follows the pointer (`PlanePointer`), and where it is let go is a click. In sketch mode a box is
+    never the model's picks. On a Mac the keys page names Cmd and Option where others read Ctrl and Alt.
   - **A zoom drag** (Fusion's Ctrl+Shift+middle, SOLIDWORKS's Shift+middle, Blender's Ctrl+middle) zooms towards the point
     under the pointer where it began, a wheel's step for every 50 pixels; **dragged up, in**, for every preset (‡: no
     program's own way was confirmed; owner, 2 December 2026). **A roll drag** (SOLIDWORKS's Alt+middle) is a dial turned
     about the middle of the view: the model turns as the pointer goes round it. Each is one step back.
   - **A double click of the middle button** fits everything in the view (the common core's mouse table).
+  - **A drag the head loses** (its capture lost, the window losing the focus, a browser's `lostpointercapture`) ends where
+    it is (`ViewerSession.CancelPointer`): a box drawn picks nothing, a tool's drag clicks nothing, and the next press
+    starts afresh; a handle, a grip or a sketch's grab is left to its own release. A mouse's back and forward buttons do
+    nothing while a drag is under way, on every head.
+  - **A preset kept that Swarf hasn't got** is said once: Swarf's own is used and written over it, which the message says.
   - **The trackpad** (`view.trackpad`; `view.scroll-pans` is gone: a kept `yes` is said once and cleared, never taken as
     the trackpad, whose two fingers orbit where it panned): two fingers orbit as a drag of 50 pixels a step does, about
     the point under them as a run of them begins, the rolled screen's way; with Shift they pan; Ctrl with the scroll (a
@@ -4043,15 +4052,22 @@ written inline in an argument.
     there's nothing to level."); quarter turns animated, smaller ones at once, a run of them one step back. The rolls are
     in the view's menu's **Move the view**, and Level the view in the menu itself. The **level button** ("Level the
     view") is drawn by the viewer under the cube while rolled, in both heads and the VS Code viewer; a click on it levels.
-    The status line says **"Rolled 30°"**, anticlockwise with a minus sign ("Rolled −15°"), in whole degrees, while rolled.
-  - **Alt with the arrows, with the 3D view itself focused, roll**, ahead of the node's moves on the same keys, which the
-    graph keeps (the roll ruling; D6's keys of a list). **Ctrl+Alt+Left and Right stand in** (`KeyRow.StandIn`) only in a
+    The status line says **"Rolled 30°"**, anticlockwise with a minus sign ("Rolled −15°"), in whole degrees, while rolled,
+    and so does the VS Code viewer's. The level button is on top of whatever is under it: a left press there is the
+    button's, never a sketch's grab or a handle's, a right click there opens no menu, and a problem's mark under it isn't
+    hovered.
+  - **Alt with the arrows, with the 3D view itself focused, are the view's**, all of them, ahead of the node's moves on
+    the same keys, which the graph keeps (the roll ruling; D6's keys of a list; the review, owner, 2 December 2026: one
+    rule, not three exceptions): Alt+Left and Right roll, Alt+Up levels, Alt+Shift+Left and Right roll a quarter, and
+    **Alt+Down, Alt+Shift+Up and Alt+Shift+Down** (`view.alt-arrows`, "Say what Alt with the arrows does in the view") do
+    nothing to the model and say on the status line "The view has nothing on that key: Alt+Left and Alt+Right roll it and
+    Alt+Up levels it. In the graph, Alt with the arrows moves the node." (the keys as they are now). **Ctrl+Alt+Left and Right stand in** (`KeyRow.StandIn`) only in a
     browser on Windows and Linux, whose Back and Forward are Alt+Left and Alt+Right, beside Alt+Left and Right, which
     Swarf asks the browser to leave to it: neither was tried in a real browser, and the keys page says so. Ctrl+Alt with
     the arrows is also GNOME's workspace switch and, with some Intel graphics drivers on Windows, turns the screen round;
     Level the view and the palette are the other ways in.
-  - **N's steps** (*proposed*, reconciling two settled rulings: the keys batch's "again flips it", Onshape's, and the roll
-    ruling's "N again turns it in 90° steps"; owner, 2 December 2026, for the owner to settle): N looks square at the
+  - **N's steps** (*settled*, owner, 2 December 2026; it reconciles two rulings of 1 December, the keys batch's "again
+    flips it", Onshape's, and the roll ruling's "N again turns it in 90° steps"): N looks square at the
     picked face upright; again, rolled 90°, 180° and 270°; then from the other side, upright, where the steps go on
     (`ViewerSession.SquareAgain`, the one place). Rolled to anything but a quarter turn, N again is upright.
   - **A Mac's rotate gesture** rolls, its delta taken as degrees anticlockwise as macOS gives them, the model turning with

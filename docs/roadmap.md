@@ -968,9 +968,11 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   chords included; Swarf's own as Onshape's, the left drag boxing (replacing, Shift adding, Ctrl toggling) and Left drag
   orbits over every preset; the six presets with their wheels (dragged up zooms in, ‡); the trackpad setting in place of
   the scroll that panned; a double click of the middle button fits all; a left drag in sketch mode boxes the sketch's
-  lines and points with the Select tool, and is the tool's with any other; the roll, Level the view, the level button,
+  lines and points with the Select tool, and is the tool's with any other (Model edge too), whatever Left drag orbits
+  says; Alt with the arrows the view's while it has the focus (Alt+Down and Alt+Shift with Up and Down say so and leave
+  the model alone); a drag the head loses ends; the roll, Level the view, the level button,
   "Rolled 30°", the standard views and the cube upright, N upright then a quarter at a time then from the other side
-  (*proposed*, reconciling the two rulings), Alt+middle in SOLIDWORKS's, a Mac's rotate gesture, Ctrl+Alt+Left and Right
+  (*settled*, owner, 2 December 2026), Alt+middle in SOLIDWORKS's, a Mac's rotate gesture, Ctrl+Alt+Left and Right
   beside Alt+Left and Right in a browser on Windows and Linux; the VS Code viewer's navigation and trackpad settings; the
   browser's back and forward buttons (below). Nothing was tried on a real mouse, trackpad, keyboard or browser. *Left
   for later*: **the 3D mouse on Linux** (libspnav), a lane of its own, as it needs native loading, packaging and a Linux
