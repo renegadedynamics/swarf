@@ -67,6 +67,77 @@ public sealed class SketchModeUiTests
 
     private static string Text(MainView view, Kerf.Swarf.Core.Graphs.NodeId sketch) => Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text;
 
+    // Headless, nothing draws the view, so it has no size until given one (every point of it would be one pixel), and the
+    // turn to look down at the sketch never finishes: both done here, as frames would.
+    private static void LookingDown(MainView view)
+    {
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Model.Session.LookAlong(new System.Numerics.Vector3(0, 0, -1), animate: false);
+    }
+
+    // A left drag in the view between two points of the sketch's plane (XY here), in steps, the keys held from the press.
+    private static async Task DragOnPlane(MainView view, (float X, float Y) from, (float X, float Y) to, Kerf.Swarf.Viewer.Modifiers keys = Kerf.Swarf.Viewer.Modifiers.None)
+    {
+        var session = view.Model.Session;
+        var a = session.Camera.Project(new System.Numerics.Vector3(from.X, from.Y, 0), session.Width, session.Height)!.Value;
+        var b = session.Camera.Project(new System.Numerics.Vector3(to.X, to.Y, 0), session.Width, session.Height)!.Value;
+        session.PointerDown(a.X, a.Y, Kerf.Swarf.Viewer.PointerButton.Left, keys);
+        for (var i = 1; i <= 6; i++)
+        {
+            session.PointerMove(a.X + (b.X - a.X) * i / 6, a.Y + (b.Y - a.Y) * i / 6, keys);
+        }
+
+        session.PointerUp(b.X, b.Y, Kerf.Swarf.Viewer.PointerButton.Left, keys);
+        await Settle(view);
+    }
+
+    /// <summary>
+    /// Keys 3 (D5; owner, 2 December 2026, point e): with the Select tool, a left drag boxes the sketch's own lines and
+    /// points, left to right what is wholly inside, right to left what it crosses; with no keys it replaces what's
+    /// selected, with Ctrl it toggles. The camera never moves.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_left_drag_with_the_select_tool_boxes_the_sketchs_lines_and_moves_nothing()
+    {
+        var (window, view, sketch) = await Rectangle();
+        LookingDown(view);
+        var pose = view.Model.Session.Camera.Pose;
+        await DragOnPlane(view, (-30, 50), (70, -30)); // left to right, round all of it, from well clear of it
+        Assert.Equal(["bottom", "right", "top", "left"], view.Store.State.Sketching!.Selected);
+
+        await DragOnPlane(view, (-12, -12), (48, 6), Kerf.Swarf.Viewer.Modifiers.Control); // wholly inside: only the bottom, toggled off
+        Assert.Equal(["right", "top", "left"], view.Store.State.Sketching!.Selected);
+
+        await DragOnPlane(view, (52, -12), (32, 6)); // right to left: what it crosses, in place of what was selected
+        Assert.Equal(["bottom", "right"], view.Store.State.Sketching!.Selected);
+
+        await DragOnPlane(view, (60, 50), (70, -30)); // nothing caught: nothing selected
+        Assert.Empty(view.Store.State.Sketching!.Selected);
+        Assert.Equal(pose, view.Model.Session.Camera.Pose);
+        Assert.Contains("length bottom = 40 mm", Text(view, sketch));
+        window.Close();
+    }
+
+    /// <summary>With a drawing tool chosen, a left drag is the tool's: no box and no orbit, and where it is let go is a click,
+    /// as the tool takes it (owner, 2 December 2026, point e).</summary>
+    [AvaloniaFact]
+    public async Task A_left_drag_with_a_drawing_tool_is_the_tools_a_click_where_it_is_let_go()
+    {
+        var (window, view, _) = await Rectangle();
+        view.Store.Dispatch(s => SketchCommands.Tool(s, Kerf.Swarf.State.SketchTool.Line));
+        await Settle(view);
+        LookingDown(view);
+        var pose = view.Model.Session.Camera.Pose;
+        await DragOnPlane(view, (-55, 57), (-45, 47));
+        var m = view.Store.State.Sketching!;
+        Assert.Equal(pose, view.Model.Session.Camera.Pose); // no orbit
+        Assert.Empty(m.Selected);
+        var click = Assert.Single(m.Clicks);
+        Assert.Equal(-45, click.At.X, 0.05);
+        Assert.Equal(47, click.At.Y, 0.05);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Enter_with_too_few_spline_points_says_so_and_with_three_finishes_the_spline()
     {

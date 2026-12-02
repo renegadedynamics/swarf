@@ -468,8 +468,21 @@ public sealed partial class ModelView : UserControl
             Clicked(pick);
             _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
         };
+        // In sketch mode a left drag that would box is the drawing or editing tool's, a click where it is let go; with the
+        // Select tool it boxes the sketch's own lines and points (Keys 3).
+        Session.PlaneDragIsTools = () => _store.State.Sketching is { Tool: not SketchTool.Select };
         Session.BoxPicked += (box, keys) =>
         {
+            if (_store.State.Sketching is { Tool: SketchTool.Select } sketching && Session.LastBox is { } drawn &&
+                SketchView.Of(_store.State, sketching.Node) is { } view)
+            {
+                var r = drawn.Box;
+                var caught = SketchCommands.InBox(view, p => Session.Camera.Project(World(p), Session.Width, Session.Height) is { } q ? (q.X, q.Y) : null,
+                                                  (r.X, r.Y, r.X + r.Width, r.Y + r.Height), drawn.Inside);
+                _store.Dispatch(s => SketchCommands.BoxSelected(s, BoxPicks.Apply(sketching.Selected, caught, keys)));
+                return;
+            }
+
             if (_store.State.Choosing is not null)
             {
                 // A box that caught nothing of the kind wanted is looked at again for the other, so that is said.

@@ -500,6 +500,17 @@ public sealed partial class ViewerSession
     /// </summary>
     public Func<Vector3, bool>? CanGrab { get; set; }
 
+    /// <summary>
+    /// A host command: whether, on the drawing plane, a left drag that would draw a box is the tool's instead (sketch mode
+    /// with a drawing or editing tool chosen; Keys 3). If so, the drag moves nothing and draws no box, and where it is let
+    /// go is a click on the plane, as the tool takes it. Unset, or false, and it draws a box, which the host gives to
+    /// what it selects (the sketch's lines and points with the Select tool).
+    /// </summary>
+    public Func<bool>? PlaneDragIsTools { get; set; }
+
+    // A left drag on the drawing plane that is the tool's (PlaneDragIsTools): let go, a click there.
+    private bool _toolDrag;
+
     /// <summary>Something grabbed on the drawing plane is being dragged: where the pointer is on the plane.</summary>
     public event Action<Vector3>? PlaneDragged;
 
@@ -1659,7 +1670,7 @@ public sealed partial class ViewerSession
         (_buttons, _chord) = (Of(button), false);
         _pressKeys = modifiers;
         _dragging = false;
-        _drag = DragAction.None;
+        (_drag, _toolDrag) = (DragAction.None, false);
         (_downX, _downY, _lastX, _lastY) = (x, y, x, y);
         (_boxX, _boxY) = (x, y);
         // A long press lists what's under the pointer; with Shift (adding to the picks) it is a Shift+click or a box.
@@ -1746,6 +1757,10 @@ public sealed partial class ViewerSession
                 // What the drag does is the preset's, by the buttons down now and the keys held as the first went down
                 // (Navigation), and it stays so until they are let go, whatever keys come and go meanwhile.
                 _drag = _dragging ? DragOf(_buttons, _pressKeys) : DragAction.None;
+                if (_drag == DragAction.Box && _drawingPlane is not null && PlaneDragIsTools?.Invoke() == true)
+                {
+                    (_drag, _toolDrag) = (DragAction.None, true);
+                }
                 if (_drag is not (DragAction.None or DragAction.Box))
                 {
                     Remember(); // an orbit, a pan or a zoom is one step back
@@ -1904,8 +1919,8 @@ public sealed partial class ViewerSession
         }
 
         // A left press let go without moving, Shift or not, is a click: only a drag draws a box. A chord is never a click.
-        var click = !_dragging && !_chord;
-        _chord = false;
+        var click = (!_dragging || _toolDrag) && !_chord;
+        (_chord, _toolDrag) = (false, false);
         _drag = DragAction.None;
         var cube = _cubeDown;
         _button = null;
