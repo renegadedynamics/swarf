@@ -235,7 +235,11 @@ public static class Keys
             "first while you sketch. Its **Single-letter keys** switch turns off every key of one character, alone or with " +
             "**Shift**, for speech input or a keyboard that's easy to brush; keys with Ctrl or Alt still work. A figure or a " +
             "punctuation key is the key in that place on the keyboard, named as your layout names it once you've pressed it. " +
-            "This page shows Swarf's own; your changes are kept on this computer, never in a document.",
+            "Its **Keys as in…** choice lays the keys of Fusion, Onshape, SOLIDWORKS or FreeCAD over Swarf's own where that " +
+            "program's differ, each key saying where it comes from; your own keys stay on top, and choosing a set that clashes " +
+            "with them asks first. " +
+            "This page shows Swarf's own; your changes are kept on this computer, never in a document. Fusion, Onshape, " +
+            "SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them.",
             [
                 H("Esc", "While changing a key: leave it as it was."),
             ]),

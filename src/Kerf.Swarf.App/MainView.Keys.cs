@@ -234,8 +234,13 @@ public sealed partial class MainView
     /// isn't here now (a head's own, or one Swarf hasn't got) says so. False where the key was the window's own and found
     /// nothing to do (Enter with nothing to keep, open or name), so it travels on.
     /// </summary>
+    /// <summary>The command the last key pressed was looked up to (for tests: each row of each set pressed is seen to
+    /// reach its own command, past the modal owners and the focus rule).</summary>
+    internal string? LastKeyCommand { get; set; }
+
     private bool RunKey(KeyRow row)
     {
+        LastKeyCommand = row.Command;
         // A key of the graph's nodes that was off in sketch mode says why, where it did nothing in silence.
         if (Store.State.Sketching is not null && OffInSketchMode.TryGetValue(row.Command, out var what))
         {
