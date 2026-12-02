@@ -299,8 +299,16 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.15`** (2 December 2026,
-  `kerf/offline-15`), Kerf's `integration/offline` at 21f26b033, which adds to offline.14 boxes that hold a B-spline or
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.16`** (2 December 2026,
+  `kerf/offline-16`), Kerf's `integration/offline` at 06fe3e939, which adds to offline.15 a face's optimal box that reads
+  its boundary both ways, each edge's 3D curve and its pcurve's image on the surface (decision 12505, Swarf's request 65),
+  so it holds both, short by at most Confusion (1e-7) where Kerf's own search reads a side; no public API or diagnostic
+  changed, and Swarf compiled unchanged. Probed against offline.15, optimal boxes only grow, never shrink, and loose
+  boxes don't move: the topology probe's models by at most 1.1e-7 (planar faces by 1.5e-14), NIST CTC-02 and CTC-05 face
+  by face by up to 0.031, each large move taking a side from short of one reading to holding both; face boxes cost more
+  (CTC-02's whole box 12.5 to 31 ms): no step of Swarf's on its samples is measurably slower, but Check fit of CTC-02
+  beside a box took about 5 s longer (of 165 s) in two runs each. offline.15 (2 December 2026,
+  `kerf/offline-15`), Kerf's `integration/offline` at 21f26b033, added to offline.14 boxes that hold a B-spline or
   Bézier curve or surface where a face's or edge's range runs past its knots (decisions 12501 to 12504; a range past a
   knot by no more than its rounding keeps OCCT's loose box) and outside STEP files (NIST, NASA CRM) kept as Kerf's own
   tests, with no public API or diagnostic changed. Swarf compiled unchanged. Probed against offline.14, the topology
