@@ -137,9 +137,9 @@ public sealed class ShowView : UserControl
             Session.Highlighted = picked;
             ShowStatus();
         };
-        Session.BoxPicked += (box, _) =>
+        Session.BoxPicked += (box, keys) =>
         {
-            Session.Highlighted = Session.Highlighted.Concat(box).ToHashSet();
+            Session.Highlighted = BoxPicks.Apply(Session.Highlighted, box, keys).ToHashSet();
             ShowStatus();
         };
         Session.Failed += _ => ShowStatus();

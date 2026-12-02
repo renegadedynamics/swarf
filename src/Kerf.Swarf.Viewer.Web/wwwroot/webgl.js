@@ -17,7 +17,12 @@ const keep = o => { objects.push(o); return objects.length - 1; };
 // On a Mac, Ctrl with the main button is the platform's right-click (8: the menu), Cmd its command key (2, as Ctrl).
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 const modifiers = e => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0) | (mac && e.ctrlKey ? 8 : 0);
-const button = e => e.button === 0 ? 0 : e.button === 1 ? 1 : 2;
+// Buttons: 0 left, 1 middle, 2 right, 3 a mouse's back, 4 its forward (the camera's history, as on the desktop); any other
+// (a pen's eraser) is 15, which C# ignores, never taken for the right button (BrowserPointer).
+const button = e => e.button >= 0 && e.button <= 4 ? e.button : 15;
+// The back and forward buttons are the view's: the browser's own Back would leave the app. Chrome goes back on the
+// release, so every event of theirs is stopped.
+const history = e => e.button === 3 || e.button === 4;
 
 // Four numbers an event, for takeEvents: 0, the packed pointer code, x, y; or 1, x, y, and the wheel's steps + 1000 *
 // modifiers; or 2, x, y, and the steps sideways of the wheel event that follows it.
@@ -38,9 +43,18 @@ export function createCanvas() {
     if (kind === 1 && last >= 0 && queue[last] === 0 && (queue[last + 1] & 0xF) === 1) queue.length = last;
     queue.push(0, code, e.offsetX * dpr(), e.offsetY * dpr());
   };
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); send(0, e); });
-  canvas.addEventListener('pointermove', e => send(1, e));
-  canvas.addEventListener('pointerup', e => { send(2, e); canvas.releasePointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerdown', e => { if (history(e)) e.preventDefault(); canvas.setPointerCapture(e.pointerId); send(0, e); });
+  // A second button pressed or let go while another is held comes as a move with that button named (the Pointer Events
+  // chord rule): sent as its press or release, for a chord (FreeCAD's middle with left), then as the move.
+  canvas.addEventListener('pointermove', e => {
+    // e.buttons has a bit for each button held: left 1, right 2, middle 4, back 8, forward 16.
+    if (e.button >= 0) send(e.buttons & ([1, 4, 2, 8, 16][e.button] ?? 0) ? 0 : 2, e);
+    send(1, e);
+  });
+  canvas.addEventListener('pointerup', e => { if (history(e)) e.preventDefault(); send(2, e); canvas.releasePointerCapture(e.pointerId); });
+  for (const name of ['mousedown', 'mouseup', 'auxclick']) {
+    canvas.addEventListener(name, e => { if (history(e)) { e.preventDefault(); e.stopPropagation(); } });
+  }
   canvas.addEventListener('pointerleave', e => send(3, e));
   canvas.addEventListener('wheel', e => {
     e.preventDefault();

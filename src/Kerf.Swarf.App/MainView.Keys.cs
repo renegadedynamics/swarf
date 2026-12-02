@@ -68,7 +68,7 @@ public sealed partial class MainView
     internal KeyPlatform Platform { get; init; } = Ui.CommandIsCmd ? KeyPlatform.Mac : OperatingSystem.IsLinux() ? KeyPlatform.Linux : KeyPlatform.Windows;
 
     private const string NavigationKey = "view.navigation", ZoomReversedKey = "view.zoom-reversed", ZoomToPointerKey = "view.zoom-to-pointer",
-                         ScrollPansKey = "view.scroll-pans";
+                         TrackpadKey = "view.trackpad", LeftOrbitsKey = "view.left-orbits", OldScrollPansKey = "view.scroll-pans";
 
     /// <summary>The maker's keys and way of moving the view, from the preferences: what can't be read is said, and Swarf's
     /// own used in its place (wrong must be loud). A key kept for a command Swarf hasn't got is said too, and listed in the
@@ -108,12 +108,22 @@ public sealed partial class MainView
         var found = Navigation.Find(preset);
         if (preset is not null && found is null)
         {
-            ShowMessage($"The way of moving the view kept on this machine (“{preset}”) isn't one Swarf has, so Swarf's own is used: left drag orbits, " +
-                        "right or middle drag pans. Keys and navigation… in the palette chooses another.", error: false, warning: true);
+            ShowMessage($"The way of moving the view kept on this machine (“{preset}”) isn't one Swarf has, so Swarf's own is used: right drag orbits, " +
+                        "middle drag pans, left drag draws a box. Keys and navigation… in the palette chooses another.", error: false, warning: true);
+        }
+
+        if (Preferences?.Get(OldScrollPansKey) == "yes")
+        {
+            // A choice of builds before Keys 3, which no release kept: said once, as it is gone, and not guessed into the
+            // trackpad setting, whose two fingers orbit where it panned.
+            ShowMessage("Scrolling that pans the view is gone: a trackpad is now a setting of its own (two fingers orbit, with Shift they pan, a pinch zooms). " +
+                        "Keys and navigation… in the palette turns it on.", error: false, warning: true);
+            Preferences.Set(OldScrollPansKey, "");
         }
 
         Model.Session.Navigation = new NavigationSettings(found ?? Navigation.Swarf, Preferences?.Get(ZoomReversedKey) == "yes",
-                                                          Preferences?.Get(ZoomToPointerKey) != "no", Preferences?.Get(ScrollPansKey) == "yes");
+                                                          Preferences?.Get(ZoomToPointerKey) != "no", Preferences?.Get(TrackpadKey) == "yes",
+                                                          Preferences?.Get(LeftOrbitsKey) == "yes");
     }
 
     /// <summary>Whether a command id is one this Swarf has: a command of its own, or an operation.</summary>
@@ -145,7 +155,8 @@ public sealed partial class MainView
             preferences.Set(NavigationKey, settings.Preset.Key);
             preferences.Set(ZoomReversedKey, settings.ReverseZoom ? "yes" : "no");
             preferences.Set(ZoomToPointerKey, settings.ZoomToPointer ? "yes" : "no");
-            preferences.Set(ScrollPansKey, settings.ScrollPans ? "yes" : "no");
+            preferences.Set(TrackpadKey, settings.Trackpad ? "yes" : "no");
+            preferences.Set(LeftOrbitsKey, settings.LeftOrbits ? "yes" : "no");
         }
     }
 

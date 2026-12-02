@@ -75,9 +75,9 @@ public sealed class KeysUiTests
     // A view turned away from fitting, so a fit is seen as the camera's destination changing.
     private static Viewer.CameraPose Turned(MainView view)
     {
-        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Left);
+        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Right);
         view.Model.Session.PointerMove(600, 450);
-        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Right, Viewer.Modifiers.None);
         return view.Model.Session.Destination;
     }
 
@@ -279,27 +279,50 @@ public sealed class KeysUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_navigation_preset_chosen_is_used_and_kept_for_the_next_run()
+    public async Task A_navigation_preset_chosen_is_used_and_kept_for_the_next_run_with_the_trackpad_and_left_drag_orbits()
     {
         var preferences = new MemoryPreferences();
         var (window, view) = Open(preferences);
         await Plate(view);
-        Assert.Same(Viewer.Navigation.Swarf, view.Model.Session.Navigation.Preset); // today's, by default
+        Assert.Same(Viewer.Navigation.Swarf, view.Model.Session.Navigation.Preset); // Swarf's own, by default
         view.ShowKeys();
         await Settle(view);
         var preset = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "NavigationPreset");
-        preset.SelectedIndex = Viewer.Navigation.All.ToList().FindIndex(n => n.Key == "right-orbits");
-        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "ScrollPans").IsChecked = true;
+        preset.SelectedIndex = Viewer.Navigation.All.ToList().FindIndex(n => n.Key == "solidworks");
+        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "Trackpad").IsChecked = true;
+        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "LeftOrbits").IsChecked = true;
         await Settle(view);
-        Assert.Equal("right-orbits", view.Model.Session.Navigation.Preset.Key);
-        Assert.True(view.Model.Session.Navigation.ScrollPans);
-        Assert.Equal("right-orbits", preferences.Get("view.navigation"));
+        Assert.Equal("solidworks", view.Model.Session.Navigation.Preset.Key);
+        Assert.True(view.Model.Session.Navigation.Trackpad);
+        Assert.True(view.Model.Session.Navigation.LeftOrbits);
+        Assert.Equal("solidworks", preferences.Get("view.navigation"));
+        // The words under the choice are the preset's rows, with the left drag as chosen.
+        var words = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "NavigationWords").Text;
+        Assert.Equal(Viewer.Navigation.Find("solidworks")!.Description(leftOrbits: true), words);
         window.Close();
 
         var (again, next) = Open(preferences);
         await Settle(next);
-        Assert.Equal("right-orbits", next.Model.Session.Navigation.Preset.Key);
-        Assert.True(next.Model.Session.Navigation.ScrollPans);
+        Assert.Equal("solidworks", next.Model.Session.Navigation.Preset.Key);
+        Assert.True(next.Model.Session.Navigation.Trackpad);
+        Assert.True(next.Model.Session.Navigation.LeftOrbits);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_scroll_that_panned_kept_by_an_earlier_build_is_said_once_and_not_guessed_into_the_trackpad()
+    {
+        var preferences = new MemoryPreferences();
+        preferences.Set("view.scroll-pans", "yes");
+        var (window, view) = Open(preferences);
+        await Settle(view);
+        Assert.False(view.Model.Session.Navigation.Trackpad);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Scrolling that pans the view is gone", StringComparison.Ordinal) == true);
+        window.Close();
+
+        var (again, next) = Open(preferences);
+        await Settle(next);
+        Assert.DoesNotContain(next.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Scrolling that pans the view is gone", StringComparison.Ordinal) == true);
         again.Close();
     }
 
@@ -307,7 +330,7 @@ public sealed class KeysUiTests
     public async Task A_navigation_preset_swarf_hasnt_got_is_said_and_swarfs_own_used()
     {
         var preferences = new MemoryPreferences();
-        preferences.Set("view.navigation", "a-preset-from-later");
+        preferences.Set("view.navigation", "right-orbits"); // an unreleased build's: said, never mapped (owner, 2 December 2026)
         var (window, view) = Open(preferences);
         await Settle(view);
         Assert.Same(Viewer.Navigation.Swarf, view.Model.Session.Navigation.Preset);

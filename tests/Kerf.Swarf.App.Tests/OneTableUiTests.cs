@@ -106,9 +106,9 @@ public sealed class OneTableUiTests
     // A view turned away from fitting, so a fit is seen as the camera's destination changing.
     private static Viewer.CameraPose Turned(MainView view)
     {
-        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Left);
+        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Right);
         view.Model.Session.PointerMove(600, 450);
-        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Right, Viewer.Modifiers.None);
         return view.Model.Session.Destination;
     }
 

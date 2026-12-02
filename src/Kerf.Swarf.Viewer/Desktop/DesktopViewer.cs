@@ -216,7 +216,12 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         var p = e.GetCurrentPoint(this);
         if (ButtonOf(p.Properties.PointerUpdateKind) is { } button)
         {
-            e.Pointer.Capture(null);
+            // Held until the last button of a chord is let go (FreeCAD's middle with left).
+            if (!p.Properties.IsLeftButtonPressed && !p.Properties.IsMiddleButtonPressed && !p.Properties.IsRightButtonPressed)
+            {
+                e.Pointer.Capture(null);
+            }
+
             _session.PointerUp(p.Position.X * Scale, p.Position.Y * Scale, button, ModifiersOf(e.KeyModifiers));
             e.Handled = true;
         }
@@ -232,7 +237,7 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerWheelChanged(e);
         var p = e.GetPosition(this);
-        // Both ways: a touchpad's two fingers scroll sideways too, which a scroll that pans takes (NavigationSettings).
+        // Both ways: a trackpad's two fingers scroll sideways too, which orbit or pan where the maker has one (NavigationSettings).
         _session.Wheel(p.X * Scale, p.Y * Scale, e.Delta.Y, ModifiersOf(e.KeyModifiers), e.Delta.X);
         e.Handled = true;
     }

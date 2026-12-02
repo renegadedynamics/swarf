@@ -468,7 +468,7 @@ public sealed partial class ModelView : UserControl
             Clicked(pick);
             _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
         };
-        Session.BoxPicked += (box, _) =>
+        Session.BoxPicked += (box, keys) =>
         {
             if (_store.State.Choosing is not null)
             {
@@ -479,7 +479,7 @@ public sealed partial class ModelView : UserControl
             }
             else if (_shown is not { IsWhole: true })
             {
-                _store.Dispatch(s => Commands.Pick(s, s.Picked.Concat(box).ToHashSet())); // a box adds to the picks
+                _store.Dispatch(s => Commands.Pick(s, new PickList(BoxPicks.Apply(PickList.Ordered(s.Picked) ?? [.. s.Picked], box, keys))));
             }
         };
         Session.SectionChanged += plane =>

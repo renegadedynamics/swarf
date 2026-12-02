@@ -48,10 +48,26 @@ on. In the browser the entries are offered in the palette instead.
 **Keys and navigation…** in the palette changes any command's key: find it, press **Change**, then the new key. A key
 another command has is asked about first; a key with a settled meaning everywhere (**Esc**, **Tab**, **Enter**, the
 arrows, **Delete**, a text box's editing keys, the system's) can't be given. **Put back** returns one to Swarf's own, and
-**Put back every key** all of them. The same page chooses how the mouse moves the view: Swarf's own (left drag orbits),
-the middle button orbiting with **Shift** or **Ctrl** to pan, **Shift**+middle orbiting, or the right button orbiting; and
-whether the wheel zooms the other way, towards the pointer or the middle, and whether a touchpad's two fingers pan.
-These are kept on this computer, never in a document.
+**Put back every key** all of them. The same page's **Navigation as in…** chooses how the mouse moves the view, as in
+the program you know:
+
+| Navigation as in… | Orbit | Pan | Zoom by dragging | The wheel rolled forward |
+|---|---|---|---|---|
+| Swarf's own | Right drag | Middle drag; **Shift** or **Ctrl** with a right drag | — | Zooms in |
+| Fusion | **Shift**+middle drag | Middle drag | **Ctrl**+**Shift**+middle drag | Zooms in |
+| Onshape, Tinkercad and Shapr3D | Right drag | Middle drag; **Shift** or **Ctrl** with a right drag | — | Zooms in |
+| SOLIDWORKS | Middle drag | **Ctrl**+middle drag | **Shift**+middle drag | Zooms out |
+| Blender, Creo, NX and SketchUp | Middle drag | **Shift**+middle drag | **Ctrl**+middle drag | Zooms in |
+| Plasticity | Middle drag | Right drag | — | Zooms in |
+| FreeCAD (CAD navigation) | Middle held with left or right | Middle drag | — | Zooms in |
+
+In every one a left drag draws a box to pick, a still right click opens the menu, and a drag decides what it does as it
+starts, by the buttons and the keys held then, and keeps doing it until you let go. Dragging up zooms in. A preset with
+no right drag does nothing with one. Over the preset you choose whether the wheel zooms the other way, towards the
+pointer or the middle, whether a left drag orbits (**Shift** or **Ctrl** with it still draws a box), and whether you
+have a **trackpad**: then two fingers orbit, with **Shift** they pan, and a pinch zooms. Swarf can't tell a trackpad
+from a mouse's wheel, so it never guesses: with it on, a wheel orbits too. These are kept on this computer, never in a
+document.
 
 ## Finding things in the palette
 
@@ -73,12 +89,15 @@ and descriptions last.
 
 ## Moving round the view
 
-- **Orbit:** drag with the left button. Swarf turns about the point under the pointer.
-- **Pan:** drag with the right button, or the middle one.
-- **Zoom:** the wheel, towards the pointer; or pinch on a touchpad or a touch screen.
-- **Your own way:** **Keys and navigation…** in the palette chooses which button orbits and which pans, as in
-  another program you know (see above).
-- **Fit:** **F** fits the whole model in the view; **/** fits what's picked, or the selected node.
+- **Orbit:** drag with the right button. Swarf turns about the point under the pointer. A still right click opens the
+  menu instead.
+- **Pan:** drag with the middle button, or with the right one holding **Shift** or **Ctrl**.
+- **Zoom:** the wheel, rolled forward to zoom in, towards the pointer; or pinch on a trackpad or a touch screen.
+- **A trackpad:** turn it on in **Keys and navigation…**, and two fingers orbit, with **Shift** they pan.
+- **Your own way:** **Keys and navigation…** in the palette chooses the buttons as in another program you know (see
+  above), or a left drag that orbits.
+- **Fit:** **F** fits the whole model in the view, and so does a double click of the middle button; **/** fits what's
+  picked, or the selected node.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
 - **Standard views:** **Shift+1** to **Shift+7** look from the front, back, left, right, top and bottom and from the
   isometric corner (**Home** too). Swarf is Z up, so the front is the side facing −Y: Front looks along +Y, with X to
@@ -93,14 +112,18 @@ and descriptions last.
   zoom as it was; on a curved surface, square to it where you clicked. Double-click a sketch's lines instead, and you
   [draw in the sketch](/swarf/concepts/sketches/), what you double-clicked selected.
 - **Back and forward:** **[** goes back to the view before your last orbit, pan, zoom or fit, and **]** forward again,
-  as a browser does with pages; so does a mouse's back and forward buttons, on the desktop.
+  as a browser does with pages; so do a mouse's back and forward buttons, on the desktop and in the browser.
 - **Orthographic:** **5** changes between perspective and an orthographic view, where parallel lines stay parallel, as
   in a drawing. The view keeps what you're looking at the same size as it changes.
 
 ## Picking
 
-Click a face or an edge to pick it; **Shift**+click adds or removes one, and **Shift**+drag picks everything in a
-box. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
+Click a face or an edge to pick it; **Shift**+click adds or removes one. Drag with the left button, from empty space or
+from the model, to pick everything in a box: dragged left to right, what is wholly inside it; right to left, what it
+crosses. A box picks afresh; with **Shift** held as it starts it adds to what's picked, and with **Ctrl** (**Cmd** on a
+Mac) it picks what it catches that wasn't picked and unpicks what was. In a sketch, with nothing to draw chosen, a box
+selects the sketch's lines and points the same way; with a tool chosen, a drag is the tool's, a click where you let
+go. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
 shell faces, and more. With one flat face picked, **Sketch here** draws a new sketch on it, and **Hole here** puts a
 hole where you clicked it: snapped to the face's centre, or a round edge's centre on the face, when you clicked within
 a few pixels of one (the entry says which before you choose it), and held there as the model changes; otherwise fixed

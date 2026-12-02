@@ -80,7 +80,7 @@ public sealed class GripsTests
     }
 
     [Fact]
-    public void A_press_off_the_handle_orbits_as_ever_and_a_click_on_it_is_a_release_that_did_not_move()
+    public void A_press_off_the_handle_is_the_models_and_a_click_on_it_is_a_release_that_did_not_move()
     {
         _session.Grips = [new GripMark("a", GripShape.Arrow, Vector3.Zero, Vector3.UnitX, 10)];
         var released = new List<bool>();
@@ -95,7 +95,8 @@ public sealed class GripsTests
         _session.PointerDown(x, y, PointerButton.Left);
         _session.PointerMove(x + 60, y + 40);
         _session.PointerUp(x + 60, y + 40, PointerButton.Left, Modifiers.None);
-        Assert.NotEqual(camera, _session.Camera.Pose);
+        Assert.Equal(camera, _session.Camera.Pose); // the model's: a left drag draws a box (Keys 3)
+        Assert.NotNull(_session.LastBox);
         Assert.Single(released);
     }
 
@@ -132,11 +133,12 @@ public sealed class GripsTests
             }
         }
 
-        // A press where they would be is the model's: a drag orbits.
+        // A press where they would be is the model's: a left drag draws a box (Keys 3).
         _session.PointerDown(W / 2, H / 2, PointerButton.Left);
         _session.PointerMove(W / 2 + 30, H / 2 + 30);
         _session.PointerUp(W / 2 + 30, H / 2 + 30, PointerButton.Left, Modifiers.None);
-        Assert.NotEqual(camera, _session.Camera.Pose);
+        Assert.Equal(camera, _session.Camera.Pose);
+        Assert.NotNull(_session.LastBox);
     }
 
     [Fact]
@@ -233,7 +235,8 @@ public sealed class GripsTests
         _session.PointerDown(x, y, PointerButton.Left);
         _session.PointerMove(x + 30, y + 30);
         _session.PointerUp(x + 30, y + 30, PointerButton.Left, Modifiers.None);
-        Assert.NotEqual(camera, _session.Camera.Pose);
+        Assert.Equal(camera, _session.Camera.Pose); // the model's: a left drag draws a box (Keys 3)
+        Assert.NotNull(_session.LastBox);
     }
 
     [Fact]
