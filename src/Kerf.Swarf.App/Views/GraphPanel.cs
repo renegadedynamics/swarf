@@ -902,9 +902,13 @@ public sealed partial class GraphPanel : UserControl
         // A node with no name shows none: its number and operation say which it is, as the row does.
         var words = new List<string> { $"{index + 1}. {(node.Name is { } name ? $"{name}: " : "")}{described}" };
         var value = s.ResultOf(node.Id);
+        var off = Suppressing.State(s, node.Id);
         var gave = value switch
         {
             null => "still being worked out",
+            // Off: its state in words ("suppressed", "off with plate"), then what it hands on; "off" alone, as the row
+            // shows it, would be heard as a state the platform says (a toggle's), and then said again.
+            OffValue o => off is null ? NodeText.HandingOn(o, s.Graph.Settings) : $"{off}, {NodeText.HandingOn(o, s.Graph.Settings)}",
             ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => ProblemText.WaitingOn(s, node.Id) is { } cause ? $"not run: waits on {cause}" : e.Message,
             ErrorValue e => $"error: {e.Message}",
             { Warnings.Count: > 0 } warned => $"{(warned.Warnings.Count == 1 ? "a warning" : $"{warned.Warnings.Count} warnings")}: {NodeText.Output(warned, node.Operation, s.Graph.Settings)}",
@@ -931,7 +935,8 @@ public sealed partial class GraphPanel : UserControl
             words.Add("added or changed by an assistant");
         }
 
-        if (Suppressing.State(s, node.Id) is { } off)
+        // Said with what it gave, unless its result isn't in yet.
+        if (off is not null && value is not OffValue)
         {
             words.Add(off);
         }
