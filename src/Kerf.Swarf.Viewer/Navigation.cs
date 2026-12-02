@@ -22,6 +22,15 @@ public enum DragAction
     Box,
 }
 
+/// <summary>What a left drag is in the host's mode (<see cref="ViewerSession.LeftDragIs"/>): the preset's rows, a box
+/// whatever they say, or the tool's.</summary>
+public enum LeftDrag
+{
+    Preset,
+    Box,
+    Tool,
+}
+
 /// <summary>The buttons a drag is made with: one, or a chord of several held together (FreeCAD's middle with left).</summary>
 [Flags]
 public enum Buttons
@@ -132,40 +141,48 @@ public sealed record Navigation(string Key, string Program, IReadOnlyList<DragRo
     public DragAction Drag(Buttons buttons, Modifiers keys, bool leftOrbits = false)
     {
         keys &= Shift | Ctrl | Alt;
-        var rows = buttons == Buttons.Left ? LeftRows(leftOrbits) : Rows;
+        if (buttons == Buttons.Left)
+        {
+            // One rule for the left button: with Shift or Ctrl among the keys, a box (Shift adds, Ctrl toggles, Ctrl
+            // winning); otherwise (none, or Alt alone), the plain left drag's row.
+            return keys.HasFlag(Shift) || keys.HasFlag(Ctrl) ? DragAction.Box : leftOrbits ? DragAction.Orbit : DragAction.Box;
+        }
+
+        var rows = Rows;
         return (rows.FirstOrDefault(r => r.Buttons == buttons && r.Keys == keys) ?? rows.FirstOrDefault(r => r.Buttons == buttons && r.Keys == No))?.Action
                ?? DragAction.None;
     }
 
     /// <summary>The one line the keys page shows under the choice, made from the rows so it can never say other than what
-    /// they do.</summary>
-    public string Description(bool leftOrbits = false)
+    /// they do; on a Mac (<paramref name="mac"/>) the keys named as a Mac's are, Cmd for Ctrl and Option for Alt, as the
+    /// key labels are (a Mac's physical Ctrl with a left drag is the right button's).</summary>
+    public string Description(bool leftOrbits = false, bool mac = false)
     {
         var said = new List<string>();
         // The left drag with Shift or Ctrl is named only where it differs from the plain left drag.
         foreach (var group in LeftRows(leftOrbits).Where(r => r.Keys == No || leftOrbits).Concat(Rows).GroupBy(r => r.Action))
         {
-            var ways = group.Select(r => Words(r.Buttons, r.Keys)).ToList();
-            said.Add($"{Join(ways)} {Verb(group.Key)}");
+            var ways = group.Select(r => Words(r.Buttons, r.Keys, mac)).ToList();
+            said.Add($"{Join(ways)} {Verb(group.Key, mac)}");
         }
 
         var wheel = WheelForwardZoomsIn ? "the wheel rolled forward zooms in" : "the wheel rolled forward zooms out";
         return $"{Capital(string.Join("; ", said))}; {wheel}. A still right click opens the menu.";
     }
 
-    private static string Verb(DragAction action) => action switch
+    private static string Verb(DragAction action, bool mac) => action switch
     {
         DragAction.Orbit => "orbits",
         DragAction.Pan => "pans",
         DragAction.Zoom => "zooms (up zooms in)",
         DragAction.Roll => "rolls",
-        DragAction.Box => "draws a box to pick (Shift adds, Ctrl toggles)",
+        DragAction.Box => mac ? "draws a box to pick (Shift adds, Cmd toggles)" : "draws a box to pick (Shift adds, Ctrl toggles)",
         _ => "does nothing",
     };
 
-    private static string Words(Buttons buttons, Modifiers keys)
+    private static string Words(Buttons buttons, Modifiers keys, bool mac)
     {
-        var held = (keys.HasFlag(Ctrl) ? "Ctrl+" : "") + (keys.HasFlag(Alt) ? "Alt+" : "") + (keys.HasFlag(Shift) ? "Shift+" : "");
+        var held = (keys.HasFlag(Ctrl) ? mac ? "Cmd+" : "Ctrl+" : "") + (keys.HasFlag(Alt) ? mac ? "Option+" : "Alt+" : "") + (keys.HasFlag(Shift) ? "Shift+" : "");
         var names = new List<string>();
         if (buttons.HasFlag(Buttons.Middle))
         {

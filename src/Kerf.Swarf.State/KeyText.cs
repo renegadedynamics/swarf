@@ -37,6 +37,9 @@ public static partial class KeyText
         ["sketch.circle"] = "Sketch: Circle",
         ["sketch.arc"] = "Sketch: Arc",
         ["sketch.point"] = "Sketch: Point",
+        ["view.roll-left"] = "Roll the view left by 15°",
+        ["view.roll-right"] = "Roll the view right by 15°",
+        ["view.level"] = "Level the view",
     };
 
     [GeneratedRegex(@"\{(?<form>hint|press|key):(?<command>[a-z0-9]+(?:[.-][a-z0-9]+)*)\}")]

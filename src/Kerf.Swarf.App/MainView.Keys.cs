@@ -108,8 +108,10 @@ public sealed partial class MainView
         var found = Navigation.Find(preset);
         if (preset is not null && found is null)
         {
-            ShowMessage($"The way of moving the view kept on this machine (“{preset}”) isn't one Swarf has, so Swarf's own is used: right drag orbits, " +
-                        "middle drag pans, left drag draws a box. Keys and navigation… in the palette chooses another.", error: false, warning: true);
+            // Said once: what was kept is replaced by Swarf's own, and that is said too, so the next start says nothing.
+            ShowMessage($"The way of moving the view kept on this machine (“{preset}”) isn't one Swarf has, so Swarf's own is used and kept from now on: " +
+                        "right drag orbits, middle drag pans, left drag draws a box. Keys and navigation… in the palette chooses another.", error: false, warning: true);
+            Preferences?.Set(NavigationKey, Navigation.Swarf.Key);
         }
 
         if (Preferences?.Get(OldScrollPansKey) == "yes")
@@ -165,7 +167,7 @@ public sealed partial class MainView
     {
         _keysPage = new KeysPage(KeyCommands, () => _keys, KeepKeys, () => Model.Session.Navigation, Steer, CloseKeys, _labels,
                                  () => Preferences?.Get(KeyTable.UnreadPreference) is { Length: > 0 } text ? text : null,
-                                 () => Preferences?.Set(KeyTable.UnreadPreference, ""));
+                                 () => Preferences?.Set(KeyTable.UnreadPreference, ""), mac: Platform == KeyPlatform.Mac);
         _keysBorder!.Child = _keysPage;
         _keysBorder.IsVisible = true;
     }
@@ -312,6 +314,13 @@ public sealed partial class MainView
         new("select.next", "Select the node below", "In the graph's order.", () => null, () => Dispatched(s => Commands.SelectBy(s, 1))),
         new("select.extend-up", "Select the node above as well", "From where the selection began.", () => null, () => Dispatched(s => Selecting.ExtendBy(s, -1))),
         new("select.extend-down", "Select the node below as well", "From where the selection began.", () => null, () => Dispatched(s => Selecting.ExtendBy(s, 1))),
+        new("view.alt-arrows", "Say what Alt with the arrows does in the view",
+            "Alt+Down, and Alt+Shift with Up and Down, in the view: the view owns Alt with the arrows, so these say what they do there, " +
+            "and never move the node; in the graph they move it.", () => null, () =>
+            {
+                Model.SayAltArrows();
+                return true;
+            }),
     ];
 
     private bool Dispatched(Func<AppState, AppState> command)

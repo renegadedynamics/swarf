@@ -113,8 +113,9 @@ and descriptions last.
   does a Mac's two-finger rotate on the trackpad; in the SOLIDWORKS preset, so does **Alt** with a middle drag. The view
   cube tilts with it, the line under the view says **Rolled 30°**, and a **Level the view** button shows under the cube:
   it, **Alt+Up** or the view's menu take the roll away and nothing else. Orbiting while rolled follows the screen as you
-  see it. The standard views and the cube's faces are always upright. With the view itself clicked these keys roll; in
-  the graph, **Alt** with the arrows still moves the node. In a browser on Windows or Linux, whose Back and Forward are
+  see it. The standard views and the cube's faces are always upright. With the view itself clicked, **Alt** with the
+  arrows is the view's: **Alt+Down**, and **Alt+Shift** with **Up** or **Down**, do nothing to the model there and say
+  so; in the graph, **Alt** with the arrows still moves the node. In a browser on Windows or Linux, whose Back and Forward are
   **Alt+Left** and **Alt+Right**, **Ctrl+Alt+Left** and **Ctrl+Alt+Right** roll as well.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
   zoom as it was; on a curved surface, square to it where you clicked. Double-click a sketch's lines instead, and you
@@ -129,9 +130,10 @@ and descriptions last.
 Click a face or an edge to pick it; **Shift**+click adds or removes one. Drag with the left button, from empty space or
 from the model, to pick everything in a box: dragged left to right, what is wholly inside it; right to left, what it
 crosses. A box picks afresh; with **Shift** held as it starts it adds to what's picked, and with **Ctrl** (**Cmd** on a
-Mac) it picks what it catches that wasn't picked and unpicks what was. In a sketch, with nothing to draw chosen, a box
-selects the sketch's lines and points the same way; with a tool chosen, a drag is the tool's, a click where you let
-go. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
+Mac) it picks what it catches that wasn't picked and unpicks what was; the same while you choose the edges or faces of
+a step. In a sketch, with nothing to draw chosen, a box selects the sketch's lines and points the same way; with a tool
+chosen (Model edge too), a drag is the tool's, its preview following you, and a click where you let go. Sketch mode
+decides this whatever **Left drag orbits** says. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
 shell faces, and more. With one flat face picked, **Sketch here** draws a new sketch on it, and **Hole here** puts a
 hole where you clicked it: snapped to the face's centre, or a round edge's centre on the face, when you clicked within
 a few pixels of one (the entry says which before you choose it), and held there as the model changes; otherwise fixed

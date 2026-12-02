@@ -12,7 +12,7 @@ let gl = null;           // the context being drawn into: the current canvas's
 const objects = [null];  // handle → WebGL object; 0 is none
 const keep = o => { objects.push(o); return objects.length - 1; };
 
-// Pointer events, packed for C#: kind (0 down, 1 move, 2 up, 3 leave) | button << 4 | modifiers << 8, with x and y in
+// Pointer events, packed for C#: kind (0 down, 1 move, 2 up, 3 leave, 4 the capture lost) | button << 4 | modifiers << 8, with x and y in
 // device pixels.
 // On a Mac, Ctrl with the main button is the platform's right-click (8: the menu), Cmd its command key (2, as Ctrl).
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -56,6 +56,8 @@ export function createCanvas() {
     canvas.addEventListener(name, e => { if (history(e)) { e.preventDefault(); e.stopPropagation(); } });
   }
   canvas.addEventListener('pointerleave', e => send(3, e));
+  // Capture lost to something else (the page losing the focus, the system): the drag under way ends (BrowserPointer).
+  canvas.addEventListener('lostpointercapture', e => send(4, e));
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     e.stopPropagation();

@@ -32,6 +32,9 @@ public sealed class KeysPage : UserControl
     private readonly ComboBox _preset;
     private readonly TextBlock _presetWords;
     private readonly CheckBox _toPointer, _reverse, _trackpad, _leftOrbits, _letters;
+
+    // Whether the keys are a Mac's, so the words name Cmd and Option.
+    private readonly bool _mac;
     private bool _steering;
 
     // The command whose key is being changed or added: the next key pressed is its new one.
@@ -53,8 +56,9 @@ public sealed class KeysPage : UserControl
     /// <param name="unread">Keys kept on this machine that couldn't be read at all, set aside untouched, if any.</param>
     /// <param name="forgetUnread">Forgets those.</param>
     public KeysPage(Func<IReadOnlyList<PaletteItem>> items, Func<KeyTable> table, Action<KeyTable> keep, Func<NavigationSettings> navigation,
-        Action<NavigationSettings> steer, Action close, KeyLabels? labels = null, Func<string?>? unread = null, Action? forgetUnread = null)
+        Action<NavigationSettings> steer, Action close, KeyLabels? labels = null, Func<string?>? unread = null, Action? forgetUnread = null, bool mac = false)
     {
+        _mac = mac;
         (_items, _table, _keep, _navigation, _steer, _labels) = (items, table, keep, navigation, steer, labels ?? new KeyLabels());
         (_unread, _forgetUnread) = (unread ?? (() => null), forgetUnread ?? (() => { }));
         var heading = Ui.Text("Keys and navigation", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -78,7 +82,12 @@ public sealed class KeysPage : UserControl
                       "so a wheel then orbits too",
             Name = "Trackpad",
         };
-        _leftOrbits = new CheckBox { Content = "Left drag orbits; Shift or Ctrl with a left drag still draws a box", Name = "LeftOrbits" };
+        _leftOrbits = new CheckBox
+        {
+            Content = $"Left drag orbits; Shift or {(mac ? "Cmd" : "Ctrl")} with a left drag still draws a box. In sketch mode a left drag boxes the sketch " +
+                      "with Select and is the tool's with any other tool, whatever this says",
+            Name = "LeftOrbits",
+        };
         foreach (var box in new[] { _toPointer, _reverse, _trackpad, _leftOrbits })
         {
             box.IsCheckedChanged += (_, _) => Steer();
@@ -433,7 +442,7 @@ public sealed class KeysPage : UserControl
         _steering = true;
         var now = _navigation();
         _preset.SelectedIndex = Math.Max(0, Navigation.All.ToList().FindIndex(n => n.Key == now.Preset.Key));
-        _presetWords.Text = now.Preset.Description(now.LeftOrbits);
+        _presetWords.Text = now.Preset.Description(now.LeftOrbits, _mac);
         _toPointer.IsChecked = now.ZoomToPointer;
         _reverse.IsChecked = now.ReverseZoom;
         _trackpad.IsChecked = now.Trackpad;
@@ -450,6 +459,6 @@ public sealed class KeysPage : UserControl
 
         var preset = Navigation.All[Math.Clamp(_preset.SelectedIndex, 0, Navigation.All.Count - 1)];
         _steer(new NavigationSettings(preset, _reverse.IsChecked == true, _toPointer.IsChecked == true, _trackpad.IsChecked == true, _leftOrbits.IsChecked == true));
-        _presetWords.Text = preset.Description(_leftOrbits.IsChecked == true);
+        _presetWords.Text = preset.Description(_leftOrbits.IsChecked == true, _mac);
     }
 }

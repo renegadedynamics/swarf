@@ -62,6 +62,19 @@ public sealed class ShowViewTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void The_status_line_says_the_roll_while_there_is_one()
+    {
+        var (window, view) = Open();
+        Assert.Null(view.Load(Three));
+        Assert.DoesNotContain("Rolled", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);
+        view.Session.Roll(-30);
+        Assert.Contains("Rolled \u221230°", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);
+        view.Session.Roll(30);
+        Assert.DoesNotContain("Rolled", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);
+        window.Close();
+    }
+
     // The repository's root, found from the tests' own folder.
     private static string Root()
     {

@@ -151,6 +151,11 @@ public static class SwarfKeys
         R("Alt+Shift+Left", View, "view.roll-left-90", "The roll ruling"),
         R("Alt+Shift+Right", View, "view.roll-right-90", "The roll ruling"),
         R("Alt+Up", View, "view.level", "The roll ruling"),
+        // The view owns Alt (and Alt+Shift) with every arrow while it has the focus (the review of keys 3, owner, 2
+        // December 2026): those with nothing of its own say so, rather than moving the node from what looks like a view key.
+        R("Alt+Down", View, "view.alt-arrows", "The roll ruling: the view owns Alt with the arrows"),
+        R("Alt+Shift+Up", View, "view.alt-arrows", "The roll ruling: the view owns Alt with the arrows"),
+        R("Alt+Shift+Down", View, "view.alt-arrows", "The roll ruling: the view owns Alt with the arrows"),
         R("Enter", View, "edit.repeat", "SOLIDWORKS (D7): with the 3D view itself focused and nothing pending"),
         R("S", View, "app.palette", "Fusion, SOLIDWORKS, Onshape: S opens their finder of commands"),
         R("Shift+S", View, Core.Operations.Flow.Sketch, "Onshape (owner, 24 November 2026)"),
@@ -239,7 +244,7 @@ public static class SwarfKeys
         "view.face-on", "view.fit-selection", "view.zoom-in", "view.zoom-out", "view.section-toggle", "view.choose", "view.hide-picked",
         "view.turn-left", "view.turn-right", "view.turn-up", "view.turn-down", "view.turn-left-90", "view.turn-right-90", "view.turn-up-90", "view.turn-down-90",
         "view.turn-left-5", "view.turn-right-5", "view.turn-up-5", "view.turn-down-5", "view.pan-left", "view.pan-right", "view.pan-up", "view.pan-down",
-        "view.roll-left", "view.roll-right", "view.roll-left-90", "view.roll-right-90", "view.level",
+        "view.roll-left", "view.roll-right", "view.roll-left-90", "view.roll-right-90", "view.level", "view.alt-arrows",
         "edit.repeat",
         "measure.pin", "measure.clear",
         "place.on", "place.flush", "place.axes",

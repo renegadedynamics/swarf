@@ -1,7 +1,8 @@
 namespace Kerf.Swarf.Viewer;
 
 /// <summary>
-/// The browser's pointer events, as webgl.js packs them, handed to the session: kind (0 down, 1 move, 2 up, 3 leave) |
+/// The browser's pointer events, as webgl.js packs them, handed to the session: kind (0 down, 1 move, 2 up, 3 leave, 4 the
+/// capture lost) |
 /// button &lt;&lt; 4 | modifiers &lt;&lt; 8. Here rather than in the browser's head, so it is tested: the buttons are 0 left, 1
 /// middle, 2 right, 3 a mouse's back button and 4 its forward button, which step through the camera's history as the
 /// desktop's do, and 15 any other (a pen's eraser), which is ignored rather than taken for the right button.
@@ -25,6 +26,12 @@ public static class BrowserPointer
         if (kind == 3)
         {
             session.PointerLeave();
+            return;
+        }
+
+        if (kind == 4)
+        {
+            session.CancelPointer();
             return;
         }
 

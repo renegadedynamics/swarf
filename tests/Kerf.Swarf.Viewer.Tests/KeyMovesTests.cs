@@ -164,9 +164,17 @@ public sealed class KeyMovesTests
         Assert.True(_session.FaceOn(top));
         Near(Vector3.UnitZ, Forward, 1e-4f);
         Assert.True(_session.Destination.Eye.Z < _session.Scene.Bounds.Max.Z); // below it
-        Assert.True(_session.FaceOn(top)); // square to it now: a quarter turn, from below still
-        Near(Vector3.UnitZ, Forward, 1e-4f);
-        Assert.Equal(90, _session.RollDegrees);
+        foreach (var quarter in new[] { 90, 180, -90 })
+        {
+            Assert.True(_session.FaceOn(top)); // square to it now: a quarter turn, from below still
+            Near(Vector3.UnitZ, Forward, 1e-4f);
+            Assert.Equal(quarter, _session.RollDegrees);
+        }
+
+        Assert.True(_session.FaceOn(top)); // then from the other side, its outside, upright
+        Near(-Vector3.UnitZ, Forward, 1e-4f);
+        Assert.Equal(0, _session.RollDegrees);
+        Assert.True(_session.Destination.Eye.Z > _session.Scene.Bounds.Max.Z);
     }
 
     [Fact]

@@ -477,27 +477,34 @@ public sealed partial class ModelView : UserControl
             }
         };
 
-        // In sketch mode a left drag that would box is the drawing or editing tool's, a click where it is let go; with the
-        // Select tool it boxes the sketch's own lines and points (Keys 3).
-        Session.PlaneDragIsTools = () => _store.State.Sketching is { Tool: not SketchTool.Select };
+        // What a left drag is, decided by the mode, ahead of the preset and Left drag orbits (Keys 3): in sketch mode, a
+        // box of the sketch's own lines and points with the Select tool once its plane is known, and otherwise the tool's
+        // (a drawing or editing tool, Model edge, the plane not known yet), a click where it is let go; picking a reference
+        // image's two points, the click's too. Never a box of the model's picks there.
+        Session.LeftDragIs = () => LeftDragNow(_store.State);
         Session.BoxPicked += (box, keys) =>
         {
-            if (_store.State.Sketching is { Tool: SketchTool.Select } sketching && Session.LastBox is { } drawn &&
-                SketchView.Of(_store.State, sketching.Node) is { } view)
+            if (_store.State.Sketching is { } sketching)
             {
-                var r = drawn.Box;
-                var caught = SketchCommands.InBox(view, p => Session.Camera.Project(World(p), Session.Width, Session.Height) is { } q ? (q.X, q.Y) : null,
-                                                  (r.X, r.Y, r.X + r.Width, r.Y + r.Height), drawn.Inside);
-                _store.Dispatch(s => SketchCommands.BoxSelected(s, BoxPicks.Apply(sketching.Selected, caught, keys)));
-                return;
+                if (sketching.Tool == SketchTool.Select && Session.LastBox is { } drawn && SketchView.Of(_store.State, sketching.Node) is { } view)
+                {
+                    var r = drawn.Box;
+                    var caught = SketchCommands.InBox(view, p => Session.Camera.Project(World(p), Session.Width, Session.Height) is { } q ? (q.X, q.Y) : null,
+                                                      (r.X, r.Y, r.X + r.Width, r.Y + r.Height), drawn.Inside);
+                    // The selection as it is when the box lands, not when it was drawn.
+                    _store.Dispatch(s => s.Sketching is { } now ? SketchCommands.BoxSelected(s, BoxPicks.Apply(now.Selected, caught, keys)) : s);
+                }
+
+                return; // in sketch mode a box is never the model's picks
             }
 
             if (_store.State.Choosing is not null)
             {
-                // A box that caught nothing of the kind wanted is looked at again for the other, so that is said.
+                // A box that caught nothing of the kind wanted is looked at again for the other, so that is said. Its keys
+                // do as any box's: none replaces, Shift adds, Ctrl toggles (BoxPicks).
                 var caught = box.Count == 0 && Session.LastBox is { } last ? Session.InBox(last.Box, last.Inside, ElementKinds.Edges | ElementKinds.Faces) : box;
                 var on = caught.Count > 0 ? ShapeClicked(caught.First()) : null;
-                _store.Dispatch(s => Choose.Box(s, caught, on, _store.Search));
+                _store.Dispatch(s => Choose.Box(s, caught, on, _store.Search, (picked, fits) => BoxPicks.Apply(picked, fits, keys)));
             }
             else if (_shown is not { IsWhole: true })
             {
@@ -1594,6 +1601,17 @@ public sealed partial class ModelView : UserControl
         return null;
     }
 
+    /// <summary>What a left drag is in the mode now (Keys 3): sketch mode's Select tool boxes the sketch, once its plane is
+    /// known; any other sketch tool, sketch mode with no plane yet, and a reference image's two points take it as the
+    /// tool's; otherwise the preset says.</summary>
+    internal LeftDrag LeftDragNow(AppState s) => s.Sketching switch
+    {
+        { Tool: SketchTool.Select } m when SketchCommands.Frame(s, m.Node) is not null => LeftDrag.Box,
+        not null => LeftDrag.Tool,
+        _ when Scaling => LeftDrag.Tool,
+        _ => LeftDrag.Preset,
+    };
+
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
     {
         // In the order picked: a placement reads its two faces so (the part to move first, then what it goes against).
@@ -2274,9 +2292,6 @@ public sealed partial class ModelView : UserControl
     // The roll the status line says now, or null while the view is level.
     private int? _shownRoll;
 
-    /// <summary>The status line's words for a roll: "Rolled 30°", anticlockwise with a minus sign ("Rolled −15°").</summary>
-    public static string RolledWords(int degrees) => degrees < 0 ? $"Rolled \u2212{-degrees}°" : $"Rolled {degrees}°";
-
     private void ShowStatus()
     {
         var parts = new List<string>();
@@ -2290,7 +2305,7 @@ public sealed partial class ModelView : UserControl
         _shownRoll = Session.Rolled ? Session.RollDegrees : null;
         if (_shownRoll is { } roll)
         {
-            parts.Add(RolledWords(roll));
+            parts.Add(ViewerSession.RolledWords(roll));
         }
 
         if (Session.Failure is { } failure)

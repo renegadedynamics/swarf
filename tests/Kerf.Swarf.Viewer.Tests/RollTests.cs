@@ -249,6 +249,31 @@ public sealed class RollTests
     }
 
     [Fact]
+    public void The_level_button_is_on_top_of_a_grab_under_it_and_a_right_click_on_it_opens_no_menu()
+    {
+        _session.Roll(15);
+        var rect = ViewCube.LevelRect(W, 1);
+        var (x, y) = (rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        _session.DrawingPlane = new System.Numerics.Plane(Vector3.UnitZ, 0);
+        var grabbed = 0;
+        _session.CanGrab = _ =>
+        {
+            grabbed++;
+            return true; // a sketch's geometry everywhere
+        };
+        var menus = 0;
+        _session.MenuRequested += (_, _, _) => menus++;
+        _session.PointerDown(x, y, PointerButton.Right);
+        _session.PointerUp(x, y, PointerButton.Right, Modifiers.None);
+        Assert.Equal(0, menus);
+        Assert.True(_session.Rolled);
+        _session.PointerDown(x, y, PointerButton.Left);
+        _session.PointerUp(x, y, PointerButton.Left, Modifiers.None);
+        Assert.Equal(0, grabbed); // never asked: the button's
+        Assert.False(_session.Rolled);
+    }
+
+    [Fact]
     public void Solidworks_alt_middle_drag_rolls_as_a_dial_turned_about_the_middle_of_the_view()
     {
         _session.Navigation = new NavigationSettings(Navigation.Find("solidworks")!);

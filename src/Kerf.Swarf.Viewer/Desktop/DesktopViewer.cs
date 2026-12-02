@@ -229,15 +229,24 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         var p = e.GetCurrentPoint(this);
         if (ButtonOf(p.Properties.PointerUpdateKind) is { } button)
         {
-            // Held until the last button of a chord is let go (FreeCAD's middle with left).
+            // The release first, then the capture let go (held until the last button of a chord is let go): letting go of
+            // it first would cancel the drag (OnPointerCaptureLost) before its release was seen.
+            _session.PointerUp(p.Position.X * Scale, p.Position.Y * Scale, button, ModifiersOf(e.KeyModifiers));
             if (!p.Properties.IsLeftButtonPressed && !p.Properties.IsMiddleButtonPressed && !p.Properties.IsRightButtonPressed)
             {
                 e.Pointer.Capture(null);
             }
 
-            _session.PointerUp(p.Position.X * Scale, p.Position.Y * Scale, button, ModifiersOf(e.KeyModifiers));
             e.Handled = true;
         }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        // Lost to something else (another window, the system), the drag under way ends rather than staying held. After a
+        // release, which lets go of the capture itself, there is nothing to end.
+        _session.CancelPointer();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)

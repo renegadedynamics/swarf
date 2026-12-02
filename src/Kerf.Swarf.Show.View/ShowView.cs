@@ -143,6 +143,13 @@ public sealed class ShowView : UserControl
             ShowStatus();
         };
         Session.Failed += _ => ShowStatus();
+        Session.CameraChanged += () =>
+        {
+            if ((Session.Rolled ? Session.RollDegrees : (int?)null) != _shownRoll)
+            {
+                ShowStatus(); // only as the roll changes: an orbit changes the camera every frame
+            }
+        };
         ActualThemeVariantChanged += (_, _) =>
         {
             Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
@@ -153,6 +160,9 @@ public sealed class ShowView : UserControl
     }
 
     public ViewerSession Session { get; }
+
+    // The roll the status line says now, or null while the view is level.
+    private int? _shownRoll;
 
     /// <summary>The bodies of the scene shown, in the program's order.</summary>
     public IReadOnlyList<SceneBody> Bodies => _bodies;
@@ -318,6 +328,13 @@ public sealed class ShowView : UserControl
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);
+        }
+
+        // The roll, while there is one, as the app's status line says it.
+        _shownRoll = Session.Rolled ? Session.RollDegrees : null;
+        if (_shownRoll is { } roll)
+        {
+            parts.Add(ViewerSession.RolledWords(roll));
         }
 
         var failed = _bodies.Count(b => b.Item is null);

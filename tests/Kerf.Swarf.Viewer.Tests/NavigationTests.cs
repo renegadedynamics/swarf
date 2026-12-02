@@ -324,6 +324,136 @@ public sealed class NavigationTests
     }
 
     [Fact]
+    public void The_left_drag_does_as_its_words_say_with_every_combination_of_keys()
+    {
+        // The one rule for the left button (the review of keys 3): Shift or Ctrl among the keys, a box; otherwise (none, or
+        // Alt alone) the plain left drag's, a box or, with Left drag orbits, an orbit. The words say the same.
+        foreach (var preset in Navigation.All)
+        {
+            foreach (var leftOrbits in new[] { false, true })
+            {
+                for (var k = 0; k < 8; k++)
+                {
+                    var keys = (k & 1) != 0 ? Modifiers.Shift : 0;
+                    keys |= (k & 2) != 0 ? Modifiers.Control : 0;
+                    keys |= (k & 4) != 0 ? Modifiers.Alt : 0;
+                    var boxing = keys.HasFlag(Modifiers.Shift) || keys.HasFlag(Modifiers.Control) || !leftOrbits;
+                    Assert.Equal(boxing ? DragAction.Box : DragAction.Orbit, preset.Drag(Buttons.Left, keys, leftOrbits));
+                }
+
+                var words = preset.Description(leftOrbits);
+                Assert.Contains(leftOrbits ? "Shift+left drag or Ctrl+left drag draws a box" : "Left drag draws a box", words, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public void On_a_mac_the_words_name_cmd_and_option()
+    {
+        var words = Navigation.Find("solidworks")!.Description(leftOrbits: true, mac: true);
+        Assert.Contains("Cmd+middle drag pans", words, StringComparison.Ordinal);
+        Assert.Contains("Option+middle drag rolls", words, StringComparison.Ordinal);
+        Assert.Contains("Cmd toggles", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ctrl", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("Alt+", words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_still_right_click_opens_the_menu_in_every_preset()
+    {
+        foreach (var preset in Navigation.All)
+        {
+            foreach (var leftOrbits in new[] { false, true })
+            {
+                _session.Navigation = new NavigationSettings(preset, LeftOrbits: leftOrbits);
+                var menus = _menus.Count;
+                _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Right);
+                _session.PointerUp(OnTop.X + 1, OnTop.Y, PointerButton.Right, Modifiers.None);
+                Assert.True(menus + 1 == _menus.Count, preset.Key);
+            }
+        }
+    }
+
+    [Fact]
+    public void The_back_and_forward_buttons_do_nothing_while_a_drag_is_under_way()
+    {
+        _session.Wheel(OnTop.X, OnTop.Y, 3);
+        _time.Advance(ViewerSession.WheelRun * 2);
+        var zoomed = _session.Camera.Pose;
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Right);
+        _session.PointerMove(OnTop.X + 30, OnTop.Y);
+        var orbiting = _session.Camera.Pose;
+        BrowserPointer.Apply(_session, 0 | (3 << 4), OnTop.X + 30, OnTop.Y); // back, mid-drag: ignored, on every head
+        _session.Back();
+        Assert.Equal(orbiting, _session.Camera.Pose);
+        _session.PointerUp(OnTop.X + 30, OnTop.Y, PointerButton.Right, Modifiers.None);
+        _session.Back(); // after it, back to before the orbit
+        _time.Advance(ViewerSession.MoveTime);
+        _session.Render();
+        Assert.Equal(zoomed, _session.Camera.Pose);
+    }
+
+    [Fact]
+    public void A_chord_that_loses_the_capture_ends_and_the_next_press_starts_afresh()
+    {
+        _session.Navigation = new NavigationSettings(Navigation.Find("freecad")!);
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Middle);
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+        _session.PointerMove(OnTop.X + 30, OnTop.Y);
+        BrowserPointer.Apply(_session, 4, OnTop.X + 30, OnTop.Y); // the browser's lostpointercapture (the desktop's calls CancelPointer)
+        var after = _session.Camera.Pose;
+        _session.PointerMove(OnTop.X + 80, OnTop.Y);
+        Assert.Equal(after, _session.Camera.Pose); // no longer orbiting
+        _session.PointerUp(OnTop.X + 80, OnTop.Y, PointerButton.Left, Modifiers.None); // a stray release: nothing
+        _session.PointerUp(OnTop.X + 80, OnTop.Y, PointerButton.Middle, Modifiers.None);
+        Assert.Empty(_picks);
+        Assert.Empty(_menus);
+
+        // A box under way, lost: picks nothing. Then a click picks, as any.
+        _session.PointerDown(10, 10, PointerButton.Left);
+        _session.PointerMove(200, 200);
+        _session.CancelPointer();
+        _session.PointerUp(200, 200, PointerButton.Left, Modifiers.None);
+        Assert.Empty(_boxes);
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+        _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+        Assert.Single(_picks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_host_decides_a_left_drag_by_its_mode_ahead_of_left_drag_orbits(bool leftOrbits)
+    {
+        // Sketch mode's Select tool: a box whatever the setting (the review of keys 3: Left drag orbits yields to sketch mode).
+        _session.Navigation = NavigationSettings.Default with { LeftOrbits = leftOrbits };
+        _session.LeftDragIs = () => LeftDrag.Box;
+        var pose = _session.Camera.Pose;
+        Drag(PointerButton.Left, OnTop, new Vector2(40, 30));
+        Assert.Single(_boxes);
+        Assert.Equal(pose, _session.Camera.Pose);
+
+        // A tool's: nothing moves, no box, the plane's point reported as the drag goes, and where it is let go, a click.
+        _session.DrawingPlane = new System.Numerics.Plane(Vector3.UnitZ, -5); // the box's top
+        _session.LeftDragIs = () => LeftDrag.Tool;
+        var pointed = new List<Vector3?>();
+        var clicked = new List<Vector3>();
+        _session.PlanePointer += p => pointed.Add(p);
+        _session.PlaneClicked += (p, _) => clicked.Add(p);
+        Drag(PointerButton.Left, OnTop, new Vector2(40, 30));
+        Assert.Single(_boxes);
+        Assert.Equal(pose, _session.Camera.Pose);
+        Assert.True(pointed.Count >= 4, $"{pointed.Count} points reported during the drag");
+        var end = Assert.Single(clicked);
+        Assert.True(Vector3.Distance(end, pointed[^1]!.Value) < 1e-3f); // the preview followed it to where it ended
+        Assert.True(Vector2.Distance(OnTop + new Vector2(40, 30), At(end)) < 0.5f);
+
+        // A chord, and a right drag, are still the preset's.
+        Drag(PointerButton.Right, OnTop, new Vector2(40, 0));
+        Assert.NotEqual(pose, _session.Camera.Pose);
+    }
+
+    [Fact]
     public void A_box_replaces_the_picks_with_shift_adds_and_with_ctrl_toggles_keeping_the_order()
     {
         string[] picked = ["a", "b", "c"], caught = ["c", "d", "d"];

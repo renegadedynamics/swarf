@@ -118,6 +118,25 @@ public sealed class SketchModeUiTests
         window.Close();
     }
 
+    /// <summary>The mode decides a left drag ahead of the preset and Left drag orbits (the review of keys 3): Select boxes the
+    /// sketch, every other tool (Model edge too) takes it as its own, and out of sketch mode the preset says.</summary>
+    [AvaloniaFact]
+    public async Task Sketch_mode_decides_a_left_drag_whatever_left_drag_orbits_says()
+    {
+        var (window, view, _) = await Rectangle();
+        view.Model.Session.Navigation = Kerf.Swarf.Viewer.NavigationSettings.Default with { LeftOrbits = true };
+        Assert.Equal(Kerf.Swarf.Viewer.LeftDrag.Box, view.Model.LeftDragNow(view.Store.State));
+        foreach (var tool in new[] { Kerf.Swarf.State.SketchTool.Line, Kerf.Swarf.State.SketchTool.ModelEdge, Kerf.Swarf.State.SketchTool.Trim })
+        {
+            view.Store.Dispatch(s => SketchCommands.Tool(s, tool));
+            await Settle(view);
+            Assert.Equal(Kerf.Swarf.Viewer.LeftDrag.Tool, view.Model.LeftDragNow(view.Store.State));
+        }
+
+        Assert.Equal(Kerf.Swarf.Viewer.LeftDrag.Preset, view.Model.LeftDragNow(view.Store.State with { Sketching = null }));
+        window.Close();
+    }
+
     /// <summary>With a drawing tool chosen, a left drag is the tool's: no box and no orbit, and where it is let go is a click,
     /// as the tool takes it (owner, 2 December 2026, point e).</summary>
     [AvaloniaFact]

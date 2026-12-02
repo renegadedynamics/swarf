@@ -298,7 +298,7 @@ public sealed class KeysUiTests
         Assert.Equal("solidworks", preferences.Get("view.navigation"));
         // The words under the choice are the preset's rows, with the left drag as chosen.
         var words = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "NavigationWords").Text;
-        Assert.Equal(Viewer.Navigation.Find("solidworks")!.Description(leftOrbits: true), words);
+        Assert.Equal(Viewer.Navigation.Find("solidworks")!.Description(leftOrbits: true, mac: view.Platform == KeyPlatform.Mac), words);
         window.Close();
 
         var (again, next) = Open(preferences);
@@ -327,14 +327,20 @@ public sealed class KeysUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_navigation_preset_swarf_hasnt_got_is_said_and_swarfs_own_used()
+    public async Task A_navigation_preset_swarf_hasnt_got_is_said_once_and_swarfs_own_used_and_kept()
     {
         var preferences = new MemoryPreferences();
         preferences.Set("view.navigation", "right-orbits"); // an unreleased build's: said, never mapped (owner, 2 December 2026)
         var (window, view) = Open(preferences);
         await Settle(view);
         Assert.Same(Viewer.Navigation.Swarf, view.Model.Session.Navigation.Preset);
-        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("isn't one Swarf has", StringComparison.Ordinal) == true);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("isn't one Swarf has, so Swarf's own is used and kept", StringComparison.Ordinal) == true);
+        Assert.Equal("swarf", preferences.Get("view.navigation"));
         window.Close();
+
+        var (again, next) = Open(preferences);
+        await Settle(next);
+        Assert.DoesNotContain(next.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("isn't one Swarf has", StringComparison.Ordinal) == true);
+        again.Close();
     }
 }

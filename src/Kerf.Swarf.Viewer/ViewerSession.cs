@@ -501,14 +501,16 @@ public sealed partial class ViewerSession
     public Func<Vector3, bool>? CanGrab { get; set; }
 
     /// <summary>
-    /// A host command: whether, on the drawing plane, a left drag that would draw a box is the tool's instead (sketch mode
-    /// with a drawing or editing tool chosen; Keys 3). If so, the drag moves nothing and draws no box, and where it is let
-    /// go is a click on the plane, as the tool takes it. Unset, or false, and it draws a box, which the host gives to
-    /// what it selects (the sketch's lines and points with the Select tool).
+    /// A host command: what a left drag is in the host's mode now, ahead of the preset and Left drag orbits (Keys 3):
+    /// <see cref="LeftDrag.Preset"/> (unset too) as the rows have it; <see cref="LeftDrag.Box"/>, a box whatever the
+    /// setting (sketch mode's Select tool); <see cref="LeftDrag.Tool"/>, the tool's (a drawing or editing tool, Model edge,
+    /// sketch mode before its plane is known, a reference image's two points): nothing moves and no box is drawn, the
+    /// pointer's point on the plane is reported as it goes (<see cref="PlanePointer"/>), and where it is let go is a click.
+    /// A chord, and a Mac's Ctrl with the main button (the right button's), are the preset's always.
     /// </summary>
-    public Func<bool>? PlaneDragIsTools { get; set; }
+    public Func<LeftDrag>? LeftDragIs { get; set; }
 
-    // A left drag on the drawing plane that is the tool's (PlaneDragIsTools): let go, a click there.
+    // A left drag that is the tool's (LeftDragIs): let go, a click there.
     private bool _toolDrag;
 
     /// <summary>Something grabbed on the drawing plane is being dragged: where the pointer is on the plane.</summary>
@@ -1375,6 +1377,10 @@ public sealed partial class ViewerSession
         return true;
     }
 
+    /// <summary>A status line's words for a roll in whole degrees (the roll ruling in C15): "Rolled 30°", anticlockwise
+    /// with a minus sign ("Rolled −15°"). The app's and the VS Code viewer's alike.</summary>
+    public static string RolledWords(int degrees) => degrees < 0 ? $"Rolled \u2212{-degrees}°" : $"Rolled {degrees}°";
+
     /// <summary>Whether a pixel is on the level button, which is there only while the view is rolled.</summary>
     public bool LevelButtonAt(double x, double y) => Rolled && ViewCube.LevelRect(Width, Scale).Contains(x, y);
 
@@ -1454,10 +1460,45 @@ public sealed partial class ViewerSession
 
     /// <summary>Goes back to the view before the last change (an orbit, a pan, a run of zooming, a fit, a view cube
     /// click, a double-click), as a browser goes back a page; animated.</summary>
-    public void Back() => Step(_back, _forward);
+    public void Back()
+    {
+        if (!_dragging) // a mouse's back button during a drag is ignored, on every head
+        {
+            Step(_back, _forward);
+        }
+    }
 
     /// <summary>Goes forward again to a view gone back from.</summary>
-    public void Forward() => Step(_forward, _back);
+    public void Forward()
+    {
+        if (!_dragging)
+        {
+            Step(_forward, _back);
+        }
+    }
+
+    /// <summary>
+    /// The pointer lost (the head lost its capture, the window lost the focus, a browser's lostpointercapture): a drag of
+    /// the view's own under way ends where it is, a box drawn is dropped and picks nothing, a tool's drag clicks nothing,
+    /// and a long press is forgotten, so the next press starts afresh rather than finding a button still held. A handle,
+    /// a grip or a sketch's grab is left to its own release.
+    /// </summary>
+    public void CancelPointer()
+    {
+        if (_grabbing || _handleDown || _gripDown is not null)
+        {
+            return;
+        }
+
+        if (_button is null && _buttons == Buttons.None)
+        {
+            return;
+        }
+
+        (_button, _buttons, _dragging, _drag, _toolDrag, _chord, _toolbarDown) = (null, Buttons.None, false, DragAction.None, false, false, null);
+        (_cubeDown, _pressStart) = (null, double.NaN);
+        Request();
+    }
 
     private void Step(List<CameraPose> from, List<CameraPose> to)
     {
@@ -1717,6 +1758,15 @@ public sealed partial class ViewerSession
             return;
         }
 
+        if (LevelButtonAt(x, y))
+        {
+            // The level button is on top of everything under it (a handle, a sketch's grab, the model): a left press is
+            // for it, levelled when let go over it, as a toolbar's button is clicked; any other press does nothing there,
+            // never the view's menu.
+            (_button, _toolbarDown) = (button, button == PointerButton.Left ? LevelDown : "");
+            return;
+        }
+
         if (button == PointerButton.Left && HandleAt(x, y) is { } handle)
         {
             (_button, _handleDown, _handleIndex, _lastX, _lastY) = (button, true, handle, x, y);
@@ -1739,13 +1789,6 @@ public sealed partial class ViewerSession
         {
             // Sketch mode: a press on something that can be dragged drags it, not the camera.
             (_button, _grabbing, _grabMoved, _downX, _downY) = (button, true, false, x, y);
-            return;
-        }
-
-        if (button == PointerButton.Left && LevelButtonAt(x, y))
-        {
-            // The level button: a press is for it, levelled when let go over it, as a toolbar's button is clicked.
-            (_button, _toolbarDown) = (button, LevelDown);
             return;
         }
 
@@ -1849,9 +1892,17 @@ public sealed partial class ViewerSession
                 // What the drag does is the preset's, by the buttons down now and the keys held as the first went down
                 // (Navigation), and it stays so until they are let go, whatever keys come and go meanwhile.
                 _drag = _dragging ? DragOf(_buttons, _pressKeys) : DragAction.None;
-                if (_drag == DragAction.Box && _drawingPlane is not null && PlaneDragIsTools?.Invoke() == true)
+                if (_dragging && _buttons == Buttons.Left && !_pressKeys.HasFlag(Modifiers.Menu))
                 {
-                    (_drag, _toolDrag) = (DragAction.None, true);
+                    switch (LeftDragIs?.Invoke() ?? LeftDrag.Preset)
+                    {
+                        case LeftDrag.Box:
+                            _drag = DragAction.Box;
+                            break;
+                        case LeftDrag.Tool:
+                            (_drag, _toolDrag) = (DragAction.None, true);
+                            break;
+                    }
                 }
                 if (_drag is not (DragAction.None or DragAction.Box))
                 {
@@ -1863,6 +1914,10 @@ public sealed partial class ViewerSession
             {
                 (_boxX, _boxY) = (x, y);
                 Request();
+            }
+            else if (_toolDrag && _drawingPlane is not null)
+            {
+                PlanePointer?.Invoke(OnPlane(x, y)); // the tool's preview follows the drag, as it follows the pointer
             }
             else if (_dragging && _drag != DragAction.None)
             {
@@ -2363,7 +2418,7 @@ public sealed partial class ViewerSession
 
         var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
         SetHover(cube is null && onToolbar is null && !onLevel ? PickAt(x, y, Filter) : PickResult.None, cube);
-        var mark = cube is null && onToolbar is null ? MarkAt(x, y, Hover) : null;
+        var mark = cube is null && onToolbar is null && !onLevel ? MarkAt(x, y, Hover) : null;
         if (mark != _markHover)
         {
             _markHover = mark;

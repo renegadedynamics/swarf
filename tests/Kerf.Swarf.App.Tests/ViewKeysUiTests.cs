@@ -381,6 +381,34 @@ public sealed class ViewKeysUiTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task In_the_view_alt_down_and_alt_shift_up_and_down_leave_the_graph_alone_and_say_what_alt_does_there()
+    {
+        // The view owns Alt (and Alt+Shift) with every arrow while it has the focus (the review of keys 3): those with
+        // nothing of the view's own never move the node from what looks like a view key, and say so.
+        var (window, view) = Open();
+        var box = Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("cube");
+        var plate = await Plate(view, box); // the plate selected, first: Alt+Down in the graph would move it down
+        var graph = view.Store.State.Graph;
+        var camera = view.Model.Session.Destination;
+        foreach (var (key, modifiers) in new[] { (Key.Down, RawInputModifiers.Alt), (Key.Up, RawInputModifiers.Alt | RawInputModifiers.Shift),
+                                                 (Key.Down, RawInputModifiers.Alt | RawInputModifiers.Shift) })
+        {
+            FocusView(view);
+            await Press(window, view, key, modifiers, key == Key.Down ? PhysicalKey.ArrowDown : PhysicalKey.ArrowUp);
+            Assert.Same(graph, view.Store.State.Graph);
+            Assert.Equal(camera, view.Model.Session.Destination);
+            Assert.StartsWith("The view has nothing on that key:", Status(view), StringComparison.Ordinal);
+            Assert.Contains("In the graph, Alt with the arrows moves the node.", Status(view), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(plate.Id, view.Store.State.Selected);
+        view.Graph.Focus();
+        await Press(window, view, Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown);
+        Assert.Equal(plate.Id, view.Store.State.Graph.Nodes[1].Id); // in the graph, it moves
+        window.Close();
+    }
+
     [Theory]
     [InlineData(KeyHead.Browser, KeyPlatform.Windows, true)]
     [InlineData(KeyHead.Browser, KeyPlatform.Linux, true)]
