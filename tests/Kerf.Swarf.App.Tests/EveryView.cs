@@ -19,10 +19,10 @@ internal static class EveryView
 {
     /// <summary>Opens the app in a window of its own size and walks every view, handing each to <paramref name="look"/>
     /// with the window, the main view and where it is, in words.</summary>
-    public static async Task Walk(Action<Window, MainView, string> look)
+    public static async Task Walk(Action<Window, MainView, string> look, IPreferences? preferences = null)
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
-        view.UsePreferences(new MemoryPreferences());
+        view.UsePreferences(preferences ?? new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
 

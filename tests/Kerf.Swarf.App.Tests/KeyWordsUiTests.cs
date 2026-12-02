@@ -1,0 +1,244 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// Words that name a key (C15's keys step 1, the review's rounds 3 and 4): every one reads the window's key table as it
+/// is now, and is named again when a key changes, never an old label; a text the state makes names a key by a
+/// placeholder (KeyText), which the app fills and no view ever shows as it is.
+/// </summary>
+[Kerf.Swarf.Tests.RunsLong(2, "Walks every view twice, as the naming tests do.")]
+public sealed class KeyWordsUiTests
+{
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    private static (Window Window, MainView View) Open(IPreferences? preferences = null)
+    {
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        var kept = preferences ?? new MemoryPreferences();
+        kept.Set("welcome-seen", "yes");
+        view.UsePreferences(kept);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    // Every word a control shows or says: its text, its tooltip, its watermark, and its name, help and accelerator key for
+    // assistive technology.
+    private static IEnumerable<(Control Control, string Kind, string Words)> Words(TopLevel root)
+    {
+        foreach (var c in root.GetVisualDescendants().OfType<Control>().Concat(root.GetLogicalDescendants().OfType<Control>()).Distinct())
+        {
+            if (c is TextBlock { Text: { } text })
+            {
+                yield return (c, "text", text);
+            }
+
+            if (c is TextBox { PlaceholderText: { } placeholder })
+            {
+                yield return (c, "placeholder", placeholder);
+            }
+
+            switch (ToolTip.GetTip(c))
+            {
+                case string tip:
+                    yield return (c, "tooltip", tip);
+                    break;
+                case TextBlock { Text: { } tip }:
+                    yield return (c, "tooltip", tip);
+                    break;
+            }
+
+            foreach (var (kind, value) in new[] { ("name", AutomationProperties.GetName(c)), ("help", AutomationProperties.GetHelpText(c)), ("accelerator", AutomationProperties.GetAcceleratorKey(c)) })
+            {
+                if (!string.IsNullOrEmpty(value))
+                {
+                    yield return (c, kind, value);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(Control Control, string Kind, string Words)> Shown(Window window, MainView view) =>
+        view.OpenMenu is { } menu && TopLevel.GetTopLevel(menu) is { } popup && !ReferenceEquals(popup, window)
+            ? Words(window).Concat(Words(popup))
+            : Words(window);
+
+    private static string Describe(Control c) => $"{c.GetType().Name}{(c.Name is { } n ? $" {n}" : "")}";
+
+    [AvaloniaFact]
+    public async Task No_view_ever_shows_a_placeholder_of_a_key_as_it_is()
+    {
+        var raw = new SortedSet<string>(StringComparer.Ordinal);
+        var looked = 0;
+        await EveryView.Walk((window, view, where) =>
+        {
+            looked++;
+            foreach (var (c, kind, words) in Shown(window, view).Where(w => KeyText.Unfilled(w.Words)))
+            {
+                raw.Add($"{Describe(c)}'s {kind} “{words}” ({where})");
+            }
+        });
+        Assert.True(looked > 20, $"Only {looked} views were walked.");
+        Assert.Empty(raw);
+    }
+
+    [AvaloniaFact]
+    public async Task With_every_key_that_can_be_changed_taken_away_no_view_names_one_of_them()
+    {
+        // The strongest check that can be made of free words: every key that can be changed is taken away, so any word
+        // still naming one names a key that does nothing. A key is found as words write one: an accelerator key, "(M)",
+        // "(Shift+M clears)", "press Q", "M clears", ", or Ctrl+E". A letter alone in a sentence can't be told from a word,
+        // so it's found only in those shapes.
+        var table = KeyTable.Defaults;
+        foreach (var row in SwarfKeys.Rows.Where(r => !KeyTable.Defaults.IsFixed(r) && !r.Quiet))
+        {
+            table = table.Without(row.Command, row.Context, row.Chord);
+        }
+
+        Assert.All(SwarfKeys.Rows.Where(r => !KeyTable.Defaults.IsFixed(r)), r => Assert.DoesNotContain(table.Rows, k => k.Chord == r.Chord && k.Command == r.Command && !table.IsFixed(k)));
+        var preferences = new MemoryPreferences();
+        table.Write(preferences);
+        var old = SwarfKeys.Rows.Where(r => !KeyTable.Defaults.IsFixed(r) && !r.Quiet)
+                                .Select(r => Ui.Keys(r.Chord.Text))
+                                // A changeable key that is also a fixed key's label elsewhere (Space, Enter in the view) is still a key.
+                                .Where(k => !SwarfKeys.Rows.Any(f => KeyTable.Defaults.IsFixed(f) && Ui.Keys(f.Chord.Text) == k))
+                                .Distinct().ToList();
+        string[] after = [" clears", " hides", " shows", " steps", " to focus", " over the shape"];
+        // The operations' own documentation names axes and choices in brackets, "horizontal (X)", never a key.
+        var documentation = Core.Operations.Registry.Default.All
+            .SelectMany(o => new[] { o.Documentation }.Concat(o.Parameters.Select(p => p.Documentation))).OfType<string>().Where(d => d.Length > 0).ToHashSet(StringComparer.Ordinal);
+        var named = new SortedSet<string>(StringComparer.Ordinal);
+        var looked = 0;
+        await EveryView.Walk((window, view, where) =>
+        {
+            looked++;
+            foreach (var (c, kind, words) in Shown(window, view).Where(w => !documentation.Contains(w.Words)))
+            {
+                foreach (var key in old)
+                {
+                    var found = kind == "accelerator"
+                        ? words.Split(" or ").Contains(key)
+                        : words.Contains($"({key})", StringComparison.Ordinal) || words.Contains($"({key} ", StringComparison.Ordinal) ||
+                          words.Contains($"press {key} ", StringComparison.Ordinal) || words.Contains($"press {key}.", StringComparison.Ordinal) ||
+                          new[] { ".", ",", ")" }.Any(end => words.Contains($", or {key}{end}", StringComparison.Ordinal)) || words.EndsWith($", or {key}", StringComparison.Ordinal) || after.Any(a => words.Contains($" {key}{a}", StringComparison.Ordinal));
+                    if (found)
+                    {
+                        named.Add($"{Describe(c)}'s {kind} names {key}: “{words}” ({where})");
+                    }
+                }
+            }
+        }, preferences);
+        Assert.True(looked > 20, $"Only {looked} views were walked.");
+        Assert.True(named.Count == 0, "Words still name a key taken away:\n" + string.Join("\n", named));
+    }
+
+    // The review's probe K: with nothing else changing, a key changed is named at once by the inspector's Suppressed, the
+    // graph's suppressed tag and the measure panel's Pin.
+    [AvaloniaFact]
+    public async Task A_key_changed_is_named_at_once_by_the_inspector_the_graph_and_the_measure_panel()
+    {
+        var (window, view) = Open();
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        var other = Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("other");
+        await view.OpenExampleAsync(Graph.Of(plate, other), "Example");
+        view.Store.Dispatch(s => Commands.Suppress(Commands.Select(s, plate.Id), [plate.Id], true));
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+        string Tip(Control c) => ToolTip.GetTip(c) switch { string t => t, TextBlock { Text: { } t } => t, _ => "" };
+        Control Suppressed() => view.GetLogicalDescendants().OfType<Control>().First(c => c.Name == "Edit.suppressed");
+        Control Tag() => view.GetLogicalDescendants().OfType<Control>().First(c => c.Name?.StartsWith("Suppressed", StringComparison.Ordinal) == true && c is StackPanel);
+        Assert.Contains("(Ctrl+E)", Tip(Suppressed()), StringComparison.Ordinal);
+        Assert.Contains("or Ctrl+E.", Tip(Tag()), StringComparison.Ordinal);
+
+        view.ShowKeys();
+        await Settle(view);
+        var state = view.Store.State;
+        view.KeysPage!.Give("node.suppress-toggle", KeyChord.Parse("Ctrl+Shift+U")!);
+        view.KeysPage!.Give("measure.pin", KeyChord.Parse("Shift+J")!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(state, view.Store.State); // nothing else changed
+        Assert.Contains("(Ctrl+Shift+U)", Tip(Suppressed()), StringComparison.Ordinal);
+        Assert.Contains("or Ctrl+Shift+U.", Tip(Tag()), StringComparison.Ordinal);
+
+        view.Store.Dispatch(s => Commands.Select(s, other.Id));
+        await Settle(view);
+        var pin = view.GetLogicalDescendants().OfType<Button>().First(b => b.Name == "Measure.pin");
+        Assert.Equal("Shift+J", AutomationProperties.GetAcceleratorKey(pin));
+        view.KeysPage!.Give("measure.pin", KeyChord.Parse("Shift+K")!);
+        Dispatcher.UIThread.RunJobs();
+        pin = view.GetLogicalDescendants().OfType<Button>().First(b => b.Name == "Measure.pin");
+        Assert.Equal("Shift+K", AutomationProperties.GetAcceleratorKey(pin));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_states_words_name_a_key_as_the_makers_keys_are_now()
+    {
+        var (window, view) = Open();
+        var sketch = Core.Sketching.SketchNodes.Create("").WithName("empty");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settle(view);
+        string Hint() => view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Text?.StartsWith("Nothing drawn yet. Choose", StringComparison.Ordinal) == true).Select(t => t.Text!).First();
+        Assert.Contains("Line (L), Rectangle (R), Circle (C), Arc (A), Point (P)", Hint(), StringComparison.Ordinal);
+        Assert.Equal(SketchCommands.EmptyHint, view.Store.State.Sketching!.Said!.Text); // the state's own, placeholders and all
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("sketch.line", KeyChord.Parse("K")!);
+        view.KeysPage!.Give("sketch.point", KeyChord.Parse("P")!); // its own again
+        view.KeysPage!.Give("sketch.arc", KeyChord.Parse("Ctrl+Alt+J")!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("Line (K), Rectangle (R), Circle (C), Arc (Ctrl+Alt+J), Point (P)", Hint(), StringComparison.Ordinal);
+
+        // The pattern tool and Mirror with nothing selected name Select's key; with none, they name no key.
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.PatternLine));
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (S), Shift adding", StringComparison.Ordinal) == true);
+        view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+K")!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+K), Shift adding", StringComparison.Ordinal) == true);
+        window.Close();
+    }
+
+    [Fact]
+    public void A_head_with_no_keys_fills_a_placeholder_with_the_commands_words_or_leaves_a_hint_out()
+    {
+        Assert.StartsWith("Nothing drawn yet. Choose a tool to draw with: Line, Rectangle, Circle, Arc, Point or another on the bar;",
+                          KeyText.Fill(SketchCommands.EmptyHint, null), StringComparison.Ordinal);
+        Assert.Equal("point at one and choose Focus on the selected shape to focus", KeyText.Fill($"point at one and {KeyText.Press("view.focus")} to focus", null));
+        Assert.Equal("switch it back on (Suppress or switch back on)", KeyText.Fill($"switch it back on ({KeyText.Key("node.suppress-toggle")})", null));
+        Assert.Equal("press Q", KeyText.Fill(KeyText.Press("view.focus"), id => id == "view.focus" ? "Q" : null));
+        Assert.Equal("choose Focus on the selected shape", KeyText.Fill(KeyText.Press("view.focus"), _ => null)); // a table, and no key
+        Assert.False(KeyText.Unfilled(KeyText.Fill(SketchCommands.EmptyHint, null)));
+        // Every command a placeholder names has words for a head with no keys, and is a command Swarf has.
+        Assert.All(KeyText.Titles.Keys, id => Assert.Contains(id, SwarfKeys.Commands));
+    }
+}

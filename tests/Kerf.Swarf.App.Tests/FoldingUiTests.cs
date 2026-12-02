@@ -172,7 +172,7 @@ public sealed class GroupViewUiTests
         var items = view.Model.Session.Scene.Items;
         Assert.Equal(2, items.Count);
         Assert.Equal(view.Store.State.Graph[list].Block("items")!.Nodes.Select(r => r.Id.Value), items.Select(i => i.Id));
-        Assert.Contains("2 shapes together. Select one to pick on it, or focus on one among the rest (Focus on the selected shape).", view.Model.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "ViewStatus").Text);
+        Assert.Contains("2 shapes together. Select one to pick on it, or point at one and press Q to focus on it among the rest.", view.Model.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "ViewStatus").Text);
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         Assert.NotNull(_files.Exported);
