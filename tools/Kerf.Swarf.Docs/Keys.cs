@@ -35,7 +35,8 @@ public static class Keys
             [
                 H("Ctrl+K or Space", "Open the palette, to add a node or run any command. **Space** does so only where what you've clicked has no use for it: on a button, a checkbox, a choice or a box, it presses, ticks, opens or types."),
                 P("Open the guide", "Open this guide: the selected node's operation page, if a node is selected."),
-                P("New graph"), P("Open…"), P("Save"), P("Save as…"),
+                P("New graph", "Start a new graph. In a browser **Ctrl+N** is the browser's own new window, which no page is let have, so there New is the palette's."),
+                P("Open…"), P("Save"), P("Save as…"),
                 P("Undo"),
                 P("Redo", keys: "Ctrl+Y or Ctrl+Shift+Z", mac: "Cmd+Shift+Z or Cmd+Y"),
                 P("Next problem", "Select the next problem's node and frame its places on the model."),

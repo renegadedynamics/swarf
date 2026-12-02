@@ -24,11 +24,11 @@
       { "command": "swarf.viewer.level", "title": "Level the view", "category": "Swarf viewer" }
     ],
     "keybindings": [
-      { "command": "swarf.viewer.rollLeft", "key": "alt+left", "when": "activeWebviewPanelId == 'swarf.viewer'" },
-      { "command": "swarf.viewer.rollRight", "key": "alt+right", "when": "activeWebviewPanelId == 'swarf.viewer'" },
-      { "command": "swarf.viewer.rollLeft90", "key": "shift+alt+left", "when": "activeWebviewPanelId == 'swarf.viewer'" },
-      { "command": "swarf.viewer.rollRight90", "key": "shift+alt+right", "when": "activeWebviewPanelId == 'swarf.viewer'" },
-      { "command": "swarf.viewer.level", "key": "alt+up", "when": "activeWebviewPanelId == 'swarf.viewer'" }
+      { "command": "swarf.viewer.rollLeft", "key": "alt+left", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollRight", "key": "alt+right", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollLeft90", "key": "shift+alt+left", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollRight90", "key": "shift+alt+right", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.level", "key": "alt+up", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" }
     ],
     "menus": {
       "commandPalette": [

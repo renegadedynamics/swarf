@@ -993,7 +993,7 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   and window keys its own. Every row of every set is pressed headlessly; nothing was tried on a real keyboard or
   browser. *Not built*: Onshape's pan on Ctrl+Shift+arrows, which C15's table names but the owner's ruling of 24
   November 2026 keeps for moving the node alone: a question for the owner (recommended: give it with the 3D view focused
-  only, as the roll's Alt+arrows are), so in the Onshape set panning by keys has none for now. *Built* by keys 5, so.
+  only, as the roll's Alt+arrows are), so in the Onshape set panning by keys has none for now. *Built* by keys 5: Ctrl+Shift+arrows pan with the 3D view itself focused.
 - **Keys 5. The first run, the guide, and the checks.** The first-run question (D10), "Which CAD program are you used
   to?", setting both, skippable, once on the desktop, once in each browser, never in the VS Code viewer, the tests or
   the command line. The guide's pages from the same data (`tools/Kerf.Swarf.Docs/Keys.cs`): Swarf's own, a page for each

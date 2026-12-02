@@ -3993,12 +3993,18 @@ written inline in an argument.
     answered** (`first-run.program`: `answered` or `later`, the machine's preferences on the desktop, the page's storage in
     a browser, so once in each browser and each address). **A maker who chose already isn't asked**: one with
     `view.navigation`, `keys.set` or keys of their own kept. A set or a preset chosen on the keys page while it waits
-    answers it, and it is withdrawn. On a Mac **"Trackpad or mouse?"** follows the answer (`first-run.pointer`; Trackpad,
-    Mouse, Ask me later), asked only once the program question is answered. The status line says once where to change
+    answers it, and it is withdrawn; the Mac's question then waits until the next start. **Shown is put off**: the answer
+    is kept `later` as soon as the question is shown, so a run that ends with it unanswered asks again, and whether the
+    maker chose already is asked only of one from before the question (nothing kept of it), so a checkbox ticked on the
+    keys page, which keeps the navigation and the keys whole, never silences it (the review, round 1). The keys page, open
+    while it's answered, shows the answer at once, and each of its controls changes only its own setting over the
+    navigation in force, so a tick there never puts an older choice back. On a Mac **"Trackpad or mouse?"** follows the
+    answer (`first-run.pointer`; Trackpad, Mouse, Ask me later), asked only once the program question is answered. The status line says once where to change
     them ("Keys as in Fusion and the mouse as in Fusion: Keys and navigation… in the palette changes them.").
-  - **Put back and Reset count what differs** (Keys 4's review nit N1): **Put back** shows under a command only where its
-    keys in force differ from the keys below the maker's (`KeyTable.Differs`), or a key of the maker's is set aside
-    there; **Reset** counts distinct commands whose keys differ, and says apart those with only a key set aside here
+  - **Put back and Reset count what differs** (Keys 4's review nit N1): **Put back** shows under a command only where the
+    maker changed that command's own keys and the change does something here: its keys in force differ from the keys
+    below the maker's (`KeyTable.Differs`), or a key of the maker's is set aside there (a command whose key another took
+    has nothing of its own to put back: the review, round 1); **Reset** counts distinct commands whose keys differ, and says apart those with only a key set aside here
     ("kept for where it can act") and those whose change does nothing with these keys ("kept for another set"), as Reset
     forgets them too.
   - **Keep mine is remembered** (nit N2): each clash answered Keep mine is kept for its set (`keys.kept`, JSON:
@@ -4014,10 +4020,15 @@ written inline in an argument.
     Alt+arrows**. It reconciles two rulings: the owner's of 24 November 2026 (Ctrl+Shift+arrows move the node alone) and
     the common core's pan row and Onshape table (settled 1 December 2026: Ctrl+Shift+arrows pan), as N's steps reconciled
     two. Kept in one place (`SwarfKeys.PanByCtrlShift`), so it is cheap to take out. It also builds Onshape's pan, so the
-    Onshape set's Ctrl+arrows (5° turns) leave panning a key. Ctrl+Alt+Shift with the arrows (a quiet row, a hand on Alt
-    let be) still moves the node from the view, as before.
+    Onshape set's Ctrl+arrows (5° turns) leave panning a key. **One rule for every arrow chord** (the review, round 1, the
+    directing session's ruling): with the 3D view itself focused, no arrow chord, whatever keys are held, falls through to
+    everywhere's keys, where the graph's node moves are (`KeyTable.Find`); one the view has no row for (Alt+Down,
+    Ctrl+Alt+Shift with any arrow, Cmd with the arrows on a Mac) leaves the model alone and says on the status line what
+    the arrows do in the view, as Alt+Down did. In the graph every one is the graph's, as before.
   - **The browsers' keys, in two tiers.** **The first tier never reaches a page**, so it is refused, and Swarf's own key of
-    it is **no key at all** on that head (`KeyTable.Unreachable`; New's Ctrl+N is the palette's in a browser): a new,
+    it is **no key at all** on that head, nor its quiet variants (Ctrl+Alt+N), and the keys page says why under the command
+    ("No key here: Ctrl+N is the browser's…"), as the guide does (`KeyTable.Unreachable`, checked before every other
+    reason; New's Ctrl+N is the palette's in a browser): a new,
     closed or reopened tab or window (Ctrl+T, N, W and Shift with each), Ctrl+Shift+P (Firefox's private window), quitting
     (Ctrl+Q), the next and previous tab (Ctrl+Page Up, Page Down; on a Mac Cmd+Shift+[ and ] and Cmd+Option+Left and
     Right), Ctrl+F4. Sources: Chromium's `BrowserCommandController::IsReservedCommandOrKey`
@@ -4039,11 +4050,15 @@ written inline in an argument.
     keydown to the workbench, whatever the page does with it (`out/vs/workbench/contrib/webview/browser/pre/index.html`,
     `handleInnerKeydown`, read in VS Code 1.147.0), and VS Code's own Alt+Left is Go Back on Windows and its Ctrl+Alt+Left
     moves the editor between groups, so the page handles no key. Instead **the extension contributes keybindings**, with
-    `when: activeWebviewPanelId == 'swarf.viewer'`, which win over VS Code's own while the viewer is focused: Alt+Left and
+    `when: activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus`
+    (the active editor stays the viewer while the maker types in the Explorer or Search, so the focus is guarded too; VS
+    Code 1.147.0 has no context key for a webview's own focus), which win over VS Code's own while the viewer is focused: Alt+Left and
     Alt+Right roll 15°, Alt+Shift+Left and Alt+Shift+Right 90°, Alt+Up levels (`swarf.viewer.rollLeft` and the rest, in
     VS Code's palette under "Swarf viewer" while the viewer is focused), each sending Swarf's own command id to the viewer
     (`ShowView.Command`). **VS Code's own Keyboard Shortcuts is the "your own" layer there.** A test holds the
-    keybindings equal to Swarf's own keys for the same commands, stand-ins left out. Not tried in a real VS Code.
+    keybindings equal to Swarf's own keys for the same commands, stand-ins left out. Level the view with nothing to level
+    says so on the viewer's own status line, not as a VS Code warning. **Not tried in VS Code.** The guide's set pages say
+    the viewer has no key sets.
   - **Every mouse action by keys** (`MouseByKeys`; WCAG 2.1's success criterion 2.1.1): each mouse action, with the
     commands that do it by keys, each with a key of Swarf's own on every head and platform, or its way in said (a handle
     through **Change … in the view**), or why there is none yet. A test requires every drag a preset can name to be

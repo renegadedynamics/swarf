@@ -786,7 +786,8 @@ public sealed class KeyTableTests
         Assert.Equal(["Ctrl+Left", "Ctrl+Shift+Left"], KeyTable.Defaults.Of("view.pan-left").Select(r => r.Chord.Text));
         var mac = KeyTable.For(new KeyPlace(KeyHead.Desktop, KeyPlatform.Mac));
         Assert.Equal("Ctrl+Shift+Left", mac.Of("view.pan-left").Single().Chord.Text);
-        Assert.Null(mac.Find(K("Ctrl+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true)));
+        // No key on a Mac: with the view focused it says what the arrows do there, as any arrow chord the view lacks does.
+        Assert.Equal(KeyTable.ArrowsSaid, mac.Find(K("Ctrl+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true))?.Command);
         Assert.Equal("view.pan-left", mac.Find(K("Ctrl+Shift+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true))?.Command);
         Assert.Equal("Ctrl+Shift+Up", KeyTable.For(new KeyPlace(KeyHead.VsCodeViewer, KeyPlatform.Windows)).Of("view.pan-up").Single().Chord.Text);
     }

@@ -207,7 +207,10 @@ public sealed class ShowView : UserControl
             case "view.level":
                 if (!Session.Level())
                 {
-                    return "The view isn't rolled, so there's nothing to level.";
+                    // Said where the maker is looking, on the viewer's own status line, as the app says it: not a VS Code
+                    // warning at every press.
+                    Say("The view isn't rolled, so there's nothing to level.");
+                    return null;
                 }
 
                 break;
@@ -217,6 +220,28 @@ public sealed class ShowView : UserControl
 
         ShowStatus();
         return null;
+    }
+
+    // A passing note on the status line (nothing to level), and what takes it away.
+    private string? _note;
+    private Avalonia.Threading.DispatcherTimer? _noteTimer;
+
+    /// <summary>The passing note on the status line, if any (for tests).</summary>
+    public string? Note => _note;
+
+    private void Say(string text)
+    {
+        _note = text;
+        _noteTimer?.Stop();
+        _noteTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _noteTimer.Tick += (_, _) =>
+        {
+            _noteTimer?.Stop();
+            _note = null;
+            ShowStatus();
+        };
+        _noteTimer.Start();
+        ShowStatus();
     }
 
     /// <summary>The view's commands VS Code's keys reach, by their ids, as Swarf's own keys name them (a test holds the
@@ -369,6 +394,11 @@ public sealed class ShowView : UserControl
     private void ShowStatus()
     {
         var parts = new List<string>();
+        if (_note is { } note)
+        {
+            parts.Add(note);
+        }
+
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);

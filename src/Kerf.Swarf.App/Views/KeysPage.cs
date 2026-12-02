@@ -88,7 +88,7 @@ public sealed class KeysPage : UserControl
         {
             ItemsSource = Navigation.All.Select(n => n.Name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Name = "NavigationPreset",
         }.Named("Navigation as in");
-        _preset.SelectionChanged += (_, _) => Steer();
+        _preset.SelectionChanged += (_, _) => Steer(n => n with { Preset = Navigation.All[Math.Clamp(_preset.SelectedIndex, 0, Navigation.All.Count - 1)] });
         _presetWords = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _presetWords.TextWrapping = TextWrapping.Wrap;
         _presetWords.Name = "NavigationWords";
@@ -106,10 +106,12 @@ public sealed class KeysPage : UserControl
                       "with Select and is the tool's with any other tool, whatever this says",
             Name = "LeftOrbits",
         };
-        foreach (var box in new[] { _toPointer, _reverse, _trackpad, _leftOrbits })
-        {
-            box.IsCheckedChanged += (_, _) => Steer();
-        }
+        // Each control changes only its own field, over the navigation in force: what changed elsewhere meanwhile (the
+        // first-run question answered) is never put back by a tick here.
+        _toPointer.IsCheckedChanged += (_, _) => Steer(n => n with { ZoomToPointer = _toPointer.IsChecked == true });
+        _reverse.IsCheckedChanged += (_, _) => Steer(n => n with { ReverseZoom = _reverse.IsChecked == true });
+        _trackpad.IsCheckedChanged += (_, _) => Steer(n => n with { Trackpad = _trackpad.IsChecked == true });
+        _leftOrbits.IsCheckedChanged += (_, _) => Steer(n => n with { LeftOrbits = _leftOrbits.IsChecked == true });
 
         // Keys as in…: the middle layer (D1, D8), a set of only the keys where a program differs from Swarf's own.
         _set = new ComboBox
@@ -642,15 +644,19 @@ public sealed class KeysPage : UserControl
     {
         var command = item.CommandId!;
         var rows = table.Of(command);
-        // Something to put back only where the keys in force differ from the set's, or a key of the maker's is set aside
-        // here (N1): a change that does nothing here isn't offered as one.
+        // Something to put back only where the maker changed this command's own keys, and that change does something here:
+        // its keys in force differ from the set's, or a key of its is set aside here (N1). A command whose key another
+        // took (the maker gave F elsewhere) has nothing of its own to put back: the key is the other command's change.
         var followed = KeyTable.Follows.GetValueOrDefault(command) ?? command;
-        var changed = table.Differs(command) || table.Aside.Any(a => a.Command == followed);
+        var changed = table.Changes.Any(c => c.Command == followed) && (table.Differs(command) || table.Aside.Any(a => a.Command == followed));
 
         var title = Ui.Text(item.Title);
         title.TextWrapping = TextWrapping.Wrap;
         // A variant kept only so a held modifier isn't refused (Shift+Esc) is left out, as the palette leaves it out.
-        var key = Ui.Text(rows.Count == 0 ? "No key" : string.Join("; ", rows.Where(r => !r.Quiet).Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
+        // No key because the head never lets Swarf's own reach the page (Ctrl+N in a browser): said, with why.
+        var never = rows.Count == 0 ? table.NeverHere(command) : [];
+        var none = never.Count == 0 ? "No key" : $"No key here: {string.Join("; ", never.Select(n => $"{Key(n.Chord)} {n.Why[(n.Why.IndexOf(" is ", StringComparison.Ordinal) + 1)..]}"))}. It's in the palette.";
+        var key = Ui.Text(rows.Count == 0 ? none : string.Join("; ", rows.Where(r => !r.Quiet).Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
         key.Name = "KeysShown";
         key.TextWrapping = TextWrapping.Wrap;
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
@@ -773,15 +779,24 @@ public sealed class KeysPage : UserControl
         _steering = false;
     }
 
-    private void Steer()
+    private void Steer(Func<NavigationSettings, NavigationSettings> change)
     {
         if (_steering)
         {
             return;
         }
 
-        var preset = Navigation.All[Math.Clamp(_preset.SelectedIndex, 0, Navigation.All.Count - 1)];
-        _steer(new NavigationSettings(preset, _reverse.IsChecked == true, _toPointer.IsChecked == true, _trackpad.IsChecked == true, _leftOrbits.IsChecked == true));
-        _presetWords.Text = preset.Description(_leftOrbits.IsChecked == true, _mac);
+        var now = change(_navigation());
+        _steer(now);
+        _presetWords.Text = now.Preset.Description(now.LeftOrbits, _mac);
+    }
+
+    /// <summary>Shows the navigation and the keys in force again: the window calls it whenever either changes, from
+    /// anywhere (the first-run question answered while the page is open), so the page never shows, nor puts back, an
+    /// older choice.</summary>
+    public void Refresh()
+    {
+        ShowNavigation();
+        Show();
     }
 }

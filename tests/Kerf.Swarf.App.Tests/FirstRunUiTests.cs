@@ -233,4 +233,87 @@ public sealed class FirstRunUiTests
         Assert.Contains("1 of the keys as in Fusion clash with keys of your own, so yours are kept", Banners(view), StringComparison.Ordinal);
         window.Close();
     }
+
+    // ----- The review, round 1: a question shown is never silenced by a tick, and the open keys page follows an answer
+
+    private static void Tick(MainView view, string name) =>
+        view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == name).IsChecked ^= true;
+
+    [AvaloniaFact]
+    public async Task Put_off_then_a_checkbox_ticked_on_the_keys_page_still_asks_at_the_next_start()
+    {
+        var preferences = new MemoryPreferences();
+        var (window, view) = await Open(preferences);
+        Click(view, "FirstRunLater");
+        await Settle(window, view);
+        view.ShowKeys();
+        await Settle(window, view);
+        Tick(view, "ZoomToPointer"); // keeps the navigation whole, view.navigation included
+        Tick(view, "SingleLetters"); // keeps the keys whole, keys.set included
+        await Settle(window, view);
+        Assert.NotNull(preferences.Get("view.navigation"));
+        Assert.NotNull(preferences.Get(KeyTable.SetPreference));
+        window.Close();
+
+        var (again, next) = await Open(preferences);
+        Assert.True(next.FirstRunWaiting);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Shown_and_left_unanswered_when_the_run_ends_it_asks_again()
+    {
+        var preferences = new MemoryPreferences();
+        var (window, view) = await Open(preferences);
+        Assert.Equal("later", preferences.Get(FirstRun.ProgramPreference));
+        window.Close();
+        var (again, next) = await Open(preferences);
+        Assert.True(next.FirstRunWaiting);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task On_a_mac_the_trackpad_question_put_off_then_a_tick_still_asks_at_the_next_start()
+    {
+        var preferences = new MemoryPreferences();
+        var (window, view) = await Open(preferences, KeyPlatform.Mac);
+        Click(view, Answer(FirstRun.Answers[1]));
+        await Settle(window, view);
+        Click(view, "FirstRunPointerLater");
+        await Settle(window, view);
+        view.ShowKeys();
+        await Settle(window, view);
+        Tick(view, "ZoomReversed");
+        await Settle(window, view);
+        window.Close();
+
+        var (again, next) = await Open(preferences, KeyPlatform.Mac);
+        Assert.Contains(FirstRun.PointerQuestion, Banners(next), StringComparison.Ordinal);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Answered_with_the_keys_page_open_the_page_shows_the_answer_and_a_tick_keeps_it()
+    {
+        var preferences = new MemoryPreferences();
+        var (window, view) = await Open(preferences, KeyPlatform.Mac);
+        view.ShowKeys();
+        await Settle(window, view);
+        Click(view, Answer(FirstRun.Answers[0])); // Fusion
+        await Settle(window, view);
+        Click(view, "FirstRunTrackpad");
+        await Settle(window, view);
+        Assert.Equal("As in Fusion", view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "NavigationPreset").SelectedItem);
+        Assert.Equal("Fusion", view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "KeySet").SelectedItem);
+        Assert.True(view.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "Trackpad").IsChecked);
+
+        // A tick on the page changes its own setting only: the answer stays.
+        Tick(view, "ZoomToPointer");
+        await Settle(window, view);
+        Assert.Equal("fusion", view.Model.Session.Navigation.Preset.Key);
+        Assert.True(view.Model.Session.Navigation.Trackpad);
+        Assert.Equal("fusion", preferences.Get("view.navigation"));
+        Assert.Equal("yes", preferences.Get("view.trackpad"));
+        window.Close();
+    }
 }

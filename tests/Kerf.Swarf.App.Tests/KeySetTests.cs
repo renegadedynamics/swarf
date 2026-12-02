@@ -254,6 +254,12 @@ public sealed class KeySetTests
         var browser = KeyTable.For(new KeyPlace(KeyHead.Browser, KeyPlatform.Windows));
         Assert.Null(browser.Shown("file.new"));
         Assert.Equal("Ctrl+N", KeyTable.Defaults.Shown("file.new"));
+        // Its quiet variants go with it, and its reason is the browser's, said first (the review, round 1).
+        Assert.DoesNotContain(browser.Rows, r => r.Command == "file.new");
+        Assert.Contains("never lets a page have", KeyTable.Fixed(K("Ctrl+N"), KeyContext.Everywhere, KeyHead.Browser, KeyPlatform.Windows), StringComparison.Ordinal);
+        Assert.Contains("window's own", KeyTable.Fixed(K("Ctrl+N"), KeyContext.Everywhere, KeyHead.Desktop, KeyPlatform.Windows), StringComparison.Ordinal);
+        Assert.Equal("Ctrl+N", Assert.Single(browser.NeverHere("file.new")).Chord.Text);
+        Assert.Empty(KeyTable.Defaults.NeverHere("file.new"));
         // The second tier's keys of Swarf's own still act there, fixed (as Ctrl+D always was).
         Assert.Equal("Ctrl+G", browser.Shown("node.group"));
         Assert.True(browser.IsFixed(browser.Of("node.group").Single()));

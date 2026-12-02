@@ -204,7 +204,8 @@ public sealed class ShowViewTests
     {
         var (window, view) = Open();
         view.Load(Three);
-        Assert.Equal("The view isn't rolled, so there's nothing to level.", view.Command("view.level"));
+        Assert.Null(view.Command("view.level")); // said on the viewer's own status line, not as a VS Code warning
+        Assert.Contains("The view isn't rolled, so there's nothing to level.", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);
         Assert.Null(view.Command("view.roll-right"));
         Assert.Equal(15, view.Session.RollDegrees);
         Assert.Contains("Rolled 15°", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);

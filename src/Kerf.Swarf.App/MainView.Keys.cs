@@ -146,6 +146,7 @@ public sealed partial class MainView
         }
 
         ShowToolKeys();
+        _keysPage?.Refresh();
     }
 
     // The sketch tools' buttons name the keys they have now, and every other word that names a key is told to (KeyNames).
@@ -177,6 +178,8 @@ public sealed partial class MainView
             preferences.Set(TrackpadKey, settings.Trackpad ? "yes" : "no");
             preferences.Set(LeftOrbitsKey, settings.LeftOrbits ? "yes" : "no");
         }
+
+        _keysPage?.Refresh();
     }
 
     /// <summary>Opens the keys and navigation page in the sidebar.</summary>
@@ -336,9 +339,9 @@ public sealed partial class MainView
         new("select.next", "Select the node below", "In the graph's order.", () => null, () => Dispatched(s => Commands.SelectBy(s, 1))),
         new("select.extend-up", "Select the node above as well", "From where the selection began.", () => null, () => Dispatched(s => Selecting.ExtendBy(s, -1))),
         new("select.extend-down", "Select the node below as well", "From where the selection began.", () => null, () => Dispatched(s => Selecting.ExtendBy(s, 1))),
-        new("view.alt-arrows", "Say what Alt with the arrows does in the view",
-            "Alt+Down, and Alt+Shift with Up and Down, in the view: the view owns Alt with the arrows, so these say what they do there, " +
-            "and never move the node; in the graph they move it.", () => null, () =>
+        new("view.alt-arrows", "Say what the arrows do in the view",
+            "Alt+Down, Alt+Shift with Up and Down, and any arrow chord the view has no other use for, with the 3D view focused: the view owns " +
+            "every arrow chord, so these say what the arrows do there and never move the node; in the graph Alt and Ctrl+Shift with them move it.", () => null, () =>
             {
                 Model.SayAltArrows();
                 return true;

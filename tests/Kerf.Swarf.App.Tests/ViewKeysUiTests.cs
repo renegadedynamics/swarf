@@ -424,13 +424,68 @@ public sealed class ViewKeysUiTests
             Assert.Same(graph, view.Store.State.Graph);
             Assert.Equal(camera, view.Model.Session.Destination);
             Assert.StartsWith("The view has nothing on that key:", Status(view), StringComparison.Ordinal);
-            Assert.Contains("In the graph, Alt with the arrows moves the node.", Status(view), StringComparison.Ordinal);
+            Assert.Contains("In the graph, Alt or Ctrl+Shift with the arrows moves the node.", Status(view), StringComparison.Ordinal);
         }
 
         Assert.Equal(plate.Id, view.Store.State.Selected);
         view.Graph.Focus();
         await Press(window, view, Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown);
         Assert.Equal(plate.Id, view.Store.State.Graph.Nodes[1].Id); // in the graph, it moves
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(KeyPlatform.Windows)]
+    [InlineData(KeyPlatform.Mac)]
+    public async Task With_the_view_focused_no_arrow_chord_reaches_the_graph_and_in_the_graph_none_reaches_the_view(KeyPlatform platform)
+    {
+        // One rule (Keys 5's review): the view owns every arrow chord while it has the focus, whatever keys are held, and
+        // says what it does with the arrows where it has nothing; the graph keeps every one of its own.
+        var (window, view) = Open(platform);
+        var box = Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("cube");
+        await Plate(view, box);
+        var ctrl = platform == KeyPlatform.Mac ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        RawInputModifiers[] held =
+        [
+            RawInputModifiers.None, RawInputModifiers.Shift, ctrl, RawInputModifiers.Alt, ctrl | RawInputModifiers.Shift, ctrl | RawInputModifiers.Alt,
+            RawInputModifiers.Alt | RawInputModifiers.Shift, ctrl | RawInputModifiers.Alt | RawInputModifiers.Shift,
+        ];
+        (Key Key, PhysicalKey Physical)[] arrows = [(Key.Up, PhysicalKey.ArrowUp), (Key.Down, PhysicalKey.ArrowDown), (Key.Left, PhysicalKey.ArrowLeft), (Key.Right, PhysicalKey.ArrowRight)];
+        foreach (var modifiers in held)
+        {
+            foreach (var (key, physical) in arrows)
+            {
+                var graph = view.Store.State.Graph;
+                var selected = view.Store.State.Selected;
+                FocusView(view);
+                view.LastKeyCommand = null;
+                await Press(window, view, key, modifiers, physical);
+                Assert.Same(graph, view.Store.State.Graph);
+                Assert.Equal(selected, view.Store.State.Selected);
+                Assert.True(view.LastKeyCommand is not null && view.LastKeyCommand.StartsWith("view.", StringComparison.Ordinal),
+                            $"{modifiers}+{key} in the view reached {view.LastKeyCommand ?? "nothing"}.");
+                // A turn animated a quarter: let it land before the next.
+                view.Model.Session.Look(Viewer.StandardView.Front, animate: false);
+            }
+        }
+
+        foreach (var modifiers in held)
+        {
+            foreach (var (key, physical) in arrows)
+            {
+                var before = view.Store.State.Graph;
+                view.Graph.Focus();
+                view.LastKeyCommand = null;
+                await Press(window, view, key, modifiers, physical);
+                Assert.False(view.LastKeyCommand?.StartsWith("view.", StringComparison.Ordinal) == true, $"{modifiers}+{key} in the graph reached {view.LastKeyCommand}.");
+                if (!ReferenceEquals(before, view.Store.State.Graph))
+                {
+                    view.Store.Dispatch(Commands.Undo); // a node moved: back, so the next key starts where this one did
+                    await Settle(view);
+                }
+            }
+        }
+
         window.Close();
     }
 

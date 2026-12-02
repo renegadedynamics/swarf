@@ -67,7 +67,10 @@ public sealed partial class MainView
             return;
         }
 
-        if (kept.Get(FirstRun.ProgramPreference) != "answered" && !ChoseAlready(kept))
+        // Whether the maker chose already is asked only of one from before the question (nothing kept of it): once it has
+        // been shown, a checkbox ticked on the keys page (which keeps the navigation and the keys whole) never silences it.
+        var program = kept.Get(FirstRun.ProgramPreference);
+        if (program is null ? !ChoseAlready(kept) : program != "answered")
         {
             AskProgram();
         }
@@ -118,6 +121,8 @@ public sealed partial class MainView
             Escape = Later,
         });
         _firstRunAsked = FirstRun.Question;
+        // Shown, and so put off until answered: a run that ends with it unanswered asks again next time.
+        Preferences?.Set(FirstRun.ProgramPreference, "later");
     }
 
     /// <summary>The first-run question answered (as its button does): the navigation and the key set chosen, each as the
@@ -201,6 +206,7 @@ public sealed partial class MainView
             Escape = () => Answer(null),
         });
         _firstRunAsked = FirstRun.PointerQuestion;
+        kept.Set(FirstRun.PointerPreference, "later");
     }
 
     // A way of moving the view or a key set chosen on the keys page while the question waits answers it: withdrawn, quietly,

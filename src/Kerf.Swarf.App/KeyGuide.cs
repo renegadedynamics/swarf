@@ -31,7 +31,6 @@ public static class KeyGuide
         (new KeyPlace(KeyHead.Desktop, KeyPlatform.Mac), "On the desktop on a Mac"),
         (new KeyPlace(KeyHead.Browser, KeyPlatform.Windows), "In a browser on Windows or Linux"),
         (new KeyPlace(KeyHead.Browser, KeyPlatform.Mac), "In a browser on a Mac"),
-        (new KeyPlace(KeyHead.VsCodeViewer, KeyPlatform.Windows), "In the VS Code viewer"),
     ];
 
     private static string Bold(string keys) => string.Join(" or ", keys.Split(" or ").Select(k => $"**{k.Replace("|", "\\|", StringComparison.Ordinal)}**"));
@@ -50,12 +49,15 @@ public static class KeyGuide
             .Append($"{set.Program} when Swarf first asks which CAD program you're used to; your own keys stay on top of it, and choosing it when ")
             .Append("they clash with it asks first. Only the keys are as in that program: the mouse is chosen apart, as ")
             .Append("[Navigation as in…](/swarf/reference/navigation/). A figure or a punctuation key is the key in that place on the keyboard, named here ")
-            .Append("as a US keyboard names it.\n\n");
+            .Append("as a US keyboard names it. The VS Code viewer has no key sets: its only keys are the roll's and Level the view's, ")
+            .Append("which VS Code's own Keyboard Shortcuts changes.\n\n");
 
         text.Append("## The keys\n\n| Keys | On a Mac | Where | What it does | Why |\n| --- | --- | --- | --- | --- |\n");
         foreach (var row in set.Rows)
         {
-            text.Append($"| {Bold(row.Chord.Text)} | {Bold(Mac(row.Chord.Text))} | {Where(row.Context)} | {title(row.Command)} | {row.Why} |\n");
+            // D6's keys of a list (the arrows and the rest) act in the view only with the 3D view itself focused.
+            var where = KeyTable.OnlyInTheView(row.Chord) && row.Context != KeyContext.Everywhere ? $"{Where(row.Context)}, with the 3D view itself focused" : Where(row.Context);
+            text.Append($"| {Bold(row.Chord.Text)} | {Bold(Mac(row.Chord.Text))} | {where} | {title(row.Command)} | {row.Why} |\n");
         }
 
         // What of Swarf's own the set gives another command, and what that command is left with.

@@ -35,7 +35,10 @@ public sealed class VsCodeKeysTests
         foreach (var (command, id) in ids)
         {
             var given = bindings.Where(b => b.GetProperty("command").GetString() == command).ToList();
-            Assert.All(given, b => Assert.Equal("activeWebviewPanelId == 'swarf.viewer'", b.GetProperty("when").GetString()));
+            // Only while the viewer is the active editor and the focus isn't in a box, the side bar or a panel: the active
+            // editor stays the viewer while the maker types in the Explorer or Search, which must keep Alt with the arrows.
+            Assert.All(given, b => Assert.Equal("activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus",
+                                                b.GetProperty("when").GetString()));
             Assert.All(given, b => Assert.False(b.TryGetProperty("mac", out _))); // VS Code's alt is a Mac's Option already
             // Swarf's own keys for it, but a stand-in for a browser's Back: VS Code's keybinding wins in its own webview.
             var own = SwarfKeys.Rows.Where(r => r.Command == id && !r.Quiet && !r.StandIn).Select(r => r.Chord).ToHashSet();

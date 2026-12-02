@@ -375,6 +375,30 @@ public sealed class KeySetsUiTests
         Assert.Equal("Forget your own keys for 1 command and use Swarf's own keys? Forgotten too: 1 command whose change does nothing with these keys, kept for another set.",
                      Named(view, "KeysResetAsk"));
         window.Close();
+
+        // A command whose key another took has nothing of its own to put back (the review, round 1): F given to Hide
+        // takes it from Fit all, and only Hide shows Put back.
+        var (second, other) = Open(Kept("swarf", FGivenToHide));
+        await PlateAndSketch(other);
+        other.ShowKeys();
+        await Settle(other);
+        bool Back(string title) => other.GetVisualDescendants().OfType<Button>().Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == $"Put back {title}'s key");
+        Assert.True(Back(Command(other, "view.hide-picked").Title));
+        Assert.False(Back(Command(other, "view.fit").Title));
+        second.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task In_the_browser_new_says_why_it_has_no_key()
+    {
+        var (window, view) = Open(head: KeyHead.Browser);
+        await PlateAndSketch(view);
+        view.ShowKeys();
+        await Settle(view);
+        var row = view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "KeysRow.file.new");
+        Assert.StartsWith("No key here: Ctrl+N is the browser's, which it never lets a page have",
+                          row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text, StringComparison.Ordinal);
+        window.Close();
     }
 
     [AvaloniaFact]

@@ -65,11 +65,15 @@ public sealed class KeyGuideTests
         var fusion = KeyGuide.SetPage(KeySets.Find("fusion")!, title);
         Assert.Contains("**F6** (Fit the model in the view)", fusion, StringComparison.Ordinal);
         Assert.Contains("Instead: a double click of the middle button.", fusion, StringComparison.Ordinal);
+        // The VS Code viewer has no key sets, so no set's page lists its refusals, and each says so (the review, round 1).
+        Assert.DoesNotContain("In the VS Code viewer", solidworks, StringComparison.Ordinal);
+        Assert.Contains("The VS Code viewer has no key sets", solidworks, StringComparison.Ordinal);
         // Onshape's pan keeps Ctrl+Shift with the arrows (Keys 5), so it isn't said to have none.
         var onshape = KeyGuide.SetPage(KeySets.Find("onshape")!, title);
         Assert.DoesNotContain("Pan the view left then has no key", onshape, StringComparison.Ordinal);
         Assert.Contains("Pan the view left keeps **Ctrl+Shift+Left** (the view).", onshape, StringComparison.Ordinal);
         Assert.Contains("Sketch: Pattern in a line keeps **Shift+I** (sketch mode).", onshape, StringComparison.Ordinal);
+        Assert.Contains("| **Ctrl+Left** | **Cmd+Left** | The view, with the 3D view itself focused | Orbit the view left by 5° |", onshape, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

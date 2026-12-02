@@ -258,8 +258,10 @@ public sealed class KeyTable
         // key) and the set's, those this head or platform refuses set aside, said with another way in (D6).
         // A key the head never lets reach the page (Ctrl+N in a browser) isn't one there at all, rather than a fixed key that
         // never acts.
+        // So is a quiet variant of one (Ctrl+Alt+N, a hand on Alt let be), which would be the key's only one left.
         var lower = SwarfKeys.Rows.Where(r => !(r.OnlyWhereFree && IsFixed(r)) && !(r.StandIn && !AltArrowsMayBeLost) &&
-                                              Unreachable(r.Chord, Place.Head, Place.Platform) is null).ToList();
+                                              Unreachable(r.Chord, Place.Head, Place.Platform) is null &&
+                                              !(r.Quiet && Unreachable(r.Chord with { Alt = false }, Place.Head, Place.Platform) is not null)).ToList();
         var setAside = new List<KeyAside>();
         foreach (var row in KeySet.Rows)
         {
@@ -341,6 +343,15 @@ public sealed class KeyTable
                 continue;
             }
 
+            // With the 3D view itself focused, the view owns every arrow chord (the roll ruling's one rule, Keys 5): one it
+            // has no row for never falls through to everywhere's, where the graph's node moves are, but says what the view
+            // does with the arrows instead.
+            if (context == KeyContext.Everywhere && lookup.ViewFocused && lookup.Contexts.Contains(KeyContext.View) &&
+                chord.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+            {
+                return new KeyRow(chord, KeyContext.View, ArrowsSaid);
+            }
+
             if (Rows.FirstOrDefault(r => r.Context == context && r.Chord == chord && (!r.WhereBackspaceDeletes || lookup.BackspaceDeletes)) is { } row)
             {
                 return row;
@@ -349,6 +360,10 @@ public sealed class KeyTable
 
         return null;
     }
+
+    /// <summary>The command an arrow chord the view has no row for reaches, with the 3D view focused: it says what the view
+    /// does with the arrows, and leaves the model alone.</summary>
+    public const string ArrowsSaid = "view.alt-arrows";
 
     /// <summary>Whether a key is one of D6's keys of a list, a box and the graph (the arrows, Space, Enter, Home, End, Page
     /// Up and Down, Ctrl with a figure): fixed there, free in the view, and acting there only with the 3D view focused.</summary>
@@ -1075,6 +1090,15 @@ public sealed class KeyTable
     /// key of it isn't a key on that head at all (Ctrl+N's New is the palette's there), as it would never act. Safari's are
     /// unknown.
     /// </summary>
+    /// <summary>Swarf's own keys of <paramref name="command"/> this head never lets reach the page, each with why: the keys
+    /// page says them where the command has no key here (New in a browser).</summary>
+    public IReadOnlyList<KeyAside> NeverHere(string command)
+    {
+        command = Follows.GetValueOrDefault(command) ?? command;
+        return [.. SwarfKeys.Rows.Where(r => r.Command == command && !r.Quiet && Unreachable(r.Chord, Place.Head, Place.Platform) is not null)
+                                 .Select(r => new KeyAside(r.Chord, r.Context, r.Command, Unreachable(r.Chord, Place.Head, Place.Platform)!))];
+    }
+
     public static string? Unreachable(KeyChord chord, KeyHead head, KeyPlatform platform)
     {
         if (head is not (KeyHead.Browser or KeyHead.VsCodeViewer))
@@ -1104,6 +1128,13 @@ public sealed class KeyTable
         var mac = platform == KeyPlatform.Mac;
         var browser = head is KeyHead.Browser or KeyHead.VsCodeViewer;
         var text = mac ? chord.Text.Replace("Ctrl+", "Cmd+", StringComparison.Ordinal).Replace("Alt+", "Option+", StringComparison.Ordinal) : chord.Text;
+        // A key the head never lets reach the page first: its reason is the true one there (Ctrl+N in a browser is the
+        // browser's new window, not the window's New).
+        if (Unreachable(chord, head, platform) is { } never)
+        {
+            return never;
+        }
+
         var always = chord switch
         {
             { Key: Key.Escape } => "Esc steps back, everywhere: it can't be given to a command",
@@ -1154,11 +1185,6 @@ public sealed class KeyTable
         }
 
         // A browser's, and VS Code's, which take a key before the page sees it.
-        if (Unreachable(chord, head, platform) is { } never)
-        {
-            return never;
-        }
-
         if (browser && chord is { Ctrl: true, Alt: false, Shift: false, Key: Key.L or Key.R or Key.H or Key.J or Key.D })
         {
             return $"{text} is the browser's (the address, reload, history, downloads, a bookmark)";
