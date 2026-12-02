@@ -627,6 +627,56 @@ public sealed class KeyTableTests
         Assert.Empty(table.ForgetUnread().Unread);
     }
 
+    [Fact]
+    public void The_cores_and_the_states_words_name_no_key_that_can_be_changed()
+    {
+        // The words Core (the operations' documentation and refusals, a sketch's) and the state make can't read the
+        // window's key table, so they never name a key that can be changed: the state names one by a placeholder
+        // (KeyText), and Core not at all. Checked over every string literal under src/Kerf.Swarf.Core and
+        // src/Kerf.Swarf.State, comments left out, for a changeable key in the shapes words write one: "(Shift+C)",
+        // ", Shift+C)", "press Q". A letter alone in brackets can't be told from a word there ("horizontal (X)" is an
+        // axis), so a bare letter is looked for only after "press".
+        string? root = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null && root is null; dir = dir.Parent)
+        {
+            root = File.Exists(Path.Combine(dir.FullName, "Swarf.slnx")) ? dir.FullName : null;
+        }
+
+        Assert.NotNull(root);
+        var keys = SwarfKeys.Rows.Where(r => !KeyTable.Defaults.IsFixed(r)).Select(r => r.Chord).Distinct().ToList();
+        var literal = new Regex("\"(?:[^\"\\\\]|\\\\.)*\"");
+        var named = new List<string>();
+        foreach (var project in new[] { "Kerf.Swarf.Core", "Kerf.Swarf.State" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(root!, "src", project), "*.cs", SearchOption.AllDirectories)
+                                          .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
+                                                      !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                                          .Order(StringComparer.Ordinal))
+            {
+                foreach (var line in File.ReadAllLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)))
+                {
+                    foreach (Match m in literal.Matches(line))
+                    {
+                        foreach (var chord in keys)
+                        {
+                            var k = chord.Text;
+                            var hit = chord.Ctrl || chord.Alt || chord.Shift
+                                ? m.Value.Contains($"({k})", StringComparison.Ordinal) || m.Value.Contains($", {k})", StringComparison.Ordinal) ||
+                                  m.Value.Contains($"press {k}", StringComparison.Ordinal) || m.Value.Contains($"({k},", StringComparison.Ordinal)
+                                : Regex.IsMatch(m.Value, $@"press {Regex.Escape(k)}\b");
+                            if (hit)
+                            {
+                                named.Add($"{Path.GetFileName(file)}: {k} in {m.Value}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(named);
+    }
+
     // What each old case's action became: the command whose row the chord now finds. Every action is a command of the
     // same work, but for Esc's and Enter's owners, which are one command each now (app.step-back, app.enter; Enter's
     // pending owners, choosing and a spline and a dimension, are modal ahead of app.enter's row, D7), and the moves, whose

@@ -315,7 +315,7 @@ public sealed class HandlesTests
         Assert.True(both.Selection.Several);
         Assert.Empty(Handles.For(both, Registry));
         Assert.Equal("2 nodes are selected, and handles are one node's: select one.", Handles.Unavailable(both));
-        Assert.StartsWith("Finish the sketch first", Handles.Unavailable(SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id)), StringComparison.Ordinal);
+        Assert.StartsWith("Finish the sketch first", Handles.Unavailable(SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id))?.ToString(), StringComparison.Ordinal);
         Assert.Null(Handles.Unavailable(s));
     }
 }

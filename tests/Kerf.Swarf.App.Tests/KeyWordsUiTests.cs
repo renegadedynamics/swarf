@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
@@ -104,6 +105,46 @@ public sealed class KeyWordsUiTests
             foreach (var (c, kind, words) in Shown(window, view).Where(w => KeyText.Unfilled(w.Words)))
             {
                 raw.Add($"{Describe(c)}'s {kind} “{words}” ({where})");
+            }
+
+            // And what isn't drawn until asked for, belt and braces on the type: every palette command's words and reason,
+            // and every menu entry's key and reason (its tooltip and help), in this view.
+            foreach (var item in view.PaletteCommands())
+            {
+                foreach (var (kind, words) in new[] { ("description", item.Description), ("reason", item.Unavailable), ("keys", item.Shortcut) })
+                {
+                    if (KeyText.Unfilled(words))
+                    {
+                        raw.Add($"the palette's {item.Title}'s {kind} “{words}” ({where})");
+                    }
+                }
+            }
+
+            // The menus this view can open: one the app wouldn't open here (the node's in sketch mode, the sketch's outside
+            // it) refuses to be made, and is passed over.
+            static IReadOnlyList<MenuEntry> Menu(Func<IReadOnlyList<MenuEntry>> make)
+            {
+                try
+                {
+                    return make();
+                }
+                catch (InvalidOperationException)
+                {
+                    return [];
+                }
+            }
+
+            var entries = new[] { ViewMenuKind.View, ViewMenuKind.Vertex, ViewMenuKind.Picks, ViewMenuKind.Sketch }.SelectMany(k => Menu(() => view.ViewMenuEntries(k)))
+                                                                                                                  .Concat(Menu(view.NodeMenuEntries));
+            foreach (var entry in entries)
+            {
+                foreach (var e in new[] { entry }.Concat(entry.Children ?? []))
+                {
+                    if (KeyText.Unfilled(e.Unavailable) || KeyText.Unfilled(e.Keys) || KeyText.Unfilled(e.Title))
+                    {
+                        raw.Add($"the menu's {e.Title} “{e.Unavailable}” ({where})");
+                    }
+                }
             }
         });
         Assert.True(looked > 20, $"Only {looked} views were walked.");
@@ -286,5 +327,79 @@ public sealed class KeyWordsUiTests
         Assert.False(KeyText.Unfilled(KeyText.Fill(SketchCommands.EmptyHint, null)));
         // Every command a placeholder names has words for a head with no keys, and is a command Swarf has.
         Assert.All(KeyText.Titles.Keys, id => Assert.Contains(id, SwarfKeys.Commands));
+    }
+
+    // ----- Round 5 of the review
+
+    [AvaloniaFact]
+    public async Task The_measure_panels_note_on_shapes_shown_together_names_the_focus_key_as_it_is_now()
+    {
+        var (window, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, Core.Operations.Flow.List));
+        var list = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "part.box", list, "items"));
+        view.Store.Dispatch(s => Commands.AddInto(s, registry, "part.cylinder", list, "items"));
+        view.Store.Dispatch(s => Commands.Select(s, list));
+        await Settle(view);
+        string Note() => view.GetLogicalDescendants().OfType<Control>().Where(c => c.Name == "Measure.note")
+                             .SelectMany(c => c is TextBlock t ? [t] : c.GetLogicalDescendants().OfType<TextBlock>()).Select(t => t.Text).OfType<string>().FirstOrDefault() ?? "";
+        Assert.Contains("point at one and press Q to focus on it among the rest", Note(), StringComparison.Ordinal);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("view.focus", KeyChord.Parse("Shift+Q")!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("point at one and press Shift+Q to focus", Note(), StringComparison.Ordinal);
+        Assert.DoesNotContain("{", Note(), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_label_learnt_in_sketch_mode_names_the_bar_again_without_saying_it_again()
+    {
+        var (window, view) = Open();
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.PatternLine)); // nothing selected: a refusal, naming Select's key
+        await Settle(view);
+        Assert.True(view.Store.State.Sketching!.Said!.Problem);
+        var heard = new List<string>();
+        view.Announcer.Announced += (words, _) => heard.Add(words);
+        view.Model.GetVisualDescendants().OfType<Viewer.Desktop.DesktopViewer>().Single().Focus();
+        // A label learnt (the ' key on a German keyboard): the bar's words are named again, nothing said again.
+        window.KeyPress(Key.Oem7, RawInputModifiers.None, PhysicalKey.Quote, "ä");
+        window.KeyRelease(Key.Oem7, RawInputModifiers.None, PhysicalKey.Quote, "ä");
+        await Settle(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+K")!); // and a key changed
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+K)", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(heard, w => w.Contains("works on what's selected", StringComparison.Ordinal));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_palettes_and_the_menus_reason_for_a_suppressed_nodes_handles_names_the_key_as_it_is_now()
+    {
+        // The reviewer's probe: "…switch it back on ({key:node.suppress-toggle})…" in the palette's Not now and the menu.
+        var (window, view, _, _) = await Suppressed();
+        string Why() => view.PaletteCommands().Single(i => i.Title == "Move in the view").Unavailable ?? "";
+        Assert.Contains("switch it back on (Ctrl+E)", Why(), StringComparison.Ordinal);
+        Give(view, "node.suppress-toggle", "Ctrl+Shift+U");
+        Assert.Contains("switch it back on (Ctrl+Shift+U)", Why(), StringComparison.Ordinal);
+        Assert.DoesNotContain(view.ViewMenuEntries(ViewMenuKind.View).Concat(view.NodeMenuEntries()).SelectMany(e => new[] { e }.Concat(e.Children ?? [])),
+                              e => KeyText.Unfilled(e.Unavailable));
+        window.Close();
+    }
+
+    [Fact]
+    public void Words_shown_without_being_filled_read_as_the_commands_words_never_a_placeholder()
+    {
+        Words said = $"Point at one and {KeyText.Press("view.focus")}; switch it back on ({KeyText.Key("node.suppress-toggle")}).";
+        Assert.Equal("Point at one and choose Focus on the selected shape; switch it back on (Suppress or switch back on).", said.ToString());
+        Assert.Equal("Point at one and choose Focus on the selected shape; switch it back on (Suppress or switch back on).", $"{said}");
+        Assert.Equal("Point at one and press Q; switch it back on (Ctrl+E).", said.Fill(id => id == "view.focus" ? "Q" : "Ctrl+E"));
     }
 }
