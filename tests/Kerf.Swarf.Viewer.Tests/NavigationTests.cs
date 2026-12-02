@@ -215,7 +215,7 @@ public sealed class NavigationTests
         var by = new Vector2(0, -50); // up: a zoom drag zooms in
         for (var i = 1; i <= 5; i++)
         {
-            _session.PointerMove(start.X + by.X * i / 5, start.Y + by.Y * i / 5, i >= 2 ? letGo : keys);
+            _session.PointerMove(start.X + by.X * i / 5, start.Y + by.Y * i / 5, letGo); // the keys changed as soon as the button went down
         }
 
         foreach (var b in pressed)
