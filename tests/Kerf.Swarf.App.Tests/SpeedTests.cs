@@ -112,7 +112,7 @@ public sealed class SpeedTests
         var token = TestContext.Current.CancellationToken;
         var file = new FileValue(Path.GetFileName(path), "", new FileInfo(path).Length);
         Value? read = null;
-        await Measure($"the wing read ({new FileInfo(path).Length / 1e6:0.0} MB STEP: the bytes, then Kerf's reader)", () =>
+        await Measure($"the wing read ({(new FileInfo(path).Length / 1e6).ToString("0.0", CultureInfo.InvariantCulture)} MB STEP: the bytes, then Kerf's reader)", () =>
         {
             var clock = Stopwatch.StartNew();
             var bytes = File.ReadAllBytes(path);
