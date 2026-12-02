@@ -382,7 +382,11 @@ public sealed partial class MainView : UserControl
         };
     }
 
-    private void OnDeactivated(object? sender, EventArgs e) => Model.LetGoOfKeys();
+    private void OnDeactivated(object? sender, EventArgs e)
+    {
+        Model.LetGoOfKeys();
+        Model.Session.CancelPointer(); // a drag whose release went to another window isn't left held
+    }
 
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {

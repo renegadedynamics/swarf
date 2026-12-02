@@ -28,6 +28,20 @@ public static class ViewCube
         return (width - side - margin, margin, side);
     }
 
+    /// <summary>The level button's height, in device-independent pixels, and its gap below the cube.</summary>
+    public const float LevelHeight = 24, LevelGap = 6;
+
+    /// <summary>Where the level button is drawn while the view is rolled (the roll ruling in C15): under the cube, as wide
+    /// as it, in device pixels.</summary>
+    public static PixelRect LevelRect(int width, double scale)
+    {
+        var (left, top, side) = Rect(width, scale);
+        return new PixelRect(left, top + side + (float)(LevelGap * scale), side, (float)(LevelHeight * scale));
+    }
+
+    /// <summary>The level button's words.</summary>
+    public const string LevelLabel = "Level the view";
+
     /// <summary>A region's number for the shader (0 to 26; 13, the centre, is never a region).</summary>
     public static int Number(Vector3 region) => (int)((region.X + 1) * 9 + (region.Y + 1) * 3 + (region.Z + 1));
 

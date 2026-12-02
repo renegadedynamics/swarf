@@ -963,7 +963,23 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   SOLIDWORKS (mended: middle orbits, Ctrl+middle pans, Shift+middle zooms, the wheel forward zooms out); Blender, Creo,
   NX and SketchUp (adds Ctrl+middle zoom; forward zooms in); Plasticity (new: middle orbits, right pans); FreeCAD's "CAD" (new: middle
   pans, a chord orbits; forward zooms in). The VS Code viewer takes the preset as a setting. **A 3D mouse on Linux** through libspnav
-  (D9), driving the camera through the session, as the presets do.
+  (D9), driving the camera through the session, as the presets do. *Done* (2 December 2026, `keys/navigation-table`;
+  conventions.md C15, below the roll ruling): the rows, decided as a drag starts and held until its buttons are let go,
+  chords included; Swarf's own as Onshape's, the left drag boxing (replacing, Shift adding, Ctrl toggling) and Left drag
+  orbits over every preset; the six presets with their wheels (dragged up zooms in, ‡); the trackpad setting in place of
+  the scroll that panned; a double click of the middle button fits all; a left drag in sketch mode boxes the sketch's
+  lines and points with the Select tool, and is the tool's with any other (Model edge too), whatever Left drag orbits
+  says; Alt with the arrows the view's while it has the focus (Alt+Down and Alt+Shift with Up and Down say so and leave
+  the model alone); a drag the head loses ends; the roll, Level the view, the level button,
+  "Rolled 30°", the standard views and the cube upright, N upright then a quarter at a time then from the other side
+  (*settled*, owner, 2 December 2026), Alt+middle in SOLIDWORKS's, a Mac's rotate gesture, Ctrl+Alt+Left and Right
+  beside Alt+Left and Right in a browser on Windows and Linux; the VS Code viewer's navigation and trackpad settings; the
+  browser's back and forward buttons (below). Nothing was tried on a real mouse, trackpad, keyboard or browser. *Left
+  for later*: **the 3D mouse on Linux** (libspnav), a lane of its own, as it needs native loading, packaging and a Linux
+  machine with a device to try; **the first-run "Trackpad or mouse?"** on a Mac, with keys 5's first-run question, so
+  there is one first run, not two; **the browsers' rotate gesture** (Safari's gesture events; Chrome and Firefox give
+  none); **the roll's and level's keys in the VS Code viewer**, which has no keys yet (keys 5; its level button works
+  now); trying Alt+Left in Chrome, Firefox, Safari and the VS Code viewer on real machines.
 - **Keys 4. The key sets.** **Keys as in…** Fusion, Onshape, SOLIDWORKS and FreeCAD (single keys; Circle on Shift+C there),
   each a data file of
   only the keys that differ from Swarf's own, in Swarf's own words; the keys page's choice, each key's source shown, the
@@ -977,7 +993,13 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   mouse action reachable by a key. Tests: each row of each set pressed headlessly and its command seen to run; no key
   twice in one context, no fixed key for a head where the set is offered, no chord macOS keeps after Ctrl becomes Cmd;
   each preset's buttons and keys held against the action expected, a modifier let go mid-drag included; the physical
-  keys pressed and shown with UK, German and French layouts.
+  keys pressed and shown with UK, German and French layouts. *From keys 3*: on a Mac, the first run also asks **"Trackpad
+  or mouse?"** (the setting is built; the question is this step's, so there is one first run); **the VS Code viewer's
+  keys** for the roll and Level the view, as it has none yet; **the browsers' rotate gesture**, where a browser gives one
+  (Safari's gesture events).
+- **The 3D mouse on Linux** (split from keys 3, 2 December 2026): libspnav (BSD-3) talking to spacenavd, loaded at run
+  time, driving the camera through the session as the presets do (orbit, pan, zoom and roll from its six axes), its
+  absence said rather than silent; a lane of its own, with a Linux machine and a device to try it on.
 - **The 3D mouse spike** (`spike/3d-mouse`, its write-up in `docs/spikes/`, not merged): 3Dconnexion's current licence
   read at its source and quoted whole; how Blender and FreeCAD reach a 3D mouse on Windows and macOS (believed: raw HID
   on Windows, a driver framework loaded at run time on macOS); reading the device directly on Windows tried. No
@@ -986,7 +1008,9 @@ devices". The steps go in this order, each one lane's pull request or a few, and
 - **To check:** the browser's viewer (`src/Kerf.Swarf.Viewer.Web/wwwroot/webgl.js`, line 20) takes every button but the
   left and the middle as the right, so a mouse's back and forward buttons may pan or open the menu, where the desktop
   steps through the camera's history. Seen in reading, not in a browser: to try in a real one, then mend in keys 3
-  (and check that the browser's own Back doesn't fire).
+  (and check that the browser's own Back doesn't fire). *Mended* (keys 3): back and forward step the camera's history,
+  other buttons are ignored, and the browser's own Back and Forward are stopped; still to try in a real browser,
+  Firefox's especially.
 
 ### Switching, annoyances and reviewers, before 1.0 (owner, 1 December 2026)
 

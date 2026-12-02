@@ -29,6 +29,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<SwarfA
     await context.globalState.update('swarf.token', token);
   }
 
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
+    if (e.affectsConfiguration('swarf.viewer.navigation') || e.affectsConfiguration('swarf.viewer.trackpad')) viewer.steer();
+  }));
+
   const settings = vscode.workspace.getConfiguration('swarf.viewer');
   const version = (context.extension.packageJSON as { version: string }).version;
   try {

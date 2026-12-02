@@ -314,7 +314,7 @@ public sealed class HandlesUiTests
             Assert.Equal(expected is { } e ? [e] : [], view.Store.State.Picked);
         }
 
-        // A drag from the middle orbits.
+        // A left drag from the middle is the model's: it draws a box (Keys 3), the handle untouched.
         view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
         await Settle(view);
         time.Advance(TimeSpan.FromSeconds(1));
@@ -323,7 +323,8 @@ public sealed class HandlesUiTests
         session.PointerMove(middle.X + 30, middle.Y + 30);
         session.PointerUp(middle.X + 30, middle.Y + 30, PointerButton.Left, Modifiers.None);
         await Settle(view);
-        Assert.NotEqual(pose, session.Camera.Pose);
+        Assert.Equal(pose, session.Camera.Pose);
+        Assert.NotNull(session.LastBox);
         Assert.Equal(Mm(10), Distance(view, extrusion));
         Assert.Equal(steps, view.Store.State.History.Undo.Count);
 

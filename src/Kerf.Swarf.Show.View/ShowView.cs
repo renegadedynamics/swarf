@@ -137,12 +137,19 @@ public sealed class ShowView : UserControl
             Session.Highlighted = picked;
             ShowStatus();
         };
-        Session.BoxPicked += (box, _) =>
+        Session.BoxPicked += (box, keys) =>
         {
-            Session.Highlighted = Session.Highlighted.Concat(box).ToHashSet();
+            Session.Highlighted = BoxPicks.Apply(Session.Highlighted, box, keys).ToHashSet();
             ShowStatus();
         };
         Session.Failed += _ => ShowStatus();
+        Session.CameraChanged += () =>
+        {
+            if ((Session.Rolled ? Session.RollDegrees : (int?)null) != _shownRoll)
+            {
+                ShowStatus(); // only as the roll changes: an orbit changes the camera every frame
+            }
+        };
         ActualThemeVariantChanged += (_, _) =>
         {
             Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
@@ -154,8 +161,26 @@ public sealed class ShowView : UserControl
 
     public ViewerSession Session { get; }
 
+    // The roll the status line says now, or null while the view is level.
+    private int? _shownRoll;
+
     /// <summary>The bodies of the scene shown, in the program's order.</summary>
     public IReadOnlyList<SceneBody> Bodies => _bodies;
+
+    /// <summary>
+    /// How the mouse moves the view, from VS Code's settings (<c>swarf.viewer.navigation</c> and <c>swarf.viewer.trackpad</c>):
+    /// a preset by its key, and whether scrolling is a trackpad's. A preset this viewer hasn't got is said (the returned
+    /// words, for the extension to show) and Swarf's own used, never quietly.
+    /// </summary>
+    public string? Steer(string? preset, bool trackpad)
+    {
+        var found = Navigation.Find(preset);
+        Session.Navigation = new NavigationSettings(found ?? Navigation.Swarf, Trackpad: trackpad);
+        return found is null
+            ? $"The setting swarf.viewer.navigation is “{preset}”, which isn't a way of moving the view this viewer has, so Swarf's own is used. " +
+              $"It may be one of: {string.Join(", ", Navigation.All.Select(n => n.Key))}."
+            : null;
+    }
 
     /// <summary>
     /// Shows a scene as <c>Kerf.Swarf.Show</c> sends it, replacing the last and keeping the camera (the first is fitted).
@@ -303,6 +328,13 @@ public sealed class ShowView : UserControl
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);
+        }
+
+        // The roll, while there is one, as the app's status line says it.
+        _shownRoll = Session.Rolled ? Session.RollDegrees : null;
+        if (_shownRoll is { } roll)
+        {
+            parts.Add(ViewerSession.RolledWords(roll));
         }
 
         var failed = _bodies.Count(b => b.Item is null);

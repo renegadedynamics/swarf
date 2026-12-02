@@ -29,11 +29,24 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         session.FrameRequested += RequestNextFrameRendering;
         // Two fingers on a touch screen pinch (Avalonia's recogniser turns the two touches into one gesture); a Mac's
         // touchpad magnifies, which Avalonia.Native raises as an event of its own. Either zooms about the fingers. A Mac's
-        // rotation is left alone: the view turns like a turntable and never rolls (vision.md).
+        // rotation rolls the view (the roll ruling in C15).
         GestureRecognizers.Add(new PinchGestureRecognizer());
         AddHandler(PinchEvent, (_, e) => Pinched(e));
         AddHandler(PinchEndedEvent, (_, _) => _pinch = null);
         AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => Magnified(e));
+        AddHandler(PointerTouchPadGestureRotateEvent, (_, e) => Rotated(e));
+    }
+
+    /// <summary>A Mac's touchpad rotating: its delta is taken as degrees, anticlockwise positive as macOS gives them, and
+    /// the model turns with the fingers. Not tried on a real touchpad (none here): raised headlessly only.</summary>
+    public void Rotated(PointerDeltaEventArgs e)
+    {
+        if (e.Delta.X is var degrees && degrees != 0 && !double.IsNaN(degrees))
+        {
+            _session.Roll(-(float)degrees);
+        }
+
+        e.Handled = true;
     }
 
     // The scale the pinch under way had reached at its last event (Avalonia gives it from the pinch's start).
@@ -216,10 +229,24 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         var p = e.GetCurrentPoint(this);
         if (ButtonOf(p.Properties.PointerUpdateKind) is { } button)
         {
-            e.Pointer.Capture(null);
+            // The release first, then the capture let go (held until the last button of a chord is let go): letting go of
+            // it first would cancel the drag (OnPointerCaptureLost) before its release was seen.
             _session.PointerUp(p.Position.X * Scale, p.Position.Y * Scale, button, ModifiersOf(e.KeyModifiers));
+            if (!p.Properties.IsLeftButtonPressed && !p.Properties.IsMiddleButtonPressed && !p.Properties.IsRightButtonPressed)
+            {
+                e.Pointer.Capture(null);
+            }
+
             e.Handled = true;
         }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        // Lost to something else (another window, the system), the drag under way ends rather than staying held. After a
+        // release, which lets go of the capture itself, there is nothing to end.
+        _session.CancelPointer();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -232,7 +259,7 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerWheelChanged(e);
         var p = e.GetPosition(this);
-        // Both ways: a touchpad's two fingers scroll sideways too, which a scroll that pans takes (NavigationSettings).
+        // Both ways: a trackpad's two fingers scroll sideways too, which orbit or pan where the maker has one (NavigationSettings).
         _session.Wheel(p.X * Scale, p.Y * Scale, e.Delta.Y, ModifiersOf(e.KeyModifiers), e.Delta.X);
         e.Handled = true;
     }

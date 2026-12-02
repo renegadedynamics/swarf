@@ -66,7 +66,7 @@ public sealed class OrbitSpeedTests
             session.Render(); // the first frame uploads the mesh: not an orbit's frame
 
             // A drag from the view's corner, away from the model, so it orbits and picks nothing.
-            session.PointerDown(20, 20, PointerButton.Left);
+            session.PointerDown(20, 20, PointerButton.Right);
             var before = session.Camera.Pose;
             var drawn = gl.Calls.Count;
             var frames = new List<double>();
@@ -81,7 +81,7 @@ public sealed class OrbitSpeedTests
             // That it did orbit and draw, or the figure would be of nothing.
             orbited &= !session.Camera.Pose.Equals(before);
             calls = (gl.Calls.Count - drawn) / Frames;
-            session.PointerUp(20 + Frames * 5, 20 + Frames * 2, PointerButton.Left, Modifiers.None);
+            session.PointerUp(20 + Frames * 5, 20 + Frames * 2, PointerButton.Right, Modifiers.None);
             frames.Sort();
             medians.Add(frames[frames.Count / 2]);
             worst.Add(frames[^1]);

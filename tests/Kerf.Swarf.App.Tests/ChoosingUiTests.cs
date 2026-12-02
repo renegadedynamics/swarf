@@ -110,6 +110,46 @@ public sealed class ChoosingUiTests
     private static void ClickFace(MainView view, Part part, int face, Viewer.Modifiers modifiers = Viewer.Modifiers.None) =>
         ClickAt(view, part.Faces()[face].Center(), modifiers);
 
+    // A small box drawn right to left over a point of the model, so it takes what crosses it, with the keys held as it began.
+    private static void BoxOver(MainView view, Kerf.Geometry.Point3D point, Viewer.Modifiers modifiers)
+    {
+        var session = view.Model.Session;
+        var at = session.Camera.Project(new Vector3((float)point.X, (float)point.Y, (float)point.Z), session.Width, session.Height)!.Value;
+        session.PointerDown(at.X + 6, at.Y + 6, Viewer.PointerButton.Left, modifiers);
+        session.PointerMove(at.X, at.Y, modifiers);
+        session.PointerMove(at.X - 6, at.Y - 6, modifiers);
+        session.PointerUp(at.X - 6, at.Y - 6, Viewer.PointerButton.Left, modifiers);
+    }
+
+    /// <summary>A box while choosing does as any box (Keys 3, the review): with no keys it replaces the picks, with Shift
+    /// it adds, with Ctrl it toggles, by the keys held as it began.</summary>
+    [AvaloniaFact]
+    public async Task A_box_while_choosing_replaces_adds_or_toggles_by_its_keys()
+    {
+        var (window, view, _, part) = await Box();
+        Add(view, "op.fillet");
+        await Settle(view);
+        var top = Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()");
+        int[] Picked() => [.. view.Store.State.Picked.Select(p => p.Index).Order()];
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+        Assert.Equal([top[0]], Picked());
+
+        BoxOver(view, part.Edges()[top[1]].Center(), Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.Equal([top[1]], Picked()); // replaced
+
+        BoxOver(view, part.Edges()[top[0]].Center(), Viewer.Modifiers.Shift);
+        await Settle(view);
+        Assert.Equal(top.Order(), Picked()); // added
+
+        BoxOver(view, part.Edges()[top[1]].Center(), Viewer.Modifiers.Control);
+        await Settle(view);
+        Assert.Equal([top[0]], Picked()); // toggled off
+        Assert.NotNull(view.Store.State.Choosing);
+        window.Close();
+    }
+
     private static int[] Selected(Part part, Selects of, string steps) => SelectorSearch.Selected(part, of, SelectorSteps.Parse(steps));
 
     private static Selector Selector(AppState s, NodeId node, string parameter = "edges") => Assert.IsType<Selector>(s.Graph[node].Arguments[parameter]);

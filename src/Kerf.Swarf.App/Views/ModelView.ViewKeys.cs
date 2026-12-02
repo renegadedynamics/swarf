@@ -48,8 +48,36 @@ public sealed partial class ModelView
         Kerf.Swarf.Theme.Announcer.Say(this, text);
     }
 
+    /// <summary>Rolls the view by degrees, clockwise positive (the roll ruling in C15), the status line saying it at once,
+    /// though a quarter turn is still moving there.</summary>
+    public void Roll(float degrees)
+    {
+        Session.Roll(degrees);
+        ShowStatus();
+    }
+
+    /// <summary>What Alt with the arrows does in the view, said on the status line where a key of theirs has nothing here
+    /// (Alt+Down, Alt+Shift with Up and Down): the view owns them with its focus, so they never move the node from it.</summary>
+    public static readonly Kerf.Swarf.State.Words AltArrowsWords = new(
+        $"The view has nothing on that key: {Kerf.Swarf.State.KeyText.Key("view.roll-left")} and {Kerf.Swarf.State.KeyText.Key("view.roll-right")} roll it and " +
+        $"{Kerf.Swarf.State.KeyText.Key("view.level")} levels it. In the graph, Alt with the arrows moves the node.");
+
+    /// <summary>Says <see cref="AltArrowsWords"/> on the status line, filled with the keys as they are now.</summary>
+    public void SayAltArrows() => ShowNote(Keys.Fill(AltArrowsWords) ?? "");
+
+    /// <summary>Levels the view, the status line saying so at once.</summary>
+    public void Level()
+    {
+        Session.Level();
+        ShowStatus();
+    }
+
     /// <summary>Looks at the whole model from a standard view.</summary>
-    public void Look(StandardView view) => Session.Look(view);
+    public void Look(StandardView view)
+    {
+        Session.Look(view);
+        ShowStatus(); // upright: the roll said no more
+    }
 
     /// <summary>Why the picked face can't be looked square at now, or null where it can: one face, picked alone.</summary>
     public static string? FaceOnUnavailable(AppState s) => s.Picked.Count switch
@@ -78,6 +106,8 @@ public sealed partial class ModelView
             // Wrong must be loud: a face picked that the view hasn't drawn (it's still being worked out) isn't looked at quietly.
             say("The picked face isn't drawn yet, so the view can't turn to it: try again once the model is shown.");
         }
+
+        ShowStatus(); // N's steps roll the view: said at once
     }
 
     /// <summary>The box of what's selected, as drawn: the picks, else the selected nodes' shapes; empty where there's

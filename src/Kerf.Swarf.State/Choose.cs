@@ -398,9 +398,12 @@ public static class Choose
         return Found(clicked, picked, search);
     }
 
-    /// <summary>A box drawn while choosing: what it holds of the right kind on the shape is added to the picks; if it
-    /// holds nothing that can be, that is said. The picks' rule is found as for a click.</summary>
-    public static AppState Box(AppState s, IReadOnlySet<ElementRef> box, ModelShape? on = null, Search? search = null)
+    /// <summary>A box drawn while choosing: what it holds of the right kind on the shape goes into the picks as
+    /// <paramref name="combine"/> has it (the view's rule by the keys held: replaced, added to or toggled; added to where
+    /// none is given); if it holds nothing that can be, that is said and nothing changes. The picks' rule is found as for
+    /// a click.</summary>
+    public static AppState Box(AppState s, IReadOnlySet<ElementRef> box, ModelShape? on = null, Search? search = null,
+                               Func<IReadOnlyCollection<ElementRef>, IReadOnlyList<ElementRef>, IEnumerable<ElementRef>>? combine = null)
     {
         if (s.Choosing is not { } c || box.Count == 0)
         {
@@ -427,7 +430,7 @@ public static class Choose
             return s with { Choosing = c with { Said = said } };
         }
 
-        var picked = s.Picked.Concat(fits).ToHashSet();
+        var picked = (combine?.Invoke(s.Picked, fits) ?? s.Picked.Concat(fits)).ToHashSet();
         return Found(s with { Picked = picked, Choosing = shown with { Said = null, Fault = null } }, picked, search);
     }
 

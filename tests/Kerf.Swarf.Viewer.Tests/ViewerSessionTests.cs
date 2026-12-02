@@ -62,7 +62,7 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
-    public void A_click_picks_and_a_drag_orbits_instead()
+    public void A_click_picks_and_a_right_drag_orbits()
     {
         var picks = new List<(PickResult, Modifiers)>();
         _session.Picked += (p, m) => picks.Add((p, m));
@@ -75,9 +75,9 @@ public sealed class ViewerSessionTests
         var before = _session.Camera.Pose;
         var cameraMoves = 0;
         _session.CameraChanged += () => cameraMoves++;
-        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Right);
         _session.PointerMove(OnTop.X + 40, OnTop.Y + 10);
-        _session.PointerUp(OnTop.X + 40, OnTop.Y + 10, PointerButton.Left, Modifiers.None);
+        _session.PointerUp(OnTop.X + 40, OnTop.Y + 10, PointerButton.Right, Modifiers.None);
         Assert.Single(picks); // no second pick
         Assert.True(cameraMoves > 0);
         Assert.NotEqual(before, _session.Camera.Pose);
@@ -88,24 +88,26 @@ public sealed class ViewerSessionTests
     {
         var pivot = new Vector3(2, 3, 5);
         var start = At(pivot);
-        _session.PointerDown(start.X, start.Y, PointerButton.Left);
+        var yaw = _session.Camera.Pose.Yaw;
+        _session.PointerDown(start.X, start.Y, PointerButton.Right);
         for (var i = 1; i <= 10; i++)
         {
             _session.PointerMove(start.X + i * 8, start.Y - i * 3);
         }
 
+        Assert.NotEqual(yaw, _session.Camera.Pose.Yaw);
         Assert.True(Vector2.Distance(start, At(pivot)) < 0.5f);
-        _session.PointerUp(start.X + 80, start.Y - 30, PointerButton.Left, Modifiers.None);
+        _session.PointerUp(start.X + 80, start.Y - 30, PointerButton.Right, Modifiers.None);
     }
 
     [Fact]
-    public void A_right_drag_pans()
+    public void A_middle_drag_pans()
     {
         var point = new Vector3(2, 3, 5);
         var start = At(point);
-        _session.PointerDown(start.X, start.Y, PointerButton.Right);
+        _session.PointerDown(start.X, start.Y, PointerButton.Middle);
         _session.PointerMove(start.X + 50, start.Y + 20);
-        _session.PointerUp(start.X + 50, start.Y + 20, PointerButton.Right, Modifiers.None);
+        _session.PointerUp(start.X + 50, start.Y + 20, PointerButton.Middle, Modifiers.None);
         Assert.True(Vector2.Distance(start + new Vector2(50, 20), At(point)) < 0.5f);
     }
 
@@ -819,7 +821,7 @@ public sealed class ViewerSessionTests
     public void Back_and_forward_step_through_the_views_as_a_browser_does()
     {
         var start = _session.Camera.Pose;
-        Drag(PointerButton.Left, 80, 0); // an orbit
+        Drag(PointerButton.Right, 80, 0); // an orbit
         var orbited = _session.Camera.Pose;
         _session.Wheel(400, 300, 1);
         _time.Advance(TimeSpan.FromMilliseconds(100));
