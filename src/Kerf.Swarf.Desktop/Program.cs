@@ -84,6 +84,9 @@ internal static class Program
             view.ShowMessage(problem, error: false, warning: true, waits: true);
         }
 
+        // Which CAD program the maker is used to, once on this machine (D10), after the window is up; nothing waits on it.
+        Dispatcher.UIThread.Post(view.AskFirstRun, DispatcherPriority.Background);
+
         // Recovery copies of unsaved changes beside the preferences, and any an earlier run left offered back. The store
         // lives as long as the process: its locks tell another Swarf that these copies are in use.
         view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));

@@ -133,6 +133,12 @@ public sealed partial class MainView
 
     private void KeepKeys(KeyTable table)
     {
+        // A key set chosen while the first-run question waits answers it (D10).
+        if (table.Set != _keys.Set)
+        {
+            FirstRunAnsweredElsewhere(FirstRun.Question);
+        }
+
         _keys = table;
         if (Preferences is { } preferences)
         {
@@ -151,6 +157,17 @@ public sealed partial class MainView
 
     private void Steer(NavigationSettings settings)
     {
+        // A way of moving the view chosen, or the trackpad set, while the first-run question waits answers it (D10).
+        if (settings.Preset.Key != Model.Session.Navigation.Preset.Key)
+        {
+            FirstRunAnsweredElsewhere(FirstRun.Question);
+        }
+
+        if (settings.Trackpad != Model.Session.Navigation.Trackpad)
+        {
+            FirstRunAnsweredElsewhere(FirstRun.PointerQuestion);
+        }
+
         Model.Session.Navigation = settings;
         if (Preferences is { } preferences)
         {
