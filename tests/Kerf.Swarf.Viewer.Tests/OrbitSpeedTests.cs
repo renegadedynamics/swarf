@@ -43,7 +43,7 @@ public sealed class OrbitSpeedTests
     {
         if (Environment.GetEnvironmentVariable(Switch) != "1")
         {
-            return; // off unless asked for
+            Assert.Skip("Set SWARF_SPEED=1 to measure a frame of orbiting (it reports figures without asserting).");
         }
 
         var output = TestContext.Current.TestOutputHelper!;

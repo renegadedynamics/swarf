@@ -120,10 +120,12 @@ public sealed class EarlyEditOracleTests
         var (fresh, problems) = await EarlyEdits.Fresh(model, model.Start, new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread), token);
         Assert.Empty(problems);
         var corners = graph.Named("corners")!;
-        var at = Array.FindIndex(graph.Nodes.ToArray(), n => n.Id == corners.Id);
-        Judged Corners(SoakHarness.Outcome o) => EarlyEdits.Judge(model, model.Start, graph, o, fresh, at).Single(j => j.Step == "corners");
+        Judged Corners(SoakHarness.Outcome o) => EarlyEdits.Judge(model, model.Start, graph, o, fresh).Single(j => j.Step == "corners");
 
-        Assert.Equal(EarlyEdits.A, Corners(outcome).Class);
+        // Every step is judged, the first too, and the model as built is right throughout.
+        var all = EarlyEdits.Judge(model, model.Start, graph, outcome, fresh);
+        Assert.Equal(graph.Nodes.Select(n => n.Name), all.Select(j => j.Step));
+        Assert.All(all, j => Assert.Equal(EarlyEdits.A, j.Class));
 
         // The right end's corners in place of the left's: the same count, the same kind, another place.
         var place = new SelectorPlace(corners.Id, "edges");
@@ -141,10 +143,88 @@ public sealed class EarlyEditOracleTests
         var warned = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [new Notice("swarf.selection-changed", "changed")] } } };
         Assert.Equal(EarlyEdits.Needed, Corners(warned).Class);
 
+        // Wrong, carrying only an ordinary warning raised above: the maker can't tell it from a right step's, so silent.
+        var plate = graph.Named("plate")!.Id;
+        Notice Carried(bool grave) => new("swarf.selection-changed", "changed above") { RaisedAt = plate, Grave = grave };
+        var ordinary = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [Carried(false)] } } };
+        Assert.Equal(EarlyEdits.Silent, Corners(ordinary).Class);
+
+        // A grave one carried here is said, as seriously as an error.
+        var graveOne = wrong with { Values = new Dictionary<NodeId, Value>(outcome.Values) { [corners.Id] = value with { Warnings = [Carried(true)] } } };
+        Assert.Equal(EarlyEdits.Travelling, Corners(graveOne).Class);
+
         // A result unlike the fresh build's, though the selection is right, is wrong too.
         var other = new Dictionary<string, Value>(fresh) { ["corners"] = fresh["plate"] };
-        Assert.Equal(EarlyEdits.Silent, EarlyEdits.Judge(model, model.Start, graph, outcome, other, at).Single(j => j.Step == "corners").Class);
+        Assert.Equal(EarlyEdits.Silent, EarlyEdits.Judge(model, model.Start, graph, outcome, other).Single(j => j.Step == "corners").Class);
     }
+
+    /// <summary>
+    /// A feature moved inside a part, its counts, volume and overall box unchanged, is wrong: the review's probe, the
+    /// pocketed plate's holes 8 mm in from the edges judged against the model built afresh with them 10 mm in. The
+    /// counterbored holes and the softened openings round them are 2 mm out of place and must be judged silent.
+    /// </summary>
+    [Fact]
+    public async Task A_feature_moved_inside_the_part_is_silently_wrong()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new PocketedPlate();
+        var evaluator = new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread);
+        var graph = await Selectors.Filled(model.Build(model.Start), evaluator, token);
+        var outcome = await SoakHarness.Evaluate(evaluator, graph, []);
+        var at10 = model.Start.With("hi", 10);
+        var (fresh, problems) = await EarlyEdits.Fresh(model, at10, new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread), token);
+        Assert.Empty(problems);
+        var judged = EarlyEdits.Judge(model, at10, graph, outcome, fresh).ToDictionary(j => j.Step, j => j);
+        Assert.Equal(EarlyEdits.Silent, judged["holes"].Class);
+        Assert.Equal(EarlyEdits.Silent, judged["soft"].Class);
+        Assert.Contains("as the fresh build's in counts and size", judged["holes"].Detail, StringComparison.Ordinal);
+        Assert.All(judged.Values.Where(j => j.Step is not ("holes" or "soft" or "marks")), j => Assert.Equal(EarlyEdits.A, j.Class));
+    }
+
+    /// <summary>A selector whose shape the fresh build can't choose from, and which isn't a failure above it, is the
+    /// oracle's problem, never left to the selector's own rule.</summary>
+    [Fact]
+    public async Task A_shape_the_fresh_build_cant_choose_from_is_the_oracles_problem()
+    {
+        var (_, problems) = await EarlyEdits.Fresh(new EdgesOfAFaceSelection(), P.Of(), new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread),
+            TestContext.Current.CancellationToken);
+        Assert.Contains(problems, p => p.StartsWith("ORACLE: round:edges", StringComparison.Ordinal));
+    }
+
+    /// <summary>A fillet whose edges are selected of a Faces node: a selection, not a solid, so nothing to number.</summary>
+    private sealed class EdgesOfAFaceSelection : EarlyModel
+    {
+        public override string Name => "edges-of-a-face-selection";
+
+        public override P Start => P.Of();
+
+        public override Graph Build(P p)
+        {
+            var box = Make.N("box", "part.box", ("length", Make.Mm(20)), ("width", Make.Mm(20)), ("height", Make.Mm(10)));
+            var top = Make.N("top", Core.Operations.BuiltIn.SelectFaces, ("select", Make.Faces(box, ".GroupBy(Axis.Z).Last()")));
+            var round = Make.N("round", "op.fillet", ("edges", Make.Edges(top, "")), ("radius", Make.Mm(1)));
+            return Make.Graph(box, top, round);
+        }
+
+        public override IReadOnlyDictionary<string, Intent> Intents(P p) => new Dictionary<string, Intent>(StringComparer.Ordinal)
+        {
+            ["top:select"] = new(1, e => e.FlatAt(2, 10), "the top"),
+            ["round:edges"] = new(4, e => e.FlatAt(2, 10), "the top's edges"),
+        };
+
+        public override IEnumerable<Edit> Edits() => [];
+    }
+
+    /// <summary>The early edits' limit on one evaluation: ten minutes unless the variable gives a number of seconds.</summary>
+    [Theory]
+    [InlineData(null, 600)]
+    [InlineData("", 600)]
+    [InlineData("not a number", 600)]
+    [InlineData("-5", 600)]
+    [InlineData("45", 45)]
+    [InlineData("1.5", 1.5)]
+    public void The_limit_is_generous_and_can_be_set(string? seconds, double expected) =>
+        Assert.Equal(TimeSpan.FromSeconds(expected), EarlyEdits.LimitFrom(seconds));
 }
 
 /// <summary>Silently wrong steps the suite has found and not yet fixed, one test for each cause, for its own lane. Each is
@@ -167,7 +247,7 @@ public sealed class EarlyEditFindingsTests
     {
         var report = await EarlyEdits.Run(new Flange(), TestContext.Current.CancellationToken);
         var suppressed = report.Edits.Single(e => e.Edit.Kind == "suppress");
-        Assert.All(suppressed.Steps.Where(s => s.Step is "mouth" or "keyed"), s => Assert.NotEqual(EarlyEdits.SilentBelowAWarning, s.Class));
+        Assert.All(suppressed.Steps.Where(s => s.Step is "mouth" or "keyed"), s => Assert.False(s.Class.StartsWith(EarlyEdits.Silent, StringComparison.Ordinal), $"{s.Step} is {s.Class}"));
     }
 }
 

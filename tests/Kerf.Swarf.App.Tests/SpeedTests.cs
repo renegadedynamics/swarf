@@ -40,7 +40,10 @@ public sealed class SpeedTests
         }
     }
 
-    private static bool On => Environment.GetEnvironmentVariable(Switch) == "1";
+    internal static bool On => Environment.GetEnvironmentVariable(Switch) == "1";
+
+    /// <summary>Why a measure is skipped when not asked for: said as a skip, never shown as a pass.</summary>
+    internal const string Off = "Set SWARF_SPEED=1 to measure Swarf's speed (it takes minutes, and reports figures without asserting).";
 
     private static string Ms(double x) => x.ToString("0", CultureInfo.InvariantCulture);
 
@@ -66,7 +69,7 @@ public sealed class SpeedTests
     {
         if (!On)
         {
-            return; // off unless asked for
+            Assert.Skip(Off);
         }
 
         var token = TestContext.Current.CancellationToken;
@@ -99,14 +102,15 @@ public sealed class SpeedTests
     {
         if (!On)
         {
-            return; // off unless asked for
+            Assert.Skip(Off);
         }
 
         var output = TestContext.Current.TestOutputHelper!;
         if (Environment.GetEnvironmentVariable(WingSwitch) is not { Length: > 0 } path || !File.Exists(path))
         {
             output.WriteLine($"SPEED | the wing | not measured: {WingSwitch} doesn't name a file here");
-            return;
+            Assert.Skip($"Set {WingSwitch} to the NASA wing's STEP file (LH WING-AS BUILT MODEL SCALE.stp, 54 MB) to measure opening it.");
+            return; // Assert.Skip ends the test; the compiler doesn't know it does
         }
 
         var token = TestContext.Current.CancellationToken;

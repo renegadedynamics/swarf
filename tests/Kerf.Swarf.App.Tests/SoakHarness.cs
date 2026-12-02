@@ -185,18 +185,19 @@ internal static class SoakHarness
         return keys;
     }
 
-    internal static async Task<Outcome> Evaluate(Evaluator evaluator, Graph graph, List<Task> abandoned)
+    internal static async Task<Outcome> Evaluate(Evaluator evaluator, Graph graph, List<Task> abandoned, TimeSpan? limit = null)
     {
+        var deadline = limit ?? Limit;
         var keys = Keys(graph);
         var selections = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
         var started = System.Diagnostics.Stopwatch.StartNew();
         var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
         var work = Task.Run(() => evaluator.Evaluate(graph, CancellationToken.None, onSelection: r => selections[r.Place] = r.Value, onCall: c => calls[c.Node] = c));
-        var first = await Task.WhenAny(work, Task.Delay(Limit, TestContext.Current.CancellationToken));
+        var first = await Task.WhenAny(work, Task.Delay(deadline, TestContext.Current.CancellationToken));
         if (first != work)
         {
             abandoned.Add(work);
-            return new Outcome($"timeout: still running after {Limit.TotalSeconds.ToString(Invariant)} s", [], [], [], [], new Dictionary<NodeId, Value>(), started.Elapsed.TotalMilliseconds);
+            return new Outcome($"timeout: still running after {deadline.TotalSeconds.ToString(Invariant)} s", [], [], [], [], new Dictionary<NodeId, Value>(), started.Elapsed.TotalMilliseconds);
         }
 
         IReadOnlyDictionary<NodeId, Value> values;

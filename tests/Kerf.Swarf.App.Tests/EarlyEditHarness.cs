@@ -96,7 +96,7 @@ internal sealed record Intent(int Count, Func<El, bool> Is, string Words)
 /// <summary>An early edit, made as the app makes it, and the model's parameters after it.</summary>
 /// <param name="Label">What it does, in words.</param>
 /// <param name="Kind">dimension, segment, reorder, suppress, plane, flip or delete.</param>
-/// <param name="From">The first step the edit can change: every step from it on is judged.</param>
+/// <param name="From">The step the edit is made at, for its words; every step of the model is judged.</param>
 /// <param name="Apply">The edit, on the graph as the app holds it (every selector filled).</param>
 /// <param name="After">The parameters after it.</param>
 internal sealed record Edit(string Label, string Kind, string From, Func<Graph, Graph> Apply, P After);
@@ -245,13 +245,27 @@ internal static class EarlyEdits
         }
     }
 
+    /// <summary>The variable that sets, in seconds, how long one evaluation of the early edits may run.</summary>
+    public const string LimitSwitch = "SWARF_EARLY_LIMIT";
+
+    /// <summary>
+    /// How long one evaluation may run before it is given up and the suite fails, naming it. Generous on purpose: the
+    /// suite judges what a step gives, never how fast, so a loaded machine must not turn a slow evaluation into a
+    /// failure. Ten minutes is ten times the slowest model's whole run today (the knob's, about 50 s) and the test
+    /// runner's own hang limit; <see cref="LimitSwitch"/> overrides it.
+    /// </summary>
+    public static TimeSpan Limit => LimitFrom(Environment.GetEnvironmentVariable(LimitSwitch));
+
+    internal static TimeSpan LimitFrom(string? seconds) =>
+        double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0 ? TimeSpan.FromSeconds(s) : TimeSpan.FromMinutes(10);
+
     public static async Task<EarlyReport> Run(EarlyModel model, CancellationToken token)
     {
         var problems = new List<string>();
         var abandoned = new List<Task>();
         var evaluator = new Evaluator(scheduler: Evaluator.OneThread);
         var start = await Selectors.Filled(model.Build(model.Start), evaluator, token);
-        var baseline = await SoakHarness.Evaluate(evaluator, start, abandoned);
+        var baseline = await SoakHarness.Evaluate(evaluator, start, abandoned, Limit);
         var report = new EarlyReport(model.Name, start.Nodes.Count, [], problems);
         if (baseline.Fault is not null)
         {
@@ -271,7 +285,7 @@ internal static class EarlyEdits
         var fresh = new Evaluator(scheduler: Evaluator.OneThread);
         var (built, oracle) = await Fresh(model, model.Start, fresh, token);
         problems.AddRange(oracle.Select(o => $"as built: {o}"));
-        foreach (var step in Judge(model, model.Start, start, baseline, built, 0))
+        foreach (var step in Judge(model, model.Start, start, baseline, built))
         {
             if (step.Class != A)
             {
@@ -293,7 +307,7 @@ internal static class EarlyEdits
             }
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var now = await SoakHarness.Evaluate(evaluator, edited, abandoned);
+            var now = await SoakHarness.Evaluate(evaluator, edited, abandoned, Limit);
             var ms = clock.Elapsed.TotalMilliseconds;
             if (now.Fault is not null)
             {
@@ -303,38 +317,32 @@ internal static class EarlyEdits
 
             var (meant, said) = await Fresh(model, edit.After, fresh, token);
             problems.AddRange(said.Select(o => $"{edit.Label}: {o}"));
-            var from = edited.Nodes.ToList().FindIndex(n => n.Name == edit.From);
-            if (from < 0)
-            {
-                // A deleted step: judged from where it was, the first step after it that is still there.
-                problems.Add($"{edit.Label}: no step {edit.From} after the edit");
-                continue;
-            }
-
-            report.Edits.Add((edit, Judge(model, edit.After, edited, now, meant, from), ms));
+            // Every step is judged, those above the edit too: they must all be (a), as nothing they use changed.
+            report.Edits.Add((edit, Judge(model, edit.After, edited, now, meant), ms));
         }
 
         if (abandoned.Count > 0)
         {
-            problems.Add($"{abandoned.Count} evaluations ran past {SoakHarness.Limit.TotalSeconds} s");
+            problems.Add($"{abandoned.Count} evaluations ran past {Limit.TotalSeconds} s");
         }
 
         return report;
     }
 
     /// <summary>
-    /// Every step from <paramref name="from"/> on, judged. Right: each of its selections is what its intent says, and its
+    /// Every step of the model, judged. Right: each of its selections is what its intent says, and its
     /// result is the fresh build's. Loud: an error, its own or not run for one above, or a warning (the model was clean
-    /// as built, so every warning is new). A warning raised to travel (<c>Notice.RaisedAt</c>, C10) is one the maker sees
-    /// on this step for a problem above. A step wrong and showing nothing is silently wrong, whatever is said above it:
+    /// as built, so every warning is new). A grave warning raised to travel (<c>Notice.RaisedAt</c>, C10) is one the maker
+    /// sees on this step, as seriously as an error, for a problem above; an ordinary one carried here doesn't make a wrong
+    /// step said, as the maker can't tell it from the warning of a step that is right. A step wrong and showing nothing is silently wrong, whatever is said above it:
     /// the maker looking at it sees nothing wrong.
     /// </summary>
-    public static List<Judged> Judge(EarlyModel model, P p, Graph graph, SoakHarness.Outcome outcome, IReadOnlyDictionary<string, Value> fresh, int from)
+    public static List<Judged> Judge(EarlyModel model, P p, Graph graph, SoakHarness.Outcome outcome, IReadOnlyDictionary<string, Value> fresh)
     {
         var intents = model.Intents(p);
         var judged = new List<Judged>();
         var loudAbove = new List<string>();
-        foreach (var step in graph.Nodes.Skip(from))
+        foreach (var step in graph.Nodes)
         {
             var name = step.Name ?? step.Id.ToString();
             if (step.Suppressed)
@@ -371,6 +379,10 @@ internal static class EarlyEdits
             {
                 wrong.Add($"result {r}, fresh {m}");
             }
+            else if (Placed(value, meant) is { } placed)
+            {
+                wrong.Add($"result {Result(value)}, as the fresh build's in counts and size, but {placed}");
+            }
 
             var ids = own.Select(o => o.Node.Id).ToHashSet();
             var ownWords = value switch
@@ -379,7 +391,9 @@ internal static class EarlyEdits
                 _ => (value?.Warnings ?? []).Where(w => w.RaisedAt is not { } at || ids.Contains(at)).Select(w => $"{w.Code}: {w.Message}").ToList(),
             };
             var notRun = value is ErrorValue { IsNotRun: true };
-            var travelling = (value?.Warnings ?? []).Where(w => w.RaisedAt is { } at && !ids.Contains(at)).Select(w => $"{w.Code}{(w.Grave ? " (grave)" : "")}").ToList();
+            var carried = (value?.Warnings ?? []).Where(w => w.RaisedAt is { } at && !ids.Contains(at)).ToList();
+            var travelling = carried.Select(w => $"{w.Code}{(w.Grave ? " (grave)" : "")}").ToList();
+            var grave = carried.Where(w => w.Grave).Select(w => $"{w.Code} (grave)").ToList();
             var uncovered = wrong.Any(w => w.StartsWith("UNCOVERED", StringComparison.Ordinal));
 
             string cls, route = "", detail = string.Join("; ", wrong);
@@ -398,8 +412,9 @@ internal static class EarlyEdits
             }
             else if (wrong.Count == 0)
             {
-                (cls, route, detail) = ownWords.Count > 0 || travelling.Count > 0 || notRun
-                    ? (Unneeded, ownWords.Count > 0 ? "its own" : notRun ? "not run" : "travelling", string.Join(" / ", ownWords.Concat(travelling)))
+                // Right, and anything it says, its own or carried here, is a nuisance to the maker.
+                (cls, route, detail) = ownWords.Count > 0 || travelling.Count > 0
+                    ? (Unneeded, ownWords.Count > 0 ? "its own" : "travelling", string.Join(" / ", ownWords.Concat(travelling)))
                     : (A, "", "");
             }
             else if (ownWords.Count > 0)
@@ -411,14 +426,15 @@ internal static class EarlyEdits
             {
                 (cls, route) = (NotRun, "not run");
             }
-            else if (travelling.Count > 0)
+            else if (grave.Count > 0)
             {
-                (cls, route) = (Travelling, string.Join(", ", travelling));
+                (cls, route) = (Travelling, string.Join(", ", grave));
             }
             else
             {
                 cls = loudAbove.Count > 0 ? SilentBelowAWarning : Silent;
-                route = loudAbove.Count > 0 ? "said above, at " + string.Join(", ", loudAbove) : "";
+                route = (loudAbove.Count > 0 ? "said above, at " + string.Join(", ", loudAbove) : "") +
+                        (travelling.Count > 0 ? (loudAbove.Count > 0 ? "; " : "") + "carrying only an ordinary warning, " + string.Join(", ", travelling) : "");
             }
 
             if (ownWords.Count > 0)
@@ -492,6 +508,97 @@ internal static class EarlyEdits
     }
 
     /// <summary>
+    /// Where a result's faces and edges are, against the fresh build's: each face as its geometry type, the centre and
+    /// size of its box, its area, and for a face of revolution its axis (the point on it nearest the origin, and its
+    /// direction, sign made one way) and its radius; each edge as its type, box and length. Compared as sets, to the
+    /// oracle's 10⁻³ mm (and 10⁻³ of a measure), so a feature moved inside a part, which leaves its counts, volume and
+    /// overall box alone, is found. Null where they agree, or where neither is a shape; else what differs first.
+    /// </summary>
+    internal static string? Placed(Value? value, Value? meant)
+    {
+        var (a, b) = (ShapeOf(value), ShapeOf(meant));
+        if (a is null || b is null)
+        {
+            return null;
+        }
+
+        var (x, y) = (Signature(a), Signature(b));
+        foreach (var kind in x.Select(s => s.Kind).Concat(y.Select(s => s.Kind)).Distinct().Order(StringComparer.Ordinal))
+        {
+            var mine = x.Where(s => s.Kind == kind).Select(s => s.Values).ToList();
+            var theirs = y.Where(s => s.Kind == kind).Select(s => s.Values).ToList();
+            if (mine.Count != theirs.Count)
+            {
+                return $"{mine.Count} of {kind}, where the fresh build has {theirs.Count}";
+            }
+
+            // Each of the fresh build's matched to one of this result's within the tolerance; the first left over is
+            // what differs. Sorted first, so the usual case matches in one pass.
+            var left = mine.OrderBy(Key, StringComparer.Ordinal).ToList();
+            foreach (var want in theirs.OrderBy(Key, StringComparer.Ordinal))
+            {
+                var at = left.FindIndex(v => Close(v, want));
+                if (at < 0)
+                {
+                    return $"no {kind} {Words(want)} as the fresh build has";
+                }
+
+                left.RemoveAt(at);
+            }
+        }
+
+        return null;
+
+        static string Key(double[] v) => string.Join(",", v.Select(z => (Math.Round(z, 2) + 0.0).ToString("0.00", CultureInfo.InvariantCulture)));
+        static bool Close(double[] v, double[] w) => v.Length == w.Length && v.Zip(w).All(p => Math.Abs(p.First - p.Second) <= El.Tolerance * Math.Max(1, Math.Abs(p.Second)));
+        static string Words(double[] v) => "(" + string.Join(", ", v.Select(z => (Math.Round(z, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture))) + ")";
+    }
+
+    private static ModelShape? ShapeOf(Value? value) => value switch
+    {
+        PartValue p => p.Part,
+        SketchValue s => s.Sketch,
+        OffValue o => ShapeOf(o.Passed),
+        _ => null,
+    };
+
+    // A shape's signature, worked out once for each shape: unchanged steps hand the same shape to every edit.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, List<(string Kind, double[] Values)>> Signatures = new();
+
+    internal static List<(string Kind, double[] Values)> Signature(ModelShape shape) => Signatures.GetValue(shape, s =>
+    {
+        var signature = new List<(string, double[])>();
+        foreach (var f in s.Faces())
+        {
+            var b = f.Bounds();
+            double[] place = [(b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2, b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z, f.Area];
+            if (f.AxisOfRotation is { } axis)
+            {
+                var (d, o) = (axis.Direction, axis.Position);
+                var (dx, dy, dz) = (d.X, d.Y, d.Z);
+                // One way round: the first direction that isn't nothing points up its axis.
+                if (dx < -1e-9 || Math.Abs(dx) <= 1e-9 && (dy < -1e-9 || Math.Abs(dy) <= 1e-9 && dz < 0))
+                {
+                    (dx, dy, dz) = (-dx, -dy, -dz);
+                }
+
+                var along = o.X * dx + o.Y * dy + o.Z * dz;
+                place = [.. place, o.X - along * dx, o.Y - along * dy, o.Z - along * dz, dx, dy, dz, f.Radius ?? 0];
+            }
+
+            signature.Add(($"face {f.GeomType}", place));
+        }
+
+        foreach (var e in s.Edges())
+        {
+            var b = e.Bounds();
+            signature.Add(($"edge {e.GeomType}", [(b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2, b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z, e.Length]));
+        }
+
+        return signature;
+    });
+
+    /// <summary>
     /// The model built afresh at <paramref name="p"/>, as a maker who built it at those numbers means it: every selector
     /// replaced by the elements its intent picks out of the shape it is of, by number (the one step that only counts
     /// into Kerf's own list), so no rule of Swarf's, nor what any selector remembers, decides what is chosen. A gone
@@ -537,17 +644,26 @@ internal static class EarlyEdits
 
                         var before = graph with { Nodes = Schematiq.Collections.SchematiqList.Create(graph.Nodes.Take(at + 1)) };
                         var values = await evaluator.Evaluate(before, token);
-                        var shape = values.GetValueOrDefault(of.Node) switch
+                        var given = values.GetValueOrDefault(of.Node);
+                        var shape = given switch
                         {
                             PartValue x => (ModelShape)x.Part,
                             SketchValue x => x.Sketch,
                             OffValue { Passed: PartValue x } => x.Part,
+                            OffValue { Passed: SketchValue x } => x.Sketch,
                             _ => null,
                         };
                         if (shape is null)
                         {
-                            // The model built at these numbers fails above this step too: nothing to choose from, and the
-                            // step's result is that failure, which is what the edited model is judged against.
+                            if (given is ErrorValue or OffValue { Passed: ErrorValue })
+                            {
+                                // The model built at these numbers fails above this step too: nothing to choose from, and
+                                // the step's result is that failure, which is what the edited model is judged against.
+                                continue;
+                            }
+
+                            // Anything else would leave the selector's own rule to choose, which the oracle must never do.
+                            problems.Add($"ORACLE: {key}:{path}: its shape at these numbers is {Result(given)}, which the fresh build can't choose from");
                             continue;
                         }
 
