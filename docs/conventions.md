@@ -3614,7 +3614,7 @@ written inline in an argument.
       then **everywhere**, the first row found winning, so a narrower context shadows a wider one (G is the Polygon tool in
       sketch mode and the rest of the model in the view). **A text box**'s rows are asked only while a box is typed in,
       which keeps every other key. A clash is one key given to two commands in one context.
-    - **The model's focus.** The view's context, and every key of one character (a letter, a figure or a punctuation key,
+    - **The model's focus** (*settled*, owner, 2 December 2026: the graph counts as the model's focus). The view's context, and every key of one character (a letter, a figure or a punctuation key,
       alone or with Shift), act only while **the view or the graph** has the focus, or nothing has; a button of the
       view's own (a sketch tool's) counts, as it takes no typed letters. **The graph counts as the view**: C15 already
       says the node's keys act only where the focus is about the node, and D1's aim is that a letter never acts while
@@ -4546,7 +4546,7 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   Avalonia's browser head builds no accessibility tree. Nothing of this has been heard on a real screen reader yet.
 - *Settled* (owner, 1 December 2026, C15's keys and navigation, D1): **a one-character key acts only while the view or
   a sketch has the focus, and one setting (Single-letter keys) turns them all off**, as WCAG 2.1's success criterion
-  2.1.4 asks. *Done* (keys step 1, 1 December 2026): sketch mode's letters are rows of the key table, and the switch (`keys.single-letters`) turns them off with the rest; the graph counts as the model's focus (C15's keys step 1, *proposed*).
+  2.1.4 asks. *Done* (keys step 1, 1 December 2026): sketch mode's letters are rows of the key table, and the switch (`keys.single-letters`) turns them off with the rest; the graph counts as the model's focus (C15's keys step 1; *settled*, owner, 2 December 2026).
 - **Keys.** Every control named can be reached by Tab, or by a key where it isn't a tab stop: sketch mode's typing box
   (a figure typed in the view), a number box's step buttons (Up and Down in its box), the graph's rows and the palette's
   results (the arrows). **Tab, and the tree, go down the view as it is drawn**: its parts are laid out top to bottom in
