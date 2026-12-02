@@ -42,6 +42,9 @@ public sealed record KeySet(string Name, string Program, IReadOnlyList<KeyRow> R
 /// </summary>
 public static class KeySets
 {
+    /// <summary>The form a set's file is written in.</summary>
+    public const int Format = 1;
+
     /// <summary>The sets' names, in the order the keys page offers them, Swarf's own first.</summary>
     public static IReadOnlyList<string> Names { get; } = [KeyTable.SwarfsOwn, "fusion", "onshape", "solidworks", "freecad"];
 
@@ -93,10 +96,10 @@ public static class KeySets
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) || !format.TryGetInt32(out var number) ||
-                number != KeyTable.Format || !root.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array ||
-                !root.TryGetProperty("program", out var said) || said.GetString() is not { Length: > 0 } written ||
-                !root.TryGetProperty("set", out var set) || set.GetString() != name)
+            // Each value's kind is checked before it's read, as reading a number as text (or text as a number) throws.
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) || format.ValueKind != JsonValueKind.Number ||
+                !format.TryGetInt32(out var number) || number != Format || !root.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array ||
+                Text(root, "program") is not { Length: > 0 } written || Text(root, "set") != name)
             {
                 return new KeySet(name, name, [], [$"Keys as in “{name}” couldn't be read: its file isn't in the form Swarf keeps a set in"]);
             }
@@ -117,13 +120,16 @@ public static class KeySets
 
         return new KeySet(name, program, rows, problems);
 
+        // A property's text, or null where it's missing or isn't text.
+        static string? Text(JsonElement element, string property) =>
+            element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
         string? Entry(JsonElement entry)
         {
-            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("command", out var c) || c.GetString() is not { Length: > 0 } command ||
-                !entry.TryGetProperty("context", out var where) || !entry.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array ||
-                !entry.TryGetProperty("why", out var because) || because.GetString() is not { Length: > 0 } why)
+            if (entry.ValueKind != JsonValueKind.Object || Text(entry, "command") is not { Length: > 0 } command || Text(entry, "context") is not { } where ||
+                !entry.TryGetProperty("keys", out var keys) || keys.ValueKind != JsonValueKind.Array || Text(entry, "why") is not { Length: > 0 } why)
             {
-                return "not a command, a context, its keys and why";
+                return "not a command, a context, its keys and why, each written as text but the keys";
             }
 
             if (!known(command))
@@ -131,16 +137,16 @@ public static class KeySets
                 return $"it names “{command}”, a command Swarf hasn't got";
             }
 
-            if (KeyTable.ContextOf(where.GetString()) is not { } context || context == KeyContext.TextBox)
+            if (KeyTable.ContextOf(where) is not { } context || context == KeyContext.TextBox)
             {
-                return $"“{where.GetString()}” isn't a place a set's keys act in";
+                return $"“{where}” isn't a place a set's keys act in";
             }
 
             // The entry's keys are taken whole or not at all, so a key said to be unused is never half in force.
             var adding = new List<KeyRow>();
             foreach (var key in keys.EnumerateArray())
             {
-                if (key.ValueKind != JsonValueKind.Array || key.GetArrayLength() != 1 || key[0].GetString() is not { } text)
+                if (key.ValueKind != JsonValueKind.Array || key.GetArrayLength() != 1 || key[0].ValueKind != JsonValueKind.String || key[0].GetString() is not { } text)
                 {
                     return $"a key of {command}'s isn't one key (a key after a key is for later)";
                 }

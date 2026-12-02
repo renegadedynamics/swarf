@@ -26,7 +26,8 @@ public sealed class KeySetTests
     // drift from them unseen.
     public static TheoryData<string, string[]> Expected => new()
     {
-        { "fusion", ["view F op.fillet", "view F6 view.fit", "sketching X sketch.construction", "sketching P sketch.model-edge"] },
+        // Fusion's F in a sketch is beyond C15's table: proposed by the directing session (keys step 4, review 1).
+        { "fusion", ["view F op.fillet", "view F6 view.fit", "sketching F sketch.fillet", "sketching X sketch.construction", "sketching P sketch.model-edge"] },
         {
             "onshape",
             [
@@ -244,95 +245,229 @@ public sealed class KeySetTests
         Assert.Equal("F6", desktop.Shown("view.fit"));
     }
 
-    // ----- New shadowings: a set's key in sketch mode over a key of the view's, each named in C15
+    // ----- What a set's key in a narrower context hides of a wider one's, each said on the keys page
 
-    [Fact]
-    public void The_view_keys_a_sets_sketching_keys_hide_in_sketch_mode_are_those_C15_names()
+    public static TheoryData<string, string[]> Hides => new()
     {
-        var shadowed = new List<string>();
-        foreach (var set in KeySets.All)
-        {
-            var table = KeyTable.For(KeyPlace.Default, set);
-            foreach (var row in table.Rows.Where(r => r.Source == KeySource.Set && r.Context == KeyContext.Sketching))
-            {
-                // Only where Swarf's own sketch mode had no key of its own there: those it hid already.
-                if (SwarfKeys.Rows.Any(r => r.Context == KeyContext.Sketching && r.Chord == row.Chord))
-                {
-                    continue;
-                }
+        { "fusion", ["F op.fillet"] },
+        { "onshape", ["G view.model-behind", "I measure.pin", "M op.move", "Shift+I view.isolate", "Shift+M measure.clear"] },
+        { "solidworks", ["Space app.palette"] },
+        { "freecad", ["N view.face-on", "S app.palette", "Space app.palette"] },
+    };
 
-                foreach (var under in table.Rows.Where(r => r.Context == KeyContext.View && r.Chord == row.Chord && r.Command != row.Command))
-                {
-                    shadowed.Add($"{set.Name} {row.Chord.Text} {under.Command}");
-                }
-            }
-        }
-
-        // Onshape's I (coincident) and Shift+M (midpoint) over measuring, as its table says, and its Shift+I, which stays
-        // Pattern in a line in a sketch over its own Isolate in the view.
-        Assert.Equal(["onshape I measure.pin", "onshape Shift+I view.isolate", "onshape Shift+M measure.clear"], shadowed.Order(StringComparer.Ordinal));
+    [Theory]
+    [MemberData(nameof(Hides))]
+    public void What_a_sets_narrower_key_hides_of_a_wider_one_is_listed_to_be_said(string name, string[] hidden)
+    {
+        var table = KeyTable.For(KeyPlace.Default, Set(name));
+        Assert.Equal(hidden.Order(StringComparer.Ordinal), table.Hidden.Where(h => !h.Hidden.Quiet).Select(h => $"{h.By.Chord.Text} {h.Hidden.Command}").Order(StringComparer.Ordinal));
+        Assert.All(table.Hidden, h => Assert.Equal(KeySource.Set, h.By.Source));
     }
 
-    // ----- Layers: the maker's own over the set
+    [Theory]
+    [InlineData("fusion")]
+    [InlineData("onshape")]
+    [InlineData("solidworks")]
+    [InlineData("freecad")]
+    public void No_key_of_a_set_turns_a_working_key_in_sketch_mode_into_an_operation_that_refuses_there(string name)
+    {
+        // In sketch mode an operation says to finish the sketch first: a set's key in the view mustn't reach one where
+        // Swarf's own key reached something that works there, unless the set gives the key a row of sketch mode's.
+        var sketching = new KeyLookup([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false, ViewFocused: true);
+        var set = KeyTable.For(KeyPlace.Default, Set(name));
+        foreach (var row in set.Rows.Where(r => r.Source == KeySource.Set && r.Context == KeyContext.View))
+        {
+            var now = set.Find(row.Chord, sketching)?.Command;
+            var before = KeyTable.Defaults.Find(row.Chord, sketching)?.Command;
+            var refuses = now is not null && now.StartsWith("op.", StringComparison.Ordinal);
+            Assert.False(refuses && before is not null && !before.StartsWith("op.", StringComparison.Ordinal),
+                         $"{row.Chord.Text} in sketch mode reached {before}, and now {now}, which refuses there.");
+        }
+    }
+
+    // ----- Layers: the maker's own, kept as what they add and take away, over Swarf's own and the set
 
     private static KeyTable Mine(KeySet set, string changes)
     {
         var preferences = new MemoryPreferences();
         preferences.Set(KeyTable.Preference, changes);
         preferences.Set(KeyTable.SetPreference, set.Name);
-        return KeyTable.Read(preferences, KeyPlace.Default).Table;
+        var (table, _, unread) = KeyTable.Read(preferences, KeyPlace.Default);
+        Assert.Null(unread);
+        Assert.Empty(table.Unread);
+        return table;
+    }
+
+    private static readonly KeyLookup View = new([KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false);
+
+    [Fact]
+    public void A_key_added_under_a_set_is_kept_as_added_and_going_back_to_swarfs_own_brings_nothing_of_the_set()
+    {
+        // The review's M2: with Fusion chosen, K added to Fillet; back to Swarf's own, F is Fit all's again.
+        var fusion = KeyTable.For(KeyPlace.Default, Set("fusion")).Give("op.fillet", KeyContext.View, K("K"), add: true);
+        var change = Assert.Single(fusion.Changes);
+        Assert.Equal(["K"], change.Add.Select(k => k.Text));
+        Assert.Empty(change.Remove);
+        Assert.Equal("Shift+F or F or K", fusion.Shown("op.fillet"));
+        var swarf = fusion.WithSet(KeySet.Swarf);
+        Assert.Empty(fusion.Clashes(KeySet.Swarf));
+        Assert.Equal("Shift+F or K", swarf.Shown("op.fillet"));
+        Assert.Equal("view.fit", swarf.Find(K("F"), View)!.Command);
+        Assert.Equal(KeySource.SwarfsOwn, swarf.Find(K("F"), View)!.Source);
+        // And back again: the set's F, not a copy of it.
+        Assert.Equal("op.fillet", swarf.WithSet(Set("fusion")).Find(K("F"), View)!.Command);
+        Assert.Equal(KeySource.Set, swarf.WithSet(Set("fusion")).Find(K("F"), View)!.Source);
     }
 
     [Fact]
-    public void The_makers_own_keys_win_over_the_set_and_going_back_to_swarfs_own_keeps_them()
+    public void Keep_mine_leaves_no_key_dead_a_set_takes_swarfs_own_only_with_a_key_still_in_force()
     {
-        // The maker gave F to Hide or show what's picked, in Swarf's own (where F is Fit all's).
-        var table = Mine(KeySet.Swarf, """{"format":1,"changes":[{"command":"view.hide-picked","context":"view","keys":[["F"]]}]}""");
-        var fusion = table.WithSet(Set("fusion"));
-        Assert.Equal("view.hide-picked", fusion.Find(K("F"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, false))!.Command);
-        Assert.Contains(fusion.Displaced, d => d.Command == "op.fillet" && d.Chord == K("F"));
-        var back = fusion.WithSet(KeySet.Swarf);
-        Assert.Equal(table.Changes, back.Changes);
-        Assert.Empty(fusion.Clashes(KeySet.Swarf)); // Swarf's own has no keys of its own to clash
+        // The review's M1: Fillet's keys made Shift+F and K, then Fusion chosen, Keep mine: F is Fillet's (the set's, as
+        // the maker took nothing of it away), and never a key of nobody's.
+        var table = KeyTable.Defaults.Give("op.fillet", KeyContext.View, K("K"), add: true).WithSet(Set("fusion"));
+        Assert.Equal("op.fillet", table.Find(K("F"), View)!.Command);
+
+        // The maker taking the set's F away from Fillet gives Swarf's own F back to Fit all, never leaves it dead.
+        var taken = table.Without("op.fillet", KeyContext.View, K("F"));
+        Assert.Equal("view.fit", taken.Find(K("F"), View)!.Command);
+        Assert.DoesNotContain(taken.GivenAway, g => g.Lost.Chord == K("F"));
+
+        // Onshape's M when Trim was changed: M is Trim's, Mirror's M taken only while Trim has it.
+        var onshape = KeyTable.Defaults.Give("sketch.trim", KeyContext.Sketching, K("Shift+K"), add: false).WithSet(Set("onshape"));
+        var inSketch = new KeyLookup([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], true, false);
+        Assert.Equal("sketch.trim", onshape.Find(K("M"), inSketch)!.Command);
+        Assert.Equal("sketch.mirror", onshape.Without("sketch.trim", KeyContext.Sketching, K("M")).Find(K("M"), inSketch)!.Command);
     }
 
     [Fact]
-    public void A_clash_is_found_both_ways_and_answered_one_key_at_a_time()
+    public void Giving_a_sets_key_to_another_command_takes_it_from_swarfs_own_beneath_too()
     {
-        // (a) F given to Hide or show what's picked, which Fusion's set gives Fillet; (b) Fit all's keys changed to J,
-        // leaving out Fusion's F6.
-        var table = Mine(KeySet.Swarf, """
-            {"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["J"]]},{"command":"view.hide-picked","context":"view","keys":[["F"]]}]}
-            """);
-        var clashes = table.Clashes(Set("fusion"));
-        Assert.Equal(2, clashes.Count);
-        var taken = Assert.Single(clashes, c => c.Holder is not null);
-        Assert.Equal(("op.fillet", "view.hide-picked", K("F")), (taken.SetRow.Command, taken.Holder, taken.SetRow.Chord));
-        var left = Assert.Single(clashes, c => c.Holder is null);
-        Assert.Equal(("view.fit", K("F6")), (left.SetRow.Command, left.SetRow.Chord));
+        // F given to Hide or show what's picked under Fusion: taken from Fillet (the set's) and Fit all (Swarf's own,
+        // beneath it), so nothing is displaced and nothing said at start.
+        var table = KeyTable.For(KeyPlace.Default, Set("fusion")).Give("view.hide-picked", KeyContext.View, K("F"), add: false);
+        Assert.Equal("view.hide-picked", table.Find(K("F"), View)!.Command);
+        Assert.Empty(table.Displaced);
+        Assert.Equal("view.hide-picked", table.WithSet(KeySet.Swarf).Find(K("F"), View)!.Command);
+        // Going back to Swarf's own, whose F is Fit all's, asks: Fit all never lost F before the maker's eyes.
+        var asked = Assert.Single(table.Clashes(KeySet.Swarf));
+        Assert.Equal(("view.fit", "view.hide-picked", true), (asked.Row.Command, asked.Holder, asked.Removed));
+    }
 
-        // Keep mine: the set, the maker's keys as they were.
+    // Three clashes of Fusion's F with the maker's keys made under Swarf's own: (a) F given to Hide or show what's
+    // picked; (b) Fillet's F taken away; both at once (the review's S3).
+    private const string GivenOnly = """{"format":2,"changes":[{"command":"view.fit","context":"view","remove":[["F"]]},{"command":"view.hide-picked","context":"view","add":[["F"]]}]}""";
+    private const string RemovedOnly = """{"format":2,"changes":[{"command":"op.fillet","context":"view","remove":[["F"]]}]}""";
+    private const string Both = """{"format":2,"changes":[{"command":"op.fillet","context":"view","remove":[["F"]]},{"command":"view.fit","context":"view","remove":[["F"]]},""" +
+                                """{"command":"view.hide-picked","context":"view","add":[["F"]]}]}""";
+
+    [Theory]
+    [InlineData(GivenOnly, "view.hide-picked", false, "view.hide-picked")]
+    [InlineData(RemovedOnly, null, true, "view.fit")]
+    [InlineData(Both, "view.hide-picked", true, "view.hide-picked")]
+    public void A_clash_of_either_kind_or_both_is_asked_once_and_keep_mine_or_use_the_sets_moves_only_that_key(string changes, string? holder, bool removed, string fKept)
+    {
+        var table = Mine(KeySet.Swarf, changes);
+        var clash = Assert.Single(table.Clashes(Set("fusion")));
+        Assert.Equal(("op.fillet", K("F"), holder, removed), (clash.Row.Command, clash.Row.Chord, clash.Holder, clash.Removed));
+
+        // Keep mine: the maker's as they were, F never dead.
         var kept = table.WithSet(Set("fusion"));
-        Assert.Equal("J", kept.Shown("view.fit"));
-        Assert.Equal("Shift+F", kept.Shown("op.fillet"));
+        Assert.Equal(fKept, kept.Find(K("F"), View)!.Command);
+        Assert.Null(kept.Clash());
 
-        // The set's, one at a time: only that key moves.
-        var a = kept.UseTheSets(taken);
-        Assert.Equal("Shift+F or F", a.Shown("op.fillet"));
-        Assert.Null(a.Shown("view.hide-picked"));
-        Assert.Equal("J", a.Shown("view.fit"));
-        var b = kept.UseTheSets(left);
-        Assert.Equal("J or F6", b.Shown("view.fit"));
-        Assert.Equal("F", b.Shown("view.hide-picked"));
-        Assert.Empty(a.UseTheSets(left).Clashes(Set("fusion")));
+        // Use the set's: F is Fillet's, and nobody else's.
+        var used = kept.UseTheSets(clash);
+        Assert.Equal("op.fillet", used.Find(K("F"), View)!.Command);
+        Assert.Null(used.Clash());
+        Assert.DoesNotContain(used.Rows, r => r.Chord == K("F") && r.Context == KeyContext.View && r.Command != "op.fillet");
+        Assert.Empty(table.WithSet(KeySet.Swarf).UseTheSets(clash).WithSet(Set("fusion")).Clashes(Set("fusion")));
     }
 
     [Fact]
-    public void A_change_that_comes_back_to_the_sets_keys_is_forgotten_whatever_their_order()
+    public void Going_back_to_swarfs_own_asks_too_where_the_makers_key_keeps_swarfs_own_out()
+    {
+        // Given on the keys page under Fusion, X is taken from Construction and from Extend beneath it (so nothing is
+        // displaced there); Extend never had X before the maker's eyes, so going back to Swarf's own asks about it.
+        var given = KeyTable.For(KeyPlace.Default, Set("fusion")).Give("sketch.offset", KeyContext.Sketching, K("X"), add: true);
+        Assert.Empty(given.Displaced);
+        var asked = Assert.Single(given.Clashes(KeySet.Swarf));
+        Assert.Equal(("sketch.extend", "sketch.offset", true), (asked.Row.Command, asked.Holder, asked.Removed));
+        var sketching = new KeyLookup([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], true, false);
+        Assert.Equal("sketch.offset", given.WithSet(KeySet.Swarf).Find(K("X"), sketching)!.Command);
+        Assert.Equal("sketch.extend", given.WithSet(KeySet.Swarf).UseTheSets(asked).Find(K("X"), sketching)!.Command);
+
+        // Kept only as added (as a hand or an older Swarf might have written it): back to Swarf's own, whose X is
+        // Extend's, the maker's X would keep Extend's out, so it's asked.
+        var fusion = Mine(Set("fusion"), """{"format":2,"changes":[{"command":"sketch.offset","context":"sketching","add":[["X"]]}]}""");
+        var clash = Assert.Single(fusion.Clashes(KeySet.Swarf));
+        Assert.Equal(("sketch.extend", "sketch.offset", false, KeySource.SwarfsOwn), (clash.Row.Command, clash.Holder, clash.Removed, clash.Row.Source));
+        Assert.Equal("sketch.offset", fusion.WithSet(KeySet.Swarf).Find(K("X"), sketching)!.Command);
+        Assert.Equal("sketch.extend", fusion.WithSet(KeySet.Swarf).UseTheSets(clash).Find(K("X"), sketching)!.Command);
+    }
+
+    // The maker's changes the sweep tries: for every key of every set, given to another command, taken from its own
+    // command, and both; and the set's commands given another key.
+    private static IEnumerable<(string Name, Func<KeyTable, KeyTable> Change)> MakerChanges()
+    {
+        foreach (var row in KeySets.All.SelectMany(s => s.Rows).DistinctBy(r => (r.Chord, r.Context, r.Command)))
+        {
+            var other = row.Context == KeyContext.Sketching ? "sketch.slot" : row.Context == KeyContext.View ? "view.hide-picked" : "help.about";
+            yield return ($"{row.Chord.Text} to {other}", t => t.Give(other, row.Context, row.Chord, add: true));
+            yield return ($"{row.Chord.Text} from {row.Command}", t => t.Without(row.Command, row.Context, row.Chord));
+            yield return ($"{row.Command} changed to Ctrl+Alt+J", t => t.Give(row.Command, row.Context, K("Ctrl+Alt+J"), add: false));
+        }
+    }
+
+    [Fact]
+    public void No_key_is_ever_dead_or_doubled_across_every_set_and_a_sweep_of_the_makers_changes_either_answer()
+    {
+        var failures = new List<string>();
+        foreach (var from in KeySets.All)
+        {
+            foreach (var (name, change) in MakerChanges())
+            {
+                var made = change(KeyTable.For(KeyPlace.Default, from));
+                foreach (var to in KeySets.All)
+                {
+                    var clashes = made.Clashes(to);
+                    foreach (var (answer, table) in new[] { ("keep mine", made.WithSet(to)), ("use theirs", clashes.Aggregate(made.WithSet(to), (t, c) => t.UseTheSets(c))) })
+                    {
+                        var where = $"{from.Name} → {to.Name}, {name}, {answer}";
+                        if (table.Clash() is { } two)
+                        {
+                            failures.Add($"{where}: {two}");
+                        }
+
+                        // Dead: a key that would act with no change of the maker's acts for nobody, though the maker took
+                        // it from nobody.
+                        foreach (var row in table.SetRows.Where(r => !table.Rows.Any(n => n.Chord == r.Chord && n.Context == r.Context) &&
+                                                                     !table.Removed.Any(m => m.Chord == r.Chord && m.Context == r.Context)))
+                        {
+                            failures.Add($"{where}: {row.Chord.Text} ({row.Context}) acts for nobody");
+                        }
+
+                        if (answer == "use theirs")
+                        {
+                            foreach (var c in clashes.Where(c => !table.Rows.Any(r => r.Chord == c.Row.Chord && r.Context == c.Row.Context && r.Command == c.Row.Command)))
+                            {
+                                failures.Add($"{where}: {c.Row.Chord.Text} isn't {c.Row.Command}'s after using theirs");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures.Take(20)));
+    }
+
+    [Fact]
+    public void A_change_that_comes_back_to_the_layers_keys_is_forgotten()
     {
         var table = KeyTable.For(KeyPlace.Default, Set("fusion")).With("op.fillet", KeyContext.View, [K("F"), K("Shift+F")]);
         Assert.Empty(table.Changes);
         Assert.Equal("Shift+F or F", table.SetKeys("op.fillet"));
+        Assert.Empty(table.Give("op.fillet", KeyContext.View, K("J"), add: true).Without("op.fillet", KeyContext.View, K("J")).Changes);
     }
 
     // ----- Kept on this machine: the set's name and the maker's changes, never a copy of the set
@@ -345,22 +480,34 @@ public sealed class KeySetTests
         Assert.Equal("onshape", preferences.Get(KeyTable.SetPreference));
         Assert.Equal("", preferences.Get(KeyTable.Preference));
 
-        var changed = KeyTable.Read(preferences, KeyPlace.Default).Table.With("view.fit", KeyContext.View, [K("J")]);
+        var changed = KeyTable.Read(preferences, KeyPlace.Default).Table.Give("view.peel", KeyContext.View, K("J"), add: true);
         changed.Write(preferences);
-        Assert.Equal("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["J"]]}]}""", preferences.Get(KeyTable.Preference));
+        Assert.Equal("""{"format":2,"changes":[{"command":"view.peel","context":"view","add":[["J"]]}]}""", preferences.Get(KeyTable.Preference));
         Assert.Equal("onshape", KeyTable.Read(preferences, KeyPlace.Default).Table.KeySet.Name);
+        Assert.Equal("V or Y or J", KeyTable.Read(preferences, KeyPlace.Default).Table.Shown("view.peel"));
     }
 
     [Fact]
-    public void A_later_fix_to_a_set_reaches_a_maker_whose_preferences_are_untouched()
+    public void A_later_fix_to_a_set_reaches_a_command_the_maker_touched()
     {
-        // The same maker's change over two versions of one set: the set's rows come from the set, never the preferences.
+        // The set's Fit all key fixed from F6 to F7: a maker who added J to Fit all gets F7 beside it, as their change is
+        // only J.
         var before = KeySets.Read("fusion", """{"format":1,"set":"fusion","program":"Fusion","keys":[{"command":"view.fit","context":"view","keys":[["F6"]],"why":"w"}]}""", KeySets.Known);
         var after = KeySets.Read("fusion", """{"format":1,"set":"fusion","program":"Fusion","keys":[{"command":"view.fit","context":"view","keys":[["F7"]],"why":"w"}]}""", KeySets.Known);
-        var change = KeyTable.For(KeyPlace.Default, before).With("op.fillet", KeyContext.View, [K("J")]);
-        Assert.Equal("F or F6", change.Shown("view.fit"));
-        Assert.Equal("F or F7", change.WithSet(after).Shown("view.fit"));
-        Assert.Equal("J", change.WithSet(after).Shown("op.fillet"));
+        var touched = KeyTable.For(KeyPlace.Default, before).Give("view.fit", KeyContext.View, K("J"), add: true);
+        Assert.Equal("F or F6 or J", touched.Shown("view.fit"));
+        Assert.Equal("F or F7 or J", touched.WithSet(after).Shown("view.fit"));
+    }
+
+    [Fact]
+    public void Form_1_kept_by_builds_before_is_read_as_changes_over_swarfs_own()
+    {
+        var table = Mine(KeySet.Swarf, """{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]},{"command":"view.peel","context":"view","keys":[]}]}""");
+        Assert.Equal("Shift+J", table.Shown("view.fit"));
+        Assert.Null(table.Shown("view.peel"));
+        var fit = table.Changes.Single(c => c.Command == "view.fit");
+        Assert.Equal(["Shift+J"], fit.Add.Select(k => k.Text));
+        Assert.Equal(["F"], fit.Remove.Select(k => k.Text));
     }
 
     [Fact]
@@ -387,6 +534,10 @@ public sealed class KeySetTests
     [InlineData("""{"command":"view.fit","context":"view","keys":[["F"]],"why":"w"}""", "in Swarf's own keys already")]
     [InlineData("""{"command":"view.fit","context":"view","keys":[["V","F"]],"why":"w"}""", "a key after a key")]
     [InlineData("""{"command":"view.fit","context":"view","keys":[["F6"]]}""", "its keys and why")]
+    [InlineData("""{"command":5,"context":"view","keys":[["F6"]],"why":"w"}""", "its keys and why")]
+    [InlineData("""{"command":"view.fit","context":"view","keys":[["F6"]],"why":3}""", "its keys and why")]
+    [InlineData("""{"command":"view.fit","context":2,"keys":[["F6"]],"why":"w"}""", "its keys and why")]
+    [InlineData("""{"command":"view.fit","context":"view","keys":[[6]],"why":"w"}""", "isn't one key")]
     public void A_row_a_set_cant_use_is_said_and_the_rest_of_the_set_loads(string bad, string said)
     {
         var set = KeySets.Read("fusion", $$"""{"format":1,"set":"fusion","program":"Fusion","keys":[{{bad}},{"command":"op.fillet","context":"view","keys":[["F"]],"why":"w"}]}""",
@@ -410,6 +561,10 @@ public sealed class KeySetTests
     [InlineData("not json")]
     [InlineData("""{"format":2,"set":"fusion","program":"Fusion","keys":[]}""")]
     [InlineData("""{"format":1,"set":"onshape","program":"Onshape","keys":[]}""")]
+    [InlineData("""{"format":"1","set":"fusion","program":"Fusion","keys":[]}""")]
+    [InlineData("""{"format":1,"set":7,"program":"Fusion","keys":[]}""")]
+    [InlineData("""{"format":1.5,"set":"fusion","program":"Fusion","keys":[]}""")]
+    [InlineData("""[]""")]
     public void A_sets_file_that_cant_be_read_is_said_and_gives_no_keys(string json)
     {
         var set = KeySets.Read("fusion", json, KeySets.Known);

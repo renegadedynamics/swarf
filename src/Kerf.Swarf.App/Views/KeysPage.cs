@@ -43,7 +43,7 @@ public sealed class KeysPage : UserControl
     // A set chosen whose keys clash with the maker's own, waiting for the answer (D8): view state of the page only, never
     // the store's, so nothing waits on it; closing the page or choosing again leaves the keys as they were. With one by
     // one, which clashes are to be the set's.
-    private (KeySet Set, IReadOnlyList<SetClash> Clashes, HashSet<SetClash>? OneByOne)? _asking;
+    private (KeySet Set, IReadOnlyList<KeyClash> Clashes, HashSet<KeyClash>? OneByOne)? _asking;
 
     // What was said under the choice when a set was chosen: its keys this head refuses, said once (D6).
     private string? _setSaid;
@@ -193,7 +193,7 @@ public sealed class KeysPage : UserControl
     }
 
     /// <summary>The clashes of a set chosen with the maker's own keys, while the page asks about them (D8), else null.</summary>
-    public IReadOnlyList<SetClash>? Asking => _asking?.Clashes;
+    public IReadOnlyList<KeyClash>? Asking => _asking?.Clashes;
 
     /// <summary>Chooses a key set (as the choice does): with no clash with the maker's own keys it is used at once; with
     /// some, the page asks first, Keep mine the default, and nothing changes until it's answered.</summary>
@@ -218,8 +218,13 @@ public sealed class KeysPage : UserControl
 
         _asking = (set, clashes, null);
         Show();
-        Announcer.Say(this, $"Keys as in {set.Program} clash with {clashes.Count} of your own. Keep mine, use the set's, or choose one by one.");
+        Announcer.Say(this, $"{Asked(set)} clash with {clashes.Count} of your own. Keep mine, use {Theirs(set)}, or choose one by one.");
     }
+
+    // The keys a choice brings, as the question names them, and what using them is called.
+    private static string Asked(KeySet set) => set.IsSwarfsOwn ? "Swarf's own keys" : $"Keys as in {set.Program}";
+
+    private static string Theirs(KeySet set) => set.IsSwarfsOwn ? "Swarf's own" : "the set's";
 
     // The set used, its keys this head refuses said once under the choice (D6), as well as listed below.
     private void UseSet(KeySet set, KeyTable table)
@@ -238,7 +243,7 @@ public sealed class KeysPage : UserControl
     }
 
     // The answer to the question: every clash the maker's way, every one the set's, or those chosen one by one.
-    private void Answer(Func<SetClash, bool> theSets)
+    private void Answer(Func<KeyClash, bool> theSets)
     {
         if (_asking is not { } asking)
         {
@@ -360,10 +365,11 @@ public sealed class KeysPage : UserControl
     private string Key(KeyChord chord) => Ui.Keys(chord.Label(_labels));
 
     // The choice, the line under it made from the set's rows (so it never says other than they do), and the question.
+    // While a question waits, the choice shows the set in force, as nothing has changed yet.
     private void ShowSet(KeyTable table)
     {
         _settingSet = true;
-        var shown = _asking?.Set ?? table.KeySet;
+        var shown = table.KeySet;
         _set.SelectedIndex = KeySets.All.ToList().FindIndex(k => k.Name == shown.Name);
         _settingSet = false;
         _setWords.Text = SetWords(shown) + (_setSaid is null ? "" : " " + _setSaid);
@@ -374,20 +380,26 @@ public sealed class KeysPage : UserControl
         _setQuestion.Children.Clear();
         if (_asking is { } asking)
         {
-            var question = Ui.Text($"Keys as in {asking.Set.Program} give keys your own keep:", Tokens.TextSmall, Tokens.Warning);
+            var question = Ui.Text($"{Asked(asking.Set)} give keys your own keep out:", Tokens.TextSmall, Tokens.Warning);
             question.TextWrapping = TextWrapping.Wrap;
-            question.Name = "KeySetClashes";
+            question.Name = "KeyKeyClashes";
             _setQuestion.Children.Add(question);
             foreach (var clash in asking.Clashes)
             {
-                var row = clash.SetRow;
+                var row = clash.Row;
                 var where = row.Context == KeyContext.Everywhere ? "" : $" ({KeyTable.Said(row.Context)})";
-                var words = clash.Holder is { } holder
-                    ? $"{Key(row.Chord)}{where}: {Title(row.Command)} in the set; yours gives it to {Title(holder)}."
-                    : $"{Key(row.Chord)}{where}: {Title(row.Command)} in the set; your own keys for {Title(row.Command)} leave it out.";
+                var from = row.Source == KeySource.Set ? $"as in {asking.Set.Program}" : "Swarf's own";
+                var yours = (clash.Holder, clash.Removed) switch
+                {
+                    ({ } holder, true) => $"you took it from {Title(row.Command)} and gave it to {Title(holder)}",
+                    ({ } holder, false) => $"yours gives it to {Title(holder)}",
+                    _ => $"you took it from {Title(row.Command)}",
+                };
+                var words = $"{Key(row.Chord)}{where}: {Title(row.Command)}, {from}; {yours}.";
                 if (asking.OneByOne is { } chosen)
                 {
-                    var box = new CheckBox { Content = words + " Use the set's", IsChecked = chosen.Contains(clash) }.Named($"Use the set's {row.Chord.Text}");
+                    var use = $"Use {Theirs(asking.Set)}";
+                    var box = new CheckBox { Content = $"{words} {use}", IsChecked = chosen.Contains(clash) }.Named($"{use} {row.Chord.Text}");
                     box.IsCheckedChanged += (_, _) =>
                     {
                         if (box.IsChecked == true)
@@ -417,7 +429,7 @@ public sealed class KeysPage : UserControl
             else
             {
                 buttons.Children.Add(Ui.Button("Keep mine", () => Answer(_ => false), accent: true).Named("Keep mine"));
-                buttons.Children.Add(Ui.Button("Use the set's", () => Answer(_ => true)).Named("Use the set's"));
+                buttons.Children.Add(Ui.Button($"Use {Theirs(asking.Set)}", () => Answer(_ => true)).Named($"Use {Theirs(asking.Set)}"));
                 buttons.Children.Add(Ui.Button("Choose one by one", () =>
                 {
                     _asking = asking with { OneByOne = [] };
@@ -568,7 +580,9 @@ public sealed class KeysPage : UserControl
 
         foreach (var a in table.Aside)
         {
-            Line($"{Key(a.Chord)}, your key for {Title(a.Command)} in {KeyTable.Said(a.Context)}, isn't used here: {a.Why}. It's kept, for where it can be. " +
+            // The context is left out where the command's name says it already ("… in the view").
+            var where = Title(a.Command).EndsWith(KeyTable.Said(a.Context), StringComparison.Ordinal) ? "" : $" in {KeyTable.Said(a.Context)}";
+            Line($"{Key(a.Chord)}, your key for {Title(a.Command)}{where}, isn't used here: {a.Why}. It's kept, for where it can be. " +
                  $"Instead: {Instead(a)}.");
         }
 
@@ -656,6 +670,23 @@ public sealed class KeysPage : UserControl
             went.TextWrapping = TextWrapping.Wrap;
             went.Name = "KeysGivenAway";
             block.Children.Insert(2, went);
+        }
+
+        // A key of the set's in a narrower context hides this command's there: said, with where it still acts.
+        foreach (var hidden in table.Hidden.Where(h => h.Hidden.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command) && !h.Hidden.Quiet))
+        {
+            var hiding = Key(hidden.By.Chord);
+            var by = Title(hidden.By.Command);
+            var words = hidden.By.Context switch
+            {
+                KeyContext.Sketching => $"In sketch mode {hiding} is {by}'s, {table.KeySet.Said}; outside sketch mode it stays this command's.",
+                _ when KeyTable.OnlyInTheView(hidden.By.Chord) => $"With the 3D view focused {hiding} is {by}'s, {table.KeySet.Said}; elsewhere it stays this command's.",
+                _ => $"With the view or the graph focused {hiding} is {by}'s, {table.KeySet.Said}; elsewhere it stays this command's.",
+            };
+            var line = Ui.Text(words, Tokens.TextSmall, Tokens.Muted);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = "KeysHidden";
+            block.Children.Insert(2, line);
         }
 
         if (_said is { } said && said.Command == command)

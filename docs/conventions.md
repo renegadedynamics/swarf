@@ -3609,7 +3609,7 @@ written inline in an argument.
     Cmd+M on macOS, the Windows key's chords on Windows, Alt+F1 to F8 on GNOME. **A set that uses a key a head refuses
     still loads there**: the keys page says which key and offers another way in (SOLIDWORKS's Ctrl+1 in the browser:
     Shift+1). *Done* (keys step 1): `KeyTable.Fixed(chord, context, head, platform)`; the VS Code viewer's head is in the table, though the viewer has no keys yet.
-    *Added* (keys step 4, 2 December 2026, *proposed*, agreed by the directing session): **F5 and F6**, with any keys held,
+    *Added* (keys step 4, 2 December 2026, *proposed* (the directing session's ruling, for the owner)): **F5 and F6**, with any keys held,
     are the browsers' and the VS Code viewer's (reload, the address bar), as Fusion's F6 showed; on a Mac, **Cmd+Shift+3, 4
     and 5** (screenshots) and **Cmd+`** (with or without Shift: the program's next window) are macOS's (Cmd+Tab and
     Cmd+Option+Esc were fixed already, as Tab's and Esc's). A key of the maker's own that one of these now refuses is set
@@ -3694,7 +3694,10 @@ written inline in an argument.
       its others changed, its fixed ones shown as fixed and never taken away.
     - **Kept** (D4, D8): `keys.set` (`swarf`; with keys step 4 also `fusion`, `onshape`, `solidworks` and `freecad`), `keys.single-letters` (`on` or `off`), and `keys`, the
       maker's changes as JSON: `{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}`,
-      each replacing a command's keys in a context over the set's (`[]` for none). A key is a list of chords, so a two-key
+      each replacing a command's keys in a context over the set's (`[]` for none). *Changed* (keys step 4, review round
+      1, the directing session's ruling): form 2 keeps what each change **adds** and **takes away** relative to the keys
+      below it, `{"format":2,"changes":[{"command":"view.fit","context":"view","add":[["Shift+J"]],"remove":[["F"]]}]}`,
+      so no change is a copy of Swarf's own or a set's keys; form 1 is still read, as changes over Swarf's own. A key is a list of chords, so a two-key
       entry can be written later without a change of format. **Nothing kept is lost** (the review, round 2): a value
       that isn't the form at all (the tab-separated form of builds before this, which no release wrote: 0.1 keeps no keys;
       another format) is moved untouched to `keys.unread`, said, and Swarf's own are used; the keys page offers to forget
@@ -3922,25 +3925,40 @@ written inline in an argument.
     Swarf runs, a one-character key everywhere, a key two commands are given, a key the command has in Swarf's own already,
     or a two-key entry is set aside whole and said at start, the rest of the set used; a file that can't be read at all
     gives no keys and is said. A test reads every set and requires nothing set aside.
-  - **The layers**: Swarf's own rows, less each key the set gives **another** command in the same context (a key of
-    Swarf's own the set doesn't take stays, point 2); then the set's rows this head and platform let it have; then the
-    maker's changes over those, as before. A set's key in the view never takes a key of everywhere's: SOLIDWORKS's and
-    FreeCAD's Space shadow the palette's only with the 3D view itself focused. Onshape's Shift+I isolates in the view and
-    the set gives Pattern in a line Shift+I in sketch mode, so it stays that there. Its I and Shift+M in a sketch hide
-    measuring's there, as its table says.
+  - **The layers** (redesigned in review round 1, the directing session's ruling): the layer below is Swarf's own rows
+    and the set's rows this head and platform let it have. The maker's changes are kept as keys **added** and keys
+    **taken away** relative to it (form 2 of `keys`), never a command's whole list, so another set chosen, or a fix to a
+    set, reaches every key the maker didn't touch. The maker's taking away is applied, then their added keys, which win
+    over any of the layer's (D8); **only then** does a key of the set's take Swarf's own key from another command in the
+    same context, and only while that key of the set's is still in force, so taking the set's key away gives Swarf's own
+    back and no key is ever left acting for nobody. A command keeps Swarf's own keys the set doesn't take (point 2).
+    Giving a key to a command takes it from every other command with it there, Swarf's own beneath a set's included, so
+    nothing is displaced by it. A set's key in a narrower context **hides** a wider one's there (SOLIDWORKS's and
+    FreeCAD's Space in the view over the palette's, with the 3D view itself focused; Onshape's I and Shift+M in a sketch
+    over measuring's, G and M over the view's G and Move; Fusion's F in a sketch over its F in the view), and the keys
+    page says so under the hidden command (`KeyTable.Hidden`). Onshape's Shift+I isolates in the view and the set gives
+    Pattern in a line Shift+I in sketch mode, so it stays that there.
+  - **Fusion's F in a sketch** fillets a corner (`sketch.fillet`), as F fillets in the view (*proposed*, the directing
+    session's ruling, review round 1, for the owner: beyond the Fusion table above, so that F in sketch mode doesn't
+    reach the 3D Fillet, which refuses there, where Swarf's own F fitted all). A test holds that no set's key in the view
+    turns a key that worked in sketch mode into an operation that refuses there.
   - **A key a head refuses** (`KeyTable.SetAside`): not in force, listed on the keys page with **another way in** (the
     command's other keys in force; else the mouse's way, `SwarfKeys.MouseWays`, such as "a double click of the middle
     button" for Fit all; else its name in the palette), and said once under the choice when the set is chosen, **not at
     every start**, as a head's limit isn't a fault and each browser chooses its own set. Expected, and held so by a test:
     SOLIDWORKS's Ctrl+1 to 8 and Fusion's F6 in the browsers and the VS Code viewer; Onshape's Ctrl+arrows on a Mac and in
     the VS Code viewer.
-  - **A clash with the maker's own keys** (D8) is a key the new set gives that the maker's changes keep out of force:
-    (a) the maker gave that key there to another command; (b) the maker changed that command's keys there, leaving it
-    out. Going back to Swarf's own has no keys of its own, so it never asks. The keys page asks under the choice, listing
-    each: **Keep mine** (the default), **Use the set's**, **Choose one by one** (a tick for each to be the set's, then
-    **Done**), and **Leave the keys as they were**. Using the set's moves one key only: (a) taken from the maker's other
-    command; (b) added to the maker's keys for the set's command. The question is the page's own view state, never the
-    store's: closing the page or choosing again while it's asked changes nothing, and the choice shows the set in force.
+  - **A clash with the maker's own keys** (D8), found the same way on any change of set, Swarf's own included: a key of
+    the new layer below that would act with no change of the maker's, which the maker's own keys keep out and didn't
+    keep out before: (a) the maker gave that key there to another command, (b) the maker took it from its command, or
+    both at once (one clash). The keys page asks under the choice, listing each: **Keep mine** (the default), **Use the
+    set's** (**Use Swarf's own** when going back to it), **Choose one by one** (a tick for each, then **Done**), and
+    **Leave the keys as they were**. Using theirs moves one key only: taken from the maker's other command, and given back
+    to its own where the maker took it away. A test sweeps every set to every set with the maker's changes to every key
+    of every set, either answer, and finds no key acting for two commands and none acting for nobody but where the maker
+    took it away. The question is the page's own view state, never the
+    store's: closing the page or choosing again while it's asked changes nothing, and the choice shows the set in force
+    while it's asked.
   - **Each key's source** on the keys page: ", your own" always on a key the maker gave; ", Swarf's own" and ", as in
     Fusion" only while a set is chosen. A key of Swarf's own the set gave away is said under its command ("F is Fillet's,
     as in Fusion (the view)"). **The line under the choice is made from the set's rows** ("As in Fusion: in the view, F

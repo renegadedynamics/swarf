@@ -251,12 +251,13 @@ public sealed class KeySetsUiTests
         Assert.Contains("Shift+J, the view, your own", fit.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text, StringComparison.Ordinal);
         Assert.Equal("fusion", preferences.Get(KeyTable.SetPreference));
 
-        // Going back to Swarf's own keeps the maker's key, and asks nothing.
+        // Going back to Swarf's own keeps the maker's key, and asks nothing: Fit all's F, which the set had taken and
+        // the maker never saw, is Fit all's again beside it, as the change keeps only what the maker did.
         page.ChooseSet("swarf");
         await Settle(view);
         Assert.Null(page.Asking);
         Assert.Equal("swarf", preferences.Get(KeyTable.SetPreference));
-        Assert.Equal("Shift+J", Command(view, "view.fit").Shortcut);
+        Assert.Equal("F or Shift+J", Command(view, "view.fit").Shortcut);
         window.Close();
     }
 
@@ -318,9 +319,9 @@ public sealed class KeySetsUiTests
     [AvaloniaFact]
     public async Task Clashes_chosen_one_by_one_move_only_the_keys_ticked()
     {
-        // (a) F given to Hide or show what's picked; (b) Fit all's keys made J, leaving out Fusion's F6.
+        // (a) F given to Hide or show what's picked; (b) Fusion's F6 taken from Fit all (kept from an earlier choice of it).
         var preferences = Kept("swarf", """
-            {"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["J"]]},{"command":"view.hide-picked","context":"view","keys":[["F"]]}]}
+            {"format":2,"changes":[{"command":"view.fit","context":"view","add":[["J"]],"remove":[["F"],["F6"]]},{"command":"view.hide-picked","context":"view","add":[["F"]]}]}
             """);
         var (window, view) = Open(preferences);
         await PlateAndSketch(view);
@@ -336,8 +337,37 @@ public sealed class KeySetsUiTests
         Click(view, "Done choosing one by one");
         await Settle(view);
         Assert.Equal("fusion", view.Keys.KeySet.Name);
-        Assert.Equal("J or F6", Command(view, "view.fit").Shortcut); // the set's F6, ticked
+        Assert.Equal("F6 or J", Command(view, "view.fit").Shortcut); // the set's F6, ticked
         Assert.Equal("view.hide-picked", view.Keys.Holder(KeyChord.Parse("F")!, KeyContext.View)!.Command); // F kept, unticked
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_a_sets_narrower_key_hides_is_said_under_its_command()
+    {
+        var (window, view) = Open(Kept("solidworks"));
+        await PlateAndSketch(view);
+        view.ShowKeys();
+        await Settle(view);
+        var palette = view.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "KeysRow.app.palette");
+        var hidden = palette.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysHidden").Text!;
+        Assert.StartsWith("With the 3D view focused Space is Choose a view…'s, as in SOLIDWORKS", hidden, StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Fusions_F_in_sketch_mode_fillets_a_corner_not_the_3d_fillet()
+    {
+        var (window, view) = Open(Kept("fusion"));
+        var (_, sketch) = await PlateAndSketch(view);
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settle(view);
+        FocusView(view);
+        view.LastKeyCommand = null;
+        Press(window, KeyChord.Parse("F")!);
+        await Settle(view);
+        Assert.Equal("sketch.fillet", view.LastKeyCommand);
+        Assert.NotNull(view.Store.State.Sketching);
         window.Close();
     }
 
@@ -407,7 +437,7 @@ public sealed class KeySetsUiTests
         view.ShowKeys();
         await Settle(view);
         var aside = Assert.Single(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "KeysAside").Text!;
-        Assert.Contains("F6, your key for Fit the model in the view in the view, isn't used here: F6 is the browser's", aside, StringComparison.Ordinal);
+        Assert.Contains("F6, your key for Fit the model in the view, isn't used here: F6 is the browser's", aside, StringComparison.Ordinal);
         Assert.EndsWith("Instead: a double click of the middle button.", aside, StringComparison.Ordinal);
         window.Close();
     }

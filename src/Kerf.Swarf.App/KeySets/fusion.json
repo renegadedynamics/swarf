@@ -6,6 +6,7 @@
     { "command": "op.fillet", "context": "view", "keys": [["F"]], "why": "Fusion's F fillets; Fit all then has F6" },
     { "command": "view.fit", "context": "view", "keys": [["F6"]], "why": "Fusion fits all with F6 (on the desktop: the browsers take F6)" },
     { "command": "sketch.construction", "context": "sketching", "keys": [["X"]], "why": "Fusion's X makes construction; Extend then has no key, as in Fusion" },
+    { "command": "sketch.fillet", "context": "sketching", "keys": [["F"]], "why": "Fusion's F in a sketch fillets a corner, as F fillets in the view (beyond C15's table, proposed)" },
     { "command": "sketch.model-edge", "context": "sketching", "keys": [["P"]], "why": "Fusion's P brings a model edge into the sketch; Point then has no key" }
   ]
 }

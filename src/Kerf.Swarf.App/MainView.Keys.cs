@@ -228,16 +228,16 @@ public sealed partial class MainView
         return new KeyLookup(contexts, model, BackspaceDeletesNode, view);
     }
 
+    /// <summary>The command the last key pressed was looked up to (for tests: each row of each set pressed is seen to
+    /// reach its own command, past the modal owners and the focus rule).</summary>
+    internal string? LastKeyCommand { get; set; }
+
     /// <summary>
     /// Runs the command a key's row names, as every way in runs a command (C15's command of one shape): the window's own
     /// commands first, then the palette's, each saying its reason where it can't be done now. A row for a command that
     /// isn't here now (a head's own, or one Swarf hasn't got) says so. False where the key was the window's own and found
     /// nothing to do (Enter with nothing to keep, open or name), so it travels on.
     /// </summary>
-    /// <summary>The command the last key pressed was looked up to (for tests: each row of each set pressed is seen to
-    /// reach its own command, past the modal owners and the focus rule).</summary>
-    internal string? LastKeyCommand { get; set; }
-
     private bool RunKey(KeyRow row)
     {
         LastKeyCommand = row.Command;

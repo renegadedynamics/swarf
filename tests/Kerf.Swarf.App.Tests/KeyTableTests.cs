@@ -367,8 +367,9 @@ public sealed class KeyTableTests
         table.Write(preferences);
         Assert.Equal("swarf", preferences.Get(KeyTable.SetPreference));
         Assert.Equal("off", preferences.Get(KeyTable.SingleLettersPreference));
-        Assert.Equal("""{"format":1,"changes":[{"command":"node.duplicate","context":"everywhere","keys":[["Ctrl+Shift+D"]]},""" +
-                     """{"command":"view.fit","context":"view","keys":[["F"],["Shift+J"]]},{"command":"view.peel","context":"view","keys":[]}]}""",
+        // Kept as what each change adds to and takes from the keys below it (keys step 4), never a copy of them.
+        Assert.Equal("""{"format":2,"changes":[{"command":"node.duplicate","context":"everywhere","add":[["Ctrl+Shift+D"]],"remove":[["Ctrl+D"]]},""" +
+                     """{"command":"view.fit","context":"view","add":[["Shift+J"]]},{"command":"view.peel","context":"view","remove":[["V"]]}]}""",
                      preferences.Get(KeyTable.Preference));
         var (read, problems, unread) = KeyTable.Read(preferences, KeyPlace.Default);
         Assert.Empty(problems);
@@ -394,7 +395,7 @@ public sealed class KeyTableTests
     [Theory]
     [InlineData("nonsense", "they aren't in the form Swarf keeps them in")]
     [InlineData("view.fit\tShift+J\n", "older form")]
-    [InlineData("""{"format":2,"changes":[]}""", "form 2")]
+    [InlineData("""{"format":3,"changes":[]}""", "form 3")]
     [InlineData("""{"changes":[]}""", "they aren't in the form")]
     public void A_value_that_isnt_the_form_at_all_is_handed_back_untouched_to_be_set_aside_and_swarfs_own_used(string kept, string why)
     {
@@ -567,7 +568,7 @@ public sealed class KeyTableTests
     {
         var keys = KeyTable.Defaults.Give("node.copy", KeyContext.Everywhere, K("Ctrl+Shift+J"), add: true);
         Assert.Equal("Ctrl+C or Ctrl+Shift+J", keys.Shown("node.copy"));
-        Assert.Equal(["Ctrl+Shift+J"], Assert.Single(keys.Changes).Keys.Select(k => k.Text));
+        Assert.Equal(["Ctrl+Shift+J"], Assert.Single(keys.Changes).Add.Select(k => k.Text));
         var changed = KeyTable.Defaults.Give("node.copy", KeyContext.Everywhere, K("Ctrl+Shift+J"), add: false);
         Assert.Equal("Ctrl+C or Ctrl+Shift+J", changed.Shown("node.copy")); // Change keeps the fixed key
         Assert.Equal("Ctrl+C", changed.Without("node.copy", KeyContext.Everywhere, K("Ctrl+Shift+J")).Shown("node.copy"));
@@ -600,7 +601,7 @@ public sealed class KeyTableTests
         Assert.Equal("help.welcome", Assert.Single(table.Aside).Command);
         Assert.Single(problems);
         var added = table.Give("help.welcome", KeyContext.Everywhere, K("Ctrl+Alt+M"), add: true);
-        Assert.Equal(["Ctrl+Alt+J", "Ctrl+Alt+M"], added.Changes.Single(c => c.Command == "help.welcome").Keys.Select(k => k.Text));
+        Assert.Equal(["Ctrl+Alt+J", "Ctrl+Alt+M"], added.Changes.Single(c => c.Command == "help.welcome").Add.Select(k => k.Text));
         Assert.Equal(("help.welcome", "Ctrl+Alt+J"), (Assert.Single(added.Aside).Command, added.Aside[0].Chord.Text));
         Assert.Equal("Ctrl+Alt+M", added.Shown("help.welcome"));
 
