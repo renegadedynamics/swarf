@@ -19,7 +19,28 @@ public sealed class UnconfirmedFigureTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static void Unconfirmable(Action action) => Kerf.Swarf.Tests.KerfConfirmsNothing.While(action);
+    private static void Unconfirmable(Action action) => Kerf.Swarf.Tests.KerfConfirmsNothing.While(() => OnApp(action));
+
+    // Whether this thread is, just now, the app's: set only while the test itself asks, as the app would. A thread's id
+    // can't say so: the test runs on a pool thread, and once it awaits, the measure it started may run on that same
+    // thread, with that same id, and be taken for the app (it failed so, once, under the thread sweep).
+    [ThreadStatic] private static bool asApp;
+
+    private static T OnApp<T>(Func<T> asked)
+    {
+        var was = asApp;
+        asApp = true;
+        try
+        {
+            return asked();
+        }
+        finally
+        {
+            asApp = was;
+        }
+    }
+
+    private static void OnApp(Action asked) => OnApp(() => { asked(); return 0; });
 
     private static Diagnostic Doubt(Volumes.Figure figure)
     {
@@ -92,7 +113,7 @@ public sealed class UnconfirmedFigureTests
         var deadline = DateTime.UtcNow.AddSeconds(30);
         while (true)
         {
-            if (shown() is { } figure)
+            if (OnApp(shown) is { } figure)
             {
                 return figure;
             }
@@ -108,12 +129,11 @@ public sealed class UnconfirmedFigureTests
         // Every drawing asks (a graph row, the inspector): each asking re-ran Kerf's failing first try on the app's thread,
         // about 19 s each on NIST CTC-02 with PMI, until the figure landed.
         Part box = new Box(10, 10, 10);
-        var app = Environment.CurrentManagedThreadId;
         var tries = 0;
         using var release = new ManualResetEventSlim();
         Volumes.UsualStandIns.Add(box, () =>
         {
-            if (Environment.CurrentManagedThreadId == app)
+            if (asApp)
             {
                 tries++;
                 return ((Kerf.Topology.Shape)box.Shape).Volume; // Kerf's own failure, under its switch
@@ -156,18 +176,17 @@ public sealed class UnconfirmedFigureTests
         // rule (KerfFaults, C10), a fault in Swarf's own code (a null reference thrown in Swarf's) is never put on Kerf; a bug
         // in Kerf (engine.fault) is said as one; Kerf's refusal is said as Kerf's.
         Part box = new Box(10, 20, 10 + fault.Length);
-        var app = Environment.CurrentManagedThreadId;
         Exception Failing() => fault switch
         {
             "swarf" => new NullReferenceException("The stand-in's own null."),
             "kerf-bug" => Thrown(new DiagnosticCode(KerfFaults.Fault), "Kerf's own words of its fault."),
             _ => Thrown(new DiagnosticCode("measurement.failed"), "Kerf's own words of its refusal."),
         };
-        Volumes.UsualStandIns.Add(box, () => Environment.CurrentManagedThreadId == app ? ((Kerf.Topology.Shape)box.Shape).Volume : throw Failing());
+        Volumes.UsualStandIns.Add(box, () => asApp ? ((Kerf.Topology.Shape)box.Shape).Volume : throw Failing());
         Volumes.AreaStandIns.Add(box, () => throw Failing());
 
         Unconfirmable(() => Assert.Null(Volumes.Shown(box)));
-        Assert.Null(Volumes.ShownArea(box));
+        Assert.Null(OnApp(() => Volumes.ShownArea(box)));
         foreach (var figure in new[] { await Landed(() => Volumes.Shown(box)), await Landed(() => Volumes.ShownArea(box)) })
         {
             Assert.True(figure.Failed);
@@ -179,8 +198,8 @@ public sealed class UnconfirmedFigureTests
         }
 
         // Said failed again, not asked again; and never kept for work off the app's thread to decide by.
-        Assert.True(Volumes.Shown(box)!.Value.Failed);
-        Assert.True(Volumes.ShownArea(box)!.Value.Failed);
+        Assert.True(OnApp(() => Volumes.Shown(box))!.Value.Failed);
+        Assert.True(OnApp(() => Volumes.ShownArea(box))!.Value.Failed);
     }
 
     [Fact]
