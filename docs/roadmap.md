@@ -989,8 +989,9 @@ devices". The steps go in this order, each one lane's pull request or a few, and
 maker in the first hour, and what a reviewer tries first. All of it comes before 1.0; nothing else from that list was
 chosen. Where a convention governs an item, conventions.md has it in full.*
 
-- **"Coming from…" pages**, one for each program the keys and navigation work names (Fusion, Onshape, SOLIDWORKS,
-  FreeCAD, Tinkercad and Shapr3D, Blender, Plasticity): its ideas and Swarf's (a timeline and the graph, a component and
+- **"Coming from…" pages**, one for each program the keys and navigation work names, Fusion, Onshape, SOLIDWORKS,
+  FreeCAD, and Tinkercad and Shapr3D (one page) first; Blender and Plasticity before 1.0 if time allows, otherwise just
+  after (owner, 2 December 2026): its ideas and Swarf's (a timeline and the graph, a component and
   a body, a sketch's constraints and a count of what is free) as well as its keys. The key pages are keys step 5's; these
   hold both.
 - **STEP export guides** for Fusion, Onshape, SOLIDWORKS and FreeCAD: how to bring a part across as STEP, saying plainly
@@ -1003,7 +1004,8 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   of by name; the rebuild checked against FreeCAD's final shape, a mismatch loud. The owner decides from the write-up
   whether history ships before 1.0.
 - **STL units asked on every import** (C28): millimetres, inches or centimetres, Swarf's guess from the size chosen
-  already, the last answer the next default.
+  already, the last answer the next default. Where no one can be asked, an optional `units` argument, and without it
+  millimetres with a warning (owner, 2 December 2026).
 - **Sample models**, among them a **Gridfinity bin generator**, beside the examples Swarf ships.
 - **The website**, built on the guide's site: a landing page, downloads, an examples gallery, the Coming from… pages, the
   STEP export guides, and **What Swarf isn't (yet)**: 2D drawings, assemblies and relief from an image, each with why
@@ -1011,10 +1013,14 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
 - **Report a problem** (C23): one entry builds a zip (the document, the fault log, the versions), shows what it holds,
   opens the mail program on a message to swarf@renegadedynamics.co.uk with its subject and body filled in, and opens the
   zip's folder to attach by hand; the browser downloads the zip. Nothing is sent without the maker. The guide's
-  "Reporting a problem" page is changed to it now.
-- **Text ready for translation, in Swarf and in Kerf** (C31): every word a maker reads in resource files, a glossary
-  for each language keeping the vocabulary rules, codes and the file staying English. The first languages: German,
-  French, Spanish, Brazilian Portuguese, Italian, Polish, Japanese and Simplified Chinese, translated by AI and marked
+  "Reporting a problem" page is changed to it now. The document can be unticked, the log is shown in full, and the
+  entry sits in the palette, the Help menu, About Swarf and under each fault that is Swarf's or a bug in Kerf, never
+  under a refusal; when GitHub is back, an issue comes first and email stays for private documents (owner, 2 December
+  2026).
+- **Text ready for translation, in Swarf and in Kerf** (C31), **done last before 1.0** (owner, 2 December 2026): every
+  word a maker reads in resource files, a glossary for each language keeping the vocabulary rules, codes and the file
+  staying English; the app, Kerf's messages and the website before 1.0, the guide after. The first languages: German,
+  French, Spanish, Brazilian Portuguese, Italian, Polish, Dutch, Japanese, Simplified Chinese and Korean, translated by AI and marked
   Machine-translated in the app until a native speaker has reviewed each. Kerf's half is a request to Kerf.
 - **The tour**, growing out of phase 4's guided first project: offered at its end and from Help, optional, short, about
   eight stops (the graph, sketching, the main features, handles, Measure, Check fit, the print checks, export), each on
