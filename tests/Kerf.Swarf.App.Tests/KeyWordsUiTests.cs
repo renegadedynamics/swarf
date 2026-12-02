@@ -160,10 +160,8 @@ public sealed class KeyWordsUiTests
         Assert.True(named.Count == 0, "Words still name a key taken away:\n" + string.Join("\n", named));
     }
 
-    // The review's probe K: with nothing else changing, a key changed is named at once by the inspector's Suppressed, the
-    // graph's suppressed tag and the measure panel's Pin.
-    [AvaloniaFact]
-    public async Task A_key_changed_is_named_at_once_by_the_inspector_the_graph_and_the_measure_panel()
+    // The review's probe K: with nothing else changing, a key changed is named at once, by each of these.
+    private static async Task<(Window Window, MainView View, Node Plate, Node Other)> Suppressed()
     {
         var (window, view) = Open();
         var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
@@ -172,30 +170,67 @@ public sealed class KeyWordsUiTests
         view.Store.Dispatch(s => Commands.Suppress(Commands.Select(s, plate.Id), [plate.Id], true));
         view.Store.Dispatch(s => Commands.Select(s, plate.Id));
         await Settle(view);
-        string Tip(Control c) => ToolTip.GetTip(c) switch { string t => t, TextBlock { Text: { } t } => t, _ => "" };
-        Control Suppressed() => view.GetLogicalDescendants().OfType<Control>().First(c => c.Name == "Edit.suppressed");
-        Control Tag() => view.GetLogicalDescendants().OfType<Control>().First(c => c.Name?.StartsWith("Suppressed", StringComparison.Ordinal) == true && c is StackPanel);
-        Assert.Contains("(Ctrl+E)", Tip(Suppressed()), StringComparison.Ordinal);
-        Assert.Contains("or Ctrl+E.", Tip(Tag()), StringComparison.Ordinal);
-
         view.ShowKeys();
         await Settle(view);
-        var state = view.Store.State;
-        view.KeysPage!.Give("node.suppress-toggle", KeyChord.Parse("Ctrl+Shift+U")!);
-        view.KeysPage!.Give("measure.pin", KeyChord.Parse("Shift+J")!);
-        Dispatcher.UIThread.RunJobs();
-        Assert.Same(state, view.Store.State); // nothing else changed
-        Assert.Contains("(Ctrl+Shift+U)", Tip(Suppressed()), StringComparison.Ordinal);
-        Assert.Contains("or Ctrl+Shift+U.", Tip(Tag()), StringComparison.Ordinal);
+        return (window, view, plate, other);
+    }
 
+    private static string Tip(Control c) => ToolTip.GetTip(c) switch { string t => t, TextBlock { Text: { } t } => t, _ => "" };
+
+    private static Control Named(MainView view, Func<Control, bool> which) => view.GetLogicalDescendants().OfType<Control>().First(which);
+
+    // Gives a key with nothing else changing, as the keys page does.
+    private static void Give(MainView view, string command, string key)
+    {
+        var state = view.Store.State;
+        view.KeysPage!.Give(command, KeyChord.Parse(key)!);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(state, view.Store.State);
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_changed_is_named_at_once_by_the_inspectors_suppressed()
+    {
+        var (window, view, _, _) = await Suppressed();
+        Assert.Contains("(Ctrl+E)", Tip(Named(view, c => c.Name == "Edit.suppressed")), StringComparison.Ordinal);
+        Give(view, "node.suppress-toggle", "Ctrl+Shift+U");
+        Assert.Contains("(Ctrl+Shift+U)", Tip(Named(view, c => c.Name == "Edit.suppressed")), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_changed_is_named_at_once_by_the_graphs_suppressed_tag()
+    {
+        var (window, view, _, _) = await Suppressed();
+        static bool Tag(Control c) => c is StackPanel && c.Name?.StartsWith("Suppressed", StringComparison.Ordinal) == true;
+        Assert.Contains("or Ctrl+E.", Tip(Named(view, Tag)), StringComparison.Ordinal);
+        Give(view, "node.suppress-toggle", "Ctrl+Shift+U");
+        Assert.Contains("or Ctrl+Shift+U.", Tip(Named(view, Tag)), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_changed_is_named_at_once_by_the_measure_panels_pin()
+    {
+        var (window, view, _, other) = await Suppressed();
         view.Store.Dispatch(s => Commands.Select(s, other.Id));
         await Settle(view);
-        var pin = view.GetLogicalDescendants().OfType<Button>().First(b => b.Name == "Measure.pin");
-        Assert.Equal("Shift+J", AutomationProperties.GetAcceleratorKey(pin));
-        view.KeysPage!.Give("measure.pin", KeyChord.Parse("Shift+K")!);
-        Dispatcher.UIThread.RunJobs();
-        pin = view.GetLogicalDescendants().OfType<Button>().First(b => b.Name == "Measure.pin");
-        Assert.Equal("Shift+K", AutomationProperties.GetAcceleratorKey(pin));
+        Assert.Equal("M", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
+        Give(view, "measure.pin", "Shift+K");
+        Assert.Equal("Shift+K", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_changed_is_named_at_once_by_the_views_own_toggles_and_show_all()
+    {
+        var (window, view, _, _) = await Suppressed();
+        Assert.Equal("5", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Orthographic")));
+        Assert.Contains("(Q focuses)", Tip(Named(view, c => c.Name == "ShowAll")), StringComparison.Ordinal);
+        Give(view, "view.orthographic", "Shift+O");
+        Give(view, "view.focus", "Shift+Q");
+        Assert.Equal("Shift+O", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Orthographic")));
+        Assert.Contains("(Shift+Q focuses)", Tip(Named(view, c => c.Name == "ShowAll")), StringComparison.Ordinal);
         window.Close();
     }
 
@@ -225,6 +260,17 @@ public sealed class KeyWordsUiTests
         view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+K")!);
         Dispatcher.UIThread.RunJobs();
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+K), Shift adding", StringComparison.Ordinal) == true);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_message_naming_a_key_by_a_placeholder_names_the_makers_key()
+    {
+        var (window, view) = Open();
+        await Settle(view);
+        view.ShowMessage($"Point at one and {KeyText.Press("view.focus")}.", error: false);
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Point at one and press Q.");
         window.Close();
     }
 
