@@ -77,7 +77,7 @@ public sealed class Palette : UserControl
     private List<PaletteFound> _shown = [];
 
     // Whether the next text typed may be the character of the key that opened the palette (the "k" of Ctrl+K, the
-    // Space). In the multithreaded browser build a key is handled on the UI thread after the browser has already
+    // Space, the view's S). In the multithreaded browser build a key is handled on the UI thread after the browser has already
     // turned it into text, and that text arrives once the palette has the focus. It's the opening key's echo only if
     // no key has come down in the box first: a key typed on purpose always does.
     private bool _openingEcho;
@@ -114,7 +114,9 @@ public sealed class Palette : UserControl
         _search.AddHandler(KeyDownEvent, (_, _) => _openingEcho = false, RoutingStrategies.Tunnel, handledEventsToo: true);
         _search.AddHandler(TextInputEvent, (_, e) =>
         {
-            if (_openingEcho && e.Text is "k" or "K" or " ")
+            // The opening key's own character, whichever key it is (Ctrl+K's k, Space, the view's S, or a key the maker
+            // gave the palette): it is the echo only while no key has come down in the box.
+            if (_openingEcho && e.Text is { Length: 1 })
             {
                 e.Handled = true;
             }

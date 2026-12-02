@@ -199,11 +199,11 @@ public sealed class SketchRoughEdgesTests
     }
 
     [AvaloniaFact]
-    public async Task The_tangent_arc_tool_is_on_the_bar_and_T_and_its_preview_follows_the_pointer()
+    public async Task The_tangent_arc_tool_is_on_the_bar_and_Shift_A_and_its_preview_follows_the_pointer()
     {
         var view = await Sketching(OneLine);
         var window = (Window)TopLevel.GetTopLevel(view)!;
-        window.KeyPress(Key.T, RawInputModifiers.None, PhysicalKey.T, "t");
+        window.KeyPress(Key.A, RawInputModifiers.Shift, PhysicalKey.A, "A"); // Onshape's (the common core's; it was T)
         await Settle(view);
         Assert.Equal(SketchTool.TangentArc, view.Store.State.Sketching!.Tool);
         Assert.True(Find<ToggleButton>(view, "SketchTangentArc").IsChecked);

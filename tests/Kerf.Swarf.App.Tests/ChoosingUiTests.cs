@@ -307,6 +307,7 @@ public sealed class ChoosingUiTests
         await Settle(view);
         var kept = Selector(view.Store.State, fillet).Steps;
 
+        view.Graph.Focus(); // the graph's arrows: in the 3D view itself they turn it (D6)
         await Press(window, view, Key.Up, PhysicalKey.ArrowUp); // the box, the node above
         Assert.Equal(box.Id, view.Store.State.Selected);
         Assert.Null(view.Store.State.Choosing);
@@ -320,6 +321,7 @@ public sealed class ChoosingUiTests
         await Settle(view);
         var second = view.Store.State.Selected!.Value;
         await Press(window, view, Key.Escape, PhysicalKey.Escape);
+        view.Graph.Focus(); // the graph's arrows: in the 3D view itself they turn it (D6)
         await Press(window, view, Key.Up, PhysicalKey.ArrowUp);
         await Press(window, view, Key.Down, PhysicalKey.ArrowDown);
         Assert.Equal(second, view.Store.State.Selected);
@@ -365,8 +367,9 @@ public sealed class ChoosingUiTests
         ClickEdge(view, part, top[0]);
         await Settle(view);
 
-        // M leaves choosing, keeping the rule, and pins nothing: the picks were the selector's, not a measurement.
-        await Press(window, view, Key.M, PhysicalKey.M);
+        // I (pinning, the common core's; it was M) leaves choosing, keeping the rule, and pins nothing: the picks were the
+        // selector's, not a measurement.
+        await Press(window, view, Key.I, PhysicalKey.I);
         Assert.Null(view.Store.State.Choosing);
         Assert.NotNull(Selector(view.Store.State, fillet).Steps);
         Assert.Empty(view.Model.Measures.Pinned);
@@ -377,7 +380,7 @@ public sealed class ChoosingUiTests
         ClickFace(view, filleted, Selected(filleted, Selects.Faces, ".GroupBy(Axis.Z).Last()")[0]);
         await Settle(view, () => view.Model.Measures.Current is { Problem: null } m && !m.Headline.Contains('…'));
         Assert.Single(view.Store.State.Picked);
-        await Press(window, view, Key.M, PhysicalKey.M);
+        await Press(window, view, Key.I, PhysicalKey.I);
         Assert.Single(view.Model.Measures.Pinned);
 
         // Choosing again, then a sketch from the palette: sketch mode takes over and choosing ends.
@@ -699,6 +702,7 @@ public sealed class ChoosingUiTests
                 await Press(window, view, Key.Escape, PhysicalKey.Escape);
                 break;
             case Doing.ArrowKey:
+                view.Graph.Focus(); // the graph's arrows (in the 3D view itself they turn it)
                 await Press(window, view, Key.Up, PhysicalKey.ArrowUp); // the box, the node above
                 break;
             case Doing.SelectingInTheGraph:
@@ -706,7 +710,7 @@ public sealed class ChoosingUiTests
                 await Settle(view);
                 break;
             case Doing.Measuring:
-                await Press(window, view, Key.M, PhysicalKey.M);
+                await Press(window, view, Key.I, PhysicalKey.I); // pinning (the common core's I; it was M)
                 break;
             case Doing.ShowingWhatItSelects:
                 view.Store.Dispatch(st => Commands.Inspect(st, "edges"));
@@ -1065,6 +1069,7 @@ public sealed class ChoosingUiTests
         var (window, view, box, part, fillet, top, added) = await Fillet(evaluator: held.Evaluator);
         held.Shut();
         ClickEdge(view, part, top[0]);
+        view.Graph.Focus(); // the graph's arrows: in the 3D view itself they turn it (D6)
         window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
         window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
         Assert.Null(view.Store.State.ResultOf(fillet)); // not yet evaluated again
@@ -1356,6 +1361,7 @@ public sealed class ChoosingUiTests
         view.Store.Dispatch(st => Choose.Start(st, view.Store.Registry, fillet, "edges"));
         Assert.Same(picked, view.Store.State);
 
+        view.Graph.Focus(); // the graph's arrows: in the 3D view itself they turn it (D6)
         await Press(window, view, Key.Up, PhysicalKey.ArrowUp);
         Assert.Null(view.Store.State.Choosing);
         Assert.Equal(box.Id, view.Store.State.Selected);

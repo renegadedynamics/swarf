@@ -266,7 +266,7 @@ public sealed class KeyWordsUiTests
         var (window, view, _, other) = await Suppressed();
         view.Store.Dispatch(s => Commands.Select(s, other.Id));
         await Settle(view);
-        Assert.Equal("M", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
+        Assert.Equal("I", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
         Give(view, "measure.pin", "Shift+K");
         Assert.Equal("Shift+K", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
         window.Close();

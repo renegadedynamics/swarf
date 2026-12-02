@@ -133,7 +133,7 @@ public sealed class KeysUiTests
         give.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         await Settle(view);
         Assert.Equal("Shift+E", Command(view, "Fit the model in the view").Shortcut);
-        Assert.Null(view.PaletteCommands().First(i => i.Id == "op.extrude").Shortcut);
+        Assert.Equal("E", view.PaletteCommands().First(i => i.Id == "op.extrude").Shortcut); // its other key kept
         window.Close();
     }
 

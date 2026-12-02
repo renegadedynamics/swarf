@@ -70,6 +70,13 @@ public sealed class SketchToolsUiTests
         // Each tool's key is its row in the key table's sketching context.
         foreach (var (tool, _) in ModelView.SketchTools)
         {
+            // The three-point arc and the slot have no key of Swarf's own (the common core gave theirs to the tangent arc and Offset).
+            if (KeyTable.Defaults.Of(SwarfKeys.Tool(tool)) is [])
+            {
+                Assert.Contains(tool, new[] { SketchTool.ThreePointArc, SketchTool.Slot });
+                continue;
+            }
+
             var row = Assert.Single(KeyTable.Defaults.Of(SwarfKeys.Tool(tool)));
             Assert.Equal(KeyContext.Sketching, row.Context);
             var (key, shift, keys) = (row.Chord.Key, row.Chord.Shift, row.Chord.Text);
@@ -80,12 +87,12 @@ public sealed class SketchToolsUiTests
             Assert.True(tool == SketchTool.Mirror ? view.Store.State.Sketching!.Said!.Problem : view.Store.State.Sketching!.Tool == tool, $"{keys} didn't choose {tool}");
         }
 
-        // A fillet's radius typed: E, the corner, then a figure starts the radius, and letters are part of it.
-        Type(window, Key.E, PhysicalKey.E, "e");
+        // A fillet's radius typed: Shift+F, the corner, then a figure starts the radius, and letters are part of it.
+        Type(window, Key.F, PhysicalKey.F, "F", RawInputModifiers.Shift);
         view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(40, 0), 1, true, false));
         await Settle(view);
         Type(window, Key.D4, PhysicalKey.Digit4, "4");
-        Type(window, Key.X, PhysicalKey.X, "x"); // part of the size, not Trim
+        Type(window, Key.X, PhysicalKey.X, "x"); // part of the size, not Extend
         await Settle(view);
         Assert.Equal(SketchTool.Fillet, view.Store.State.Sketching!.Tool);
         Assert.Equal(("4x", "Radius"), (view.Model.Session.Entry!.Text, view.Model.Session.Entry.Label));
@@ -125,7 +132,7 @@ public sealed class SketchToolsUiTests
     {
         var (window, view, sketch) = await Sketch("line h (0, 0) (40, 0)\nline v (30, -10) (30, 10)\nlength h = 40 mm\nfix v");
         var before = Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text;
-        Type(window, Key.X, PhysicalKey.X, "x");
+        Type(window, Key.T, PhysicalKey.T, "t"); // Trim (the common core's T; it was X)
         view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(35, 0), 1, true, false));
         await Settle(view);
         var banner = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Text;

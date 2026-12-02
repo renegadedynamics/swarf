@@ -634,7 +634,7 @@ public sealed class MeasureUiTests
     }
 
     [AvaloniaFact]
-    public async Task With_nothing_picked_M_and_the_panel_pin_the_node_s_size_which_follows_the_node()
+    public async Task With_nothing_picked_I_and_the_panel_pin_the_node_s_size_which_follows_the_node()
     {
         var (window, view) = Open();
         await DocScenes.Measure(view, "measure-holes");
@@ -649,7 +649,7 @@ public sealed class MeasureUiTests
         Assert.True(pin.IsOverall);
         Assert.Equal("60 × 30 × 10 mm", pin.Measured.Headline);
         view.Model.Measures.Clear();
-        window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, "m");
+        window.KeyPress(Key.I, RawInputModifiers.None, PhysicalKey.I, "i");
         await Settle(view);
         pin = Assert.Single(view.Model.Measures.Pinned);
         Assert.Equal("60 × 30 × 10 mm", pin.Measured.Headline);
@@ -759,12 +759,12 @@ public sealed class MeasureUiTests
     }
 
     [AvaloniaFact]
-    public async Task M_keeps_and_Shift_M_clears_and_the_palette_has_both()
+    public async Task I_keeps_and_Shift_M_clears_and_the_palette_has_both()
     {
         var (window, view) = Open();
         await DocScenes.Measure(view, "measure-holes");
         await Settle(view);
-        window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, "m");
+        window.KeyPress(Key.I, RawInputModifiers.None, PhysicalKey.I, "i"); // the common core's (it was M)
         await Settle(view);
         Assert.Single(view.Model.Measures.Pinned);
         window.KeyPress(Key.M, RawInputModifiers.Shift, PhysicalKey.M, "M");
@@ -772,7 +772,7 @@ public sealed class MeasureUiTests
         Assert.Empty(view.Model.Measures.Pinned);
 
         var commands = view.PaletteCommands();
-        Assert.Equal("M", commands.Single(c => c.Title == "Pin the measurement").Shortcut);
+        Assert.Equal("I", commands.Single(c => c.Title == "Pin the measurement").Shortcut);
         Assert.Equal("Shift+M", commands.Single(c => c.Title == "Clear the pinned measurements").Shortcut);
     }
 

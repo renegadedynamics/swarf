@@ -805,7 +805,7 @@ public sealed partial class ModelView : UserControl
     /// <summary>What a pin followed by its number says on its label in the view, after its value.</summary>
     public const string FollowedMark = "(check)";
 
-    /// <summary>Keeps the current measurement on screen (M); what's wrong, if it can't be.</summary>
+    /// <summary>Keeps the current measurement on screen (I); what's wrong, if it can't be.</summary>
     public string? PinMeasurement() => Measures.Pin();
 
 
@@ -1449,7 +1449,7 @@ public sealed partial class ModelView : UserControl
     private SceneModel? _explodedScene;
     private float _explodedBy;
 
-    /// <summary>Peels away the face under the cursor (H).</summary>
+    /// <summary>Peels away the face under the cursor (V).</summary>
     public void PeelHovered()
     {
         if (Session.Hover.Top is { Element.Kind: ElementKind.Face } h)
@@ -1458,7 +1458,7 @@ public sealed partial class ModelView : UserControl
         }
     }
 
-    /// <summary>Isolates the picked faces (I): every other face of their solid peeled away.</summary>
+    /// <summary>Isolates the picked faces ("."): every other face of their solid peeled away.</summary>
     public void IsolatePicked()
     {
         if (_item is { } item)

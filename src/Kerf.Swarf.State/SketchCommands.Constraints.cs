@@ -138,6 +138,22 @@ public static partial class SketchCommands
     }
 
     /// <summary>
+    /// The dimension that fits what's selected (D, as Fusion's and Onshape's dimension does): a line's length, an arc's
+    /// radius, a circle's diameter, an ellipse's major radius, two points' or two parallel lines' distance, two lines'
+    /// angle; else the first dimension that fits, in the order the bar offers them. Null where none does.
+    /// </summary>
+    public static string? DimensionFor(AppState s)
+    {
+        var offered = Offers(s).Select(o => o.Id).Where(id => Relations.Any(r => r.Id == id && r.IsDimension)).ToList();
+        if (offered.Contains("arc-angle") && offered.Contains("radius"))
+        {
+            return "radius"; // an arc: sized by its radius, as drawings size one
+        }
+
+        return new[] { "length", "diameter", "major-radius", "distance", "angle" }.FirstOrDefault(offered.Contains) ?? offered.FirstOrDefault();
+    }
+
+    /// <summary>
     /// Why a constraint or dimension can't be put on what's selected now, in words for the bar (null if it can): for the
     /// palette, which lists every one, so choosing one that doesn't fit says what it needs rather than doing nothing.
     /// </summary>

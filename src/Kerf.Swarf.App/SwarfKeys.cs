@@ -5,8 +5,8 @@ namespace Kerf.Swarf.App;
 
 /// <summary>
 /// Swarf's own keys (C15's keys and navigation, D1): every key Swarf gives a command, one row each, in its context, with
-/// why where the common core says. These are today's keys, unchanged: the common core's moves of existing commands come
-/// with the commands they make room for (the roadmap's keys step 2). A key that has no command of its own elsewhere (Esc's
+/// why where the common core says: the common core's keys (C15, settled 1 December 2026), with the commands the key sets
+/// need (the roadmap's keys step 2) and the core's moves of the keys Swarf had before. A key that has no command of its own elsewhere (Esc's
 /// owners, Enter's, the graph's arrows, select all) names a window command (<see cref="MainView"/>'s), so every key is a
 /// row; the keys a modal owner takes ahead of the table (a drag, a box being typed in, a handle taken) are listed there,
 /// not here.
@@ -98,17 +98,17 @@ public static class SwarfKeys
 
         // The view: with the model's focus (the view or the graph), sketch mode included.
         R("F", View, "view.fit", "SOLIDWORKS, Onshape; FreeCAD's V, F"),
-        R("H", View, "view.peel", "Swarf's own (the common core moves it to V)"),
+        R("V", View, "view.peel", "Fusion's V shows or hides; Onshape's Y does too, and both are free, so Fusion's breaks the tie"),
         R("[", View, "view.back", "Swarf's own"),
         R("]", View, "view.forward", "Swarf's own"),
         R("5", View, "view.orthographic", "Blender, Plasticity (the keypad's 5)"),
-        R("I", View, "view.isolate", "Swarf's own (the common core moves it to .)"),
+        R(".", View, "view.isolate", "Plasticity; I goes to measuring (Onshape's Shift+I is Pattern in a line's)"),
         R("A", View, "view.show-all", "Swarf's own"),
         R("Q", View, "view.focus", "Swarf's own"),
         R("G", View, "view.model-behind", "Swarf's own"),
         // Shift+G in every mode (owner, 1 December 2026): a key of the view acts in sketch mode too, where no tool has it.
         R("Shift+G", View, "view.model-behind", "The owner's ruling (1 December 2026): Shift+G in every mode"),
-        R("M", View, "measure.pin", "Swarf's own (the common core moves it to I)"),
+        R("I", View, "measure.pin", "Fusion. Onshape's [ and Tinkercad's R each have one program too; Fusion's breaks the tie"),
         R("Shift+M", View, "measure.clear", "Swarf's own"),
         R("L", View, "view.list-under", "Swarf's own"),
         // The view's commands the key sets need (the roadmap's keys step 2; C15's common core, Views).
@@ -142,10 +142,15 @@ public static class SwarfKeys
         R("Ctrl+Up", View, "view.pan-up", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
         R("Ctrl+Down", View, "view.pan-down", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
         R("Enter", View, "edit.repeat", "SOLIDWORKS (D7): with the 3D view itself focused and nothing pending"),
+        R("S", View, "app.palette", "Fusion, SOLIDWORKS, Onshape: S opens their finder of commands"),
         R("Shift+S", View, Core.Operations.Flow.Sketch, "Onshape (owner, 24 November 2026)"),
+        R("E", View, "op.extrude", "Fusion, Shapr3D (Inventor, Plasticity)"),
         R("Shift+E", View, "op.extrude", "Onshape (owner, 24 November 2026)"),
-        R("Shift+F", View, "op.fillet", "Onshape (owner, 24 November 2026)"),
+        R("Shift+W", View, "op.revolve", "Onshape (Shapr3D's V)"),
+        R("Shift+F", View, "op.fillet", "Onshape (owner, 24 November 2026). Fusion's and Shapr3D's F is fit all's here"),
+        R("H", View, "op.hole", "Fusion (Inventor)"),
         R("Shift+H", View, "op.hole", "Swarf's own (owner, 24 November 2026)"),
+        R("M", View, "op.move", "Fusion, Shapr3D (SketchUp)"),
         R("Shift+V", View, "op.move", "Drawing programs' move tool (owner, 24 November 2026)"),
         R("Shift+I", View, "sketch.pattern-line", "Swarf's own (owner, 24 November 2026)"),
 
@@ -161,18 +166,28 @@ public static class SwarfKeys
         R("Shift+R", Sketching, "sketch.centre-rectangle", "Swarf's own; Onshape's R"),
         R("C", Sketching, "sketch.circle", "Fusion, Onshape, Shapr3D"),
         R("Shift+C", Sketching, "sketch.ellipse", "Swarf's own (owner, 24 November 2026)"),
-        R("A", Sketching, "sketch.arc", "Onshape, Shapr3D"),
-        R("Shift+A", Sketching, "sketch.three-point-arc", "Swarf's own"),
-        R("T", Sketching, "sketch.tangent-arc", "Swarf's own (the common core moves it to Shift+A)"),
+        R("A", Sketching, "sketch.arc", "Onshape, Shapr3D; FreeCAD's G, A"),
+        // The three-point arc has no key: its Shift+A went to the tangent arc, the one of the two a weighted program binds.
+        R("Shift+A", Sketching, "sketch.tangent-arc", "Onshape"),
         R("P", Sketching, "sketch.point", "Swarf's own"),
         R("G", Sketching, "sketch.polygon", "Shapr3D"),
-        R("O", Sketching, "sketch.slot", "Swarf's own (the common core gives O to Offset)"),
+        // The slot has no key: its O went to Offset, three of the six programs' key.
+        R("O", Sketching, "sketch.offset", "Fusion, Onshape, Shapr3D"),
         R("U", Sketching, "sketch.rounded-rectangle", "Swarf's own"),
-        R("E", Sketching, "sketch.fillet", "Swarf's own (the common core moves it to Shift+F)"),
-        R("I", Sketching, "sketch.mirror", "Swarf's own (the common core moves it to M)"),
-        R("X", Sketching, "sketch.trim", "Swarf's own (the common core moves it to T)"),
-        R("D", Sketching, "sketch.extend", "Swarf's own (the common core moves it to X)"),
-        R("N", Sketching, "sketch.model-edge", "Swarf's own"),
+        R("Shift+F", Sketching, "sketch.fillet", "Onshape (E goes to Equal)"),
+        R("M", Sketching, "sketch.mirror", "Tinkercad's M mirrors; I goes to measuring"),
+        R("T", Sketching, "sketch.trim", "Fusion, Shapr3D; FreeCAD's G, T (NX, Plasticity too); Onshape's M"),
+        R("X", Sketching, "sketch.extend", "Onshape"),
+        R("N", Sketching, "sketch.model-edge", "Swarf's own: Fusion's P and Onshape's U are Point's and Rounded rectangle's here"),
+        R("Q", Sketching, "sketch.construction", "Onshape (Fusion's X is Extend's here, as Onshape has it)"),
+        R("D", Sketching, "sketch.dimension", "Fusion, Onshape, FreeCAD (Inventor, NX too)"),
+        R("H", Sketching, Relation("horizontal"), "Onshape, FreeCAD"),
+        R("V", Sketching, Relation("vertical"), "Onshape, FreeCAD"),
+        R("E", Sketching, Relation("equal"), "Onshape, FreeCAD"),
+        R("Shift+T", Sketching, Relation("tangent"), "Shapr3D and Blender's CAD Sketcher put constraints on Shift with a letter; Onshape's and FreeCAD's T is Trim's here"),
+        R("Shift+P", Sketching, Relation("parallel"), "FreeCAD's P with Shift, as P is Point"),
+        R("Shift+N", Sketching, Relation("perpendicular"), "FreeCAD's N with Shift, as N is Model edge"),
+        R("Shift+O", Sketching, Relation("concentric"), "Onshape"),
     ];
 
     /// <summary>What a command's keys are shown with that is the mouse's, not a key's.</summary>
@@ -222,6 +237,7 @@ public static class SwarfKeys
         "sketch.select", "sketch.line", "sketch.spline", "sketch.rectangle", "sketch.centre-rectangle", "sketch.circle", "sketch.ellipse", "sketch.arc",
         "sketch.three-point-arc", "sketch.tangent-arc", "sketch.point", "sketch.polygon", "sketch.slot", "sketch.rounded-rectangle", "sketch.fillet",
         "sketch.mirror", "sketch.trim", "sketch.extend", "sketch.model-edge", "sketch.pattern-line", "sketch.pattern-circle", "sketch.offset",
+        "sketch.construction", "sketch.dimension",
         .. State.SketchCommands.Relations.Select(r => Relation(r.Id)),
         "chat.open", "chat.showcase",
         "linux.add-to-menu", "linux.remove-from-menu",

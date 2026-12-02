@@ -458,6 +458,18 @@ public sealed partial class MainView
                 Description: $"{r.Name}, on {r.Needs} selected in the sketch.", Command: SwarfKeys.Relation(id));
         }
 
+        // The common core's D and Q (C15): the dimension that fits what's selected, and construction, either way.
+        yield return new PaletteItem("Sketch: Dimension what's selected", "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
+                SketchCommands.DimensionFor(s) is { } fits ? SketchCommands.Apply(s, Store.Registry, fits)
+                : s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(
+                    "Nothing selected takes a dimension: select a line, a circle or an arc, two points, or two lines, then press it again.", Problem: true) } } : s),
+            Description: "The size that fits what's selected: a line's length, a circle's diameter, an arc's radius, two points' or parallel lines' distance, two lines' angle; " +
+                         "its value then typed.", Command: "sketch.dimension");
+        yield return new PaletteItem("Sketch: Construction, or not", "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
+                SketchCommands.Offers(s).Any(o => o.Id == "construction") ? SketchCommands.Apply(s, Store.Registry, "construction")
+                : s.Sketching is { } m ? SketchCommands.Construction(s, !m.Construction) : s),
+            Description: "What's selected made construction (a helper, not part of the faces), or made part of them again; with nothing selected, what's drawn next is " +
+                         "construction, or not, as the bar's Construction.", Command: "sketch.construction");
         yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
             Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).", Command: "sketch.edit-dimension");
     }
@@ -471,7 +483,7 @@ public sealed partial class MainView
         }
     }
 
-    /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
+    /// <summary>Keeps the current measurement on screen (I), or says why it can't.</summary>
     private void PinMeasurement()
     {
         // M while choosing for a selector leaves choosing, keeping the rule shown, and pins nothing: the picks were the selector's, not a measurement. The view is then
