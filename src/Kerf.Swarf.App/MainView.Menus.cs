@@ -221,7 +221,9 @@ public sealed partial class MainView
     private List<MenuEntry> SketchMenuEntries(IReadOnlyList<PaletteItem> palette)
     {
         var s = Store.State;
-        var entries = new List<MenuEntry>();
+        // Repeat <command> first, as in every menu of the view (D7).
+        var entries = new List<MenuEntry> { RepeatEntry(palette), MenuEntry.Separator };
+        var start = entries.Count;
         foreach (var (id, label) in SketchCommands.Offers(s))
         {
             if (SketchCommands.Relations.FirstOrDefault(r => r.Id == id) is { } relation)
@@ -235,7 +237,7 @@ public sealed partial class MainView
             }
         }
 
-        if (entries.Count > 0)
+        if (entries.Count > start)
         {
             entries.Add(MenuEntry.Separator);
         }

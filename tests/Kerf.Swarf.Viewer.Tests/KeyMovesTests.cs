@@ -42,10 +42,16 @@ public sealed class KeyMovesTests
     public void Each_standard_view_looks_its_way_in_perspective_and_orthographic(bool orthographic)
     {
         _session.Orthographic = orthographic;
-        foreach (var view in Enum.GetValues<StandardView>())
+        (StandardView View, Vector3 Forward)[] views =
+        [
+            (StandardView.Front, new(0, 1, 0)), (StandardView.Back, new(0, -1, 0)), (StandardView.Left, new(1, 0, 0)), (StandardView.Right, new(-1, 0, 0)),
+            (StandardView.Top, new(0, 0, -1)), (StandardView.Bottom, new(0, 0, 1)), (StandardView.Isometric, new Vector3(-1, 1, -1) / MathF.Sqrt(3)),
+        ];
+        Assert.Equal(Enum.GetValues<StandardView>(), views.Select(v => v.View));
+        foreach (var (view, forward) in views)
         {
             _session.Look(view);
-            Near(Vector3.Normalize(StandardViews.Direction(view)), Forward);
+            Near(forward, Forward);
         }
     }
 
@@ -135,6 +141,22 @@ public sealed class KeyMovesTests
         Near(-Vector3.UnitY, Forward);
         Assert.False(_session.FaceOn(new ElementRef("box", ElementKind.Edge, 0)));
         Assert.False(_session.FaceOn(new ElementRef("nothing", ElementKind.Face, 0)));
+    }
+
+    [Fact]
+    public void Looking_square_at_a_face_seen_from_behind_looks_from_the_side_the_view_sees()
+    {
+        // The top face picked while looking up at the box from below and a little to one side: looked at from below, the
+        // side the view sees, never turned over to its outside.
+        _session.Look(StandardView.Bottom, animate: false);
+        _session.Turn(0, -20);
+        Assert.True(Forward.Z > 0.9f);
+        var top = FaceWhere("box", b => b.Max.Z - b.Min.Z < 1e-4f && b.Min.Z > _session.Scene.Bounds.Centre.Z);
+        Assert.True(_session.FaceOn(top));
+        Near(Vector3.UnitZ, Forward, 1e-4f);
+        Assert.True(_session.Destination.Eye.Z < _session.Scene.Bounds.Max.Z); // below it
+        Assert.True(_session.FaceOn(top)); // square to it now: from the other side
+        Near(-Vector3.UnitZ, Forward, 1e-4f);
     }
 
     [Fact]

@@ -225,6 +225,7 @@ public sealed partial class MainView : UserControl
         _ = new Announcements(Announcer, store, Model);
         // A pick's action that makes or edits, from the panel, the toolbar or the menu, is what Repeat starts again (D7).
         PickActions.WhenRun(store, Made);
+        Model.Made += Made;
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 

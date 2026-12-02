@@ -20,8 +20,11 @@ public sealed partial class MainView
     // state, never the store's, so nothing waits on it.
     private (string Command, string Title)? _lastMade;
 
-    // The bodies Hide or show what's picked hid last, with their names then: what it shows again with nothing picked.
-    private IReadOnlyList<(HiddenBody Body, string Name)> _hidLast = [];
+    // The bodies Hide or show what's picked hid last, with their names then, and the document they were hid in: what it
+    // shows again with nothing picked, in that document only (another opened, or a new one, has none of them).
+    private (object? Document, IReadOnlyList<(HiddenBody Body, string Name)> Bodies) _hid = (null, []);
+
+    private IReadOnlyList<(HiddenBody Body, string Name)> HidLast => ReferenceEquals(_hid.Document, Store.State.Document) ? _hid.Bodies : [];
 
     /// <summary>The command Repeat would start again, by its id, and its words (for tests).</summary>
     internal (string Command, string Title)? LastMade => _lastMade;
@@ -35,7 +38,7 @@ public sealed partial class MainView
     internal bool Repeatable(PaletteItem item) =>
         item.Id is { } id && Store.Registry.Find(id) is not null ||
         item.Command is { } command && (command.StartsWith("starter.", StringComparison.Ordinal) || command.StartsWith("place.", StringComparison.Ordinal) ||
-                                        command.StartsWith("sketch.relation-", StringComparison.Ordinal));
+                                        command.StartsWith("sketch.relation-", StringComparison.Ordinal) || command == "sketch.dimension");
 
     // Each command Repeat can start again remembers itself when it runs, whichever way in ran it (the palette, a menu, a
     // key), as the item's run is what each calls once its reason is clear.
@@ -51,9 +54,10 @@ public sealed partial class MainView
             "place.on" => "Put on that face",
             "place.flush" => "Make flush",
             "place.axes" => "Align axes",
+            "sketch.dimension" => "Dimension",
             _ when command.StartsWith("starter.", StringComparison.Ordinal) => "the " + command["starter.".Length..].Replace('-', ' ') + " sketch",
             _ when command.StartsWith("sketch.relation-", StringComparison.Ordinal) &&
-                   SketchCommands.Relations.FirstOrDefault(r => SwarfKeys.Relation(r.Id) == command) is { } relation => relation.Label,
+                   SketchCommands.Relations.FirstOrDefault(r => SwarfKeys.Relation(r.Id) == command) is { } relation => relation.Name,
             _ => command,
         };
         _lastMade = (command, title);
@@ -91,14 +95,13 @@ public sealed partial class MainView
         }
 
         item.Run();
-        Model.SayRepeated(last.Title);
-        Announcer.Say($"Repeated: {last.Title}");
+        Model.ShowNote($"Repeated: {last.Title}");
     }
 
     // Shows or hides what's picked (FreeCAD's Space): the bodies picked faces, edges and vertices are on, hidden whole, as
     // each body's eye hides it; with nothing picked, the bodies it hid last shown again. Peel hides one face.
     private string? HidePickedUnavailable(AppState s) =>
-        s.Picked.Count == 0 && _hidLast.Count == 0
+        s.Picked.Count == 0 && HidLast.Count == 0
             ? "Pick a face, an edge or a vertex of the body to hide; with nothing picked, this shows again the bodies it hid last, and none are hidden by it now."
             : null;
 
@@ -121,7 +124,7 @@ public sealed partial class MainView
             }
 
             Store.Dispatch(st => bodies.Aggregate(st, (a, b) => Bodies.Show(a, b, shown: false)));
-            _hidLast = [.. bodies.Select(b => (b.Key, b.Name))];
+            _hid = (s.Document, [.. bodies.Select(b => (b.Key, b.Name))]);
             Say($"Hidden in the view: {Listed(bodies.Select(b => b.Name))}. With nothing picked, Hide or show what's picked shows {(bodies.Count == 1 ? "it" : "them")} again; " +
                 "so do the eyes and Show all.");
             return;
@@ -130,9 +133,9 @@ public sealed partial class MainView
         // Shown again: those it hid that are still hidden. One gone from the view (deleted, changed past knowing, or shown
         // already) is said, never passed over.
         var hidden = s.View.HiddenBodies;
-        var still = _hidLast.Where(h => hidden.Contains(h.Body)).ToList();
-        var gone = _hidLast.Where(h => !hidden.Contains(h.Body)).ToList();
-        _hidLast = [];
+        var still = HidLast.Where(h => hidden.Contains(h.Body)).ToList();
+        var gone = HidLast.Where(h => !hidden.Contains(h.Body)).ToList();
+        _hid = (null, []);
         if (still.Count > 0)
         {
             Store.Dispatch(st => Commands.View(st, v => v with { HiddenBodies = [.. v.HiddenBodies.Where(h => still.All(k => k.Body != h))] }));

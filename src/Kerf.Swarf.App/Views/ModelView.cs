@@ -606,7 +606,14 @@ public sealed partial class ModelView : UserControl
 
             if (_store.State.Sketching is not null)
             {
+                var graph = _store.State.Graph;
                 _store.Dispatch(st => SketchCommands.Apply(st, _store.Registry, id));
+                // A constraint or dimension put on from the bar is what Repeat starts again, as from the palette or a key.
+                if (!ReferenceEquals(graph, _store.State.Graph) && SketchCommands.Relations.Any(r => r.Id == id))
+                {
+                    Made?.Invoke(SwarfKeys.Relation(id));
+                }
+
                 return;
             }
 
@@ -2246,9 +2253,9 @@ public sealed partial class ModelView : UserControl
     {
         var parts = new List<string>();
         var details = new List<string>(); // Kerf's own words, for the line's tip, never on the line
-        if (Repeated is { } repeated)
+        if (_note is { } passing)
         {
-            parts.Add($"Repeated: {repeated}");
+            parts.Add(passing);
         }
 
         if (Session.Failure is { } failure)

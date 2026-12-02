@@ -12,18 +12,36 @@ namespace Kerf.Swarf.App.Views;
 /// </summary>
 public sealed partial class ModelView
 {
-    // What the status line says after a repeat ("Repeated: Fillet"), and the graph it was said for: said until the graph
-    // changes again, so it never outlives the edit it names.
-    private (string Title, object Graph)? _repeated;
+    // A passing note on the status line ("Repeated: Fillet", which dimension D chose), and the timer that takes it away.
+    private string? _note;
+    private Avalonia.Threading.DispatcherTimer? _noteTimer;
 
-    /// <summary>What the last repeat repeated, while it is the last edit: the status line's "Repeated: …".</summary>
-    public string? Repeated => _repeated is { } r && ReferenceEquals(r.Graph, _store.State.Graph) ? r.Title : null;
+    /// <summary>How long a passing note stays on the status line: long enough to read once the node it names has landed.</summary>
+    public static readonly TimeSpan NoteTime = TimeSpan.FromSeconds(6);
 
-    /// <summary>Says on the status line that a command was repeated (D7), until the graph changes again.</summary>
-    public void SayRepeated(string title)
+    /// <summary>The passing note on the status line now, if any.</summary>
+    public string? Note => _note;
+
+    /// <summary>A command made or edited something by a choice of its own: hooked to by the window, so Repeat counts every
+    /// way in (the sketch bar's constraints, which act on the store directly), by the command's id.</summary>
+    public event Action<string>? Made;
+
+    /// <summary>Says something passing on the status line, and to assistive technology: "Repeated: Fillet" (D7), or which
+    /// dimension D chose. It stays for <see cref="NoteTime"/>, whatever lands meanwhile, then goes; a new one replaces it.</summary>
+    public void ShowNote(string text)
     {
-        _repeated = (title, _store.State.Graph);
+        _note = text;
+        _noteTimer?.Stop();
+        _noteTimer = new Avalonia.Threading.DispatcherTimer { Interval = NoteTime };
+        _noteTimer.Tick += (_, _) =>
+        {
+            _noteTimer?.Stop();
+            _note = null;
+            ShowStatus();
+        };
+        _noteTimer.Start();
         ShowStatus();
+        Kerf.Swarf.Theme.Announcer.Say(this, text);
     }
 
     /// <summary>Looks at the whole model from a standard view.</summary>

@@ -459,17 +459,32 @@ public sealed partial class MainView
         }
 
         // The common core's D and Q (C15): the dimension that fits what's selected, and construction, either way.
-        yield return new PaletteItem("Sketch: Dimension what's selected", "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
-                SketchCommands.DimensionFor(s) is { } fits ? SketchCommands.Apply(s, Store.Registry, fits)
-                : s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(
-                    "Nothing selected takes a dimension: select a line, a circle or an arc, two points, or two lines, then press it again.", Problem: true) } } : s),
+        var state = Store.State;
+        yield return new PaletteItem("Sketch: Dimension what's selected", "Sketch", Icons.PenLine, () =>
+            {
+                // A guess among the dimensions that fit, so which one is said, with what else would.
+                if (SketchCommands.Dimensioning(Store.State) is { } chosen)
+                {
+                    Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, chosen.Relation));
+                    Model.ShowNote(chosen.Said);
+                }
+            },
             Description: "The size that fits what's selected: a line's length, a circle's diameter, an arc's radius, two points' or parallel lines' distance, two lines' angle; " +
-                         "its value then typed.", Command: "sketch.dimension");
+                         "which one is said, with the others that would fit.", Command: "sketch.dimension")
+        {
+            Unavailable = SketchCommands.Dimensioning(state) is null
+                ? "Nothing selected takes a dimension: select a line, a circle or an arc, two points, a point and a line, or two lines."
+                : null,
+        };
+        // Construction for what's selected; with nothing selected, for what's drawn next (the bar's); never the bar's
+        // quietly when what's selected can't be made construction.
         yield return new PaletteItem("Sketch: Construction, or not", "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
-                SketchCommands.Offers(s).Any(o => o.Id == "construction") ? SketchCommands.Apply(s, Store.Registry, "construction")
-                : s.Sketching is { } m ? SketchCommands.Construction(s, !m.Construction) : s),
+                s.Sketching is { Selected.Count: 0 } m ? SketchCommands.Construction(s, !m.Construction) : SketchCommands.Apply(s, Store.Registry, "construction")),
             Description: "What's selected made construction (a helper, not part of the faces), or made part of them again; with nothing selected, what's drawn next is " +
-                         "construction, or not, as the bar's Construction.", Command: "sketch.construction");
+                         "construction, or not, as the bar's Construction.", Command: "sketch.construction")
+        {
+            Unavailable = SketchCommands.ConstructionWhyNot(state),
+        };
         yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
             Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).", Command: "sketch.edit-dimension");
     }

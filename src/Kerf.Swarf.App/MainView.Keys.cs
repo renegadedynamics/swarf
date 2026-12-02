@@ -230,6 +230,13 @@ public sealed partial class MainView
             return true;
         }
 
+        // The palette opened by a key: that key's own character, if it follows, isn't typed into the search.
+        if (row.Command == "app.palette")
+        {
+            _palette.Show(echo: Echo(row.Chord));
+            return true;
+        }
+
         if (WindowCommands().FirstOrDefault(c => c.Id == row.Command) is { } own)
         {
             if (own.Unavailable() is { } why)
@@ -253,6 +260,14 @@ public sealed partial class MainView
             : $"{key} is kept for “{row.Command}”, a command Swarf hasn't got: Keys and navigation… in the palette lists it.");
         return true;
     }
+
+    // The character a key types, as the palette may see it arrive after the key opened it: a letter (either case), a Space,
+    // a figure or punctuation by the maker's layout; none for any other key.
+    private string? Echo(KeyChord chord) =>
+        chord.Key is >= Avalonia.Input.Key.A and <= Avalonia.Input.Key.Z ? ((char)('a' + (chord.Key - Avalonia.Input.Key.A))).ToString()
+        : chord.Key == Avalonia.Input.Key.Space ? " "
+        : KeyChord.IsFigureOrPunctuation(chord.Key) ? _labels.Name(chord.Key)
+        : null;
 
     /// <summary>A command of the window's own, which no palette entry is: what Esc, Enter, the graph's arrows and select
     /// all do, and the palette and the menu themselves. Run says whether it did anything.</summary>

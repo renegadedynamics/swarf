@@ -421,6 +421,7 @@ public sealed class ViewKeysUiTests
         await Press(window, view, Key.Enter, physical: PhysicalKey.Enter);
         Assert.Equal(["part.box", "op.fillet", "op.fillet"], view.Store.State.Graph.Nodes.Select(n => n.Operation));
         Assert.Contains(Said(view), t => t.Contains("Repeated: Fillet", StringComparison.Ordinal));
+        Assert.Equal("Repeated: Fillet", view.Model.Note); // still said once the node has landed
         window.Close();
     }
 
@@ -493,6 +494,128 @@ public sealed class ViewKeysUiTests
         window.Close();
     }
 
+    // ----- Sketch mode: Repeat's menu entry, Q and D
+
+    private static async Task<Node> Sketching(MainView view, string drawing)
+    {
+        var sketch = Core.Sketching.SketchNodes.Create(drawing).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        FocusView(view);
+        return sketch;
+    }
+
+    private static void SelectInSketch(MainView view, params string[] ids) =>
+        view.Store.Dispatch(s => s.Sketching is { } m ? SketchCommands.Selecting(s, m, ids) : s);
+
+    [AvaloniaFact]
+    public async Task Repeat_is_the_first_entry_of_sketch_modes_menu_too()
+    {
+        var (window, view) = Open();
+        await Sketching(view, Core.Sketching.Drawing.Rectangle);
+        SelectInSketch(view, "bottom");
+        await Settle(view);
+        var entries = view.ViewMenuEntries(ViewMenuKind.Sketch);
+        Assert.Equal("Repeat the last command", entries[0].Title);
+        Assert.True(entries[1].IsSeparator);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Q_makes_one_thing_construction_with_nothing_selected_the_bars_and_otherwise_says_why()
+    {
+        var (window, view) = Open();
+        var sketch = await Sketching(view, Core.Sketching.Drawing.Rectangle);
+        string Text() => Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch.Id]).Text;
+
+        // Nothing selected: what's drawn next is construction (the bar's), and pressing again undoes it.
+        await Press(window, view, Key.Q, physical: PhysicalKey.Q, symbol: "q");
+        Assert.True(view.Store.State.Sketching!.Construction);
+        await Press(window, view, Key.Q, physical: PhysicalKey.Q, symbol: "q");
+        Assert.False(view.Store.State.Sketching!.Construction);
+
+        // One line: it is made construction, and the bar is left alone.
+        SelectInSketch(view, "bottom");
+        await Settle(view);
+        var before = Text();
+        await Press(window, view, Key.Q, physical: PhysicalKey.Q, symbol: "q");
+        Assert.NotEqual(before, Text());
+        Assert.False(view.Store.State.Sketching!.Construction);
+
+        // What can't be made construction says why, and changes neither the sketch nor the bar.
+        var constraint = SketchView.Of(view.Store.State, sketch.Id)!.Solution.Sketch.Constraints[0].Id;
+        foreach (var (selected, why) in new[]
+                 {
+                     (new[] { "bottom", "top" }, "Construction makes one thing at a time"),
+                     (new[] { "bottom.end" }, "A line's end is part of its line"),
+                     (new[] { constraint }, "A constraint or a dimension can't be construction"),
+                 })
+        {
+            SelectInSketch(view, selected);
+            await Settle(view);
+            var now = Text();
+            await Press(window, view, Key.Q, physical: PhysicalKey.Q, symbol: "q");
+            Assert.Equal(now, Text());
+            Assert.False(view.Store.State.Sketching!.Construction);
+            Assert.Contains(Said(view), t => t.StartsWith(why, StringComparison.Ordinal));
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task D_dimensions_what_is_selected_says_which_it_chose_and_is_what_repeat_starts_again()
+    {
+        var (window, view) = Open();
+        var sketch = await Sketching(view, "line a (0, 0) (40, 10)\nline b (0, 30) (40, 45)");
+        string Text() => Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch.Id]).Text;
+        Assert.StartsWith("Nothing selected takes a dimension", Command(view, "sketch.dimension").Unavailable);
+
+        // Two points: the straight distance, said, with the other kinds that would fit.
+        SelectInSketch(view, "a.start", "b.end");
+        await Settle(view);
+        await Press(window, view, Key.D, physical: PhysicalKey.D, symbol: "d");
+        Assert.Contains("distance a.start b.end", Text(), StringComparison.Ordinal);
+        Assert.Equal("Distance (straight line) added; Horizontal distance or Vertical distance from the menu instead.", view.Model.Note);
+        Assert.Equal(("sketch.dimension", "Dimension"), view.LastMade);
+
+        // One line: its length.
+        if (view.Store.State.Sketching!.Editing is not null)
+        {
+            view.Store.Dispatch(SketchCommands.Escape);
+            await Settle(view);
+        }
+
+        SelectInSketch(view, "a");
+        await Settle(view);
+        await Press(window, view, Key.D, physical: PhysicalKey.D, symbol: "d");
+        Assert.Contains("length a", Text(), StringComparison.Ordinal);
+        Assert.StartsWith("Length added", view.Model.Note);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_constraint_from_the_sketch_bar_is_what_repeat_starts_again()
+    {
+        var (window, view) = Open();
+        await Sketching(view, "line a (0, 0) (40, 10)\nline b (0, 30) (40, 45)");
+        SelectInSketch(view, "a");
+        await Settle(view);
+        var offers = SketchCommands.Offers(view.Store.State);
+        var index = offers.ToList().FindIndex(o => o.Id == "horizontal");
+        var bar = Assert.NotNull(view.Model.Session.ToolbarLayout());
+        var button = bar.Buttons[index];
+        var graph = view.Store.State.Graph;
+        view.Model.Session.PointerDown(button.X + button.Width / 2, button.Y + button.Height / 2, Viewer.PointerButton.Left);
+        view.Model.Session.PointerUp(button.X + button.Width / 2, button.Y + button.Height / 2, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.NotSame(graph, view.Store.State.Graph);
+        Assert.Equal((SwarfKeys.Relation("horizontal"), "Horizontal"), view.LastMade);
+        window.Close();
+    }
+
     // ----- The common core's keys in the view
 
     [AvaloniaFact]
@@ -508,6 +631,38 @@ public sealed class ViewKeysUiTests
         Assert.True(search.IsFocused);
         Assert.Equal("", search.Text ?? "");
         Assert.Equal("Ctrl+K or Space or S", view.KeyCommands().First(i => i.CommandId == "app.palette").Shortcut);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Only_the_opening_keys_own_character_soon_after_is_swallowed_and_text_with_no_key_first_is_kept()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        var palette = view.GetVisualDescendants().OfType<Palette>().Single();
+        var search = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "PaletteSearch");
+        var now = 1000L;
+        palette.Clock = () => now;
+
+        async Task Opened(Action open, string typed, string expected)
+        {
+            palette.Close();
+            FocusView(view);
+            await Settle(view);
+            open();
+            window.KeyTextInput(typed);
+            await Settle(view);
+            Assert.Equal(expected, search.Text ?? "");
+            search.Text = "";
+        }
+
+        void ByS() => window.KeyPress(Key.S, RawInputModifiers.None, PhysicalKey.S, "s");
+
+        await Opened(ByS, "s", ""); // the S's own echo
+        await Opened(ByS, "x", "x"); // another character: typed
+        await Opened(() => { ByS(); now += Palette.EchoWindow + 1; }, "s", "s"); // too late to be the echo
+        // Opened with no key (the window's command, as a click opens it): the first character typed is never lost.
+        await Opened(() => view.KeyCommands().First(i => i.CommandId == "app.palette").Invoke(_ => { }), "s", "s");
         window.Close();
     }
 
@@ -546,6 +701,25 @@ public sealed class ViewKeysUiTests
         Assert.Empty(view.Store.State.View.HiddenBodies);
         Assert.Contains(Said(view), t => t == "Shown again: plate.");
         Assert.StartsWith("Pick a face", Command(view, "view.hide-picked").Unavailable); // it has shown what it hid
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task What_hide_hid_last_is_forgotten_when_another_document_is_opened()
+    {
+        var (window, view) = Open();
+        var plate = await Plate(view);
+        Pick(view, TopFace(view, plate));
+        await Settle(view);
+        Command(view, "view.hide-picked").Invoke(_ => { });
+        await Settle(view);
+        Assert.Null(Command(view, "view.hide-picked").Unavailable);
+
+        // Another document, as opening or a new one makes (a headless open over an unsaved example would wait on its
+        // question for ever): the same graph, so only the document differs.
+        view.Store.Dispatch(s => s with { Document = new object() });
+        await Settle(view);
+        Assert.StartsWith("Pick a face", Command(view, "view.hide-picked").Unavailable); // nothing of the last document's to show
         window.Close();
     }
 
