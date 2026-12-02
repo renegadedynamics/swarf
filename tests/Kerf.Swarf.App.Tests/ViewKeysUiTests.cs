@@ -582,10 +582,10 @@ public sealed class ViewKeysUiTests
         Assert.Equal(("sketch.dimension", "Dimension"), view.LastMade);
 
         // One line: its length.
-        if (view.Store.State.Sketching!.Editing is not null)
+        // The new dimension's value box, opened to type over: left as it is.
+        while (view.Store.State.Sketching!.Editing is not null || view.Model.Session.Entry is not null)
         {
-            view.Store.Dispatch(SketchCommands.Escape);
-            await Settle(view);
+            await Press(window, view, Key.Escape, physical: PhysicalKey.Escape);
         }
 
         SelectInSketch(view, "a");
@@ -593,6 +593,83 @@ public sealed class ViewKeysUiTests
         await Press(window, view, Key.D, physical: PhysicalKey.D, symbol: "d");
         Assert.Contains("length a", Text(), StringComparison.Ordinal);
         Assert.StartsWith("Length added", view.Model.Note);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("line a (0, 0) (40, 10)\nline b (0, 0) (20, 30)", "a.start", "b.start")] // two points on top of each other
+    public async Task D_refused_says_nothing_was_added_and_arms_no_repeat(string drawing, string first, string second)
+    {
+        var (window, view) = Open();
+        var sketch = await Sketching(view, drawing);
+        SelectInSketch(view, first, second);
+        await Settle(view);
+        Assert.NotNull(SketchCommands.Dimensioning(view.Store.State)); // a dimension is offered, so D tries
+        var graph = view.Store.State.Graph;
+        await Press(window, view, Key.D, physical: PhysicalKey.D, symbol: "d");
+        Assert.Same(graph, view.Store.State.Graph);
+        Assert.Null(view.Model.Note); // never "added"
+        Assert.DoesNotContain(Said(view), t => t.Contains(" added.", StringComparison.Ordinal) || t.Contains(" added;", StringComparison.Ordinal));
+        Assert.True(view.Store.State.Sketching!.Said?.Problem, "The bar says why it wasn't added.");
+        Assert.Contains("wasn't added", view.Store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
+        Assert.Null(view.LastMade);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_repeat_of_D_that_is_refused_says_no_repeat_and_adds_nothing()
+    {
+        var (window, view) = Open();
+        await Sketching(view, "line a (0, 0) (40, 10)\nline b (0, 0) (20, 30)");
+        SelectInSketch(view, "a");
+        await Settle(view);
+        await Press(window, view, Key.D, physical: PhysicalKey.D, symbol: "d");
+        Assert.Equal("Length added.", view.Model.Note);
+        // The new dimension's value box, opened to type over: left as it is.
+        while (view.Store.State.Sketching!.Editing is not null || view.Model.Session.Entry is not null)
+        {
+            await Press(window, view, Key.Escape, physical: PhysicalKey.Escape);
+        }
+
+        // Undone, so the sketch is as D refuses on (a length held changes what a zero distance would take away); D is still
+        // what Repeat starts. Two points on top of each other: the repeated D is refused, said in the bar, and nothing says
+        // it was repeated.
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view);
+        Assert.Equal("sketch.dimension", view.LastMade?.Command);
+        SelectInSketch(view, "a.start", "b.start");
+        await Settle(view);
+        FocusView(view);
+        var graph = view.Store.State.Graph;
+        var notes = view.Model.NoteCount;
+        var was = Core.Sketching.SketchNodes.Text(graph.Nodes[0]).Text;
+        await Press(window, view, Key.Enter, physical: PhysicalKey.Enter);
+        Assert.True(ReferenceEquals(graph, view.Store.State.Graph), $"{was}\n---\n{Core.Sketching.SketchNodes.Text(view.Store.State.Graph.Nodes[0]).Text}\n{view.Model.Note}");
+        Assert.Equal(notes, view.Model.NoteCount);
+        Assert.Contains("wasn't added", view.Store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Repeating_D_says_the_dimension_it_chose_this_time()
+    {
+        var (window, view) = Open();
+        await Sketching(view, "line a (0, 0) (40, 10)\nline b (0, 30) (40, 45)");
+        SelectInSketch(view, "a");
+        await Settle(view);
+        await Press(window, view, Key.D, physical: PhysicalKey.D, symbol: "d");
+        Assert.Equal("Length added.", view.Model.Note);
+        // The new dimension's value box, opened to type over: left as it is.
+        while (view.Store.State.Sketching!.Editing is not null || view.Model.Session.Entry is not null)
+        {
+            await Press(window, view, Key.Escape, physical: PhysicalKey.Escape);
+        }
+
+        SelectInSketch(view, "a.start", "b.end");
+        await Settle(view);
+        FocusView(view);
+        await Press(window, view, Key.Enter, physical: PhysicalKey.Enter);
+        Assert.Equal("Repeated: Distance (straight line) added; Horizontal distance or Vertical distance from the menu instead.", view.Model.Note);
         window.Close();
     }
 
@@ -659,6 +736,12 @@ public sealed class ViewKeysUiTests
         void ByS() => window.KeyPress(Key.S, RawInputModifiers.None, PhysicalKey.S, "s");
 
         await Opened(ByS, "s", ""); // the S's own echo
+        // A figure with Shift (a key the maker gave the palette): what it types, "*", is the echo, not its label "8".
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Give("app.palette", KeyChord.Parse("Shift+8")!, add: true);
+        await Settle(view);
+        await Opened(() => window.KeyPress(Key.D8, RawInputModifiers.Shift, PhysicalKey.Digit8, "*"), "*", "");
         await Opened(ByS, "x", "x"); // another character: typed
         await Opened(() => { ByS(); now += Palette.EchoWindow + 1; }, "s", "s"); // too late to be the echo
         // Opened with no key (the window's command, as a click opens it): the first character typed is never lost.

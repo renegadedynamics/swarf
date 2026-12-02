@@ -3948,7 +3948,10 @@ written inline in an argument.
     mode), that reason is said and nothing changes. With nothing yet, while a question waits, while choosing or while a
     shape is drawn, Repeat says why. Its title names the command ("Repeat Fillet"), it is the first entry of every menu of
     the view (sketch mode's included), and the status line says "Repeated: Fillet" for six seconds, whatever lands
-    meanwhile. A constraint or dimension put on from the sketch's bar counts as from the palette (the review, round 2).
+    meanwhile, with the command's own words where it said what it chose ("Repeated: Distance (straight line) added; …").
+    A constraint or dimension put on from the sketch's bar counts as from the palette (the review, round 2). **Only what
+    landed counts** (round 3): a command recorded for Repeat, and "Repeated:" said, only where the graph changed, so a
+    refusal is never what Repeat starts again nor said to have been done.
   - **Hide or show what's picked** hides the bodies the picked faces, edges or vertices are on, whole, as each body's eye
     does (Peel hides one face), and says which; with nothing picked it shows again the bodies it hid last, and says which,
     or that they aren't hidden any more (deleted, changed or shown already). Hidden bodies are view state, not undone: an
@@ -3959,12 +3962,14 @@ written inline in an argument.
   - **D dimensions what's selected** with the size that fits it: a line's length, an arc's radius, a circle's diameter,
     an ellipse's major radius, two points' or two parallel lines' distance, two lines' angle. As it is a guess, the
     status line says which it chose and what else would fit ("Distance (straight line) added; Horizontal distance or
-    Vertical distance from the menu instead."); with nothing that takes one, D says why. **Q** makes the one line, curve
+    Vertical distance from the menu instead."), only where it landed: refused (two points on top of each other), the
+    bar says why and nothing says "added"; with nothing that takes one, D says why. **Q** makes the one line, curve
     or point selected construction or not; with nothing selected it switches the bar's Construction; anything else
     selected (several things, a line's end, a constraint, a model edge) is said, and nothing changes, never the bar's
     switch quietly (the review, round 2).
   - **The palette opened by a key** doesn't type that key's own character into its search when it follows (a browser
-    sends it after the key): only that character, within half a second, and only before a key comes down in the box.
+    sends it after the key): only that character (what the press typed, Shift+1's "!" where Shift+1 opens it), within
+    half a second, and only before a key comes down in the box.
     Opened any other way, nothing typed is lost.
 - *Settled* (owner, 1 December 2026, before 1.0; it replaces point 6 of the keys batch): **the view can roll.** The camera
   gains a third angle, a **roll** about the line of sight, on top of its turn and tilt. Orbiting is still a turntable's,

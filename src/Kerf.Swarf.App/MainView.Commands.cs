@@ -463,10 +463,11 @@ public sealed partial class MainView
         yield return new PaletteItem("Sketch: Dimension what's selected", "Sketch", Icons.PenLine, () =>
             {
                 // A guess among the dimensions that fit, so which one is said, with what else would.
+                // Said only where it landed: a refusal (two points on top of each other, a parallel that can't be had) is the
+                // bar's to say, never "added".
                 if (SketchCommands.Dimensioning(Store.State) is { } chosen)
                 {
-                    Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, chosen.Relation));
-                    Model.ShowNote(chosen.Said);
+                    Views.PickActions.Landing(Store, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, chosen.Relation)), () => Model.ShowNote(chosen.Said));
                 }
             },
             Description: "The size that fits what's selected: a line's length, a circle's diameter, an arc's radius, two points' or parallel lines' distance, two lines' angle; " +
@@ -569,6 +570,7 @@ public sealed partial class MainView
     /// </summary>
     private void Keyed(KeyEventArgs e)
     {
+        _pressed = e.KeySymbol; // what this press types, for the palette it may open (Echo)
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
         // What the maker's own layout prints on a figure or a punctuation key, learnt again at each press; where a label

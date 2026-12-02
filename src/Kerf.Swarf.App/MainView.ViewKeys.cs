@@ -41,9 +41,10 @@ public sealed partial class MainView
                                         command.StartsWith("sketch.relation-", StringComparison.Ordinal) || command == "sketch.dimension");
 
     // Each command Repeat can start again remembers itself when it runs, whichever way in ran it (the palette, a menu, a
-    // key), as the item's run is what each calls once its reason is clear.
+    // key), as the item's run is what each calls once its reason is clear; only where something landed (the graph changed),
+    // so a refusal is never what Repeat starts again.
     private IEnumerable<PaletteItem> Remembering(IEnumerable<PaletteItem> items) =>
-        items.Select(i => Repeatable(i) && i.CommandId is { } id ? i with { Run = () => { i.Run(); Made(id); } } : i);
+        items.Select(i => Repeatable(i) && i.CommandId is { } id ? i with { Run = () => PickActions.Landing(Store, i.Run, () => Made(id)) } : i);
 
     /// <summary>Remembers the command just run as the one Repeat starts again, by its id; its words are the operation's
     /// name, or the command's own.</summary>
@@ -94,8 +95,10 @@ public sealed partial class MainView
             return;
         }
 
-        item.Run();
-        Model.ShowNote($"Repeated: {last.Title}");
+        // Said only where something landed; with the command's own words where it said what it chose (D's dimension).
+        var noted = Model.NoteCount;
+        PickActions.Landing(Store, item.Run, () =>
+            Model.ShowNote(Model.NoteCount != noted && Model.Note is { } said ? $"Repeated: {said}" : $"Repeated: {last.Title}"));
     }
 
     // Shows or hides what's picked (FreeCAD's Space): the bodies picked faces, edges and vertices are on, hidden whole, as

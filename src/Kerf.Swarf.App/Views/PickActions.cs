@@ -171,7 +171,19 @@ public static class PickActions
     };
 
     private static List<PickAction> Remembering(AppStore store, IEnumerable<PickAction> actions) =>
-        [.. actions.Select(a => Repeats(a.Id) is { } command && Ran.TryGetValue(store, out var ran) ? a with { Run = () => { a.Run(); ran(command); } } : a)];
+        [.. actions.Select(a => Repeats(a.Id) is { } command && Ran.TryGetValue(store, out var ran) ? a with { Run = () => Landing(store, a.Run, () => ran(command)) } : a)];
+
+    /// <summary>Runs <paramref name="run"/>, and then <paramref name="landed"/> only if the graph changed: a command that
+    /// refused (said why, nothing made) is never what Repeat starts again, nor said to have been done.</summary>
+    public static void Landing(AppStore store, Action run, Action landed)
+    {
+        var before = store.State.Graph;
+        run();
+        if (!ReferenceEquals(before, store.State.Graph))
+        {
+            landed();
+        }
+    }
 
     /// <summary>
     /// What two faces on two parts offer (<see cref="PicksPanel.Pair"/>): the first part put on the second's face (On it),

@@ -261,12 +261,16 @@ public sealed partial class MainView
         return true;
     }
 
-    // The character a key types, as the palette may see it arrive after the key opened it: a letter (either case), a Space,
-    // a figure or punctuation by the maker's layout; none for any other key.
+    // What the press being handled types (its key symbol), if anything.
+    private string? _pressed;
+
+    // The character a key's press types, as the palette may see it arrive after the key opened it: the press's own symbol
+    // (Shift+1's "!", an AZERTY figure's own), where the platform gave one; else a letter (either case) or a Space; none for
+    // any other key, so nothing typed is ever taken for an echo it isn't.
     private string? Echo(KeyChord chord) =>
-        chord.Key is >= Avalonia.Input.Key.A and <= Avalonia.Input.Key.Z ? ((char)('a' + (chord.Key - Avalonia.Input.Key.A))).ToString()
+        _pressed is { Length: 1 } typed && !char.IsControl(typed[0]) ? typed
+        : chord.Key is >= Avalonia.Input.Key.A and <= Avalonia.Input.Key.Z ? ((char)('a' + (chord.Key - Avalonia.Input.Key.A))).ToString()
         : chord.Key == Avalonia.Input.Key.Space ? " "
-        : KeyChord.IsFigureOrPunctuation(chord.Key) ? _labels.Name(chord.Key)
         : null;
 
     /// <summary>A command of the window's own, which no palette entry is: what Esc, Enter, the graph's arrows and select

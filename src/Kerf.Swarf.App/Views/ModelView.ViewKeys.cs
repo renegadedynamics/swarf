@@ -22,6 +22,9 @@ public sealed partial class ModelView
     /// <summary>The passing note on the status line now, if any.</summary>
     public string? Note => _note;
 
+    /// <summary>How many notes have been shown, so a caller can tell whether a command it ran said one.</summary>
+    public int NoteCount { get; private set; }
+
     /// <summary>A command made or edited something by a choice of its own: hooked to by the window, so Repeat counts every
     /// way in (the sketch bar's constraints, which act on the store directly), by the command's id.</summary>
     public event Action<string>? Made;
@@ -31,6 +34,7 @@ public sealed partial class ModelView
     public void ShowNote(string text)
     {
         _note = text;
+        NoteCount++;
         _noteTimer?.Stop();
         _noteTimer = new Avalonia.Threading.DispatcherTimer { Interval = NoteTime };
         _noteTimer.Tick += (_, _) =>
