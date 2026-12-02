@@ -101,6 +101,26 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.15
+
+*2 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 21f26b033, which adds to offline.14
+boxes that hold a B-spline or Bézier curve or surface where a face's or edge's range runs past its knots, the
+continuation bounded by its own poles (decisions 12501 to 12504), and outside STEP files (NIST, NASA CRM) run through
+Kerf with their faults kept as Kerf's tests. No public API, diagnostic code or message changed. Swarf compiled
+unchanged, with no warnings. What changed in Swarf:*
+
+- *Nothing a test pins. Every Swarf suite gives what it gave on offline.14, with the thread sweep and the slow App suite,
+  and so do the three opt-in tests that read NIST's CTC-02 (`OutsideStepFileTests`). The topology probe's models
+  (lofts, sweeps along splines, revolved and shelled splines, fillets: 907 faces) give the same boxes, loose and optimal,
+  whole and face by face, to the last bit; so do the whole boxes of NIST's CTC-02 (both files) and CTC-05, and every
+  face of CTC-02's geometry-only file and of CTC-05. Only 14 faces of CTC-02's AP203 file move, and every side that
+  moves grows: faces 368 and 369 (B-spline) by up to 2.2e-3 mm, where the surface along their own pcurves reached past
+  offline.14's box by up to 1.6e-3 (so offline.15 is the more nearly right), faces 367 and 370 by 4.7e-5, five spheres'
+  optimal boxes by 1.5e-9 and five B-splines' loose boxes by 1e-12 or less. Swarf reads single faces' boxes only of
+  planar faces (the print checks' choice of a face to print on, Check fit's facing pairs), and no planar face's box
+  moved.*
+- *Request 65 is new: faces 368 and 369's optimal boxes are still short on one side each.*
+
 ## Taking Kerf 0.10.0-offline.14
 
 *1 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 2a7191d6e, which adds to offline.13 2D
@@ -234,6 +254,25 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
+
+### 65. A face's optimal box short where its pcurve dips past a knot
+
+- **What:** `Bounds(optimal: true)` of a face whose pcurve reaches past its B-spline surface's knot should hold the
+  surface along that pcurve, as decisions 12501 to 12504 say every box now does. On offline.15 it doesn't on one side of
+  one face Swarf's probe looked at.
+- **Why:** wrong must be loud: a box is read as holding what it bounds (Check fit's overlap box, the print checks), and
+  offline.15's own decision says this box should. The loose box holds it; the whole solid's box holds it, so nothing in
+  Swarf shows a wrong figure today.
+- **Example:** NIST PMI STEP files, `AP203 with PMI/nist_ctc_02_asme1_ap203.stp` through `Importers.ImportStep`, face
+  368 of `Faces()` (a B-spline surface, the mirror of request 64's face 369). Its optimal box's Max.Y is 330.6087149129977
+  on offline.14 and offline.15 alike. Its edge 2's pcurve (`Tool.CurveOnSurface`, its own range) runs to v ≈ −3.3e-5,
+  past the surface's knot at 0, and the face's surface there (`Face.PositionAt(u, v)`) reaches y = 330.61376 (u =
+  1.52369, v = −3.26e-5 gives 330.61354): 5.0e-3 past the box. Face 369's Max.Z is short the same way, by 9.2e-5
+  (−84.221383 against −84.221291). Their other sides now hold the surface along the pcurves, where offline.14's were
+  short by up to 1.6e-3 (face 368's Min.Z −285.44958 against −285.45123). The edges' own 3D curves stay inside both boxes
+  (tolerances up to 1e-2), so the box may be meant to follow the edges where they and the pcurves part; if so, the
+  decision should say which a face's box holds.
+- *Raised 2 December 2026 (`kerf/offline-15`).*
 
 ### 64. Say which figure couldn't be confirmed, and give the figure with the doubt
 
