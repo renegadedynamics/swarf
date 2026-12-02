@@ -255,24 +255,22 @@ S-19's). What changed in Swarf:*
 
 ## Open
 
-### 65. A face's optimal box short where its pcurve dips past a knot
+### 65. A face's optimal box short where an edge's pcurve reaches past its 3D curve
 
-- **What:** `Bounds(optimal: true)` of a face whose pcurve reaches past its B-spline surface's knot should hold the
-  surface along that pcurve, as decisions 12501 to 12504 say every box now does. On offline.15 it doesn't on one side of
-  one face Swarf's probe looked at.
-- **Why:** wrong must be loud: a box is read as holding what it bounds (Check fit's overlap box, the print checks), and
-  offline.15's own decision says this box should. The loose box holds it; the whole solid's box holds it, so nothing in
-  Swarf shows a wrong figure today.
+- **What:** `Bounds(optimal: true)` of a face should hold the face: its surface over the region its pcurves bound. Where
+  it took a face's sides from its edges, it read each edge's 3D curve alone, and an edge's 3D curve may part from its
+  pcurve on the surface by up to the edge's tolerance, so the box fell short where a pcurve's image reaches further.
+- **Why:** wrong must be loud: a box is read as holding what it bounds (Check fit's overlap box, the print checks). The
+  loose box holds it, and the whole solid's box holds it, so nothing in Swarf shows a wrong figure today.
 - **Example:** NIST PMI STEP files, `AP203 with PMI/nist_ctc_02_asme1_ap203.stp` through `Importers.ImportStep`, face
-  368 of `Faces()` (a B-spline surface, the mirror of request 64's face 369). Its optimal box's Max.Y is 330.6087149129977
-  on offline.14 and offline.15 alike. Its edge 2's pcurve (`Tool.CurveOnSurface`, its own range) runs to v ≈ −3.3e-5,
-  past the surface's knot at 0, and the face's surface there (`Face.PositionAt(u, v)`) reaches y = 330.61376 (u =
-  1.52369, v = −3.26e-5 gives 330.61354): 5.0e-3 past the box. Face 369's Max.Z is short the same way, by 9.2e-5
-  (−84.221383 against −84.221291). Their other sides now hold the surface along the pcurves, where offline.14's were
-  short by up to 1.6e-3 (face 368's Min.Z −285.44958 against −285.45123). The edges' own 3D curves stay inside both boxes
-  (tolerances up to 1e-2), so the box may be meant to follow the edges where they and the pcurves part; if so, the
-  decision should say which a face's box holds.
-- *Raised 2 December 2026 (`kerf/offline-15`).*
+  368 of `Faces()` (a B-spline surface, edge tolerances 7.4e-3 to 1e-2): its optimal box's Max.Y is 330.6087149, as far
+  as its edges' 3D curves reach, where the surface along edge 2's pcurve reaches 330.6087382, 2.3e-5 further. (As first raised this
+  said 5.0e-3, at a pcurve's dip past the surface's knot: those figures were read through `Face.PositionAt`, which
+  takes parameters normalised over the face's range, so they were points off the face. The knot wasn't the cause.)
+- **Being fixed in Kerf** (decision 12505, in review, not yet released into Swarf): a face's optimal box reads each edge
+  both ways, its 3D curve and its pcurve's image on the surface, through `Bounds.AddBoundaryOptimal`, on every path that
+  bounds a face.
+- *Raised 2 December 2026 (`kerf/offline-15`); its cause corrected the same day, from Kerf's review.*
 
 ### 64. Say which figure couldn't be confirmed, and give the figure with the doubt
 
