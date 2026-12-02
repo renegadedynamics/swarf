@@ -4,6 +4,8 @@ dist/
 # Generated from the code by tools/Kerf.Swarf.Docs on every build: one source for each fact.
 src/content/docs/reference/operations/
 src/content/docs/reference/shortcuts.md
+src/content/docs/reference/key-sets/
+src/content/docs/reference/navigation.md
 src/content/docs/reference/command-line.md
 src/content/docs/reference/assistant-tools.md
 src/assets/generated/

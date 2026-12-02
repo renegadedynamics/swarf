@@ -127,7 +127,7 @@ public sealed class KeysPage : UserControl
         _setWords.TextWrapping = TextWrapping.Wrap;
         _setWords.Name = "KeySetWords";
         // Other programs' names are plain text, under one line (D2).
-        var trademarks = Ui.Text("Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them.",
+        var trademarks = Ui.Text(KeyGuide.Trademarks,
                                  Tokens.TextSmall, Tokens.Muted);
         trademarks.TextWrapping = TextWrapping.Wrap;
         trademarks.Name = "KeysTrademarks";
@@ -365,7 +365,7 @@ public sealed class KeysPage : UserControl
         _clash = null;
     }
 
-    private string Title(string command) => _items().FirstOrDefault(i => i.CommandId == command)?.Title ?? command;
+    private string Title(string command) => _items().FirstOrDefault(i => i.CommandId == command)?.Title ?? MainView.SketchModeTitles.GetValueOrDefault(command) ?? command;
 
     private string Key(KeyChord chord) => Ui.Keys(chord.Label(_labels));
 

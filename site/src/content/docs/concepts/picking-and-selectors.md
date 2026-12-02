@@ -207,7 +207,7 @@ You can set the node's other values while you pick, such as a fillet's **Radius*
 node fails with what you've picked (a radius too big for those edges), the bar says so, in the node's own words.
 
 A click on anything that can't be one of them is refused, and the bar says why: a click on the middle of a face while
-you choose edges says to click an edge, and so does a box (Shift+drag) that catches only faces; a click on another
+you choose edges says to click an edge, and so does a box (a left drag) that catches only faces; a click on another
 shape's edge says whose edges these are. A click on empty space does nothing, so a stray click never loses what
 you've picked. You can pick straight after adding the node: the view shows the solid at once, before the rest of the
 model is worked out again; if it ever has nothing to show yet, the bar says the shape is still being worked out, and a click waits for it. If

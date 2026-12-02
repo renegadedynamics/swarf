@@ -151,13 +151,15 @@ public static class Keys
                 P("Clear the pinned measurements", "Unpin every measurement."),
                 H("Esc", "Close that list; then let go of the picks; then stop focusing on a shape."),
             ],
-            "With the mouse: drag with the left button to orbit, the right or middle to pan, and turn the wheel to zoom " +
-            "towards the pointer (**Keys and navigation…** in the palette chooses another way, as in another program you know: " +
-            "the middle button orbiting, or the right). A right-click (**Ctrl**+click on a Mac) opens the menu of what's under " +
-            "the pointer, as letting go without dragging. On a touchpad, pinch to zoom; two fingers scroll as a wheel does, or " +
-            "pan, as you choose there. Click a face or an edge to pick it, **Shift**+click to add or remove one, and " +
-            "**Shift**+drag to pick everything in a box; a long press lists everything under the pointer. Double-click a " +
-            "surface to look straight at it; double-click a sketch's lines to draw in it, what you double-clicked selected. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
+            // The mouse as Swarf's own preset's rows say, so the page can't fall behind them (it said a left drag orbited
+            // for a while after keys step 3 made it box).
+            "With the mouse, Swarf's own way: " + Kerf.Swarf.Viewer.Navigation.Swarf.Description() + " **Keys and navigation…** in the palette " +
+            "chooses another, as in a program you know ([the presets](/swarf/reference/navigation/)), or a plain left drag that orbits. With a " +
+            "trackpad (a setting there; on a Mac the first run asks) two fingers orbit, with **Shift** they pan, and a pinch zooms. Click a face " +
+            "or an edge to pick it, **Shift**+click to add or remove one; a long press lists everything under the pointer. Double-click a " +
+            "surface to look straight at it; double-click a sketch's lines to draw in it, what you double-clicked selected. A double click of " +
+            "the middle button fits everything, and a mouse's back and forward buttons do what **[** and **]** do. Every mouse action has a way " +
+            "in by keys, or says why not yet: [the mouse by keys](/swarf/reference/navigation/#every-mouse-action-by-keys). " +
             "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
         new("A handle in the view",
             "Once you've clicked or dragged one of the selected step's handles in the view (an Extrude's arrow, a Fillet's, a " +
@@ -235,11 +237,12 @@ public static class Keys
             "first while you sketch. Its **Single-letter keys** switch turns off every key of one character, alone or with " +
             "**Shift**, for speech input or a keyboard that's easy to brush; keys with Ctrl or Alt still work. A figure or a " +
             "punctuation key is the key in that place on the keyboard, named as your layout names it once you've pressed it. " +
-            "Its **Keys as in…** choice lays the keys of Fusion, Onshape, SOLIDWORKS or FreeCAD over Swarf's own where that " +
+            "Its **Keys as in…** choice lays the keys of [Fusion](/swarf/reference/key-sets/fusion/), [Onshape](/swarf/reference/key-sets/onshape/), " +
+            "[SOLIDWORKS](/swarf/reference/key-sets/solidworks/) or [FreeCAD](/swarf/reference/key-sets/freecad/) over Swarf's own where that " +
             "program's differ, each key saying where it comes from; your own keys stay on top, and choosing a set that clashes " +
-            "with them asks first. " +
-            "This page shows Swarf's own; your changes are kept on this computer, never in a document. Fusion, Onshape, " +
-            "SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them.",
+            "with them asks first, once: what you keep is remembered, and marked as kept over the set's. The first time Swarf starts it asks which " +
+            "CAD program you're used to, and chooses both from the answer ([the first run](/swarf/reference/navigation/#the-first-run)). " +
+            "This page shows Swarf's own; your changes are kept on this computer, never in a document. " + App.KeyGuide.Trademarks,
             [
                 H("Esc", "While changing a key: leave it as it was."),
             ]),

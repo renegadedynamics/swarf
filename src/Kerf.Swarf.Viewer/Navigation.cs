@@ -180,6 +180,10 @@ public sealed record Navigation(string Key, string Program, IReadOnlyList<DragRo
         _ => "does nothing",
     };
 
+    /// <summary>A row's buttons and keys as the keys page and the guide write them ("Ctrl+Shift+middle drag", "middle and
+    /// left held together"); Cmd and Option on a Mac.</summary>
+    public static string Said(DragRow row, bool mac = false) => Words(row.Buttons, row.Keys, mac);
+
     private static string Words(Buttons buttons, Modifiers keys, bool mac)
     {
         var held = (keys.HasFlag(Ctrl) ? mac ? "Cmd+" : "Ctrl+" : "") + (keys.HasFlag(Alt) ? mac ? "Option+" : "Alt+" : "") + (keys.HasFlag(Shift) ? "Shift+" : "");

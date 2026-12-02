@@ -98,6 +98,27 @@ public static class Reference
 
         File.WriteAllText(Path.Combine(operations, "index.md"), OperationsIndex(categories.Select(c => (c.Key, c.ToList())).ToList()));
         File.WriteAllText(Path.Combine(folder, "shortcuts.md"), Shortcuts());
+        // The key sets' pages and the navigation presets', from the same tables the app uses (KeyGuide).
+        var keySets = Path.Combine(folder, "key-sets");
+        if (Directory.Exists(keySets))
+        {
+            Directory.Delete(keySets, recursive: true); // so a set taken away leaves no old page behind
+        }
+
+        Directory.CreateDirectory(keySets);
+        var title = Titles();
+        var sets = KeySets.All.Where(k => !k.IsSwarfsOwn).ToList();
+        foreach (var (set, n) in sets.Select((k, n) => (k, n)))
+        {
+            File.WriteAllText(Path.Combine(keySets, KeyGuide.Slug(set) + ".md"),
+                Front($"Keys as in {set.Program}", $"The keys that differ from Swarf's own when Keys as in {set.Program} is chosen.", order: n + 1) +
+                KeyGuide.SetPage(set, title));
+            count++;
+        }
+
+        File.WriteAllText(Path.Combine(folder, "navigation.md"),
+            Front("Navigation and the mouse", "How the mouse moves the view, as in another program, and every mouse action by keys.", order: 3) +
+            KeyGuide.NavigationPage(title));
         File.WriteAllText(Path.Combine(folder, "command-line.md"), CommandLine());
         File.WriteAllText(Path.Combine(folder, "assistant-tools.md"), AssistantTools());
         var sidebar = new object[]
@@ -112,10 +133,12 @@ public static class Reference
                     items = new[] { new { autogenerate = new { directory = $"reference/operations/{Guide.Slug(c.Key)}" } } },
                 }).Prepend("reference/operations").ToArray(),
             },
-            "reference/shortcuts", "reference/command-line", "reference/assistant-tools",
+            "reference/shortcuts",
+            new { label = "Key sets", collapsed = true, items = sets.Select(k => (object)$"reference/key-sets/{KeyGuide.Slug(k)}").ToArray() },
+            "reference/navigation", "reference/command-line", "reference/assistant-tools",
         };
         File.WriteAllText(sidebarFile, JsonSerializer.Serialize(sidebar, new JsonSerializerOptions { WriteIndented = true }));
-        return count + 4;
+        return count + 5;
     }
 
     /// <summary>The repository's folder: the nearest above the working folder (site/, as npm runs this) that holds
@@ -331,6 +354,15 @@ public static class Reference
         Dispatcher.UIThread.Invoke(() => commands = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), null).PaletteCommands());
         text.Append(Keys.Page(commands, Path.Combine(Repository(), "src")));
         return text.ToString();
+    }
+
+    // A command's title, as the palette and the window have it: a key set naming one Swarf can't title fails the guide.
+    private static Func<string, string> Titles()
+    {
+        IReadOnlyList<PaletteItem> commands = [];
+        Dispatcher.UIThread.Invoke(() => commands = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), null).KeyCommands());
+        var titles = commands.Where(c => c.CommandId is not null).GroupBy(c => c.CommandId!).ToDictionary(g => g.Key, g => g.First().Title, StringComparer.Ordinal);
+        return id => titles.TryGetValue(id, out var t) || MainView.SketchModeTitles.TryGetValue(id, out t) ? t : throw new KeysOutOfStepException($"The guide's key pages name {id}, which no palette entry or window command has.");
     }
 
     private static string CommandLine()
