@@ -42,8 +42,9 @@ public sealed class KeysPage : UserControl
 
     // A set chosen whose keys clash with the maker's own, waiting for the answer (D8): view state of the page only, never
     // the store's, so nothing waits on it; closing the page or choosing again leaves the keys as they were. With one by
-    // one, which clashes are to be the set's.
-    private (KeySet Set, IReadOnlyList<KeyClash> Clashes, HashSet<KeyClash>? OneByOne)? _asking;
+    // one, which clashes are to be the set's. From is the set in force when it was asked: the clashes are with it, so once
+    // another is in force (the first-run question answered meanwhile) the question is no longer true, and goes.
+    private (KeySet Set, IReadOnlyList<KeyClash> Clashes, HashSet<KeyClash>? OneByOne, string From)? _asking;
 
     // What was said under the choice when a set was chosen: its keys this head refuses, said once (D6).
     private string? _setSaid;
@@ -220,7 +221,7 @@ public sealed class KeysPage : UserControl
             return;
         }
 
-        _asking = (set, clashes, null);
+        _asking = (set, clashes, null, _table().Set);
         Show();
         Announcer.Say(this, $"{Asked(set)} clash with {clashes.Count} of your own. Keep mine, use {Theirs(set)}, or choose one by one.");
     }
@@ -385,6 +386,11 @@ public sealed class KeysPage : UserControl
         Avalonia.Automation.AutomationProperties.SetName(_resetAll, reset);
 
         _setQuestion.Children.Clear();
+        if (_asking is { } stale && stale.From != table.Set)
+        {
+            _asking = null;
+        }
+
         if (_asking is { } asking)
         {
             var question = Ui.Text($"{Asked(asking.Set)} give keys your own keep out:", Tokens.TextSmall, Tokens.Warning);

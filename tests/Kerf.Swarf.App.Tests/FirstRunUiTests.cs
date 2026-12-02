@@ -436,4 +436,37 @@ public sealed class FirstRunUiTests
             done();
         }
     }
+
+    [AvaloniaFact]
+    public async Task A_clash_question_on_the_keys_page_goes_when_the_first_run_answer_changes_the_set_under_it()
+    {
+        // The page asks about Onshape's clash with the maker's own Y; the maker then answers Fusion in the banner. The page
+        // shows Fusion, and the question, about leaving Swarf's own for Onshape, is no longer true: it goes.
+        var preferences = new MemoryPreferences();
+        preferences.Set(FirstRun.ProgramPreference, "later");
+        preferences.Set(KeyTable.Preference, """{"format":2,"changes":[{"command":"view.fit","context":"view","add":[["Y"]]}]}""");
+        var (window, view) = await Open(preferences);
+        Assert.True(view.FirstRunWaiting);
+        view.ShowKeys();
+        await Settle(window, view);
+        view.KeysPage!.ChooseSet("onshape");
+        await Settle(window, view);
+        Assert.NotNull(view.KeysPage.Asking);
+
+        // A change that leaves the set in force leaves the question: the Single-letter switch, a way of zooming.
+        Tick(view, "SingleLetters");
+        await Settle(window, view);
+        Tick(view, "ZoomToPointer");
+        await Settle(window, view);
+        Assert.NotNull(view.KeysPage.Asking);
+
+        Click(view, Answer(FirstRun.Answers[0])); // Fusion
+        await Settle(window, view);
+        Assert.Equal("fusion", view.Keys.KeySet.Name);
+        Assert.Equal("Fusion", view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "KeySet").SelectedItem);
+        Assert.Null(view.KeysPage.Asking);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "KeyKeyClashes" && t.IsEffectivelyVisible);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "Keep mine" && b.IsEffectivelyVisible);
+        window.Close();
+    }
 }
