@@ -87,14 +87,29 @@ public sealed partial class Inspector : UserControl
         get => _keyNames;
         set
         {
-            _keyNames.Changed -= BuildParameters;
+            _keyNames.Changed -= ShowKeys;
             _keyNames = value;
-            value.Changed += BuildParameters;
-            BuildParameters();
+            value.Changed += ShowKeys;
+            ShowKeys();
         }
     }
 
     private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // The Suppressed switch shown now, whose tooltip names its key: named again when the keys change, never rebuilt
+    // (that would take a box being typed in away from under the maker).
+    private CheckBox? _suppressedBox;
+
+    private static string SuppressedTip(KeyNames keys) =>
+        $"The model is worked out without it, as if it were deleted, keeping every value it has.{keys.Bracketed("node.suppress-toggle")}";
+
+    private void ShowKeys()
+    {
+        if (_suppressedBox is { } box)
+        {
+            ToolTip.SetTip(box, SuppressedTip(Keys));
+        }
+    }
 
     public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {
@@ -226,7 +241,8 @@ public sealed partial class Inspector : UserControl
         if (HandingOn.CanSuppress(S.Graph, node.Id))
         {
             var suppressed = new CheckBox { IsChecked = node.Suppressed, Content = Ui.Text("Suppressed"), Name = "Edit.suppressed" };
-            ToolTip.SetTip(suppressed, $"The model is worked out without it, as if it were deleted, keeping every value it has.{Keys.Bracketed("node.suppress-toggle")}");
+            ToolTip.SetTip(suppressed, SuppressedTip(Keys));
+            _suppressedBox = suppressed;
             suppressed.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.Suppress(s, node.Id, suppressed.IsChecked == true));
             _parameters.Children.Add(suppressed);
             if (S.ResultOf(node.Id) is OffValue off)
