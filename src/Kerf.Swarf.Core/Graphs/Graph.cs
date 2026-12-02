@@ -874,6 +874,16 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
 
     public Function? Function(string id) => Functions.FirstOrDefault(f => f.Id == id);
 
+    /// <summary>
+    /// A function's reference call (D6 of docs/format-4.md): what a selector in its body is remembered from, where its
+    /// inputs don't all have defaults (with them, the defaults are, and this is null): its first call in the graph's
+    /// reading order, not counting calls inside functions' bodies; null where it has none.
+    /// </summary>
+    public NodeId? ReferenceCall(string function) =>
+        Function(function) is not { } f || f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue)
+            ? null
+            : AllNodes().FirstOrDefault(r => r.Operation == function)?.Id;
+
     public Graph WithFunction(Function function)
     {
         for (var i = 0; i < Functions.Count; i++)

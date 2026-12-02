@@ -112,6 +112,8 @@ public sealed class TravelTests
             var carried = Assert.Single(value.Warnings, w => w.RaisedAt == round.Id);
             Assert.True(carried.IsCarried);
             Assert.Equal(MadeFrom(name ?? "node 2"), carried.Message);
+            Assert.Equal(BuiltIn.MadeFromChangedSelection, carried.Code);
+            Assert.Equal(BuiltIn.SelectionChanged, carried.OwnCode);
             Assert.Contains("Remember this selection there", carried.Try, StringComparison.Ordinal);
             Assert.Empty(carried.Where);
             Assert.Equal(own.Own, carried.Own);
@@ -150,34 +152,73 @@ public sealed class TravelTests
         Assert.IsType<PartValue>(results[loop.Id]);
         var own = Assert.Single(results[fillet.Id].Warnings, w => w.RaisedAt == fillet.Id);
         Assert.False(own.IsCarried);
-        Assert.Single(results[loop.Id].Warnings, w => w.RaisedAt == fillet.Id);
+        Assert.True(Assert.Single(results[loop.Id].Warnings, w => w.RaisedAt == fillet.Id).IsCarried); // the loop holds it, never at fault
         Assert.Equal(MadeFrom("ends"), Assert.Single(results[after.Id].Warnings, w => w.RaisedAt == fillet.Id).Message);
     }
 
-    [Fact]
-    public async Task Nothing_is_raised_in_a_functions_body_so_no_call_carries_another_calls_check()
+    // A function Round whose body rounds the uprights of its input, remembered as the left pair alone of a 30 × 20 × 10 box;
+    // its input has no default, so its reference case is its first call (D6).
+    private static (Graph Graph, Node Body, Function Function, Node First, Node Second, Node AfterFirst, Node AfterSecond) Rounding()
     {
-        // A function's body is checked against its reference case: a call with other inputs would warn falsely, so its
-        // changed selection stays where it is (D6) and travels out of no call, to nothing made from one.
         var body = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, new Input("shape"), Uprights, LeftPair())), ("radius", Mm(2)));
         var function = new Function("fn.round", "Round", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(body));
         var small = Box(30, 20, 10);
         var large = Box(60, 20, 10);
-        var first = Graphs.Node.Create("fn.round", 1, ("shape", Ref(small)));
+        var first = Graphs.Node.Create("fn.round", 1, ("shape", Ref(small))).WithName("rounded");
         var second = Graphs.Node.Create("fn.round", 1, ("shape", Ref(large)));
         var afterFirst = Node("op.move", ("shape", Ref(first)), ("by", Vector(0, 0, 0)));
         var afterSecond = Node("op.move", ("shape", Ref(second)), ("by", Vector(0, 0, 0)));
         var graph = Graph.Of(small, large, first, second, afterFirst, afterSecond) with { Functions = SchematiqList.Create(function) };
-        var results = await new Evaluator().Evaluate(graph, Token);
+        return (graph, body, function, first, second, afterFirst, afterSecond);
+    }
 
-        foreach (var node in new[] { first, second, afterFirst, afterSecond })
+    [Fact]
+    public async Task In_a_functions_body_only_the_reference_call_raises_and_its_carriers_name_the_call()
+    {
+        // At the reference call the comparison is valid: its body's fillet really changed, so what is made from the call
+        // says so, naming the call. Another call is compared with the reference call's selection, and would warn falsely
+        // (D6): nothing travels out of it.
+        var (graph, body, _, first, second, afterFirst, afterSecond) = Rounding();
+        var results = await new Evaluator().Evaluate(graph, Token);
+        foreach (var node in new[] { first, afterFirst })
+        {
+            var carried = Assert.Single(results[node.Id].Warnings, w => w.RaisedAt == body.Id);
+            Assert.True(carried.IsCarried);
+            Assert.Equal(MadeFrom("a Fillet in Round, as rounded calls it"), carried.Message);
+        }
+
+        foreach (var node in new[] { second, afterSecond })
         {
             Assert.IsType<PartValue>(results[node.Id]);
             Assert.DoesNotContain(results[node.Id].Warnings, w => w.RaisedAt is not null);
         }
 
-        Assert.DoesNotContain(results[afterFirst.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
-        Assert.DoesNotContain(results[afterSecond.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.DoesNotContain(results[afterSecond.Id].Warnings, w => (w.OwnCode ?? w.Code) == BuiltIn.SelectionChanged);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_bodys_preview_raises_only_for_its_reference_case(bool reference)
+    {
+        // The store previews a body with the call chosen, the first or the defaults (C8): only the reference case's preview
+        // raises, since any other is compared with what the reference case selected (the review of round 1).
+        var (graph, body, function, _, _, _, _) = Rounding();
+        var moved = Node("op.move", ("shape", Ref(body)), ("by", Vector(0, 0, 1)));
+        function = function with { Body = SchematiqList.Create(body, moved) };
+        graph = graph with { Functions = SchematiqList.Create(function) };
+        var evaluator = new Evaluator();
+        var small = (PartValue)(await evaluator.Evaluate(graph, Token))[graph.Nodes[0].Id]; // the 30 × 20 × 10 box
+        var results = await evaluator.Preview(graph, function, new Dictionary<string, Value>(StringComparer.Ordinal) { ["shape"] = small }, Token, reference: reference);
+        Assert.Contains(results[body.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        if (reference)
+        {
+            Assert.Equal(MadeFrom("a Fillet in Round"), Assert.Single(results[moved.Id].Warnings, w => w.RaisedAt == body.Id).Message);
+        }
+        else
+        {
+            Assert.Empty(results[moved.Id].Warnings);
+        }
     }
 
     [Fact]
@@ -222,10 +263,49 @@ public sealed class TravelTests
         var joined = Node("op.join", ("target", Ref(a)), ("tool", Ref(moved)));
         var own = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(joined), Uprights, LeftPair())), ("radius", Mm(0.5))).Named("c");
         var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, a, other, b, moved, joined, own)), Token);
-        var said = results[own.Id].Warnings.Where(w => w.Code == BuiltIn.SelectionChanged).ToList();
+        var said = results[own.Id].Warnings.Where(w => (w.OwnCode ?? w.Code) == BuiltIn.SelectionChanged).ToList();
         Assert.Equal(3, said.Count);
         Assert.Equal(MadeFrom("a"), said.Single(w => w.RaisedAt == a.Id).Message);
         Assert.Equal(MadeFrom("b"), said.Single(w => w.RaisedAt == b.Id).Message);
         Assert.False(said.Single(w => w.RaisedAt == own.Id).IsCarried);
+    }
+
+    [Fact]
+    public async Task A_list_holding_its_own_changed_selection_says_it_once_and_never_as_made_from_itself()
+    {
+        // A Push whose item is a selection that changed: the Push raises it, and its list's own carrying (C24) must not add
+        // "Made from" itself (the review of round 1).
+        var box = Box(30, 20, 10);
+        var list = Node("value.list").WithBlocks(Block.Of("items"));
+        var push = Node("list.push", ("list", Ref(list)), ("item", Select(BuiltIn.SelectEdges, Ref(box), Uprights, LeftPair()))).Named("pushed");
+        var after = Node("list.count", ("list", Ref(push)));
+        var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, list, push, after)), Token);
+        Assert.False(results[push.Id] is ErrorValue, results[push.Id].ToString());
+        var said = results[push.Id].Warnings.Where(w => (w.OwnCode ?? w.Code) == BuiltIn.SelectionChanged).ToList();
+        Assert.False(Assert.Single(said).IsCarried);
+        Assert.Equal(push.Id, said[0].RaisedAt);
+        Assert.Equal(MadeFrom("pushed"), Assert.Single(results[after.Id].Warnings, w => w.RaisedAt == push.Id).Message);
+    }
+
+    [Fact]
+    public async Task Two_changed_selections_at_one_step_are_carried_as_two_each_saying_which()
+    {
+        // A two-lengths chamfer whose edges and first face both changed: two warnings raised there, carried as two (Notice
+        // equality holds their own words), each naming its input.
+        var box = Box(30, 20, 10);
+        var bottom = Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z).First()"))!;
+        var top = Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"))!;
+        var chamfer = Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(box), ".GroupBy(Axis.Z).Last()", top)), ("kind", Choice("two-lengths")),
+            ("length", Mm(1)), ("second", Mm(3)), ("face", Select(BuiltIn.SelectFaces, Ref(box), ".GroupBy(Axis.Z).Last()", bottom))).Named("bevel");
+        var moved = Node("op.move", ("shape", Ref(chamfer)), ("by", Vector(0, 0, 1)));
+        var results = await new Evaluator().Evaluate(Graph.Of(box, chamfer, moved), Token);
+        Assert.False(results[chamfer.Id] is ErrorValue, results[chamfer.Id].ToString());
+        Assert.Equal(2, results[chamfer.Id].Warnings.Count(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt == chamfer.Id));
+        var carried = results[moved.Id].Warnings.Where(w => w.RaisedAt == chamfer.Id).Select(w => w.Message).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(
+        [
+            "Made from bevel, whose selection changed (Edges): check it there, and remember the selection if it's what you meant.",
+            "Made from bevel, whose selection changed (First face): check it there, and remember the selection if it's what you meant.",
+        ], carried);
     }
 }

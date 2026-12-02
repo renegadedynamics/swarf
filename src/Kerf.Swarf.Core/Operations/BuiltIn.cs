@@ -585,6 +585,10 @@ public static partial class BuiltIn
     /// <summary>The warning on a selection unlike what it selected when made (C14): the inspector offers to remember it.</summary>
     public const string SelectionChanged = Selection.Expectation.SelectionChanged;
 
+    /// <summary>The code a changed selection is carried under on each step made from its step (C14, C24): what clears it is
+    /// at that step (remember its selection there, or change its rule), never here.</summary>
+    public const string MadeFromChangedSelection = "swarf.made-from-changed-selection";
+
     /// <summary>The warning on a selector that doesn't hold what it selected when made (<c>"expect": "unset"</c>, D6),
     /// until that is remembered.</summary>
     public const string NotRemembered = "swarf.selection-not-remembered";

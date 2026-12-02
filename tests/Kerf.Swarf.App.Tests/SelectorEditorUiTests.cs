@@ -192,6 +192,36 @@ public sealed class SelectorEditorUiTests
     }
 
     [AvaloniaFact]
+    public async Task Remember_is_offered_where_the_selection_changed_and_never_on_a_step_carrying_that_change()
+    {
+        // A fillet remembering eight top edges where it now selects four, and a chamfer of the fillet's lowest edges,
+        // whose own selection is as made but carries the fillet's change with its shape (C14, C24): the chamfer's
+        // selector offers nothing to remember, as what clears it is at the fillet; the fillet's does.
+        var (_, view) = Open();
+        var plate = Node.Create("part.box", 1, ("length", new Literal(new NumberValue(40, Dimension.Length))),
+            ("width", new Literal(new NumberValue(30, Dimension.Length))), ("height", new Literal(new NumberValue(10, Dimension.Length)))).WithName("plate");
+        var stale = Sel.Remembered(40, 30, 10, ".Numbered(0, 1, 2, 3, 4, 5, 6, 7)");
+        var eased = Node.Create("op.fillet", 1, ("edges", State.Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(plate.Id), stale)),
+            ("radius", new Literal(new NumberValue(2, Dimension.Length)))).WithName("eased");
+        var edged = Node.Create("op.chamfer", 1, ("edges", State.Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), new NodeReference(eased.Id))),
+            ("length", new Literal(new NumberValue(0.5, Dimension.Length)))).WithName("edged");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, eased, edged), "carried.swarf"));
+        await Settle(view);
+        var selection = view.Store.State.Selections.Single(p => p.Key.Node == edged.Id).Value;
+        Assert.Contains(selection.Warnings, w => w.RaisedAt == eased.Id); // the chamfer's selection carries the fillet's change
+
+        view.Store.Dispatch(s => Commands.Select(s, edged.Id));
+        await Settle(view);
+        Assert.False(Has<TextBlock>(view, "Remembered.edges"));
+        Assert.False(Has<Button>(view, "Remember.edges"));
+
+        view.Store.Dispatch(s => Commands.Select(s, eased.Id));
+        await Settle(view);
+        Assert.True(Has<Button>(view, "Remember.edges"));
+        Assert.StartsWith("This selector now selects 4 edges instead of 8", Find<TextBlock>(view, "Remembered.edges").Text, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public async Task What_it_selected_when_made_is_said_where_it_differs_and_Remember_this_selection_accepts_what_it_selects_now()
     {
         var (_, view) = Open();

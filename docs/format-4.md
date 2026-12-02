@@ -972,6 +972,9 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    waiting for an answer that is slow to come (rule 1's patience).
 5. **Remembering anew is a deliberate act with its own name.** *Remember this selection* in the app; the tool
    `remember` for an assistant, whose reply says what changed: "remembered anew: 5 edges where it remembered 4".
+   It is done at the node whose selection changed (`swarf.selection-changed`): each node made from it says
+   `swarf.made-from-changed-selection` ("Made from root, whose selection changed: …", C14, 2 December 2026, *proposed*)
+   and is cleared by remembering there, with nothing of its own to remember. Nothing of this is saved.
    Nothing else replaces what a selector remembers. Setting a selector whose `of` and steps are unchanged changes
    nothing and keeps what it remembers, so an assistant sending a row's arguments again to change a radius cannot
    accept a changed selection by accident. Setting one with another `of` or other steps makes another selector,

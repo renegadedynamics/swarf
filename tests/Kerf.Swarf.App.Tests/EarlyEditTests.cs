@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Tests;
 using Xunit;
@@ -158,6 +159,41 @@ public sealed class EarlyEditOracleTests
     }
 
     /// <summary>
+    /// A step wrong for a reason of its own, said only by a harmless change carried to it, is silently wrong: once the
+    /// maker remembers the change (right, so Remember is what they do), the step says nothing (the review of round 1). The
+    /// pocketed plate with a fourth pocket drawn: the pockets' walls, floors and openings now select more, rightly, and
+    /// the holes carry it; the holes judged against another step's fresh result are wrong, and travelling only, until the
+    /// oracle remembers those right selections as the maker would, and then silent.
+    /// </summary>
+    [Fact]
+    public async Task A_wrong_step_said_only_by_a_right_change_carried_to_it_is_silent_once_the_maker_remembers_it()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new PocketedPlate();
+        var evaluator = new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread);
+        var start = await Selectors.Filled(model.Build(model.Start), evaluator, token);
+        var edit = model.Edits().Single(e => e.Label == "a fourth pocket drawn");
+        var edited = await Selectors.Filled(edit.Apply(start), evaluator, token);
+        var now = await SoakHarness.Evaluate(evaluator, edited, []);
+        var (meant, problems) = await EarlyEdits.Fresh(model, edit.After, new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread), token);
+        Assert.Empty(problems);
+
+        // As the suite runs it: the holes right, carrying the walls' change.
+        var right = EarlyEdits.Judge(model, edit.After, edited, now, meant);
+        Assert.Equal(EarlyEdits.Unneeded, right.Single(j => j.Step == "holes").Class);
+        Assert.Equal(right, await EarlyEdits.AsTheMakerRemembers(model, edit, edited, now, meant, right, evaluator, [], []));
+
+        // The holes held to the rim's result: wrong, said only by what they carry, until the right changes are remembered.
+        var wrong = new Dictionary<string, Value>(meant, StringComparer.Ordinal) { ["holes"] = meant["rim"] };
+        var judged = EarlyEdits.Judge(model, edit.After, edited, now, wrong);
+        Assert.Equal(EarlyEdits.Travelling, judged.Single(j => j.Step == "holes").Class);
+        var remembered = await EarlyEdits.AsTheMakerRemembers(model, edit, edited, now, wrong, judged, evaluator, [], []);
+        var holes = remembered.Single(j => j.Step == "holes");
+        Assert.StartsWith(EarlyEdits.Silent, holes.Class, StringComparison.Ordinal);
+        Assert.StartsWith("silent once the right selections above are remembered", holes.Route, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A feature moved inside a part, its counts, volume and overall box unchanged, is wrong: the review's probe, the
     /// pocketed plate's holes 8 mm in from the edges judged against the model built afresh with them 10 mm in. The
     /// counterbored holes and the softened openings round them are 2 mm out of place and must be judged silent.
@@ -299,7 +335,7 @@ public sealed class EarlyEditFindingsTests
         var suppressed = report.Edits.Single(e => e.Edit.Kind == "suppress");
         var below = suppressed.Steps.Where(s => s.Step is "mouth" or "keyed").ToList();
         Assert.Equal(2, below.Count);
-        Assert.All(below, s => Assert.True(s.Class == EarlyEdits.Travelling && s.Route.Contains("swarf.selection-changed", StringComparison.Ordinal), $"{s.Step} is {s.Class} ({s.Route})"));
+        Assert.All(below, s => Assert.True(s.Class == EarlyEdits.Travelling && s.Route.Contains(BuiltIn.MadeFromChangedSelection, StringComparison.Ordinal), $"{s.Step} is {s.Class} ({s.Route})"));
     }
 }
 

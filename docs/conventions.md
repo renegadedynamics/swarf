@@ -2759,15 +2759,25 @@ written inline in an argument.
     its root fillet rounded the disc's rim). The warning is raised to travel at the step (C24's `Notice.RaisedAt`) and
     stays an ordinary warning, not a grave one (C10's ruling of 1 December is untouched). On the step itself it says what
     changed, as before, with its marks and its Remember; **each step made from it says where it came from and what clears
-    it**, never as its own fault: "Made from root, whose selection changed: check it there, and remember the selection if
-    it's what you meant." (`Notice.CarriedAs`, without the marks, which are of the step's shape, and offering no Remember
-    of its own). The problems list says it once, at the step, with what carries it folded under it, so a changed
-    selection is still one line and one decision; **Remember at the step clears the whole chain in one undoable step.**
-    Where the change is what was meant (fewer edges once corners aren't rounded, a grown circle, a pocket more), the
-    steps below are marked too until it is remembered: of the early edits' 16 such changes, 9 have steps below, 20 in
-    all. Nothing is saved: the file, and the code exported without results, are as before (`TravelFileTests`). **Not in
-    a function's body**, whose selections are compared with its reference case's, so another call's would warn falsely
-    (D6): there it stays on the body's node, and no call carries it.
+    it**, under a code of its own, never as its own fault: `swarf.made-from-changed-selection`, "Made from root, whose
+    selection changed: check it there, and remember the selection if it's what you meant." (`Notice.CarriedAs`,
+    `CarriedCode`; without the marks, which are of the step's shape; naming the input where one step has two changed:
+    "(Edges)"; offering no Remember of its own, and the assistants' `remember` says to remember at the source). A node
+    that holds it (a loop, an if, a call, a list, a group) carries it in the same words. The problems list says it once,
+    at the step, with what carries it folded under it, so a changed selection is still one line and one decision;
+    **Remember at the step clears the whole chain in one undoable step.** Where the change is what was meant (fewer
+    edges once corners aren't rounded, a grown circle, a pocket more), the steps below are marked too until it is
+    remembered: of the early edits' 16 such changes, 9 have steps below, 20 in all. Nothing is saved: the file, and the
+    code exported without results, are as before (`TravelFileTests`). **In a function's body only for its reference
+    case** (D6): its reference call, whose carriers name it ("Made from a Fillet in Round, as rounded calls it, …"), and a
+    preview of that case. Any other call, or a preview of any other case or of a body whose reference case can't be
+    worked out, is compared with the reference case's selections, so it raises nothing (`Scope.Raises`,
+    `Evaluator.Preview`'s `reference`). *Known, a limit of D6:* a call other than the reference call whose body's
+    selection really changed for its own inputs says nothing below it, as its selections can't be checked for its inputs
+    at all (only the reference case is remembered); and a function whose inputs all have defaults has no reference call,
+    so none of its calls raises. Not travelling yet, and said only where they are: a loop's selection that can't be
+    checked because the loop no longer reaches the pass it was remembered at (`swarf.selection-pass-not-run`), and a
+    body's that can't be checked as its reference case isn't reached (`swarf.selection-unchecked`).
   - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
     selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
     otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
@@ -4401,12 +4411,15 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   inspector mark it, the list still saying each once, where raised. Two warnings in the same words raised at two nodes are
   two (`Notice` equality includes `RaisedAt`), each named.
 - *Added* (*proposed*, 2 December 2026, `fix/a-changed-selection-travels`): **a step's changed selection travels too**
-  (C14), as an ordinary warning raised at the step, and each step carrying it says it in words of its own ("Made from
-  root, whose selection changed: check it there, …", `Notice.CarriedAs`), so a carrier never reads as at fault; the
-  list still folds it under the step, matched by its own words (`Notice.Own`). **A selection carries what its shape
-  carries**, as a list or a group does what it holds: a Fillet's or a Chamfer's shape reaches it only through the
-  selection of its edges, and a grave warning or a model edge's above one was lost there, so nothing below it said
-  anything. A loop's later pass, made from an earlier one that said the same, carries it once.
+  (C14), as an ordinary warning raised at the step, and each step carrying it says it in words and under a code of its
+  own (`swarf.made-from-changed-selection`, "Made from root, whose selection changed: check it there, …",
+  `Notice.CarriedAs`, `CarriedCode`), so a carrier never reads as at fault; the list still folds it under the step,
+  matched by its own words and code (`Notice.Own`, `OwnCode`). A node holding what was raised at another (a loop's, an
+  if's or a call's body's result, a list's or a group's item) carries it in those words, each once however many ways it
+  came: a sketch on a face of a carrier, holding a model edge of it, says it once, in one form. **A selection carries
+  what its shape carries**, as a list or a group does what it holds: a Fillet's or a Chamfer's shape reaches it only
+  through the selection of its edges, and a grave warning or a model edge's above one was lost there, so nothing below
+  it said anything. A loop's later pass, made from an earlier one that said the same, carries it once.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and

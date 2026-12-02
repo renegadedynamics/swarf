@@ -280,6 +280,29 @@ public sealed class ModelEdgeTests
     }
 
     [Fact]
+    public async Task A_sketch_on_a_carrier_with_a_model_edge_of_it_says_what_it_carries_once_in_one_form()
+    {
+        // The plate's uprights rounded by a fillet whose selection changed (remembered as the left pair alone); a sketch on
+        // the rounded plate's top, holding a model edge of it: the plane and the model edge's selection each carry the
+        // fillet's change, and the sketch says it once, as made from it, never also put after the edge's name.
+        var plate = Plate(60, 40);
+        var leftPair = Expected(new Box(60, 40, 10), Selection.Selects.Edges, Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First()"))!;
+        var round = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)", leftPair)), ("radius", Mm(2))).Named("round");
+        var holes = Sketched(round, [("left", Edge(round, TopLeft))],
+            "circle hole (-20, 0) 3", "distance hole.center left = 10 mm", "radius hole = 3 mm", "horizontal hole.center origin");
+        var peg = Node("op.extrude", ("profile", Ref(holes)), ("distance", Mm(5)));
+        var filled = await Filled(Linked(plate, round, holes, peg));
+        var results = await Results(filled);
+        foreach (var node in new[] { holes, peg })
+        {
+            var about = results[node.Id].Warnings.Where(w => w.RaisedAt == round.Id).ToList();
+            Assert.True(about.Count == 1, $"{node.Name ?? "peg"}: {string.Join(" | ", results[node.Id].Warnings.Select(w => $"{w.Code} {w.Message} ({w.Try}; {w.Where.Count} places; {w.Count}; {w.Detail}; {w.Grave}; {w.RaisedAt})"))}");
+            Assert.True(about[0].IsCarried);
+            Assert.StartsWith("Made from round, whose selection changed", about[0].Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task A_warning_raised_to_travel_goes_through_a_list_to_what_is_made_from_it()
     {
         // As above, the model edge's changed selection carried by the sketch and its Extrude; the Extrude moved inside a

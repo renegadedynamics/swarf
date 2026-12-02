@@ -278,16 +278,19 @@ public sealed class Evaluator
 
     /// <summary>
     /// A preview of a function's body with given inputs (a call's, from <see cref="CallInputs"/>), and the defaults for
-    /// any not given.
+    /// any not given. Only where it is the function's reference case (<paramref name="reference"/>, D6) are its changed
+    /// selections raised to travel to what is made from them: any other case is compared with the reference case's
+    /// remembered selections, and would warn falsely (C14).
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,
-                                                                  Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null)
+                                                                  Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
+                                                                  bool reference = false)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
         var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot };
-        await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
+        await run.Block(new Scope { Nodes = function.Body, Inputs = inputs, Raises = reference, Within = $" in {function.Name}" }).ConfigureAwait(false);
         Trim(run.Number);
         // While a function is edited its body's own Lists are said on their items, where the maker answers them (a call
         // says only where: the answer changes every call of the function).
@@ -315,6 +318,15 @@ public sealed class Evaluator
 
         /// <summary>Whether its nodes' results are the graph's (not a function's body).</summary>
         public bool Reported { get; init; } = true;
+
+        /// <summary>Whether a changed selection in it is raised to travel (C14): in the graph, and in a function's body only
+        /// where it is worked out for the function's reference case (D6), its reference call's or a preview of that case;
+        /// any other case is compared with the reference case's selections, and would warn falsely.</summary>
+        public bool Raises { get; init; } = true;
+
+        /// <summary>For a function's body, how a node of it is named after its own name where what it raises is carried
+        /// out of it (" in Round, as rounded calls it"); null in the graph.</summary>
+        public string? Within { get; init; }
 
         /// <summary>The way this block is worked out, from the graph: each call it is worked out through, and each pass
         /// of a loop round it, by their ids ("c0/inner", "again#1/pick"); null for the graph's own nodes outside any loop.
@@ -454,18 +466,28 @@ public sealed class Evaluator
             // A changed selection travels too (C14, C24, 2 December 2026): what is made from this node's result may be wrong
             // with it, so every step made from it says so, until the selection is remembered here or the selector changed. Each
             // says where it came from and what clears it, never as its own fault; the problems list says it once, here.
-            // Not in a function's body, whose selections are compared with its reference case's, so another call's would
-            // warn falsely (D6), nor raised again at a call whose body's result said one.
-            if (scope.Reported && !node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && result.Value is { Warnings.Count: > 0 } changed &&
+            // In a function's body only for its reference case (Scope.Raises: another case would warn falsely, D6), and
+            // never at a call, whose body's own words it holds.
+            if (scope.Raises && !node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && result.Value is { Warnings.Count: > 0 } changed &&
                 changed.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null))
             {
-                result = (Raised(changed, node), result.FromCache);
+                result = (Raised(changed, node, scope), result.FromCache);
+            }
+
+            // What a node holds that was raised at another (a loop's, an if's or a call's body's last node's, a list's item's)
+            // is carried here: said in the words of a step made from it, never as this node's own fault, and each once,
+            // however many ways it came (a sketch's plane and a model edge of the same carrier).
+            if (result.Value is { Warnings.Count: > 0 } holding && holding.Warnings.Any(w => w.RaisedAt is { } at && at != node.Id) &&
+                holding.Warnings.Select(w => w.RaisedAt is { } at && at != node.Id ? w.Carried() : w).Distinct().ToList() is var carried &&
+                !carried.SequenceEqual(holding.Warnings))
+            {
+                result = (holding with { Warnings = [.. carried] }, result.FromCache);
             }
 
             // A list or a group holds its items' warnings on them, not its own: those raised to travel are said on it too, so
             // its row and the inspector mark it as they mark what is made from it (the problems list says each once, where it
             // was raised, as it does any that travel).
-            if (result.Value is ListValue or GroupValue && Travelling(result.Value).Where(w => !result.Value.Warnings.Contains(w)).Distinct().ToList() is { Count: > 0 } held)
+            if (result.Value is ListValue or GroupValue && Travelling(result.Value).Where(w => w.RaisedAt != node.Id && !result.Value.Warnings.Contains(w)).Distinct().ToList() is { Count: > 0 } held)
             {
                 result = (result.Value with { Warnings = [.. result.Value.Warnings, .. held] }, result.FromCache);
             }
@@ -646,7 +668,7 @@ public sealed class Evaluator
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
             {
                 Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
-                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported,
+                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Raises = scope.Raises, Within = scope.Within,
                 Call = loops ? ModelEnd.Pass(scope.Call, node.Id, pass) : scope.Call, Depth = scope.Depth + 1,
             };
 
@@ -1100,7 +1122,15 @@ public sealed class Evaluator
             // pass), only this run's are kept, as its result is the one given on.
             var path = ModelEnd.Way(scope.Call, node.Id);
             Ran[path] = new();
-            var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Call = path, Depth = scope.Depth + 1 };
+            // Its changed selections travel out of it only from its reference call (D6): another call's are compared with
+            // what that call selected, and would warn falsely (C14).
+            var reference = scope.Raises && graph.ReferenceCall(function.Id) == node.Id;
+            var callName = node.Name ?? Apart.Label(graph, node.Id);
+            var body = new Scope
+            {
+                Nodes = function.Body, Inputs = inputs, Reported = false, Call = path, Depth = scope.Depth + 1, Raises = reference,
+                Within = $" in {function.Name}, as {callName} calls it",
+            };
             var result = await Block(body).ConfigureAwait(false);
             // The threads an unnamed step of the body cut are named by the function and the call, which the maker sees.
             if (result is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.StartsWith(InBody, StringComparison.Ordinal)))
@@ -1236,24 +1266,32 @@ public sealed class Evaluator
 
         // A node's value with its changed selections raised to travel from it, in the words a step made from it says them in;
         // and, once raised, without the same carried back to it (a loop's later pass is made from its earlier one's).
-        private Value Raised(Value value, Node node)
+        private Value Raised(Value value, Node node, Scope scope)
         {
-            var name = node.Name ?? Apart.Label(graph, node.Id);
+            var name = (node.Name ?? (scope.Within is null ? Apart.Label(graph, node.Id) : $"a {evaluator._registry.Find(node.Operation)?.DisplayName ?? "step"}")) + scope.Within;
+            var changed = value.Warnings.Count(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null);
             var raised = value.Warnings.Select(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null
                 ? w with
                 {
                     RaisedAt = node.Id,
-                    CarriedAs = $"Made from {name}, whose selection changed: check it there, and remember the selection if it's what you meant.",
+                    // Where one step has two selections changed, each carried says which (by the input it is put after).
+                    CarriedAs = $"Made from {name}, whose selection changed{(changed > 1 && Which(w) is { } which ? $" ({which})" : "")}: check it there, and " +
+                                "remember the selection if it's what you meant.",
                     CarriedTry = $"Choose {name}: its selector says what it selects now, unlike when it was made. Remember this selection there, if it's " +
                                  $"right, and this goes from every step made from it; if it isn't, change {name}'s rule.",
+                    CarriedCode = BuiltIn.MadeFromChangedSelection,
                 }
                 : w).ToList();
             return value with { Warnings = [.. raised.Where(w => !(w.IsCarried && raised.Any(o => !o.IsCarried && Same(o, w))))] };
         }
 
+        // The input a warning was put after ("Edges" of "Edges: This selector …"), where it was.
+        private static string? Which(Notice w) =>
+            w.Own is { } own && w.Message.Length > own.Length + 2 && w.Message.EndsWith(own, StringComparison.Ordinal) ? w.Message[..(w.Message.Length - own.Length - 2)] : null;
+
         // The same warning raised at the same node, whatever words it is said in here.
         private static bool Same(Notice a, Notice b) =>
-            a.RaisedAt == b.RaisedAt && a.Code == b.Code && (a.Own ?? a.Message) == (b.Own ?? b.Message);
+            a.RaisedAt == b.RaisedAt && (a.OwnCode ?? a.Code) == (b.OwnCode ?? b.Code) && (a.Own ?? a.Message) == (b.Own ?? b.Message);
 
         // A node's value with what it is given that travels (Notice.RaisedAt) added, each once, after what it says itself
         // (`said`, its inline selectors' words): a warning raised to travel goes on with what is made from what carries it.

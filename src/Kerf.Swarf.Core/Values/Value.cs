@@ -712,13 +712,23 @@ public sealed record Notice(string Code, string Message)
     /// <summary>What to try, said with <see cref="CarriedAs"/> on a step carrying it.</summary>
     public string? CarriedTry { get; init; }
 
+    /// <summary>The code it is carried under, said with <see cref="CarriedAs"/>, so a carrier isn't taken for the step
+    /// whose selection changed (<c>swarf.made-from-changed-selection</c>: an assistant remembers at the source, never here).</summary>
+    public string? CarriedCode { get; init; }
+
+    /// <summary>The code as first said, where a carried form says it under another (<see cref="CarriedCode"/>); null where the
+    /// code is still its own. Matched with <see cref="Own"/> to find where it was raised.</summary>
+    public string? OwnCode { get; init; }
+
     /// <summary>
     /// The warning as a step made from where it was raised carries it (<see cref="CarriedAs"/>): in those words, keeping
     /// its own (<see cref="Own"/>, so the problems list folds it under where it was raised), without its marks, which are of
     /// that step's shape. As it is where it has no such words, or is already so.
     /// </summary>
     public Notice Carried() =>
-        CarriedAs is { } words && Message != words ? this with { Message = words, Try = CarriedTry, Where = [], Own = Own ?? Message } : this;
+        CarriedAs is { } words && Message != words
+            ? this with { Message = words, Try = CarriedTry, Where = [], Own = Own ?? Message, Code = CarriedCode ?? Code, OwnCode = OwnCode ?? Code }
+            : this;
 
     /// <summary>Whether this is a carried form (<see cref="Carried"/>), not the warning where it was raised.</summary>
     public bool IsCarried => CarriedAs is { } words && Message == words;
@@ -726,7 +736,8 @@ public sealed record Notice(string Code, string Message)
     /// <summary>
     /// The words as first said, where the message has since been put after the name of where it came from (an input's
     /// "Edges: …", a model edge's "edge1: …"), so what was said can be found again without reading the message; null where
-    /// the message is still its own. Not part of what the maker sees, so not of equality.
+    /// the message is still its own. Not part of what the maker sees, so not of equality: two changed selections at one
+    /// step are carried in words that say which (C24), so they stay two.
     /// </summary>
     public string? Own { get; init; }
 

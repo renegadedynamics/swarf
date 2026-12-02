@@ -118,11 +118,11 @@ public sealed class TravelStateTests
 
         // The assistants' description of a carrier.
         var described = await tools.Describe("shifted", Token);
-        Assert.Contains($"WARNING {MadeFromEased} (swarf.selection-changed)", described, StringComparison.Ordinal);
+        Assert.Contains($"WARNING {MadeFromEased} (swarf.made-from-changed-selection)", described, StringComparison.Ordinal);
 
         // The exported C#'s header, which lists what Swarf warned of by node.
         var code = Suppressing.CSharp(s, "Model", Registry.Default);
-        Assert.Contains($"edged: {MadeFromEased} (swarf.selection-changed)", code, StringComparison.Ordinal);
+        Assert.Contains($"edged: {MadeFromEased} (swarf.made-from-changed-selection)", code, StringComparison.Ordinal);
 
         // Remember is offered for a selector's own change only: the chamfer's selection carries the fillet's, but its own
         // selection is as it was made.
