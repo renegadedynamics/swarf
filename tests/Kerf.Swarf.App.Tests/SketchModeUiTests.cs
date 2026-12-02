@@ -104,6 +104,7 @@ public sealed class SketchModeUiTests
         var pose = view.Model.Session.Camera.Pose;
         await DragOnPlane(view, (-30, 50), (70, -30)); // left to right, round all of it, from well clear of it
         Assert.Equal(["bottom", "right", "top", "left"], view.Store.State.Sketching!.Selected);
+        Assert.Empty(view.Store.State.Picked); // in sketch mode a box is never the model's picks, the sketch's face included
 
         await DragOnPlane(view, (-12, -12), (48, 6), Kerf.Swarf.Viewer.Modifiers.Control); // wholly inside: only the bottom, toggled off
         Assert.Equal(["right", "top", "left"], view.Store.State.Sketching!.Selected);
