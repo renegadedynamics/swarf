@@ -12,7 +12,7 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
-/// What the soak (<see cref="SoakTests"/>) and the early edits share, so there is one
+/// What the soak (<see cref="SoakTests"/>) and the early edits (<see cref="EarlyEdits"/>) share, so there is one
 /// harness: building a model's nodes, evaluating it with every selection it makes recorded, summing a result up, and
 /// where a held sketch's geometry lands.
 /// </summary>
@@ -74,6 +74,9 @@ internal static class SoakHarness
     {
         /// <summary>Each call's inputs, for previewing its function's body with them.</summary>
         public IReadOnlyDictionary<NodeId, CallInputs> Calls { get; init; } = new Dictionary<NodeId, CallInputs>();
+
+        /// <summary>What each selector gave, by where it is written: the selections themselves, for judging them.</summary>
+        public IReadOnlyDictionary<SelectorPlace, Value> Raw { get; init; } = new Dictionary<SelectorPlace, Value>();
     }
 
     internal static string F(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", Invariant);
@@ -237,7 +240,7 @@ internal static class SoakHarness
 
         var chosen = selections.Where(s => keys.ContainsKey(s.Key.Node))
             .ToDictionary(s => $"{keys[s.Key.Node]}|{s.Key.Path}", s => (s.Value is SelectionValue sv ? sv.Count : -1, Selection(s.Value)), StringComparer.Ordinal);
-        return new Outcome(null, nodes, codes, chosen, parts, values, started.Elapsed.TotalMilliseconds) { Calls = calls };
+        return new Outcome(null, nodes, codes, chosen, parts, values, started.Elapsed.TotalMilliseconds) { Calls = calls, Raw = selections };
     }
 
     // ----- Where a held sketch's geometry lands
