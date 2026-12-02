@@ -355,8 +355,8 @@ public sealed class PaletteSearchTests
 
         // About 260 an item at most (2 December 2026, 273 items; well under a millisecond for the whole catalogue on a
         // laptop), nearly all of it splitting titles, categories and synonyms into words. Twice that is a search that has
-        // started doing something new for every item, such as a typing error's distance against every word of a
-        // description: look at what, rather than raising the bound.
+        // started doing much more for every item: a typing error's distance worked out in full, without giving up once it
+        // is too far (576, with "counterbore"). Look at what, rather than raising the bound.
         Assert.True(most <= 500, $"A search did {most:F0} steps of work an item, where about 260 was usual.");
     }
 
