@@ -88,7 +88,7 @@ public sealed class KeysPage : UserControl
         {
             ItemsSource = Navigation.All.Select(n => n.Name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Name = "NavigationPreset",
         }.Named("Navigation as in");
-        _preset.SelectionChanged += (_, _) => Steer();
+        _preset.SelectionChanged += (_, _) => Steer(n => n with { Preset = Navigation.All[Math.Clamp(_preset.SelectedIndex, 0, Navigation.All.Count - 1)] });
         _presetWords = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _presetWords.TextWrapping = TextWrapping.Wrap;
         _presetWords.Name = "NavigationWords";
@@ -106,10 +106,12 @@ public sealed class KeysPage : UserControl
                       "with Select and is the tool's with any other tool, whatever this says",
             Name = "LeftOrbits",
         };
-        foreach (var box in new[] { _toPointer, _reverse, _trackpad, _leftOrbits })
-        {
-            box.IsCheckedChanged += (_, _) => Steer();
-        }
+        // Each control changes only its own field, over the navigation in force: what changed elsewhere meanwhile (the
+        // first-run question answered) is never put back by a tick here.
+        _toPointer.IsCheckedChanged += (_, _) => Steer(n => n with { ZoomToPointer = _toPointer.IsChecked == true });
+        _reverse.IsCheckedChanged += (_, _) => Steer(n => n with { ReverseZoom = _reverse.IsChecked == true });
+        _trackpad.IsCheckedChanged += (_, _) => Steer(n => n with { Trackpad = _trackpad.IsChecked == true });
+        _leftOrbits.IsCheckedChanged += (_, _) => Steer(n => n with { LeftOrbits = _leftOrbits.IsChecked == true });
 
         // Keys as in…: the middle layer (D1, D8), a set of only the keys where a program differs from Swarf's own.
         _set = new ComboBox
@@ -127,7 +129,7 @@ public sealed class KeysPage : UserControl
         _setWords.TextWrapping = TextWrapping.Wrap;
         _setWords.Name = "KeySetWords";
         // Other programs' names are plain text, under one line (D2).
-        var trademarks = Ui.Text("Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them.",
+        var trademarks = Ui.Text(KeyGuide.Trademarks,
                                  Tokens.TextSmall, Tokens.Muted);
         trademarks.TextWrapping = TextWrapping.Wrap;
         trademarks.Name = "KeysTrademarks";
@@ -209,10 +211,12 @@ public sealed class KeysPage : UserControl
             return;
         }
 
-        var clashes = _table().Clashes(set);
+        // What the maker keeps out of the set being left is remembered first, so coming back doesn't ask about it (N2).
+        var leaving = _table().KeepingWhatIsKeptOut();
+        var clashes = leaving.Clashes(set);
         if (clashes.Count == 0)
         {
-            UseSet(set, _table().WithSet(set));
+            UseSet(set, leaving.WithSet(set));
             return;
         }
 
@@ -250,11 +254,14 @@ public sealed class KeysPage : UserControl
             return;
         }
 
-        var table = _table().WithSet(asking.Set);
+        var table = _table().KeepingWhatIsKeptOut().WithSet(asking.Set);
         foreach (var clash in asking.Clashes.Where(theSets))
         {
             table = table.UseTheSets(clash);
         }
+
+        // Those answered Keep mine are remembered, so choosing this set again doesn't ask them again (N2).
+        table = table.KeptOver(asking.Set, asking.Clashes.Where(c => !theSets(c)));
 
         UseSet(asking.Set, table);
     }
@@ -360,7 +367,7 @@ public sealed class KeysPage : UserControl
         _clash = null;
     }
 
-    private string Title(string command) => _items().FirstOrDefault(i => i.CommandId == command)?.Title ?? command;
+    private string Title(string command) => _items().FirstOrDefault(i => i.CommandId == command)?.Title ?? MainView.SketchModeTitles.GetValueOrDefault(command) ?? command;
 
     private string Key(KeyChord chord) => Ui.Keys(chord.Label(_labels));
 
@@ -448,10 +455,26 @@ public sealed class KeysPage : UserControl
         _resetQuestion.Children.Clear();
         if (_resetting)
         {
-            var count = table.Changes.Count;
+            // Counted by command, and only where the keys in force differ (N1); a change that does nothing here is said
+            // apart, as Reset forgets it too.
+            var (differing, asideOnly, elsewhere) = table.ChangedCommands();
+            var count = differing.Count + asideOnly.Count + elsewhere.Count;
             var to = table.KeySet.IsSwarfsOwn ? "Swarf's own keys" : $"the keys as in {table.KeySet.Program}";
-            var ask = Ui.Text(count == 0 ? $"None of your own keys is kept: these are {to} already." : $"Forget your own keys for {count} command{(count == 1 ? "" : "s")} and use {to}?",
-                              Tokens.TextSmall, Tokens.Warning);
+            var also = new List<string>();
+            if (asideOnly.Count > 0)
+            {
+                also.Add($"{Commands(asideOnly.Count)} with a key of yours that can't act here, kept for where it can");
+            }
+
+            if (elsewhere.Count > 0)
+            {
+                also.Add($"{Commands(elsewhere.Count)} whose change does nothing with these keys, kept for another set");
+            }
+
+            var question = differing.Count > 0
+                ? $"Forget your own keys for {Commands(differing.Count)} and use {to}?{(also.Count > 0 ? $" Forgotten too: {string.Join("; ", also)}." : "")}"
+                : $"Your own keys change nothing here: these are {to} already. Forget them anyway ({string.Join("; ", also)})?";
+            var ask = Ui.Text(count == 0 ? $"None of your own keys is kept: these are {to} already." : question, Tokens.TextSmall, Tokens.Warning);
             ask.TextWrapping = TextWrapping.Wrap;
             ask.Name = "KeysResetAsk";
             _resetQuestion.Children.Add(ask);
@@ -604,23 +627,36 @@ public sealed class KeysPage : UserControl
     {
         var where = row.Context == KeyContext.Everywhere ? "" : $", {KeyTable.Said(row.Context)}";
         // Your own is always said; Swarf's own and the set's only while a set is chosen, where they differ (D2).
-        var from = row.Source == KeySource.Mine ? ", your own"
+        var from = row.Source == KeySource.Mine
+            ? _table().KeptNow.Any(k => k.Holder == row.Command && k.Chord == row.Chord && k.Context == row.Context) ? $", your own, kept over {Over(_table().KeySet)}" : ", your own"
             : _table().KeySet.IsSwarfsOwn ? ""
             : row.Source == KeySource.Set ? $", {_table().KeySet.Said}" : ", Swarf's own";
         var fixedKey = _table().IsFixed(row) ? ", fixed" : "";
         return $"{Key(row.Chord)}{where}{from}{fixedKey}";
     }
 
+    // What a key the maker keeps is kept over: the set's, or Swarf's own.
+    private static string Over(KeySet set) => set.IsSwarfsOwn ? "Swarf's own" : "the set's";
+
+    private static string Commands(int n) => $"{n} command{(n == 1 ? "" : "s")}";
+
     private Control Row(PaletteItem item, KeyTable table)
     {
         var command = item.CommandId!;
         var rows = table.Of(command);
-        var changed = table.Changes.Any(c => c.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command));
+        // Something to put back only where the maker changed this command's own keys, and that change does something here:
+        // its keys in force differ from the set's, or a key of its is set aside here (N1). A command whose key another
+        // took (the maker gave F elsewhere) has nothing of its own to put back: the key is the other command's change.
+        var followed = KeyTable.Follows.GetValueOrDefault(command) ?? command;
+        var changed = table.Changes.Any(c => c.Command == followed) && (table.Differs(command) || table.Aside.Any(a => a.Command == followed));
 
         var title = Ui.Text(item.Title);
         title.TextWrapping = TextWrapping.Wrap;
         // A variant kept only so a held modifier isn't refused (Shift+Esc) is left out, as the palette leaves it out.
-        var key = Ui.Text(rows.Count == 0 ? "No key" : string.Join("; ", rows.Where(r => !r.Quiet).Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
+        // No key because the head never lets Swarf's own reach the page (Ctrl+N in a browser): said, with why.
+        var never = rows.Count == 0 ? table.NeverHere(command) : [];
+        var none = never.Count == 0 ? "No key" : $"No key here: {string.Join("; ", never.Select(n => $"{Key(n.Chord)} {n.Why[(n.Why.IndexOf(" is ", StringComparison.Ordinal) + 1)..]}"))}. It's in the palette.";
+        var key = Ui.Text(rows.Count == 0 ? none : string.Join("; ", rows.Where(r => !r.Quiet).Select(Described)), Tokens.TextSmall, changed ? Tokens.Accent : Tokens.Muted);
         key.Name = "KeysShown";
         key.TextWrapping = TextWrapping.Wrap;
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
@@ -670,6 +706,18 @@ public sealed class KeysPage : UserControl
             went.TextWrapping = TextWrapping.Wrap;
             went.Name = "KeysGivenAway";
             block.Children.Insert(2, went);
+        }
+
+        // A key of the layer below the maker keeps out, answered Keep mine (N2): said under its command, so a remembered
+        // answer is never silent.
+        foreach (var kept in table.KeptNow.Where(k => k.Command == (KeyTable.Follows.GetValueOrDefault(command) ?? command)))
+        {
+            var whose = kept.Holder is { } holder ? $"your own key gives it to {Title(holder)}" : "you took it away";
+            var line = Ui.Text($"{Key(kept.Chord)} ({KeyTable.Said(kept.Context)}) would be this command's, {table.KeySet.Said}: {whose}, kept over {Over(table.KeySet)}.",
+                               Tokens.TextSmall, Tokens.Muted);
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Name = "KeysKeptOver";
+            block.Children.Insert(2, line);
         }
 
         // A key of the set's in a narrower context hides this command's there: said, with where it still acts.
@@ -731,15 +779,24 @@ public sealed class KeysPage : UserControl
         _steering = false;
     }
 
-    private void Steer()
+    private void Steer(Func<NavigationSettings, NavigationSettings> change)
     {
         if (_steering)
         {
             return;
         }
 
-        var preset = Navigation.All[Math.Clamp(_preset.SelectedIndex, 0, Navigation.All.Count - 1)];
-        _steer(new NavigationSettings(preset, _reverse.IsChecked == true, _toPointer.IsChecked == true, _trackpad.IsChecked == true, _leftOrbits.IsChecked == true));
-        _presetWords.Text = preset.Description(_leftOrbits.IsChecked == true, _mac);
+        var now = change(_navigation());
+        _steer(now);
+        _presetWords.Text = now.Preset.Description(now.LeftOrbits, _mac);
+    }
+
+    /// <summary>Shows the navigation and the keys in force again: the window calls it whenever either changes, from
+    /// anywhere (the first-run question answered while the page is open), so the page never shows, nor puts back, an
+    /// older choice.</summary>
+    public void Refresh()
+    {
+        ShowNavigation();
+        Show();
     }
 }

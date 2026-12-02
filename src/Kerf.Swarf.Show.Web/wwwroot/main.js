@@ -60,6 +60,9 @@ addEventListener('message', e => {
   const m = e.data;
   if (m?.type === 'scene' && m.bytes) scene(m.bytes);
   else if (m?.type === 'navigation') steer(m);
+  // A view command a VS Code key sent (the extension's keybindings): the page handles no key itself, as VS Code is sent
+  // every key the viewer gets.
+  else if (m?.type === 'view' && exports) exports.Kerf.Swarf.Show.Web.Program.View(String(m.command ?? ''));
   else if (m?.type === 'theme' && exports) exports.Kerf.Swarf.Show.Web.Program.Theme(!!m.dark);
 });
 addEventListener('dragover', e => e.preventDefault());

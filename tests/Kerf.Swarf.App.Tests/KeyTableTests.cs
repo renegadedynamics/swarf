@@ -96,7 +96,7 @@ public sealed class KeyTableTests
         Assert.True(labels.UsLabel(bracket.Key));
         Assert.Equal("[ (US label)", bracket.Label(labels));
         labels.Learn(KeyModifiers.None, PhysicalKey.Digit1, "&"); // French
-        Assert.Equal("Shift+&", K("Shift+1").Label(labels));
+        Assert.Equal("Shift+1", K("Shift+1").Label(labels)); // a figure is always its figure (Keys 5), never "Shift+&"
         labels.Learn(KeyModifiers.None, PhysicalKey.Q, "a"); // a letter is never relabelled
         Assert.Equal("A", K("A").Label(labels));
     }
@@ -773,7 +773,7 @@ public sealed class KeyTableTests
         [
             ("Up", "view.turn-up", "select.previous"), ("Down", "view.turn-down", "select.next"), ("Left", "view.turn-left", "node.collapse"),
             ("Right", "view.turn-right", "node.expand"), ("Shift+Up", "view.turn-up-90", "select.extend-up"), ("Shift+Down", "view.turn-down-90", "select.extend-down"),
-            ("Enter", "edit.repeat", "app.enter"), ("Ctrl+Shift+Up", "node.move-alone-up", "node.move-alone-up"),
+            ("Enter", "edit.repeat", "app.enter"), ("Ctrl+Shift+Up", "view.pan-up", "node.move-alone-up"), ("Ctrl+Shift+Left", "view.pan-left", "node.move-alone-out"),
         ];
         foreach (var (key, inView, inGraph) in keys)
         {
@@ -782,11 +782,14 @@ public sealed class KeyTableTests
         }
 
         // Ctrl+arrows pan on Windows and Linux; on a Mac, which keeps them (D6), they are no key at all, not a fixed one.
-        Assert.Equal("Ctrl+Left", KeyTable.Defaults.Of("view.pan-left").Single().Chord.Text);
+        // Ctrl+Shift+arrows pan everywhere, with the 3D view focused (Keys 5), so a Mac has a pan by keys.
+        Assert.Equal(["Ctrl+Left", "Ctrl+Shift+Left"], KeyTable.Defaults.Of("view.pan-left").Select(r => r.Chord.Text));
         var mac = KeyTable.For(new KeyPlace(KeyHead.Desktop, KeyPlatform.Mac));
-        Assert.Empty(mac.Of("view.pan-left"));
-        Assert.Null(mac.Find(K("Ctrl+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true)));
-        Assert.Empty(KeyTable.For(new KeyPlace(KeyHead.VsCodeViewer, KeyPlatform.Windows)).Of("view.pan-up"));
+        Assert.Equal("Ctrl+Shift+Left", mac.Of("view.pan-left").Single().Chord.Text);
+        // No key on a Mac: with the view focused it says what the arrows do there, as any arrow chord the view lacks does.
+        Assert.Equal(KeyTable.ArrowsSaid, mac.Find(K("Ctrl+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true))?.Command);
+        Assert.Equal("view.pan-left", mac.Find(K("Ctrl+Shift+Left"), new KeyLookup([KeyContext.View, KeyContext.Everywhere], true, true, true))?.Command);
+        Assert.Equal("Ctrl+Shift+Up", KeyTable.For(new KeyPlace(KeyHead.VsCodeViewer, KeyPlatform.Windows)).Of("view.pan-up").Single().Chord.Text);
     }
 
     [Fact]

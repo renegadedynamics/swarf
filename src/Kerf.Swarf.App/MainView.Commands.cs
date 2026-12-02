@@ -441,6 +441,16 @@ public sealed partial class MainView
     /// selected in the sketch: so each is reachable from the keyboard (the palette, then its name) as well as from the
     /// toolbar beside the selection. One that doesn't fit what's selected says what it needs, in the bar above the view.
     /// </summary>
+    /// <summary>The titles of the commands the palette offers only in sketch mode (each constraint and dimension, D and Q's),
+    /// from the one place the palette takes them, so the keys page and the guide can name them outside sketch mode.</summary>
+    internal static IReadOnlyDictionary<string, string> SketchModeTitles { get; } =
+        SketchCommands.Relations.ToDictionary(r => SwarfKeys.Relation(r.Id), r => $"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", StringComparer.Ordinal)
+            .Concat(new Dictionary<string, string>
+            {
+                ["sketch.dimension"] = "Sketch: Dimension what's selected",
+                ["sketch.construction"] = "Sketch: Construction, or not",
+            }).ToDictionary(StringComparer.Ordinal);
+
     private IEnumerable<PaletteItem> SketchConstraintCommands()
     {
         if (Store.State.Sketching is null)
@@ -451,7 +461,7 @@ public sealed partial class MainView
         foreach (var r in SketchCommands.Relations)
         {
             var id = r.Id;
-            yield return new PaletteItem($"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", "Sketch", Icons.PenLine,
+            yield return new PaletteItem(SketchModeTitles[SwarfKeys.Relation(r.Id)], "Sketch", Icons.PenLine,
                 () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, id)),
                 // Its name, not its symbol: the palette's text is the app's typeface, which hasn't got ⊥ or ∥ (the view draws
                 // those as lines).
@@ -460,7 +470,7 @@ public sealed partial class MainView
 
         // The common core's D and Q (C15): the dimension that fits what's selected, and construction, either way.
         var state = Store.State;
-        yield return new PaletteItem("Sketch: Dimension what's selected", "Sketch", Icons.PenLine, () =>
+        yield return new PaletteItem(SketchModeTitles["sketch.dimension"], "Sketch", Icons.PenLine, () =>
             {
                 // A guess among the dimensions that fit, so which one is said, with what else would.
                 // Said only where it landed: a refusal (two points on top of each other, a parallel that can't be had) is the
@@ -479,7 +489,7 @@ public sealed partial class MainView
         };
         // Construction for what's selected; with nothing selected, for what's drawn next (the bar's); never the bar's
         // quietly when what's selected can't be made construction.
-        yield return new PaletteItem("Sketch: Construction, or not", "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
+        yield return new PaletteItem(SketchModeTitles["sketch.construction"], "Sketch", Icons.PenLine, () => Store.Dispatch(s =>
                 s.Sketching is { Selected.Count: 0 } m ? SketchCommands.Construction(s, !m.Construction) : SketchCommands.Apply(s, Store.Registry, "construction")),
             Description: "What's selected made construction (a helper, not part of the faces), or made part of them again; with nothing selected, what's drawn next is " +
                          "construction, or not, as the bar's Construction.", Command: "sketch.construction")

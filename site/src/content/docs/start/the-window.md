@@ -47,19 +47,14 @@ on. In the browser the entries are offered in the palette instead.
 
 **Keys and navigation…** in the palette changes any command's key: find it, press **Change**, then the new key. A key
 another command has is asked about first; a key with a settled meaning everywhere (**Esc**, **Tab**, **Enter**, the
-arrows, **Delete**, a text box's editing keys, the system's) can't be given. **Put back** returns one to Swarf's own, and
-**Put back every key** all of them. The same page's **Navigation as in…** chooses how the mouse moves the view, as in
-the program you know:
-
-| Navigation as in… | Orbit | Pan | Zoom by dragging | The wheel rolled forward |
-|---|---|---|---|---|
-| Swarf's own | Right drag | Middle drag; **Shift** or **Ctrl** with a right drag | — | Zooms in |
-| Fusion | **Shift**+middle drag | Middle drag | **Ctrl**+**Shift**+middle drag | Zooms in |
-| Onshape, Tinkercad and Shapr3D | Right drag | Middle drag; **Shift** or **Ctrl** with a right drag | — | Zooms in |
-| SOLIDWORKS | Middle drag | **Ctrl**+middle drag | **Shift**+middle drag | Zooms out |
-| Blender, Creo, NX and SketchUp | Middle drag | **Shift**+middle drag | **Ctrl**+middle drag | Zooms in |
-| Plasticity | Middle drag | Right drag | — | Zooms in |
-| FreeCAD (CAD navigation) | Middle held with left or right | Middle drag | — | Zooms in |
+arrows, **Delete**, a text box's editing keys, the system's) can't be given. **Put back** returns one to the keys it had
+before yours, and **Reset to Swarf's own** (or **Reset to the set**) all of them, after asking. Its **Keys as in…**
+lays another program's keys over Swarf's own where they differ: [Fusion](/swarf/reference/key-sets/fusion/),
+[Onshape](/swarf/reference/key-sets/onshape/), [SOLIDWORKS](/swarf/reference/key-sets/solidworks/) or
+[FreeCAD](/swarf/reference/key-sets/freecad/). The same page's **Navigation as in…** chooses how the mouse moves the
+view, as in the program you know: [the presets](/swarf/reference/navigation/) lists what each one's buttons do. The
+first time Swarf starts it asks which CAD program you're used to and chooses both from the answer, and on a Mac whether
+you use a trackpad or a mouse; **Ask me later** asks again next time.
 
 In every one a left drag draws a box to pick, a still right click opens the menu, and a drag decides what it does as it
 starts, by the buttons and the keys held then, and keeps doing it until you let go. Dragging up zooms in. A preset with
@@ -104,9 +99,9 @@ and descriptions last.
   the right and Z up, as the view cube's FRONT; Top looks down with Y up the screen. A program that is Y up, such as
   SOLIDWORKS, has its front facing +Z instead. **Choose a view…** in the palette lists them all.
 - **By the keys,** with the view itself clicked: the arrows turn it 15° (**Shift** for 90°), as a drag that way would;
-  **Shift+Z** and **Z** (or **Page Up** and **Page Down**) zoom in and out a wheel's step; **Ctrl** with the arrows
-  pans, on Windows and Linux (macOS keeps those keys, so on a Mac pan with the mouse). In the graph the arrows still
-  select.
+  **Shift+Z** and **Z** (or **Page Up** and **Page Down**) zoom in and out a wheel's step; **Ctrl+Shift** with the
+  arrows pans (**Cmd+Shift** on a Mac), and so does **Ctrl** with them on Windows and Linux. In the graph the arrows
+  still select, and **Ctrl+Shift** with them still moves the node alone.
 - **Look square at a face:** pick it and press **N**, and the view looks straight at it, upright. Press **N** again to
   turn it a quarter at a time, and after three quarters to look at it from the other side.
 - **Roll:** **Alt+Left** and **Alt+Right** turn the view about your line of sight by 15° (**Alt+Shift** for 90°), and so

@@ -993,7 +993,7 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   and window keys its own. Every row of every set is pressed headlessly; nothing was tried on a real keyboard or
   browser. *Not built*: Onshape's pan on Ctrl+Shift+arrows, which C15's table names but the owner's ruling of 24
   November 2026 keeps for moving the node alone: a question for the owner (recommended: give it with the 3D view focused
-  only, as the roll's Alt+arrows are), so in the Onshape set panning by keys has none for now.
+  only, as the roll's Alt+arrows are), so in the Onshape set panning by keys has none for now. *Built* by keys 5: Ctrl+Shift+arrows pan with the 3D view itself focused.
 - **Keys 5. The first run, the guide, and the checks.** The first-run question (D10), "Which CAD program are you used
   to?", setting both, skippable, once on the desktop, once in each browser, never in the VS Code viewer, the tests or
   the command line. The guide's pages from the same data (`tools/Kerf.Swarf.Docs/Keys.cs`): Swarf's own, a page for each
@@ -1005,7 +1005,27 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   keys pressed and shown with UK, German and French layouts. *From keys 3*: on a Mac, the first run also asks **"Trackpad
   or mouse?"** (the setting is built; the question is this step's, so there is one first run); **the VS Code viewer's
   keys** for the roll and Level the view, as it has none yet; **the browsers' rotate gesture**, where a browser gives one
-  (Safari's gesture events).
+  (Safari's gesture events). *Done* (2 December 2026, `keys/first-run-and-guide`; conventions.md C15, below the sets'
+  choices): the first-run question, asked by the desktop and the browser heads only, nothing waiting on it, Ask me later
+  asked again at each start, a maker who chose already not asked, on a Mac then "Trackpad or mouse?"; the guide's pages
+  of each set and of the presets (Navigation and the mouse), from the tables and read back by a test, and Swarf's own
+  page's mouse paragraph made from the rows (it still said a left drag orbited); every mouse action by keys, or its gap
+  said; the Single-letter keys switch swept; the Mac's pan by keys, **Ctrl+Shift+arrows with the 3D view itself
+  focused** on every head and platform, the graph keeping them for moving the node alone (*proposed*, the directing
+  session's ruling, for the owner: it reconciles the owner's ruling of 24 November 2026 with the core's pan row, and builds
+  Onshape's pan); the browsers' keys in two tiers, sourced; the VS Code viewer's roll and level keys as VS Code
+  keybindings while the viewer is focused, so VS Code's Keyboard Shortcuts changes them; UK, German and French layouts
+  pressed and shown (a figure always named by its figure, and + and - stepping a polygon's sides by what the layout types,
+  both mended); Put back and Reset counting only what differs, and Keep mine remembered (Keys 4's nits). The tests the
+  step lists that keys 3 and 4 had built (each set's rows pressed, no key twice, no fixed key, nothing macOS keeps, each
+  preset's buttons with a modifier let go mid-drag) were checked, not duplicated. Nothing was tried on a real keyboard,
+  trackpad, browser or VS Code. *Left*: **the "Coming from…" pages** (their own lane, below); **the browsers' rotate
+  gesture** (Safari's gesture events); **pick by keys** (below); Safari's own keys, unknown.
+- **Pick by keys** (a later design, from keys 5's accessibility check; *proposed*, for the owner): the keyboard can't yet
+  pick a face, an edge or a vertex (so nor a box, nor list what's under the pointer, whose L needs a pointer), nor place a
+  sketch's points, where a size can be typed but where a shape starts is a click. A selector typed in the inspector is
+  the keyboard's way to choose an operation's edges and faces meanwhile. `MouseByKeys` lists both gaps, and the guide
+  says them.
 - **The 3D mouse on Linux** (split from keys 3, 2 December 2026): libspnav (BSD-3) talking to spacenavd, loaded at run
   time, driving the camera through the session as the presets do (orbit, pan, zoom and roll from its six axes), its
   absence said rather than silent; a lane of its own, with a Linux machine and a device to try it on.

@@ -198,4 +198,30 @@ public sealed class ShowViewTests
         Find<ToggleButton>(view, "ShowOrigin").IsChecked = false;
         Assert.False(view.Session.ShowOrigin);
     }
+
+    [AvaloniaFact]
+    public void The_roll_and_level_commands_VS_Codes_keys_send_roll_and_level_the_view_and_the_extension_sends_each()
+    {
+        var (window, view) = Open();
+        view.Load(Three);
+        Assert.Null(view.Command("view.level")); // said on the viewer's own status line, not as a VS Code warning
+        Assert.Contains("The view isn't rolled, so there's nothing to level.", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);
+        Assert.Null(view.Command("view.roll-right"));
+        Assert.Equal(15, view.Session.RollDegrees);
+        Assert.Contains("Rolled 15°", Find<TextBlock>(view, "ShowStatus").Text, StringComparison.Ordinal);
+        Assert.Null(view.Command("view.roll-left"));
+        Assert.Null(view.Command("view.roll-left-90"));
+        Assert.Equal(-90, view.Session.RollDegrees);
+        Assert.Null(view.Command("view.roll-right-90"));
+        Assert.Null(view.Command("view.roll-left"));
+        Assert.Null(view.Command("view.level"));
+        Assert.False(view.Session.Rolled);
+        Assert.Equal("The Swarf viewer has no command “view.fly”.", view.Command("view.fly"));
+
+        // The extension sends exactly these, each by one of its own commands (vscode/src/extension.ts).
+        var extension = File.ReadAllText(Path.Combine(Root(), "vscode", "src", "extension.ts"));
+        var sent = System.Text.RegularExpressions.Regex.Matches(extension, @"'swarf\.viewer\.\w+': '(?<id>[\w.-]+)'").Select(m => m.Groups["id"].Value);
+        Assert.Equal(ShowView.Commands.Order(StringComparer.Ordinal), sent.Order(StringComparer.Ordinal));
+        window.Close();
+    }
 }
