@@ -18,5 +18,7 @@
     <EmbeddedResource Include="..\..\assets\logo\swarf-document-256.png" LogicalName="Swarf.DocumentIcon.png" />
     <!-- A real conversation with Claude, recorded for the chat panel's showcase (C21). -->
     <EmbeddedResource Include="Assets\showcase-link.json" LogicalName="Swarf.Showcase.Link.json" />
+    <!-- The key sets, Keys as in… a program (C15, D3): only the keys that differ from Swarf's own (KeySets). -->
+    <EmbeddedResource Include="KeySets\*.json" LogicalName="Swarf.KeySets.%(Filename).json" />
   </ItemGroup>
 </Project>

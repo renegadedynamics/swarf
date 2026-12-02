@@ -474,12 +474,13 @@ public sealed class KeyTableTests
     [Fact]
     public void A_set_or_a_switch_swarf_cant_read_is_said_and_swarfs_own_used_for_it()
     {
-        var (table, problems, _) = Read("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}""", set: "fusion", letters: "sometimes");
+        var (table, problems, _) = Read("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Shift+J"]]}]}""", set: "creo", letters: "sometimes");
         Assert.Equal(2, problems.Count);
-        Assert.Contains("“fusion”", problems[0], StringComparison.Ordinal);
+        Assert.Contains("“creo”", problems[0], StringComparison.Ordinal);
         Assert.Contains("“sometimes”", problems[1], StringComparison.Ordinal);
         Assert.True(table.SingleLetters);
-        Assert.Equal("swarf", table.Set);
+        Assert.True(table.KeySet.IsSwarfsOwn); // Swarf's own used…
+        Assert.Equal("creo", table.Set); // …and the name kept as written, so nothing kept is lost (keys step 4)
         Assert.Equal("Shift+J", table.Shown("view.fit")); // the maker's own keys are kept over Swarf's own
     }
 

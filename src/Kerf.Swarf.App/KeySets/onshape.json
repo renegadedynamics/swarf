@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "set": "onshape",
+  "program": "Onshape",
+  "keys": [
+    { "command": "view.isolate", "context": "view", "keys": [["Shift+I"]], "why": "Onshape's Shift+I isolates" },
+    { "command": "sketch.pattern-line", "context": "sketching", "keys": [["Shift+I"]], "why": "In a sketch Shift+I stays Pattern in a line, as the view's Shift+I isolates" },
+    { "command": "view.peel", "context": "view", "keys": [["Y"]], "why": "Onshape's Y hides" },
+    { "command": "view.show-all", "context": "view", "keys": [["Shift+Y"]], "why": "Onshape's Shift+Y shows everything again" },
+    { "command": "measure.pin", "context": "view", "keys": [["["]], "why": "Onshape's [ measures; Previous view then has only the mouse's back button" },
+    { "command": "app.palette", "context": "everywhere", "keys": [["Alt+C"]], "why": "Onshape's Alt+C finds a command" },
+    { "command": "view.list-under", "context": "view", "keys": [["`"]], "why": "Onshape's ` lists what's under the pointer" },
+    { "command": "view.turn-left-5", "context": "view", "keys": [["Ctrl+Left"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux: macOS keeps Ctrl+arrows); panning by keys then has no key" },
+    { "command": "view.turn-right-5", "context": "view", "keys": [["Ctrl+Right"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux)" },
+    { "command": "view.turn-up-5", "context": "view", "keys": [["Ctrl+Up"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux)" },
+    { "command": "view.turn-down-5", "context": "view", "keys": [["Ctrl+Down"]], "why": "Onshape turns the view a little with Ctrl and an arrow (Windows and Linux)" },
+    { "command": "sketch.rectangle", "context": "sketching", "keys": [["G"]], "why": "Onshape's G draws a rectangle by its corners; Polygon then has no key" },
+    { "command": "sketch.centre-rectangle", "context": "sketching", "keys": [["R"]], "why": "Onshape's R draws a rectangle from its centre" },
+    { "command": "sketch.trim", "context": "sketching", "keys": [["M"]], "why": "Onshape's M trims; Mirror then has no key" },
+    { "command": "sketch.relation-tangent", "context": "sketching", "keys": [["T"]], "why": "Onshape's T makes two things tangent" },
+    { "command": "sketch.model-edge", "context": "sketching", "keys": [["U"]], "why": "Onshape's U brings a model edge into the sketch; Rounded rectangle then has no key" },
+    { "command": "sketch.relation-coincident", "context": "sketching", "keys": [["I"]], "why": "Onshape's I makes two points coincide" },
+    { "command": "sketch.relation-parallel", "context": "sketching", "keys": [["B"]], "why": "Onshape's B makes two lines parallel" },
+    { "command": "sketch.relation-perpendicular", "context": "sketching", "keys": [["Shift+L"]], "why": "Onshape's Shift+L makes two lines perpendicular; Spline then has no key" },
+    { "command": "sketch.relation-midpoint", "context": "sketching", "keys": [["Shift+M"]], "why": "Onshape's Shift+M puts a point at a middle; clearing measurements then has no key in a sketch" },
+    { "command": "sketch.relation-symmetric", "context": "sketching", "keys": [["Shift+Q"]], "why": "Onshape's Shift+Q makes two points symmetric" },
+    { "command": "sketch.relation-fix", "context": "sketching", "keys": [["Shift+J"]], "why": "Onshape's Shift+J fixes a thing where it is" }
+  ]
+}
