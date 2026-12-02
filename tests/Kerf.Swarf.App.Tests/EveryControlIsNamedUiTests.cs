@@ -7,6 +7,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Xunit;
 
@@ -249,6 +251,43 @@ public sealed partial class EveryControlIsNamedUiTests(ITestOutputHelper output)
     [MemberData(nameof(Cases))]
     public void Each_kind_of_untrue_name_is_caught(string kind) =>
         Assert.True(FaultsOf(Case(kind)).Count > 0, $"Not caught: {kind}");
+
+    /// <summary>A node suppressed, and one off with it, have rows with true names: the row says "suppressed" or "off with
+    /// …" once, as its words, and what it hands on, never "off" as a word of its own, which reads as a state the platform
+    /// would say. No walk of <see cref="EveryView"/> reaches a node that is off, so this opens one of its own.</summary>
+    [AvaloniaFact]
+    public async Task A_suppressed_row_and_one_off_with_it_have_true_names()
+    {
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "example.swarf"));
+        view.Store.Dispatch(Commands.ExpandAll);
+        await FocusKeysUiTests.Settle(window, view);
+        var faults = new List<string>();
+        var rows = new List<string>();
+        // The bracket's last Cut, suppressed, hands on a solid; then its plate, a Box, hands on nothing, so every step
+        // that needs only it is off with it (the Cut among them, its root now the plate).
+        foreach (var name in new[] { "bracket", "plate" })
+        {
+            var id = Tree.AllNodes(view.Store.State.Graph).First(n => n.Name == name).Id;
+            view.Store.Dispatch(s => Commands.Suppress(s, id, true));
+            await FocusKeysUiTests.Settle(window, view);
+            window.UpdateLayout();
+            var reached = Reached(window);
+            var off = reached.Select(r => r.Peer.GetName()).Where(n => n.Contains("suppressed", StringComparison.Ordinal) || n.Contains("off with", StringComparison.Ordinal)).ToList();
+            off.ForEach(output.WriteLine);
+            rows.AddRange(off);
+            faults.AddRange(Faults(reached, $"the bracket with {name} suppressed"));
+        }
+
+        window.Close();
+        // The view had the rows it is about, so the check below can't pass by reaching none of them.
+        Assert.Contains(rows, n => n.StartsWith("10. bracket:", StringComparison.Ordinal) && n.Contains("suppressed", StringComparison.Ordinal) && n.Contains("handing on solid", StringComparison.Ordinal));
+        Assert.Contains(rows, n => n.StartsWith("1. plate:", StringComparison.Ordinal) && n.Contains("suppressed", StringComparison.Ordinal) && n.Contains("handing on nothing", StringComparison.Ordinal));
+        Assert.Contains(rows, n => n.StartsWith("10. bracket:", StringComparison.Ordinal) && n.Contains("off with plate", StringComparison.Ordinal));
+        Assert.True(faults.Count == 0, $"{faults.Count} faults:\n  " + string.Join("\n  ", faults));
+    }
 
     /// <summary>And a true name passes, so the test catches faults, not everything.</summary>
     [AvaloniaFact]

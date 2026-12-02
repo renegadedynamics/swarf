@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Kerf.Swarf.App.Views;
@@ -325,23 +324,40 @@ public sealed class PaletteSearchTests
     [AvaloniaFact]
     public void Searching_the_whole_catalogue_is_quick()
     {
+        // A key press must feel instant. What keeps it so is how much a search does, counted (PaletteSearch.Work: each
+        // character split into words, each cell of a typing error's distance), not how long this machine took this
+        // minute, which a loaded machine made fail with nothing wrong. A search does the same for each item, whatever
+        // else the catalogue holds (twice the catalogue is twice the work), and little for each.
         var everything = Everything();
-        string[] queries = ["pocket", "round", "filet", "sketch extrude", "wall thickness", "thread", "x", "chamfre", "export as step", "zzzz"];
-        PaletteSearch.Find(everything, "warm up");
-        var watch = Stopwatch.StartNew();
-        const int rounds = 50;
-        for (var i = 0; i < rounds; i++)
+        string[] queries = ["pocket", "round", "filet", "sketch extrude", "wall thickness", "thread", "x", "chamfre", "export as step", "zzzz", "substract", "counterbore"];
+        static long WorkOf(IReadOnlyList<PaletteItem> items, string query)
         {
-            foreach (var q in queries)
-            {
-                PaletteSearch.Find(everything, q);
-            }
+            PaletteSearch.Work = 0;
+            PaletteSearch.Find(items, query);
+            return PaletteSearch.Work;
         }
 
-        var each = watch.Elapsed.TotalMilliseconds / (rounds * queries.Length);
-        TestContext.Current.TestOutputHelper?.WriteLine($"{everything.Count} items: {each:F3} ms a search");
-        // A key press must feel instant; a search of the whole catalogue takes well under a millisecond on a laptop.
-        Assert.True(each < 5, $"A search of {everything.Count} items took {each:F2} ms.");
+        // Tables made once, on the first search, aren't a search's work.
+        PaletteSearch.Find(everything, "warm up");
+        var most = 0.0;
+        foreach (var query in queries)
+        {
+            // The catalogue once, twice and three times: each more is the same work, the catalogue's own, as the rest of a
+            // search (the words typed, what Swarf hasn't got) is the same for all three.
+            var (once, twice, thrice) = (WorkOf(everything, query), WorkOf([.. everything, .. everything], query), WorkOf([.. everything, .. everything, .. everything], query));
+            var catalogue = twice - once;
+            Assert.True(catalogue > 0, $"\"{query}\" counted no work: the count isn't reached.");
+            Assert.Equal(catalogue, thrice - twice);
+            var each = catalogue / (double)everything.Count;
+            most = Math.Max(most, each);
+            TestContext.Current.TestOutputHelper?.WriteLine($"\"{query}\": {catalogue} for {everything.Count} items, {each:F0} an item");
+        }
+
+        // About 260 an item at most (2 December 2026, 273 items; well under a millisecond for the whole catalogue on a
+        // laptop), nearly all of it splitting titles, categories and synonyms into words. Twice that is a search that has
+        // started doing much more for every item: a typing error's distance worked out in full, without giving up once it
+        // is too far (576, with "counterbore"). Look at what, rather than raising the bound.
+        Assert.True(most <= 500, $"A search did {most:F0} steps of work an item, where about 260 was usual.");
     }
 
     // ----- Recently used
