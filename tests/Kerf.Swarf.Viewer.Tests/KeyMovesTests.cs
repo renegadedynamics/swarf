@@ -130,15 +130,24 @@ public sealed class KeyMovesTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Looking_square_at_a_face_and_again_from_the_other_side(bool orthographic)
+    public void Looking_square_at_a_face_upright_then_a_quarter_at_a_time_then_from_the_other_side(bool orthographic)
     {
         _session.Orthographic = orthographic;
         _session.Look(StandardView.Isometric, animate: false);
         var front = FaceWhere("box", b => b.Max.Y - b.Min.Y < 1e-4f && b.Min.Y < _session.Scene.Bounds.Centre.Y); // the −Y side
         Assert.True(_session.FaceOn(front));
         Near(Vector3.UnitY, Forward);
-        Assert.True(_session.FaceOn(front));
+        Assert.Equal(0, _session.RollDegrees);
+        foreach (var quarter in new[] { 90, 180, -90 })
+        {
+            Assert.True(_session.FaceOn(front)); // again: the same way, turned a quarter (the roll ruling)
+            Near(Vector3.UnitY, Forward);
+            Assert.Equal(quarter, _session.RollDegrees);
+        }
+
+        Assert.True(_session.FaceOn(front)); // after three quarters: from the other side, upright
         Near(-Vector3.UnitY, Forward);
+        Assert.Equal(0, _session.RollDegrees);
         Assert.False(_session.FaceOn(new ElementRef("box", ElementKind.Edge, 0)));
         Assert.False(_session.FaceOn(new ElementRef("nothing", ElementKind.Face, 0)));
     }
@@ -155,8 +164,9 @@ public sealed class KeyMovesTests
         Assert.True(_session.FaceOn(top));
         Near(Vector3.UnitZ, Forward, 1e-4f);
         Assert.True(_session.Destination.Eye.Z < _session.Scene.Bounds.Max.Z); // below it
-        Assert.True(_session.FaceOn(top)); // square to it now: from the other side
-        Near(-Vector3.UnitZ, Forward, 1e-4f);
+        Assert.True(_session.FaceOn(top)); // square to it now: a quarter turn, from below still
+        Near(Vector3.UnitZ, Forward, 1e-4f);
+        Assert.Equal(90, _session.RollDegrees);
     }
 
     [Fact]

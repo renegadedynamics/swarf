@@ -29,11 +29,24 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         session.FrameRequested += RequestNextFrameRendering;
         // Two fingers on a touch screen pinch (Avalonia's recogniser turns the two touches into one gesture); a Mac's
         // touchpad magnifies, which Avalonia.Native raises as an event of its own. Either zooms about the fingers. A Mac's
-        // rotation is left alone: the view turns like a turntable and never rolls (vision.md).
+        // rotation rolls the view (the roll ruling in C15).
         GestureRecognizers.Add(new PinchGestureRecognizer());
         AddHandler(PinchEvent, (_, e) => Pinched(e));
         AddHandler(PinchEndedEvent, (_, _) => _pinch = null);
         AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => Magnified(e));
+        AddHandler(PointerTouchPadGestureRotateEvent, (_, e) => Rotated(e));
+    }
+
+    /// <summary>A Mac's touchpad rotating: its delta is taken as degrees, anticlockwise positive as macOS gives them, and
+    /// the model turns with the fingers. Not tried on a real touchpad (none here): raised headlessly only.</summary>
+    public void Rotated(PointerDeltaEventArgs e)
+    {
+        if (e.Delta.X is var degrees && degrees != 0 && !double.IsNaN(degrees))
+        {
+            _session.Roll(-(float)degrees);
+        }
+
+        e.Handled = true;
     }
 
     // The scale the pinch under way had reached at its last event (Avalonia gives it from the pinch's start).

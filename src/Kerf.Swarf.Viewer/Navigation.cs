@@ -88,6 +88,7 @@ public sealed record Navigation(string Key, string Program, IReadOnlyList<DragRo
             R(Buttons.Middle, No, DragAction.Orbit),
             R(Buttons.Middle, Ctrl, DragAction.Pan),
             R(Buttons.Middle, Shift, DragAction.Zoom),
+            R(Buttons.Middle, Alt, DragAction.Roll),
         ], WheelForwardZoomsIn: false),
         new("blender", "Blender, Creo, NX and SketchUp",
         [

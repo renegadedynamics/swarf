@@ -39,7 +39,7 @@
             "Swarf's own: right drag orbits; middle drag, or Shift or Ctrl with a right drag, pans; the wheel rolled forward zooms in.",
             "As in Fusion: Shift+middle drag orbits, middle drag pans, Ctrl+Shift+middle drag zooms.",
             "As in Onshape, Tinkercad and Shapr3D: right drag orbits; middle drag, or Shift or Ctrl with a right drag, pans.",
-            "As in SOLIDWORKS: middle drag orbits, Ctrl+middle drag pans, Shift+middle drag zooms; the wheel rolled forward zooms out.",
+            "As in SOLIDWORKS: middle drag orbits, Ctrl+middle drag pans, Shift+middle drag zooms, Alt+middle drag rolls; the wheel rolled forward zooms out.",
             "As in Blender, Creo, NX and SketchUp: middle drag orbits, Shift+middle drag pans, Ctrl+middle drag zooms.",
             "As in Plasticity: middle drag orbits, right drag pans.",
             "As in FreeCAD's CAD navigation: middle drag pans; middle held with left or right orbits."

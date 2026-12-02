@@ -170,6 +170,7 @@ public sealed class NavigationTests
         { "solidworks", Buttons.Middle, Modifiers.None, DragAction.Orbit },
         { "solidworks", Buttons.Middle, Modifiers.Control, DragAction.Pan },
         { "solidworks", Buttons.Middle, Modifiers.Shift, DragAction.Zoom },
+        { "solidworks", Buttons.Middle, Modifiers.Alt, DragAction.Roll },
         { "solidworks", Buttons.Right, Modifiers.None, DragAction.None },
         { "blender", Buttons.Middle, Modifiers.None, DragAction.Orbit },
         { "blender", Buttons.Middle, Modifiers.Shift, DragAction.Pan },
@@ -232,6 +233,12 @@ public sealed class NavigationTests
         if (after == before)
         {
             return DragAction.None;
+        }
+
+        if (after.Roll != before.Roll)
+        {
+            Assert.Equal((before.Eye, before.Yaw, before.Pitch, before.Half), (after.Eye, after.Yaw, after.Pitch, after.Half)); // nothing but the roll
+            return DragAction.Roll;
         }
 
         if (after.Pitch != before.Pitch || after.Yaw != before.Yaw)

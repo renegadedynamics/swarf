@@ -1185,7 +1185,7 @@ public sealed partial class ViewerSession
     {
         if (!box.IsEmpty)
         {
-            MoveTo(Camera.Fitting(box, Camera.Pose.Yaw, Camera.Pose.Pitch, Aspect), animate);
+            MoveTo(Camera.Fitting(box, Camera.Pose.Yaw, Camera.Pose.Pitch, Aspect, Camera.Pose.Roll), animate); // the roll kept
         }
     }
 
@@ -1199,8 +1199,7 @@ public sealed partial class ViewerSession
     /// Looks at the whole scene from a standard view (<see cref="StandardViews"/>): the keys', the chooser's and the
     /// palette's way in. The view cube's faces look the same way.
     /// </summary>
-    /// <remarks>Keys 3's seam (the roll ruling in C15): when the camera gets a roll, a standard view sets it to nought here,
-    /// as the cube's faces will; today the camera never rolls, so there is nothing to set.</remarks>
+    /// <remarks>Upright: a standard view sets the roll to nought (the roll ruling in C15), as the cube's faces do.</remarks>
     public void Look(StandardView view, bool animate = true) => LookAlong(StandardViews.Direction(view), animate);
 
     /// <summary>
@@ -1210,8 +1209,7 @@ public sealed partial class ViewerSession
     /// it turns to look at it from the other side (as Onshape's N does pressed again). False, and nothing moves, where the
     /// face isn't one drawn.
     /// </summary>
-    /// <remarks>Keys 3's seam: with a roll, this looks square upright first and then turns in 90° steps (the roll ruling);
-    /// today it is always upright.</remarks>
+    /// <remarks>Upright first; pressed again, the next of <see cref="SquareAgain"/>'s steps (the roll ruling).</remarks>
     public bool FaceOn(ElementRef face, Vector3? at = null)
     {
         if (face.Kind != ElementKind.Face || _scene.Find(face.Item) is not { } item || face.Index < 0 || face.Index >= item.FaceCount)
@@ -1261,16 +1259,44 @@ public sealed partial class ViewerSession
         // The point the ray was aimed at, on the face.
         var target = ray.Origin + ray.Direction * reach;
         var looking = -normal;
+        var roll = 0f; // upright first
         if (Vector3.Dot(Camera.Forward, looking) > 1 - 1e-5f)
         {
-            looking = normal; // square to it already: from the other side
+            // Square to it already: the next of N's steps.
+            (var flip, roll) = SquareAgain(Camera.Pose.Roll);
+            looking = flip ? normal : looking;
         }
 
         var (yaw, pitch) = Camera.Looking(looking);
         var depth = MathF.Max(Vector3.Dot(target - Camera.Eye, Camera.Forward), 1e-3f);
         (_pivot, _pivotSet) = (target, true);
-        MoveTo(new CameraPose(target - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half));
+        MoveTo(new CameraPose(target - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half, roll));
         return true;
+    }
+
+    /// <summary>
+    /// N pressed again, looking square at the face already: upright, then rolled 90°, 180° and 270°, then from the other
+    /// side, upright. The two settled rulings disagree (the keys batch's "again flips it", Onshape's; the roll ruling's "N
+    /// again turns it in 90° steps"), so this reconciles them (conventions.md C15, <i>proposed</i>, 2 December 2026), in
+    /// this one place, so it is cheap to change. Rolled to anything but a quarter turn, it is upright again.
+    /// </summary>
+    /// <returns>Whether to look from the other side, and the roll to look with.</returns>
+    public static (bool OtherSide, float Roll) SquareAgain(float roll)
+    {
+        var degrees = Camera.Normalised(roll) * 180 / MathF.PI;
+        var quarter = MathF.Round(degrees / 90);
+        if (MathF.Abs(degrees - quarter * 90) > 0.5f)
+        {
+            return (false, 0);
+        }
+
+        return ((int)quarter) switch
+        {
+            0 => (false, MathF.PI / 2),
+            1 => (false, MathF.PI),
+            2 or -2 => (false, -MathF.PI / 2),
+            _ => (true, 0),
+        };
     }
 
     /// <summary>Zooms by wheel steps towards the middle of the view (positive in), as the wheel rolled forward zooms in,
@@ -1293,13 +1319,15 @@ public sealed partial class ViewerSession
     /// <paramref name="up"/> positive as a drag upwards (about the view's horizontal), stopping at straight up and straight
     /// down as an orbit does. A turn of 90° or more is animated, so it can be followed; a smaller one is at once.
     /// </summary>
-    /// <remarks>Keys 3's seam: with a roll, the drags' directions are the rolled screen's, so these follow them.</remarks>
+    /// <remarks>With a roll, a drag's directions are the rolled screen's, so these follow them (the roll ruling).</remarks>
     public void Turn(float right, float up)
     {
         Finish();
         var before = Camera.Pose;
         var pivot = Camera.Eye + Camera.Forward * Vector3.Dot(Middle - Camera.Eye, Camera.Forward);
-        Camera.Orbit(pivot, -right * MathF.PI / 180, up * MathF.PI / 180);
+        // As a drag that way on the rolled screen: right as a drag to the right, up as a drag upwards.
+        var (levelRight, levelDown) = Camera.Level(right, -up);
+        Camera.Orbit(pivot, -(float)levelRight * MathF.PI / 180, -(float)levelDown * MathF.PI / 180);
         var after = Camera.Pose;
         Camera.Pose = before;
         if (MathF.Max(MathF.Abs(right), MathF.Abs(up)) >= 90)
@@ -1310,6 +1338,62 @@ public sealed partial class ViewerSession
 
         Run();
         Go(after, animate: false);
+    }
+
+    /// <summary>
+    /// Rolls the view about the line of sight through the middle of the view by <paramref name="degrees"/>, positive
+    /// turning the model clockwise as seen (Alt+Right; the roll ruling in C15). A quarter turn or more is animated, so it
+    /// can be followed; a smaller one is at once, a run of them one step back.
+    /// </summary>
+    public void Roll(float degrees)
+    {
+        Finish();
+        var roll = Camera.Normalised(Camera.Pose.Roll + degrees * MathF.PI / 180);
+        // Steps that come round to upright are upright, not a whisker off it, so the level button goes.
+        var after = Camera.Pose with { Roll = MathF.Abs(roll) < 1e-4f ? 0 : roll };
+        if (MathF.Abs(degrees) >= 90)
+        {
+            MoveTo(after);
+            return;
+        }
+
+        Run();
+        Go(after, animate: false);
+    }
+
+    /// <summary>Level the view: the roll taken away and nothing else (the angle, the zoom and the pivot kept), moved there
+    /// smoothly. False, and nothing moves, where the view isn't rolled.</summary>
+    public bool Level()
+    {
+        Finish();
+        if (!Rolled)
+        {
+            return false;
+        }
+
+        MoveTo(Camera.Pose with { Roll = 0 });
+        return true;
+    }
+
+    /// <summary>Whether a pixel is on the level button, which is there only while the view is rolled.</summary>
+    public bool LevelButtonAt(double x, double y) => Rolled && ViewCube.LevelRect(Width, Scale).Contains(x, y);
+
+    // Whether the pointer is over the level button; and the id a press on it is held by, as a press on the toolbar is.
+    private bool _levelHover;
+    private const string LevelDown = "\u0001level";
+
+    /// <summary>Whether the view is rolled (or rolling to be) at all: where the level button is shown.</summary>
+    public bool Rolled => Target.Roll != 0;
+
+    /// <summary>The roll the view has, or is moving to, in whole degrees from −179 to 180, positive clockwise; "Rolled 30°"
+    /// on the status line. Less than half a degree is said as 0, though the view is still rolled (<see cref="Rolled"/>).</summary>
+    public int RollDegrees
+    {
+        get
+        {
+            var degrees = (int)MathF.Round(Camera.Normalised(Target.Roll) * 180 / MathF.PI);
+            return degrees == -180 ? 180 : degrees;
+        }
     }
 
     /// <summary>Slides the view by device-independent pixels, the model following (positive right and down, as on
@@ -1535,6 +1619,7 @@ public sealed partial class ViewerSession
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
                 Entry = _entry, Tints = _tints, Pictures = _pictures,
+                Level = Rolled ? (ViewCube.LevelRect(Width, Scale), _levelHover) : null,
             });
             Interlocked.Increment(ref _framesDrawn);
         }
@@ -1654,6 +1739,13 @@ public sealed partial class ViewerSession
         {
             // Sketch mode: a press on something that can be dragged drags it, not the camera.
             (_button, _grabbing, _grabMoved, _downX, _downY) = (button, true, false, x, y);
+            return;
+        }
+
+        if (button == PointerButton.Left && LevelButtonAt(x, y))
+        {
+            // The level button: a press is for it, levelled when let go over it, as a toolbar's button is clicked.
+            (_button, _toolbarDown) = (button, LevelDown);
             return;
         }
 
@@ -1808,7 +1900,15 @@ public sealed partial class ViewerSession
         {
             case DragAction.Orbit:
                 var perPixel = (float)(0.008 / Scale);
-                Camera.Orbit(_pivot, -(float)dx * perPixel, -(float)dy * perPixel);
+                var (lx, ly) = Camera.Level(dx, dy); // as the maker sees it move on the rolled screen
+                Camera.Orbit(_pivot, -(float)lx * perPixel, -(float)ly * perPixel);
+                break;
+            case DragAction.Roll:
+                // A dial turned about the view's middle: the model turns as the pointer goes round it.
+                var (cx, cy) = (Width / 2.0, Height / 2.0);
+                var before = Math.Atan2(_lastY - cy, _lastX - cx);
+                var after = Math.Atan2(_lastY + dy - cy, _lastX + dx - cx);
+                Camera.Pose = Camera.Pose with { Roll = Camera.Normalised(Camera.Pose.Roll + (float)(after - before)) };
                 break;
             case DragAction.Pan:
                 Camera.Pan(dx, dy, _panDepth, Height);
@@ -1873,7 +1973,14 @@ public sealed partial class ViewerSession
         {
             _button = null;
             _toolbarDown = null;
-            if (down.Length > 0 && ToolbarButtonAt(x, y) is { } at && at >= 0 && _toolbar[at].Id == down)
+            if (down == LevelDown)
+            {
+                if (LevelButtonAt(x, y))
+                {
+                    Level();
+                }
+            }
+            else if (down.Length > 0 && ToolbarButtonAt(x, y) is { } at && at >= 0 && _toolbar[at].Id == down)
             {
                 ToolbarClicked?.Invoke(down);
             }
@@ -1958,7 +2065,7 @@ public sealed partial class ViewerSession
             {
                 if (ViewCube.Pick(Camera, x, y, Width, Scale) == region)
                 {
-                    // Keys 3's seam: a face of the cube sets the roll to nought, as a standard view does (Look).
+                    // A face of the cube sets the roll to nought, as a standard view does (Look).
                     LookAlong(-region);
                 }
             }
@@ -2178,7 +2285,8 @@ public sealed partial class ViewerSession
         if (orbit)
         {
             var perPixel = (float)(0.008 * ScrollStep);
-            Camera.Orbit(_pivotSet ? _pivot : _scene.Bounds.Centre, -(float)dx * perPixel, -(float)dy * perPixel);
+            var (lx, ly) = Camera.Level(dx, dy);
+            Camera.Orbit(_pivotSet ? _pivot : _scene.Bounds.Centre, -(float)lx * perPixel, -(float)ly * perPixel);
             CameraChanged?.Invoke();
             UpdateHover(x, y);
             Request();
@@ -2246,8 +2354,15 @@ public sealed partial class ViewerSession
             Request();
         }
 
+        var onLevel = onToolbar is null && LevelButtonAt(x, y);
+        if (onLevel != _levelHover)
+        {
+            _levelHover = onLevel;
+            Request();
+        }
+
         var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
-        SetHover(cube is null && onToolbar is null ? PickAt(x, y, Filter) : PickResult.None, cube);
+        SetHover(cube is null && onToolbar is null && !onLevel ? PickAt(x, y, Filter) : PickResult.None, cube);
         var mark = cube is null && onToolbar is null ? MarkAt(x, y, Hover) : null;
         if (mark != _markHover)
         {
