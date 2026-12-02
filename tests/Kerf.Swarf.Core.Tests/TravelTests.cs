@@ -179,4 +179,53 @@ public sealed class TravelTests
         Assert.DoesNotContain(results[afterFirst.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
         Assert.DoesNotContain(results[afterSecond.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
     }
+
+    [Fact]
+    public async Task A_changed_selection_reaches_through_a_diamond_an_if_a_group_and_a_selector_node_once_each()
+    {
+        // The variants of what holds or joins what is made from the changed step: two Moves of it joined (it reaches the
+        // Join by both inputs), an If whose branch moves it, a Group holding a Move of it, and a selector node whose own
+        // selection changed, given to a Fillet by reference.
+        var box = Box(30, 20, 10);
+        var round = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(box), Uprights, LeftPair())), ("radius", Mm(2))).Named("round");
+        var left = Node("op.move", ("shape", Ref(round)), ("by", Vector(0, 0, 0)));
+        var right = Node("op.move", ("shape", Ref(round)), ("by", Vector(5, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(left)), ("tool", Ref(right)));
+        var test = Node("flow.if", ("condition", new Literal(new BooleanValue(true))), ("from", Ref(round)));
+        test = test.WithBlocks(Block.Of("then", Node("op.move", ("shape", Ref(test)), ("by", Vector(0, 0, 1)))), Block.Of("else"));
+        var group = Node("value.group").WithBlocks(Block.Of("nodes", Node("op.move", ("shape", Ref(round)), ("by", Vector(0, 9, 0))).Named("m")));
+        var afterGroup = Node("op.move", ("shape", Ref(group)), ("by", Vector(0, 0, 0)));
+        var picked = Selecting(BuiltIn.SelectEdges, Ref(box), Uprights, LeftPair()).Named("uprights");
+        var fromPicked = Node("op.fillet", ("edges", Ref(picked)), ("radius", Mm(1)));
+        var graph = await Filled(Graph.Of(box, round, left, right, joined, test, group, afterGroup, picked, fromPicked));
+        var results = await new Evaluator().Evaluate(graph, Token);
+
+        foreach (var (node, what) in new[] { (joined, "the Join"), (test, "the If"), (group, "the Group"), (afterGroup, "a Move of the Group") })
+        {
+            Assert.False(results[node.Id] is ErrorValue, what);
+            var carried = Assert.Single(results[node.Id].Warnings, w => w.RaisedAt == round.Id);
+            Assert.Equal(MadeFrom("round"), carried.Message);
+        }
+
+        Assert.False(Assert.Single(results[picked.Id].Warnings, w => w.RaisedAt == picked.Id).IsCarried);
+        Assert.Equal(MadeFrom("uprights"), Assert.Single(results[fromPicked.Id].Warnings, w => w.RaisedAt == picked.Id).Message);
+    }
+
+    [Fact]
+    public async Task A_step_made_from_two_changed_steps_carries_each_and_its_own_change_raised_at_itself()
+    {
+        var box = Box(30, 20, 10);
+        var a = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(box), Uprights, LeftPair())), ("radius", Mm(2))).Named("a");
+        var other = Box(30, 20, 10);
+        var b = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(other), Uprights, LeftPair())), ("radius", Mm(1))).Named("b");
+        var moved = Node("op.move", ("shape", Ref(b)), ("by", Vector(40, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(a)), ("tool", Ref(moved)));
+        var own = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(joined), Uprights, LeftPair())), ("radius", Mm(0.5))).Named("c");
+        var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, a, other, b, moved, joined, own)), Token);
+        var said = results[own.Id].Warnings.Where(w => w.Code == BuiltIn.SelectionChanged).ToList();
+        Assert.Equal(3, said.Count);
+        Assert.Equal(MadeFrom("a"), said.Single(w => w.RaisedAt == a.Id).Message);
+        Assert.Equal(MadeFrom("b"), said.Single(w => w.RaisedAt == b.Id).Message);
+        Assert.False(said.Single(w => w.RaisedAt == own.Id).IsCarried);
+    }
 }
