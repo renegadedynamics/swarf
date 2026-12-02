@@ -4,7 +4,8 @@ using Xunit;
 
 namespace Kerf.Swarf.Viewer.Tests;
 
-/// <summary>The turntable camera (vision.md): what stays put on screen while it moves, and that it never rolls.</summary>
+/// <summary>The turntable camera (vision.md): what stays put on screen while it moves, and that orbiting never rolls it (the
+/// roll is its own: RollTests).</summary>
 public sealed class CameraTests
 {
     private const int W = 800, H = 600;

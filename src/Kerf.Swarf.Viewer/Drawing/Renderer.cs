@@ -191,6 +191,10 @@ public sealed record FrameState(
     /// <summary>Measurements drawn over the model, or none.</summary>
     public MeasureFrame? Measures { get; init; }
 
+    /// <summary>The level button under the view cube, shown only while the view is rolled, and whether the pointer is over
+    /// it; or none.</summary>
+    public (PixelRect Rect, bool Hovered)? Level { get; init; }
+
     /// <summary>A box of text being typed in the view (sketch mode's dimension or size), or none.</summary>
     public EntryBox? Entry { get; init; }
 
@@ -1572,7 +1576,7 @@ public sealed class Renderer
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null)
+            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null && s.Level is null)
         {
             return;
         }
@@ -1655,6 +1659,14 @@ public sealed class Renderer
                 OverlayRect(s, buttons[i], toolbar.Hovered == i ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, i, buttons.Length,
                             text: toolbar.Hovered == i ? c.HoverText : null);
             }
+        }
+
+        if (s.Level is { } level)
+        {
+            var rect = Snap(level.Rect);
+            var labels = LabelTexture([ViewCube.LevelLabel], (int)rect.Width, (int)rect.Height, TextSize * s.Scale);
+            OverlayPanel(s, rect, edge, c.CubeFace);
+            OverlayRect(s, rect, level.Hovered ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, 0, 1, text: level.Hovered ? c.HoverText : null);
         }
 
         if (s.Entry is { } entry)

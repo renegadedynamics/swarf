@@ -53,9 +53,11 @@ public enum KeySource
 /// only where Backspace is the delete key (a Mac); <paramref name="Quiet"/> one kept so that a hand already on Shift or
 /// Alt isn't refused (as the window's key switch always let them be), which the palette and the menus don't show;
 /// <paramref name="OnlyWhereFree"/> one that is there only where its head and platform let it be given (D6: Ctrl+arrows,
-/// which macOS keeps), and on other heads isn't a key at all rather than a fixed one.</summary>
+/// which macOS keeps), and on other heads isn't a key at all rather than a fixed one; <paramref name="StandIn"/> one that
+/// is there only where its command's first key may be the head's own (the roll ruling: Ctrl+Alt+Left and Right in a
+/// browser on Windows and Linux, whose Back and Forward are Alt+Left and Alt+Right; not tried in a real browser).</summary>
 public sealed record KeyRow(KeyChord Chord, KeyContext Context, string Command, KeySource Source = KeySource.SwarfsOwn, string? Why = null,
-                            bool WhereBackspaceDeletes = false, bool Quiet = false, bool OnlyWhereFree = false);
+                            bool WhereBackspaceDeletes = false, bool Quiet = false, bool OnlyWhereFree = false, bool StandIn = false);
 
 /// <summary>The maker's keys for one command in one context, in place of the set's keys there that can be changed (a
 /// fixed key is always its command's own and never written here); none: an empty list.</summary>
@@ -165,6 +167,11 @@ public sealed class KeyTable
     /// <summary>The set's keys a key of the maker's took the place of (D8: the maker's own keys win over a set).</summary>
     public IReadOnlyList<KeyRow> Displaced => Worked().Displaced;
 
+    /// <summary>Whether Alt with Left or Right may be the head's own here, so a stand-in key is given beside it: a browser
+    /// on Windows or Linux, whose Back and Forward they are. Swarf asks the browser to leave them to it, which it can't
+    /// know it does (not tried in a real browser).</summary>
+    public bool AltArrowsMayBeLost => Place.Head == KeyHead.Browser && Place.Platform != KeyPlatform.Mac;
+
     /// <summary>Whether a row is fixed here: one of Swarf's own whose key can't be given in its context.</summary>
     public bool IsFixed(KeyRow row) => row.Source != KeySource.Mine && Fixed(row.Chord, row.Context, Place.Head, Place.Platform) is not null;
 
@@ -177,7 +184,7 @@ public sealed class KeyTable
 
         // The set's rows: a fixed one always; one that can be changed, unless the maker changed its command's keys there.
         // A row of Swarf's own there only where its key is free goes where its head or platform keeps the key.
-        var own = SwarfKeys.Rows.Where(r => !(r.OnlyWhereFree && IsFixed(r)))
+        var own = SwarfKeys.Rows.Where(r => !(r.OnlyWhereFree && IsFixed(r)) && !(r.StandIn && !AltArrowsMayBeLost))
             .Where(r => IsFixed(r) || !_changes.Any(c => c.Command == r.Command && c.Context == r.Context)).ToList();
         var mine = new List<KeyRow>();
         var aside = new List<KeyAside>();

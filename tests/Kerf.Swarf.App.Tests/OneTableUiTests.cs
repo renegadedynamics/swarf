@@ -106,9 +106,9 @@ public sealed class OneTableUiTests
     // A view turned away from fitting, so a fit is seen as the camera's destination changing.
     private static Viewer.CameraPose Turned(MainView view)
     {
-        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Left);
+        view.Model.Session.PointerDown(500, 400, Viewer.PointerButton.Right);
         view.Model.Session.PointerMove(600, 450);
-        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        view.Model.Session.PointerUp(600, 450, Viewer.PointerButton.Right, Viewer.Modifiers.None);
         return view.Model.Session.Destination;
     }
 
@@ -367,16 +367,33 @@ public sealed class OneTableUiTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task Alt_up_given_in_the_view_asks_first_as_level_the_view_has_it()
+    {
+        // Alt+Up was the view's to give with nothing on it; since the roll (keys step 3) it is Level the view's, so giving it
+        // asks first, as any key another command has, and nothing changes until the answer.
+        var (window, view) = Open();
+        await Plate(view);
+        view.ShowKeys();
+        await Settle(view);
+        view.KeysPage!.Change("view.fit");
+        window.KeyPress(Key.Up, RawInputModifiers.Alt, PhysicalKey.None, null);
+        await Settle(view);
+        Assert.Equal("F", view.Keys.Shown("view.fit")); // not yet
+        var said = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysSaid");
+        Assert.Contains("Alt+Up is Level the view's now", said.Text, StringComparison.Ordinal);
+        window.Close();
+    }
+
     [AvaloniaTheory]
     [InlineData(Key.End, RawInputModifiers.None, "End")]
     [InlineData(Key.Space, RawInputModifiers.None, "Space")]
-    [InlineData(Key.Up, RawInputModifiers.Alt, "Alt+Up")]
-    [InlineData(Key.Down, RawInputModifiers.Alt, "Alt+Down")]
     public async Task In_the_view_enter_space_the_arrows_and_home_may_be_given(Key key, RawInputModifiers modifiers, string written)
     {
         // D6: fixed in a list, a text box or the graph, where they move or press; the view's to give. Shadowing the graph's
         // own, which the page says. (Enter, Home, Page Up and Down and the plain arrows are Swarf's own in the view since the
-        // keys step 2: giving one asks first, as any key another command has.)
+        // keys step 2, and Alt with every arrow since the roll, keys step 3: giving one asks first, as any key another
+        // command has.)
         var (window, view) = Open();
         await Plate(view);
         view.ShowKeys();

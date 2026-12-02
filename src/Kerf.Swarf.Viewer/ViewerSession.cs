@@ -77,9 +77,20 @@ public sealed partial class ViewerSession
     private SectionBox? _sectionBox;
     private bool _hiddenEdges;
 
-    // A selection box being dragged (Shift and drag), from where to where.
-    private bool _boxing;
+    // The buttons of a press on the view itself (not a handle's, the toolbar's or a sketch's grab): one, or a chord, and
+    // whether a chord was ever made of them (a chord is never a click). A button pressed after the drag has started isn't
+    // one of them, and its release is ignored.
+    private Buttons _buttons;
+    private bool _chord;
+
+    // The selection box being dragged (a left drag, Keys 3), to where.
     private double _boxX, _boxY;
+
+    // The last middle click, for a double click of the middle button (fit all).
+    private (double Time, double X, double Y)? _lastMiddle;
+
+    // Whether a box is being drawn: a drag the preset makes a box.
+    private bool Boxing => _dragging && _drag == DragAction.Box;
 
     // The section handle: held, and whether the cursor is over it.
     private bool _handleDown;
@@ -488,6 +499,19 @@ public sealed partial class ViewerSession
     /// <see cref="PlaneDropped"/>. A press let go without moving is still a click.
     /// </summary>
     public Func<Vector3, bool>? CanGrab { get; set; }
+
+    /// <summary>
+    /// A host command: what a left drag is in the host's mode now, ahead of the preset and Left drag orbits (Keys 3):
+    /// <see cref="LeftDrag.Preset"/> (unset too) as the rows have it; <see cref="LeftDrag.Box"/>, a box whatever the
+    /// setting (sketch mode's Select tool); <see cref="LeftDrag.Tool"/>, the tool's (a drawing or editing tool, Model edge,
+    /// sketch mode before its plane is known, a reference image's two points): nothing moves and no box is drawn, the
+    /// pointer's point on the plane is reported as it goes (<see cref="PlanePointer"/>), and where it is let go is a click.
+    /// A chord, and a Mac's Ctrl with the main button (the right button's), are the preset's always.
+    /// </summary>
+    public Func<LeftDrag>? LeftDragIs { get; set; }
+
+    // A left drag that is the tool's (LeftDragIs): let go, a click there.
+    private bool _toolDrag;
 
     /// <summary>Something grabbed on the drawing plane is being dragged: where the pointer is on the plane.</summary>
     public event Action<Vector3>? PlaneDragged;
@@ -1163,7 +1187,7 @@ public sealed partial class ViewerSession
     {
         if (!box.IsEmpty)
         {
-            MoveTo(Camera.Fitting(box, Camera.Pose.Yaw, Camera.Pose.Pitch, Aspect), animate);
+            MoveTo(Camera.Fitting(box, Camera.Pose.Yaw, Camera.Pose.Pitch, Aspect, Camera.Pose.Roll), animate); // the roll kept
         }
     }
 
@@ -1177,8 +1201,7 @@ public sealed partial class ViewerSession
     /// Looks at the whole scene from a standard view (<see cref="StandardViews"/>): the keys', the chooser's and the
     /// palette's way in. The view cube's faces look the same way.
     /// </summary>
-    /// <remarks>Keys 3's seam (the roll ruling in C15): when the camera gets a roll, a standard view sets it to nought here,
-    /// as the cube's faces will; today the camera never rolls, so there is nothing to set.</remarks>
+    /// <remarks>Upright: a standard view sets the roll to nought (the roll ruling in C15), as the cube's faces do.</remarks>
     public void Look(StandardView view, bool animate = true) => LookAlong(StandardViews.Direction(view), animate);
 
     /// <summary>
@@ -1188,8 +1211,7 @@ public sealed partial class ViewerSession
     /// it turns to look at it from the other side (as Onshape's N does pressed again). False, and nothing moves, where the
     /// face isn't one drawn.
     /// </summary>
-    /// <remarks>Keys 3's seam: with a roll, this looks square upright first and then turns in 90° steps (the roll ruling);
-    /// today it is always upright.</remarks>
+    /// <remarks>Upright first; pressed again, the next of <see cref="SquareAgain"/>'s steps (the roll ruling).</remarks>
     public bool FaceOn(ElementRef face, Vector3? at = null)
     {
         if (face.Kind != ElementKind.Face || _scene.Find(face.Item) is not { } item || face.Index < 0 || face.Index >= item.FaceCount)
@@ -1239,16 +1261,44 @@ public sealed partial class ViewerSession
         // The point the ray was aimed at, on the face.
         var target = ray.Origin + ray.Direction * reach;
         var looking = -normal;
+        var roll = 0f; // upright first
         if (Vector3.Dot(Camera.Forward, looking) > 1 - 1e-5f)
         {
-            looking = normal; // square to it already: from the other side
+            // Square to it already: the next of N's steps.
+            (var flip, roll) = SquareAgain(Camera.Pose.Roll);
+            looking = flip ? normal : looking;
         }
 
         var (yaw, pitch) = Camera.Looking(looking);
         var depth = MathF.Max(Vector3.Dot(target - Camera.Eye, Camera.Forward), 1e-3f);
         (_pivot, _pivotSet) = (target, true);
-        MoveTo(new CameraPose(target - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half));
+        MoveTo(new CameraPose(target - Camera.ForwardOf(yaw, pitch) * depth, yaw, pitch, Camera.Pose.Half, roll));
         return true;
+    }
+
+    /// <summary>
+    /// N pressed again, looking square at the face already: upright, then rolled 90°, 180° and 270°, then from the other
+    /// side, upright. The two settled rulings disagree (the keys batch's "again flips it", Onshape's; the roll ruling's "N
+    /// again turns it in 90° steps"), so this reconciles them (conventions.md C15, <i>proposed</i>, 2 December 2026), in
+    /// this one place, so it is cheap to change. Rolled to anything but a quarter turn, it is upright again.
+    /// </summary>
+    /// <returns>Whether to look from the other side, and the roll to look with.</returns>
+    public static (bool OtherSide, float Roll) SquareAgain(float roll)
+    {
+        var degrees = Camera.Normalised(roll) * 180 / MathF.PI;
+        var quarter = MathF.Round(degrees / 90);
+        if (MathF.Abs(degrees - quarter * 90) > 0.5f)
+        {
+            return (false, 0);
+        }
+
+        return ((int)quarter) switch
+        {
+            0 => (false, MathF.PI / 2),
+            1 => (false, MathF.PI),
+            2 or -2 => (false, -MathF.PI / 2),
+            _ => (true, 0),
+        };
     }
 
     /// <summary>Zooms by wheel steps towards the middle of the view (positive in), as the wheel rolled forward zooms in,
@@ -1271,13 +1321,15 @@ public sealed partial class ViewerSession
     /// <paramref name="up"/> positive as a drag upwards (about the view's horizontal), stopping at straight up and straight
     /// down as an orbit does. A turn of 90° or more is animated, so it can be followed; a smaller one is at once.
     /// </summary>
-    /// <remarks>Keys 3's seam: with a roll, the drags' directions are the rolled screen's, so these follow them.</remarks>
+    /// <remarks>With a roll, a drag's directions are the rolled screen's, so these follow them (the roll ruling).</remarks>
     public void Turn(float right, float up)
     {
         Finish();
         var before = Camera.Pose;
         var pivot = Camera.Eye + Camera.Forward * Vector3.Dot(Middle - Camera.Eye, Camera.Forward);
-        Camera.Orbit(pivot, -right * MathF.PI / 180, up * MathF.PI / 180);
+        // As a drag that way on the rolled screen: right as a drag to the right, up as a drag upwards.
+        var (levelRight, levelDown) = Camera.Level(right, -up);
+        Camera.Orbit(pivot, -(float)levelRight * MathF.PI / 180, -(float)levelDown * MathF.PI / 180);
         var after = Camera.Pose;
         Camera.Pose = before;
         if (MathF.Max(MathF.Abs(right), MathF.Abs(up)) >= 90)
@@ -1288,6 +1340,66 @@ public sealed partial class ViewerSession
 
         Run();
         Go(after, animate: false);
+    }
+
+    /// <summary>
+    /// Rolls the view about the line of sight through the middle of the view by <paramref name="degrees"/>, positive
+    /// turning the model clockwise as seen (Alt+Right; the roll ruling in C15). A quarter turn or more is animated, so it
+    /// can be followed; a smaller one is at once, a run of them one step back.
+    /// </summary>
+    public void Roll(float degrees)
+    {
+        Finish();
+        var roll = Camera.Normalised(Camera.Pose.Roll + degrees * MathF.PI / 180);
+        // Steps that come round to upright are upright, not a whisker off it, so the level button goes.
+        var after = Camera.Pose with { Roll = MathF.Abs(roll) < 1e-4f ? 0 : roll };
+        if (MathF.Abs(degrees) >= 90)
+        {
+            MoveTo(after);
+            return;
+        }
+
+        Run();
+        Go(after, animate: false);
+    }
+
+    /// <summary>Level the view: the roll taken away and nothing else (the angle, the zoom and the pivot kept), moved there
+    /// smoothly. False, and nothing moves, where the view isn't rolled.</summary>
+    public bool Level()
+    {
+        Finish();
+        if (!Rolled)
+        {
+            return false;
+        }
+
+        MoveTo(Camera.Pose with { Roll = 0 });
+        return true;
+    }
+
+    /// <summary>A status line's words for a roll in whole degrees (the roll ruling in C15): "Rolled 30°", anticlockwise
+    /// with a minus sign ("Rolled −15°"). The app's and the VS Code viewer's alike.</summary>
+    public static string RolledWords(int degrees) => degrees < 0 ? $"Rolled \u2212{-degrees}°" : $"Rolled {degrees}°";
+
+    /// <summary>Whether a pixel is on the level button, which is there only while the view is rolled.</summary>
+    public bool LevelButtonAt(double x, double y) => Rolled && ViewCube.LevelRect(Width, Scale).Contains(x, y);
+
+    // Whether the pointer is over the level button; and the id a press on it is held by, as a press on the toolbar is.
+    private bool _levelHover;
+    private const string LevelDown = "\u0001level";
+
+    /// <summary>Whether the view is rolled (or rolling to be) at all: where the level button is shown.</summary>
+    public bool Rolled => Target.Roll != 0;
+
+    /// <summary>The roll the view has, or is moving to, in whole degrees from −179 to 180, positive clockwise; "Rolled 30°"
+    /// on the status line. Less than half a degree is said as 0, though the view is still rolled (<see cref="Rolled"/>).</summary>
+    public int RollDegrees
+    {
+        get
+        {
+            var degrees = (int)MathF.Round(Camera.Normalised(Target.Roll) * 180 / MathF.PI);
+            return degrees == -180 ? 180 : degrees;
+        }
     }
 
     /// <summary>Slides the view by device-independent pixels, the model following (positive right and down, as on
@@ -1348,10 +1460,45 @@ public sealed partial class ViewerSession
 
     /// <summary>Goes back to the view before the last change (an orbit, a pan, a run of zooming, a fit, a view cube
     /// click, a double-click), as a browser goes back a page; animated.</summary>
-    public void Back() => Step(_back, _forward);
+    public void Back()
+    {
+        if (!_dragging) // a mouse's back button during a drag is ignored, on every head
+        {
+            Step(_back, _forward);
+        }
+    }
 
     /// <summary>Goes forward again to a view gone back from.</summary>
-    public void Forward() => Step(_forward, _back);
+    public void Forward()
+    {
+        if (!_dragging)
+        {
+            Step(_forward, _back);
+        }
+    }
+
+    /// <summary>
+    /// The pointer lost (the head lost its capture, the window lost the focus, a browser's lostpointercapture): a drag of
+    /// the view's own under way ends where it is, a box drawn is dropped and picks nothing, a tool's drag clicks nothing,
+    /// and a long press is forgotten, so the next press starts afresh rather than finding a button still held. A handle,
+    /// a grip or a sketch's grab is left to its own release.
+    /// </summary>
+    public void CancelPointer()
+    {
+        if (_grabbing || _handleDown || _gripDown is not null)
+        {
+            return;
+        }
+
+        if (_button is null && _buttons == Buttons.None)
+        {
+            return;
+        }
+
+        (_button, _buttons, _dragging, _drag, _toolDrag, _chord, _toolbarDown) = (null, Buttons.None, false, DragAction.None, false, false, null);
+        (_cubeDown, _pressStart) = (null, double.NaN);
+        Request();
+    }
 
     private void Step(List<CameraPose> from, List<CameraPose> to)
     {
@@ -1460,7 +1607,7 @@ public sealed partial class ViewerSession
     public void Render()
     {
         FramePending = false;
-        if (!double.IsNaN(_pressStart) && _button == PointerButton.Left && !_dragging && !_boxing && !_handleDown && _stack is null)
+        if (!double.IsNaN(_pressStart) && _buttons == Buttons.Left && !_dragging && !_handleDown && _stack is null)
         {
             if (Now - _pressStart >= LongPress.TotalMilliseconds)
             {
@@ -1502,17 +1649,18 @@ public sealed partial class ViewerSession
             var rects = SectionHandles();
             var handles = points.Select((h, i) => rects[i] is { } rect ? new HandleFrame(rect, h.Centre, h.Tip, _handleDown ? _handleIndex == i : _handleHover == i) : null)
                                 .OfType<HandleFrame>().ToList();
-            var orbiting = _button == PointerButton.Left && _dragging && !_boxing && !_handleDown;
+            var orbiting = _dragging && _drag == DragAction.Orbit && !_handleDown;
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
-                Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
+                Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
                 Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
                 Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
                 Entry = _entry, Tints = _tints, Pictures = _pictures,
+                Level = Rolled ? (ViewCube.LevelRect(Width, Scale), _levelHover) : null,
             });
             Interlocked.Increment(ref _framesDrawn);
         }
@@ -1580,7 +1728,16 @@ public sealed partial class ViewerSession
         Pressed?.Invoke(modifiers);
         if (_button is not null)
         {
-            return; // a second button during a drag: ignored
+            // A second button on a press of the view's own, before it has become a drag, makes a chord (FreeCAD's middle
+            // with left orbits); after, or on anything else's press, it is ignored, and so is its release.
+            if (_buttons != Buttons.None && !_dragging && !_buttons.HasFlag(Of(button)))
+            {
+                _buttons |= Of(button);
+                _chord = true;
+                _pressStart = double.NaN; // a chord is never a long press
+            }
+
+            return;
         }
 
         if (_stack is not null)
@@ -1598,6 +1755,15 @@ public sealed partial class ViewerSession
                 CloseStack();
             }
 
+            return;
+        }
+
+        if (LevelButtonAt(x, y))
+        {
+            // The level button is on top of everything under it (a handle, a sketch's grab, the model): a left press is
+            // for it, levelled when let go over it, as a toolbar's button is clicked; any other press does nothing there,
+            // never the view's menu.
+            (_button, _toolbarDown) = (button, button == PointerButton.Left ? LevelDown : "");
             return;
         }
 
@@ -1636,12 +1802,14 @@ public sealed partial class ViewerSession
 
         _move = null; // the user takes over from any camera move
         _button = button;
+        (_buttons, _chord) = (Of(button), false);
         _pressKeys = modifiers;
         _dragging = false;
+        (_drag, _toolDrag) = (DragAction.None, false);
         (_downX, _downY, _lastX, _lastY) = (x, y, x, y);
-        _boxing = button == PointerButton.Left && modifiers.HasFlag(Modifiers.Shift);
         (_boxX, _boxY) = (x, y);
-        _pressStart = button == PointerButton.Left && !_boxing ? Now : double.NaN;
+        // A long press lists what's under the pointer; with Shift (adding to the picks) it is a Shift+click or a box.
+        _pressStart = button == PointerButton.Left && !modifiers.HasFlag(Modifiers.Shift) ? Now : double.NaN;
         if (_pressStart is var started && !double.IsNaN(started))
         {
             Request(); // the long press is checked as frames are drawn
@@ -1721,32 +1889,39 @@ public sealed partial class ViewerSession
             {
                 _dragging = _cubeDown is null; // a drag that starts on the cube does nothing
                 _pressStart = double.NaN;      // and a moving press isn't a long one
-                // What the drag does is the preset's, by the button and the keys held as it went down (Navigation).
-                _drag = _boxing ? DragAction.None : Navigation.Preset.Drag(button, _pressKeys);
-                if (_dragging && !_boxing && _drag != DragAction.None)
+                // What the drag does is the preset's, by the buttons down now and the keys held as the first went down
+                // (Navigation), and it stays so until they are let go, whatever keys come and go meanwhile.
+                _drag = _dragging ? DragOf(_buttons, _pressKeys) : DragAction.None;
+                if (_dragging && _buttons == Buttons.Left && !_pressKeys.HasFlag(Modifiers.Menu))
                 {
-                    Remember(); // an orbit or a pan is one step back
+                    switch (LeftDragIs?.Invoke() ?? LeftDrag.Preset)
+                    {
+                        case LeftDrag.Box:
+                            _drag = DragAction.Box;
+                            break;
+                        case LeftDrag.Tool:
+                            (_drag, _toolDrag) = (DragAction.None, true);
+                            break;
+                    }
+                }
+                if (_drag is not (DragAction.None or DragAction.Box))
+                {
+                    Remember(); // an orbit, a pan or a zoom is one step back
                 }
             }
 
-            if (_dragging && _boxing)
+            if (Boxing)
             {
                 (_boxX, _boxY) = (x, y);
                 Request();
             }
+            else if (_toolDrag && _drawingPlane is not null)
+            {
+                PlanePointer?.Invoke(OnPlane(x, y)); // the tool's preview follows the drag, as it follows the pointer
+            }
             else if (_dragging && _drag != DragAction.None)
             {
-                var (dx, dy) = (x - _lastX, y - _lastY);
-                if (_drag == DragAction.Orbit)
-                {
-                    var perPixel = (float)(0.008 / Scale);
-                    Camera.Orbit(_pivot, -(float)dx * perPixel, -(float)dy * perPixel);
-                }
-                else
-                {
-                    Camera.Pan(dx, dy, _panDepth, Height);
-                }
-
+                Dragged(x - _lastX, y - _lastY);
                 CameraChanged?.Invoke();
                 Request();
             }
@@ -1758,13 +1933,70 @@ public sealed partial class ViewerSession
         UpdateHover(x, y);
     }
 
+    private static Buttons Of(PointerButton button) => button switch
+    {
+        PointerButton.Left => Buttons.Left,
+        PointerButton.Middle => Buttons.Middle,
+        _ => Buttons.Right,
+    };
+
+    // What a drag with these buttons and keys does. On a Mac, Ctrl with the main button is the platform's right button
+    // (its click is the menu), so its drag is the right button's, without the Ctrl.
+    private DragAction DragOf(Buttons buttons, Modifiers keys) =>
+        buttons == Buttons.Left && keys.HasFlag(Modifiers.Menu)
+            ? Navigation.Drag(Buttons.Right, keys & ~(Modifiers.Control | Modifiers.Menu))
+            : Navigation.Drag(buttons, keys);
+
+    // A drag of the view, by the pixels moved since the last: an orbit about the pivot, a pan at its depth, or a zoom
+    // towards it (up, in).
+    private void Dragged(double dx, double dy)
+    {
+        switch (_drag)
+        {
+            case DragAction.Orbit:
+                var perPixel = (float)(0.008 / Scale);
+                var (lx, ly) = Camera.Level(dx, dy); // as the maker sees it move on the rolled screen
+                Camera.Orbit(_pivot, -(float)lx * perPixel, -(float)ly * perPixel);
+                break;
+            case DragAction.Roll:
+                // A dial turned about the view's middle: the model turns as the pointer goes round it.
+                var (cx, cy) = (Width / 2.0, Height / 2.0);
+                var before = Math.Atan2(_lastY - cy, _lastX - cx);
+                var after = Math.Atan2(_lastY + dy - cy, _lastX + dx - cx);
+                Camera.Pose = Camera.Pose with { Roll = Camera.Normalised(Camera.Pose.Roll + (float)(after - before)) };
+                break;
+            case DragAction.Pan:
+                Camera.Pan(dx, dy, _panDepth, Height);
+                break;
+            case DragAction.Zoom:
+                // A wheel's step for every ScrollStep pixels dragged, so a drag up and back down again ends where it began.
+                var steps = -dy / (ScrollStep * Scale);
+                Camera.Zoom(_pivot, (float)(1 - Math.Pow(0.85, steps)), MathF.Max(_scene.Bounds.Diagonal * 1e-4f, 1e-5f));
+                break;
+        }
+    }
+
     public void PointerUp(double x, double y, PointerButton button, Modifiers modifiers)
     {
         PointerKeys = modifiers;
+        if (_buttons.HasFlag(Of(button)) && _buttons != Of(button))
+        {
+            // One button of a chord let go: the drag holds until the last of them is.
+            _buttons &= ~Of(button);
+            if (_button == button)
+            {
+                _button = _buttons.HasFlag(Buttons.Middle) ? PointerButton.Middle : _buttons.HasFlag(Buttons.Left) ? PointerButton.Left : PointerButton.Right;
+            }
+
+            return;
+        }
+
         if (_button != button)
         {
             return;
         }
+
+        _buttons = Buttons.None;
 
         if (ReleaseGrip(modifiers))
         {
@@ -1796,7 +2028,14 @@ public sealed partial class ViewerSession
         {
             _button = null;
             _toolbarDown = null;
-            if (down.Length > 0 && ToolbarButtonAt(x, y) is { } at && at >= 0 && _toolbar[at].Id == down)
+            if (down == LevelDown)
+            {
+                if (LevelButtonAt(x, y))
+                {
+                    Level();
+                }
+            }
+            else if (down.Length > 0 && ToolbarButtonAt(x, y) is { } at && at >= 0 && _toolbar[at].Id == down)
             {
                 ToolbarClicked?.Invoke(down);
             }
@@ -1829,24 +2068,22 @@ public sealed partial class ViewerSession
             return;
         }
 
-        if (_boxing)
+        if (Boxing)
         {
-            _boxing = false;
-            if (_dragging)
-            {
-                (_button, _dragging) = (null, false);
-                (_boxX, _boxY) = (x, y);
-                LastBox = (BoxRect(), x >= _downX);
-                BoxPicked?.Invoke(InBox(BoxRect(), inside: x >= _downX), modifiers);
-                Request();
-                return;
-            }
-
-            // Shift held from the press but let go without moving: not a box, but a click with Shift, which adds to the
-            // picks or takes away (the guide's "Shift+click"), as a hand does it. Only a Shift+drag draws a box.
+            (_button, _dragging, _drag) = (null, false, DragAction.None);
+            (_boxX, _boxY) = (x, y);
+            LastBox = (BoxRect(), x >= _downX);
+            // The keys held as the box began say what it does to the picks (Shift adds, Ctrl toggles, none replaces),
+            // never those held as it was let go.
+            BoxPicked?.Invoke(InBox(BoxRect(), inside: x >= _downX), _pressKeys);
+            Request();
+            return;
         }
 
-        var click = !_dragging;
+        // A left press let go without moving, Shift or not, is a click: only a drag draws a box. A chord is never a click.
+        var click = (!_dragging || _toolDrag) && !_chord;
+        (_chord, _toolDrag) = (false, false);
+        _drag = DragAction.None;
         var cube = _cubeDown;
         _button = null;
         _dragging = false;
@@ -1863,13 +2100,27 @@ public sealed partial class ViewerSession
             return;
         }
 
+        if (click && button == PointerButton.Middle)
+        {
+            // A double click of the middle button fits everything in the view (the common core's mouse table).
+            if (_lastMiddle is { } m && Now - m.Time <= DoubleClick.TotalMilliseconds && Math.Max(Math.Abs(x - m.X), Math.Abs(y - m.Y)) <= 2 * ClickSlop * Scale)
+            {
+                _lastMiddle = null;
+                FitAll();
+            }
+            else
+            {
+                _lastMiddle = (Now, x, y);
+            }
+        }
+
         if (click && button == PointerButton.Left)
         {
             if (cube is { } region)
             {
                 if (ViewCube.Pick(Camera, x, y, Width, Scale) == region)
                 {
-                    // Keys 3's seam: a face of the cube sets the roll to nought, as a standard view does (Look).
+                    // A face of the cube sets the roll to nought, as a standard view does (Look).
                     LookAlong(-region);
                 }
             }
@@ -1964,19 +2215,22 @@ public sealed partial class ViewerSession
         }
     }
 
-    /// <summary>How far a scroll of one step pans, in device-independent pixels, where scrolling pans.</summary>
+    /// <summary>How far a scroll of one step moves the view, in device-independent pixels, where a trackpad's two fingers
+    /// orbit or pan: as a drag of that many pixels does. A zoom drag takes a wheel's step for each.</summary>
     public const double ScrollStep = 50;
 
-    /// <summary>The wheel turned (or a touchpad scrolled): positive zooms in, towards the point under the cursor, as the
-    /// maker's <see cref="Navigation"/> has it. Where a scroll pans (<see cref="NavigationSettings.ScrollPans"/>), it slides
-    /// the view by <paramref name="deltaX"/> and <paramref name="delta"/> steps as a scrolled page moves, and only with Ctrl
-    /// held (as Windows and the browsers send a touchpad's pinch) zooms.</summary>
+    /// <summary>The wheel turned (or a trackpad scrolled), by steps rolled away from the maker: it zooms towards the point
+    /// under the cursor, in or out as the maker's <see cref="Navigation"/> has the wheel (SOLIDWORKS's forward zooms out).
+    /// Where the maker has a trackpad (<see cref="NavigationSettings.Trackpad"/>), two fingers moved by
+    /// <paramref name="deltaX"/> and <paramref name="delta"/> steps orbit as a drag that way does, with Shift they pan, and
+    /// only with Ctrl held (as Windows and the browsers send a trackpad's pinch) does it zoom. Alt with it steps through
+    /// what's under the cursor, either way.</summary>
     public void Wheel(double x, double y, double delta, Modifiers modifiers = Modifiers.None, double deltaX = 0)
     {
         PointerKeys = modifiers;
-        if (Navigation.ScrollPans && !modifiers.HasFlag(Modifiers.Alt) && !modifiers.HasFlag(Modifiers.Control))
+        if (Navigation.Trackpad && !modifiers.HasFlag(Modifiers.Alt) && !modifiers.HasFlag(Modifiers.Control))
         {
-            Scrolled(x, y, deltaX, delta);
+            Scrolled(x, y, deltaX, delta, orbit: !modifiers.HasFlag(Modifiers.Shift));
             return;
         }
 
@@ -1985,7 +2239,8 @@ public sealed partial class ViewerSession
             return;
         }
 
-        if (Navigation.ReverseZoom && !modifiers.HasFlag(Modifiers.Alt))
+        // The pinch a trackpad sends as Ctrl with the scroll zooms in as the fingers part, whatever way the wheel is set.
+        if (!Navigation.ForwardZoomsIn && !modifiers.HasFlag(Modifiers.Alt) && !(Navigation.Trackpad && modifiers.HasFlag(Modifiers.Control)))
         {
             delta = -delta;
         }
@@ -2060,9 +2315,10 @@ public sealed partial class ViewerSession
         Request();
     }
 
-    // A scroll that pans: the view slides as a scrolled page does, a step being ScrollStep pixels, the point at the
-    // pivot's depth (or under the pointer) keeping pace.
-    private void Scrolled(double x, double y, double dx, double dy)
+    // A trackpad's two fingers: they orbit as a drag of ScrollStep pixels a step does, about the point under the pointer
+    // as the run of them began (or the last pivot); with Shift they slide the view as a scrolled page does, the point
+    // under the pointer (or at the pivot's depth) keeping pace. A run of them is one step back.
+    private void Scrolled(double x, double y, double dx, double dy, bool orbit)
     {
         if (dx == 0 && dy == 0)
         {
@@ -2070,13 +2326,28 @@ public sealed partial class ViewerSession
         }
 
         _move = null;
+        var hit = PickAt(x, y, ElementKinds.Faces).Top;
         if (Now - _lastWheel > WheelRun.TotalMilliseconds)
         {
             Remember();
+            if (orbit && hit is { } h)
+            {
+                (_pivot, _pivotSet) = (h.Point, true);
+            }
         }
 
         _lastWheel = Now;
-        var hit = PickAt(x, y, ElementKinds.Faces).Top;
+        if (orbit)
+        {
+            var perPixel = (float)(0.008 * ScrollStep);
+            var (lx, ly) = Camera.Level(dx, dy);
+            Camera.Orbit(_pivotSet ? _pivot : _scene.Bounds.Centre, -(float)lx * perPixel, -(float)ly * perPixel);
+            CameraChanged?.Invoke();
+            UpdateHover(x, y);
+            Request();
+            return;
+        }
+
         var at = hit?.Point ?? (_pivotSet ? _pivot : _scene.Bounds.Centre);
         var depth = MathF.Max(Vector3.Dot(at - Camera.Eye, Camera.Forward), 1e-3f);
         Camera.Pan(dx * ScrollStep * Scale, dy * ScrollStep * Scale, depth, Height);
@@ -2138,9 +2409,16 @@ public sealed partial class ViewerSession
             Request();
         }
 
+        var onLevel = onToolbar is null && LevelButtonAt(x, y);
+        if (onLevel != _levelHover)
+        {
+            _levelHover = onLevel;
+            Request();
+        }
+
         var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
-        SetHover(cube is null && onToolbar is null ? PickAt(x, y, Filter) : PickResult.None, cube);
-        var mark = cube is null && onToolbar is null ? MarkAt(x, y, Hover) : null;
+        SetHover(cube is null && onToolbar is null && !onLevel ? PickAt(x, y, Filter) : PickResult.None, cube);
+        var mark = cube is null && onToolbar is null && !onLevel ? MarkAt(x, y, Hover) : null;
         if (mark != _markHover)
         {
             _markHover = mark;

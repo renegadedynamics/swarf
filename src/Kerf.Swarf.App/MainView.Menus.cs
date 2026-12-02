@@ -75,7 +75,7 @@ public sealed partial class MainView
     /// <summary>The view's own menu, over empty space.</summary>
     internal static readonly string[][] ViewOwnMenu =
     [
-        ["Fit the model in the view", "Fit the selection in the view", "Previous view", "Next view"],
+        ["Fit the model in the view", "Fit the selection in the view", "Level the view", "Previous view", "Next view"],
         ["Orthographic or perspective", "Hidden edges dashed, or not", "The rest of the model, shown or hidden", "Show all faces and shapes", "Hide or show what's picked"],
         ["Section, on or off", "Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
         ["Print checks: will it print?", CheckFitTitle],
@@ -94,7 +94,8 @@ public sealed partial class MainView
     [
         ("Views", ["view.look-front", "view.look-back", "view.look-left", "view.look-right", "view.look-top", "view.look-bottom", "view.look-isometric", "view.choose"]),
         ("Move the view", ["view.zoom-in", "view.zoom-out", "view.turn-left", "view.turn-right", "view.turn-up", "view.turn-down", "view.turn-left-90", "view.turn-right-90",
-                           "view.turn-up-90", "view.turn-down-90", "view.pan-left", "view.pan-right", "view.pan-up", "view.pan-down"]),
+                           "view.turn-up-90", "view.turn-down-90", "view.pan-left", "view.pan-right", "view.pan-up", "view.pan-down",
+                           "view.roll-left", "view.roll-right", "view.roll-left-90", "view.roll-right-90"]),
     ];
 
     // Repeat <command> (D7): the first entry of the view's menus, by its id, as its title names the command.

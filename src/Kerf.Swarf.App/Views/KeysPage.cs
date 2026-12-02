@@ -31,7 +31,10 @@ public sealed class KeysPage : UserControl
     private readonly StackPanel _orphans = new() { Spacing = Tokens.SpaceXs };
     private readonly ComboBox _preset;
     private readonly TextBlock _presetWords;
-    private readonly CheckBox _toPointer, _reverse, _scrollPans, _letters;
+    private readonly CheckBox _toPointer, _reverse, _trackpad, _leftOrbits, _letters;
+
+    // Whether the keys are a Mac's, so the words name Cmd and Option.
+    private readonly bool _mac;
     private bool _steering;
 
     // The command whose key is being changed or added: the next key pressed is its new one.
@@ -53,8 +56,9 @@ public sealed class KeysPage : UserControl
     /// <param name="unread">Keys kept on this machine that couldn't be read at all, set aside untouched, if any.</param>
     /// <param name="forgetUnread">Forgets those.</param>
     public KeysPage(Func<IReadOnlyList<PaletteItem>> items, Func<KeyTable> table, Action<KeyTable> keep, Func<NavigationSettings> navigation,
-        Action<NavigationSettings> steer, Action close, KeyLabels? labels = null, Func<string?>? unread = null, Action? forgetUnread = null)
+        Action<NavigationSettings> steer, Action close, KeyLabels? labels = null, Func<string?>? unread = null, Action? forgetUnread = null, bool mac = false)
     {
+        _mac = mac;
         (_items, _table, _keep, _navigation, _steer, _labels) = (items, table, keep, navigation, steer, labels ?? new KeyLabels());
         (_unread, _forgetUnread) = (unread ?? (() => null), forgetUnread ?? (() => { }));
         var heading = Ui.Text("Keys and navigation", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -65,15 +69,26 @@ public sealed class KeysPage : UserControl
         _preset = new ComboBox
         {
             ItemsSource = Navigation.All.Select(n => n.Name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Name = "NavigationPreset",
-        }.Named("How the mouse moves the view");
+        }.Named("Navigation as in");
         _preset.SelectionChanged += (_, _) => Steer();
         _presetWords = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _presetWords.TextWrapping = TextWrapping.Wrap;
         _presetWords.Name = "NavigationWords";
         _toPointer = new CheckBox { Content = "The wheel zooms towards the pointer (else the view's middle)", Name = "ZoomToPointer" };
-        _reverse = new CheckBox { Content = "The wheel zooms the other way", Name = "ZoomReversed" };
-        _scrollPans = new CheckBox { Content = "Scrolling pans the view, for a touchpad: two fingers pan, a pinch zooms. A mouse's wheel then pans too", Name = "ScrollPans" };
-        foreach (var box in new[] { _toPointer, _reverse, _scrollPans })
+        _reverse = new CheckBox { Content = "The wheel zooms the other way from the preset's", Name = "ZoomReversed" };
+        _trackpad = new CheckBox
+        {
+            Content = "A trackpad: two fingers orbit, with Shift they pan, and a pinch zooms. Swarf can't tell a trackpad from a mouse's wheel, " +
+                      "so a wheel then orbits too",
+            Name = "Trackpad",
+        };
+        _leftOrbits = new CheckBox
+        {
+            Content = $"Left drag orbits; Shift or {(mac ? "Cmd" : "Ctrl")} with a left drag still draws a box. In sketch mode a left drag boxes the sketch " +
+                      "with Select and is the tool's with any other tool, whatever this says",
+            Name = "LeftOrbits",
+        };
+        foreach (var box in new[] { _toPointer, _reverse, _trackpad, _leftOrbits })
         {
             box.IsCheckedChanged += (_, _) => Steer();
         }
@@ -132,8 +147,8 @@ public sealed class KeysPage : UserControl
                 Children =
                 {
                     new DockPanel { Children = { shut, heading } },
-                    Ui.Text("Moving round the view", weight: FontWeight.SemiBold),
-                    _preset, _presetWords, _toPointer, _reverse, _scrollPans,
+                    Ui.Text("Navigation as in…", weight: FontWeight.SemiBold),
+                    _preset, _presetWords, _toPointer, _reverse, _trackpad, _leftOrbits,
                     Ui.Text("Keys", weight: FontWeight.SemiBold),
                     set, setWords, _letters,
                     _search, _rows, _orphans, resetAll, limits,
@@ -427,10 +442,11 @@ public sealed class KeysPage : UserControl
         _steering = true;
         var now = _navigation();
         _preset.SelectedIndex = Math.Max(0, Navigation.All.ToList().FindIndex(n => n.Key == now.Preset.Key));
-        _presetWords.Text = now.Preset.Description;
+        _presetWords.Text = now.Preset.Description(now.LeftOrbits, _mac);
         _toPointer.IsChecked = now.ZoomToPointer;
         _reverse.IsChecked = now.ReverseZoom;
-        _scrollPans.IsChecked = now.ScrollPans;
+        _trackpad.IsChecked = now.Trackpad;
+        _leftOrbits.IsChecked = now.LeftOrbits;
         _steering = false;
     }
 
@@ -442,7 +458,7 @@ public sealed class KeysPage : UserControl
         }
 
         var preset = Navigation.All[Math.Clamp(_preset.SelectedIndex, 0, Navigation.All.Count - 1)];
-        _steer(new NavigationSettings(preset, _reverse.IsChecked == true, _toPointer.IsChecked == true, _scrollPans.IsChecked == true));
-        _presetWords.Text = preset.Description;
+        _steer(new NavigationSettings(preset, _reverse.IsChecked == true, _toPointer.IsChecked == true, _trackpad.IsChecked == true, _leftOrbits.IsChecked == true));
+        _presetWords.Text = preset.Description(_leftOrbits.IsChecked == true, _mac);
     }
 }
