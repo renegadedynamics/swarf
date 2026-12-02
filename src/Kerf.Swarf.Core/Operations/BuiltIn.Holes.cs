@@ -804,11 +804,8 @@ public static partial class BuiltIn
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)
         {
-            // A bug in Kerf is no answer to take the safe side of (KerfFaults): it ends the work.
-            if (KerfFaults.IsKerfBug(e))
-            {
-                throw KerfFaults.Of(e, "the cut behind the hole's start face, to work out what it takes off");
-            }
+            // A bug in Kerf is no answer to take the safe side of (KerfFaults): it ends the work. A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            KerfFaults.Sort(e, "the cut behind the hole's start face, to work out what it takes off");
 
             return behind;
         }

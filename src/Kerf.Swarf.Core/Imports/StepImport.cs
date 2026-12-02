@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
@@ -149,10 +150,28 @@ public static class StepImport
             });
         }
 
-        var inside = solids.Select((s, i) => (s, i)).Where(x => ((Shape)x.s).Volume < 0).Select(x => x.i).ToList();
+        // Inside out is read from Kerf's usual volume; where Kerf can't confirm that (NIST's CTC-02 in its AP203 file with PMI,
+        // where the throw refused the whole file as one that "couldn't be read"), from its fixed rule, which gives a sign for
+        // any solid, and that is said with the warning.
+        var roughly = new List<int>();
+        double Signed(Solid solid, int i)
+        {
+            try
+            {
+                return ((Shape)solid).Volume;
+            }
+            catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+            {
+                roughly.Add(i);
+                return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 });
+            }
+        }
+
+        var inside = solids.Select((s, i) => (s, i)).Where(x => Signed(x.s, x.i) < 0).Select(x => x.i).ToList();
         if (inside.Count > 0)
         {
-            warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)."));
+            warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)." +
+                                    (inside.Any(roughly.Contains) ? " Kerf couldn't confirm the volume, so its sign was read by Kerf's fixed rule." : "")));
         }
 
         // Each name the file gives as Swarf's names hold it (ImportNames, the one rule for names from a file), a change said.

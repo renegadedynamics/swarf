@@ -513,7 +513,9 @@ public static class BodyMeshes
             });
         }
 
-        var area = solid.Area;
+        // Only the allowance of the check below: an area Kerf couldn't confirm is a coarser figure, its words among the
+        // export's warnings (Volumes.AreaOf), not a refusal of the whole export.
+        var area = Operations.Volumes.AreaOf(new Part(solid)).Value;
         if (exact > 0 && double.IsFinite(area) && Math.Abs(Math.Abs(mesh.Volume) - exact) > 1.25 * settings.Millimetres * area + 1e-9 * exact)
         {
             notices.Add(new Notice("swarf.mesh-off-tolerance",

@@ -479,6 +479,24 @@ public static class Explain
                   : ", and the least may be less") +
              ", so what was chosen by that distance (a selector's nearest step, say) may not be what is nearest.",
              "Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it.")),
+        // A figure the app was to show that work off its thread failed to measure (Volumes.Failure, under the one fault
+        // rule): a bug in Kerf, Kerf's refusal, or a fault in Swarf's own code, each said as what it is.
+        new(["measure"], [KerfFaults.Fault], c =>
+            ($"Kerf couldn't measure this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.", Report)),
+        new(["measure"], [Operations.Volumes.KerfFailed], c => ($"Kerf couldn't measure this {c.Noun}; its words below say why.", null)),
+        new(["measure"], [Operations.Volumes.SwarfFault], c =>
+            ($"Swarf couldn't measure this {c.Noun}: a fault in Swarf's own code, not in Kerf or your model.",
+             "This is a fault in Swarf: please report it, with the file.")),
+        // A figure Kerf couldn't confirm to the precision asked, shown unconfirmed (Volumes.Confirmable): Kerf's error made a
+        // warning, carrying what was asked, what Kerf did confirm the figure to (0: nothing, its fixed rule's figure) and
+        // whether it is a volume or an area. Without those it is Kerf's own warning, said plainly.
+        new([], ["measurement.unconfirmed"], c => c.Value("measurement.unconfirmed", "asked") is not { } asked
+            ? ($"Kerf couldn't confirm a measure of this {c.Noun}.", null)
+            : ($"Kerf couldn't confirm this {(c.Value("measurement.unconfirmed", "dimension") == 2 ? "area" : "volume")} to {Precision(asked)}, so it is shown unconfirmed: " +
+               (c.Value("measurement.unconfirmed", "confirmed") is > 0 and var confirmed
+                   ? $"Kerf confirms it only to {Precision(confirmed)}."
+                   : "Kerf confirms it to no precision, and the figure is its fixed rule's, which can be several per cent out on a curved face."),
+               "Where Kerf's words name a face, it is the one Kerf couldn't measure: if the part came from a file, look at that face in the program that made it.")),
         // An approximation Kerf kept further from what it stands for than its tolerance, with no exact form to fall back on
         // (Kerf 0.10.0-offline.8, its decisions 11303 and 11306): `largest` a bound on how far it may be off, proved, and
         // `tolerance` what was asked; with no `largest`, Kerf couldn't prove any bound. A fillet's or chamfer's is the filling
@@ -668,6 +686,10 @@ public static class Explain
         var notices = Notices(operation, display, inputs, said.Warnings);
         return ReferenceEquals(notices, said.Warnings) ? said : said with { Warnings = notices };
     }
+
+    // A relative precision as a maker reads it: 1e-6 is "1 part in 1,000,000".
+    private static string Precision(double relative) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"1 part in {Math.Round(1 / relative):N0}");
 
     // A figure of Kerf's whose unit isn't known (an approximation's own measure), rounded up to four significant figures.
     private static string Plain(double x) => Export.BodyMeshes.Figure(x, up: true)[..^3];

@@ -350,8 +350,27 @@ public sealed class KerfFaultTests
     [Fact]
     public void An_exception_of_a_bugs_kind_is_never_a_size()
     {
-        Assert.True(KerfFaults.IsKerfBug(new ArgumentOutOfRangeException("index")));
-        Assert.False(KerfFaults.IsKerfBug(new InvalidOperationException("Kerf couldn't")));
+        // Of a bug's kind thrown inside Kerf (a type of the test's in Kerf's namespace stands in for Kerf's code), a bug in
+        // Kerf; of the same kind thrown in Swarf's own code, or never thrown, Swarf's, never Kerf's (KerfFaults.Whose,
+        // FaultOfTests); of no bug's kind, Kerf's refusal.
+        static Exception Caught(Action thrower)
+        {
+            try
+            {
+                thrower();
+            }
+            catch (Exception e)
+            {
+                return e;
+            }
+
+            throw new InvalidOperationException("Nothing was thrown.");
+        }
+
+        Assert.True(KerfFaults.IsKerfBug(Caught(Kerf.Testing.Inside.Thrower.OutOfRange)));
+        Assert.False(KerfFaults.IsKerfBug(Caught(() => throw new ArgumentOutOfRangeException("index"))));
+        Assert.False(KerfFaults.IsKerfBug(new ArgumentOutOfRangeException("index")));
+        Assert.False(KerfFaults.IsKerfBug(Caught(Kerf.Testing.Inside.Thrower.Refusal)));
         Assert.False(KerfFaults.IsKerfBug(new ArgumentException("a size")));
         var asked = KerfFaults.Of(new ArgumentOutOfRangeException("index"), "the thread's shape", asked: true);
         Assert.Equal(KerfFaults.Fault, Assert.Single(asked.Diagnostics).Code.Value);

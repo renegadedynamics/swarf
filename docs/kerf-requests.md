@@ -235,6 +235,29 @@ S-19's). What changed in Swarf:*
 
 ## Open
 
+### 64. Say which figure couldn't be confirmed, and give the figure with the doubt
+
+- **What:** (a) where `Measure(Dimension.Volume)` or `MassProperties` fails because the centre or the moments couldn't
+  be confirmed (not the mass), say so: today it says "The volume couldn't be confirmed to 1E-09." and names no face, as
+  each face alone confirms. (b) Where a measure can't be confirmed, carry on the failure (as `Diagnostic` values) the
+  figure Kerf found and the finest precision it did confirm, if any, so a caller can show the figure marked unconfirmed
+  without measuring again at coarser precisions.
+- **Why:** (a) Swarf's probe of outside STEP files read the volume of NIST's CTC-02 (AP203, geometry only) as
+  unconfirmed and reported a quiet volume in Swarf (47,100,608.39 mm³), but its volume alone confirms at every precision
+  from 1e-6 to 1e-10 (47,100,608.39 to 47,100,608.47, 1.7e-9 apart): what failed at 1e-9, 1e-8 and 1e-7 was the centre
+  or the inertia, which `Measure` confirms too. The words sent the hunt the wrong way, and gave no face to look at.
+  Swarf's body fingerprint asks for the centre and inertia (`Center()`, `MatrixOfInertia`), and Check fit, the print
+  checks and an export died on this file (Swarf now falls back to the fixed rule for the fingerprint alone). (b) Where
+  Kerf can't confirm a volume at 1e-6 (CTC-02's AP203 file with PMI, face 369), Swarf now asks again at 1e-5, 1e-4 and
+  1e-3, then the fixed rule, to show a figure marked unconfirmed; each failed try costs a whole integration, where Kerf
+  had the figure in hand.
+- **Example:** NIST PMI STEP files, `AP203 geometry only/nist_ctc_02_asme1_rc.stp`, its one solid `s`:
+  `s.IntegrateVolume(new MassOptions { Tolerance = t })` is 47100608.3925 at 1e-6 and 47100608.4710 at 1e-10, confirmed
+  every time; `s.Measure(Dimension.Volume)` fails "The volume couldn't be confirmed to 1E-09." (so do 1e-8 and 1e-7), and
+  `new Part(s).Center()` throws the same. `AP203 with PMI/nist_ctc_02_asme1_ap203.stp`: `Volume` throws
+  `measurement.unconfirmed` naming face 369; `IntegrateVolume` at 1e-5 gives 47101330.5077, confirmed.
+- *Raised 1 December 2026 (`fix/a-volume-kerf-cannot-confirm`).*
+
 ### 63. A 3D fillet's or chamfer's fault sorted from OCCT's own failure, as the 2D ones are
 
 - **What:** K-39's sorting (decision 12304) for Kerf.Modeling's 3D `Fillet` and `Chamfer`: where the kernel's failure
