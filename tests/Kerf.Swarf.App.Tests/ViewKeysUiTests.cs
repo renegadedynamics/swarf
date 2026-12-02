@@ -81,12 +81,11 @@ public sealed class ViewKeysUiTests
 
     private static Vector3 Forward(MainView view) => Camera.ForwardOf(view.Model.Session.Destination.Yaw, view.Model.Session.Destination.Pitch);
 
-    // The screen's right and up where the view is going, as the camera works them out from its yaw.
+    // The screen's right and up where the view is going, rolled as it is to be.
     private static (Vector3 Right, Vector3 Up) Screen(MainView view)
     {
-        var pose = view.Model.Session.Destination;
-        var right = new Vector3(MathF.Sin(pose.Yaw), -MathF.Cos(pose.Yaw), 0);
-        return (right, Vector3.Cross(right, Forward(view)));
+        var camera = new Camera { Pose = view.Model.Session.Destination };
+        return (camera.Right, camera.Up);
     }
 
     private static void Near(Vector3 expected, Vector3 actual, float within = Close) =>
@@ -303,7 +302,7 @@ public sealed class ViewKeysUiTests
     // ----- Looking square at the picked face, and fitting the selection
 
     [AvaloniaFact]
-    public async Task N_looks_square_at_the_picked_face_and_again_from_the_other_side()
+    public async Task N_looks_square_at_the_picked_face_upright_then_a_quarter_at_a_time_then_from_the_other_side()
     {
         var (window, view) = Open();
         var plate = await Plate(view);
@@ -319,11 +318,85 @@ public sealed class ViewKeysUiTests
         await Settle(view);
         await Press(window, view, Key.N, physical: PhysicalKey.N, symbol: "n");
         Near(-Vector3.UnitZ, Forward(view));
-        Near(Vector3.UnitY, Screen(view).Up); // upright, as a drawing is (Keys 3's roll seam: no roll yet)
+        Near(Vector3.UnitY, Screen(view).Up); // upright, as a drawing is
         Assert.True(view.Model.Session.Destination.Eye.Z > Item(view, plate).Bounds.Max.Z); // looking at it from above, the side it was seen from
-        await Press(window, view, Key.N, physical: PhysicalKey.N, symbol: "n");
+        foreach (var up in new[] { -Vector3.UnitX, -Vector3.UnitY, Vector3.UnitX })
+        {
+            await Press(window, view, Key.N, physical: PhysicalKey.N, symbol: "n"); // again: a quarter turn, clockwise
+            Near(-Vector3.UnitZ, Forward(view));
+            Near(up, Screen(view).Up);
+        }
+
+        await Press(window, view, Key.N, physical: PhysicalKey.N, symbol: "n"); // after three quarters: the other side, upright
         Near(Vector3.UnitZ, Forward(view));
+        Assert.Equal(0, view.Model.Session.RollDegrees);
         window.Close();
+    }
+
+    private static PaletteItem Item(MainView view, string title) => view.PaletteCommands().First(i => i.Title == title);
+
+    // The status line under the view.
+    private static string Status(MainView view) => view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ViewStatus").Text ?? "";
+
+    [AvaloniaFact]
+    public async Task Alt_and_the_arrows_roll_the_view_alt_up_levels_it_and_the_status_line_says_so()
+    {
+        var (window, view) = Open();
+        await Plate(view);
+        var start = view.Model.Session.Destination;
+        Assert.DoesNotContain("Rolled", Status(view), StringComparison.Ordinal);
+        Assert.Equal(MainView.NotRolled, Item(view, "Level the view").Unavailable);
+
+        await Press(window, view, Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight);
+        Assert.Equal(15, view.Model.Session.RollDegrees);
+        Assert.Contains("Rolled 15°", Status(view), StringComparison.Ordinal);
+        await Press(window, view, Key.Left, RawInputModifiers.Alt | RawInputModifiers.Shift, PhysicalKey.ArrowLeft);
+        Assert.Equal(-75, view.Model.Session.RollDegrees);
+        Assert.Contains("Rolled \u221275°", Status(view), StringComparison.Ordinal);
+        Assert.Null(Item(view, "Level the view").Unavailable);
+        var rolled = view.Model.Session.Destination;
+        Assert.Equal((start.Yaw, start.Pitch, start.Half), (rolled.Yaw, rolled.Pitch, rolled.Half)); // nothing but the roll
+
+        await Press(window, view, Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp);
+        Assert.False(view.Model.Session.Rolled);
+        Assert.DoesNotContain("Rolled", Status(view), StringComparison.Ordinal);
+        Assert.Equal(start, view.Model.Session.Destination);
+        Assert.Contains(view.ViewMenuEntries(ViewMenuKind.View), e => e.Title == "Level the view");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task In_the_graph_alt_and_the_arrows_still_move_the_node_and_never_roll()
+    {
+        var (window, view) = Open();
+        var box = Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("cube");
+        await Plate(view, box);
+        view.Store.Dispatch(s => Commands.Select(s, box.Id));
+        await Settle(view);
+        view.Graph.Focus();
+        await Press(window, view, Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp);
+        Assert.Equal(box.Id, view.Store.State.Graph.Nodes[0].Id); // moved up
+        await Press(window, view, Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight);
+        Assert.False(view.Model.Session.Rolled);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(KeyHead.Browser, KeyPlatform.Windows, true)]
+    [InlineData(KeyHead.Browser, KeyPlatform.Linux, true)]
+    [InlineData(KeyHead.Browser, KeyPlatform.Mac, false)]
+    [InlineData(KeyHead.Desktop, KeyPlatform.Windows, false)]
+    [InlineData(KeyHead.Desktop, KeyPlatform.Mac, false)]
+    [InlineData(KeyHead.VsCodeViewer, KeyPlatform.Windows, false)]
+    public void Ctrl_alt_left_and_right_stand_in_only_where_a_browsers_back_may_take_alt_left(KeyHead head, KeyPlatform platform, bool standIn)
+    {
+        var table = KeyTable.For(new KeyPlace(head, platform));
+        var rows = table.Rows.Where(r => r.Command is "view.roll-left" or "view.roll-right").Select(r => r.Chord.Text).ToHashSet();
+        Assert.Contains("Alt+Left", rows); // always: the browser is asked to leave it to Swarf
+        Assert.Contains("Alt+Right", rows);
+        Assert.Equal(standIn, rows.Contains("Ctrl+Alt+Left"));
+        Assert.Equal(standIn, rows.Contains("Ctrl+Alt+Right"));
+        Assert.Equal(standIn, table.AltArrowsMayBeLost);
     }
 
     [AvaloniaFact]

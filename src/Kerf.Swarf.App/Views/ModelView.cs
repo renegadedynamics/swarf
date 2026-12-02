@@ -468,6 +468,15 @@ public sealed partial class ModelView : UserControl
             Clicked(pick);
             _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
         };
+        // The status line says the roll as it changes, and only then (an orbit changes the camera every frame).
+        Session.CameraChanged += () =>
+        {
+            if ((Session.Rolled ? Session.RollDegrees : (int?)null) != _shownRoll)
+            {
+                ShowStatus();
+            }
+        };
+
         // In sketch mode a left drag that would box is the drawing or editing tool's, a click where it is let go; with the
         // Select tool it boxes the sketch's own lines and points (Keys 3).
         Session.PlaneDragIsTools = () => _store.State.Sketching is { Tool: not SketchTool.Select };
@@ -2262,6 +2271,12 @@ public sealed partial class ModelView : UserControl
         Session.Highlighted = highlighted;
     }
 
+    // The roll the status line says now, or null while the view is level.
+    private int? _shownRoll;
+
+    /// <summary>The status line's words for a roll: "Rolled 30°", anticlockwise with a minus sign ("Rolled −15°").</summary>
+    public static string RolledWords(int degrees) => degrees < 0 ? $"Rolled \u2212{-degrees}°" : $"Rolled {degrees}°";
+
     private void ShowStatus()
     {
         var parts = new List<string>();
@@ -2269,6 +2284,13 @@ public sealed partial class ModelView : UserControl
         if (_note is { } passing)
         {
             parts.Add(passing);
+        }
+
+        // The roll, while there is one (the roll ruling in C15): "Rolled 30°", clockwise positive.
+        _shownRoll = Session.Rolled ? Session.RollDegrees : null;
+        if (_shownRoll is { } roll)
+        {
+            parts.Add(RolledWords(roll));
         }
 
         if (Session.Failure is { } failure)

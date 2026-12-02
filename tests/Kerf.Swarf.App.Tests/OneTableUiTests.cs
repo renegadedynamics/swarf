@@ -370,13 +370,13 @@ public sealed class OneTableUiTests
     [AvaloniaTheory]
     [InlineData(Key.End, RawInputModifiers.None, "End")]
     [InlineData(Key.Space, RawInputModifiers.None, "Space")]
-    [InlineData(Key.Up, RawInputModifiers.Alt, "Alt+Up")]
     [InlineData(Key.Down, RawInputModifiers.Alt, "Alt+Down")]
     public async Task In_the_view_enter_space_the_arrows_and_home_may_be_given(Key key, RawInputModifiers modifiers, string written)
     {
         // D6: fixed in a list, a text box or the graph, where they move or press; the view's to give. Shadowing the graph's
         // own, which the page says. (Enter, Home, Page Up and Down and the plain arrows are Swarf's own in the view since the
-        // keys step 2: giving one asks first, as any key another command has.)
+        // keys step 2, and Alt with Left, Right and Up since the roll, keys step 3: giving one asks first, as any key another
+        // command has.)
         var (window, view) = Open();
         await Plate(view);
         view.ShowKeys();

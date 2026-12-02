@@ -78,7 +78,7 @@ public sealed class KeysPage : UserControl
                       "so a wheel then orbits too",
             Name = "Trackpad",
         };
-        _leftOrbits = new CheckBox { Content = "Left drag orbits (Shift or Ctrl with a left drag still draws a box)", Name = "LeftOrbits" };
+        _leftOrbits = new CheckBox { Content = "Left drag orbits; Shift or Ctrl with a left drag still draws a box", Name = "LeftOrbits" };
         foreach (var box in new[] { _toPointer, _reverse, _trackpad, _leftOrbits })
         {
             box.IsCheckedChanged += (_, _) => Steer();

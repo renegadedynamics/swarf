@@ -14,9 +14,9 @@ namespace Kerf.Swarf.App;
 public static class SwarfKeys
 {
     private static KeyRow R(string chord, KeyContext context, string command, string? why = null, bool whereBackspaceDeletes = false, bool quiet = false,
-        bool onlyWhereFree = false) =>
+        bool onlyWhereFree = false, bool standIn = false) =>
         new(KeyChord.Parse(chord) ?? throw new InvalidOperationException($"Swarf's own key “{chord}” for {command} can't be read."), context, command, KeySource.SwarfsOwn, why,
-            whereBackspaceDeletes, quiet, onlyWhereFree);
+            whereBackspaceDeletes, quiet, onlyWhereFree, standIn);
 
     // The window's key switch let Shift or Alt (and with Ctrl, the other of them) be held with these, so a hand already on
     // one isn't refused: each such chord is a row of its own, quiet (not shown beside the command), so today's keys are
@@ -141,6 +141,16 @@ public static class SwarfKeys
         R("Ctrl+Right", View, "view.pan-right", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
         R("Ctrl+Up", View, "view.pan-up", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
         R("Ctrl+Down", View, "view.pan-down", "SOLIDWORKS (Windows and Linux)", onlyWhereFree: true),
+        // The roll (the roll ruling in C15): Alt with the arrows, with the 3D view itself focused, ahead of the node's moves
+        // on the same keys, which the graph keeps. In a browser on Windows and Linux, whose Back and Forward are Alt+Left
+        // and Alt+Right, Ctrl+Alt+Left and Right stand in beside them.
+        R("Alt+Left", View, "view.roll-left", "SOLIDWORKS"),
+        R("Alt+Right", View, "view.roll-right", "SOLIDWORKS"),
+        R("Ctrl+Alt+Left", View, "view.roll-left", "The roll ruling: where a browser's Back may take Alt+Left (not tried in a real browser)", standIn: true),
+        R("Ctrl+Alt+Right", View, "view.roll-right", "The roll ruling: where a browser's Forward may take Alt+Right (not tried in a real browser)", standIn: true),
+        R("Alt+Shift+Left", View, "view.roll-left-90", "The roll ruling"),
+        R("Alt+Shift+Right", View, "view.roll-right-90", "The roll ruling"),
+        R("Alt+Up", View, "view.level", "The roll ruling"),
         R("Enter", View, "edit.repeat", "SOLIDWORKS (D7): with the 3D view itself focused and nothing pending"),
         R("S", View, "app.palette", "Fusion, SOLIDWORKS, Onshape: S opens their finder of commands"),
         R("Shift+S", View, Core.Operations.Flow.Sketch, "Onshape (owner, 24 November 2026)"),
@@ -229,6 +239,7 @@ public static class SwarfKeys
         "view.face-on", "view.fit-selection", "view.zoom-in", "view.zoom-out", "view.section-toggle", "view.choose", "view.hide-picked",
         "view.turn-left", "view.turn-right", "view.turn-up", "view.turn-down", "view.turn-left-90", "view.turn-right-90", "view.turn-up-90", "view.turn-down-90",
         "view.turn-left-5", "view.turn-right-5", "view.turn-up-5", "view.turn-down-5", "view.pan-left", "view.pan-right", "view.pan-up", "view.pan-down",
+        "view.roll-left", "view.roll-right", "view.roll-left-90", "view.roll-right-90", "view.level",
         "edit.repeat",
         "measure.pin", "measure.clear",
         "place.on", "place.flush", "place.axes",

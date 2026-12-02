@@ -111,9 +111,9 @@ public static class Keys
             "pressing Delete doesn't delete the node. Click the graph to give it the keys back. **Enter** and **Space** " +
             "press a button you've just clicked, so there they don't name the node or open the palette."),
         new("In the view",
-            "Keys for the view act on what's under the pointer, or on the view as a whole. The arrows, **Enter**, **Home**, " +
-            "**Page Up** and **Page Down** act here only with the 3D view itself focused (click it): in the graph the arrows select " +
-            "and **Enter** names the node, as before. Swarf is Z up, so the front is the side facing −Y: **Front** looks along +Y, " +
+            "Keys for the view act on what's under the pointer, or on the view as a whole. The arrows (with **Alt** too), **Enter**, **Home**, " +
+            "**Page Up** and **Page Down** act here only with the 3D view itself focused (click it): in the graph the arrows select, " +
+            "**Alt** with them moves the node, and **Enter** names the node, as before. Swarf is Z up, so the front is the side facing −Y: **Front** looks along +Y, " +
             "X to the right and Z up, as the view cube's FRONT; **Top** looks down with Y up the screen. A program that is Y up " +
             "(SOLIDWORKS) has its front facing +Z instead.",
             [
@@ -123,12 +123,16 @@ public static class Keys
                 P("Left view", "From the left (along +X)."), P("Right view", "From the right (along −X)."),
                 P("Top view", "From above (down Z, Y up the screen)."), P("Bottom view", "From below (up Z, −Y up the screen)."),
                 P("Isometric view", "From the corner where X is ahead, Y behind and Z above, as the view starts."),
-                P("Look square at the picked face", "Look straight at the one face picked; again, from the other side."),
+                P("Look square at the picked face", "Look straight at the one face picked, upright; again, turned a quarter at a time, and after three quarters from the other side."),
                 P("Zoom in", "Towards the middle of the view, a wheel's step."), P("Zoom out", "Away, a wheel's step."),
                 P("Orbit the view left by 15°", "Turn the model as a drag to the left would, about Z."), P("Orbit the view right by 15°"),
                 P("Orbit the view up by 15°", "Turn the model as a drag upwards would, stopping at straight up or down."), P("Orbit the view down by 15°"),
                 P("Orbit the view left by 90°", "A quarter turn: from the front, the left side."), P("Orbit the view right by 90°"),
                 P("Orbit the view up by 90°"), P("Orbit the view down by 90°"),
+                P("Roll the view left by 15°", "Turn the view about your line of sight, the model anticlockwise as you see it. In a browser on Windows or Linux, whose Back is **Alt+Left**, **Ctrl+Alt+Left** too (not tried in a real browser)."),
+                P("Roll the view right by 15°", "The model clockwise. In a browser on Windows or Linux, **Ctrl+Alt+Right** too."),
+                P("Roll the view left by 90°"), P("Roll the view right by 90°"),
+                P("Level the view", "Take the roll away and nothing else; the button under the view cube while the view is rolled does the same."),
                 P("Pan the view left", "Slide the model, as a drag with the button that pans. macOS keeps **Ctrl** with the arrows, so on a Mac the pan is the mouse's.", mac: "—"),
                 P("Pan the view right", mac: "—"), P("Pan the view up", mac: "—"), P("Pan the view down", mac: "—"),
                 P("Section, on or off", "With no section, one across the model's middle, square to the axis nearest the way the view looks, the near half cut away; with one, none."),

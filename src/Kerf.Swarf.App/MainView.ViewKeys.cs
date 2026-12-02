@@ -13,6 +13,9 @@ public sealed partial class MainView
     /// <summary>How far a turn by the arrows goes, alone and with Shift; and Onshape's small turn (its set's Ctrl+arrows).</summary>
     internal const float TurnStep = 15, TurnQuarter = 90, TurnSmall = 5;
 
+    /// <summary>Why Level the view can't be done: there's no roll to take away.</summary>
+    internal const string NotRolled = "The view isn't rolled, so there's nothing to level.";
+
     /// <summary>How far a pan by the keys slides the view, in device-independent pixels: a scroll's step.</summary>
     internal const double PanStep = ViewerSession.ScrollStep;
 
@@ -198,7 +201,8 @@ public sealed partial class MainView
         }
 
         yield return new PaletteItem("Look square at the picked face", "View", Icons.ScanLine, () => Model.FaceOnPicked(Say),
-            Description: "Turns the view to look straight at the one face picked, where it was clicked; again, to look at it from the other side.", Command: "view.face-on")
+            Description: "Turns the view to look straight at the one face picked, where it was clicked, upright; again, turned a quarter at a time, " +
+                         "and after three quarters, from the other side.", Command: "view.face-on")
         {
             Unavailable = ModelView.FaceOnUnavailable(state),
         };
@@ -220,6 +224,23 @@ public sealed partial class MainView
                     Description: $"As a drag {(up == 0 ? "to the " + way : way + "wards")} turns it: {about}, round the middle of the view.", Command: $"view.turn-{way}{suffix}");
             }
         }
+
+        // The roll (the roll ruling in C15): about the line of sight, the model turning clockwise for Right.
+        foreach (var (angle, suffix) in new[] { (TurnStep, ""), (TurnQuarter, "-90") })
+        {
+            foreach (var (way, sign, icon) in new[] { ("left", -1f, Icons.RefreshCcw), ("right", 1f, Icons.RefreshCw) })
+            {
+                yield return new PaletteItem($"Roll the view {way} by {angle}°", "View", icon, () => Model.Roll(sign * angle),
+                    Description: $"Turns the view about the line of sight, the model {(sign > 0 ? "clockwise" : "anticlockwise")} as you see it; Level the view takes it away.",
+                    Command: $"view.roll-{way}{suffix}");
+            }
+        }
+
+        yield return new PaletteItem("Level the view", "View", Icons.Orbit, () => Model.Level(),
+            Description: "Takes the roll away, and nothing else: the angle, the zoom and the point turned about are kept.", Command: "view.level")
+        {
+            Unavailable = Model.Session.Rolled ? null : NotRolled,
+        };
 
         foreach (var (way, dx, dy, icon) in new[] { ("left", -1, 0, Icons.ArrowLeft), ("right", 1, 0, Icons.ArrowRight), ("up", 0, -1, Icons.ArrowUp), ("down", 0, 1, Icons.ArrowDown) })
         {

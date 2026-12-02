@@ -107,7 +107,15 @@ and descriptions last.
   **Shift+Z** and **Z** (or **Page Up** and **Page Down**) zoom in and out a wheel's step; **Ctrl** with the arrows
   pans, on Windows and Linux (macOS keeps those keys, so on a Mac pan with the mouse). In the graph the arrows still
   select.
-- **Look square at a face:** pick it and press **N**; again, to look at it from the other side.
+- **Look square at a face:** pick it and press **N**, and the view looks straight at it, upright. Press **N** again to
+  turn it a quarter at a time, and after three quarters to look at it from the other side.
+- **Roll:** **Alt+Left** and **Alt+Right** turn the view about your line of sight by 15° (**Alt+Shift** for 90°), and so
+  does a Mac's two-finger rotate on the trackpad; in the SOLIDWORKS preset, so does **Alt** with a middle drag. The view
+  cube tilts with it, the line under the view says **Rolled 30°**, and a **Level the view** button shows under the cube:
+  it, **Alt+Up** or the view's menu take the roll away and nothing else. Orbiting while rolled follows the screen as you
+  see it. The standard views and the cube's faces are always upright. With the view itself clicked these keys roll; in
+  the graph, **Alt** with the arrows still moves the node. In a browser on Windows or Linux, whose Back and Forward are
+  **Alt+Left** and **Alt+Right**, **Ctrl+Alt+Left** and **Ctrl+Alt+Right** roll as well.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
   zoom as it was; on a curved surface, square to it where you clicked. Double-click a sketch's lines instead, and you
   [draw in the sketch](/swarf/concepts/sketches/), what you double-clicked selected.
