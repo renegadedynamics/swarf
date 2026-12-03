@@ -118,4 +118,29 @@ public sealed class GhostLookTests
         _session.PointerMove(onGhost.X, onGhost.Y);
         Assert.Null(_session.GhostHover);
     }
+
+    [Fact]
+    public void A_ghost_behind_a_solid_face_of_the_step_is_never_named_even_with_faces_filtered_out()
+    {
+        // The rest a slab well below the step: the step's own top face is in front of it along the line of sight.
+        var slab = SceneItem.FromShape("rest", new Location(new Point3D(-50, -50, -40)) * new Box(100, 100, 5));
+        _session.Scene = new SceneModel([_step, slab]);
+        _session.Ghosts = new Dictionary<string, Ghost> { ["rest"] = new Vector3(0.5f) };
+        _session.LookAlong(-Vector3.UnitZ, animate: false);
+        var top = new Vector3(_step.Bounds.Centre.X, _step.Bounds.Centre.Y, _step.Bounds.Max.Z);
+        var at = _session.Camera.Project(top, W, H)!.Value;
+
+        _session.Filter = ElementKinds.Edges; // the step's face can't be picked, but it is drawn, in front
+        _session.PointerMove(at.X, at.Y);
+        Assert.Null(_session.Hover.Top);
+        Assert.Null(_session.GhostHover);
+
+        // Beside the step, only the slab under the pointer: named.
+        // A point of the slab's top well away from the step, whichever corner of it is furthest.
+        var corners = new[] { (slab.Bounds.Min.X + 5, slab.Bounds.Min.Y + 5), (slab.Bounds.Max.X - 5, slab.Bounds.Max.Y - 5) };
+        var (bx, by) = corners.OrderByDescending(c => MathF.Abs(c.Item1 - _step.Bounds.Centre.X) + MathF.Abs(c.Item2 - _step.Bounds.Centre.Y)).First();
+        var beside = _session.Camera.Project(new Vector3(bx, by, slab.Bounds.Max.Z), W, H)!.Value;
+        _session.PointerMove(beside.X, beside.Y);
+        Assert.Equal("rest", _session.GhostHover);
+    }
 }

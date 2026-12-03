@@ -2369,8 +2369,9 @@ public sealed partial class ViewerSession
     /// when it changes.</summary>
     public string? GhostHover { get; private set; }
 
-    /// <summary>The ghosted item under a pixel, nearest first, or null: by the same ray cast as a pick, through what's cut
-    /// away, peeled or hidden as a pick is.</summary>
+    /// <summary>The ghosted item under a pixel, or null: by the same ray cast as a pick, through what's cut away, peeled or
+    /// of a hidden body as a pick is; and only where it is what's drawn in front, so a solid face of an item drawn solid
+    /// nearer along the line of sight (one the filter won't let be picked included) hides it.</summary>
     public string? GhostAt(double x, double y)
     {
         if (_ghosts.Count == 0 || _scene.Items.Count == 0)
@@ -2379,8 +2380,17 @@ public sealed partial class ViewerSession
         }
 
         var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
-        Func<ElementRef, Vector3, bool>? keep = _section is null && _sectionBox is null && _peeled.Count == 0 ? null : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e));
-        return _scene.Pick(ray, Camera.Tolerance((float)(PickRadius * Scale), Height), ElementKinds.Faces, id => _ghosts.ContainsKey(id) && !_hidden.Contains(id), keep).Top?.Element.Item;
+        var tolerance = Camera.Tolerance((float)(PickRadius * Scale), Height);
+        Func<ElementRef, Vector3, bool>? keep = _section is null && _sectionBox is null && _peeled.Count == 0 && !_bodies.Values.Any(b => b.Hidden.Count > 0)
+            ? null
+            : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e)) && !Concealed(e);
+        if (_scene.Pick(ray, tolerance, ElementKinds.Faces, id => _ghosts.ContainsKey(id) && !_hidden.Contains(id), keep).Top is not { } ghost)
+        {
+            return null;
+        }
+
+        var solid = _scene.Pick(ray, tolerance, ElementKinds.Faces, id => !_ghosts.ContainsKey(id) && !_hidden.Contains(id), keep).Top;
+        return solid is { } front && front.Distance <= ghost.Distance ? null : ghost.Element.Item;
     }
 
     /// <summary>What is under a pixel, by the scene's ray cast (C18).</summary>
