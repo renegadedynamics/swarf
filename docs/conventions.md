@@ -306,8 +306,8 @@ build.
   the edge, else the whole space, where they were up to 19 short; and a turned face past its meridian's trim boxed there. No
   public API or diagnostic changed, and Swarf compiled unchanged. Probed against offline.17, no STEP file Swarf imports (72
   read) gives such a face, and no valid part's box, mesh or STL moves but a turned face past its trim, which Swarf doesn't
-  make; Swarf's view, Show and the assistant's pictures mesh a part whose box is the whole space by its edges' extent and say
-  so (`ViewTolerances`; requests 66 and 67), and no step of Swarf's is slower. offline.17 (3 December 2026,
+  make; a box Kerf can't give is read as unknown through one seam and said wherever it is read (C32; requests 66
+  and 67), and no step of Swarf's is slower. offline.17 (3 December 2026,
   `kerf/offline-17`), Kerf's `integration/offline` at 41aa2c690, added to offline.16 analytic loose boxes that
   enclose their arcs (decision 12601): tori by a polygon about the tube (a torus turned off the axes was short of its
   face, a rounded rod turned 45° and 30° by 0.11, so Check fit could clear a pair by such a box), spheres past a pole,

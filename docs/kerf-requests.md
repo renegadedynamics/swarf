@@ -118,14 +118,17 @@ is internal). Swarf compiled unchanged, with no warnings. What changed in Swarf:
   reference and user-case files, the sample `imports/step-plate-filleted`) gave no face with an unread edge, and 14 solids
   damaged by hand (tori, cylinders, spheres, a loft, a turned and an extruded spline, each with a pcurve or a seam's
   second pcurve taken away) came back whole from Kerf's STEP writer and reader. Only a Kerf fault could hand Swarf one.*
-- *Where one comes, Swarf's view, its scenes for programs (Show) and the assistant's pictures no longer mesh it at an
-  absurd deflection. A damaged face on a continued surface whose edge doesn't lie on it is boxed as the whole space,
-  ±1e100, and Kerf's own tolerances, a thousandth of the box's diagonal, meshed the part at 3.5e97 mm: six triangles,
-  unsaid. `ViewTolerances` keeps Kerf's tolerances, to the bit, wherever the box is bounded, and takes the edges' extent
-  where it isn't; the view's status line and Show say Kerf can't bound the part, and the inspector gives its size as
-  unknown. Check fit and the print checks were already safe: Check fit can't clear a pair by a whole-space box, so it
-  measures it (66 mm in the probe), and the print checks mesh at the document's tolerance and say the faces Kerf
-  couldn't mesh. The other readers of boxes (through depths, alignment, patterns, guides) can't each check: request 66.*
+- *Where one comes, Swarf says so and never takes its box for a figure (C32). A damaged face on a continued surface whose
+  edge doesn't lie on it is boxed as the whole space, ±1e100, unsaid: Kerf's own tolerances meshed the part at 3.5e97 mm
+  (six triangles), and Swarf's sixty-odd readers of boxes would have taken 2e100 mm for its size (a through hole 3.5e100
+  long, a part set 1e100 below the bed). Every read of a box now goes through one seam, `Boxes`, which gives it bounded or
+  unknown (a source test finds any other); a node whose result can't be bounded warns on its value
+  (`swarf.box-unknown`); a node that needs the size refuses; and each reader outside a node says unknown in its own way:
+  the view and Show draw the part by its edges' extent and say so (the VS Code viewer lists the warning), the inspector
+  and Measure give its size as unknown, the assistant is told where it lies is unknown and its picture says how it was
+  drawn, Check fit clears no pair by such a box, the face on the bed isn't turned onto by it, and an export turned for
+  printing is set down by its mesh or refused as STEP. Request 66 asks Kerf to say it; the node's warning gives way to
+  Kerf's then.*
 - *Valid parts' boxes don't move. The topology probe (ko17's, 4,408 lines) and NIST CTC-02 (both files) and CTC-05 face
   by face, loose and optimal, give the same boxes to the bit on offline.17 and offline.18. Only a turned face past its
   meridian's trim moves, and Swarf makes none: its revolve trims a spline side to its whole range, which the face
@@ -361,10 +364,10 @@ S-19's). What changed in Swarf:*
 - **Why:** a box of ±1e100 is an enclosure, so Kerf is right to give it rather than a short one; but Swarf reads a
   shape's box in some sixty places as its size or its place (a hole's through depth, alignment and patterns by a box,
   guides, the face a part is printed on, the inspector's size), and each would take 2e100 mm for a figure without a word.
-  Kerf's own defaults do the same: the view meshed such a part at 3.5e97 mm, six triangles, quietly. Swarf now meshes its
-  view, the scenes it shows from programs and the assistant's pictures by the edges' extent where the box is Kerf's
-  whole space, and says so in the view and the inspector (`ViewTolerances`), but the other readers can't each check; a
-  warning in the box's own capture scope would be said wherever Swarf works out a node, as every other warning is.
+  Kerf's own defaults do the same: the view meshed such a part at 3.5e97 mm, six triangles, quietly. Swarf now reads every
+  box through one seam (`Boxes`, C32), which takes Kerf's whole space for unknown, warns on the node's value
+  (`swarf.box-unknown`, to give way to Kerf's own when this is answered) and has each reader say it; but the seam can only
+  recognise ±1e100 by its size, and a warning in the box's own capture scope would name the face.
   Kerf's STEP reader builds every edge's pcurves, so no file Swarf imports gives such a face (ko18 read 72), and Kerf's
   operations don't make one: only a Kerf fault would.
 - **Example:** Swarf's turned bowl (a Bézier side, (20, 0) to (40, 60) through (35, 10) and (30, 40), turned about Y),
