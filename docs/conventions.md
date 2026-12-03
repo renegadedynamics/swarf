@@ -3666,8 +3666,11 @@ written inline in an argument.
     reading; whatever path brings in another window's keys or mouse (taking up, or keeping a change of its own), it is
     said on the status line ("From another Swarf window, used here now: …") and the page's question about the keys it
     had goes. A change this run couldn't save (a read-only folder, a full disk, the lock not had in five seconds) is
-    its own, never put back from the file nor said to come from elsewhere, and is written by the next change that can
-    be, which says so. No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
+    three-way too: it is its own, never put back from the file nor said to come from elsewhere, while the file still
+    holds what it did then, and is written by the next change that can be, which says so; once another window has
+    changed it since, theirs, the later, is used and the maker told their unsaved change was replaced. The keys never
+    lean on that: a window's base is what it last saved, so its unsaved keys stay its own entries, merged into what is
+    kept on every change and as it takes up, as any change is. No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
     a race accepted as a maker works in one tab at a time; a tab takes up what another kept as the keys page opens and
     as it keeps a change, having no activation of its own.
   - **To change**, where today's code differs from these rulings: a left drag orbits (D5); Space is fixed as the palette
