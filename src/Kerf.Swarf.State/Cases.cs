@@ -136,6 +136,22 @@ public static class Cases
         return selector.Moved(null, now.Count == cases.Count && now.Equals(cases) ? cases : now);
     }
 
+    /// <summary>A node, and the nodes in its blocks, with every selector's cases left out: what it is, without what it
+    /// remembers for each pass and call.</summary>
+    public static Node Forgotten(Node node)
+    {
+        var now = node;
+        foreach (var (path, selector) in SelectorPlace.In(node))
+        {
+            if (!selector.Cases.IsEmpty)
+            {
+                now = SelectorPlace.With(now, path, s => s.WithCases(CaseMap.Empty));
+            }
+        }
+
+        return now.Blocks.Count == 0 ? now : now with { Blocks = Schematiq.Collections.SchematiqList.Create(now.Blocks.Select(b => b with { Nodes = Schematiq.Collections.SchematiqList.Create(b.Nodes.Select(Forgotten).ToArray()) }).ToArray()) };
+    }
+
     /// <summary>
     /// Where an instance a way named went, as the graph now stands: the longest end of the way that still leads to the
     /// selector, after the way to the first instance of where its first node now is. A call dragged into a Repeat is in its

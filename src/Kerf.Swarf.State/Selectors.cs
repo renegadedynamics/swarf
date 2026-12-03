@@ -608,7 +608,9 @@ public static class Selectors
 
             var changed = SelectorPlace.With(node, place.Path, selector =>
             {
-                var due = byPlace.Where(p => ReferenceEquals(p.Owed, selector.Owed) && !selector.Cases.Has(p.Place.Way!))
+                // Only where the way still leads to this selector in this graph: a payment from a run of an earlier graph is
+                // never given to an instance an edit has since moved or taken away (Cases.Kept moved what it remembered).
+                var due = byPlace.Where(p => ReferenceEquals(p.Owed, selector.Owed) && !selector.Cases.Has(p.Place.Way!) && Ways.Problem(filled, p.Place.Way!, place.Node) is null)
                                  .Take(Math.Max(0, CaseMap.Most - selector.Cases.Count))
                                  .Select(p => new KeyValuePair<string, CaseEntry>(p.Place.Way!, p.Entry)).ToList();
                 return due.Count == 0 ? selector : selector.PaidFor(due);

@@ -21,15 +21,18 @@ public sealed class TravelFileTests
 
     // SHA-256 of the file as written and of the C# as exported with the results Swarf showed, each with its line endings
     // made "\n" first, so Windows' "\r\n" gives the same figure.
+    // Written again on 3 December 2026 (fix/every-call-checked): the files are at draft 35, and the code that checks a
+    // selection carries Swarf's Expectation, which no longer holds a pass (C14: each pass remembers its own); nothing of a
+    // travelling warning reaches either, as before.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("9D6A693830B39A23", "CCBA23624D7E5A6D"),
-        ["constrained-link"] = ("FCBE76D46F4B174D", "D982E2093ABDFAF8"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "CDBA69479317EE50"),
-        ["flange, the bolt holes suppressed"] = ("", "4FA7CF96FA340672"),
-        ["hole-plate"] = ("F8E0870B79A89C13", "686C2FE309547E92"),
-        ["sketched-link"] = ("00900CAB37BE3D21", "6983D1758537B143"),
-        ["spacer"] = ("B56A11F5D0A6F600", "09B8817DA4B80D3C"),
+        ["bracket"] = ("F5A950B3182674B4", "98120278E9E288F5"),
+        ["constrained-link"] = ("EB935230BD69EC42", "D982E2093ABDFAF8"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "DEAAA10998B4C184"),
+        ["flange, the bolt holes suppressed"] = ("", "FA7CAA84E74526C3"),
+        ["hole-plate"] = ("72DDB46348FD0EC9", "686C2FE309547E92"),
+        ["sketched-link"] = ("72BCE8951C0FF6E2", "578A847758B62ED2"),
+        ["spacer"] = ("2AB42900D30C36D8", "B8780F5B1E8E2A52"),
     };
 
     [Fact]

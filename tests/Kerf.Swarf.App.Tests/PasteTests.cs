@@ -142,9 +142,11 @@ public sealed class PasteTests
         var (into, refused) = Commands.Paste(AppState.Empty with { Graph = program }, Registry, clip);
         Assert.Null(refused);
         var copy = into.Graph[into.Told!.Node!.Value];
-        Assert.Equal("fn.hole2", copy.Operation);
+        // Brought under an id of its own, never one made from its name (C14: a function's id is unique for the document's life).
+        Assert.NotEqual("fn.hole", copy.Operation);
+        Assert.StartsWith(Function.Prefix, copy.Operation, StringComparison.Ordinal);
         Assert.Equal(program.Function("fn.hole"), into.Graph.Function("fn.hole")); // the graph's own is untouched
-        var brought = into.Graph.Function("fn.hole2")!;
+        var brought = into.Graph.Function(copy.Operation)!;
         Assert.Equal("Hole2", brought.Name);
         Assert.Equal(theirs.Inputs, brought.Inputs);
         Assert.Equal(theirs.Body.Select(n => n.Operation), brought.Body.Select(n => n.Operation));

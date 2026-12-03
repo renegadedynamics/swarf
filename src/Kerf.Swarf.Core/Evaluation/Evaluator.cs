@@ -1183,11 +1183,12 @@ public sealed class Evaluator
             // (C14): the maker looks at the call, and remembers there.
             if (NotCheckedUnder(way) > 0 && result is not (ErrorValue or OffValue))
             {
+                // Said once, for the call: what its body's last step notes of itself is folded into it.
                 result = result with
                 {
                     Warnings =
                     [
-                        .. result.Warnings,
+                        .. result.Warnings.Where(w => !(w.Note && w.Code == BuiltIn.SelectionNotChecked)),
                         new Notice(BuiltIn.SelectionNotChecked,
                             $"Not checked yet: {function.Name}'s selectors remember what they selected when {callName} was made. Check them, and choose " +
                             $"Remember this selection on {callName}.")

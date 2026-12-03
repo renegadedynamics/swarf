@@ -1252,7 +1252,15 @@ public sealed class AppStore
                     copy = new Dictionary<NodeId, Value>(results);
                     selected = new Dictionary<SelectorPlace, Value>(selections);
                     drawn = new Dictionary<NodeId, Node>(snapshots);
-                    got = new Dictionary<SelectorPlace, Value>(reached);
+                    got = finished ? new Dictionary<SelectorPlace, Value>(reached) : [];
+                    if (finished)
+                    {
+                        foreach (var (place, value) in reached)
+                        {
+                            selected[place] = value;
+                        }
+                    }
+
                     shownNow = new Dictionary<string, string>(instances, StringComparer.Ordinal);
                     rooted = new Dictionary<string, string>(roots, StringComparer.Ordinal);
                 }
@@ -1300,13 +1308,18 @@ public sealed class AppStore
                 {
                     lock (gate)
                     {
-                        selections[r.Place] = r.Value;
-                        if (r.Place.Way is not null)
+                        // Each instance's own kept apart until the run finishes (a loop of thousands of passes would
+                        // otherwise be copied at every partial publish), and what the maker sees where it is written now.
+                        if (r.Place.Way is null)
+                        {
+                            selections[r.Place] = r.Value;
+                        }
+                        else
                         {
                             reached[r.Place] = r.Value;
                             if (r.Shown)
                             {
-                                selections[r.Place.Written] = r.Value; // what the maker sees where it is written
+                                selections[r.Place.Written] = r.Value;
                             }
                         }
                     }

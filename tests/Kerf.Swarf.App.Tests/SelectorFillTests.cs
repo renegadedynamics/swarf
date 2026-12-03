@@ -591,24 +591,29 @@ public sealed class SelectorFillTests
     // ----- 6. In a loop's body, the last pass
 
     [Fact]
-    public async Task In_a_loops_body_a_selector_is_paid_and_remembered_from_its_last_pass()
+    public async Task In_a_loops_body_each_pass_is_paid_its_own_and_Remember_takes_the_pass_shown()
     {
         // Each pass bevels the top edges of the running result, so the top face is 2 mm smaller each way every pass:
-        // 40 × 30 before the first pass, 38 × 28 before the second, 36 × 26 before a third. Filled from the loop's From
-        // (as it was, working the selector out again), it remembered the first pass's 40 × 30 whatever the last selected.
+        // 40 × 30 before the first pass, 38 × 28 before the second, 36 × 26 before a third. Each pass remembers its own
+        // (C14, 3 December 2026), paid from the run that reaches it; the selection shown is the last pass's.
         var block = Box("block");
         var loop = N(Flow.Repeat, ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(block))).WithName("stepped");
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("eased");
         var store = Open(block, loop.WithBlocks(Block.Of("body", chamfer)));
         await store.Settle();
-        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size);
+        CaseMap Cases() => Sel.In(Named(store.State, "eased")).Cases;
+        Assert.Null(Sel.In(Named(store.State, "eased")).Expect);
+        Assert.Equal([40, 30, 0], Cases()[Ways.Pass(null, loop.Id, 0)]!.Expect.Around.Size);
+        Assert.Equal([38, 28, 0], Cases()[Ways.Pass(null, loop.Id, 1)]!.Expect.Around.Size);
         Assert.Equal(4, Assert.IsAssignableFrom<SelectionValue>(Selectors.Selection(store.State, chamfer.Id, "edges")).Count);
 
         store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", new Literal(new NumberValue(3, Dimension.None))));
         await store.Settle();
-        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size); // kept: a little smaller isn't a change to warn of
+        Assert.Equal([36, 26, 0], Cases()[Ways.Pass(null, loop.Id, 2)]!.Expect.Around.Size); // the new pass, its own
+        Assert.True(Cases()[Ways.Pass(null, loop.Id, 2)]!.AsMade);
         store.Dispatch(s => Commands.Remember(s, chamfer.Id, "edges"));
-        Assert.Equal([36, 26, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size); // the last pass's, as the maker sees it
+        Assert.False(Cases()[Ways.Pass(null, loop.Id, 2)]!.AsMade); // the last pass, as the maker sees it, now checked
+        Assert.True(Cases()[Ways.Pass(null, loop.Id, 1)]!.AsMade); // the others still to look at
         await store.Settle();
     }
 
@@ -986,8 +991,11 @@ public sealed class SelectorFillTests
         Assert.Null(store.State.ResultOf(round.Id)); // held: the answer is on its way
         gate.Open.Set();
         await store.Settle();
-        Assert.True(Sel.In(store.State.Graph.Functions[0].Body[0]).IsOwed); // the first call couldn't pay
-        Assert.True(WarnsNotRemembered(store.State.ResultOf(round.Id))); // and that is said, not held for ever
+        // Each call its own (C14): the second, looked at, is paid by the run that reached it; what it shows is said, not held
+        // for ever.
+        Assert.Contains(second.Id.Value, Sel.In(store.State.Graph.Functions[0].Body[0]).Cases.Ways);
+        Assert.NotNull(store.State.ResultOf(round.Id));
+        Assert.Contains(store.State.ResultOf(round.Id)!.Warnings, w => w.Code == BuiltIn.SelectionNotChecked);
         Assert.False(store.State.Evaluating);
     }
 

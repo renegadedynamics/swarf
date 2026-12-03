@@ -161,6 +161,34 @@ public sealed class PerCaseTests
     }
 
     [Fact]
+    public async Task A_loop_in_a_body_called_twice_and_an_Until_each_pass_of_each_call_its_own()
+    {
+        // The variant sweep: a Repeat inside a function's body, the function called twice (each call's passes apart), and
+        // an Until in the graph, whose passes only its run knows.
+        var inner = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, new Input("shape"), ".ParallelTo(Axis.Z)")), ("radius", Mm(1))).Named("rounded");
+        var loop = Node("flow.repeat", ("count", Plain(2))).Named("twice").WithBlocks(Block.Of("body", inner));
+        var function = new Function("fn.twice", "Twice", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(loop));
+        var a = Box(30, 20, 10).Named("a");
+        var first = Graphs.Node.Create("fn.twice", 1, ("shape", Ref(a))).Named("one");
+        var second = Graphs.Node.Create("fn.twice", 1, ("shape", Ref(a))).Named("two");
+        var until = Node(Flow.Until, ("limit", Plain(10))).Named("until");
+        var u = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(a), ".ParallelTo(Axis.Z)")), ("radius", Mm(1))).Named("u");
+        var done = Node("value.boolean", ("value", Expression(new LoopVariable(until.Id), ">=", Plain(2)))).Named("done");
+        until = until.WithBlocks(Block.Of("body", u), Block.Of("condition", done));
+        var graph = await Filled(Graph.Of(a, first, second, until) with { Functions = SchematiqList.Create(function) });
+        var cases = ((Selector)graph.Function("fn.twice")!.Body[0].Blocks[0].Nodes[0].Arguments["edges"]).Cases;
+        Assert.Equal(4, cases.Count);
+        Assert.Contains($"{first.Id.Value}/{loop.Id.Value}#1", cases.Ways);
+        Assert.Contains($"{second.Id.Value}/{loop.Id.Value}#0", cases.Ways);
+        var untilCases = ((Selector)graph.Find(u.Id)!.Node.Arguments["edges"]).Cases;
+        Assert.True(untilCases.Count >= 3, $"{untilCases.Count}"); // as many as its run made, which only the run knows
+        Assert.All(untilCases.Ways, w => Assert.Equal(until.Id, Ways.AsPass(w)!.Value.Loop));
+        var (results, _) = await Run(graph);
+        Assert.All(results.Values, v => Assert.DoesNotContain(v.Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered));
+        Assert.Equal(GraphFile.Write(graph), GraphFile.Write(GraphFile.Read(GraphFile.Write(graph))));
+    }
+
+    [Fact]
     public async Task Recursion_ten_deep_has_ten_ways_and_no_more()
     {
         // M4: only the ways a run reaches exist; a function calling itself to depth 10 reaches ten.

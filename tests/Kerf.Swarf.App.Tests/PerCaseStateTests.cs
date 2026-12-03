@@ -1,0 +1,362 @@
+using System.Diagnostics;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// Every pass and call remembers its own case, in the app (C14, the owner's decisions of 3 December 2026, and the second
+/// review's findings): one structural pass in every edit keeps each selector's memory where it belongs, debts are paid from
+/// the run that reaches them, copies inherit, a fresh call or pass is noted as not checked yet, and the problems list folds
+/// a body's warnings by call. Each path ends with a save and a reopen.
+/// </summary>
+public sealed class PerCaseStateTests
+{
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    private static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+
+    private static NodeReference Ref(Node node) => new(node.Id);
+
+    private static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+    private static Node Box(string name, double l = 30, double w = 20, double h = 10) =>
+        N("part.box", ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h))).WithName(name);
+
+    private static Selector Uprights(Argument of) => new(Selects.Edges, of, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null);
+
+    private static Selector SelectorOf(Graph graph, string node, string path = "edges") =>
+        SelectorPlace.In(graph.Named(node) ?? graph.EveryNode().First(n => n.Name == node)).First(f => f.Path == path).Selector;
+
+    private static async Task<PumpedStore> Opened(Graph graph)
+    {
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(graph, "cases.swarf"));
+        await store.Settle();
+        return store;
+    }
+
+    // Saved and opened again: the file holds what the state did, and Swarf reads it back without a word.
+    private static Graph SavedAndReopened(AppState s)
+    {
+        var text = GraphFile.Write(s.Graph);
+        var back = GraphFile.Read(text);
+        Assert.Equal(text, GraphFile.Write(back));
+        return back;
+    }
+
+    // A plate, and a Repeat of `count` holding a fillet of the plate's uprights, each pass its own.
+    private static Graph Looped(double count, out Node loop, out Node fillet)
+    {
+        var plate = Box("plate");
+        loop = N(Flow.Repeat, ("count", Plain(count))).WithName("again");
+        fillet = N("op.fillet", ("edges", Uprights(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
+        loop = loop.WithBlocks(Block.Of("body", fillet));
+        return Graph.Of(plate, loop);
+    }
+
+    // ----- MUST 2: debts paid from the run that reaches them
+
+    [Fact]
+    public async Task A_Repeats_count_raised_pays_the_new_passes_from_the_run_and_notes_them()
+    {
+        var store = await Opened(Looped(2, out var loop, out _));
+        Assert.Equal(2, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+        store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(5)));
+        await store.Settle();
+        var cases = SelectorOf(store.State.Graph, "rounded").Cases;
+        Assert.Equal(5, cases.Count);
+        Assert.Single(store.State.History.Undo); // the edit, no more: the fill is none
+        // Every pass the store filled says, folded on the loop, that it isn't checked yet; remembered there, it is.
+        Assert.Contains(store.State.ResultOf(loop.Id)!.Warnings, w => w.Note && w.Code == BuiltIn.SelectionNotChecked);
+        store.Dispatch(s => Commands.RememberUnder(s, loop.Id).State);
+        await store.Settle();
+        Assert.All(SelectorOf(store.State.Graph, "rounded").Cases.Entries, e => Assert.False(e.Value.AsMade));
+        Assert.DoesNotContain(store.State.Results.Values.SelectMany(v => v.Warnings), w => w.Note);
+        Assert.Equal(5, SelectorOf(SavedAndReopened(store.State), "rounded").Cases.Count);
+    }
+
+    [Fact]
+    public async Task A_While_whose_upstream_edit_adds_passes_and_a_count_from_an_expression_are_paid_never_left_unremembered()
+    {
+        // A While running while its pass is below a Number; and a Repeat whose count is that Number doubled.
+        var plate = Box("plate");
+        var limit = N("value.number", ("value", Plain(2)), ("kind", new Literal(new ChoiceValue("number")))).WithName("limit");
+        var whileLoop = N(Flow.While, ("limit", Plain(100))).WithName("whilst");
+        var condition = N("value.boolean", ("value", new Call("math.less", 1, Node.Args(("a", new LoopVariable(whileLoop.Id)), ("b", Ref(limit)))))).WithName("going");
+        var inWhile = N("op.fillet", ("edges", Uprights(Ref(plate))), ("radius", Mm(1))).WithName("w");
+        whileLoop = whileLoop.WithBlocks(Block.Of("condition", condition), Block.Of("body", inWhile));
+        var repeat = N(Flow.Repeat, ("count", new Call("math.multiply", 1, Node.Args(("a", Ref(limit)), ("b", Plain(2)))))).WithName("doubled");
+        var inRepeat = N("op.fillet", ("edges", Uprights(Ref(plate))), ("radius", Mm(1))).WithName("r");
+        repeat = repeat.WithBlocks(Block.Of("body", inRepeat));
+        var store = await Opened(Graph.Of(plate, limit, whileLoop, repeat));
+        Assert.True(store.State.ResultOf(whileLoop.Id) is PartValue, $"{store.State.ResultOf(whileLoop.Id)} {store.State.ResultOf(condition.Id)}");
+        Assert.Equal(2, SelectorOf(store.State.Graph, "w").Cases.Count);
+        Assert.Equal(4, SelectorOf(store.State.Graph, "r").Cases.Count);
+
+        store.Dispatch(s => Commands.SetArgument(s, limit.Id, "value", Plain(4)));
+        await store.Settle();
+        Assert.Equal(4, SelectorOf(store.State.Graph, "w").Cases.Count);
+        Assert.Equal(8, SelectorOf(store.State.Graph, "r").Cases.Count);
+        Assert.DoesNotContain(store.State.Results.Values.SelectMany(v => v.Warnings), w => w.Code == BuiltIn.NotRemembered);
+        var back = SavedAndReopened(store.State);
+        Assert.Equal(8, SelectorOf(back, "r").Cases.Count);
+    }
+
+    // ----- MUST 1: one structural pass, every edit
+
+    // Round(shape) rounds its input's uprights; a box and a Repeat of two, and a call of Round on the box.
+    private static Graph Rounding(out Node call, out Node loop, out Node other, out Function function)
+    {
+        var body = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+        var plate = Box("plate");
+        call = N("fn.r0und", ("shape", Ref(plate))).WithName("called");
+        loop = N(Flow.Repeat, ("count", Plain(2))).WithName("again");
+        other = N(Flow.Repeat, ("count", Plain(3))).WithName("other");
+        return Graph.Of(plate, call, loop, other) with { Functions = [function] };
+    }
+
+    [Fact]
+    public async Task A_call_dragged_into_a_Repeat_from_one_loop_to_another_and_out_keeps_its_case_at_each_save()
+    {
+        var store = await Opened(Rounding(out var call, out var loop, out var other, out _));
+        string[] Ways(AppState s) => [.. SelectorOf(s.Graph, "round").Cases.Ways];
+        Assert.Equal([call.Id.Value], Ways(store.State));
+        var remembered = SelectorOf(store.State.Graph, "round").Cases[call.Id.Value]!.Expect;
+
+        // Into the Repeat: the instance it was is that loop's first pass; the second is owed and paid by the run.
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Remove(call.Id).Replace(s.Graph.Named("again")!.WithBlock("body", [s.Graph.Named("called")!]))));
+        await store.Settle();
+        Assert.Equal([$"{loop.Id.Value}#0/{call.Id.Value}", $"{loop.Id.Value}#1/{call.Id.Value}"], Ways(store.State));
+        Assert.Equal(remembered, SelectorOf(store.State.Graph, "round").Cases[$"{loop.Id.Value}#0/{call.Id.Value}"]!.Expect);
+        Assert.Equal(Ways(store.State), SelectorOf(SavedAndReopened(store.State), "round").Cases.Ways.ToArray());
+
+        // From that loop to the other: each instance moved to the other's first pass (the shown, the last, is kept).
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(s.Graph.Named("again")!.WithBlock("body", [])).Replace(s.Graph.Named("other")!.WithBlock("body", [s.Graph.Named("called")!]))));
+        await store.Settle();
+        Assert.All(Ways(store.State), w => Assert.StartsWith($"{other.Id.Value}#", w, StringComparison.Ordinal));
+        Assert.Equal(3, Ways(store.State).Length);
+        SavedAndReopened(store.State);
+
+        // Out of every loop: the shown pass's case is the call's.
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(s.Graph.Named("other")!.WithBlock("body", [])).InsertAfter(s.Graph.Named("plate")!.Id, s.Graph.Named("called")!)));
+        await store.Settle();
+        Assert.Equal([call.Id.Value], Ways(store.State));
+        SavedAndReopened(store.State);
+
+        // Undo brings each back as it was.
+        store.Dispatch(Commands.Undo);
+        Assert.All(Ways(store.State), w => Assert.StartsWith($"{other.Id.Value}#", w, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_step_with_expect_moved_into_a_loop_remembers_it_for_the_first_pass_and_back_out_for_expect()
+    {
+        var plate = Box("plate");
+        var fillet = N("op.fillet", ("edges", Uprights(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
+        var loop = N(Flow.Repeat, ("count", Plain(2))).WithName("again");
+        var store = await Opened(Graph.Of(plate, fillet, loop));
+        var expect = SelectorOf(store.State.Graph, "rounded").Expect!;
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Remove(fillet.Id).Replace(s.Graph.Named("again")!.WithBlock("body", [s.Graph.Named("rounded")!]))));
+        await store.Settle();
+        var inside = SelectorOf(store.State.Graph, "rounded");
+        Assert.Null(inside.Expect);
+        Assert.Equal(expect, inside.Cases[$"{loop.Id.Value}#0"]!.Expect);
+        Assert.Equal(2, inside.Cases.Count);
+        SavedAndReopened(store.State);
+
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(s.Graph.Named("again")!.WithBlock("body", [])).InsertAfter(plate.Id, s.Graph.Named("rounded")!)));
+        await store.Settle();
+        Assert.NotNull(SelectorOf(store.State.Graph, "rounded").Expect);
+        Assert.True(SelectorOf(store.State.Graph, "rounded").Cases.IsEmpty);
+        SavedAndReopened(store.State);
+    }
+
+    [Fact]
+    public async Task A_function_deleted_while_its_calls_remain_and_a_call_deleted_take_their_cases_with_them_in_that_edit()
+    {
+        var store = await Opened(Rounding(out var call, out _, out _, out var function));
+        var second = N(function.Id, ("shape", Ref(store.State.Graph.Named("plate")!))).WithName("second");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.InsertAfter(call.Id, second)));
+        await store.Settle();
+        Assert.Equal(2, SelectorOf(store.State.Graph, "round").Cases.Count);
+
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Remove(second.Id)));
+        await store.Settle();
+        Assert.Equal([call.Id.Value], SelectorOf(store.State.Graph, "round").Cases.Ways);
+        SavedAndReopened(store.State);
+        store.Dispatch(Commands.Undo);
+        Assert.Equal(2, SelectorOf(store.State.Graph, "round").Cases.Count); // undone, with what it was for
+
+        // Swarf has no command that deletes a function while calls of it remain, and a file holding such calls is refused
+        // (an unknown operation, loudly). What the structural pass does there is still right: no way through a call of
+        // a function that is gone, nor one rooted at that function's defaults, is kept.
+        var gone = Cases.Kept(store.State.Graph with { Functions = [function with { Id = "fn.other" }] });
+        Assert.True(SelectorOf(gone, "round").Cases.IsEmpty);
+    }
+
+    [Fact]
+    public void A_functions_id_is_never_made_from_its_name_so_a_deleted_one_recreated_is_another()
+    {
+        var s = Commands.Opened(Graph.Empty, "f.swarf");
+        var a = Commands.NewFunction(s, "Round");
+        var id = a.Graph.Functions[0].Id;
+        Assert.NotEqual("fn.round", id);
+        var deleted = Commands.Edit(a, a.Graph with { Functions = [] });
+        Assert.NotEqual(id, Commands.NewFunction(deleted, "Round").Graph.Functions[0].Id);
+    }
+
+    // ----- R2: copies inherit; fresh calls are noted
+
+    [Fact]
+    public async Task Duplicate_copies_each_case_to_the_copy_and_a_fresh_call_is_noted()
+    {
+        var store = await Opened(Rounding(out var call, out _, out _, out var function));
+        store.Dispatch(s => Commands.RememberUnder(s, call.Id).State);
+        await store.Settle();
+        Assert.False(SelectorOf(store.State.Graph, "round").Cases[call.Id.Value]!.AsMade);
+
+        store.Dispatch(s => Commands.Duplicate(s, Registry.Default, call.Id));
+        await store.Settle();
+        var cases = SelectorOf(store.State.Graph, "round").Cases;
+        Assert.Equal(2, cases.Count);
+        Assert.All(cases.Entries, e => Assert.False(e.Value.AsMade)); // a copy doesn't nag
+        Assert.Equal(cases.Entries.First().Value, cases.Entries.Last().Value);
+
+        // A fresh call (added, not copied): filled from the run, and noted.
+        var fresh = N(function.Id, ("shape", Ref(store.State.Graph.Named("plate")!))).WithName("fresh");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.InsertAfter(call.Id, fresh)));
+        await store.Settle();
+        Assert.True(SelectorOf(store.State.Graph, "round").Cases[fresh.Id.Value]!.AsMade);
+        var note = Assert.Single(store.State.ResultOf(fresh.Id)!.Warnings, w => w.Note);
+        Assert.Equal(BuiltIn.SelectionNotChecked, note.Code);
+        Assert.Equal(1, Problems.Of(store.State).Notes);
+        Assert.Equal(0, Problems.Of(store.State).Warnings);
+        SavedAndReopened(store.State);
+    }
+
+    [Fact]
+    public async Task Cut_and_paste_in_the_same_document_moves_a_calls_case()
+    {
+        var store = await Opened(Rounding(out var call, out _, out _, out _));
+        var remembered = SelectorOf(store.State.Graph, "round").Cases[call.Id.Value]!;
+        var clip = Clip.Of(store.State.Graph, call.Id)! with { Cut = true };
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Remove(call.Id)));
+        await store.Settle();
+        Assert.True(SelectorOf(store.State.Graph, "round").Cases.IsEmpty);
+        store.Dispatch(s => Commands.Paste(s, Registry.Default, clip).State);
+        await store.Settle();
+        var pasted = store.State.Graph.Nodes.Single(n => n.Operation == call.Operation);
+        Assert.Equal(remembered, SelectorOf(store.State.Graph, "round").Cases[pasted.Id.Value]);
+        SavedAndReopened(store.State);
+    }
+
+    [Fact]
+    public void Only_the_listed_codes_may_be_notes()
+    {
+        Assert.Equal([BuiltIn.SelectionNotChecked], Notice.Notes);
+    }
+
+    // ----- The problems list folds a body's warnings by call
+
+    [Fact]
+    public async Task A_bodys_change_in_twenty_five_calls_is_one_line_saying_in_how_many()
+    {
+        var body = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        var function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+        var plate = Box("plate");
+        var calls = Enumerable.Range(0, 25).Select(i => N("fn.r0und", ("shape", Ref(plate))).WithName($"c{i}")).ToList();
+        var store = await Opened(Graph.Of([plate, .. calls]) with { Functions = [function] });
+        store.Dispatch(s => Commands.RememberUnder(s, calls[0].Id).State);
+        foreach (var c in calls)
+        {
+            store.Dispatch(s => Commands.RememberUnder(s, c.Id).State);
+        }
+
+        await store.Settle();
+        // The plate given a hole: every call's uprights grow by the hole's, each its own change.
+        var hole = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30))).WithName("bore");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.InsertAfter(plate.Id, hole)));
+        await store.Settle();
+        var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(hole))).WithName("drilled");
+        store.Dispatch(s =>
+        {
+            var g = s.Graph.InsertAfter(hole.Id, cut);
+            foreach (var c in calls)
+            {
+                g = g.Replace(g.Named(c.Name!)!.WithArgument("shape", Ref(cut)));
+            }
+
+            return Commands.Edit(s, g);
+        });
+        await store.Settle();
+        var lines = Problems.Of(store.State).Items.Where(p => p.Kind == ProblemKind.Warning && (p.OwnCode ?? p.Code) == BuiltIn.SelectionChanged).ToList();
+        var line = Assert.Single(lines);
+        Assert.Equal(25, line.Instances.Count == 0 ? 1 : line.Instances.Count);
+        Assert.Contains("(in 25 calls)", line.Message, StringComparison.Ordinal);
+    }
+
+    // ----- Budgets that catch a quadratic (measured; asserted only against each other on the same machine)
+
+    [Fact]
+    public async Task A_Repeat_of_four_thousand_passes_costs_about_four_times_one_of_a_thousand()
+    {
+        async Task<(TimeSpan Fill, TimeSpan Remember, TimeSpan SaveOpen, int Bytes)> Measure(int count)
+        {
+            var clock = Stopwatch.StartNew();
+            var store = await Opened(Looped(count, out var loop, out _));
+            var fill = clock.Elapsed;
+            Assert.Equal(count, SelectorOf(store.State.Graph, "rounded").Cases.Count); // paid in one batch, one map
+            clock.Restart();
+            store.Dispatch(s => Commands.RememberUnder(s, loop.Id).State);
+            await store.Settle();
+            var remember = clock.Elapsed;
+            clock.Restart();
+            var text = GraphFile.Write(store.State.Graph);
+            GraphFile.Read(text);
+            var saveOpen = clock.Elapsed;
+            return (fill, remember, saveOpen, text.Length);
+        }
+
+        // The least of three of each, so a collection or a busy machine in one run isn't taken for the cost.
+        async Task<(TimeSpan Fill, TimeSpan Remember, TimeSpan SaveOpen, int Bytes)> Least(int count)
+        {
+            var runs = new[] { await Measure(count), await Measure(count), await Measure(count) };
+            return (runs.Min(r => r.Fill), runs.Min(r => r.Remember), runs.Min(r => r.SaveOpen), runs[0].Bytes);
+        }
+
+        await Measure(50); // warm
+        var small = await Least(1000);
+        var large = await Least(4000);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"1,000 passes: fill {small.Fill.TotalMilliseconds:F0} ms, remember all {small.Remember.TotalMilliseconds:F0} ms, save and open {small.SaveOpen.TotalMilliseconds:F0} ms, {small.Bytes:N0} bytes\n" +
+            $"4,000 passes: fill {large.Fill.TotalMilliseconds:F0} ms, remember all {large.Remember.TotalMilliseconds:F0} ms, save and open {large.SaveOpen.TotalMilliseconds:F0} ms, {large.Bytes:N0} bytes");
+        Assert.True(large.Fill < small.Fill * 8, $"fill: {large.Fill} for 4,000 against {small.Fill} for 1,000");
+        Assert.True(large.Remember < small.Remember * 8 + TimeSpan.FromMilliseconds(200), $"remember all: {large.Remember} against {small.Remember}");
+        Assert.True(large.SaveOpen < small.SaveOpen * 8 + TimeSpan.FromMilliseconds(200), $"save and open: {large.SaveOpen} against {small.SaveOpen}");
+    }
+
+    [Fact]
+    public async Task A_fill_across_a_deep_undo_history_costs_in_proportion()
+    {
+        var store = await Opened(Looped(2, out var loop, out _));
+        for (var i = 0; i < 100; i++)
+        {
+            store.Dispatch(s => Commands.SetArgument(s, s.Graph.Named("plate")!.Id, "height", Mm(10 + (i % 2))));
+        }
+
+        await store.Settle();
+        var clock = Stopwatch.StartNew();
+        store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(500)));
+        await store.Settle();
+        TestContext.Current.TestOutputHelper?.WriteLine($"500 passes filled across 100 undo steps: {clock.ElapsedMilliseconds} ms");
+        Assert.Equal(500, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60));
+    }
+}

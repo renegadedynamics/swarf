@@ -773,7 +773,8 @@ public static partial class Commands
         static string Written(Function f)
         {
             var k = 0;
-            var body = CopiedBody(f.Body, () => new NodeId($"n{k++}"));
+            // What its selectors remember for each call and pass is memory, not what the function is (C14): left out.
+            var body = CopiedBody(f.Body, () => new NodeId($"n{k++}")).Select(Cases.Forgotten).ToSchematiqList();
             return GraphFile.Write(Graph.Of() with { Functions = [new Function(Function.Prefix + "f", "f", f.Inputs, body)] });
         }
 

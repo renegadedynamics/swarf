@@ -426,6 +426,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         string Named(NodeId id) => s.Graph.Find(id) is { } found ? $"{Addresses.Of(Graph, id)}{(found.Node.Name is { } n ? $" ({n})" : "")}" : id.ToString();
         foreach (var problem in Problems.Of(s).Items)
         {
+            // A note (C14: not checked yet), never a warning or an error, and folded where there are several.
+            if (problem.Kind == ProblemKind.Note)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"NOTE at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
+                continue;
+            }
+
             if (problem.Kind == ProblemKind.Warning)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"{(problem.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
@@ -642,7 +649,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 if (block.EndsWith(':'))
                 {
-                    var function = s.Graph.Function(Function.Prefix + block.TrimEnd(':').Trim()) ??
+                    var function = Addresses.FunctionNamed(s.Graph, block.TrimEnd(':')) ??
                                    throw new AssistException($"There is no function \"{block.TrimEnd(':')}\".");
                     a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id, settle: false);
                 }
@@ -1566,8 +1573,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         var t = text.Trim();
         var all = Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
+        // A function named so comes before a built-in of that name, as when a function's id was made from its name (its
+        // id no longer is, C14: a function is found by its name).
         var byId = all.FirstOrDefault(o => string.Equals(o.Id, t, StringComparison.OrdinalIgnoreCase) ||
-                                           string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase));
+                                           string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase)) ??
+                   (Addresses.FunctionNamed(Graph, t) is { } named ? Functions.AsOperation(named) : null);
         if (byId is not null)
         {
             return byId;

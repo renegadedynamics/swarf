@@ -131,6 +131,14 @@ may not be what you meant:
 
 - **A selector now selects something quite different** from when it was made. Check it; click **Remember this
   selection** if it's right. See [picking and selectors](/swarf/concepts/picking-and-selectors/).
+- **Made from a step whose selection changed, or can't be checked** (`swarf.made-from-changed-selection`,
+  `swarf.made-from-unchecked-selection`): a step made from one whose selection changed, or whose selection can't be
+  checked, says so, naming that step and, in a function, the call. Nothing is wrong with this step itself: the problems
+  list shows one line, at the step it came from, with these folded under it (in a function, "in 25 calls"). Remember
+  the selection there, if it's right, or change its rule, and this goes from every step made from it.
+- **Not checked yet** (`swarf.selection-not-checked`, a note, not a warning): a new call of a function, or a pass a loop
+  gained, remembered what its selectors select when it was made. Look at it, and choose **Remember this selection** on
+  the call or the loop.
 - **Edges or faces picked by number**, which can mean other ones after a change above. Use a selector if you can.
 - **Nothing chosen yet**: "No edges chosen yet: nothing is rounded." A Fillet, a Chamfer, a Shell or a Draft whose
   selector has no rule yet gives its solid unchanged, so the nodes after it still work. Pick the edges or faces, or

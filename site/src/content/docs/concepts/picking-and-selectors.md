@@ -283,14 +283,14 @@ Every selector remembers this, however it was made: from picks, from the palette
 it selected in the model as it stood when the selector was made, so an edit made straight afterwards can't slip a
 different selection in: cut a hole above a fillet of the top edges, and the fillet warns that it now rounds five edges
 where it rounded four. Remembering the first time isn't an edit: there is nothing to undo, and a file you only opened
-isn't marked as changed. In a loop, a selector remembers what it selected on the last pass, which is the one you see,
-and which pass that was; it is then checked at that pass, so giving the loop one more pass doesn't warn. If the loop
-now runs fewer passes, it is checked at the last, and the warning says which pass it speaks of ("In pass 2, the last the
-loop runs, …"). In a function, it remembers what it selects with the function's **reference case**: its inputs'
-defaults where every input has one, otherwise its first call. Its node shows the warning whichever call you are
-looking at, saying which case it is about ("With Ease's defaults, this selector now selects…"), and **Remember this
-selection** there remembers what it selects in that case, and says so. If the first call is never reached (it sits in
-a branch not taken), that case can't be worked out: the node says so, and nothing is remembered until it can be.
+isn't marked as changed. In a loop, each pass remembers what its selectors select, and is checked against that, so
+giving a loop more passes or fewer doesn't warn. In a function, each call does the same for its own inputs: look at a
+call (choose it under **Previewed with**) to see what its selectors say, and **Remember this selection** there
+remembers it for that call only. A new call, or a pass a loop gains, remembers what it selects when it is first worked
+out and says **Not checked yet** until you look and remember it (on the call or the loop itself, to remember them all);
+a copy of a call keeps what the original remembered. A call the model doesn't reach (in a branch not taken) has nothing
+to show. If you insert an item near the front of a list a loop runs over, every later pass now meets a different item:
+check those passes one by one before you remember them all, rather than remembering them all at once.
 
 If a selector can't be worked out when it's made (the solid above has failed, say), it remembers what it selects as
 soon as that solid works. In the meantime its node shows that failure; and if a selector has still remembered nothing

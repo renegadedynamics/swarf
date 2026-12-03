@@ -140,9 +140,9 @@ public static class McpTools
         printed exactly as it is read, so what a reply shows can be set back, and setting it back as printed changes
         nothing. It remembers what it selected when it was first worked out, edge by edge (each one's type, a point on
         it, its size, its length or area, and which ways the faces at it face), and is checked against the shape as it
-        is now (in a function's body, with the function's reference case: the defaults if every input has one, else the
-        first call, said where that call isn't reached; its warning is said whichever call is previewed, naming that
-        case; in a loop's body, at the pass it was remembered at, the last, so one more pass doesn't warn): if a change
+        is now (in a loop's or a function's body, each pass and each call against what it selected itself, so more passes
+        or other calls warn of nothing that hasn't changed; a new call or pass says swarf.selection-not-checked, a note,
+        until remembered): if a change
         above makes it select something different, its node warns (swarf.selection-changed, saying what is selected in
         place of what; a box made longer, holes kept where they are or dimensioned from an end, a radius or a pocket
         changed, a part moved or turned a quarter, don't); where the change fits more than one reading, as a row of
