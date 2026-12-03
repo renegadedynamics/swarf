@@ -109,9 +109,12 @@ internal static partial class ExportSweep
 
     private sealed class Marker : CSharpSyntaxRewriter
     {
-        // Only the model's own methods: Swarf's helpers, nested classes, are left as they are.
+        // Only the model's own methods: Swarf's helpers, nested classes and structs (the box seam's Boxed, C32), are left
+        // as they are; a struct's members marked would be lambdas over its own fields, which C# refuses.
         public override SyntaxNode? VisitClassDeclaration(Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax node) =>
             node.Identifier.Text == "Model" ? base.VisitClassDeclaration(node) : node;
+
+        public override SyntaxNode? VisitStructDeclaration(Microsoft.CodeAnalysis.CSharp.Syntax.StructDeclarationSyntax node) => node;
 
         // A loop, a branch or a throw is marked by the node declared just before it, which holds its result: a loop's
         // count and limit, a branch's condition, a switch's case none matches.
