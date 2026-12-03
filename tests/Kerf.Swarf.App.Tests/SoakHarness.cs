@@ -240,7 +240,7 @@ internal static class SoakHarness
         }
 
         var chosen = selections.Where(s => keys.ContainsKey(s.Key.Node))
-            .ToDictionary(s => $"{keys[s.Key.Node]}|{s.Key.Path}", s => (s.Value is SelectionValue sv ? sv.Count : -1, Selection(s.Value)), StringComparer.Ordinal);
+            .ToDictionary(s => $"{keys[s.Key.Node]}|{s.Key.Path}{(s.Key.Way is { } way ? "@" + way : "")}", s => (s.Value is SelectionValue sv ? sv.Count : -1, Selection(s.Value)), StringComparer.Ordinal);
         return new Outcome(null, nodes, codes, chosen, parts, values, started.Elapsed.TotalMilliseconds) { Calls = calls, Raw = selections };
     }
 

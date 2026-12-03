@@ -290,7 +290,12 @@ remembers it for that call only. A new call, or a pass a loop gains, remembers w
 out and says **Not checked yet** until you look and remember it (on the call or the loop itself, to remember them all);
 a copy of a call keeps what the original remembered. A call the model doesn't reach (in a branch not taken) has nothing
 to show. If you insert an item near the front of a list a loop runs over, every later pass now meets a different item:
-check those passes one by one before you remember them all, rather than remembering them all at once.
+check those passes one by one before you remember them all, rather than remembering them all at once. To look at
+another pass, select a node in the loop and use **Show pass before** and **Show pass after** in the inspector (or
+Ctrl+[ and Ctrl+]); the view, the inspector and the warnings are that pass's. On the loop itself, or on a call,
+**Remember every pass** (or **Remember this call's selections**) remembers them all at once; where any of them changed,
+it says which first. A pass or a call whose selection changed is listed in the problems list even when you aren't
+looking at it, and its line takes you there and offers **Remember this selection** for it.
 
 If a selector can't be worked out when it's made (the solid above has failed, say), it remembers what it selects as
 soon as that solid works. In the meantime its node shows that failure; and if a selector has still remembered nothing

@@ -527,7 +527,9 @@ public static class Selectors
     /// </summary>
     public static async Task<Graph> Filled(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
-        if (!Owes(graph) && MayOwe(graph).Count == 0 && !Core.Sketching.Snapshot.Owing(graph).Any() && !OwesAnyCase(graph))
+        // Only a run knows which passes and calls there are, so a graph with any selector in a loop or a function is run:
+        // a pass gained owes, though nothing in the graph says so (the early edits: a count raised, filled with no store).
+        if (!Owes(graph) && !Core.Sketching.Snapshot.Owing(graph).Any() && !InsideAny(graph))
         {
             return graph;
         }
@@ -539,9 +541,9 @@ public static class Selectors
         return Core.Sketching.Snapshot.Filled(filled, sketch => evaluation.Snapshots.GetValueOrDefault(sketch.Id));
     }
 
-    // Whether a selector inside a loop or a function has a rule and no case at all: owed, whatever a run reaches.
-    private static bool OwesAnyCase(Graph graph) =>
-        All(graph).Any(found => found.Selector.Steps is not null && found.Selector.Cases.IsEmpty && Ways.Container(graph, found.Place.Node) is not null);
+    // Whether a selector inside a loop or a function has a rule: what it is owed only a run can say.
+    private static bool InsideAny(Graph graph) =>
+        All(graph).Any(found => found.Selector.Steps is not null && Ways.Container(graph, found.Place.Node) is not null);
 
     // ----- Cases: what a selector inside a loop or a function remembers for each pass and call (C14, 3 December 2026)
 

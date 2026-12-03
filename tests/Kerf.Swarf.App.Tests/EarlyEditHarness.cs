@@ -120,6 +120,17 @@ internal abstract class EarlyModel
     /// <summary>The text of a sketch at these parameters, for an edit that rewrites it as the sketch's text box does.</summary>
     public virtual string SketchText(string sketch, P p) => throw new InvalidOperationException($"{Name} has no sketch {sketch} to rewrite.");
 
+    /// <summary>
+    /// For a model of loops or functions (C14: each pass and call its own), the same part written out step by step, whose
+    /// fresh build is the oracle: what each step of this model gives is that model's step <see cref="FreshName"/> names.
+    /// Its selections inside a loop or a function are judged per instance, by intents keyed
+    /// <c>name:path@instance</c> (a call by its name, a pass as <c>loop#k</c>).
+    /// </summary>
+    public virtual EarlyModel? Unrolled => null;
+
+    /// <summary>The step of <see cref="Unrolled"/> whose result this model's step gives, at these parameters.</summary>
+    public virtual string FreshName(string step, P p) => step;
+
     // ----- Edits, as the app makes them
 
     private static Node Named(Graph g, string name) => g.Named(name) ?? throw new InvalidOperationException($"No node {name}.");
@@ -273,6 +284,19 @@ internal static class EarlyEdits
             }
         }
 
+        // Each pass and call under a right step, likewise (C14).
+        foreach (var step in edited.Nodes.Where(n => right.Contains(n.Name ?? n.Id.ToString())))
+        {
+            foreach (var (place, value) in Instances(edited, step, now))
+            {
+                if (value is SelectionValue { Now: { } selected } selection && selection.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt is null))
+                {
+                    remembered = remembered.Replace(SelectorPlace.With(remembered.Find(place.Node)!.Node, place.Path,
+                        r => r.WithCases(r.Cases.With(place.Way!, new Core.Selection.CaseEntry(selected)))));
+                }
+            }
+        }
+
         if (ReferenceEquals(remembered, edited))
         {
             return judged;
@@ -406,7 +430,7 @@ internal static class EarlyEdits
             var own = Own(step).ToList();
             foreach (var (node, key) in own)
             {
-                foreach (var (path, _) in SelectorPlace.In(node).Where(s => IsAChoice(s.Path)))
+                foreach (var (path, _) in SelectorPlace.In(node).Where(s => IsAChoice(s.Path) && Ways.Container(graph, node.Id) is null))
                 {
                     if (!intents.TryGetValue($"{key}:{path}", out var intent))
                     {
@@ -419,6 +443,22 @@ internal static class EarlyEdits
                     {
                         wrong.Add($"{key}:{path} meant {intent.Words}; {differs}");
                     }
+                }
+            }
+
+            // Each pass and call under the step, judged by its own intent (C14).
+            foreach (var (place, selected) in Instances(graph, step, outcome))
+            {
+                var key = $"{graph.Find(place.Node)!.Node.Name}:{place.Path}@{Label(graph, place.Way!)}";
+                if (!intents.TryGetValue(key, out var intent))
+                {
+                    wrong.Add($"UNCOVERED: no intent for {key}");
+                    continue;
+                }
+
+                if (Differs(intent, selected) is { } differs)
+                {
+                    wrong.Add($"{key} meant {intent.Words}; {differs}");
                 }
             }
 
@@ -436,7 +476,7 @@ internal static class EarlyEdits
                 wrong.Add($"result {Result(value)}, as the fresh build's in counts and size, but {placed}");
             }
 
-            var ids = own.Select(o => o.Node.Id).ToHashSet();
+            var ids = own.Select(o => o.Node.Id).Concat(Bodies(graph, step)).ToHashSet();
             var ownWords = value switch
             {
                 ErrorValue { IsNotRun: false } e => [$"{e.Code}: {e.Message}"],
@@ -497,6 +537,21 @@ internal static class EarlyEdits
 
         return judged;
     }
+
+    // What a step's passes and calls selected, each by its place and way: the selectors inside its loop's body or its
+    // function's (and in calls and loops within them), as the run told them.
+    internal static IEnumerable<(SelectorPlace Place, Value Value)> Instances(Graph graph, Node step, SoakHarness.Outcome outcome) =>
+        outcome.Raw.Where(r => r.Key.Way is { } way && IsAChoice(r.Key.Path) && Ways.Segments(way)[0] is var first &&
+                               (first == step.Id.Value || Ways.AsPass(first)?.Loop == step.Id) && graph.Find(r.Key.Node) is not null)
+            .OrderBy(r => r.Key.Way, Core.Selection.CaseMap.WayOrder.Instance).Select(r => (r.Key, r.Value));
+
+    // The nodes of the function a call step calls, and those it calls: its own, as what they raise is the step's.
+    private static IEnumerable<NodeId> Bodies(Graph graph, Node step) =>
+        graph.Function(step.Operation) is { } f ? new Graph(f.Body).AllNodes().Select(n => n.Id) : [];
+
+    /// <summary>A way in an intent's words: each call by its name, each pass as the loop's name, "#" and the pass.</summary>
+    internal static string Label(Graph graph, string way) =>
+        string.Join("/", Ways.Segments(way).Select(s => Ways.AsPass(s) is { } p ? $"{graph.Find(p.Loop)?.Node.Name}#{p.Pass}" : graph.Find(new NodeId(s))?.Node.Name ?? s));
 
     /// <summary>Why a selection isn't what its intent says, or null where it is.</summary>
     internal static string? Differs(Intent intent, Value? selected)
@@ -672,6 +727,22 @@ internal static class EarlyEdits
     /// </summary>
     public static async Task<(IReadOnlyDictionary<string, Value> Values, List<string> Problems)> Fresh(EarlyModel model, P p, Evaluator evaluator, CancellationToken token)
     {
+        if (model.Unrolled is { } unrolled)
+        {
+            // The same part written out step by step, built afresh as any model is; each step here judged against its own.
+            var (values, said) = await Fresh(unrolled, p, evaluator, token);
+            var mapped = new Dictionary<string, Value>(StringComparer.Ordinal);
+            foreach (var node in model.Built(p).Nodes)
+            {
+                if (node.Name is { } name && values.TryGetValue(model.FreshName(name, p), out var v))
+                {
+                    mapped[name] = v;
+                }
+            }
+
+            return (mapped, said);
+        }
+
         var problems = new List<string>();
         var graph = model.Built(p);
         var intents = model.Intents(p);

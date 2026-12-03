@@ -2655,8 +2655,21 @@ written inline in an argument.
          its first pass; dragged out, the pass shown); one whose call, loop or function is gone is dropped in that edit,
          so undo brings both back. No command keeps cases by hand. Function ids are made unique for the document's life
          (`Commands.NewFunctionId`), never from the name, so a function deleted and remade can't take up old ways.
-       - **Remember** stores the instance shown (a loop's last pass, the call previewed); on a call's or a loop's own node,
-         and the problems list's "Remember all", every instance under it, in one undo step.
+       - **Every instance is reached in the app** (the code review's MUST 1, 3 December 2026): the maker chooses which
+         pass or call to see (`AppState.Showing`, `Commands.Show`, `ShowPass`; the inspector's "Showing pass 3 of 5 of
+         again" with Show pass before and after, the palette's Show the pass after and before, Ctrl+] and Ctrl+[, and
+         Show each loop's last pass), and what is shown is that pass's results, selections and warnings; a call's way
+         previews its function with that call. Every changed or uncheckable instance is in the problems list, whether
+         or not it is shown, folded by node ("(in 3 passes)"), and its line opens it and offers Remember for it.
+       - **Remember** stores the instance shown (a loop's last pass unless another is chosen, the call previewed); on a
+         call's or a loop's own node (the inspector's Remember every pass or Remember this call's selections, the
+         palette's Remember every pass or call, the node's menu, the problems list's Remember all on a note), every
+         instance under it, in one undo step, **after saying what changed** (`Commands.RememberingUnder`): where any
+         did, the inspector says which and its button says so, the palette sends the maker there, and the assistants'
+         `remember` refuses until asked again with case "all".
+       - **What a settled run didn't reach is let go**, a fill from that very graph, never an edit: passes beyond the
+         count, calls gone (a function's defaults' cases only where the run previewed them); one that comes back is
+         noted as made. The lowest ways are kept up to the most, so the cases kept never depend on history.
        - **Picking** inside a loop or a function remembers for the instance picked on.
        - **At most 8,192 cases a selector** (`CaseMap.Most`), passes ordered by number, so which go over never depends on
          history; one beyond says `swarf.selection-cases-full`, which travels (below). A 100 × 50 nested Repeat calling a
