@@ -450,6 +450,15 @@ public sealed class ExportCaseCheckTests
         Assert.Empty(Warnings(() => Instance.Call("c1", "c", () => { using var entered = Instance.Entered(); return Instance.Checked(edges, shape, cases); })));
         // A body entered with no call being made (a maker's own call of the function) is in no instance Swarf knows.
         Assert.StartsWith("Outside", Assert.Single(Warnings(() => { using var entered = Instance.Entered(); Instance.Checked(edges, shape, cases); })).Said, StringComparison.Ordinal);
+        // Even inside a loop's pass whose case the table holds: a body entered there is no instance of that pass, so it is
+        // never checked against the pass's case (the self-attack's second round).
+        var passCases = new Instance.Cases("edges") { ["L#0"] = expect };
+        Assert.StartsWith("Outside", Assert.Single(Warnings(() =>
+        {
+            using var pass = Instance.Pass("L", "loop", 0);
+            using var entered = Instance.Entered();
+            Instance.Checked(edges, shape, passCases);
+        })).Said, StringComparison.Ordinal);
     }
 
     [Fact]
