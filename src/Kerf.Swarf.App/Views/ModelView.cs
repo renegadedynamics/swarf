@@ -13,6 +13,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer;
+using Kerf.Swarf.Viewer.Drawing;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -329,7 +330,8 @@ public sealed partial class ModelView : UserControl
         _construction.Click += (_, _) => _store.Dispatch(st => SketchCommands.Construction(st, _construction.IsChecked == true));
         tools.Children.Add(_construction);
         // The model behind the sketch (F11b), ghosted, to see and to pick edges of: shown unless hidden here.
-        _modelBehind = Toggle("SketchModelBehind", "Model", "Show the model behind the sketch, ghosted: the solid it is drawn on and those its model edges are of", "Model: the model behind the sketch");
+        _modelBehind = Toggle("SketchModelBehind", "Model: Ghosted", SketchBehindTip, "Model: the model behind the sketch, Ghosted");
+        ToolTip.SetShowOnDisabled(_modelBehind, true); // disabled, it says why
         _modelBehind.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => Commands.View(st, v => v with { ModelBehindSketch = _modelBehind.IsChecked == true })));
         tools.Children.Add(_modelBehind);
         var finish = Ui.Button("Finish", () => _store.Dispatch(SketchCommands.Exit), accent: true);
@@ -769,11 +771,11 @@ public sealed partial class ModelView : UserControl
         var ortho = Keys.Of("view.orthographic");
         _orthographic.Explained(OrthographicTip, ortho);
         Accelerator(_orthographic, ortho);
-        if (_modelBehindView is { } behind)
+        if (_modelBehindView is { } behind && _modelBehind is { } sketchBehind)
         {
-            var g = Keys.Of("view.model-behind");
-            behind.Explained(ModelBehindTip, g);
-            Accelerator(behind, g);
+            ShowRestControls();
+            Accelerator(behind, Keys.Of("view.model-behind"));
+            Accelerator(sketchBehind, Keys.InSketchMode("view.model-behind"));
         }
     }
 
@@ -1142,6 +1144,9 @@ public sealed partial class ModelView : UserControl
         _preferences = preferences;
         _surroundings = Surroundings.Load(preferences);
         ShowSurroundings();
+        _ghostLook = GhostLook.Load(preferences);
+        _keptLook = _ghostLook;
+        ShowGhostLook();
     }
 
     private void ChangeSurroundings(Func<Surroundings, Surroundings> change)
@@ -1440,7 +1445,7 @@ public sealed partial class ModelView : UserControl
         _hidden.IsChecked = v.HiddenEdges;
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
-        _modelBehindView.IsChecked = v.ModelBehind;
+        ShowRestControls();
         _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null || _bodies.Bodies.Any(b => b.Hidden); // only for what is drawn now
         _exploding.IsVisible = BodiesOf(_shown) is not null;
         _showingExplode = true;
@@ -1534,23 +1539,24 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>What's ghosted: a Boolean's tool in its tint, and while focused the other shapes round the focused one,
     /// in a neutral grey.</summary>
-    private Dictionary<string, System.Numerics.Vector3> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
+    private Dictionary<string, Ghost> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
     {
         var grey = System.Numerics.Vector3.Lerp(Session.Colours.CubeText, Session.Colours.Background, 0.35f);
         // The model behind a sketch (F11b) is ghosted, quieter than the sketch and see-through, so what of it stands in
         // front of the sketch's plane doesn't hide the sketch; with Model edge chosen it is drawn solid, its edges to be
-        // picked, as ghosts never are.
+        // picked, as ghosts never are. It is drawn as the maker's ghosts look (E3); focus's others keep their grey.
         var referring = _store.State.Sketching is { Tool: SketchTool.ModelEdge };
+        var behind = _ghostLook.Over(grey);
         var ghosts = shown.Others.Where(o => !(referring && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)))
-                                 .ToDictionary(o => o.Id, _ => grey);
+                                 .ToDictionary(o => o.Id, o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal) ? behind : (Ghost)grey);
         if (tool is { } g)
         {
             ghosts[g.Id] = g.Tint;
         }
 
         // The rest of the model behind the selected node: never picked, never measured, quieter than the grey round a
-        // focused shape.
-        var context = ContextGrey;
+        // focused shape, and as the maker's ghosts look (E3).
+        var context = _ghostLook.Over(ContextGrey);
         foreach (var rest in shown.Context)
         {
             ghosts[rest.Id] = context;
@@ -1745,7 +1751,7 @@ public sealed partial class ModelView : UserControl
         }
 
         _construction.IsChecked = mode.Construction;
-        _modelBehind.IsChecked = _store.State.View.ModelBehindSketch;
+        ShowRestControls();
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
         // A key the state names by a placeholder is named as the maker's keys are now (KeyText).
@@ -2417,6 +2423,12 @@ public sealed partial class ModelView : UserControl
             parts.Insert(0, kept);
         }
 
+        // How ghosts look, where the preferences couldn't be read: said where it's seen, not only in the Ghosts panel.
+        if (_ghostLook.Problem is { } look)
+        {
+            parts.Insert(0, look);
+        }
+
         PictureStatus(parts);
 
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
@@ -2425,7 +2437,7 @@ public sealed partial class ModelView : UserControl
         // The view described as the status line says it: what is shown, picked and measured. One source, so the two agree.
         DescribeView();
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
-                                                    : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
+                                                    : _surroundings.Problem is not null || _ghostLook.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
     }
 
     /// <summary>What the view is called for assistive technology: it is drawn, so it is one thing to a screen reader,

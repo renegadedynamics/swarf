@@ -265,7 +265,18 @@ public sealed class OneTableUiTests
     public async Task Shift_G_shows_or_hides_the_rest_of_the_model_in_every_mode_and_G_is_the_polygon_in_sketch_mode()
     {
         var (window, view) = Open();
-        var (_, sketch) = await PlateAndSketch(view);
+        // A plate with a sketch on its top face, and a block joined on: the plate a step before the model's end, so there
+        // is a rest of the model behind it, and a model behind the sketch.
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        var sketch = Core.Sketching.SketchNodes.Create("circle c (0, 0) 5\ncoincident c.center origin\nradius c = 5 mm")
+            .WithArgument("plane", Sel.Faces(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()")).WithName("holes");
+        var block = Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("block");
+        var end = Node.Create("op.join", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(block.Id))).WithName("model");
+        await view.OpenExampleAsync(Graph.Of(plate, sketch, block, end), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Graph.Focus();
         var behind = view.Store.State.View.ModelBehind;
         Press(window, Key.G, RawInputModifiers.Shift);
         await Settle(view);
@@ -274,11 +285,13 @@ public sealed class OneTableUiTests
         await Settle(view);
         Assert.Equal(behind, view.Store.State.View.ModelBehind);
 
+        // In sketch mode Shift+G toggles the sketch's own state (E3), the model behind the sketch; G is the Polygon tool.
         await EnterSketch(view, sketch);
-        behind = view.Store.State.View.ModelBehind;
+        var sketchBehind = view.Store.State.View.ModelBehindSketch;
         Press(window, Key.G, RawInputModifiers.Shift);
         await Settle(view);
-        Assert.NotEqual(behind, view.Store.State.View.ModelBehind);
+        Assert.NotEqual(sketchBehind, view.Store.State.View.ModelBehindSketch);
+        Assert.Equal(behind, view.Store.State.View.ModelBehind);
         Assert.NotEqual(SketchTool.Polygon, view.Store.State.Sketching!.Tool);
         Press(window, Key.G);
         await Settle(view);

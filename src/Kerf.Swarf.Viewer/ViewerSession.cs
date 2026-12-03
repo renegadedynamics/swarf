@@ -71,7 +71,7 @@ public sealed partial class ViewerSession
     private float _panDepth;
     private Vector3? _cubeDown;
     private string? _toolbarDown;
-    private IReadOnlyDictionary<string, Vector3> _ghosts = new Dictionary<string, Vector3>();
+    private IReadOnlyDictionary<string, Ghost> _ghosts = new Dictionary<string, Ghost>();
     private IReadOnlySet<ElementRef> _peeled = new HashSet<ElementRef>();
     private SectionPlane? _section;
     private SectionBox? _sectionBox;
@@ -181,8 +181,9 @@ public sealed partial class ViewerSession
     /// <summary>The section box moved by dragging one of its handles.</summary>
     public event Action<SectionBox>? SectionBoxChanged;
 
-    /// <summary>Items drawn translucent in a tint and not picked (a host command), such as a Boolean's tool.</summary>
-    public IReadOnlyDictionary<string, Vector3> Ghosts
+    /// <summary>Items drawn translucent and not picked (a host command), each as its <see cref="Ghost"/> says: a Boolean's
+    /// tool, the rest of the model.</summary>
+    public IReadOnlyDictionary<string, Ghost> Ghosts
     {
         get => _ghosts;
         set
@@ -2363,6 +2364,35 @@ public sealed partial class ViewerSession
     /// <summary>The last box drawn, and whether it took what was wholly inside it: looked at again as the click is.</summary>
     public (PixelRect Box, bool Inside)? LastBox { get; private set; }
 
+    /// <summary>The ghosted item under the pointer where nothing that can be picked is (C17), or null: never picked, never
+    /// highlighted, only told, so the host can say how to select what it is part of. <see cref="HoverChanged"/> is raised
+    /// when it changes.</summary>
+    public string? GhostHover { get; private set; }
+
+    /// <summary>The ghosted item under a pixel, or null: by the same ray cast as a pick, through what's cut away, peeled or
+    /// of a hidden body as a pick is; and only where it is what's drawn in front, so a solid face of an item drawn solid
+    /// nearer along the line of sight (one the filter won't let be picked included) hides it.</summary>
+    public string? GhostAt(double x, double y)
+    {
+        if (_ghosts.Count == 0 || _scene.Items.Count == 0)
+        {
+            return null;
+        }
+
+        var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
+        var tolerance = Camera.Tolerance((float)(PickRadius * Scale), Height);
+        Func<ElementRef, Vector3, bool>? keep = _section is null && _sectionBox is null && _peeled.Count == 0 && !_bodies.Values.Any(b => b.Hidden.Count > 0)
+            ? null
+            : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e)) && !Concealed(e);
+        if (_scene.Pick(ray, tolerance, ElementKinds.Faces, id => _ghosts.ContainsKey(id) && !_hidden.Contains(id), keep).Top is not { } ghost)
+        {
+            return null;
+        }
+
+        var solid = _scene.Pick(ray, tolerance, ElementKinds.Faces, id => !_ghosts.ContainsKey(id) && !_hidden.Contains(id), keep).Top;
+        return solid is { } front && front.Distance <= ghost.Distance ? null : ghost.Element.Item;
+    }
+
     /// <summary>What is under a pixel, by the scene's ray cast (C18).</summary>
     public PickResult PickAt(double x, double y, ElementKinds kinds)
     {
@@ -2417,7 +2447,10 @@ public sealed partial class ViewerSession
         }
 
         var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
-        SetHover(cube is null && onToolbar is null && !onLevel ? PickAt(x, y, Filter) : PickResult.None, cube);
+        var picked = cube is null && onToolbar is null && !onLevel ? PickAt(x, y, Filter) : PickResult.None;
+        // A ghost is never picked, but where nothing that can be is under the pointer, the host is told which ghost is,
+        // so it can say how to select what it is part of (C17).
+        SetHover(picked, cube, picked.Top is null && cube is null && onToolbar is null && !onLevel ? GhostAt(x, y) : null);
         var mark = cube is null && onToolbar is null && !onLevel ? MarkAt(x, y, Hover) : null;
         if (mark != _markHover)
         {
@@ -2436,12 +2469,13 @@ public sealed partial class ViewerSession
         }
     }
 
-    private void SetHover(PickResult hover, Vector3? cube)
+    private void SetHover(PickResult hover, Vector3? cube, string? ghost = null)
     {
-        var changed = hover.Top?.Element != Hover.Top?.Element;
+        var changed = hover.Top?.Element != Hover.Top?.Element || ghost != GhostHover;
         var cubeChanged = cube != CubeHover;
         Hover = hover;
         CubeHover = cube;
+        GhostHover = ghost;
         if (changed)
         {
             HoverChanged?.Invoke(hover);

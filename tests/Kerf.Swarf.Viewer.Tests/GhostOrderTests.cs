@@ -2,6 +2,7 @@ using System.Numerics;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Scene;
+using Kerf.Swarf.Viewer.Drawing;
 using Xunit;
 
 namespace Kerf.Swarf.Viewer.Tests;
@@ -27,7 +28,7 @@ public sealed class GhostOrderTests
         _session.Resize(W, H, 1);
         _session.GlReady(_gl);
         _session.Scene = new SceneModel([_step, _ghost]);
-        _session.Ghosts = new Dictionary<string, Vector3> { ["rest"] = new(0.6f, 0.6f, 0.6f) };
+        _session.Ghosts = new Dictionary<string, Ghost> { ["rest"] = new Vector3(0.6f, 0.6f, 0.6f) };
     }
 
     private int Buffer(float[] data) => _gl.VertexData.Single(v => v.Value.Data.Length == data.Length && v.Value.Data.SequenceEqual(data)).Key;
@@ -62,7 +63,7 @@ public sealed class GhostOrderTests
     [Fact]
     public void The_ground_tints_the_model_its_picked_faces_and_edges_alike_and_never_a_mark()
     {
-        _session.Ghosts = new Dictionary<string, Vector3>();
+        _session.Ghosts = new Dictionary<string, Ghost>();
         _session.ShowGrid = true;
         _session.Highlighted = new HashSet<ElementRef> { new("step", ElementKind.Face, 0), new("step", ElementKind.Edge, 0) };
         _session.Marks = [new Mark(Vector3.Zero, new Vector3(10, 0, 0), new Vector3(1, 0, 0))];

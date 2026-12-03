@@ -59,7 +59,7 @@ public sealed class ModelBehindCostTests
         var ghost = SceneItem.FromMesh(rest.Id, rest.Shape.Triangulate());
         var restMs = clock.Elapsed.TotalMilliseconds;
 
-        (double Ms, int Draws) Frames(SceneModel scene, IReadOnlyDictionary<string, System.Numerics.Vector3> ghosts)
+        (double Ms, int Draws) Frames(SceneModel scene, IReadOnlyDictionary<string, Kerf.Swarf.Viewer.Drawing.Ghost> ghosts)
         {
             var gl = new MeasureFrameTimeTests.NullGl();
             var session = new ViewerSession();
@@ -83,8 +83,8 @@ public sealed class ModelBehindCostTests
             return (frameClock.Elapsed.TotalMilliseconds / frames, (gl.Draws - before) / frames);
         }
 
-        var alone = Frames(new SceneModel([item]), new Dictionary<string, System.Numerics.Vector3>());
-        var behind = Frames(new SceneModel([item, ghost]), new Dictionary<string, System.Numerics.Vector3> { [ghost.Id] = new(0.6f, 0.6f, 0.6f) });
+        var alone = Frames(new SceneModel([item]), new Dictionary<string, Kerf.Swarf.Viewer.Drawing.Ghost>());
+        var behind = Frames(new SceneModel([item, ghost]), new Dictionary<string, Kerf.Swarf.Viewer.Drawing.Ghost> { [ghost.Id] = new System.Numerics.Vector3(0.6f, 0.6f, 0.6f) });
         var report =
             $"The bracket's result: {ghost.TriangleCount} triangles, {ghost.FaceCount} faces, {ghost.EdgeCount} edges; the boss, the step shown: {item.TriangleCount} triangles.\n" +
             $"Working out what's shown (Shown.For), mean of 200: {shownWithout:F3} ms without the rest of the model, {shownWith:F3} ms with it.\n" +
