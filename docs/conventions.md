@@ -3660,10 +3660,14 @@ written inline in an argument.
     nothing changed; `Set` and `SetUnless` are special cases of it). A command's keys in a context are merged as a whole
     entry; the set, the single-letter switch and each navigation setting are written only where this window changed
     them; the clashes answered Keep mine and the keys that couldn't be read are merged as sets. **Where two windows
-    changed the same thing, the later change wins, and the banner says what it replaced**, a reset as much as a change.
+    changed the same thing, the later change wins, and the banner says what it replaced**, a reset as much as a change;
+    a key given to two commands is the later giver's, and the command that loses it is said with the keys it had.
     A window **takes up keys and the mouse changed elsewhere when it's activated, and when the keys page opens**, only
-    reading, said on the status line ("From another Swarf window, used here now: …"); the page's question about the
-    keys it had goes. No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
+    reading; whatever path brings in another window's keys or mouse (taking up, or keeping a change of its own), it is
+    said on the status line ("From another Swarf window, used here now: …") and the page's question about the keys it
+    had goes. A change this run couldn't save (a read-only folder, a full disk, the lock not had in five seconds) is
+    its own, never put back from the file nor said to come from elsewhere, and is written by the next change that can
+    be, which says so. No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
     a race accepted as a maker works in one tab at a time; a tab takes up what another kept as the keys page opens and
     as it keeps a change, having no activation of its own.
   - **To change**, where today's code differs from these rulings: a left drag orbits (D5); Space is fixed as the palette
