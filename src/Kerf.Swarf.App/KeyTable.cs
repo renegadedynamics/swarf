@@ -65,6 +65,42 @@ public sealed record KeyRow(KeyChord Chord, KeyContext Context, string Command, 
 /// written here.</summary>
 public sealed record KeyChange(string Command, KeyContext Context, IReadOnlyList<KeyChord> Add, IReadOnlyList<KeyChord> Remove);
 
+/// <summary>How a change of keys in this window met one made meanwhile in another Swarf window (C15).</summary>
+public enum KeyConflictKind
+{
+    /// <summary>Both changed one command's keys in a context: this window's, the later, replaced the other's.</summary>
+    Replaced,
+
+    /// <summary>The other gave a command a key this window has just given another: this window's, the later, took it.</summary>
+    Taken,
+
+    /// <summary>Merged with the other's change, this window's doesn't act as meant.</summary>
+    NotAsMeant,
+
+    /// <summary>This window's change, made earlier and not saved, met the other's, made since and saved: the other's,
+    /// the later, won. With a key, the other gave it to <see cref="KeyConflict.Taker"/>.</summary>
+    Superseded,
+}
+
+/// <summary>A command's keys in a context changed in this window and, meanwhile, in another Swarf window (C15), by
+/// <paramref name="Kind"/>. <paramref name="Before"/> are the keys it had there (Replaced, Taken) or the keys meant here
+/// (NotAsMeant); <paramref name="Now"/> are the keys in force. Where Taken, <paramref name="Chord"/> is the key taken and
+/// <paramref name="Taker"/> the command given it here.</summary>
+public sealed record KeyConflict(string Command, KeyContext Context, IReadOnlyList<KeyChord> Before, IReadOnlyList<KeyChord> Now, KeyConflictKind Kind,
+                                 KeyChord? Chord = null, string? Taker = null)
+{
+    /// <summary>Whether this window's change replaced the other's to the same command's keys.</summary>
+    public bool Replaced => Kind == KeyConflictKind.Replaced;
+}
+
+/// <summary>What keeping a window's keys (<see cref="KeyTable.Keep"/>) kept: the table as kept now, the changes of another
+/// window this one's replaced or that change what this one meant, the set another window chose that this one's choice
+/// replaced, whether the single-letter switch another window changed was replaced, and what couldn't be read, set aside;
+/// and <paramref name="Kept"/>, the table as the preferences kept it before (without any change of this run's that
+/// couldn't be saved), which is what is saved where this keeping couldn't be either.</summary>
+public sealed record KeyKeeping(KeyTable Table, IReadOnlyList<KeyConflict> Conflicts, string? SetReplaced, bool LettersReplaced, IReadOnlyList<string> Problems,
+                                KeyTable? Kept = null, string? SetSuperseded = null, bool LettersSuperseded = false);
+
 /// <summary>A key of the maker's that isn't in force here, and why: refused on this head or platform (D6), or given to
 /// two commands in one context. Kept, and written back, so it acts again wherever it can; the keys page says it.</summary>
 public sealed record KeyAside(KeyChord Chord, KeyContext Context, string Command, string Why);
@@ -730,7 +766,12 @@ public sealed class KeyTable
     /// is kept as written and said; the rest apply. A key refused here, or given twice, is set aside (<see cref="Aside"/>).
     /// A set Swarf hasn't got, or a switch it can't read, is said and Swarf's own used for it.
     /// </summary>
-    public static (KeyTable Table, IReadOnlyList<string> Problems, string? Unread) Read(IPreferences? preferences, KeyPlace place)
+    public static (KeyTable Table, IReadOnlyList<string> Problems, string? Unread) Read(IPreferences? preferences, KeyPlace place) =>
+        Read(preferences, place, workedOut: true);
+
+    // As above; without what the working out says (a key given over, a key set aside) where workedOut is false: for a read
+    // of the keys again while Swarf runs, where that is the maker's own doing, which the keys page shows, said already.
+    private static (KeyTable Table, IReadOnlyList<string> Problems, string? Unread) Read(IPreferences? preferences, KeyPlace place, bool workedOut)
     {
         var problems = new List<string>();
         var setName = preferences?.Get(SetPreference) is { Length: > 0 } kept ? kept : SwarfsOwn;
@@ -777,6 +818,11 @@ public sealed class KeyTable
         }
 
         var table = new KeyTable(changes, unread, singleLetters, place, inUse, setName, answered);
+        if (!workedOut)
+        {
+            return (table, problems, null);
+        }
+
         foreach (var d in table.Displaced)
         {
             var taker = table.Rows.First(r => r.Chord == d.Chord && r.Context == d.Context);
@@ -789,6 +835,206 @@ public sealed class KeyTable
         }
 
         return (table, problems, null);
+    }
+
+    /// <summary>
+    /// The maker's keys as kept now, read afresh for a window to take up what another Swarf window changed (C15): only
+    /// read, never written, so a value that can't be read stays where it is until a change of keys sets it aside. What
+    /// the working out of the maker's own keys says isn't said again.
+    /// </summary>
+    public static (KeyTable Table, IReadOnlyList<string> Problems) ReadAgain(IPreferences preferences, KeyPlace place)
+    {
+        var (table, problems, _) = preferences.Edit(p => Read(new AsKept(p), place, workedOut: false));
+        return (table, problems);
+    }
+
+    // The preferences as kept, without this run's changes that couldn't be saved: the keys never lean on those, as a
+    // window's own unsaved keys are its own entries against what was saved (C15), merged into what is kept now as any
+    // change is, entry by entry.
+    private sealed class AsKept(IPreferences under) : IPreferences
+    {
+        public string? Get(string key) => under.Kept(key);
+
+        public void Set(string key, string value) => under.Set(key, value);
+    }
+
+    /// <summary>Sets a value of <see cref="Preference"/> that couldn't be read at all aside, untouched, after anything set
+    /// aside before, so the next write of the keys can't wipe it, and the keys page offers to forget it.</summary>
+    public static void PutUnreadAside(IPreferences preferences, string unread)
+    {
+        var before = preferences.Get(UnreadPreference);
+        if (before is null || !before.Contains(unread, StringComparison.Ordinal))
+        {
+            preferences.Set(UnreadPreference, string.IsNullOrEmpty(before) ? unread : before + "\n" + unread);
+        }
+
+        preferences.Set(Preference, "");
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="after"/>, this window's table, changed from <paramref name="before"/>, the table as this
+    /// window last read or kept it (C15): not written whole over what is kept, which another Swarf window may have changed
+    /// since, but merged into it, in one edit of the preferences as they are now. A command's keys in a context this
+    /// window changed (or reset) are its own; the rest are as kept. The set and the single-letter switch are written only
+    /// where this window changed them. The clashes answered Keep mine and the changes that couldn't be read are what is
+    /// kept, with what this window added and without what it took away. Where another window changed what this one changed
+    /// too, this one's, the later, wins, and it is returned to be said. The table returned is what is kept now.
+    /// </summary>
+    public static KeyKeeping Keep(IPreferences preferences, KeyTable before, KeyTable after, KeyTable? current = null) => preferences.Edit(p =>
+    {
+        var (now, problems, unread) = Read(new AsKept(p), after.Place, workedOut: false);
+        if (unread is not null)
+        {
+            PutUnreadAside(p, unread);
+        }
+
+        var merging = Merge(before, after, now, current);
+        merging.Table.Write(p);
+        return merging with { Problems = problems, Kept = now };
+    });
+
+    /// <summary>
+    /// The merge <see cref="Keep"/> makes, without writing it: <paramref name="after"/>, changed from
+    /// <paramref name="before"/> (what was saved), merged into <paramref name="now"/>, what is kept now. Where
+    /// <paramref name="current"/> is given, the window's table before this change (with changes not yet saved), another
+    /// window's entry the same as it is no conflict: it is this window's own, saved meanwhile.
+    /// </summary>
+    public static KeyKeeping Merge(KeyTable before, KeyTable after, KeyTable now, KeyTable? current = null)
+    {
+        var b = Entries(before);
+        var a = Entries(after);
+        var n = Entries(now);
+        var c = current is null ? null : Entries(current);
+        var mine = a.Keys.Union(b.Keys).Where(k => !Same(a.GetValueOrDefault(k), b.GetValueOrDefault(k))).ToHashSet();
+
+        // The latest act wins (C15). An entry changed in this act is the latest; one this window changed earlier and
+        // couldn't save is older than another window's change to it since, which then wins.
+        bool ThisAct((string, KeyContext) id) => c is null || !Same(c.GetValueOrDefault(id), a.GetValueOrDefault(id));
+        bool Theirs((string, KeyContext) id) =>
+            !Same(n.GetValueOrDefault(id), b.GetValueOrDefault(id)) && !Same(n.GetValueOrDefault(id), a.GetValueOrDefault(id)) &&
+            (c is null || !Same(n.GetValueOrDefault(id), c.GetValueOrDefault(id)));
+        var superseded = mine.Where(id => Theirs(id) && !ThisAct(id)).ToList();
+        mine.ExceptWith(superseded);
+
+        // In the order kept, so the file doesn't change for nothing; this window's new ones after.
+        var changes = new List<KeyChange>();
+        foreach (var change in now._changes)
+        {
+            var id = (change.Command, change.Context);
+            if (!mine.Contains(id))
+            {
+                changes.Add(change);
+            }
+            else if (a.TryGetValue(id, out var own))
+            {
+                changes.Add(own);
+            }
+        }
+
+        changes.AddRange(after._changes.Where(x => mine.Contains((x.Command, x.Context)) && !n.ContainsKey((x.Command, x.Context))));
+
+        var setHere = after.Set != before.Set;
+        var setThere = setHere && now.Set != before.Set && now.Set != after.Set;
+        var setOurs = setHere && !(setThere && current is not null && current.Set == after.Set);
+        var lettersHere = after.SingleLetters != before.SingleLetters;
+        var lettersThere = lettersHere && now.SingleLetters != before.SingleLetters && now.SingleLetters != after.SingleLetters;
+        var lettersOurs = lettersHere && !(lettersThere && current is not null && current.SingleLetters == after.SingleLetters);
+        var merged = new KeyTable(changes, Merged(before._unread, after._unread, now._unread, u => u.Json),
+                                  lettersOurs ? after.SingleLetters : now.SingleLetters, after.Place,
+                                  setOurs ? after.KeySet : now.KeySet, setOurs ? after.Set : now.Set,
+                                  Merged(before._kept, after._kept, now._kept, k => k));
+
+        var conflicts = new List<KeyConflict>();
+        foreach (var id in mine.Where(a.ContainsKey))
+        {
+            // A key given in this act is this window's, the latest: another window's command given it meanwhile in the
+            // same context loses it, rather than the two being settled by their names, and that is said. One given
+            // earlier here and not saved is older than another window's giving it since, which keeps it.
+            var given = (ThisAct(id) ? c?.GetValueOrDefault(id) ?? b.GetValueOrDefault(id) : b.GetValueOrDefault(id))?.Add ?? [];
+            var earlier = b.GetValueOrDefault(id)?.Add ?? [];
+            foreach (var chord in a[id].Add.Where(k => !earlier.Contains(k)))
+            {
+                var newHere = !given.Contains(chord) && ThisAct(id);
+                foreach (var holder in merged._changes.Where(x => x.Context == id.Context && x.Command != id.Command && x.Add.Contains(chord) && !mine.Contains((x.Command, x.Context)))
+                                                      .Select(x => x.Command).Distinct().ToList())
+                {
+                    if (newHere)
+                    {
+                        merged = merged.TakeAway(holder, id.Context, chord);
+                        conflicts.Add(new KeyConflict(holder, id.Context, now.KeysOf(holder, id.Context), merged.KeysOf(holder, id.Context), KeyConflictKind.Taken, chord, id.Command));
+                    }
+                    else if (!Same(n.GetValueOrDefault((holder, id.Context)), b.GetValueOrDefault((holder, id.Context))))
+                    {
+                        var was = merged.KeysOf(id.Command, id.Context);
+                        merged = merged.TakeAway(id.Command, id.Context, chord);
+                        conflicts.Add(new KeyConflict(id.Command, id.Context, was, merged.KeysOf(id.Command, id.Context), KeyConflictKind.Superseded, chord, holder));
+                    }
+                }
+            }
+        }
+
+        foreach (var id in superseded)
+        {
+            conflicts.Add(new KeyConflict(id.Item1, id.Item2, after.KeysOf(id.Item1, id.Item2), merged.KeysOf(id.Item1, id.Item2), KeyConflictKind.Superseded));
+        }
+
+        foreach (var id in mine.Where(id => conflicts.All(x => (x.Command, x.Context) != id)))
+        {
+            var (command, context) = id;
+            if (Theirs(id))
+            {
+                conflicts.Add(new KeyConflict(command, context, now.KeysOf(command, context), merged.KeysOf(command, context), KeyConflictKind.Replaced));
+            }
+            else if (!merged.KeysOf(command, context).ToHashSet().SetEquals(after.KeysOf(command, context)))
+            {
+                // Merged with another window's change to another command (a key given to two), what this window meant
+                // isn't what acts.
+                conflicts.Add(new KeyConflict(command, context, after.KeysOf(command, context), merged.KeysOf(command, context), KeyConflictKind.NotAsMeant));
+            }
+        }
+
+        return new KeyKeeping(merged, conflicts, setThere && setOurs ? now.Set : null, lettersThere && lettersOurs, [],
+                              SetSuperseded: setThere && !setOurs ? after.Set : null, LettersSuperseded: lettersThere && !lettersOurs);
+    }
+
+    /// <summary>Whether this table keeps the same as <paramref name="other"/>: the same changes, set, switch, clashes
+    /// answered and changes that couldn't be read.</summary>
+    public bool Keeps(KeyTable other) =>
+        Set == other.Set && SingleLetters == other.SingleLetters && Differing(other).Count == 0 && SameAside(other);
+
+    /// <summary>Whether this table keeps the same clashes answered and changes that couldn't be read as
+    /// <paramref name="other"/>.</summary>
+    public bool SameAside(KeyTable other) =>
+        _unread.Select(u => u.Json).ToHashSet().SetEquals(other._unread.Select(u => u.Json)) && _kept.ToHashSet().SetEquals(other._kept);
+
+    /// <summary>The commands whose changes differ between this table and <paramref name="other"/>.</summary>
+    public IReadOnlyList<string> Differing(KeyTable other)
+    {
+        var mine = Entries(this);
+        var theirs = Entries(other);
+        return [.. mine.Keys.Union(theirs.Keys).Where(k => !Same(mine.GetValueOrDefault(k), theirs.GetValueOrDefault(k))).Select(k => k.Command).Distinct()];
+    }
+
+    // A command's keys in force in a context.
+    private IReadOnlyList<KeyChord> KeysOf(string command, KeyContext context) =>
+        [.. Rows.Where(r => r.Command == command && r.Context == context).Select(r => r.Chord).Distinct()];
+
+    private static Dictionary<(string Command, KeyContext Context), KeyChange> Entries(KeyTable table) =>
+        table._changes.GroupBy(c => (c.Command, c.Context)).ToDictionary(g => g.Key, g => g.First());
+
+    // Two changes of one command's keys in a context the same, by the keys they add and take away (none: no change).
+    private static bool Same(KeyChange? one, KeyChange? other) =>
+        (one?.Add ?? []).ToHashSet().SetEquals(other?.Add ?? []) && (one?.Remove ?? []).ToHashSet().SetEquals(other?.Remove ?? []);
+
+    // What is kept now, without what this window took away and with what it added, each known by its id.
+    private static List<T> Merged<T, TId>(IReadOnlyList<T> before, IReadOnlyList<T> after, IReadOnlyList<T> now, Func<T, TId> id)
+    {
+        var was = before.Select(id).ToHashSet();
+        var have = after.Select(id).ToHashSet();
+        var merged = now.Where(x => !was.Contains(id(x)) || have.Contains(id(x))).ToList();
+        var there = now.Select(id).ToHashSet();
+        merged.AddRange(after.Where(x => !was.Contains(id(x)) && !there.Contains(id(x))));
+        return merged;
     }
 
     // The clashes answered Keep mine, as kept: a memory of answers only, so one that can't be read is said and forgotten

@@ -8,6 +8,13 @@ namespace Kerf.Swarf.Browser;
 /// The maker's preferences in the page's local storage, kept for this site in this browser. Storage can be refused (a
 /// private window, blocked site data): then they last for this visit only.
 /// </summary>
+/// <remarks>
+/// An edit (<see cref="IPreferences.Edit{T}"/>) reads local storage afresh and writes what it set straight after, in one
+/// turn of this tab's thread, with no lock shared with other tabs: the only lock browsers share between tabs
+/// (navigator.locks) is asynchronous, and an edit can't wait. Another tab could write between the read and the write,
+/// but only in that same moment, which a maker working in one tab at a time doesn't meet; accepted (C15,
+/// fix/keys-two-windows, 3 December 2026, *proposed*).
+/// </remarks>
 internal sealed partial class BrowserPreferences : IPreferences
 {
     private const string Prefix = "swarf.";

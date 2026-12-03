@@ -836,6 +836,26 @@ public sealed class KeysPage : UserControl
         }
     }
 
+    /// <summary>
+    /// Shows the keys and the navigation another Swarf window kept, which this window has taken up (C15): what the page
+    /// was asking or saying about the keys it had (a set's clashes, a clash of a key pressed, Reset's question, what was
+    /// said under a row or the set) no longer holds, and goes; a key being pressed for a command is still waited for. Shown
+    /// once.
+    /// </summary>
+    public void Adopted()
+    {
+        _asking = null;
+        _clash = null;
+        _resetting = false;
+        _setSaid = null;
+        if (_capturing is null)
+        {
+            _said = null;
+        }
+
+        Refresh();
+    }
+
     /// <summary>Shows the navigation and the keys in force again: the window calls it whenever either changes, from
     /// anywhere (the first-run question answered while the page is open), so the page never shows, nor puts back, an
     /// older choice.</summary>
