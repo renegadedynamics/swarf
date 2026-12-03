@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer;
+using Kerf.Swarf.Viewer.Drawing;
 
 namespace Kerf.Swarf.Show.View;
 
@@ -326,8 +327,8 @@ public sealed class ShowView : UserControl
         var c = Session.Colours;
         var grey = Vector3.Lerp(c.CubeText, c.Background, 0.35f);
         Session.Ghosts = _focus is { } f && !_hidden.Contains(f)
-            ? shown.Where(i => i.Id != f).ToDictionary(i => i.Id, _ => grey)
-            : new Dictionary<string, Vector3>();
+            ? shown.Where(i => i.Id != f).ToDictionary(i => i.Id, _ => (Ghost)grey)
+            : new Dictionary<string, Ghost>();
     }
 
     private void Section(int index)

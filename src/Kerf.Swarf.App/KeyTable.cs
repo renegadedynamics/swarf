@@ -426,6 +426,38 @@ public sealed class KeyTable
     /// A key there only where Backspace deletes (a Mac's delete key) isn't shown: a Mac's keyboard calls it delete.</summary>
     public string? Shown(string command, KeyLabels? labels = null) => WithMouse(command, Join(Of(command).Where(r => !r.WhereBackspaceDeletes && !r.Quiet), labels));
 
+    /// <summary>A command's keys that reach it where <paramref name="lookup"/> looks (in sketch mode, say, where a tool's own
+    /// key comes first): what words about that place name, so they never name a key that does something else there.</summary>
+    public string? ShownWhere(string command, KeyLookup lookup, KeyLabels? labels = null)
+    {
+        command = Follows.GetValueOrDefault(command) ?? command;
+        var keys = Join(Of(command).Where(r => !r.WhereBackspaceDeletes && !r.Quiet && Find(r.Chord, lookup)?.Command == command), labels);
+        return keys.Length > 0 ? keys : null;
+    }
+
+    /// <summary>The contexts a press is looked up in, most particular first: sketching while sketch mode is on; the view
+    /// while the model has the focus; then everywhere. The one rule the window's handler (<see cref="MainView.Lookup"/>)
+    /// and words about a mode both use.</summary>
+    public static KeyLookup Where(bool sketching, bool modelFocused, bool backspaceDeletes = false, bool viewFocused = false)
+    {
+        List<KeyContext> contexts = [];
+        if (sketching)
+        {
+            contexts.Add(KeyContext.Sketching);
+        }
+
+        if (modelFocused)
+        {
+            contexts.Add(KeyContext.View);
+        }
+
+        contexts.Add(KeyContext.Everywhere);
+        return new KeyLookup(contexts, modelFocused, backspaceDeletes, viewFocused);
+    }
+
+    /// <summary>Where sketch mode's keys are looked up, with the model's focus, by the window's own rule.</summary>
+    public static KeyLookup InSketchMode { get; } = Where(sketching: true, modelFocused: true);
+
     /// <summary>A command's keys as the set chosen gives them, before the maker's changes: what Put back puts back.</summary>
     public string? SetKeys(string command, KeyLabels? labels = null)
     {

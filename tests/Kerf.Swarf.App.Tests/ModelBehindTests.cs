@@ -118,10 +118,11 @@ public sealed class ModelBehindTests
         Assert.Equal("the rest of the model isn't shown: placed, the model, didn't run, as an input failed",
                      Shown.For(Commands.WithResults(s, graph, notRun, evaluating: false))!.ContextNote);
 
-        // The selected node failed itself: its marks are the point, so nothing is ghosted over them, and nothing said.
+        // The selected node failed itself: its marks are the point, so nothing is ghosted over them; said (E3), so the
+        // bar's "Model: Ghosted" is never left standing unexplained.
         var own = new Dictionary<NodeId, Value>(s.Results) { [holed.Id] = new ErrorValue("swarf.test", "It failed."), [end.Id] = new ErrorValue(ErrorValue.NotRunCode, "x") };
         var mine = Shown.For(Commands.WithResults(s with { Selected = holed.Id }, graph, own, evaluating: false));
-        Assert.True(mine is null || mine.Context.Count == 0 && mine.ContextNote is null);
+        Assert.True(mine is null || mine.Context.Count == 0 && mine.ContextNote == "the rest of the model isn't ghosted while holed has failed: its marks are what's looked at");
     }
 
     [Fact]

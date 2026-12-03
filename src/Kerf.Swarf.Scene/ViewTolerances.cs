@@ -54,8 +54,5 @@ public static class ViewTolerances
         return (Of(edges.Diagonal), false);
     }
 
-    /// <summary>The shape's mesh for viewing, at <see cref="For"/>'s tolerances.</summary>
-    public static ShapeMesh Mesh(IShape shape) => shape.Triangulate(For(shape).Tolerances);
-
     private static MeshTolerances Of(double diagonal) => new(diagonal > Constants.Tolerance ? diagonal * Deviation / 100 : Sizeless, Angular);
 }

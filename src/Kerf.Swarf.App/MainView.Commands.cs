@@ -347,9 +347,15 @@ public sealed partial class MainView
             new("Isolate the picked faces", "View", Icons.Search, Model.IsolatePicked, Command: "view.isolate"),
             new("Show all faces and shapes", "View", Icons.Search, () => Store.Dispatch(Commands.ShowAll),
                 Description: "Shows the faces peeled away, the bodies hidden, and the shapes ghosted round a focused one.", Command: "view.show-all"),
-            new("The rest of the model, shown or hidden", "View", Icons.Eye, Model.ToggleModelBehind,
-                Description: "Behind a step in the middle of the model, the graph's result as it finally is, ghosted: never picked or measured, " +
-                             "so the step stays what's looked at. Model in the view's bar does the same.", Command: "view.model-behind"),
+            new(RestTitle, "View", Icons.Eye, Model.ToggleModelBehind,
+                Description: "Behind the selected steps, the model as it finally is, Ghosted or Hidden: never picked or measured, so the steps stay " +
+                             "what's looked at. In sketch mode, the model behind the sketch, which keeps a state of its own. Model in the view's bar does the same.",
+                Command: "view.model-behind") { Asks = Model.RestUnavailable },
+            new(GhostLookTitle, "View", Icons.Eye, Model.ShowGhostPanel,
+                Description: "Ghost opacity, Keep colours and a Ghost tint, for the rest of the model and the model behind a sketch: this machine's preferences, " +
+                             "never the file's.", Command: "view.ghost-look"),
+            new(GhostColoursTitle, "View", Icons.Eye, () => Model.GhostLook = Model.GhostLook with { KeepColours = !Model.GhostLook.KeepColours },
+                Description: "Each body's own colour, faded; again for ghosts drawn towards grey, so they read as not the thing worked on.", Command: "view.ghost-keep-colours"),
             new("Focus on the selected shape", "View", Icons.Search, Focus,
                 Description: "One shape of a list or group solid and picked on, the others ghosted round it; again to show them all. " +
                              (_names.Of("view.focus") is { } focusKeys ? $"With a list shown, press {focusKeys} over the shape to focus on." : "With a list shown, point at the shape to focus on first."),
