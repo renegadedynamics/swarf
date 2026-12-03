@@ -3674,7 +3674,9 @@ written inline in an argument.
     theme, recent files), through one hook. **The latest act wins, literally**: a key entry changed in the act being
     kept wins over another window's; one changed earlier that couldn't be saved loses to another window's change saved
     since, and the maker is told. **Whether the preferences are saved is said in one place, the window**, which asks
-    both the store (nothing waiting) and its keys (as saved): "couldn't be saved" once, "saved now" only when both are.
+    both the store (nothing waiting) and its keys (as saved): "couldn't be saved" once, "saved now" only when both are,
+    in its place. An edit from another thread (an assistant, an update) is made on the UI thread, as an assistant's
+    edit of the model is.
     No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
     a race accepted as a maker works in one tab at a time; a tab takes up what another kept as the keys page opens and
     as it keeps a change, having no activation of its own.
