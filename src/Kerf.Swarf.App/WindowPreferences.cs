@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.App;
@@ -9,7 +10,11 @@ namespace Kerf.Swarf.App;
 /// after it the window says whether all is saved (<see cref="MainView.Edited"/>): the store alone can't, as it doesn't
 /// know of the keys' own entries waiting against what was last saved.
 /// </summary>
-internal sealed class WindowPreferences(IPreferences inner, MainView view) : IPreferences
+/// <param name="onUi">Runs an action on the UI thread and waits for it, passing on any exception (Avalonia's
+/// <c>Dispatcher.UIThread.Invoke</c>), as the assistants' workspace does (<c>StoreWorkspace</c>): an edit made from
+/// another thread (an assistant keeping the maker's own rows, an update noted) is made there whole, as the window's
+/// keys and its banner are the UI thread's.</param>
+internal sealed class WindowPreferences(IPreferences inner, MainView view, Action<Action> onUi) : IPreferences
 {
     private int _depth;
 
@@ -31,16 +36,24 @@ internal sealed class WindowPreferences(IPreferences inner, MainView view) : IPr
 
     public T Edit<T>(Func<IPreferences, T> edit)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            // Made on the UI thread, this thread waiting for it; what it throws is thrown here, for the caller to say.
+            T result = default!;
+            onUi(() => result = Edit(edit));
+            return result;
+        }
+
         if (_depth > 0)
         {
             return inner.Edit(edit); // part of the edit under way, which joins the keys once
         }
 
         _depth++;
-        T result;
+        T made;
         try
         {
-            result = inner.Edit(p =>
+            made = inner.Edit(p =>
             {
                 var r = edit(p);
                 view.JoinKeys(p);
@@ -53,6 +66,6 @@ internal sealed class WindowPreferences(IPreferences inner, MainView view) : IPr
         }
 
         view.Edited();
-        return result;
+        return made;
     }
 }
