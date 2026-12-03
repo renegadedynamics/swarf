@@ -48,6 +48,13 @@ public sealed record GhostLook
     /// <summary>What couldn't be read from the preferences, said plainly with what's used instead; null where all could.</summary>
     public string? Problem { get; init; }
 
+    /// <summary>The preferences' keys whose values couldn't be read: written at the next change, with what's drawn, so the
+    /// problem isn't said again next time.</summary>
+    internal IReadOnlySet<string> Unread { get; init; } = NoneUnread;
+
+    // One empty set, so two looks alike are equal.
+    internal static readonly IReadOnlySet<string> NoneUnread = new HashSet<string>();
+
     // The preferences' keys.
     internal const string OpacityKey = "view.ghost-opacity", ColoursKey = "view.ghost-colours", TintKey = "view.ghost-tint";
 
@@ -59,6 +66,7 @@ public sealed record GhostLook
     public static GhostLook Load(IPreferences preferences)
     {
         var problems = new List<string>();
+        var unread = new HashSet<string>(StringComparer.Ordinal);
         var opacity = Usual;
         if (preferences.Get(OpacityKey) is { } o)
         {
@@ -69,6 +77,7 @@ public sealed record GhostLook
             else
             {
                 problems.Add($"the ghost opacity kept, “{o}”, isn't from {Least} to {Most}%, so ghosts are drawn at {Usual}%");
+                unread.Add(OpacityKey);
             }
         }
 
@@ -82,6 +91,7 @@ public sealed record GhostLook
                 break;
             case { } other:
                 problems.Add($"how ghosts are coloured, “{other}”, isn't one Swarf knows, so they're drawn towards grey");
+                unread.Add(ColoursKey);
                 break;
         }
 
@@ -95,22 +105,38 @@ public sealed record GhostLook
                 break;
             case { } other:
                 problems.Add($"the ghost tint kept, “{other}”, isn't one Swarf has, so ghosts have no tint");
+                unread.Add(TintKey);
                 break;
         }
 
         return new GhostLook
         {
-            Opacity = opacity, KeepColours = keep, Tint = tint,
+            Opacity = opacity, KeepColours = keep, Tint = tint, Unread = unread.Count == 0 ? NoneUnread : unread,
             Problem = problems.Count == 0 ? null : $"Ghosts: {string.Join("; ", problems)}.",
         };
     }
 
-    /// <summary>Keeps how ghosts look in the preferences, as one change: the tint by its key, which lasts, not its name.</summary>
-    public void Save(IPreferences preferences) => preferences.Edit(p =>
+    /// <summary>
+    /// Keeps how ghosts look in the preferences, as one change merged with what's kept now: only what differs from
+    /// <paramref name="was"/> (the look this window read or last wrote) is written, so another window's change of
+    /// another setting stands. The tint by its key, which lasts, not its name.
+    /// </summary>
+    public void Save(IPreferences preferences, GhostLook was) => preferences.Edit(p =>
     {
-        p.Set(OpacityKey, Opacity.ToString(CultureInfo.InvariantCulture));
-        p.Set(ColoursKey, KeepColours ? "keep" : "grey");
-        p.Set(TintKey, Tint?.Key ?? "none");
+        if (Opacity != was.Opacity || was.Unread.Contains(OpacityKey))
+        {
+            p.Set(OpacityKey, Opacity.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (KeepColours != was.KeepColours || was.Unread.Contains(ColoursKey))
+        {
+            p.Set(ColoursKey, KeepColours ? "keep" : "grey");
+        }
+
+        if (Tint != was.Tint || was.Unread.Contains(TintKey))
+        {
+            p.Set(TintKey, Tint?.Key ?? "none");
+        }
     });
 
     /// <summary>A ghost drawn as this look says, over <paramref name="grey"/> (the theme's grey for it): towards grey, or its

@@ -78,11 +78,14 @@ public sealed partial class MainView
     /// <summary>How ghosts look, as the palette and the menus call it.</summary>
     internal const string GhostLookTitle = "How ghosts look…";
 
+    /// <summary>Keep colours or towards grey, as the palette and the menus call it.</summary>
+    internal const string GhostColoursTitle = "Ghosts: keep colours, or towards grey";
+
     /// <summary>The view's own menu, over empty space.</summary>
     internal static readonly string[][] ViewOwnMenu =
     [
         ["Fit the model in the view", "Fit the selection in the view", "Level the view", "Previous view", "Next view"],
-        ["Orthographic or perspective", "Hidden edges dashed, or not", RestTitle, GhostLookTitle, "Show all faces and shapes", "Hide or show what's picked"],
+        ["Orthographic or perspective", "Hidden edges dashed, or not", RestTitle, GhostLookTitle, GhostColoursTitle, "Show all faces and shapes", "Hide or show what's picked"],
         ["Section, on or off", "Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
         ["Print checks: will it print?", CheckFitTitle],
     ];

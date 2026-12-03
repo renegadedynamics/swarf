@@ -33,6 +33,9 @@ public sealed partial class ModelView
 
     private static readonly ConditionalWeakTable<ModelShape, Dictionary<string, Task<SceneItem>>> ContextItems = new();
 
+    // The rest of the model's body maps, made with its meshes off the UI thread: what Keep colours reads, never making one.
+    private static readonly ConditionalWeakTable<ModelShape, BodyMap> ContextMaps = new();
+
     /// <summary>For tests: whether meshing a shape for the rest of the model fails, as Kerf's triangulation might.</summary>
     internal static Func<ModelShape, bool>? FailMeshing { get; set; }
 
@@ -60,6 +63,10 @@ public sealed partial class ModelView
     private List<string> _lostSaid = [];
     private (Core.Graphs.NodeId?, Core.Graphs.Graph)? _lostFor;
 
+    /// <summary>The rest of the model's bodies, as Keep colours draws them, each by its item's id without the ghost's
+    /// suffix (so a body has the same colour ghosted and solid); none while drawn towards grey.</summary>
+    public BodyList GhostBodies { get; private set; } = BodyList.None;
+
     /// <summary>The bodies drawn solid, as the list beside the view has them.</summary>
     public BodyList BodiesShown => _bodies;
 
@@ -81,15 +88,36 @@ public sealed partial class ModelView
     public GhostLook GhostLook
     {
         get => _ghostLook;
-        set
-        {
-            _ghostLook = value with { Problem = null }; // what the maker chose is what's kept, read or not before
-            if (_preferences is { } preferences)
-            {
-                _ghostLook.Save(preferences);
-            }
+        set => SetLook(value, keep: true);
+    }
 
-            ShowGhostLook();
+    // The look as last read from or written to the preferences: what a change is a change of, so only what the maker
+    // changed is written, never what this window read at first over another window's later change.
+    private GhostLook _keptLook = new();
+
+    // Whether the opacity was dragged and not yet kept.
+    private bool _opacityPending;
+
+    /// <summary>Draws a look at once; keeps it (only what differs from what was kept) unless it is a drag going on.</summary>
+    private void SetLook(GhostLook value, bool keep)
+    {
+        _ghostLook = value with { Problem = null, Unread = GhostLook.NoneUnread }; // what the maker chose is what's drawn, read or not before
+        _opacityPending = !keep;
+        if (keep && _preferences is { } preferences)
+        {
+            _ghostLook.Save(preferences, _keptLook);
+            _keptLook = _ghostLook;
+        }
+
+        ShowGhostLook();
+    }
+
+    /// <summary>Keeps a dragged opacity, once, when the drag ends or a key has moved it.</summary>
+    private void KeepOpacity()
+    {
+        if (_opacityPending)
+        {
+            SetLook(_ghostLook, keep: true);
         }
     }
 
@@ -144,11 +172,16 @@ public sealed partial class ModelView
         AutomationProperties.SetLabeledBy(_ghostOpacity, opacityLabel);
         _ghostOpacity.PropertyChanged += (_, e) =>
         {
-            if (e.Property == RangeBase.ValueProperty && !_showingGhostLook)
+            if (e.Property == RangeBase.ValueProperty && !_showingGhostLook && (int)Math.Round(_ghostOpacity.Value) != _ghostLook.Opacity)
             {
-                GhostLook = _ghostLook with { Opacity = (int)Math.Round(_ghostOpacity.Value) };
+                // Drawn as it moves; kept once, when let go or moved by a key, never a write for every step of a drag.
+                SetLook(_ghostLook with { Opacity = (int)Math.Round(_ghostOpacity.Value) }, keep: false);
             }
         };
+        _ghostOpacity.AddHandler(Thumb.DragCompletedEvent, (_, _) => KeepOpacity(), handledEventsToo: true);
+        _ghostOpacity.AddHandler(PointerReleasedEvent, (_, _) => KeepOpacity(), handledEventsToo: true);
+        _ghostOpacity.AddHandler(KeyUpEvent, (_, _) => KeepOpacity(), handledEventsToo: true);
+        _ghostOpacity.LostFocus += (_, _) => KeepOpacity();
         _ghostColours = new CheckBox { Name = "GhostKeepColours", Content = "Keep colours", FontSize = Tokens.TextSmall };
         ToolTip.SetTip(_ghostColours, "Each body's own colour, faded. Off, ghosts are drawn towards grey, so they read as not the thing worked on whatever their colour.");
         _ghostColours.IsCheckedChanged += (_, _) =>
@@ -245,6 +278,11 @@ public sealed partial class ModelView
             control.IsChecked = ghosted;
             AutomationProperties.SetName(control, ReferenceEquals(control, _modelBehind) ? $"Model: the model behind the sketch, {said}" : $"Model: the rest of the model, {said}");
             var here = ReferenceEquals(control, _modelBehind) == (s.Sketching is not null);
+            if (ReferenceEquals(control, _modelBehindView))
+            {
+                control.IsVisible = here; // in sketch mode only the sketch's own: never a state sketch mode doesn't show
+            }
+
             control.IsEnabled = !here || why is null;
             var keys = ReferenceEquals(control, _modelBehind) ? Keys.InSketchMode("view.model-behind") : Keys.Of("view.model-behind");
             if (here && why is not null)
@@ -287,7 +325,10 @@ public sealed partial class ModelView
                         }
 
                         var item = SceneItem.FromMesh(other.Id, await Meshes.GetValue(shape, p => Task.Run(() => p.Triangulate())));
-                        _ = BodyMap.Of(shape); // its bodies, for Keep colours, worked out here rather than on the UI thread
+                        // Its bodies and their prints, for Keep colours, worked out here and never on the UI thread.
+                        var map = BodyMap.Of(shape);
+                        _ = map.Prints;
+                        ContextMaps.AddOrUpdate(shape, map);
                         return item;
                     });
                     byId[other.Id] = made;
@@ -333,7 +374,7 @@ public sealed partial class ModelView
     private void ShowBodies(Shown? shown)
     {
         var s = _store.State;
-        var list = shown is null || s.Sketching is not null ? BodyList.None : State.Bodies.Of(s, shown, _bodies);
+        var list = shown is null || s.Sketching is not null ? BodyList.None : State.Bodies.Of(s, shown, Known(_bodies, GhostBodies));
         _bodies = list;
         if ((s.Selected, s.Graph) != _lostFor)
         {
@@ -365,18 +406,26 @@ public sealed partial class ModelView
             viewer[group.Key] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, group.Where(b => b.Hidden).Select(b => b.Index).ToHashSet());
         }
 
-        // Keep colours (E3): the rest of the model's bodies each in its own colour, faded, as they are drawn solid when the
-        // end is selected (in Kerf's order, the palette's in turn); one body alone keeps the plain colour, as a lone one does.
-        if (_ghostLook.KeepColours && shown is { Context.Count: > 0 })
+        // Keep colours (E3): the rest of the model's bodies each in its own colour, the colour it has solid, known again by
+        // the same rule as the bodies drawn solid (Bodies.Of), so an edit that reorders them doesn't swap their colours.
+        // Its items named as the end's own (the ghost's suffix taken off), so a body is the same body ghosted and solid.
+        if (_ghostLook.KeepColours && shown is { Context.Count: > 0 } &&
+            shown.Context.All(c => ContextMaps.TryGetValue(c.Shape, out _)))
         {
-            var maps = shown.Context.Select(c => (c.Id, Map: BodyMap.Of(c.Shape))).ToList();
-            if (maps.Sum(m => m.Map.Count) > 1)
+            var mapped = shown.Context.Select(c => (Item: c with { Id = c.Id[..^State.Shown.ContextSuffix.Length] }, Map: ContextMaps.TryGetValue(c.Shape, out var m) ? m : null!)).ToList();
+            var bare = s with { View = s.View with { HiddenBodies = [] } }; // hiding is the solid view's, never the ghost's
+            GhostBodies = State.Bodies.Of(bare, mapped, Known(_bodies, GhostBodies));
+            foreach (var (item, map) in mapped)
             {
-                var next = 0;
-                foreach (var (id, map) in maps)
+                var colours = new int[map.Count];
+                foreach (var b in GhostBodies.Bodies.Where(b => b.Item == item.Id))
                 {
-                    viewer[id] = new ItemBodies(map.Faces, map.Edges, map.Vertices, [.. Enumerable.Range(next, map.Count)], new HashSet<int>());
-                    next += map.Count;
+                    colours[b.Index] = b.Colour;
+                }
+
+                if (colours.Any(c => c >= 0))
+                {
+                    viewer[item.Id + State.Shown.ContextSuffix] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, new HashSet<int>());
                 }
             }
         }
@@ -390,6 +439,11 @@ public sealed partial class ModelView
         _showAll.IsVisible = o.Peeled.Count > 0 || o.Focus is not null || list.Bodies.Any(b => b.Hidden);
         ListBodies(list);
     }
+
+    // The bodies known before, for their colours: those last drawn solid first, then those last ghosted, so a body keeps
+    // its colour whichever way it was last seen.
+    private static BodyList Known(BodyList solid, BodyList ghosted) =>
+        ghosted.Bodies.Count == 0 ? solid : new BodyList([.. solid.Bodies, .. ghosted.Bodies], [], []);
 
     private static bool Same(ItemBodies a, ItemBodies b) =>
         ReferenceEquals(a.FaceBody, b.FaceBody) && a.Colours.SequenceEqual(b.Colours) && a.Hidden.SetEquals(b.Hidden);

@@ -354,7 +354,7 @@ public sealed partial class MainView
             new(GhostLookTitle, "View", Icons.Eye, Model.ShowGhostPanel,
                 Description: "Ghost opacity, Keep colours and a Ghost tint, for the rest of the model and the model behind a sketch: this machine's preferences, " +
                              "never the file's.", Command: "view.ghost-look"),
-            new("Ghosts: keep colours, or towards grey", "View", Icons.Eye, () => Model.GhostLook = Model.GhostLook with { KeepColours = !Model.GhostLook.KeepColours },
+            new(GhostColoursTitle, "View", Icons.Eye, () => Model.GhostLook = Model.GhostLook with { KeepColours = !Model.GhostLook.KeepColours },
                 Description: "Each body's own colour, faded; again for ghosts drawn towards grey, so they read as not the thing worked on.", Command: "view.ghost-keep-colours"),
             new("Focus on the selected shape", "View", Icons.Search, Focus,
                 Description: "One shape of a list or group solid and picked on, the others ghosted round it; again to show them all. " +

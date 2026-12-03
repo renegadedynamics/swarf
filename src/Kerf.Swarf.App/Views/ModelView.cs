@@ -1145,6 +1145,7 @@ public sealed partial class ModelView : UserControl
         _surroundings = Surroundings.Load(preferences);
         ShowSurroundings();
         _ghostLook = GhostLook.Load(preferences);
+        _keptLook = _ghostLook;
         ShowGhostLook();
     }
 
@@ -2422,6 +2423,12 @@ public sealed partial class ModelView : UserControl
             parts.Insert(0, kept);
         }
 
+        // How ghosts look, where the preferences couldn't be read: said where it's seen, not only in the Ghosts panel.
+        if (_ghostLook.Problem is { } look)
+        {
+            parts.Insert(0, look);
+        }
+
         PictureStatus(parts);
 
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
@@ -2430,7 +2437,7 @@ public sealed partial class ModelView : UserControl
         // The view described as the status line says it: what is shown, picked and measured. One source, so the two agree.
         DescribeView();
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
-                                                    : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
+                                                    : _surroundings.Problem is not null || _ghostLook.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
     }
 
     /// <summary>What the view is called for assistive technology: it is drawn, so it is one thing to a screen reader,

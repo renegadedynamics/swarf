@@ -435,8 +435,28 @@ public sealed class KeyTable
         return keys.Length > 0 ? keys : null;
     }
 
-    /// <summary>Where sketch mode's keys are looked up, with the model's focus: sketch mode's own first, then the view's.</summary>
-    public static KeyLookup InSketchMode { get; } = new([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false);
+    /// <summary>The contexts a press is looked up in, most particular first: sketching while sketch mode is on; the view
+    /// while the model has the focus; then everywhere. The one rule the window's handler (<see cref="MainView.Lookup"/>)
+    /// and words about a mode both use.</summary>
+    public static KeyLookup Where(bool sketching, bool modelFocused, bool backspaceDeletes = false, bool viewFocused = false)
+    {
+        List<KeyContext> contexts = [];
+        if (sketching)
+        {
+            contexts.Add(KeyContext.Sketching);
+        }
+
+        if (modelFocused)
+        {
+            contexts.Add(KeyContext.View);
+        }
+
+        contexts.Add(KeyContext.Everywhere);
+        return new KeyLookup(contexts, modelFocused, backspaceDeletes, viewFocused);
+    }
+
+    /// <summary>Where sketch mode's keys are looked up, with the model's focus, by the window's own rule.</summary>
+    public static KeyLookup InSketchMode { get; } = Where(sketching: true, modelFocused: true);
 
     /// <summary>A command's keys as the set chosen gives them, before the maker's changes: what Put back puts back.</summary>
     public string? SetKeys(string command, KeyLabels? labels = null)
