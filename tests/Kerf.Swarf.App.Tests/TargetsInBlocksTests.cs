@@ -57,7 +57,8 @@ public sealed class TargetsInBlocksTests
 
         var settled = await Settled(s);
         Assert.Equal(volume, Volume(settled, loop), 6);
-        Assert.Empty(Assert.IsType<PartValue>(settled.ResultOf(loop)).Warnings);
+        // Each pass's selection is remembered as the run made it, which is noted, not warned (C14): no warning beside that.
+        Assert.DoesNotContain(Assert.IsType<PartValue>(settled.ResultOf(loop)).Warnings, w => !w.Note);
     }
 
     [Theory]

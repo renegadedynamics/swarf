@@ -187,8 +187,10 @@ public sealed class SeveralSelectedTests
                 // What a delete does (Deleting.Plan), byte for byte. (The command then names, once, any node a row must
                 // now name, D1; one at a time, each step names one, and a node named and then deleted leaves its name in
                 // what a missing input says it was, where all at once says what it is, "the Box it used".)
-                var written = GraphFile.Write(Deleting.Plan(graph, Registry, set)!.After);
-                var writtenApart = GraphFile.Write(set.Reverse().Aggregate(graph, (g, id) => Deleting.Plan(g, Registry, id)!.After));
+                // Each through the one structural pass every edit makes (Cases.Kept, C14), as the commands put it: a way into
+                // a call deleted goes there.
+                var written = GraphFile.Write(Cases.Kept(Deleting.Plan(graph, Registry, set)!.After));
+                var writtenApart = GraphFile.Write(set.Reverse().Aggregate(graph, (g, id) => Cases.Kept(Deleting.Plan(g, Registry, id)!.After)));
                 if (written != writtenApart && Environment.GetEnvironmentVariable("SEVERAL_DIFF") is { } diff)
                 {
                     File.WriteAllText(diff + ".apart", writtenApart);
