@@ -101,6 +101,37 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.17
+
+*3 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 41aa2c690, which adds to offline.16
+analytic loose boxes that enclose their arcs (decision 12601): a torus's tube by a polygon about it, where OCCT took
+eight points on it and fell short of a tilted torus; a sphere over a range past a pole by the sphere it covers; a cone's
+end circle near its apex as an arc; angles more than a turn from zero reduced exactly; and a face flagged natural taken
+for its surface's whole range only where its pcurves are proved within it. No public API, diagnostic code or message
+changed (every class that changed is internal). Swarf compiled unchanged, with no warnings. What changed in Swarf:*
+
+- *No code, and nothing a test pins. Only loose boxes move, of tori, spheres and cones; optimal boxes move by rounding
+  at most (1.5e-14), and no whole box of a sample or of NIST's CTC-02 and CTC-05 moves.*
+- *A wrong result is gone: a torus turned off the axes (a round edge filleted on a part turned at an angle) could have a loose
+  box short of its face. A rod of radius 10 with both ends rounded by 2, turned 45° about x and 30° about y, was 0.11
+  short in x on offline.16; it now holds the face by 0.18, checked against the torus on a refined grid over the face.
+  Check fit clears a pair, unmeasured, when the bodies' loose boxes are farther apart than the least gap, so on
+  offline.16 it could have cleared a pair whose nearest part was such a fillet. Tilted tori's loose boxes grow by up to
+  0.48; tori that don't go round their whole tube (fillets, O-ring grooves, CTC-05's) are tighter by up to 4.9, every
+  side still holding the face.*
+- *Meshes don't change. Swarf's view (`Triangulate()`) and its STL export mesh at an absolute deflection, which BRepMesh
+  doesn't take from the loose box: every sample with a torus (eight graphs) meshes to the same triangles, and its STL
+  is the same to the byte. Only the assistant's pictures, meshed at a thousandth of the loose box's size, can move; one
+  sample's deflection moved by 1% (0.0539 to 0.0545 mm), with the same triangles.*
+- *No step of Swarf's is clearly slower. Run on offline.16 and offline.17 alternately, medians: the 82 sample graphs (six runs
+  each) take what they took, evaluating 12.6 to 12.5 s in all, Check fit 14.7 to 12.7 s; NIST CTC-02 beside a box (three
+  runs each) evaluates in 62.6 to 61.6 s and Check fit takes 180 to 173 s; CTC-05, the file with tori (twenty runs each),
+  evaluates in 245 to 240 ms, its print checks take 13.0 to 12.3 s and Check fit 732 to 718 ms. Three runs had made
+  CTC-05's print checks look 0.3 s slower; the twenty didn't bear it out. One graph is left unsettled:
+  thread-an-m8-bolt, run alone twenty times each, evaluates in 4.20 s by median on offline.16 and 4.97 s on offline.17,
+  but its fastest runs are equal (4.03 and 4.00 s), offline.17's runs are the more scattered, and the three passes had it
+  0.1 s faster; it has no torus, sphere past a pole or cone at its apex, so this looks like the machine's load.*
+
 ## Taking Kerf 0.10.0-offline.16
 
 *2 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 06fe3e939, which adds to offline.15
