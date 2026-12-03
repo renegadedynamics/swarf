@@ -69,6 +69,22 @@ public sealed class TravelFileTests
             found[$"{model.Name}, {label}"] = ("", Hash(CSharpExport.Export(edited)));
         }
 
+        // Shown apart from the figures written again (the code review): each file is b79924bc's but for its draft, and each
+        // code is b79924bc's but for Swarf's Expectation it carries (checked once on 3 December 2026 with Expectation as
+        // it was: every code figure that carries it came back as b79924bc's, and those that don't are b79924bc's as they
+        // stand), so the code without it is held to its own figure.
+        var stripped = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in new[] { "bracket", "hole-plate", "spacer", "sketched-link", "constrained-link" })
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(Root(), name + ".swarf"), Token));
+            Assert.Equal(Before[name], Hash(GraphFile.Write(graph).Replace($"\"draft\": {GraphFile.Draft}", "\"draft\": 34", StringComparison.Ordinal)));
+            var results = await new Evaluator().Evaluate(graph, Token);
+            var code = CSharpExport.Export(graph, results: results);
+            stripped[name] = Hash(Without(code));
+        }
+
+        Assert.True(stripped.All(p => WithoutExpectation[p.Key] == p.Value), "Without Expectation: " + string.Join(", ", stripped.Select(p => $"[\"{p.Key}\"] = \"{p.Value}\"")));
+
         var said = string.Join("\n", found.Select(f => $"[\"{f.Key}\"] = (\"{f.Value.File}\", \"{f.Value.Code}\"),"));
         Assert.True(AtB79924bc.Count == found.Count && found.All(f => AtB79924bc.TryGetValue(f.Key, out var was) && was == f.Value),
             $"The files or the code differ from b79924bc's:\n{said}");
@@ -92,6 +108,35 @@ public sealed class TravelFileTests
     {
         var results = await new Evaluator().Evaluate(graph, Token);
         return (Hash(GraphFile.Write(graph)), Hash(CSharpExport.Export(graph, results: results)));
+    }
+
+    // b79924bc's file figures, before draft 35.
+    private static readonly Dictionary<string, string> Before = new(StringComparer.Ordinal)
+    {
+        ["bracket"] = "9D6A693830B39A23", ["constrained-link"] = "FCBE76D46F4B174D", ["hole-plate"] = "F8E0870B79A89C13",
+        ["sketched-link"] = "00900CAB37BE3D21", ["spacer"] = "B56A11F5D0A6F600",
+    };
+
+    // The code's figures without the Expectation class it carries (Without).
+    private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
+    {
+        ["bracket"] = "23C698A5B6C34584", ["constrained-link"] = "D982E2093ABDFAF8", ["hole-plate"] = "686C2FE309547E92",
+        ["sketched-link"] = "8D6BC9616700C08B", ["spacer"] = "62EE0F423766D6B5",
+    };
+
+    // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
+    // has one.
+    private static string Without(string code)
+    {
+        var at = code.IndexOf("    private static class Selections", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return code;
+        }
+
+        var from = code.LastIndexOf("\n    /// <summary>", at, StringComparison.Ordinal);
+        var to = code.IndexOf("\n    }\n", at, StringComparison.Ordinal) + "\n    }\n".Length;
+        return code[..from] + code[to..];
     }
 
     private static string Hash(string text) =>

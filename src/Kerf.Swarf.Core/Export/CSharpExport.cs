@@ -557,11 +557,13 @@ public static class CSharpExport
 
             // A selection outside every loop and function that remembers nothing isn't checked either, said in every case
             // (the code review), never only beside others that are.
-            if (SelectionsNotRemembered && selects)
+            if (SelectionsNotRemembered && Remembered.Count > 0)
             {
-                s.AppendLine(Remembered.Count > 0
-                    ? "// Some of its selections remember nothing in Swarf, so those aren't checked against anything."
-                    : "// None of its selections remembers what it selected when it was made, so none is checked against it.");
+                s.AppendLine("// Some of its selections remember nothing in Swarf, so those aren't checked against anything.");
+            }
+            else if (selects && Remembered.Count == 0 && (SelectionsNotRemembered || !SelectionsUnchecked))
+            {
+                s.AppendLine("// None of its selections remembers what it selected when it was made, so none is checked against it.");
             }
 
             var said = results is null ? [] : _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
