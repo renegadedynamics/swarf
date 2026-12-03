@@ -803,6 +803,9 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 
 ### 24. How close the nearest other answer of a sketch is
 
+*Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, so a sketch whose other answer lies close is said,
+never quietly either. A Kerf lane from here (C5).
+
 - **What:** with a solved sketch, the distance to its nearest other answer, or a warning where one lies within a stated
   distance (as `sketching.ambiguous` does now only within the solve's tolerance).
 - **Why:** Swarf follows model edges step by step and can't tell apart two answers closer than 0.01 mm; a sketch whose
@@ -999,6 +1002,9 @@ is the history.
   each a closed `Kerf.Sketching` ellipse edge; `MakeRegions` of the 100 edges gives 1123 faces in about 0.6 s.
 ### 36. An entity held as a moved, turned or offset image of another, in the solve
 
+*Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, and Swarf's pattern and offset copies take part
+in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf's side.
+
 - **What:** constraints that hold one entity as an exact image of another under a transform the sketch knows:
   `Translated(id, copy, original, step, k)` (each point of `copy` is the same point of `original` moved by k times the
   vector of a line `step`, or of a length and an angle that are dimensions), `Rotated(id, copy, original, centre, angle, k)`
@@ -1043,6 +1049,9 @@ is the history.
 - *Raised 22 November 2026 (phase 3, Import).*
 
 ### 38. Booleans and measuring with a mesh
+
+*Before 1.0* (owner, 3 December 2026): an STL is cut, joined and measured as a solid is, not only a reference to
+work against. Built as a Kerf lane from here (C5).
 
 - **What:** a way to cut, join or intersect a solid with a closed mesh (a face of triangles with no surface, as
   `ImportStl` gives), or a fast, exact conversion of a closed mesh to a solid that merges coplanar triangles as it builds
