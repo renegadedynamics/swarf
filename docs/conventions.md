@@ -463,6 +463,7 @@ no size, and says nothing (Swarf's request 66).
   inspector and Measure give the size as unknown; the assistant is told where the part lies is unknown, and a picture
   drawn by the edges' extent says so; Check fit clears no pair by such a box and draws none; the face on the bed isn't
   turned onto by it, and an export turned for printing is set down by its mesh, or refused as STEP; a guide isn't drawn;
+  a face of it picked is offered its rules but the one by its box's middle, and placing by or against it is refused;
   two such bodies are told apart by the rest of their prints, never by equal boxes.
 - **A node whose result is such a part says so on its value** (`swarf.box-unknown`, a warning), so every head shows it.
   It gives way to Kerf's own warning when request 66 is answered.
