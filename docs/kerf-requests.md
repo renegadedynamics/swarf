@@ -960,6 +960,9 @@ is the history.
 
 ### 38. Booleans and measuring with a mesh
 
+*Before 1.0* (owner, 3 December 2026): an STL is cut, joined and measured as a solid is, not only a reference to
+work against. Built as a Kerf lane from here (C5).
+
 - **What:** a way to cut, join or intersect a solid with a closed mesh (a face of triangles with no surface, as
   `ImportStl` gives), or a fast, exact conversion of a closed mesh to a solid that merges coplanar triangles as it builds
   (OCCT's `StlAPI_Reader` with sewing, or `BRepBuilderAPI_MakePolygon` faces sewn and unified), and `Area`, `Volume` and

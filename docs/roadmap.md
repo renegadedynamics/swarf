@@ -851,7 +851,7 @@ Beside it, in the lanes it leaves free:
   arcs, circles, ellipses, Béziers and B-splines as splines of their own points), its ends joined where the file's meet
   and its exactly level or upright lines held so, its holes still holes (the sketch's new **Faces from**, Every closed
   path, which a sketch drawn by hand takes too), checked against the drawing before it is given, and said no longer to
-  follow its file. *Not yet:* a mesh in a Boolean (request 38); an elliptical arc in a sketch (so a drawing with one
+  follow its file. *Not yet:* a mesh in a Boolean (request 38; **before 1.0**, owner, 3 December 2026, a Kerf lane); an elliptical arc in a sketch (so a drawing with one
   isn't made editable); a drawing whose open line crosses a face made editable; tracing a picture automatically; a 3MF's bodies hidden one by one in the view
   (a mesh is one item; made solids, they are bodies); a watch of files kept by path while the document is
   open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
