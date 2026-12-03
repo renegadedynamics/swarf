@@ -585,7 +585,7 @@ public sealed class SelectorTextTests
         // pass. Each pass warns of its own, and what is made from the loop says it once.
         await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
         await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), name: "drilled", after: "bore", cancellationToken: Token);
-        Assert.Contains("this selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
+        Assert.Contains("selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
         var one = await tools.Remember("eased", @case: "stepped", cancellationToken: Token);
         Assert.Contains("remembered anew in pass 1 of stepped", one, StringComparison.Ordinal);
     }
