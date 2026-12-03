@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Viewer;
 using Xunit;
@@ -27,12 +28,13 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
 
     private static KeyChord K(string text) => KeyChord.Parse(text) ?? throw new InvalidOperationException(text);
 
-    private async Task<(Window Window, MainView View)> Open()
+    private Task<(Window Window, MainView View)> Open() => Open(new FilePreferences(_folder), KeyHead.Desktop);
+
+    private static async Task<(Window Window, MainView View)> Open(IPreferences preferences, KeyHead head)
     {
-        var preferences = new FilePreferences(_folder);
         preferences.Set("welcome-seen", "yes");
         preferences.Set(FirstRun.ProgramPreference, "answered");
-        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { Head = KeyHead.Desktop, Platform = KeyPlatform.Windows };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { Head = head, Platform = KeyPlatform.Windows };
         view.UsePreferences(preferences);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -125,6 +127,9 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         await Settle(windowA, a);
         Assert.True(a.Model.Session.Navigation.ReverseZoom);
         Assert.Contains("From another Swarf window", a.Model.Note, StringComparison.Ordinal);
+        // Named for what changed there, not the preset, which didn't.
+        Assert.Contains("the wheel zooming the other way", a.Model.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("mouse", a.Model.Note, StringComparison.Ordinal);
 
         // The same setting changed in both: the later wins, and is said.
         a.Steer(a.Model.Session.Navigation with { Preset = Navigation.Find("onshape")! });
@@ -149,5 +154,139 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         Assert.Single(Banners(a).Split(" | "), t => t.Contains("couldn't be read", StringComparison.Ordinal));
         Assert.Equal(before, File.ReadAllText(file));
         windowA.Close();
+    }
+
+    // Two windows over one file (the desktop), or two browser tabs over one store read live.
+    private async Task<((Window Window, MainView View) A, (Window Window, MainView View) B)> Two(bool browser)
+    {
+        if (!browser)
+        {
+            return (await Open(), await Open());
+        }
+
+        var shared = new MemoryPreferences();
+        return (await Open(shared, KeyHead.Browser), await Open(shared, KeyHead.Browser));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Keeping_a_key_or_a_mouse_setting_says_what_came_from_another_window_with_it(bool browser)
+    {
+        var ((windowA, a), (windowB, b)) = await Two(browser);
+        a.KeepKeys(a.Keys.WithSet(KeySets.Find("fusion")!));
+        a.Steer(a.Model.Session.Navigation with { Preset = Navigation.Find("onshape")! });
+
+        // B, never activated, keeps a key of its own: it has A's keys and mouse with it, and says so.
+        b.KeepKeys(b.Keys.Give("view.peel", KeyContext.View, K("Shift+P"), add: true));
+        await Settle(windowB, b);
+        Assert.Equal("fusion", b.Keys.Set);
+        Assert.Equal("onshape", b.Model.Session.Navigation.Preset.Key);
+        Assert.Contains("From another Swarf window", b.Model.Note, StringComparison.Ordinal);
+        Assert.Contains("keys as in Fusion", b.Model.Note, StringComparison.Ordinal);
+        Assert.Contains("the mouse as in Onshape", b.Model.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("Peel", b.Model.Note, StringComparison.Ordinal); // its own change isn't from elsewhere
+
+        // A steers, having B's key with it.
+        a.Steer(a.Model.Session.Navigation with { ReverseZoom = true });
+        await Settle(windowA, a);
+        Assert.Contains("Shift+P", a.Keys.Shown("view.peel") ?? "", StringComparison.Ordinal);
+        Assert.Contains("From another Swarf window", a.Model.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("zooming", a.Model.Note, StringComparison.Ordinal); // its own change isn't from elsewhere
+
+        // B resets to the set, not having A's latest: what A kept since stays, and is said.
+        a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+        b.KeepKeys(b.Keys.ResetAll());
+        await Settle(windowB, b);
+        Assert.Contains("Shift+J", b.Keys.Shown("view.fit") ?? "", StringComparison.Ordinal);
+        Assert.Contains("From another Swarf window", b.Model.Note, StringComparison.Ordinal);
+        Assert.DoesNotContain("Shift+P", b.Keys.Shown("view.peel") ?? "", StringComparison.Ordinal); // its own reset
+        windowA.Close();
+        windowB.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_change_that_couldnt_be_saved_isnt_put_back_on_activation_nor_said_to_come_from_another_window()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // a folder made read-only by its mode: the Mac and Linux
+        }
+
+        var (window, view) = await Open();
+        File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            view.KeepKeys(view.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+            view.Steer(view.Model.Session.Navigation with { ReverseZoom = true });
+            view.TakeUpKeys();
+            await Settle(window, view);
+            Assert.Contains("Shift+J", view.Keys.Shown("view.fit") ?? "", StringComparison.Ordinal);
+            Assert.True(view.Model.Session.Navigation.ReverseZoom);
+            Assert.DoesNotContain("From another Swarf window", view.Model.Note ?? "", StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        // Writable again, the next change writes them too.
+        view.KeepKeys(view.Keys.Give("view.peel", KeyContext.View, K("Shift+P"), add: true));
+        await Settle(window, view);
+        var kept = new FilePreferences(_folder);
+        var keys = KeyTable.Read(kept, KeyPlace.Default).Table;
+        Assert.Contains("Shift+J", keys.Shown("view.fit") ?? "", StringComparison.Ordinal);
+        Assert.Contains("Shift+P", keys.Shown("view.peel") ?? "", StringComparison.Ordinal);
+        Assert.Equal("yes", kept.Get("view.zoom-reversed"));
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_key_given_to_two_commands_in_two_windows_is_the_later_givers_and_the_banner_says_so(bool fitFirst)
+    {
+        var (windowA, a) = await Open();
+        var (windowB, b) = await Open();
+        var (first, second) = fitFirst ? ("view.fit", "view.peel") : ("view.peel", "view.fit");
+        a.KeepKeys(a.Keys.Give(first, KeyContext.View, K("Shift+K"), add: true));
+        b.KeepKeys(b.Keys.Give(second, KeyContext.View, K("Shift+K"), add: true));
+        await Settle(windowB, b);
+        Assert.Contains("Shift+K", b.Keys.Shown(second) ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("Shift+K", b.Keys.Shown(first) ?? "", StringComparison.Ordinal);
+        Assert.Contains("was given Shift+K in the view in another Swarf window", Banners(b), StringComparison.Ordinal);
+        windowA.Close();
+        windowB.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Forget_forgets_only_the_keys_that_couldnt_be_read_the_page_showed()
+    {
+        var (windowA, a) = await Open();
+        var kept = new FilePreferences(_folder);
+        kept.Set(KeyTable.UnreadPreference, "first");
+        a.ShowKeys();
+        await Settle(windowA, a);
+        // Another window sets more aside meanwhile.
+        new FilePreferences(_folder).Edit(p => KeyTable.PutUnreadAside(p, "second"));
+        a.GetVisualDescendants().OfType<Button>().Single(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Forget the keys that couldn't be read")
+         .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(windowA, a);
+        Assert.Equal("second", new FilePreferences(_folder).Get(KeyTable.UnreadPreference));
+        windowA.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_preset_swarf_hasnt_got_is_replaced_only_where_no_other_window_chose_one_meanwhile()
+    {
+        var kept = new FilePreferences(_folder);
+        kept.Set("view.navigation", "nonesuch");
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { Head = KeyHead.Desktop, Platform = KeyPlatform.Windows };
+        var preferences = new FilePreferences(_folder);
+        new FilePreferences(_folder).Set("view.navigation", "fusion"); // chosen in another window after this one read
+        preferences.Set("welcome-seen", "yes");
+        view.UsePreferences(preferences);
+        Assert.Equal("fusion", new FilePreferences(_folder).Get("view.navigation"));
+        Assert.Equal("fusion", view.Model.Session.Navigation.Preset.Key);
     }
 }

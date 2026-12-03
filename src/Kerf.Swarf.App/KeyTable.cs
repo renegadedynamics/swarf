@@ -65,11 +65,29 @@ public sealed record KeyRow(KeyChord Chord, KeyContext Context, string Command, 
 /// written here.</summary>
 public sealed record KeyChange(string Command, KeyContext Context, IReadOnlyList<KeyChord> Add, IReadOnlyList<KeyChord> Remove);
 
-/// <summary>A command's keys in a context changed in this window and, meanwhile, in another Swarf window (C15). Where
-/// <paramref name="Replaced"/>, the other window's change was replaced by this one's, the later: <paramref name="Before"/>
-/// are the keys it gave there. Otherwise this window's change, merged with another window's to another command, doesn't
-/// act as meant: <paramref name="Before"/> are the keys meant here. <paramref name="Now"/> are the keys in force.</summary>
-public sealed record KeyConflict(string Command, KeyContext Context, IReadOnlyList<KeyChord> Before, IReadOnlyList<KeyChord> Now, bool Replaced);
+/// <summary>How a change of keys in this window met one made meanwhile in another Swarf window (C15).</summary>
+public enum KeyConflictKind
+{
+    /// <summary>Both changed one command's keys in a context: this window's, the later, replaced the other's.</summary>
+    Replaced,
+
+    /// <summary>The other gave a command a key this window has just given another: this window's, the later, took it.</summary>
+    Taken,
+
+    /// <summary>Merged with the other's change, this window's doesn't act as meant.</summary>
+    NotAsMeant,
+}
+
+/// <summary>A command's keys in a context changed in this window and, meanwhile, in another Swarf window (C15), by
+/// <paramref name="Kind"/>. <paramref name="Before"/> are the keys it had there (Replaced, Taken) or the keys meant here
+/// (NotAsMeant); <paramref name="Now"/> are the keys in force. Where Taken, <paramref name="Chord"/> is the key taken and
+/// <paramref name="Taker"/> the command given it here.</summary>
+public sealed record KeyConflict(string Command, KeyContext Context, IReadOnlyList<KeyChord> Before, IReadOnlyList<KeyChord> Now, KeyConflictKind Kind,
+                                 KeyChord? Chord = null, string? Taker = null)
+{
+    /// <summary>Whether this window's change replaced the other's to the same command's keys.</summary>
+    public bool Replaced => Kind == KeyConflictKind.Replaced;
+}
 
 /// <summary>What keeping a window's keys (<see cref="KeyTable.Keep"/>) kept: the table as kept now, the changes of another
 /// window this one's replaced or that change what this one meant, the set another window chose that this one's choice
@@ -881,34 +899,55 @@ public sealed class KeyTable
                                   lettersHere ? after.SingleLetters : now.SingleLetters, after.Place,
                                   setHere ? after.KeySet : now.KeySet, setHere ? after.Set : now.Set,
                                   Merged(before._kept, after._kept, now._kept, k => k));
+
+        // A key given here is this window's: the latest act. Another window's command given it meanwhile in the same
+        // context loses it, rather than the two being settled by their names, and that is said.
+        var conflicts = new List<KeyConflict>();
+        foreach (var id in mine.Where(a.ContainsKey))
+        {
+            var given = b.GetValueOrDefault(id)?.Add ?? [];
+            foreach (var chord in a[id].Add.Where(k => !given.Contains(k)))
+            {
+                foreach (var holder in merged._changes.Where(c => c.Context == id.Context && c.Command != id.Command && c.Add.Contains(chord) && !mine.Contains((c.Command, c.Context)))
+                                                      .Select(c => c.Command).Distinct().ToList())
+                {
+                    merged = merged.TakeAway(holder, id.Context, chord);
+                    conflicts.Add(new KeyConflict(holder, id.Context, now.KeysOf(holder, id.Context), merged.KeysOf(holder, id.Context), KeyConflictKind.Taken, chord, id.Command));
+                }
+            }
+        }
+
         merged.Write(p);
 
-        var conflicts = new List<KeyConflict>();
         foreach (var id in mine)
         {
             var (command, context) = id;
             var theirs = n.GetValueOrDefault(id);
             if (!Same(theirs, b.GetValueOrDefault(id)) && !Same(theirs, a.GetValueOrDefault(id)))
             {
-                conflicts.Add(new KeyConflict(command, context, now.KeysOf(command, context), merged.KeysOf(command, context), Replaced: true));
+                conflicts.Add(new KeyConflict(command, context, now.KeysOf(command, context), merged.KeysOf(command, context), KeyConflictKind.Replaced));
             }
             else if (!merged.KeysOf(command, context).ToHashSet().SetEquals(after.KeysOf(command, context)))
             {
                 // Merged with another window's change to another command (a key given to two), what this window meant
                 // isn't what acts.
-                conflicts.Add(new KeyConflict(command, context, after.KeysOf(command, context), merged.KeysOf(command, context), Replaced: false));
+                conflicts.Add(new KeyConflict(command, context, after.KeysOf(command, context), merged.KeysOf(command, context), KeyConflictKind.NotAsMeant));
             }
         }
 
         return new KeyKeeping(merged, conflicts, setHere && now.Set != before.Set && now.Set != after.Set ? now.Set : null,
                               lettersHere && now.SingleLetters != before.SingleLetters && now.SingleLetters != after.SingleLetters,
-                              unread is null ? [] : problems);
+                              problems);
     });
 
     /// <summary>Whether this table keeps the same as <paramref name="other"/>: the same changes, set, switch, clashes
     /// answered and changes that couldn't be read.</summary>
     public bool Keeps(KeyTable other) =>
-        Set == other.Set && SingleLetters == other.SingleLetters && Differing(other).Count == 0 &&
+        Set == other.Set && SingleLetters == other.SingleLetters && Differing(other).Count == 0 && SameAside(other);
+
+    /// <summary>Whether this table keeps the same clashes answered and changes that couldn't be read as
+    /// <paramref name="other"/>.</summary>
+    public bool SameAside(KeyTable other) =>
         _unread.Select(u => u.Json).ToHashSet().SetEquals(other._unread.Select(u => u.Json)) && _kept.ToHashSet().SetEquals(other._kept);
 
     /// <summary>The commands whose changes differ between this table and <paramref name="other"/>.</summary>

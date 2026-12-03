@@ -196,4 +196,35 @@ public sealed class KeysTwoWindowsTests : IDisposable
         Assert.Equal(before, File.ReadAllText(file)); // not set aside: only a change of keys does that
         Assert.Null(new FilePreferences(_folder).Get(KeyTable.UnreadPreference));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void One_key_given_to_two_commands_in_two_windows_is_the_later_givers_and_the_other_losing_it_is_returned(bool fitFirst)
+    {
+        var (a, b, fresh) = Two(files: true);
+        var ta = Read(a);
+        var tb = Read(b);
+        var (first, second) = fitFirst ? ("view.fit", "view.peel") : ("view.peel", "view.fit");
+        KeyTable.Keep(a, ta, ta.Give(first, KeyContext.View, K("Shift+K"), add: true));
+        var kept = KeyTable.Keep(b, tb, tb.Give(second, KeyContext.View, K("Shift+K"), add: true));
+        var conflict = Assert.Single(kept.Conflicts);
+        Assert.Equal((KeyConflictKind.Taken, first, second, "Shift+K"), (conflict.Kind, conflict.Command, conflict.Taker, conflict.Chord!.Text));
+        Assert.Contains("Shift+K", conflict.Before.Select(k => k.Text));
+        Assert.DoesNotContain("Shift+K", conflict.Now.Select(k => k.Text));
+        var now = Read(fresh());
+        Assert.Contains("Shift+K", now.Shown(second) ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain("Shift+K", now.Shown(first) ?? "", StringComparison.Ordinal);
+        Assert.Empty(now.Aside);
+    }
+
+    [Fact]
+    public void What_another_window_kept_that_cant_be_used_is_returned_as_a_change_is_kept()
+    {
+        var (a, b, _) = Two(files: true);
+        var tb = Read(b);
+        a.Set(KeyTable.SetPreference, "nonesuch");
+        var kept = KeyTable.Keep(b, tb, tb.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+        Assert.Contains(kept.Problems, p => p.Contains("“nonesuch”", StringComparison.Ordinal));
+    }
 }
