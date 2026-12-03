@@ -1,4 +1,3 @@
-using Avalonia.Threading;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.App;
@@ -11,7 +10,7 @@ namespace Kerf.Swarf.App;
 /// know of the keys' own entries waiting against what was last saved.
 /// </summary>
 /// <param name="onUi">Runs an action on the UI thread and waits for it, passing on any exception (Avalonia's
-/// <c>Dispatcher.UIThread.Invoke</c>), as the assistants' workspace does (<c>StoreWorkspace</c>): an edit made from
+/// <c>Invoke</c> on the window's own dispatcher), as the assistants' workspace does (<c>StoreWorkspace</c>): an edit made from
 /// another thread (an assistant keeping the maker's own rows, an update noted) is made there whole, as the window's
 /// keys and its banner are the UI thread's.</param>
 internal sealed class WindowPreferences(IPreferences inner, MainView view, Action<Action> onUi) : IPreferences
@@ -36,7 +35,7 @@ internal sealed class WindowPreferences(IPreferences inner, MainView view, Actio
 
     public T Edit<T>(Func<IPreferences, T> edit)
     {
-        if (!Dispatcher.UIThread.CheckAccess())
+        if (!view.Dispatcher.CheckAccess()) // the window's own dispatcher, never looked up on this thread (C4)
         {
             // Made on the UI thread, this thread waiting for it; what it throws is thrown here, for the caller to say.
             T result = default!;
