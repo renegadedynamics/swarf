@@ -1440,6 +1440,12 @@ public sealed class AppStore
                         {
                             Try = $"Preview {f.Name} with another call, or with its defaults.",
                         };
+                        // Nothing of its body is shown: no instance is (so Remember remembers nothing from an earlier preview).
+                        lock (gate)
+                        {
+                            instances[f.Id] = "";
+                        }
+
                         var unshown = new Graph(f.Body).AllNodes().ToDictionary(n => n.Id, _ => (Value)none);
                         foreach (var (id, value) in unshown)
                         {

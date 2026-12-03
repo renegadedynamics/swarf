@@ -274,7 +274,10 @@ public sealed class PerCaseTests
     {
         const string inside = "It doesn't check what a selector in a function or a loop selects against what Swarf remembers for each call and";
         // Round called twice: inside a function, said.
-        var (round, _, _, _) = RoundInARepeat() is var r ? (r.Graph, r.Loop, r.Call, r.Body) : default;
+        var body = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, new Input("shape"), ".ParallelTo(Axis.Z)")), ("radius", Mm(1)));
+        var function = new Function("fn.round", "Round", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(body));
+        var a = Box(30, 20, 10);
+        var round = Graph.Of(a, Graphs.Node.Create("fn.round", 1, ("shape", Ref(a))), Graphs.Node.Create("fn.round", 1, ("shape", Ref(a)))) with { Functions = SchematiqList.Create(function) };
         Assert.Contains(inside, Export.CSharpExport.Export(await Filled(round)), StringComparison.Ordinal);
         // A Repeat holding a fillet: inside a loop, said.
         var (looped, _, _, _) = Rounding(3);

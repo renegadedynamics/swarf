@@ -332,7 +332,7 @@ public static class Tree
     /// <summary>The call a function is previewed with, as the maker last saw it (<see cref="AppState.ShownInstances"/>: what
     /// <see cref="PreviewWay"/> chose), else the one chosen if it still exists, else the first; null for the defaults.</summary>
     public static NodeId? PreviewCall(AppState s, string function) =>
-        s.ShownInstances.TryGetValue(function, out var way)
+        s.ShownInstances.TryGetValue(function, out var way) && way.Length > 0
             ? way == Ways.Defaults(function) ? null : new NodeId(Ways.Segments(way)[^1])
             : PreviewCall(s.Graph, function, s.Editing == function ? s.PreviewWith : null);
 
