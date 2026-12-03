@@ -3670,7 +3670,12 @@ written inline in an argument.
     holds what it did then, and is written by the next change that can be, which says so; once another window has
     changed it since, theirs, the later, is used and the maker told their unsaved change was replaced. The keys never
     lean on that: a window's base is what it last saved, so its unsaved keys stay its own entries, merged into what is
-    kept on every change and as it takes up, as any change is. No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
+    kept, and written, by every edit the window makes of its preferences (a change of keys, taking up, the mouse, the
+    theme, recent files), through one hook. **The latest act wins, literally**: a key entry changed in the act being
+    kept wins over another window's; one changed earlier that couldn't be saved loses to another window's change saved
+    since, and the maker is told. **Whether the preferences are saved is said in one place, the window**, which asks
+    both the store (nothing waiting) and its keys (as saved): "couldn't be saved" once, "saved now" only when both are.
+    No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
     a race accepted as a maker works in one tab at a time; a tab takes up what another kept as the keys page opens and
     as it keeps a change, having no activation of its own.
   - **To change**, where today's code differs from these rulings: a left drag orbits (D5); Space is fixed as the palette
