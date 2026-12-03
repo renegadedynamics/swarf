@@ -11,8 +11,8 @@ namespace Kerf.Swarf.Core.Evaluation;
 /// <summary>A node's result as it arrives (C12): the value, whether it came from the cache, and how long it took.</summary>
 public sealed record NodeResult(NodeId Node, Value Value, bool FromCache, TimeSpan Time);
 
-/// <summary>The inputs a call of one of the graph's functions was given (C8), for previewing the function with them. A
-/// call in a loop gives its last pass's.</summary>
+/// <summary>The inputs a call of one of the graph's functions was given (C8), for previewing the function with them: each
+/// call reached at any depth, each pass of a loop round it apart, by its way (C14).</summary>
 public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionary<string, Value> Inputs)
 {
     /// <summary>The call's way (<see cref="Graphs.Ways"/>): which instance it is, every pass and call round it.</summary>
@@ -288,9 +288,8 @@ public sealed class Evaluator
 
     /// <summary>
     /// A preview of a function's body with given inputs (a call's, from <see cref="CallInputs"/>), and the defaults for
-    /// any not given. Only where it is the function's reference case (<paramref name="reference"/>, D6) are its changed
-    /// selections raised to travel to what is made from them: any other case is compared with the reference case's
-    /// remembered selections, and would warn falsely (C14).
+    /// any not given, as the instance <paramref name="way"/> names (null: the defaults' own), checked against what that
+    /// instance remembers and raising from it (C14).
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,

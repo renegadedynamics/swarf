@@ -818,9 +818,9 @@ public sealed class AppStore
 
         if (_shown is { } shown && ReferenceEquals(shown.Graph, State.Graph))
         {
-            Paying(shown.Graph, shown.Selections, shown.Editing, shown.PreviewWith);
+            Paying(shown.Graph, shown.Selections);
             PayingCases(shown.Graph, shown.Reached, settled: true, shown.Instances);
-            PayingSnapshots(shown.Graph, shown.Snapshots, shown.Roots);
+            PayingSnapshots(shown.Graph, shown.Snapshots, shown.RootDrawn);
         }
 
         Wait();
@@ -874,24 +874,19 @@ public sealed class AppStore
     }
 
     // A sketch's snapshot in a function's body is one drawing for every call (C14, M6 of the review of 3 December 2026):
-    // paid only from a run that previewed the function's root case (Tree.RootWay), whichever call the maker looks at.
-    private void PayingSnapshots(Graph graph, IReadOnlyDictionary<NodeId, Node> snapshots, IReadOnlyDictionary<string, string> roots)
+    // paid from the function's root case (Tree.RootWay), which the run works out beside the preview where it is another,
+    // whichever call the maker looks at.
+    private void PayingSnapshots(Graph graph, IReadOnlyDictionary<NodeId, Node> snapshots, IReadOnlyDictionary<NodeId, Node> rootDrawn)
     {
-        foreach (var (sketch, snapshot) in snapshots)
+        foreach (var (sketch, snapshot) in snapshots.Where(p => Tree.FunctionOf(graph, p.Key) is null).Concat(rootDrawn))
         {
             if (_drawings.TryGetValue(sketch, out var drawing) && drawing.Floats && graph.Find(sketch) is { Node: var now } && Core.Sketching.Snapshot.Owes(now) &&
-                Core.Sketching.Snapshot.Fits(drawing.Drawn, now) &&
-                (Tree.FunctionOf(graph, sketch) is not { } function || PreviewsRoot(function, roots)))
+                Core.Sketching.Snapshot.Fits(drawing.Drawn, now))
             {
                 (drawing.Paid, _toFill) = (snapshot, true);
             }
         }
     }
-
-    // Whether the shown run previewed a function with its root case.
-    private bool PreviewsRoot(Function function, IReadOnlyDictionary<string, string> roots) =>
-        roots.TryGetValue(function.Id, out var root) && _shown is { } shown &&
-        shown.Instances.TryGetValue(function.Id, out var previewed) && previewed == root;
 
     // What every pass and call this run reached owes, paid from it (C14; the second review's MUST 2: the graph it first
     // appears in, D6), the lowest ways first, up to the most a selector keeps; and, from a run that settled, what it didn't
@@ -973,12 +968,11 @@ public sealed class AppStore
     // What floats, paid from a shown run that has finished: each debt the graph holds whose own graph couldn't pay it,
     // where the run gave a good selection for it. A function's body only where the run previewed it with its reference
     // case (D6; Selectors.Evaluated's choice), so that which call the maker is looking at never decides.
-    private void Paying(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> selections, string? editing, NodeId? previewWith)
+    private void Paying(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> selections)
     {
         foreach (var (place, owed, expect) in Selectors.Payments(graph, selections.GetValueOrDefault))
         {
-            if (_debts.TryGetValue(owed, out var debt) && debt.Floats(place) &&
-                true)
+            if (_debts.TryGetValue(owed, out var debt) && debt.Floats(place))
             {
                 Pay(debt, place, expect);
             }
@@ -1192,7 +1186,7 @@ public sealed class AppStore
     // shown once nothing is held back, and what pays what floats.
     private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith,
              IReadOnlyDictionary<NodeId, Node> Snapshots, IReadOnlyDictionary<SelectorPlace, Value> Reached, IReadOnlyDictionary<string, string> Instances,
-             IReadOnlyDictionary<string, string> Roots)? _shown;
+             IReadOnlyDictionary<NodeId, Node> RootDrawn)? _shown;
 
     // Idle: the run that shows results has finished, and nothing is waited for (a queued evaluation; not one set aside).
     private bool _finished = true;
@@ -1272,7 +1266,7 @@ public sealed class AppStore
         // the instance of each block the maker sees; and each function's root case, which pays a snapshot in its body.
         var reached = new Dictionary<SelectorPlace, Value>();
         var instances = new Dictionary<string, string>(StringComparer.Ordinal);
-        var roots = new Dictionary<string, string>(StringComparer.Ordinal);
+        var rootDrawn = new Dictionary<NodeId, Node>();
         var passes = new Dictionary<NodeId, int>();
         var showing = State.Showing;
         var gate = new object();
@@ -1306,7 +1300,7 @@ public sealed class AppStore
                 Dictionary<SelectorPlace, Value> got;
                 Dictionary<string, string> shownNow;
                 Dictionary<NodeId, int> counted;
-                Dictionary<string, string> rooted;
+                Dictionary<NodeId, Node> rooted;
                 lock (gate)
                 {
                     copy = new Dictionary<NodeId, Value>(results);
@@ -1323,7 +1317,7 @@ public sealed class AppStore
 
                     shownNow = new Dictionary<string, string>(instances, StringComparer.Ordinal);
                     counted = new Dictionary<NodeId, int>(passes);
-                    rooted = new Dictionary<string, string>(roots, StringComparer.Ordinal);
+                    rooted = new Dictionary<NodeId, Node>(rootDrawn);
                 }
 
                 // Finished, it pays what floats and it selects well (and then is worked out again, filled).
@@ -1331,7 +1325,7 @@ public sealed class AppStore
                 if (finished)
                 {
                     (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted));
-                    Paying(graph, selected, editing, previewWith);
+                    Paying(graph, selected);
                     PayingCases(graph, got, settled: true, shownNow);
                     PayingSnapshots(graph, drawn, rooted);
                     paying = _toFill;
@@ -1421,12 +1415,18 @@ public sealed class AppStore
                 var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown, showing, OnPasses).ConfigureAwait(false);
                 var previews = graph.Functions.Select(async f =>
                 {
-                    if (Tree.RootWay(graph, f, calls.Values) is { } root)
+                    // A sketch in its body owing its snapshot is paid from the root case, worked out here for its drawings alone
+                    // (served from the cache where it is also the one previewed).
+                    if (Tree.RootWay(graph, f, calls.Values) is { } root && new Graph(f.Body).AllNodes().Any(Core.Sketching.Snapshot.Owes))
                     {
-                        lock (gate)
+                        var rootInputs = calls.TryGetValue(root, out var reachedRoot) ? reachedRoot.Inputs : null;
+                        await _evaluator.Preview(graph, f, rootInputs, run.Token, null, null, r =>
                         {
-                            roots[f.Id] = root;
-                        }
+                            lock (gate)
+                            {
+                                rootDrawn[r.Sketch] = r.Snapshot;
+                            }
+                        }, rootInputs is null ? null : root).ConfigureAwait(false);
                     }
 
                     var choice = Tree.PreviewWay(graph, f.Id, f.Id == editing ? previewWith : null, calls.Values, showing);

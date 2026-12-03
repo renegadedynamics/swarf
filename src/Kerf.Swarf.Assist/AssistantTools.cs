@@ -1778,6 +1778,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // A call's or a loop's own node: every instance under it remembered (C14), as Remember on that node in the app.
         if (held.Count == 0 && (Graph.Function(Graph[id].Operation) is not null || Ways.IsLoop(Graph[id].Operation)))
         {
+            // As the app does (the code review's MUST 1): what changed is said first, and accepted only when asked again
+            // with case "all"; where nothing changed, done at once.
+            var summary = Commands.RememberingUnder(workspace.State, id);
+            if (summary.Changed.Count > 0 && !string.Equals(@case, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AssistException($"Not remembered: {summary.Words(Graph)} Look at each (check prints them), then call remember on {node} with case \"all\" " +
+                                          "to accept them all, or remember each where it is right.");
+            }
+
             IReadOnlyList<Commands.Remembering> under = [];
             Edit(s =>
             {
@@ -1787,7 +1796,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             });
             await workspace.Settle(cancellationToken).ConfigureAwait(false);
             var anew = under.Count(d => d.Now is not null);
-            return $"{Line(Graph[id])}\nremembered anew under it: {anew} of {under.Count} selections, each pass and call its own.\n{Summary()}";
+            var changedSaid = summary.Changed.Count == 0 ? "" : $" Accepted as changed: {string.Join("; ", summary.Changed.Select(c => $"{Ways.Named(Graph, c.Way)}: {c.Said}"))}.";
+            return $"{Line(Graph[id])}\nremembered anew under it: {anew} of {under.Count} selections, each pass and call its own.{changedSaid}\n{Summary()}";
         }
 
         if (held.Count == 0)
@@ -1809,6 +1819,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var places = held.Select(found => new SelectorPlace(id, found.Path)).ToList();
         // Inside a loop or a function, each pass and call remembers its own (C14): which, said by the case named; with none
         // named where there is more than one, refused, saying which warn, so nothing is remembered for an instance unseen.
+        if (@case is not null && Ways.Container(Graph, id) is null)
+        {
+            throw new AssistException($"Node {node} isn't inside a loop or a function, so it remembers one selection, not one for each pass or call: " +
+                                      "leave case out.");
+        }
+
         if (Ways.Container(Graph, id) is not null)
         {
             var reached = workspace.State.Selections.Keys.Where(k => k.Node == id && k.Way is not null).Select(k => k.Way!).Distinct(StringComparer.Ordinal)

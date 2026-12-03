@@ -449,15 +449,30 @@ public sealed class PerCaseStateTests
 
     // ----- Budgets that catch a quadratic (measured; asserted only against each other on the same machine)
 
+    // A Repeat of `count` passes, each its own box a hundredth of a millimetre longer than the pass before, its uprights
+    // selected: every pass's selection its own (the code review: a budget of identical passes proves less).
+    private static Graph Distinct(double count, out Node loop)
+    {
+        loop = N(Flow.Repeat, ("count", Plain(count))).WithName("again");
+        var step = new Call("math.multiply", 1, Node.Args(("a", Mm(0.01)), ("b", new LoopVariable(loop.Id))));
+        var length = new Call("math.add", 1, Node.Args(("a", Mm(30)), ("b", step)));
+        var box = N("part.box", ("length", length), ("width", Mm(20)), ("height", Mm(10))).WithName("piece");
+        var picked = N(BuiltIn.SelectEdges, ("select", Uprights(Ref(box)))).WithName("rounded");
+        loop = loop.WithBlocks(Block.Of("body", box, picked));
+        return Graph.Of(loop);
+    }
+
     [Fact]
     public async Task A_Repeat_of_four_thousand_passes_costs_about_four_times_one_of_a_thousand()
     {
         async Task<(TimeSpan Fill, TimeSpan Remember, TimeSpan SaveOpen, int Bytes)> Measure(int count)
         {
             var clock = Stopwatch.StartNew();
-            var store = await Opened(Looped(count, out var loop, out _));
+            var store = await Opened(Distinct(count, out var loop));
             var fill = clock.Elapsed;
-            Assert.Equal(count, SelectorOf(store.State.Graph, "rounded").Cases.Count); // paid in one batch, one map
+            var cases = SelectorOf(store.State.Graph, "rounded", "select").Cases;
+            Assert.Equal(count, cases.Count); // paid in one batch, one map
+            Assert.Equal(count, cases.Entries.Select(e => e.Value.Expect).Distinct().Count()); // each pass its own
             clock.Restart();
             store.Dispatch(s => Commands.RememberUnder(s, loop.Id).State);
             await store.Settle();
@@ -483,25 +498,109 @@ public sealed class PerCaseStateTests
             $"1,000 passes: fill {small.Fill.TotalMilliseconds:F0} ms, remember all {small.Remember.TotalMilliseconds:F0} ms, save and open {small.SaveOpen.TotalMilliseconds:F0} ms, {small.Bytes:N0} bytes\n" +
             $"4,000 passes: fill {large.Fill.TotalMilliseconds:F0} ms, remember all {large.Remember.TotalMilliseconds:F0} ms, save and open {large.SaveOpen.TotalMilliseconds:F0} ms, {large.Bytes:N0} bytes");
         Assert.True(large.Fill < small.Fill * 8, $"fill: {large.Fill} for 4,000 against {small.Fill} for 1,000");
-        Assert.True(large.Remember < small.Remember * 8 + TimeSpan.FromMilliseconds(200), $"remember all: {large.Remember} against {small.Remember}");
-        Assert.True(large.SaveOpen < small.SaveOpen * 8 + TimeSpan.FromMilliseconds(200), $"save and open: {large.SaveOpen} against {small.SaveOpen}");
+        Assert.True(large.Remember < small.Remember * 8, $"remember all: {large.Remember} against {small.Remember}");
+        Assert.True(large.SaveOpen < small.SaveOpen * 8, $"save and open: {large.SaveOpen} against {small.SaveOpen}");
     }
 
     [Fact]
-    public async Task A_fill_across_a_deep_undo_history_costs_in_proportion()
+    public async Task A_count_raised_by_a_thousand_and_a_hundred_edits_cost_much_the_same_whatever_the_map_holds()
     {
-        var store = await Opened(Looped(2, out var loop, out _));
-        for (var i = 0; i < 100; i++)
+        // The code review's budgets: a loop calling Round, just after its count is raised; and a large map edited a hundred
+        // times. Each at a map of 1,000 and of 4,000, the larger no more than eight times the smaller.
+        async Task<(TimeSpan Raise, TimeSpan Edits)> Measure(int count)
         {
-            store.Dispatch(s => Commands.SetArgument(s, s.Graph.Named("plate")!.Id, "height", Mm(10 + (i % 2))));
+            var body = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+            var function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+            var plate = Box("plate");
+            var loop = N(Flow.Repeat, ("count", Plain(count))).WithName("again").WithBlocks(Block.Of("body", N("fn.r0und", ("shape", Ref(plate))).WithName("c")));
+            var store = await Opened(Graph.Of(plate, loop) with { Functions = [function] });
+            var clock = Stopwatch.StartNew();
+            store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(count + 1000)));
+            await store.Settle();
+            var raise = clock.Elapsed;
+            Assert.Equal(count + 1000, SelectorOf(store.State.Graph, "round").Cases.Count);
+            clock.Restart();
+            for (var i = 0; i < 100; i++)
+            {
+                store.Dispatch(s => Commands.Rename(s, plate.Id, $"plate{i}"));
+            }
+
+            await store.Settle();
+            return (raise, clock.Elapsed);
         }
 
-        await store.Settle();
-        var clock = Stopwatch.StartNew();
-        store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(500)));
-        await store.Settle();
-        TestContext.Current.TestOutputHelper?.WriteLine($"500 passes filled across 100 undo steps: {clock.ElapsedMilliseconds} ms");
-        Assert.Equal(500, SelectorOf(store.State.Graph, "rounded").Cases.Count);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60));
+        await Measure(100); // warm
+        var small = await Measure(1000);
+        var large = await Measure(4000);
+        TestContext.Current.TestOutputHelper?.WriteLine($"raised by 1,000: {small.Raise.TotalMilliseconds:F0} ms at 1,000, {large.Raise.TotalMilliseconds:F0} ms at 4,000; " +
+                                                        $"100 edits: {small.Edits.TotalMilliseconds:F0} ms at 2,000, {large.Edits.TotalMilliseconds:F0} ms at 5,000");
+        Assert.True(large.Raise < small.Raise * 8, $"raise: {large.Raise} against {small.Raise}");
+        Assert.True(large.Edits < small.Edits * 8, $"edits: {large.Edits} against {small.Edits}");
+    }
+
+    [Fact]
+    public async Task A_fill_across_a_deep_undo_history_costs_no_more_than_a_few_times_one_with_none()
+    {
+        async Task<TimeSpan> Fill(int history)
+        {
+            var store = await Opened(Looped(2, out var loop, out _));
+            for (var i = 0; i < history; i++)
+            {
+                store.Dispatch(s => Commands.SetArgument(s, s.Graph.Named("plate")!.Id, "height", Mm(10 + (i % 2))));
+            }
+
+            await store.Settle();
+            var clock = Stopwatch.StartNew();
+            store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(500)));
+            await store.Settle();
+            Assert.Equal(500, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+            return clock.Elapsed;
+        }
+
+        await Fill(0); // warm
+        var none = new[] { await Fill(0), await Fill(0) }.Min();
+        var deep = new[] { await Fill(100), await Fill(100) }.Min();
+        TestContext.Current.TestOutputHelper?.WriteLine($"500 passes filled: {none.TotalMilliseconds:F0} ms with no history, {deep.TotalMilliseconds:F0} ms across 100 undo steps");
+        Assert.True(deep < none * 4 + TimeSpan.FromMilliseconds(100), $"{deep} across 100 undo steps against {none} with none");
+    }
+
+    // ----- The code review's other designed tests
+
+    [Fact]
+    public void Steps_taken_into_a_function_inside_a_loop_keep_each_pass_as_the_new_calls()
+    {
+        // SHOULD 4: a step in a Repeat with a case for each pass, taken into a function whose call is in the loop: each
+        // pass's case becomes the call's in that pass (again#k/call), never lost.
+        var plate = Box("plate");
+        var loop = N(Flow.Repeat, ("count", Plain(3))).WithName("again");
+        var fillet = N("op.fillet", ("edges", Uprights(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
+        var expect = Sel.Remembered(30, 20, 10, ".ParallelTo(Axis.Z)");
+        var cases = CaseMap.Of(Enumerable.Range(0, 3).Select(p => new KeyValuePair<string, CaseEntry>(Ways.Pass(null, loop.Id, p), new CaseEntry(expect))));
+        var inFunction = fillet.WithArgument("edges", ((Selector)fillet.Arguments["edges"]).WithCases(cases));
+        var function = new Function("fn.r0und", "Round", [], [inFunction]);
+        var call = N("fn.r0und").WithName("c");
+        var graph = Graph.Of(plate, loop.WithBlocks(Block.Of("body", call))) with { Functions = [function] };
+        var kept = Cases.Kept(graph);
+        Assert.Equal(Enumerable.Range(0, 3).Select(p => $"{Ways.Pass(null, loop.Id, p)}/{call.Id.Value}"), SelectorOf(kept, "rounded").Cases.Ways);
+    }
+
+    [Fact]
+    public void A_pass_written_two_ways_is_refused()
+    {
+        Assert.Null(Ways.AsPass("again#01"));
+        Assert.Equal(1, Ways.AsPass("again#1")!.Value.Pass);
+    }
+
+    [Fact]
+    public async Task A_While_counts_only_the_passes_its_body_ran()
+    {
+        var plate = Box("plate");
+        var loop = N(Flow.While, ("limit", Plain(100))).WithName("whilst");
+        var condition = N("value.boolean", ("value", new Call("math.less", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Plain(3)))))).WithName("going");
+        var body = N("op.fillet", ("edges", Uprights(Ref(plate))), ("radius", Mm(1))).WithName("w");
+        loop = loop.WithBlocks(Block.Of("condition", condition), Block.Of("body", body));
+        var store = await Opened(Graph.Of(plate, loop));
+        Assert.Equal(3, store.State.Passes[loop.Id]);
+        Assert.Equal(2, Commands.ShownPass(store.State, loop.Id)); // the last pass its body ran, never the condition's fourth
     }
 }

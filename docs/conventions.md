@@ -1253,8 +1253,8 @@ words the node's) in `Model.Warned.Said` where it differs and giving the selecti
 app and the code alike: the frame of one flat face, its turns and a type's key moved into it from `Planes` and
 `SelectorKeys` for that, which now ask it); what each selector remembered is written after the model in a class of its
 own, `Remembered`, one field a selector, every figure exact, so the model's lines stay its own. Not checked, and said in
-the header: a selection in a function's body (the app checks its reference case only) or in a loop's body (the app checks
-its remembered pass only), which the code can't tell apart from the rest. The sweep holds it both ways: the code keeps the
+the header: a selection in a function's body or in a loop's body (the app checks each call and each pass against its own
+case, C14, which the code can't tell apart), and one that remembers nothing. The sweep holds it both ways: the code keeps the
 warning only where the graph gives it, and where the graph gives it the code that checks its selections keeps it too
 (`ExportSelectionCheckTests`; the sweep's row "Swarf says a selection changed, and the code … doesn't"). A program that
 selects now carries the comparison, about 1,300 lines after the model.
@@ -2921,8 +2921,7 @@ written inline in an argument.
     kept by number ("2 edges picked, kept by number:") and the node will warn, and why; why a click was refused (an
     icon with it, never colour alone), a click or a box on the other kind (a face's middle, while edges are chosen)
     included; the node's own failure with the picks so far, in its own message; and, in a
-    function's body previewed with another call, that what the rule selects is remembered from the reference case
-    (D6). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
+    loop's or a function's body, which pass or call what the rule selects is remembered for, the one picked on (C14). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
     (choosing one is choosing a rule, and ends choosing).
   - **The rule, not the clicks.** Each click adds an element or takes it away (no Shift). The rule is
     `SelectorSearch.Suggest`'s first for the picks (the new rules first, by number last), written into the selector
@@ -7554,7 +7553,7 @@ behind the sketch.** The two bullets just above that F11 left are built:
     (`SnapshotResult`, beside `SelectorResult`); and **the graph it is owed by pays it**, by the store's one queue and
     under D6's rules (its own graph's evaluation, which no edit cancels; a debt that can't be paid floats to the first
     shown run in which the sketch solves; patience, another document, abandonment and a failed evaluation alike; a fill
-    is no edit and reaches every graph the state holds; a function's body from its reference case), every model edge's
+    is no edit and reaches every graph the state holds; a function's body from its root case, C14), every model edge's
     place and every geometry's position together, never one half (`Snapshot.Filled`). Where it differs: the debt is the
     sketch's, by its id and the drawing it held (`Snapshot.Fits`), as a node carries no identity of its own, which
     suffices because every edit that writes a position stores the places and ends the debt; and a copy made before its

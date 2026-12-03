@@ -288,7 +288,7 @@ public sealed class PerCaseTests
         // A selection outside every block remembering nothing: said, whether or not others are checked.
         var unremembered = Graph.Of(plate, Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)")), ("radius", Mm(1))));
         Assert.Contains("None of its selections remembers what it selected when it was made", Export.CSharpExport.Export(unremembered), StringComparison.Ordinal);
-        var mixed = flat with { Nodes = flat.Nodes.Add(Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5)))) };
+        var mixed = flat with { Nodes = flat.Nodes.Push(Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5)))) };
         Assert.Contains("Some of its selections remember nothing in Swarf", Export.CSharpExport.Export(mixed), StringComparison.Ordinal);
     }
 

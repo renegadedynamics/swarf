@@ -719,6 +719,28 @@ public static class Selectors
         return maybe;
     }
 
+    /// <summary>
+    /// What a check that reads the model (fit, print) says of selections it can't count as checked (C14, Q2 and the code
+    /// review's SHOULD 11): those remembering nothing, those remembered as their call or pass was made and not looked at,
+    /// and those beyond the most a selector keeps, by where they are; null where there are none. The parts made from them
+    /// are read as they are, never presented as checked against what their selections remember.
+    /// </summary>
+    public static string? Unchecked(AppState s)
+    {
+        if (!ReferenceEquals(s.ResultsOf, s.Graph))
+        {
+            return null;
+        }
+
+        static bool Unsure(Notice w) => w.Code is BuiltIn.NotRemembered or BuiltIn.SelectionNotChecked or BuiltIn.CasesFull && !w.IsCarried;
+        var said = s.Selections.Where(k => k.Value.Warnings.Any(Unsure))
+            .Select(k => $"{Telling.Name(s.Graph, k.Key.Node)}{(k.Key.Way is { } way ? $" ({Ways.Named(s.Graph, way)})" : "")}")
+            .Distinct(StringComparer.Ordinal).ToList();
+        return said.Count == 0 ? null
+            : $"Made from {(said.Count == 1 ? "a selection" : $"{said.Count} selections")} not checked against what {(said.Count == 1 ? "it remembers" : "they remember")} " +
+              $"({string.Join("; ", said.Take(8))}{(said.Count > 8 ? $"; and {said.Count - 8} more" : "")}): what is read here is made from what they select now, unchecked.";
+    }
+
     /// <summary>Why a selection remembered as its instance was made isn't checked yet; the note said beside it (C14).</summary>
     public static bool NotChecked(Notice notice) => notice.Code == BuiltIn.SelectionNotChecked;
 

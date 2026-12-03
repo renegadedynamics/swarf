@@ -1229,8 +1229,8 @@ rule the maker saw, and nothing they picked is lost without a word.**
   that don't fit, named with why, the rest kept.
 - **Shift+click** in the view is a click with Shift (it adds to or takes from the picks); only a Shift+drag is a box. In
   choosing, a quick second click takes a pick away and is never half of a double-click.
-- **In a function's body** previewed with another call than its reference case, what the rule selects is remembered
-  from the reference case (D6), paid by the store, and the bar says so; the picks panel does the same.
+- **Inside a loop or a function's body** what the rule selects is remembered for the pass or call picked on (D6 as changed
+  on 3 December 2026), and the bar says which; the picks panel does the same.
 
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.
@@ -1932,8 +1932,8 @@ nothing more of the format than this.
     with an exception leaves it owed and unpaid, said on the sketch (`swarf.evaluator-failed`); a fill is no undo step
     and leaves the document as changed as it was, reaching the shown graph, the saved one and every undo and redo step
     (`Selectors.Filled` on the state, the one helper); a graph that turns up later holding the sketch still owed is given
-    what was paid on its way in; and a function's body is paid from its reference case, a shown run paying a floating
-    debt only where it previews that case. **Where the snapshot can't follow the same rule**: a selector's debt has an
+    what was paid on its way in; and a function's body is paid from its root case (C14: its defaults where every input
+    has one, else its first call reached), whichever call is previewed. **Where the snapshot can't follow the same rule**: a selector's debt has an
     identity of its own in memory (`Owed`), kept by every change that keeps the selector; a sketch is a node, and nodes
     carry nothing the file doesn't, so the debt is the sketch's, by its id, with the drawing it held when the debt
     appeared. That suffices, because every edit that writes a position into a sketch with model edges stores every model

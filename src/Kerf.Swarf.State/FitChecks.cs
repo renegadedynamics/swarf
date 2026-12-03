@@ -474,6 +474,12 @@ public static class FitChecks
                                    $"{mostDistances} distances, so it can't run for ever on a large model. Pick faces on the bodies to check (or name them to the command), so only their pairs are checked."));
         }
 
+        // A selection the parts are made from that isn't checked (C14): said, so no fit reads as checked against it.
+        if (Selectors.Unchecked(s) is { } unsure)
+        {
+            missed.Add(new FitLine("swarf.fit-selection-unchecked", unsure));
+        }
+
         progress?.Report(1);
         return report with
         {
