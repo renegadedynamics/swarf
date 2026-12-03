@@ -689,7 +689,7 @@ public sealed class ViewerSessionTests
     [Fact]
     public void Ghosted_items_are_drawn_blended_and_cant_be_picked()
     {
-        _session.Ghosts = new Dictionary<string, Vector3> { ["box"] = new(1, 0, 0) };
+        _session.Ghosts = new Dictionary<string, Drawing.Ghost> { ["box"] = new Vector3(1, 0, 0) };
         Assert.Null(_session.PickAt(OnTop.X, OnTop.Y, ElementKinds.All).Top);
         _gl.Calls.Clear();
         _session.Render();

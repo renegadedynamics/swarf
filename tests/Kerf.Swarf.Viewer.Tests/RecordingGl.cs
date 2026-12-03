@@ -61,8 +61,13 @@ internal sealed class RecordingGl : IGl
     /// <summary>For each draw, the vertex array bound for it.</summary>
     public List<int> DrawnArrays { get; } = [];
 
+    /// <summary>For each draw, the current program's three-number "colour" uniform as it stood then, or null.</summary>
+    public List<float[]?> DrawColours { get; } = [];
+
     private void Drew(string call)
     {
+        DrawColours.Add(Uniforms.Where(u => _programOf.GetValueOrDefault(u.Key) == _program && UniformNames[u.Key] == "colour" && u.Value.Length == 3)
+                                .Select(u => u.Value).FirstOrDefault());
         DrawnArrays.Add(_bound);
         DrawUniforms.Add(Uniforms.Where(u => _programOf.GetValueOrDefault(u.Key) == _program && u.Value.Length == 1)
                                  .ToDictionary(u => UniformNames[u.Key], u => u.Value[0]));

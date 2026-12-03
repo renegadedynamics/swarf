@@ -84,6 +84,31 @@ public sealed record ItemBodies(int[] FaceBody, int[] EdgeBody, int[] VertexBody
     public int ColourOf(int body) => body >= 0 && body < Colours.Length ? Colours[body] : -1;
 }
 
+/// <summary>
+/// How one ghosted item is drawn (a host command, C17): seen through at <paramref name="Opacity"/> (0 to 1), its faces in
+/// <paramref name="Tint"/> mixed over their own colour by <paramref name="Mix"/>. A mix of 1 is the tint alone, as every
+/// ghost was before the maker could choose; 0 keeps the item's own colours (each body's, where the host gives its
+/// bodies), only faded. Its lines are drawn more strongly than its faces, in the same proportion as always, so a faint
+/// ghost keeps its outline.
+/// </summary>
+public sealed record Ghost(Vector3 Tint, float Opacity = Ghost.Usual, float Mix = 1)
+{
+    /// <summary>How see-through a ghost was before the maker could choose (C17's "today's"): 28%.</summary>
+    public const float Usual = 0.28f;
+
+    // The lines' opacity at the usual: kept in that proportion to the faces', and never more than solid.
+    private const float UsualLines = 0.6f;
+
+    /// <summary>A ghost in one tint, at the usual opacity: a Boolean's tool, focus's grey.</summary>
+    public static implicit operator Ghost(Vector3 tint) => new(tint);
+
+    /// <summary>The colour a face or line of its own colour <paramref name="own"/> is drawn.</summary>
+    public Vector3 Over(Vector3 own) => Mix >= 1 ? Tint : Vector3.Lerp(own, Tint, Math.Clamp(Mix, 0, 1));
+
+    /// <summary>The lines' opacity, in proportion to the faces'.</summary>
+    public float LineOpacity => Math.Min(1, Opacity * UsualLines / Usual);
+}
+
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
 public sealed record ToolbarFrame(IReadOnlyList<ToolbarItem> Items, PixelRect Bar, PixelRect[] Buttons, int? Hovered);
 
@@ -136,8 +161,9 @@ public sealed record FrameState(
     /// <summary>The section's handles: one for a plane, one on each face of a box.</summary>
     public IReadOnlyList<HandleFrame> Handles { get; init; } = [];
 
-    /// <summary>Items drawn translucent in a tint (not picked), such as a Boolean's tool.</summary>
-    public IReadOnlyDictionary<string, Vector3> Ghosts { get; init; } = new Dictionary<string, Vector3>();
+    /// <summary>Items drawn translucent (not picked), each as its <see cref="Ghost"/> says: a Boolean's tool, the rest of
+    /// the model.</summary>
+    public IReadOnlyDictionary<string, Ghost> Ghosts { get; init; } = new Dictionary<string, Ghost>();
 
     /// <summary>Items drawn under everything else (the model behind a sketch): drawn first, solid or ghosted, with the
     /// surroundings; then the depth is cleared, so the other items and the marks are always drawn over them, never sharing
@@ -1236,12 +1262,13 @@ public sealed class Renderer
     /// colour and a hidden body's not at all: in runs of faces of one body, which Kerf lists body by body, so one or two
     /// calls a body. Peeled faces are left out either way.
     /// </summary>
-    private void DrawSolidFaces(FrameState s, GpuItem g)
+    private void DrawSolidFaces(FrameState s, GpuItem g, Func<Vector3, Vector3>? look = null)
     {
         var c = s.Colours;
+        look ??= own => own;
         if (s.Bodies.GetValueOrDefault(g.Item.Id) is not { } bodies || g.Item.Indices.Length == 0)
         {
-            Colour3(_uMeshColour, c.Face);
+            Colour3(_uMeshColour, look(c.Face));
             DrawFaces(g, s.Peeled);
             return;
         }
@@ -1257,7 +1284,7 @@ public sealed class Renderer
             var drawn = f < item.FaceCount && !bodies.Hidden.Contains(of) && peeled?.Contains(new ElementRef(item.Id, ElementKind.Face, f)) != true;
             if (start >= 0 && (!drawn || of != body))
             {
-                Colour3(_uMeshColour, c.Body(bodies.ColourOf(body)));
+                Colour3(_uMeshColour, look(c.Body(bodies.ColourOf(body))));
                 var first = item.FaceTriangles[start];
                 _gl.DrawElements(Gl.Triangles, (item.FaceTriangles[f] - first) * 3, first * 3);
                 start = -1;
@@ -1507,15 +1534,24 @@ public sealed class Renderer
         _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
         _gl.UniformMatrix4(_uMeshView, Columns(view));
         SetClips(_uMeshClip, clip);
-        _gl.Uniform1f(_uMeshAlpha, 0.28f);
         // Pushed back further than solid faces are, so where a ghost's face lies on a solid one (the rest of the model
         // round the step that made it, which shares its faces) the solid face wins and isn't veiled by its own ghost.
         _gl.Enable(Gl.PolygonOffsetFill);
         _gl.PolygonOffset(2, 2);
         foreach (var g in ghosts)
         {
-            Colour3(_uMeshColour, s.Ghosts[g.Item.Id]);
-            DrawFaces(g, s.Peeled);
+            var ghost = s.Ghosts[g.Item.Id];
+            _gl.Uniform1f(_uMeshAlpha, ghost.Opacity);
+            if (ghost.Mix >= 1)
+            {
+                Colour3(_uMeshColour, ghost.Tint);
+                DrawFaces(g, s.Peeled);
+            }
+            else
+            {
+                // Its own colours kept (each body's, where the host gives them), faded and mixed with the tint.
+                DrawSolidFaces(s, g, ghost.Over);
+            }
         }
 
         _gl.Disable(Gl.PolygonOffsetFill);
@@ -1525,8 +1561,9 @@ public sealed class Renderer
         SetClips(_uLineClip, clip);
         foreach (var g in ghosts)
         {
-            var tint = s.Ghosts[g.Item.Id];
-            _gl.Uniform4f(_uLineColour, tint.X, tint.Y, tint.Z, 0.6f);
+            var ghost = s.Ghosts[g.Item.Id];
+            var tint = ghost.Over(s.Colours.Edge);
+            _gl.Uniform4f(_uLineColour, tint.X, tint.Y, tint.Z, ghost.LineOpacity);
             DrawEdges([g]);
         }
 
