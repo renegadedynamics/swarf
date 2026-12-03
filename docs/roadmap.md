@@ -1021,7 +1021,7 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   preset's buttons with a modifier let go mid-drag) were checked, not duplicated. Nothing was tried on a real keyboard,
   trackpad, browser or VS Code. *Left*: **the "Coming from…" pages** (their own lane, below); **the browsers' rotate
   gesture** (Safari's gesture events); **pick by keys** (below); Safari's own keys, unknown.
-- **Pick by keys** (a later design, from keys 5's accessibility check; *proposed*, for the owner): the keyboard can't yet
+- **Pick by keys** (from keys 5's accessibility check; **before 1.0**, owner, 3 December 2026; a design first): the keyboard can't yet
   pick a face, an edge or a vertex (so nor a box, nor list what's under the pointer, whose L needs a pointer), nor place a
   sketch's points, where a size can be typed but where a shape starts is a click. A selector typed in the inspector is
   the keyboard's way to choose an operation's edges and faces meanwhile. `MouseByKeys` lists both gaps, and the guide
@@ -1094,16 +1094,18 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
     than its reference call, whose body's selection changed for its own inputs, says nothing below it (only the reference
     case is remembered and checked), nor does any call of a function whose inputs all have defaults. *Known, loud:* a
     reference call inside a loop raises on every pass, so a pass with other inputs can say "Made from …" falsely.
-  - **A selection that can't be checked doesn't travel** (*awaiting the owner's decision*, found 2 December 2026 by
-    `fix/a-changed-selection-travels`). `swarf.selection-pass-not-run`: a Repeat lowered from 3 passes to 1 whose body's
+  - **A selection that can't be checked doesn't travel** (found 2 December 2026 by `fix/a-changed-selection-travels`;
+    *decided* by the owner, 3 December 2026: **it travels**, under words and a code of its own, as wrong must be loud; a
+    lane before 1.0). `swarf.selection-pass-not-run`: a Repeat lowered from 3 passes to 1 whose body's
     fillet was remembered at pass 2 says, at the fillet, that it can't be checked; a chamfer after the loop says nothing,
     though it may be made from the wrong edges. `swarf.selection-unchecked`: a function whose first call sits in a branch
     not taken has a body that can't be checked, said on the body's nodes in its preview; nothing made from any call says
     so. Making them travel needs words and a code of their own for a carrier ("can't be checked" isn't "changed"), and
     the second is added by the store after evaluation, outside the evaluator's travelling. The early edits have no loop
     or function edits, so how much they would spread isn't measured.
-  - **A call other than a function's reference call is never checked** (*awaiting the owner's decision*, D6, found the
-    same day). A function Round called twice, first on a 30 mm box and then on a 60 mm one: its body's fillet is
+  - **A call other than a function's reference call is never checked** (D6, found the same day; *decided* by the owner,
+    3 December 2026: **a remembered case per call**, every call checked against its own, its preview showing its own
+    warnings; a lane before 1.0, with the one above). A function Round called twice, first on a 30 mm box and then on a 60 mm one: its body's fillet is
     remembered from the first call, so only that call is checked and raises "Made from a Fillet in Round, as … calls it";
     if the second call's fillet selects the wrong edges for its own input, nothing made from it says so, and the
     in-app preview of that call shows the reference case's warning, not its own. Checking every call needs a remembered
