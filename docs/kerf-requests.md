@@ -123,11 +123,14 @@ changed (every class that changed is internal). Swarf compiled unchanged, with n
   doesn't take from the loose box: every sample with a torus (eight graphs) meshes to the same triangles, and its STL
   is the same to the byte. Only the assistant's pictures, meshed at a thousandth of the loose box's size, can move; one
   sample's deflection moved by 1% (0.0539 to 0.0545 mm), with the same triangles.*
-- *No step of Swarf's is slower. Run on offline.16 and offline.17 alternately, medians: the 82 sample graphs (six runs
+- *No step of Swarf's is clearly slower. Run on offline.16 and offline.17 alternately, medians: the 82 sample graphs (six runs
   each) take what they took, evaluating 12.6 to 12.5 s in all, Check fit 14.7 to 12.7 s; NIST CTC-02 beside a box (three
   runs each) evaluates in 62.6 to 61.6 s and Check fit takes 180 to 173 s; CTC-05, the file with tori (twenty runs each),
   evaluates in 245 to 240 ms, its print checks take 13.0 to 12.3 s and Check fit 732 to 718 ms. Three runs had made
-  CTC-05's print checks look 0.3 s slower; the twenty didn't bear it out.*
+  CTC-05's print checks look 0.3 s slower; the twenty didn't bear it out. One graph is left unsettled:
+  thread-an-m8-bolt, run alone twenty times each, evaluates in 4.20 s by median on offline.16 and 4.97 s on offline.17,
+  but its fastest runs are equal (4.03 and 4.00 s), offline.17's runs are the more scattered, and the three passes had it
+  0.1 s faster; it has no torus, sphere past a pole or cone at its apex, so this looks like the machine's load.*
 
 ## Taking Kerf 0.10.0-offline.16
 

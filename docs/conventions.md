@@ -307,7 +307,7 @@ build.
   cones by their apex, and angles far from zero reduced exactly; no public API or diagnostic changed, and Swarf compiled
   unchanged. Probed against offline.16, only loose boxes of tori, spheres and cones move, each side holding the face
   (tilted tori grow by up to 0.48, partial tori tighten by up to 4.9); optimal boxes move by rounding at most, and
-  meshes and STL files are unchanged, to the byte, on every sample with a torus; no step of Swarf's on its samples, CTC-02 or CTC-05 is slower. offline.16 (2 December 2026,
+  meshes and STL files are unchanged, to the byte, on every sample with a torus; no step of Swarf's on its samples, CTC-02 or CTC-05 is clearly slower (one thread sample's evaluation varied with the machine's load). offline.16 (2 December 2026,
   `kerf/offline-16`), Kerf's `integration/offline` at 06fe3e939, added to offline.15 a face's optimal box that reads
   its boundary both ways, each edge's 3D curve and its pcurve's image on the surface (decision 12505, Swarf's request 65),
   so it holds both, short by at most Confusion (1e-7) where Kerf's own search reads a side; no public API or diagnostic
