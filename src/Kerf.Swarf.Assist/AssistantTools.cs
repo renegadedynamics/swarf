@@ -25,6 +25,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     private Graph Graph => workspace.State.Graph;
 
+    // What changed under each call or loop, as remember last said it to the assistant: what case "all" accepts (C14).
+    private readonly Dictionary<NodeId, string> _changesSaid = [];
+
     // Whether the document is in millimetres. The tools read a bare length as millimetres only there; in a document in
     // any other unit they refuse one, saying to write the unit, since an assistant reading "25.4 mm" and writing 25.4
     // back would otherwise get 645 mm (owner's ruling on #158).
@@ -1779,21 +1782,42 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (held.Count == 0 && (Graph.Function(Graph[id].Operation) is not null || Ways.IsLoop(Graph[id].Operation)))
         {
             // As the app does (the code review's MUST 1): what changed is said first, and accepted only when asked again
-            // with case "all"; where nothing changed, done at once.
+            // with case "all", and only what was said: where it has changed since (an edit between, the maker's or the
+            // model's), it is refused again, saying what changed now (the re-review of 3 December 2026).
             var summary = Commands.RememberingUnder(workspace.State, id);
-            if (summary.Changed.Count > 0 && !string.Equals(@case, "all", StringComparison.OrdinalIgnoreCase))
+            var words = summary.Words(Graph);
+            var all = string.Equals(@case, "all", StringComparison.OrdinalIgnoreCase);
+            var shown = _changesSaid.TryGetValue(id, out var before) ? before : null;
+            if (summary.Changed.Count > 0 && (!all || shown != words))
             {
-                throw new AssistException($"Not remembered: {summary.Words(Graph)} Look at each (check prints them), then call remember on {node} with case \"all\" " +
-                                          "to accept them all, or remember each where it is right.");
+                _changesSaid[id] = words;
+                throw new AssistException($"Not remembered: {words} Look at each (check prints them), then call remember on {node} with case \"all\" " +
+                                          $"to accept them all{(all ? ", now that you have seen these" : "")}, or remember each where it is right.");
             }
 
             IReadOnlyList<Commands.Remembering> under = [];
+            string? moved = null;
             Edit(s =>
             {
+                // What changed, checked again where the edit is made: another edit may have come between.
+                if (Commands.RememberingUnder(s, id).Words(s.Graph) is var now && now != words)
+                {
+                    moved = now;
+                    return s;
+                }
+
                 var (after, did) = Commands.RememberUnder(s, id);
                 under = did;
                 return after;
             });
+            if (moved is not null)
+            {
+                _changesSaid[id] = moved;
+                throw new AssistException($"Not remembered: what changed is not what was said, as the model changed meanwhile. Now: {moved} " +
+                                          $"Look again, then call remember on {node} with case \"all\".");
+            }
+
+            _changesSaid.Remove(id);
             await workspace.Settle(cancellationToken).ConfigureAwait(false);
             var anew = under.Count(d => d.Now is not null);
             var changedSaid = summary.Changed.Count == 0 ? "" : $" Accepted as changed: {string.Join("; ", summary.Changed.Select(c => $"{Ways.Named(Graph, c.Way)}: {c.Said}"))}.";

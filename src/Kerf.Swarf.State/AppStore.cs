@@ -819,7 +819,7 @@ public sealed class AppStore
         if (_shown is { } shown && ReferenceEquals(shown.Graph, State.Graph))
         {
             Paying(shown.Graph, shown.Selections);
-            PayingCases(shown.Graph, shown.Reached, settled: true, shown.Instances);
+            PayingCases(shown.Graph, shown.Reached, shown.Ended);
             PayingSnapshots(shown.Graph, shown.Snapshots, shown.RootDrawn);
         }
 
@@ -889,14 +889,13 @@ public sealed class AppStore
     }
 
     // What every pass and call this run reached owes, paid from it (C14; the second review's MUST 2: the graph it first
-    // appears in, D6), the lowest ways first, up to the most a selector keeps; and, from a run that settled, what it didn't
-    // reach let go from that very graph (a pass beyond the count, a call gone), a fill, not an edit, which the save checks
-    // as it checks any graph. Said as not checked yet, as a call or pass made since, or come back.
-    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached, bool settled = false,
-                             IReadOnlyDictionary<string, string>? instances = null)
+    // appears in, D6), the lowest ways first, up to the most a selector keeps; and, from a run that settled, the passes beyond
+    // the end of a loop that ran to its end let go from that very graph, a fill, not an edit, which the save checks as it
+    // checks any graph; never what a failure, a branch not taken or an input that failed left unreached. Said as not
+    // checked yet, as a call or pass made since, or come back.
+    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached, IReadOnlyDictionary<NodeId, int>? ended = null)
     {
-        var defaults = instances is null ? null : instances.Where(i => i.Key == i.Value).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
-        var change = Selectors.CaseChanges(graph, reached, asMade: true, prune: settled, defaults);
+        var change = Selectors.CaseChanges(graph, reached, asMade: true, ended);
         foreach (var drop in change.Drops)
         {
             _casesPaid.Remove((drop.Owed, drop.Place));
@@ -1186,7 +1185,7 @@ public sealed class AppStore
     // shown once nothing is held back, and what pays what floats.
     private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith,
              IReadOnlyDictionary<NodeId, Node> Snapshots, IReadOnlyDictionary<SelectorPlace, Value> Reached, IReadOnlyDictionary<string, string> Instances,
-             IReadOnlyDictionary<NodeId, Node> RootDrawn)? _shown;
+             IReadOnlyDictionary<NodeId, Node> RootDrawn, IReadOnlyDictionary<NodeId, int> Ended)? _shown;
 
     // Idle: the run that shows results has finished, and nothing is waited for (a queued evaluation; not one set aside).
     private bool _finished = true;
@@ -1324,9 +1323,9 @@ public sealed class AppStore
                 var paying = false;
                 if (finished)
                 {
-                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted));
+                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted, counted));
                     Paying(graph, selected);
-                    PayingCases(graph, got, settled: true, shownNow);
+                    PayingCases(graph, got, counted);
                     PayingSnapshots(graph, drawn, rooted);
                     paying = _toFill;
                 }

@@ -475,7 +475,7 @@ public static class FitChecks
         }
 
         // A selection the parts are made from that isn't checked (C14): said, so no fit reads as checked against it.
-        if (Selectors.Unchecked(s) is { } unsure)
+        if (Selectors.Unchecked(s, report.Node) is { } unsure)
         {
             missed.Add(new FitLine("swarf.fit-selection-unchecked", unsure));
         }

@@ -76,6 +76,14 @@ public static class Cases
             return selector.Moved(selector.Expect ?? (outOf.AsMade ? null : outOf.Expect), CaseMap.Empty);
         }
 
+        // Checked before against a graph of the same calls and loops, at the same node, and nothing copied: each way leads
+        // where it did, so nothing is worked out again (the cost of an edit is what it changed, not every pass remembered).
+        var skeleton = Ways.Skeleton(graph);
+        if (selector.Expect is null && copies is null && Resolved.TryGetValue(selector.Cases, out var resolved) && resolved.Skeleton == skeleton && resolved.Node == node)
+        {
+            return selector;
+        }
+
         var cases = selector.Cases;
         // Just made inside a block from picks, or entered one with what it remembered outside: that is what the instance
         // the maker sees there remembers (the one picked on), else the block's first instance.
@@ -141,8 +149,15 @@ public static class Cases
         }
 
         var now = moved || selector.Expect is not null ? CaseMap.Of(kept) : cases;
-        return selector.Moved(null, now.Count == cases.Count && now.Equals(cases) ? cases : now);
+        var placed = now.Count == cases.Count && now.Equals(cases) ? cases : now;
+        Resolved.AddOrUpdate(placed, new Checked(skeleton, node));
+        return selector.Moved(null, placed);
     }
+
+    // Maps whose every way was found to lead where its selector is written: in a graph of which skeleton, at which node.
+    private sealed record Checked(string Skeleton, NodeId Node);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CaseMap, Checked> Resolved = new();
 
     // Each function's calls, in reading order: one walk of a graph, however many selectors ask (the code review).
     private static IReadOnlyList<Node> CallsOf(Graph graph, string function) =>

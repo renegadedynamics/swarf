@@ -398,6 +398,108 @@ public sealed class PerCaseStateTests
         Assert.DoesNotContain(Problems.Of(store.State).Items, p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionChanged);
     }
 
+    // ----- The re-review's MUST: nothing unreached is let go but passes beyond a loop that ran to its end
+
+    // A plate, and a Repeat of five rounding the plate's longest edges, the radius 1 + r × the pass; and `upto`, below which
+    // a pass is inside an If that rounds, else not. Widening the plate past its length makes its longest edges another set.
+    private static (Graph Graph, Node Plate, Node R, Node Upto, Node Loop) Widening(bool withIf)
+    {
+        var plate = Box("plate");
+        var r = N("value.number", ("value", Mm(0))).WithName("r");
+        var upto = N("value.number", ("value", Plain(5)), ("kind", new Literal(new ChoiceValue("number")))).WithName("upto");
+        var loop = N(Flow.Repeat, ("count", Plain(5))).WithName("again");
+        var radius = new Call("math.add", 1, Node.Args(("a", Mm(1)), ("b", new Call("math.multiply", 1, Node.Args(("a", Ref(r)), ("b", new LoopVariable(loop.Id)))))));
+        var fillet = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(plate), SelectorSteps.Parse(".GroupBy(ShapeKey.Length).Last()"), null)), ("radius", radius)).WithName("rounded");
+        if (withIf)
+        {
+            var taken = N("value.boolean", ("value", new Call("math.less", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Ref(upto)))))).WithName("taken");
+            var branch = N(Flow.If, ("condition", Ref(taken)), ("from", Ref(plate))).WithName("maybe").WithBlocks(Block.Of("then", fillet), Block.Of("else"));
+            loop = loop.WithBlocks(Block.Of("body", taken, branch));
+        }
+        else
+        {
+            loop = loop.WithBlocks(Block.Of("body", fillet));
+        }
+
+        return (Graph.Of(plate, r, upto, loop), plate, r, upto, loop);
+    }
+
+    private static IReadOnlyList<int> ChangedPasses(AppState s, NodeId loop) =>
+        [.. s.Selections.Where(k => k.Key.Way is { } w && Ways.AsPass(Ways.Segments(w)[0]) is { } p && p.Loop == loop &&
+                                    k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+            .Select(k => Ways.AsPass(k.Key.Way!)!.Value.Pass).Distinct().Order()];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Passes_a_failure_or_a_branch_left_unreached_keep_what_they_remember_and_warn_when_reached_again(bool withIf)
+    {
+        var (graph, plate, r, upto, loop) = Widening(withIf);
+        var store = await Opened(graph);
+        store.Dispatch(s => Commands.RememberUnder(s, loop.Id).State);
+        await store.Settle();
+        Assert.Equal(5, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+
+        // Passes 1 to 4 left unreached: by a fillet too large from pass 1 (the loop fails there), or by the If not taken.
+        store.Dispatch(s => withIf ? Commands.SetArgument(s, upto.Id, "value", Plain(1)) : Commands.SetArgument(s, r.Id, "value", Mm(20)));
+        await store.Settle();
+        Assert.Equal(5, SelectorOf(store.State.Graph, "rounded").Cases.Count); // nothing let go
+
+        // The plate widened past its length: its longest edges another set, for every pass.
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "width", Mm(40)));
+        await store.Settle();
+
+        // Mended by an edit of its own, not undo: passes 1 to 4 reached again, and each says its selection changed.
+        store.Dispatch(s => withIf ? Commands.SetArgument(s, upto.Id, "value", Plain(5)) : Commands.SetArgument(s, r.Id, "value", Mm(0)));
+        await store.Settle();
+        Assert.Equal([0, 1, 2, 3, 4], ChangedPasses(store.State, loop.Id));
+        Assert.DoesNotContain(SelectorOf(store.State.Graph, "rounded").Cases.Entries, e => e.Value.AsMade);
+    }
+
+    [Fact]
+    public async Task A_loop_given_fewer_passes_that_ran_to_its_end_lets_the_rest_go()
+    {
+        var (graph, _, _, _, loop) = Widening(false);
+        var store = await Opened(graph);
+        store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(2)));
+        await store.Settle();
+        Assert.Equal(2, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+    }
+
+    [Fact]
+    public async Task A_call_whose_input_failed_keeps_its_case_and_warns_when_mended()
+    {
+        var body = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".GroupBy(ShapeKey.Length).Last()"), null)), ("radius", Mm(1))).WithName("round");
+        var function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+        var plate = Box("plate");
+        var call = N("fn.r0und", ("shape", Ref(plate))).WithName("c");
+        var store = await Opened(Graph.Of(plate, call) with { Functions = [function] });
+        store.Dispatch(s => Commands.RememberUnder(s, call.Id).State);
+        await store.Settle();
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(0))); // the input fails: the call isn't run
+        await store.Settle();
+        Assert.True(SelectorOf(store.State.Graph, "round").Cases.Has(call.Id.Value));
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "width", Mm(40)));
+        await store.Settle();
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(30))); // mended: the call's longest edges are another set
+        await store.Settle();
+        Assert.Contains(store.State.Selections, k => k.Key.Way == call.Id.Value && k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged));
+    }
+
+    [Fact]
+    public async Task A_check_says_the_unchecked_selections_its_parts_are_made_from_and_that_results_are_coming_while_they_are()
+    {
+        // The re-review's SHOULD 2: only what the part checked is made from; and while results are worked out, said so.
+        var other = Box("other", 10, 10, 10);
+        var store = await Opened(Looped(3, out var loop, out _) is var g ? g with { Nodes = g.Nodes.Push(other) } : null!);
+        store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", Plain(4))); // a pass gained: not checked yet
+        await store.Settle();
+        Assert.Contains("again", Selectors.Unchecked(store.State, loop.Id) ?? "", StringComparison.Ordinal);
+        Assert.Null(Selectors.Unchecked(store.State, other.Id));
+        var stale = store.State with { Graph = store.State.Graph.Replace(other.WithName("moved")) };
+        Assert.StartsWith("Results are being worked out", Selectors.Unchecked(stale, other.Id), StringComparison.Ordinal);
+    }
+
     // ----- MUST 2 of the code review: a deterministic cap, and nothing over it silent
 
     // Round(shape) called by a call in a Repeat of `count` passes (the loop's id sorting first) and by cA after it (its id
@@ -539,7 +641,38 @@ public sealed class PerCaseStateTests
     }
 
     [Fact]
-    public async Task A_fill_across_a_deep_undo_history_costs_no_more_than_a_few_times_one_with_none()
+    public async Task A_hundred_edits_of_one_unrelated_number_cost_the_same_at_five_thousand_cases_as_at_two()
+    {
+        // The re-review's SHOULD 1: what an edit costs the store's own bookkeeping of cases is what it changed, never every
+        // pass a selector remembers: the edit with its structural pass (Cases.Kept), the save's check (GraphCheck), and
+        // what may be owed (Selectors.MayOwe). Working the model out again after it is the evaluator's, and runs every pass
+        // whatever the edit, so it is left out here.
+        async Task<TimeSpan> Edits(int count)
+        {
+            var spare = N("value.number", ("value", Mm(1))).WithName("spare");
+            var store = await Opened(Looped(count, out _, out _) is var g ? g with { Nodes = g.Nodes.Push(spare) } : null!);
+            Assert.Equal(count, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+            var s = store.State;
+            var clock = Stopwatch.StartNew();
+            for (var i = 0; i < 100; i++)
+            {
+                s = Commands.SetArgument(s, spare.Id, "value", Mm(2 + i));
+                Assert.Null(Core.Files.GraphFile.Problem(s.Graph));
+                Selectors.MayOwe(s.Graph);
+            }
+
+            return clock.Elapsed;
+        }
+
+        await Edits(200); // warm
+        var two = new[] { await Edits(2000), await Edits(2000) }.Min();
+        var five = new[] { await Edits(5000), await Edits(5000) }.Min();
+        TestContext.Current.TestOutputHelper?.WriteLine($"100 edits: {two.TotalMilliseconds:F0} ms at 2,000 cases, {five.TotalMilliseconds:F0} ms at 5,000");
+        Assert.True(five < two * 1.5 + TimeSpan.FromMilliseconds(50), $"{five} at 5,000 against {two} at 2,000");
+    }
+
+    [Fact]
+    public async Task A_fill_across_a_deep_undo_history_costs_in_proportion_to_it()
     {
         async Task<TimeSpan> Fill(int history)
         {
@@ -558,10 +691,12 @@ public sealed class PerCaseStateTests
         }
 
         await Fill(0); // warm
-        var none = new[] { await Fill(0), await Fill(0) }.Min();
-        var deep = new[] { await Fill(100), await Fill(100) }.Min();
-        TestContext.Current.TestOutputHelper?.WriteLine($"500 passes filled: {none.TotalMilliseconds:F0} ms with no history, {deep.TotalMilliseconds:F0} ms across 100 undo steps");
-        Assert.True(deep < none * 4 + TimeSpan.FromMilliseconds(100), $"{deep} across 100 undo steps against {none} with none");
+        // A fill reaches every graph the history holds (undo never brings a debt back), so it costs in proportion to the
+        // history, never more: twice the steps, about twice the time.
+        var fifty = new[] { await Fill(50), await Fill(50) }.Min();
+        var hundred = new[] { await Fill(100), await Fill(100) }.Min();
+        TestContext.Current.TestOutputHelper?.WriteLine($"500 passes filled: {fifty.TotalMilliseconds:F0} ms across 50 undo steps, {hundred.TotalMilliseconds:F0} ms across 100");
+        Assert.True(hundred < fifty * 4 + TimeSpan.FromMilliseconds(100), $"{hundred} across 100 undo steps against {fifty} across 50");
     }
 
     // ----- The code review's other designed tests

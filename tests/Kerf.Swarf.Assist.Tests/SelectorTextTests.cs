@@ -547,6 +547,25 @@ public sealed class SelectorTextTests
     }
 
     [Fact]
+    public async Task Remember_on_a_loop_accepts_only_the_changes_it_said_and_says_again_where_an_edit_came_between()
+    {
+        // The re-review's SHOULD 3: case "all" accepts what was said; an edit between makes what changed another set, said.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
+        await tools.Add("flow.repeat", Args(("count", "3"), ("from", "@block")), name: "stepped", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(@block: .GroupBy(ShapeKey.Length).Last())"), ("radius", "1 mm")), into: "stepped.body", name: "eased", cancellationToken: Token);
+        await tools.Remember("stepped", cancellationToken: Token);
+        await tools.Set("block", Args(("width", "40 mm")), Token); // every pass's longest edges another set
+        var first = await Assert.ThrowsAsync<AssistException>(() => tools.Remember("stepped", cancellationToken: Token));
+        Assert.Contains("3 of 3 changed", first.Message, StringComparison.Ordinal);
+        await tools.Set("stepped", Args(("count", "4")), Token); // an edit between: four passes now, the fourth new
+        var again = await Assert.ThrowsAsync<AssistException>(() => tools.Remember("stepped", @case: "all", cancellationToken: Token));
+        Assert.Contains("of 4", again.Message, StringComparison.Ordinal);
+        Assert.Contains("remembered anew under it", await tools.Remember("stepped", @case: "all", cancellationToken: Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task In_a_loops_body_each_pass_is_filled_and_remembered_as_its_own()
     {
         // Each pass remembers its own (C14, 3 December 2026). Here each pass bevels the top edges, so the top face is 2 mm

@@ -79,6 +79,14 @@ public static class Ways
             : graph.Find(new NodeId(last))?.Node.Operation is { } op && graph.Function(op) is not null ? op : null;
     }
 
+    /// <summary>Every call and loop with where it is, and every function's id: all a way is checked against, so two graphs of
+    /// the same skeleton resolve every way alike. Worked out once a graph.</summary>
+    public static string Skeleton(Graph graph) =>
+        Skeletons.GetValue(graph, g => string.Join(";", g.EveryNode().Where(n => IsLoop(n.Operation) || g.Function(n.Operation) is not null)
+            .Select(n => $"{n.Id.Value}:{n.Operation}:{Container(g, n.Id)}").Concat(g.Functions.Select(f => f.Id))));
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, string> Skeletons = new();
+
     /// <summary>Whether an operation is a loop: its block is worked out once for each pass, each an instance.</summary>
     public static bool IsLoop(string operation) => operation is Flow.Repeat or Flow.While or Flow.Until;
 

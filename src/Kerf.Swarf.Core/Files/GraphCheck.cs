@@ -749,9 +749,15 @@ internal static class GraphCheck
                 Remembered(expect, selector.Selects, $"{where}, what it selected when made");
             }
 
-            foreach (var (way, entry) in selector.Cases.Entries)
+            // Each case checked whole, once for a map: an edit keeps the maps it doesn't change, which aren't checked again.
+            if (!EntriesChecked.TryGetValue(selector.Cases, out _))
             {
-                Remembered(entry.Expect, selector.Selects, $"{where}, what it selected for \"{way}\"");
+                foreach (var (way, entry) in selector.Cases.Entries)
+                {
+                    Remembered(entry.Expect, selector.Selects, $"{where}, what it selected for \"{way}\"");
+                }
+
+                EntriesChecked.AddOrUpdate(selector.Cases, selector);
             }
 
             if (selector.Steps is null && !selector.Cases.IsEmpty)
@@ -843,17 +849,15 @@ internal static class GraphCheck
         static bool Box(Selection.Extent e) => Three(e.Centre) && Three(e.Size) && e.Size.All(x => x >= 0);
     }
 
+    // Maps whose every case was checked whole (Remembered).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Selection.CaseMap, Selector> EntriesChecked = new();
+
     // Cases already checked: against which skeleton, at which node, inside what.
     private sealed record Checked(string Skeleton, NodeId Node, string? Inside);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Selection.CaseMap, Checked> Verified = new();
 
-    // Every call and loop with where it is, and every function's id: all a way is checked against. Interned per graph.
-    private static string Skeleton(Graph graph) =>
-        Skeletons.GetValue(graph, g => string.Join(";", g.EveryNode().Where(n => Ways.IsLoop(n.Operation) || g.Function(n.Operation) is not null)
-            .Select(n => $"{n.Id.Value}:{n.Operation}:{Ways.Container(g, n.Id)}").Concat(g.Functions.Select(f => f.Id))));
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, string> Skeletons = new();
+    private static string Skeleton(Graph graph) => Ways.Skeleton(graph);
 
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>
     private static void Literal(Value value, string where)

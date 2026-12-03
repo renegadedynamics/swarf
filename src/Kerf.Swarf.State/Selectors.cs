@@ -577,10 +577,10 @@ public static class Selectors
     /// <param name="reached">What the selector at each place gave, by way, in that evaluation.</param>
     /// <param name="asMade">Whether what is paid is said as not checked yet (the store's fills: a new call, a new pass);
     /// not for a graph built whole (an example, a test).</param>
-    /// <param name="prune">Whether the run settled, so what it didn't reach can be let go.</param>
-    /// <param name="defaults">The functions whose defaults the run previewed.</param>
-    public static CaseChange CaseChanges(Graph graph, IEnumerable<KeyValuePair<SelectorPlace, Value>> reached, bool asMade, bool prune = false,
-                                         IReadOnlySet<string>? defaults = null)
+    /// <param name="ended">For a run that settled, how many passes each loop of the graph's own ran, having run to its end:
+    /// the passes beyond are let go.</param>
+    public static CaseChange CaseChanges(Graph graph, IEnumerable<KeyValuePair<SelectorPlace, Value>> reached, bool asMade,
+                                         IReadOnlyDictionary<NodeId, int>? ended = null)
     {
         var payments = new List<CasePayment>();
         var drops = new List<CaseDrop>();
@@ -595,8 +595,13 @@ public static class Selectors
             }
 
             var told = group.ToDictionary(r => r.Key.Way!, r => r.Value, StringComparer.Ordinal);
-            bool Kept(string way) => told.ContainsKey(way) || !prune ||
-                                     (Ways.Segments(way)[0] is var root && root.StartsWith(Function.Prefix, StringComparison.Ordinal) && defaults?.Contains(root) != true);
+            // Let go only what the run shows no longer exists: a pass beyond the end of a loop of the graph's own that ran to
+            // its end without failing (fewer passes, a While that stopped sooner). Never for a failure, a branch not taken,
+            // an input that failed, or a run that stopped: those keep what they remember, and warn when reached again (the
+            // re-review of 3 December 2026). A call or a loop taken out of the graph goes with the edit (Cases.Kept).
+            bool Kept(string way) =>
+                ended is null || Ways.AsPass(Ways.Segments(way)[0]) is not { } pass || !ended.TryGetValue(pass.Loop, out var count) || pass.Pass < count ||
+                Ways.Container(graph, pass.Loop) is not null;
             var fresh = told.Where(t => !selector.Cases.Has(t.Key) && t.Value is SelectionValue { NoRule: false, Now: not null }).Select(t => t.Key);
             var wanted = selector.Cases.Ways.Where(Kept).Concat(fresh).Order(CaseMap.WayOrder.Instance).Take(CaseMap.Most).ToHashSet(StringComparer.Ordinal);
             foreach (var way in selector.Cases.Ways.Where(w => !wanted.Contains(w)))
@@ -695,15 +700,20 @@ public static class Selectors
                 continue;
             }
 
-            // The calls of its function, and the loop round it, each named by some case.
-            var named = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var way in selector.Cases.Ways)
+            // The calls of its function, and the loop round it, each named by some case: worked out once a map.
+            var named = Named.GetValue(selector.Cases, cases =>
             {
-                foreach (var segment in Ways.Segments(way))
+                var set = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var way in cases.Ways)
                 {
-                    named.Add(Ways.AsPass(segment) is { } p ? p.Loop.Value : segment);
+                    foreach (var segment in Ways.Segments(way))
+                    {
+                        set.Add(Ways.AsPass(segment) is { } p ? p.Loop.Value : segment);
+                    }
                 }
-            }
+
+                return set;
+            });
 
             if (graph.Function(container) is { } function)
             {
@@ -727,21 +737,62 @@ public static class Selectors
     /// and those beyond the most a selector keeps, by where they are; null where there are none. The parts made from them
     /// are read as they are, never presented as checked against what their selections remember.
     /// </summary>
-    public static string? Unchecked(AppState s)
+    public static string? Unchecked(AppState s, NodeId of)
     {
+        // Results out of date: what the parts are made from selects isn't known, and is said so, never nothing.
         if (!ReferenceEquals(s.ResultsOf, s.Graph))
         {
-            return null;
+            return "Results are being worked out: the selections the parts are made from aren't known yet, so none is counted as checked.";
         }
 
+        var from = MadeFrom(s.Graph, of);
         static bool Unsure(Notice w) => w.Code is BuiltIn.NotRemembered or BuiltIn.SelectionNotChecked or BuiltIn.CasesFull && !w.IsCarried;
-        var said = s.Selections.Where(k => k.Value.Warnings.Any(Unsure))
+        var said = s.Selections.Where(k => from.Contains(k.Key.Node) && k.Value.Warnings.Any(Unsure))
             .Select(k => $"{Telling.Name(s.Graph, k.Key.Node)}{(k.Key.Way is { } way ? $" ({Ways.Named(s.Graph, way)})" : "")}")
             .Distinct(StringComparer.Ordinal).ToList();
         return said.Count == 0 ? null
             : $"Made from {(said.Count == 1 ? "a selection" : $"{said.Count} selections")} not checked against what {(said.Count == 1 ? "it remembers" : "they remember")} " +
               $"({string.Join("; ", said.Take(8))}{(said.Count > 8 ? $"; and {said.Count - 8} more" : "")}): what is read here is made from what they select now, unchecked.";
     }
+
+    /// <summary>Every node a node's result is made from: those it uses, at any depth, the nodes in its blocks, and the
+    /// bodies of the functions called on the way (C14: a check reads only what its parts are made from).</summary>
+    public static IReadOnlySet<NodeId> MadeFrom(Graph graph, NodeId node)
+    {
+        var seen = new HashSet<NodeId>();
+        var functions = new HashSet<string>(StringComparer.Ordinal);
+        var stack = new Stack<NodeId>([node]);
+        while (stack.TryPop(out var id))
+        {
+            if (!seen.Add(id) || graph.Find(id) is not { Node: var n })
+            {
+                continue;
+            }
+
+            foreach (var used in Apart.Uses(n.Arguments.Values))
+            {
+                stack.Push(used);
+            }
+
+            foreach (var inner in n.Blocks.SelectMany(b => b.Nodes))
+            {
+                stack.Push(inner.Id);
+            }
+
+            if (graph.Function(n.Operation) is { } f && functions.Add(f.Id))
+            {
+                foreach (var inner in new Graph(f.Body).AllNodes())
+                {
+                    stack.Push(inner.Id);
+                }
+            }
+        }
+
+        return seen;
+    }
+
+    // The calls and loops a map's ways name, by the map (MayOwe).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CaseMap, HashSet<string>> Named = new();
 
     /// <summary>Why a selection remembered as its instance was made isn't checked yet; the note said beside it (C14).</summary>
     public static bool NotChecked(Notice notice) => notice.Code == BuiltIn.SelectionNotChecked;

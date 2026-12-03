@@ -2667,9 +2667,11 @@ written inline in an argument.
          instance under it, in one undo step, **after saying what changed** (`Commands.RememberingUnder`): where any
          did, the inspector says which and its button says so, the palette sends the maker there, and the assistants'
          `remember` refuses until asked again with case "all".
-       - **What a settled run didn't reach is let go**, a fill from that very graph, never an edit: passes beyond the
-         count, calls gone (a function's defaults' cases only where the run previewed them); one that comes back is
-         noted as made. The lowest ways are kept up to the most, so the cases kept never depend on history.
+       - **Only what the run shows no longer exists is let go** (the re-review of 3 December 2026), a fill from that very
+         graph, never an edit: the passes beyond the end of a loop of the graph's own that ran to its end without failing
+         (fewer passes, a While that stopped sooner); a call or a loop taken out goes with that edit (`Cases.Kept`). Never
+         for a failure, a branch not taken, an input that failed, or a run that stopped: those keep what they remember,
+         and warn when reached again. The lowest ways are kept up to the most, so the cases kept never depend on history.
        - **Picking** inside a loop or a function remembers for the instance picked on.
        - **At most 8,192 cases a selector** (`CaseMap.Most`), passes ordered by number, so which go over never depends on
          history; one beyond says `swarf.selection-cases-full`, which travels (below). A 100 × 50 nested Repeat calling a
