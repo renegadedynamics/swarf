@@ -415,4 +415,28 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         Assert.Contains("Shift+K", Kept().Shown("view.fit") ?? "", StringComparison.Ordinal);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task Two_keys_that_couldnt_be_saved_stay_the_windows_own_after_another_window_saves()
+    {
+        // Two changes in a row that can't be saved: the second mustn't take the first as saved.
+        var (windowA, a) = await OpenWaitingLittle();
+        var (windowB, b) = await Open();
+        using (Held())
+        {
+            a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+            a.KeepKeys(a.Keys.Give("view.peel", KeyContext.View, K("Shift+K"), add: true));
+        }
+
+        b.KeepKeys(b.Keys.Give("node.duplicate", KeyContext.Everywhere, K("Ctrl+Shift+Q"), add: true));
+        a.KeepKeys(a.Keys.Give("view.peel", KeyContext.View, K("Shift+M"), add: true));
+        await Settle(windowA, a);
+        var kept = Kept();
+        Assert.Contains("Shift+J", kept.Shown("view.fit") ?? "", StringComparison.Ordinal);
+        Assert.Contains("Shift+K", kept.Shown("view.peel") ?? "", StringComparison.Ordinal);
+        Assert.Contains("Shift+M", kept.Shown("view.peel") ?? "", StringComparison.Ordinal);
+        Assert.Contains("Ctrl+Shift+Q", kept.Shown("node.duplicate") ?? "", StringComparison.Ordinal);
+        windowA.Close();
+        windowB.Close();
+    }
 }
