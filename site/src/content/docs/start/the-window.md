@@ -148,9 +148,10 @@ node that makes a solid makes), see-through in grey. So you can see where the st
 drills with stands solid inside the part, with its hole round it. The grey can't be picked or measured; what you pick
 and measure is the step, and pointing at the grey says so: "part of the rest of the model: select it in the graph".
 The rest of the model is **Ghosted** or **Hidden**: **G** or **Shift+G**, or **Model** under the view, switches between
-them, and both the button and the line under the view say which it is. Select the last node (or nothing) and the view is
-the model alone, as before: there's no rest of the model then, so **Model** is greyed out and says why. With several
-steps selected, the rest is everything not among them.
+them, and both the button and the line under the view say which it is. Select the last node and the view is the model
+alone, as before: there's no rest of the model then, so **Model** is greyed out and says why (as it does while you're
+focused on one shape or choosing). With nothing selected the view shows the last node, so a sketch you've started at the
+end still has the model behind it. With several steps selected, the rest is everything not among them.
 
 **How ghosts look** (in the palette, or the view's menu) opens a panel in the sidebar: **Ghost opacity** (5 to 90%),
 **Keep colours** (each body's own colour, faded, rather than grey) and a **Ghost tint**. They're this computer's
