@@ -426,6 +426,18 @@ public sealed class KeyTable
     /// A key there only where Backspace deletes (a Mac's delete key) isn't shown: a Mac's keyboard calls it delete.</summary>
     public string? Shown(string command, KeyLabels? labels = null) => WithMouse(command, Join(Of(command).Where(r => !r.WhereBackspaceDeletes && !r.Quiet), labels));
 
+    /// <summary>A command's keys that reach it where <paramref name="lookup"/> looks (in sketch mode, say, where a tool's own
+    /// key comes first): what words about that place name, so they never name a key that does something else there.</summary>
+    public string? ShownWhere(string command, KeyLookup lookup, KeyLabels? labels = null)
+    {
+        command = Follows.GetValueOrDefault(command) ?? command;
+        var keys = Join(Of(command).Where(r => !r.WhereBackspaceDeletes && !r.Quiet && Find(r.Chord, lookup)?.Command == command), labels);
+        return keys.Length > 0 ? keys : null;
+    }
+
+    /// <summary>Where sketch mode's keys are looked up, with the model's focus: sketch mode's own first, then the view's.</summary>
+    public static KeyLookup InSketchMode { get; } = new([KeyContext.Sketching, KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false);
+
     /// <summary>A command's keys as the set chosen gives them, before the maker's changes: what Put back puts back.</summary>
     public string? SetKeys(string command, KeyLabels? labels = null)
     {

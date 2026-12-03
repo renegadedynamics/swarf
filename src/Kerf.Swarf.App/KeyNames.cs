@@ -19,6 +19,10 @@ public sealed class KeyNames(Func<KeyTable> table, KeyLabels labels)
     /// <summary>A command's keys now, as the platform names them ("Cmd+E" on a Mac), or null for none.</summary>
     public string? Of(string command) => table().Shown(command, labels) is { } keys ? Ui.Keys(keys) : null;
 
+    /// <summary>A command's keys that reach it in sketch mode, where a tool's key comes first (G is the Polygon tool's), or
+    /// null for none.</summary>
+    public string? InSketchMode(string command) => table().ShownWhere(command, KeyTable.InSketchMode, labels) is { } keys ? Ui.Keys(keys) : null;
+
     /// <summary>A command's keys in brackets after a space (" (Shift+M)"), or nothing where it has none.</summary>
     public string Bracketed(string command) => Of(command) is { } keys ? $" ({keys})" : "";
 

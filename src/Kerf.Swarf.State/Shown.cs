@@ -40,27 +40,38 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
     /// <summary>
     /// The rest of the model behind what's shown (the roadmap's "Measure and context"): the model as it finally is, the
-    /// result of its end (<see cref="End"/>), ghosted behind the selected node's own shape. Not while sketching (sketch mode
-    /// has the model behind the sketch), choosing, showing a selector's selection, focused (focus ghosts the shapes it's
-    /// among), while the selected node failed (its marks are the point), or when the maker turned it off. Only a result
-    /// that is current is shown: one being worked out, or failed, isn't, and the note says why. A shape that is drawn
-    /// solid already isn't drawn again.
+    /// result of its end (<see cref="End"/>), ghosted behind the selected nodes' own shape, or hidden, as the maker chose
+    /// (<see cref="ViewOptions.ModelBehind"/>; E3, C17). Not while sketching (sketch mode has the model behind the sketch),
+    /// choosing, showing a selector's selection, or focused (focus ghosts the shapes it's among); nor where the selection
+    /// is the whole model (<see cref="RestOfTheModel.Unavailable"/>). Only a result that is current is ghosted: one being
+    /// worked out, or failed, isn't, and the note says why; nor while the selected node failed (its marks are the point),
+    /// which the note says too. A shape that is drawn solid already isn't drawn again. <see cref="Rest"/> says which state
+    /// applies, hidden too, so it is always said in words.
     /// </summary>
     private static Shown? InContext(AppState s, Shown? shown)
     {
-        if (shown is null || !s.View.ModelBehind || s.Sketching is not null || shown.Choosing is not null || shown.Inspecting is not null ||
+        if (shown is null || s.Sketching is not null || shown.Choosing is not null || shown.Inspecting is not null ||
             shown.FocusedAmong is not null || Tree.Nodes(s) is not { Count: > 0 } nodes || End(s, nodes) is not { } end)
         {
             return shown;
         }
 
-        var selected = s.SelectedNode?.Id ?? nodes[^1].Id;
-        if (selected == end.Id || shown.Node == end.Id || s.ResultOf(selected) is ErrorValue)
+        if (s.Selected is not { } selected || RestOfTheModel.IsWhole(s, end.Id, shown))
         {
-            return shown; // the model itself (the simple case, as the view always was), or a failure's marks
+            return shown; // the model itself (the simple case, as the view always was)
         }
 
+        var state = s.View.ModelBehind ? RestState.Ghosted : RestState.Hidden;
         var label = Telling.Name(s.Graph, end.Id);
+        if (s.ResultOf(selected) is ErrorValue)
+        {
+            // A failure's marks are what's looked at, and the end after it hasn't run: nothing ghosted, and said, so the
+            // bar's Ghosted is never left unexplained.
+            return state == RestState.Hidden
+                ? shown with { Rest = state, ContextOf = end.Id }
+                : shown with { Rest = state, ContextOf = end.Id, ContextNote = $"the rest of the model isn't ghosted while {Telling.Name(s.Graph, selected)} has failed: its marks are what's looked at" };
+        }
+
         var value = s.Stale ? null : OffValue.Shown(s.ResultOf(end.Id)); // an end that is off: what it hands on
         string? note = value switch
         {
@@ -71,7 +82,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         };
         if (note is not null)
         {
-            return shown with { ContextNote = note, ContextOf = end.Id };
+            // Hidden, there is nothing to explain: the maker hid it.
+            return state == RestState.Hidden ? shown with { Rest = state, ContextOf = end.Id } : shown with { ContextNote = note, ContextOf = end.Id, Rest = state };
         }
 
         IReadOnlyList<ShownItem> items = value is ListValue or GroupValue
@@ -94,9 +106,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         var leads = !before || LeadsTo(s.Graph, selected, end.Id) || LeadsTo(s.Graph, shown.Node, end.Id);
         return shown with
         {
-            Context = rest,
+            Context = state == RestState.Ghosted ? rest : [],
+            Rest = state,
             ContextOf = end.Id,
-            ContextNote = leads ? null : $"{Telling.Name(s.Graph, selected)} isn't used by {label}, the model, ghosted behind it",
+            ContextNote = leads ? null : $"{Telling.Name(s.Graph, selected)} isn't used by {label}, the model, {(state == RestState.Ghosted ? "ghosted behind it" : "hidden")}",
         };
     }
 
@@ -177,12 +190,20 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// <summary>The model's end whose result <see cref="Context"/> is (<see cref="End"/>), where it is shown or said.</summary>
     public NodeId? ContextOf { get; init; }
 
+    /// <summary>The rest of the model's state where it applies (E3, C17): Ghosted, or Hidden, which is said as plainly as
+    /// Ghosted is; null where there is no rest of the model behind what's shown.</summary>
+    public RestState? Rest { get; init; }
+
+    /// <summary>In sketch mode, the model behind the sketch's own state (E3, C17), where anything is behind it; null
+    /// otherwise.</summary>
+    public RestState? BehindSketch { get; init; }
+
     /// <summary>In sketch mode, the sketch with the model behind it (F11b), unless the maker hid it: the solid it is drawn
     /// on and those its model edges are of, ghosted, as the others are shown round a focused shape.</summary>
     private static Shown? Behind(AppState s, Shown? shown) =>
-        s.Sketching is { } m && s.View.ModelBehindSketch && shown is { IsWhole: false, FocusedAmong: null } && shown.Node == m.Node &&
+        s.Sketching is { } m && shown is { IsWhole: false, FocusedAmong: null } && shown.Node == m.Node &&
         SketchCommands.Behind(s, m.Node) is { Count: > 0 } behind
-            ? shown with { Others = behind }
+            ? s.View.ModelBehindSketch ? shown with { Others = behind, BehindSketch = RestState.Ghosted } : shown with { BehindSketch = RestState.Hidden }
             : shown;
 
     /// <summary>The list or group a node's shape is one of several in, shown together: the nearest that holds it, for
