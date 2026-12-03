@@ -102,7 +102,7 @@ public static class CSharpExport
         // only within a Build, so the program carries Warned exactly where it keeps one.
         var keeps = text.Contains("public static class Warned", StringComparison.Ordinal);
         var head = text.IndexOf("using System;", StringComparison.Ordinal);
-        text = text.Insert(head, writer.Warned(results, keeps, (build + methods).Contains("Edges()", StringComparison.Ordinal) || (build + methods).Contains("Faces()", StringComparison.Ordinal)));
+        text = text.Insert(head, writer.Warned(results, keeps));
         // Where the code keeps warnings, each Build keeps its own: it begins afresh.
         if (!keeps)
         {
@@ -115,7 +115,7 @@ public static class CSharpExport
 
     /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
     /// \n, as every helper's text here does, which <c>Add</c> in <see cref="Helpers"/> turns into the file's own line ending.</summary>
-    private static string Remembering(Expectation e)
+    private static string Remembering(Expectation e, string indent = "        ")
     {
         static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
         static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
@@ -133,8 +133,8 @@ public static class CSharpExport
 
         if (e.Elements is { } elements)
         {
-            parts.Add("Elements =\n            [\n" + string.Concat(elements.Select(el =>
-                $"                new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]),\n")) + "            ]");
+            parts.Add($"Elements =\n{indent}    [\n" + string.Concat(elements.Select(el =>
+                $"{indent}        new({StringLiteral(el.Type)}, {A(el.At)}, {A(el.Size)}, {N(el.Measure)}, [{string.Join(", ", el.Facing.Select(f => A(f)))}]),\n")) + $"{indent}    ]");
         }
 
         if (e.Box is { } box)
@@ -148,7 +148,7 @@ public static class CSharpExport
             parts.Add($"FrameNormal = {A(frameNormal)}");
         }
 
-        return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n        {{\n" + string.Concat(parts.Select(x => $"            {x},\n")) + "        }";
+        return $"new({e.Count}, [{string.Join(", ", e.Types.Select(StringLiteral))}])\n{indent}{{\n" + string.Concat(parts.Select(x => $"{indent}    {x},\n")) + $"{indent}}}";
     }
 
     /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
@@ -305,11 +305,47 @@ public static class CSharpExport
             var remembered = new StringBuilder("\n    /// <summary>What each selection selected when it was made (D6), as Swarf remembers it.</summary>\n    private static class Remembered\n    {\n");
             for (var i = 0; i < writer.Remembered.Count; i++)
             {
-                var (where, expect) = writer.Remembered[i];
-                remembered.Append($"        // {Said(where)}\n        public static readonly Selections.Expectation Selection{i + 1} = {Remembering(expect)};\n");
+                var (where, expect, body) = writer.Remembered[i];
+                if (body is null)
+                {
+                    remembered.Append($"        // {Said(where)}\n        public static readonly Selections.Expectation Selection{i + 1} = {Remembering(expect!)};\n");
+                    continue;
+                }
+
+                // A selector in a function's or a loop's body: what it selected for each call and pass (C14), by Swarf's way to
+                // it, each named as Swarf names it; where it holds the most a selector keeps, the last way it holds.
+                var cases = Writer.Ran(body.Cases);
+                var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
+                remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
+                remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects == Selects.Edges ? "edges" : "faces")}\"{full})");
+                if (cases.Count == 0)
+                {
+                    remembered.Append(";\n");
+                    continue;
+                }
+
+                remembered.Append("\n        {\n");
+                foreach (var (way, entry) in cases)
+                {
+                    remembered.Append($"            // {Said(Ways.Named(writer.Graph, way))}{(entry.AsMade ? "; kept as it was made, which Swarf notes \"Not checked yet\"" : "")}\n");
+                    remembered.Append($"            [{StringLiteral(way)}] = {Remembering(entry.Expect, "            ")},\n");
+                }
+
+                remembered.Append("        };\n");
             }
 
             Add(remembered.Append("    }\n").ToString());
+        }
+
+        // Which call and pass the code is in, as Swarf keys its cases (C14), and the checks that read it: Swarf's own code.
+        if (Calls("Instance."))
+        {
+            Nested("Kerf.Swarf.Core.Selection.Instance.cs", "Instance",
+                "Which call of a function and which pass of a loop the code is in, by the node ids Swarf keys a selector's cases by (C14), so each is checked against its own.");
+        }
+
+        if (Calls("Selections."))
+        {
             Nested("Kerf.Swarf.Core.Selection.Expectation.cs", "Selections",
                 "Swarf's comparison of a selection with what its selector selected when made (C9, D6), as Swarf runs it.");
         }
@@ -372,7 +408,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "SketchFaces",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -533,6 +569,9 @@ public static class CSharpExport
         public static string MethodName(string name) =>
             Identifier(name, "Function", pascal: true) is var id && Reserved.Contains(id) ? id + "Function" : id;
 
+        /// <summary>The graph exported.</summary>
+        public Graph Graph => _graph;
+
         /// <summary>Each node's name in the code.</summary>
         public IReadOnlyDictionary<NodeId, string> Names => _ids;
 
@@ -541,7 +580,7 @@ public static class CSharpExport
         /// it keeps in <c>Warned.Said</c>; it checks no other (nor a selection against what was remembered), so those
         /// Swarf gave when it was exported are listed, by node, where the caller gave the results.
         /// </summary>
-        public string Warned(IReadOnlyDictionary<NodeId, Value>? results, bool keeps, bool selects)
+        public string Warned(IReadOnlyDictionary<NodeId, Value>? results, bool keeps)
         {
             var s = new StringBuilder();
             if (keeps)
@@ -556,21 +595,37 @@ public static class CSharpExport
                 s.AppendLine("// Swarf's warning (swarf.selection-changed) where one doesn't.");
             }
 
-            if (SelectionsUnchecked)
+            // Each call and pass checked against its own case (C14), by the way Instance keeps; so said, once, what Instance is.
+            if (Remembered.Any(r => r.Body is not null))
             {
-                s.AppendLine("// It doesn't check what a selector in a function or a loop selects against what Swarf remembers for each call and");
-                s.AppendLine("// pass; Swarf does.");
+                s.AppendLine("// In a function or a loop, it checks each call's and each pass's selection against what Swarf remembers for that call");
+                s.AppendLine("// or pass: Instance (at the end) keeps which call and pass the code is in, by the node ids Swarf keys them by.");
             }
 
-            // A selection outside every loop and function that remembers nothing isn't checked either, said in every case
-            // (the code review), never only beside others that are.
-            if (SelectionsNotRemembered && Remembered.Count > 0)
+            // A case kept as its call or pass was made, which Swarf notes as not checked yet: the code checks against it as
+            // Swarf does, and says here that nobody has looked at it (C14).
+            var asMade = Remembered.Where(r => r.Body is not null)
+                .SelectMany(r => Ran(r.Body!.Cases).Where(e => e.Value.AsMade).Select(e => $"{r.Where}, {Ways.Named(_graph, e.Key)}")).ToList();
+            if (asMade.Count > 0)
             {
-                s.AppendLine("// Some of its selections remember nothing in Swarf, so those aren't checked against anything.");
-            }
-            else if (selects && Remembered.Count == 0 && (SelectionsNotRemembered || !SelectionsUnchecked))
-            {
-                s.AppendLine("// None of its selections remembers what it selected when it was made, so none is checked against it.");
+                var listed = string.Join("; ", asMade.Take(3)) + (asMade.Count > 3 ? $"; and {asMade.Count - 3} more" : "");
+                var sentence = $"{(asMade.Count == 1 ? "One case it checks against was" : $"{asMade.Count} cases it checks against were")} kept as " +
+                               $"{(asMade.Count == 1 ? "its" : "their")} call or pass was made, and Swarf notes {(asMade.Count == 1 ? "it" : "them")} \"Not checked yet\" " +
+                               $"({Said(listed)}): a selection that matches one is what Swarf selected then, which nobody has checked.";
+                // Wrapped as the header's other lines are, short of 120 columns.
+                var line = new StringBuilder("//");
+                foreach (var word in sentence.Split(' '))
+                {
+                    if (line.Length + 1 + word.Length > 118)
+                    {
+                        s.AppendLine(line.ToString());
+                        line.Clear().Append("//");
+                    }
+
+                    line.Append(' ').Append(word);
+                }
+
+                s.AppendLine(line.ToString());
             }
 
             var said = results is null ? [] : _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
@@ -594,15 +649,44 @@ public static class CSharpExport
         public bool UsesHoles { get; private set; }
 
         /// <summary>What each selector the code checks remembered (D6), in the order written, with where it is: written
-        /// after the model as <c>Remembered.Selection1</c> and on (C9).</summary>
-        public List<(string Where, Expectation Expect)> Remembered { get; } = [];
+        /// after the model as <c>Remembered.Selection1</c> and on (C9). Outside every loop and function, its expect; inside
+        /// one, the selector, whose cases (C14) are written as a table by way.</summary>
+        public List<(string Where, Expectation? Expect, Selector? Body)> Remembered { get; } = [];
 
-        /// <summary>Whether a selector is inside a function or a loop, whose passes and calls Swarf checks apart and the
-        /// code doesn't (C14), which its header says.</summary>
-        public bool SelectionsUnchecked { get; private set; }
+        // What is said in a comment above the next statement written: a selection that can't be checked, by the selector.
+        private readonly List<string> _notes = [];
 
-        /// <summary>Whether a selector outside them remembers nothing, so isn't checked, which its header says.</summary>
-        public bool SelectionsNotRemembered { get; private set; }
+        /// <summary>The cases a selector's table in the code holds: every one but its function's defaults' (a way from a
+        /// function's id), which only Swarf's preview reaches, never the program.</summary>
+        public static List<KeyValuePair<string, CaseEntry>> Ran(CaseMap cases) =>
+            [.. cases.Entries.Where(e => !e.Key.StartsWith(Function.Prefix, StringComparison.Ordinal))];
+
+        // The functions whose bodies hold a selector in a block, directly or through the calls and loops in them: a call of
+        // one is written through Instance.Call, so its body's selections are checked against that call's cases (C14).
+        // Worked out to a fixed point, as functions may call each other.
+        private HashSet<string>? _leading;
+
+        private bool Leads(IEnumerable<Node> nodes)
+        {
+            if (_leading is null)
+            {
+                _leading = new HashSet<string>(StringComparer.Ordinal);
+                for (var grew = true; grew;)
+                {
+                    grew = false;
+                    foreach (var function in _graph.Functions.Where(f => !_leading.Contains(f.Id)))
+                    {
+                        if (Leads(function.Body))
+                        {
+                            _leading.Add(function.Id);
+                            grew = true;
+                        }
+                    }
+                }
+            }
+
+            return nodes.Any(n => SelectorPlace.In(n).Any() || _leading.Contains(n.Operation) || n.Blocks.Any(b => Leads(b.Nodes)));
+        }
 
         /// <summary>Whether a sketch is written, so the code needs Kerf.Sketching.</summary>
         public bool UsesSketching { get; private set; }
@@ -1054,6 +1138,11 @@ public static class CSharpExport
             if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
                 expression = Call(node, operation, inner, nodes, index, where);
+                // A call whose body checks selections runs as this call's instance (C14), so they are checked against its cases.
+                if (Leading(node.Operation))
+                {
+                    expression = $"Instance.Call({StringLiteral(node.Id.Value)}, {StringLiteral(InstanceName(node.Id))}, () => {expression})";
+                }
                 shape = _returns.GetValueOrDefault(node.Operation) ?? new Shape(operation.Output); // a selection a function gives comes back with its shape
                 // A group a call gives: its shape is what the call gives under its shape node's name, never the function's
                 // own local, which isn't in scope here; where that node has no name, using it as a shape is refused.
@@ -1091,6 +1180,7 @@ public static class CSharpExport
                 s.Append(indent).Append("// No ").Append(unchosen.Selects == Selects.Edges ? "edges" : "faces").Append(" chosen yet: ").Append(lead.NothingChosen).AppendLine(".");
             }
 
+            Notes(s, indent);
             if (_attempts.Contains(node.Id))
             {
                 UsesAttempt = true;
@@ -1483,7 +1573,7 @@ public static class CSharpExport
                     // A count the code works out as it runs is checked as the loop checks it; a literal, by the export.
                     var count = node.Arguments.GetValueOrDefault("count") is Graphs.Literal or null ? Arg("count") : $"Checks.Passes({Arg("count")})";
                     body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(count).Append("; ").Append(pass).AppendLine("++)");
-                    body.Append(indent).AppendLine("{").Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
+                    body.Append(indent).AppendLine("{").Append(PassLine(node, pass, inner)).Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
                     body.Append(indent).AppendLine("}");
                     break;
                 }
@@ -1514,7 +1604,7 @@ public static class CSharpExport
                     shape = Unify(seedShape, r.Shape, where);
                     var limit = $"{inner}if ({pass} >= {Arg("limit")})\n{inner}{{\n{inner}    throw new Refused(\"swarf.loop-limit\", \"The loop reached its limit of passes.\");\n{inner}}}\n";
                     body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ; ").Append(pass).AppendLine("++)");
-                    body.Append(indent).AppendLine("{");
+                    body.Append(indent).AppendLine("{").Append(PassLine(node, pass, inner));
                     if (operation.Id == Operations.Flow.While)
                     {
                         body.Append(condition).Append(inner).Append("if (!").Append(c.Expression).AppendLine(")");
@@ -1539,6 +1629,7 @@ public static class CSharpExport
             // A loop starts from its From; an if or switch is assigned in every branch.
             var isLoop = operation.Id is Operations.Flow.Repeat or Operations.Flow.While or Operations.Flow.Until;
             _shapes[node.Id] = shape;
+            Notes(s, indent);
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(id);
             if (isLoop)
             {
@@ -1548,6 +1639,29 @@ public static class CSharpExport
 
             s.AppendLine(";").Append(body);
         }
+
+        // The notes on the selections of the statement about to be written, each a comment above it.
+        private void Notes(StringBuilder s, string indent)
+        {
+            foreach (var note in _notes.Distinct(StringComparer.Ordinal))
+            {
+                s.Append(indent).Append("// ").AppendLine(note);
+            }
+
+            _notes.Clear();
+        }
+
+        /// <summary>Whether a call of a function runs as an instance of its own in the code: its body checks selections.</summary>
+        private bool Leading(string function) => Leads([]) | _leading!.Contains(function);
+
+        // A call's or a loop's name as Swarf names its instance (Ways.Named).
+        private string InstanceName(NodeId id) => _graph.Find(id)?.Node.Name ?? Apart.Label(_graph, id);
+
+        // The line that opens a loop's pass as an instance of its own (C14), where its blocks check selections.
+        private string PassLine(Node loop, string pass, string inner) =>
+            Leads([.. loop.Blocks.SelectMany(b => b.Nodes)])
+                ? $"{inner}using var {Unique(Identifier($"{InstanceName(loop.Id)} pass", "pass"), numberFirst: false)} = Instance.Pass({StringLiteral(loop.Id.Value)}, {StringLiteral(InstanceName(loop.Id))}, {pass});{Environment.NewLine}"
+                : "";
 
         private static IReadOnlyDictionary<NodeId, (string?, Shape)> With(IReadOnlyDictionary<NodeId, (string? Expression, Shape Shape)> map, NodeId key, (string?, Shape) value) =>
             new Dictionary<NodeId, (string?, Shape)>(map) { [key] = value };
@@ -2057,22 +2171,31 @@ public static class CSharpExport
                     }
                     var selected = steps.CSharp(shape, selector.Selects, Taken);
                     // What it selected when made, compared with what it selects as the program runs, element by element, by
-                    // the app's own code (Expectation, D6), keeping the node's warning where it differs. Not inside a loop or a
-                    // function, whose selectors remember each pass and call apart (C14), which the code can't tell; nor one that
-                    // remembers nothing: each said, plainly, in its header (the review of 3 December 2026).
-                    if (selector.Expect is { } expect && context.Inputs is null && context.Loops.Count == 0)
+                    // the app's own code (Expectation, D6), keeping the node's warning where it differs. Outside every loop
+                    // and function, against its expect; inside one, against its case for the call or pass the code is in
+                    // (C14), which Instance keeps as the program runs, by the very ways Swarf keys them. One that remembers
+                    // nothing warns as Swarf does, and says so beside its statement.
+                    var inBlock = context.Inputs is not null || context.Loops.Count > 0;
+                    if (!inBlock && selector.Expect is { } expect)
                     {
-                        Remembered.Add((where, expect));
+                        Remembered.Add((where, expect, null));
                         // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
                         selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
                     }
-                    else if (context.Inputs is not null || context.Loops.Count > 0 || !selector.Cases.IsEmpty)
+                    else if (!inBlock)
                     {
-                        SelectionsUnchecked = true;
+                        _notes.Add($"Swarf remembers nothing for what this selects, so it can't check it: it warns {BuiltIn.NotRemembered}, as Swarf does.");
+                        selected = $"Instance.NothingRemembered({selected}, \"{what}\")";
                     }
                     else
                     {
-                        SelectionsNotRemembered = true;
+                        Remembered.Add((where, null, selector));
+                        if (Ran(selector.Cases).Count == 0)
+                        {
+                            _notes.Add($"Swarf remembers nothing for what this selects in any call or pass, so it can't check it: each warns {BuiltIn.NotRemembered}, as Swarf does.");
+                        }
+
+                        selected = $"Instance.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count})";
                     }
 
                     return (selected, new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });

@@ -42,7 +42,7 @@ public sealed class PerCaseTests
 
     // A Repeat of `count` passes, each rounding the top edges of the running result a little (so each pass's selection
     // differs from the last's, as a loop's are meant to), and a chamfer after it.
-    private static (Graph Graph, Node Loop, Node Fillet, Node After) Rounding(double count)
+    internal static (Graph Graph, Node Loop, Node Fillet, Node After) Rounding(double count)
     {
         var box = Box(40, 30, 20).Named("block");
         var loop = Node("flow.repeat", ("from", Ref(box)), ("count", Plain(count))).Named("again");
@@ -106,7 +106,7 @@ public sealed class PerCaseTests
     }
 
     // Round(shape) rounds its input's uprights; called in a Repeat of three passes, each pass's box a little longer.
-    private static (Graph Graph, Node Loop, Node Call, Node Body, Function Function) RoundInARepeat()
+    internal static (Graph Graph, Node Loop, Node Call, Node Body, Function Function) RoundInARepeat()
     {
         var body = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, new Input("shape"), ".ParallelTo(Axis.Z)")), ("radius", Mm(1))).Named("rounded");
         var function = new Function("fn.round", "Round", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(body));
@@ -280,33 +280,7 @@ public sealed class PerCaseTests
         Assert.NotEqual(a, a.WithCases(map.Without(w => w == "a#7")));
     }
 
-    // ----- The C# export's header (design section 6, the code review's SHOULD 5)
-
-    [Fact]
-    public async Task The_export_says_plainly_what_it_doesnt_check()
-    {
-        const string inside = "It doesn't check what a selector in a function or a loop selects against what Swarf remembers for each call and";
-        // Round called twice: inside a function, said.
-        var body = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, new Input("shape"), ".ParallelTo(Axis.Z)")), ("radius", Mm(1)));
-        var function = new Function("fn.round", "Round", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(body));
-        var a = Box(30, 20, 10);
-        var round = Graph.Of(a, Graphs.Node.Create("fn.round", 1, ("shape", Ref(a))), Graphs.Node.Create("fn.round", 1, ("shape", Ref(a)))) with { Functions = SchematiqList.Create(function) };
-        Assert.Contains(inside, Export.CSharpExport.Export(await Filled(round)), StringComparison.Ordinal);
-        // A Repeat holding a fillet: inside a loop, said.
-        var (looped, _, _, _) = Rounding(3);
-        Assert.Contains(inside, Export.CSharpExport.Export(await Filled(looped)), StringComparison.Ordinal);
-        // Neither, every selection remembered: not said, and it checks them.
-        var plate = Box(30, 20, 10);
-        var flat = await Filled(Graph.Of(plate, Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)")), ("radius", Mm(1)))));
-        var code = Export.CSharpExport.Export(flat);
-        Assert.DoesNotContain(inside, code, StringComparison.Ordinal);
-        Assert.Contains("It checks that each selection still selects what it did when it was made", code, StringComparison.Ordinal);
-        // A selection outside every block remembering nothing: said, whether or not others are checked.
-        var unremembered = Graph.Of(plate, Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)")), ("radius", Mm(1))));
-        Assert.Contains("None of its selections remembers what it selected when it was made", Export.CSharpExport.Export(unremembered), StringComparison.Ordinal);
-        var mixed = flat with { Nodes = flat.Nodes.Push(Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5)))) };
-        Assert.Contains("Some of its selections remember nothing in Swarf", Export.CSharpExport.Export(mixed), StringComparison.Ordinal);
-    }
+    // The C# export's checks of each call and pass: ExportCaseCheckTests.
 
     // ----- The file
 
