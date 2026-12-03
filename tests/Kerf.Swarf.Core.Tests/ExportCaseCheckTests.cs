@@ -369,36 +369,43 @@ public sealed class ExportCaseCheckTests
     [Fact]
     public void The_way_follows_a_body_run_on_another_thread()
     {
-        // AsyncLocal: a Task started in a call keeps the call's way (a [ThreadStatic] way would be lost there).
+        // AsyncLocal: a thread started in a call's pass keeps that way (a [ThreadStatic] or ThreadLocal way would be lost
+        // there, and the body checked as outside every call). A thread of its own, never a pool task a wait could run inline.
         var (edges, shape, expect) = Plate();
         var cases = new Instance.Cases("edges") { ["c1/L#0"] = expect };
-        var warned = Warnings(() => Instance.Call("c1", "c", () =>
-        {
-            using var pass = Instance.Pass("L", "loop", 0);
-            return Task.Run(() =>
-            {
-                // Warned keeps a thread's own warnings: begun here so this thread's are seen.
-                Warned.Begin();
-                Instance.Checked(edges, shape, cases);
-                return Warned.Said.Count;
-            }).GetAwaiter().GetResult();
-        }));
-        Assert.Empty(warned);
-        var count = 0;
+        var caller = Environment.CurrentManagedThreadId;
+        var (ran, count) = (caller, -1);
         Instance.Call("c1", "c", () =>
         {
             using var pass = Instance.Pass("L", "loop", 0);
-            count = Task.Run(() =>
+            var other = new Thread(() =>
             {
+                ran = Environment.CurrentManagedThreadId;
+                // Warned keeps a thread's own warnings: begun here so this thread's are seen.
                 Warned.Begin();
                 Instance.Checked(edges, shape, cases);
-                return Warned.Said.Count;
-            }).GetAwaiter().GetResult();
+                count = Warned.Said.Count;
+            });
+            other.Start();
+            other.Join();
             return 0;
         });
+        Assert.NotEqual(caller, ran);
         Assert.Equal(0, count);
         // And the way is let go after: outside again, it warns.
         Assert.Single(Warnings(() => Instance.Checked(edges, shape, cases)));
+    }
+
+    [Fact]
+    public void A_selection_of_nothing_is_left_to_Swarfs_error_and_warns_nothing_here()
+    {
+        // Swarf says swarf.selects-nothing, an error, never these warnings (problems/model-edge-gone found it).
+        var (_, shape, expect) = Plate();
+        var none = new ShapeList<Edge>([]);
+        var cases = new Instance.Cases("edges") { ["c1"] = expect };
+        Assert.Empty(Warnings(() => Instance.Checked(none, shape, cases)));
+        Assert.Empty(Warnings(() => Instance.Call("c2", "c", () => Instance.Checked(none, shape, cases))));
+        Assert.Empty(Warnings(() => Instance.NothingRemembered(none, "edges")));
     }
 
     [Fact]

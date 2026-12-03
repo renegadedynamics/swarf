@@ -22,8 +22,9 @@ public static class Instance
 {
     // <exported>
     // The way the code is in now, and the same in words, innermost first ("as big calls it in pass 3 of again"); null
-    // outside every call and loop. AsyncLocal, not [ThreadStatic]: a body that a reader's edit runs on another thread (a
-    // Task, Parallel) keeps the way it was started in, rather than losing it and being checked against nothing.
+    // outside every call and loop. Kept with the flow of the work, not with the thread it is on: a body that a reader's
+    // edit runs on another thread (a Task, Parallel) keeps the way it was started in, rather than losing it and being
+    // checked against nothing.
     private static readonly System.Threading.AsyncLocal<(string Way, string Named)?> Current = new();
 
     /// <summary>A call's instance in words, as Swarf names it.</summary>
@@ -99,6 +100,13 @@ public static class Instance
     /// </summary>
     public static ShapeList<T> Checked<T>(ShapeList<T> selection, ModelShape shape, Cases cases) where T : IShape
     {
+        // A selection of nothing is Swarf's error (swarf.selects-nothing), never these warnings; what the code does with it
+        // is the step's own business.
+        if (selection.Count == 0)
+        {
+            return selection;
+        }
+
         if (Current.Value is not { } at)
         {
             Warned.Add(NotRemembered, $"Outside the model's own calls and passes, so Swarf remembers nothing for it: {NotRememberedWords(cases.What)}");
@@ -126,7 +134,11 @@ public static class Instance
     /// gives it, and the selection given back as it is.</summary>
     public static ShapeList<T> NothingRemembered<T>(ShapeList<T> selection, string what) where T : IShape
     {
-        Warned.Add(NotRemembered, NotRememberedWords(what));
+        if (selection.Count > 0) // a selection of nothing is Swarf's error, not this warning
+        {
+            Warned.Add(NotRemembered, NotRememberedWords(what));
+        }
+
         return selection;
     }
 
