@@ -895,7 +895,7 @@ public sealed partial class Inspector : UserControl
         // Its number in the one list the view numbers its marks by: this very place, the first time it's given a row.
         var index = Enumerable.Range(0, _places.Count).FirstOrDefault(i => ReferenceEquals(_places[i].Place, place) && _places[i].Kind == kind && !_placed.Contains(i), -1);
         _placed.Add(index);
-        var colour = kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning;
+        var colour = kind == ProblemKind.Error ? Tokens.Error : kind == ProblemKind.Note ? Tokens.Muted : Tokens.Warning;
         Control swatch = place.Source is PlaceSource.Given or PlaceSource.WasSelected
             ? new StackPanel // dashed, as the view draws it, and quieter
             {
@@ -961,7 +961,7 @@ public sealed partial class Inspector : UserControl
         {
             // A grave warning (a check that met a bug in Kerf) is shown as an error is, its node's result kept.
             Problem(NodeText.Counted(warning.Message, warning.Count), warning.Grave ? Tokens.Error : Tokens.Warning, warning.Grave ? "Result.graveWarning" : "Result.warning",
-                    warning.Try, warning.Where, warning.Detail, false, ProblemKind.Warning, () => ProblemText.Of(warning));
+                    warning.Try, warning.Where, warning.Detail, false, warning.Note ? ProblemKind.Note : ProblemKind.Warning, () => ProblemText.Of(warning));
             // The answers act on a List's item; a call says where its body's List is, and is answered there (its warning's
             // Try), as an answer in a body changes every call of the function.
             if (warning.Code == PartAgain.Code && PartAgain.RunOf(S.Graph, _store.Registry, node.Id) is not null)

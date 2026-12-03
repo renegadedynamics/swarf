@@ -78,35 +78,32 @@ public sealed class SelectorArgumentTests
     }
 
     [Fact]
-    public async Task A_loop_that_no_longer_reaches_the_pass_remembered_at_says_nothing_of_it()
+    public async Task Each_pass_of_a_loop_is_checked_against_what_it_remembered_itself()
     {
-        // The kept group-by-a-loops-pass with its count lowered from 2 to 1 (the soak, 21 November 2026): the one pass
-        // takes its own group, the pair at −15, as the rule says, and warned for not being pass 2's pair at +15.
-        Expectation Remembered(double take) => Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges,
-            SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), Plain(take))]))! with { Pass = 1 };
-        async Task<IReadOnlyList<Notice>> Said(Expectation remembered, double count)
+        // The kept group-by-a-loops-pass, every pass remembering its own pair (C14, 3 December 2026): pass 1 the pair at −15,
+        // pass 2 the pair at +15. The soak lowered its count from 2 to 1, which warned once, and since then said it couldn't
+        // be checked; now the one pass is checked against its own, and says nothing, as nothing changed.
+        Expectation Pair(double take) => Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges,
+            SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), Plain(take))]))!;
+        async Task<IReadOnlyList<Notice>> Said(Func<NodeId, CaseMap> remembered, double count)
         {
             var box = Box(30, 20, 10);
             var loop = Node("flow.repeat", ("count", Plain(count)));
-            var edges = Node("select.edges", ("select", Group(Ref(box), new LoopVariable(loop.Id)) with { Expect = remembered }));
+            var edges = Node("select.edges", ("select", Group(Ref(box), new LoopVariable(loop.Id)) with { Cases = remembered(loop.Id) }));
             loop = loop.WithBlocks(Block.Of("body", edges));
             var (results, _) = await Run(Graph.Of(box, loop));
             return results[edges.Id].Warnings;
         }
 
-        // Reaching the pass remembered, the last pass says what that pass said: here nothing.
-        Assert.Empty(await Said(Remembered(1), 2));
+        CaseMap Both(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0))), new(Ways.Pass(null, loop, 1), new CaseEntry(Pair(1)))]);
+        Assert.Empty(await Said(Both, 2));
+        Assert.Empty(await Said(Both, 1)); // fewer passes: each that runs is checked against its own
+        // One more pass, with nothing remembered there: owed, and said so where it is shown, never compared with another's.
+        Assert.Equal(BuiltIn.NotRemembered, Assert.Single(await Said(Both, 3)).Code);
 
-        // Not reaching it, the one pass isn't compared with pass 2's pair, but says, truly, that it can't be checked
-        // (the review: silence showed an unchecked selection as checked, and hid a real change).
-        var unchecked_ = Assert.Single(await Said(Remembered(1), 1));
-        Assert.Equal(BuiltIn.PassNotRun, unchecked_.Code);
-        Assert.Equal("This selector's edges were remembered in pass 2 of the loop, which it doesn't reach now (this is pass 1), so they can't be " +
-                     "checked against what was remembered.", unchecked_.Message);
-        Assert.Contains("Remember this selection", unchecked_.Try, StringComparison.Ordinal);
-
-        // At the pass remembered, a change is still said: remembered as the pair at −15, pass 2 now takes the pair at +15.
-        Assert.Contains(await Said(Remembered(0), 2), w => w.Code == BuiltIn.SelectionChanged);
+        // A real change at a pass is said there: pass 2 remembered as the pair at −15 now takes the pair at +15.
+        CaseMap Wrong(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0))), new(Ways.Pass(null, loop, 1), new CaseEntry(Pair(0)))]);
+        Assert.Contains(await Said(Wrong, 2), w => w.Code == BuiltIn.SelectionChanged);
     }
 
     [Theory]

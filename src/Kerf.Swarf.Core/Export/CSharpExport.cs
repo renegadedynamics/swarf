@@ -551,10 +551,16 @@ public static class CSharpExport
 
             if (SelectionsUnchecked)
             {
-                s.AppendLine("// It doesn't check a selection made in a function's body or a loop's against what it selected when made, as Swarf");
-                s.AppendLine("// checks it only for the function's reference case or the loop's remembered pass.");
+                s.AppendLine("// It doesn't check what a selector in a function or a loop selects against what Swarf remembers for each call and");
+                s.AppendLine("// pass; Swarf does.");
             }
-            else if (selects && Remembered.Count == 0)
+
+            if (SelectionsNotRemembered && Remembered.Count > 0)
+            {
+                s.AppendLine("// Some of its selections remember nothing in Swarf, so those aren't checked against anything.");
+            }
+
+            if (!SelectionsUnchecked && selects && Remembered.Count == 0)
             {
                 s.AppendLine("// None of its selections remembers what it selected when it was made, so none is checked against it.");
             }
@@ -583,9 +589,12 @@ public static class CSharpExport
         /// after the model as <c>Remembered.Selection1</c> and on (C9).</summary>
         public List<(string Where, Expectation Expect)> Remembered { get; } = [];
 
-        /// <summary>Whether a selector remembers what it selected where the code can't check it (a function's body, a
-        /// loop's), which its header says.</summary>
+        /// <summary>Whether a selector is inside a function or a loop, whose passes and calls Swarf checks apart and the
+        /// code doesn't (C14), which its header says.</summary>
         public bool SelectionsUnchecked { get; private set; }
+
+        /// <summary>Whether a selector outside them remembers nothing, so isn't checked, which its header says.</summary>
+        public bool SelectionsNotRemembered { get; private set; }
 
         /// <summary>Whether a sketch is written, so the code needs Kerf.Sketching.</summary>
         public bool UsesSketching { get; private set; }
@@ -2040,21 +2049,22 @@ public static class CSharpExport
                     }
                     var selected = steps.CSharp(shape, selector.Selects, Taken);
                     // What it selected when made, compared with what it selects as the program runs, element by element, by
-                    // the app's own code (Expectation, D6), keeping the node's warning where it differs. Not in a function's
-                    // body, whose remembered selection is its reference case's, nor in a loop's, whose is one pass's: the
-                    // code can't tell which call or pass that is, and says so in its header.
-                    if (selector.Expect is { } expect)
+                    // the app's own code (Expectation, D6), keeping the node's warning where it differs. Not inside a loop or a
+                    // function, whose selectors remember each pass and call apart (C14), which the code can't tell; nor one that
+                    // remembers nothing: each said, plainly, in its header (the review of 3 December 2026).
+                    if (selector.Expect is { } expect && context.Inputs is null && context.Loops.Count == 0)
                     {
-                        if (expect.Pass is null && context.Inputs is null && context.Loops.Count == 0)
-                        {
-                            Remembered.Add((where, expect));
-                            // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
-                            selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
-                        }
-                        else
-                        {
-                            SelectionsUnchecked = true;
-                        }
+                        Remembered.Add((where, expect));
+                        // The shape as written once for the selector: its own C#, cast to ModelShape where its kind isn't known.
+                        selected = $"Selections.Expectation.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count}, \"{what}\")";
+                    }
+                    else if (context.Inputs is not null || context.Loops.Count > 0 || !selector.Cases.IsEmpty)
+                    {
+                        SelectionsUnchecked = true;
+                    }
+                    else
+                    {
+                        SelectionsNotRemembered = true;
                     }
 
                     return (selected, new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });

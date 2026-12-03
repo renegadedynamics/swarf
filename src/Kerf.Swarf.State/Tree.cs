@@ -343,19 +343,89 @@ public static class Tree
     }
 
     /// <summary>
-    /// A function's reference case (D6 of docs/format-4.md): what a selector in its body is remembered from, whichever
-    /// call is being previewed. Its inputs' defaults where every input has one (null here, as the defaults are for
-    /// <see cref="PreviewCall"/>); otherwise its first call in reading order; and where it has neither, the defaults it
-    /// has, which can't be worked out (the body's selectors stay owed until a call exists). Note that this is the
-    /// reverse of <see cref="PreviewCall"/>'s choice when nothing is chosen, the first call and else the defaults: what
-    /// the preview shows is unchanged, and only what is remembered goes by this.
+    /// The instance a function's body is previewed with (C14): with the defaults (chosen, or nothing else to show), or a
+    /// call's way. A call chosen is shown as the run reached it, its last pass where it is in a loop; one the run didn't
+    /// reach is said so (<see cref="PreviewChoice.Unreached"/>), never shown with the defaults under its name. With nothing
+    /// chosen: the first of the graph's calls the run reached, else the first way it reached the function by at all (a
+    /// call inside another function's body), else the defaults.
     /// </summary>
-    public static NodeId? ReferenceCall(Graph graph, string function) => graph.ReferenceCall(function);
+    /// <param name="reached">Every call the graph's run reached, by way.</param>
+    public static PreviewChoice PreviewWay(Graph graph, string function, NodeId? choice, IEnumerable<Core.Evaluation.CallInputs> reached)
+    {
+        if (choice == Defaults)
+        {
+            return new(null, null);
+        }
 
-    /// <summary>Whether a function is previewed with its reference case: in the app, the call chosen for the function
-    /// being edited, or the preview's own choice for any other (<see cref="PreviewCall"/>).</summary>
-    public static bool PreviewsReference(Graph graph, string function, string? editing, NodeId? previewWith) =>
-        PreviewCall(graph, function, function == editing ? previewWith : null) == ReferenceCall(graph, function);
+        var ways = reached.Where(c => c.Function == function).ToList();
+        string? Last(NodeId call) => ways.Where(c => c.Node == call).Select(c => c.Way).Max(Core.Selection.CaseMap.WayOrder.Instance);
+        var calls = CallsOf(graph, function);
+        if (choice is { } chosen && graph.Find(chosen) is { Node.Operation: var op } && op == function)
+        {
+            return Last(chosen) is { } way ? new(way, null) : new(null, chosen);
+        }
+
+        foreach (var call in calls)
+        {
+            if (Last(call.Id) is { } way)
+            {
+                return new(way, null);
+            }
+        }
+
+        if (RootWay(graph, graph.Function(function), ways) is { } root && !root.StartsWith(Function.Prefix, StringComparison.Ordinal))
+        {
+            return new(root, null);
+        }
+
+        return calls.Count > 0 ? new(null, calls[0].Id) : new(null, null);
+    }
+
+    /// <summary>What a function's body is previewed with: a call's way, or null for the defaults; or a call the run didn't
+    /// reach, which has nothing to show.</summary>
+    public sealed record PreviewChoice(string? Way, NodeId? Unreached);
+
+    /// <summary>
+    /// A function's root case (C14): what a sketch's snapshot in its body is paid from, one drawing for every call, the
+    /// same whichever call is previewed. Its defaults' way where every input has a default; else the first way the run
+    /// reached it by, in reading order (the call that comes first, then its passes by number); null where neither is.
+    /// </summary>
+    public static string? RootWay(Graph graph, Function? function, IEnumerable<Core.Evaluation.CallInputs> reached)
+    {
+        if (function is null)
+        {
+            return null;
+        }
+
+        if (function.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue))
+        {
+            return Ways.Defaults(function.Id);
+        }
+
+        var order = new Dictionary<NodeId, int>();
+        var i = 0;
+        foreach (var node in AllNodes(graph))
+        {
+            order.TryAdd(node.Id, i++);
+        }
+
+        int At(string segment) => order.GetValueOrDefault(Ways.AsPass(segment)?.Loop ?? new NodeId(segment), int.MaxValue);
+        return reached.Where(c => c.Function == function.Id).Select(c => c.Way)
+            .OrderBy(w => Ways.Segments(w).Select(At).ToArray(), Comparer<int[]>.Create((x, y) =>
+            {
+                for (var k = 0; k < Math.Min(x.Length, y.Length); k++)
+                {
+                    if (x[k] != y[k])
+                    {
+                        return x[k].CompareTo(y[k]);
+                    }
+                }
+
+                return x.Length.CompareTo(y.Length);
+            }))
+            .ThenBy(w => w, Core.Selection.CaseMap.WayOrder.Instance)
+            .FirstOrDefault();
+    }
 
     /// <summary>Every node being edited, in reading order (each before its blocks' nodes), for moving up and down.</summary>
     public static IReadOnlyList<Node> Flat(AppState s) => [.. Flatten(Nodes(s))];

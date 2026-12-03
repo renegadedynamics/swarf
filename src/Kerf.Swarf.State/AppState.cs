@@ -287,6 +287,21 @@ public sealed record AppState
         ReferenceEquals(ResultsOf, Graph) && Selections.TryGetValue(place, out var v) ? v : null;
 
     /// <summary>
+    /// For each loop and function body (by the loop's id, or the function's), the instance of it the maker sees (C14): a
+    /// loop's last pass, the call a function is previewed with, each within the instance shown round it; for the same graph
+    /// as <see cref="Selections"/>. What Remember stores there, and what picking there remembers.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ShownInstances { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The instance shown where a node is written, or null outside any loop or function, or while it isn't worked
+    /// out.</summary>
+    public string? ShownWay(NodeId node) =>
+        ReferenceEquals(ResultsOf, Graph) && Ways.Container(Graph, node) is { } container && ShownInstances.TryGetValue(container, out var way) ? way : null;
+
+    /// <summary>The same, for the selector written at a place.</summary>
+    public string? ShownWay(SelectorPlace place) => ShownWay(place.Node);
+
+    /// <summary>
     /// How many times a command has changed the graph in this session (the store counts). A fill, which gives a
     /// selector what it was owed, changes the graph's object and not this: so "has the document been edited since?"
     /// (a drag about to be dropped, a save whose dialogue was open) asks this, never whether the graph is the same

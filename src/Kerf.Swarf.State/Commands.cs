@@ -133,6 +133,11 @@ public static partial class Commands
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
 
+        // Every selector's memory where it belongs (C14, 3 December 2026): expect outside every loop and function, a case
+        // for each pass and call inside one, each way leading where it is written; moved with what an edit moved, dropped
+        // with what it took away, in this undo step (Cases.Kept: one pass, for every edit, present and to come).
+        graph = Cases.Kept(graph, shown: ReferenceEquals(s.ResultsOf, s.Graph) ? s.ShownInstances : null);
+
         // A size the edit names for the first time (a Hole given M5, a Choice node offering M3 or M4) is copied into the
         // document from the app's table, in the same step (D18), so the document holds every figure it reads.
         graph = Rows.CopiedIn(s.Graph, graph, s.Library, Registry.Default);
@@ -682,8 +687,10 @@ public static partial class Commands
         }
 
         var taken = s.Graph.NameNeighbours(id).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var (copy, _) = CopyOf(place.Node, name => NextFree(name, taken), taken);
+        var (copy, ids) = CopyOf(place.Node, name => NextFree(name, taken), taken);
         var graph = s.Graph.InsertAfter(id, copy);
+        // What the copied calls and loops remembered, given to the copies as it was (C14): a copy doesn't nag.
+        graph = Cases.Kept(graph, ids, s.Graph);
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
@@ -949,6 +956,9 @@ public static partial class Commands
             graph = KeptAsCopies(graph, registry, clip.Nodes.ToDictionary(o => ids[o.Id], o => o.Id));
         }
 
+        // What the copied calls and loops remembered, given to the copies (C14): from where it was copied, so a cut pasted is
+        // a move. From another document, no body or loop here holds the same nodes, so nothing is given.
+        graph = Cases.Kept(graph, ids, clip.From);
         var (settled, told) = copies.Count == 1 ? Settled(graph, registry, copy.Id, copy: true) : SettledCopies(graph, registry, copies);
         if (missing.Count > 0 || broughtSaid.Count > 0 || differ.Count > 0)
         {
@@ -994,7 +1004,7 @@ public static partial class Commands
                                                 s.Graph.Functions.Any(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase))); n++)
             {
                 name = source.Name + n.ToString(CultureInfo.InvariantCulture);
-                bringing = Function.Prefix + new string([.. name.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
+                bringing = NewFunctionId(s.Graph);
             }
 
             calls[id] = bringing;
@@ -1425,16 +1435,27 @@ public static partial class Commands
     /// <summary>A new function (C8), with one input, a solid, and no nodes yet; editing it starts.</summary>
     public static AppState NewFunction(AppState s, string name)
     {
-        var stem = new string([.. name.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
-        stem = stem.Length == 0 ? "function" : stem;
-        var id = Function.Prefix + stem;
-        for (var n = 2; s.Graph.Function(id) is not null; n++)
-        {
-            id = Function.Prefix + stem + n.ToString(CultureInfo.InvariantCulture);
-        }
+        var id = NewFunctionId(s.Graph);
 
         var function = new Function(id, name, SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Empty<Node>());
         return Edit(s, s.Graph.WithFunction(function)) with { Editing = id, Selected = null };
+    }
+
+    /// <summary>
+    /// A function's id, unique for the document's life as a node's is (C14, the second review of 3 December 2026): never
+    /// made from its name, so a function deleted and another made with the same name can't take up what the first's
+    /// calls and passes remembered (a selector's ways start with a function's id where its defaults are previewed).
+    /// </summary>
+    public static string NewFunctionId(Graph graph)
+    {
+        string id;
+        do
+        {
+            id = Function.Prefix + NodeId.New().Value;
+        }
+        while (graph.Function(id) is not null);
+
+        return id;
     }
 
     /// <summary>Edits a function's body (or the graph again, with null), previewed with its first call.</summary>
@@ -1863,10 +1884,8 @@ public static partial class Commands
             return s;
         }
 
-        // Picked in a function's body previewed with another call than its reference case: what the rule selects is
-        // remembered from the reference case (D6), which the store pays, never from the call shown.
-        expect = Choose.Remembers(s, source) ? expect : null;
-
+        // Picked inside a loop or a function: what the rule selects is remembered for the instance shown, the one picked on
+        // (C14; Cases.Kept puts it there).
         // A suggestion's faces (an "of" step) are of the picks' solid, which is this node's.
         var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         Node node;
@@ -1926,7 +1945,6 @@ public static partial class Commands
             return s;
         }
 
-        expect = Choose.Remembers(s, source) ? expect : null; // as in AddForSelection (D6)
         var face = Selectors.Make(Selects.Faces, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         var node = NewNode(selected, registry, op, Spot.AfterNode(place)).WithArgument("plane", face);
         return Added(selected, registry, selected.Graph.InsertAfter(place.Node.Id, node), node, settle: true, stem: null);
@@ -1950,7 +1968,6 @@ public static partial class Commands
             return s with { Refusal = why };
         }
 
-        expect = Choose.Remembers(s, source) ? expect : null; // as in AddForSelection (D6)
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
         var selector = Selectors.Make(of, steps.Bound(shape), shape, expect);
@@ -2080,28 +2097,60 @@ public static partial class Commands
     {
         var graph = s.Graph;
         var done = new List<Remembering>();
+        // Inside a loop or a function, each instance's case, by node and way, set in one map per selector (C14): a
+        // thousand passes remembered at once build one map, not a thousand.
+        var cases = new Dictionary<SelectorPlace, List<KeyValuePair<string, CaseEntry>>>();
         foreach (var at in places)
         {
             var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
-            var (selection, from, why) = selector is null ? (null, null, null) : Remembered(s, at);
+            var (selection, way, why) = selector is null ? (null, null, null) : Remembered(s, at);
+            var from = way is null ? null : Ways.Named(s.Graph, way);
             if (selector is not null && why is not null)
             {
                 done.Add(new Remembering(at, selector, null, null) { Why = why, From = from });
                 continue;
             }
 
-            if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } && !Equals(now, selector.Expect))
+            if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } &&
+                (way is null ? !Equals(now, selector.Expect) : selector.Cases[way] is not { AsMade: false } entry || !Equals(entry.Expect, now)))
             {
-                graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
-                done.Add(new Remembering(at, selector, selection, now) { From = from });
+                if (way is null)
+                {
+                    graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
+                }
+                else
+                {
+                    (cases.TryGetValue(at.Written, out var list) ? list : cases[at.Written] = []).Add(new(way, new CaseEntry(now)));
+                }
+
+                done.Add(new Remembering(at with { Way = way }, selector, selection, now) { From = from, WasCase = way is null ? null : selector.Cases[way]?.Expect });
             }
             else
             {
-                done.Add(new Remembering(at, selector, selection, null) { From = from });
+                done.Add(new Remembering(at with { Way = way }, selector, selection, null) { From = from });
             }
         }
 
+        foreach (var (at, entries) in cases)
+        {
+            // Remembering anew replaces what it remembered there (the deliberate act, C14 rule 5): a new map, another memory.
+            graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Cases = remembered.Cases.WithMany(entries) }));
+        }
+
         return (ReferenceEquals(graph, s.Graph) ? s : Edit(s, graph), done);
+    }
+
+    /// <summary>
+    /// Remember this selection for every instance under a call or a loop (C14): every pass of a loop, every call's body,
+    /// and every call and pass within them, as the graph's own run gave them, in one undo step. What the problems list's
+    /// "Remember all" and Remember on a call's or a loop's own node do, once the maker has looked.
+    /// </summary>
+    public static (AppState State, IReadOnlyList<Remembering> Done) RememberUnder(AppState s, NodeId instance)
+    {
+        var places = ReferenceEquals(s.ResultsOf, s.Graph)
+            ? s.Selections.Keys.Where(k => k.Way is { } way && Ways.Through(way, instance)).OrderBy(k => k.Way, CaseMap.WayOrder.Instance).ToList()
+            : [];
+        return places.Count == 0 ? (s, []) : Remember(s, places);
     }
 
     /// <summary>What remembering a place anew did: the selector there before, what it selected (null where that isn't
@@ -2112,49 +2161,36 @@ public static partial class Commands
         /// <summary>Why nothing was remembered there, where that isn't plain from the rest.</summary>
         public string? Why { get; init; }
 
-        /// <summary>Where a function's body was previewed with another call: the case what it remembers is from,
-        /// as it is said ("with Ease's defaults"); null anywhere else.</summary>
+        /// <summary>Inside a loop or a function, the instance remembered, in words ("as big calls it", "in pass 3 of
+        /// again"); null outside them.</summary>
         public string? From { get; init; }
+
+        /// <summary>Inside a loop or a function, what that instance remembered before; null where it had nothing, or
+        /// outside them (see <see cref="Was"/>'s expect).</summary>
+        public Expectation? WasCase { get; init; }
     }
 
-    // What remembering a place stores (D6, as changed with the review of F7): what it selects, as the graph's own
-    // evaluation said. A selector in a function's body is remembered from the function's reference case whichever call
-    // is previewed: while another is, what the reference case selected there (SelectionValue.ReferenceCase), with the
-    // case named, so that what is said of it is what was done; where the reference case gave no selection, why not.
-    private static (Value? Selection, string? From, string? Why) Remembered(AppState s, SelectorPlace at)
+    // What remembering a place stores (D6; C14, 3 December 2026): what it selects, as the graph's own evaluation said, for
+    // the instance given, or, given none, the instance shown there (a loop's last pass, the call previewed).
+    private static (Value? Selection, string? Way, string? Why) Remembered(AppState s, SelectorPlace at)
     {
-        var shown = s.SelectionAt(at);
-        // A body previewed while its reference case can't be worked out (D6): said, whether the preview selected or failed.
-        if (shown is SelectionValue { Unreached: { } unreached })
+        if (at.Way is { } given)
         {
-            return (null, null, $"{unreached}, so nothing can be remembered from it.");
+            return (s.SelectionAt(at), given, null);
         }
 
-        if (shown?.Warnings.FirstOrDefault(w => w.Code == Selectors.Unchecked) is { } notChecked)
+        if (Ways.Container(s.Graph, at.Node) is null)
         {
-            return (null, null, notChecked.Message);
+            return (s.SelectionAt(at), null, null);
         }
 
-        if (Tree.FunctionOf(s.Graph, at.Node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith))
-        {
-            return (shown, null, null);
-        }
-
-        var from = Selectors.ReferenceCase(s.Graph, function);
-        from = char.ToLowerInvariant(from[0]) + from[1..];
-        return shown switch
-        {
-            null => (null, from, null),
-            SelectionValue { ReferenceCase: { } reference } => (reference, from, null),
-            _ => (null, from, $"This selector remembers what it selects {from}, which isn't known while this call is shown: preview {function.Name} that way to see it."),
-        };
+        return s.ShownWay(at) is { } way ? (s.SelectionAt(at with { Way = way }), way, null) : (null, null, null);
     }
 
-    /// <summary>Where a function's body is previewed with another call than its reference case (D6): the case
-    /// <i>Remember this selection</i> remembers from, as said beside it ("with Ease's defaults"); null anywhere
-    /// else.</summary>
+    /// <summary>Inside a loop or a function, the instance <i>Remember this selection</i> remembers, as said beside it
+    /// ("as big calls it", "in pass 3 of again"); null outside them.</summary>
     public static string? RememberedFrom(AppState s, NodeId node, string? parameter) =>
-        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at ? Remembered(s, at).From : null;
+        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at && Remembered(s, at).Way is { } way ? Ways.Named(s.Graph, way) : null;
 
     /// <summary>
     /// Why a selector can't be remembered anew just now, as the inspector says it beside the button; null when it can
@@ -2270,13 +2306,15 @@ public static partial class Commands
     /// there was for this graph.</param>
     /// <param name="stale">Whether they are still, in part, those of before a change being worked out (<see cref="AppState.Stale"/>).</param>
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
-                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null, bool stale = false) =>
+                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null, bool stale = false,
+                                       IReadOnlyDictionary<string, string>? shown = null) =>
         ReferenceEquals(graph, s.Graph)
             ? Choose.Answer(SketchCommands.KeepingFrame(s with
             {
                 // Settled only by an evaluation that finished of this graph, whose results are all its own (not stale).
                 Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale, Settled = evaluating || stale ? s.Settled : (graph, results),
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
+                ShownInstances = shown ?? (ReferenceEquals(s.ResultsOf, graph) ? s.ShownInstances : new Dictionary<string, string>()),
             })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
 

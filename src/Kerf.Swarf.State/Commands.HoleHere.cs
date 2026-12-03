@@ -173,7 +173,6 @@ public static partial class Commands
             return s;
         }
 
-        expect = Choose.Remembers(s, source) ? expect : null; // as in AddForSelection (D6)
         var picked = Selectors.Make(Selects.Faces, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         var graph = s.Graph;
         var after = source;
@@ -194,7 +193,7 @@ public static partial class Commands
             var found = SelectorSearch.Suggest(solid, Selects.Edges, [index], count: 1);
             var edgeSteps = found.Count > 0 ? found[0] : SelectorSteps.Numbered([index]);
             var of = new NodeReference(source);
-            var edge = Selectors.Make(Selects.Edges, edgeSteps.Bound(of), of, Choose.Remembers(s, source) ? Selectors.Picked(solid, Selects.Edges, edgeSteps) : null);
+            var edge = Selectors.Make(Selects.Edges, edgeSteps.Bound(of), of, Selectors.Picked(solid, Selects.Edges, edgeSteps));
             sketch = ModelEdges.Add(sketch, edge, "edge1").Sketch;
         }
 

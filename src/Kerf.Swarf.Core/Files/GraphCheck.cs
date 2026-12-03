@@ -86,6 +86,54 @@ internal static class GraphCheck
             var inputs = graph.Functions[i].Inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
             check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs, Scope.Top);
         }
+
+        Cases(graph);
+    }
+
+    /// <summary>
+    /// Where a selector remembers (C14, the owner's decision of 3 December 2026): outside every loop and function body, in
+    /// <c>"expect"</c>; inside one, for each pass and call, in <c>"cases"</c>, by a way that leads where it is written.
+    /// Refused, never dropped or filled again: a draft-34 body's <c>expect</c> meant another case, and one read now as
+    /// something else would be wrong in silence.
+    /// </summary>
+    private static void Cases(Graph graph)
+    {
+        foreach (var node in graph.EveryNode())
+        {
+            foreach (var (path, selector) in SelectorPlace.In(node))
+            {
+                if (selector.Expect is null && selector.Cases.IsEmpty)
+                {
+                    continue;
+                }
+
+                var where = $"{node.Name ?? node.Id.Value}, its selector at {path}";
+                var inside = Ways.Container(graph, node.Id);
+                if (inside is not null && selector.Expect is not null)
+                {
+                    throw new GraphFileException($"{where}: inside a loop or a function, a selector remembers each pass and call under \"cases\"; " +
+                                                 "\"expect\" is only for one outside them, and must be \"unset\" here.");
+                }
+
+                if (inside is null && !selector.Cases.IsEmpty)
+                {
+                    throw new GraphFileException($"{where}: only a selector inside a loop or a function remembers \"cases\"; outside them it remembers \"expect\".");
+                }
+
+                if (selector.Cases.Count > Selection.CaseMap.Most)
+                {
+                    throw new GraphFileException($"{where}: it holds {selector.Cases.Count} cases, more than the {Selection.CaseMap.Most} a selector keeps.");
+                }
+
+                foreach (var way in selector.Cases.Ways)
+                {
+                    if (Ways.Problem(graph, way, node.Id) is { } problem)
+                    {
+                        throw new GraphFileException($"{where}: {problem}.");
+                    }
+                }
+            }
+        }
     }
 
     // What an export is made to (D18): a tolerance and an angle, each with its unit, of a size a mesh can be made to.
@@ -685,12 +733,25 @@ internal static class GraphCheck
                 }
             }
 
-            if (selector.Expect is not { } expect)
+            if (selector.Expect is { } expect)
             {
-                return;
+                Remembered(expect, selector.Selects, $"{where}, what it selected when made");
             }
 
-            var remembered = $"{where}, what it selected when made";
+            foreach (var (way, entry) in selector.Cases.Entries)
+            {
+                Remembered(entry.Expect, selector.Selects, $"{where}, what it selected for \"{way}\"");
+            }
+
+            if (selector.Steps is null && !selector.Cases.IsEmpty)
+            {
+                throw new GraphFileException($"{where}: a selector with no rule yet (\"steps\": \"unset\") has selected nothing anywhere: it has no \"cases\".");
+            }
+        }
+
+        // What a selector selected (D6), "expect" or one of its cases, checked whole: nothing written that isn't read.
+        static void Remembered(Selection.Expectation expect, Selection.Selects selects, string remembered)
+        {
             if (expect.Count < 1)
             {
                 throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");
@@ -712,12 +773,6 @@ internal static class GraphCheck
             {
                 throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (centre, three finite numbers, and size, three from 0) " +
                                              "and the mean of the shape's vertices (mean, three finite numbers).");
-            }
-
-            // In a loop's body, the pass it was remembered at: a pass of a loop, counted from 0.
-            if (expect.Pass is < 0)
-            {
-                throw new GraphFileException($"{remembered}: the pass it was remembered at is a whole number from 0 (the first pass).");
             }
 
             // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
@@ -766,7 +821,7 @@ internal static class GraphCheck
                     throw new GraphFileException($"{here}: its facing is a list of directions, each a direction of length 1 (three finite numbers).");
                 }
 
-                if (selector.Selects == Selection.Selects.Faces && element.Facing.Count != 1)
+                if (selects == Selection.Selects.Faces && element.Facing.Count != 1)
                 {
                     throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
                 }

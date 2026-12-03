@@ -502,7 +502,15 @@ public sealed class AppStore
         public bool GivenUp { get; set; }
         public bool Answered { get; set; }
         public Exception? Failure { get; set; }
+
+        /// <summary>Whether a call or a loop in it may owe what no earlier graph did (Selectors.MayOwe): it is worth a run of
+        /// its own, which pays what it reaches (C14).</summary>
+        public bool ForCases { get; set; }
     }
+
+    // The calls and loops each selector was already seen to maybe owe for (Selectors.MayOwe): a run of its own is queued
+    // only for one not seen, so a drag or a count raised queues nothing (C12).
+    private readonly HashSet<(Owed, string)> _mayOweSeen = [];
 
     // What the ledger pays a selector owed at a place: what that place was paid; or, at a place no shown graph has held
     // it at, what was paid at a place that held the same selector (see the notes above). Nothing for a place still
@@ -536,14 +544,14 @@ public sealed class AppStore
     // document it couldn't save. A graph already too deep (put in whole) is given all of it, as it makes nothing worse.
     private Graph Paid(Graph graph)
     {
-        var all = Core.Sketching.Snapshot.Filled(Selectors.Filled(graph, PaidAt), SnapshotAt);
+        var all = Core.Sketching.Snapshot.Filled(Selectors.FilledCases(Selectors.Filled(graph, PaidAt), _casesPaid.Values), SnapshotAt);
         if (ReferenceEquals(all, graph) || Core.Files.GraphFile.Fits(all, Registry) || !Core.Files.GraphFile.Fits(graph, Registry))
         {
             return all;
         }
 
         var paid = graph;
-        foreach (var (place, _) in Selectors.All(graph).Where(s => s.Selector.IsOwed).ToList())
+        foreach (var (place, _) in Selectors.All(graph).Where(s => Selectors.Outside(graph, s.Place, s.Selector)).ToList())
         {
             var one = Selectors.Filled(paid, (g, at, selector) => at == place ? PaidAt(g, at, selector) : null);
             if (!ReferenceEquals(one, paid) && Core.Files.GraphFile.Fits(one, Registry))
@@ -647,7 +655,7 @@ public sealed class AppStore
     {
         _shownDebts = [];
         var owing = new Owing(graph);
-        var owed = Selectors.All(graph).Where(found => found.Selector.IsOwed)
+        var owed = Selectors.All(graph).Where(found => Selectors.Outside(graph, found.Place, found.Selector))
             .Select(found => (found.Place, found.Selector.Owed, Debt: _debts.GetValue(found.Selector.Owed, _ => new Debt()), Same: Same.At(graph, found.Place, found.Selector)))
             .ToList();
 
@@ -681,7 +689,12 @@ public sealed class AppStore
         }
 
         OweSnapshots(graph, owing);
-        if (owing.Debts.Count > 0 || owing.Drawings.Count > 0)
+        foreach (var maybe in Selectors.MayOwe(graph))
+        {
+            owing.ForCases |= _mayOweSeen.Add(maybe);
+        }
+
+        if (owing.Debts.Count > 0 || owing.Drawings.Count > 0 || owing.ForCases)
         {
             _owing.Add(owing);
         }
@@ -719,6 +732,8 @@ public sealed class AppStore
         _drawings.Clear();
         _shownDrawings = [];
         _toldFilled.Clear();
+        _casesPaid.Clear();
+        _mayOweSeen.Clear();
     }
 
     // An evaluation no longer wanted: cancelled, and its debts' places no longer waiting on it, so a graph that brings
@@ -759,7 +774,7 @@ public sealed class AppStore
         graphs.UnionWith(s.History.Redo.Select(step => step.Graph));
         var held = graphs.Select(Held).ToList();
         var owingSketches = graphs.SelectMany(g => Core.Sketching.Snapshot.Owing(g).Select(k => k.Id)).ToHashSet();
-        bool Needed(Owing owing) => owing.Debts.Any(d => d.Debt.WaitsOn(d.Place, owing) && held.Any(h => h.Contains((d.Owed, d.Place)))) ||
+        bool Needed(Owing owing) => (owing.ForCases && graphs.Contains(owing.Graph)) || owing.Debts.Any(d => d.Debt.WaitsOn(d.Place, owing) && held.Any(h => h.Contains((d.Owed, d.Place)))) ||
                                     owing.Drawings.Any(d => d.Paid is null && ReferenceEquals(d.Waits, owing) &&
                                         (owingSketches.Contains(d.Drawn.Id) || _drawings.Values.Any(c => ReferenceEquals(c.Leader, d) && owingSketches.Contains(c.Drawn.Id))));
         foreach (var owing in _owing.Concat(_setAside).Where(o => !Needed(o)).ToList())
@@ -771,7 +786,7 @@ public sealed class AppStore
     }
 
     private HashSet<(Owed, SelectorPlace)> Held(Graph graph) =>
-        _holds.GetValue(graph, g => [.. Selectors.All(g).Where(found => found.Selector.IsOwed).Select(found => (found.Selector.Owed, found.Place))]);
+        _holds.GetValue(graph, g => [.. Selectors.All(g).Where(found => Selectors.Outside(g, found.Place, found.Selector)).Select(found => (found.Selector.Owed, found.Place))]);
 
     // Settles the queue as far as it can be: the head paid from its evaluation once that is in, or its evaluation
     // started; what floats paid from the shown graph's finished run; then whatever was paid applied to the state.
@@ -783,7 +798,8 @@ public sealed class AppStore
         while (_owing.Count > 0)
         {
             var head = _owing[0];
-            if (!head.Answered && (head.Debts.Any(d => d.Debt.Pending(d.Place)) || head.Drawings.Any(d => d.Pending && ReferenceEquals(d.Waits, head))))
+            if (!head.Answered && (head.Debts.Any(d => d.Debt.Pending(d.Place)) || head.Drawings.Any(d => d.Pending && ReferenceEquals(d.Waits, head)) ||
+                                   (head.ForCases && !head.GivenUp)))
             {
                 if (!head.Running)
                 {
@@ -800,7 +816,8 @@ public sealed class AppStore
         if (_shown is { } shown && ReferenceEquals(shown.Graph, State.Graph))
         {
             Paying(shown.Graph, shown.Selections, shown.Editing, shown.PreviewWith);
-            PayingSnapshots(shown.Graph, shown.Snapshots, shown.Editing, shown.PreviewWith);
+            PayingCases(shown.Graph, shown.Reached);
+            PayingSnapshots(shown.Graph, shown.Snapshots, shown.Roots);
         }
 
         Wait();
@@ -825,6 +842,9 @@ public sealed class AppStore
     {
         owing.Answered = true;
         var payments = Selectors.Payments(owing.Graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
+        // What a run of its own reached inside loops and functions, paid from it too: queued only where a call or a loop may
+        // owe what no earlier graph did (Selectors.MayOwe).
+        PayingCases(owing.Graph, evaluation.Selections.Where(p => p.Key.Way is not null).ToDictionary(p => p.Key, p => p.Value));
         foreach (var (_, debt, place) in owing.Debts)
         {
             if (!debt.Waits.TryGetValue(place, out var waits) || !ReferenceEquals(waits, owing) || debt.Paid.ContainsKey(place))
@@ -850,21 +870,43 @@ public sealed class AppStore
         }
     }
 
-    // What floats, paid from a shown run that has finished: each sketch whose own graph couldn't pay its snapshot, where
-    // the run solved it, its drawing as the one owed. A function's body only where the run previewed it with its reference
-    // case, as for selectors.
-    private void PayingSnapshots(Graph graph, IReadOnlyDictionary<NodeId, Node> snapshots, string? editing, NodeId? previewWith)
+    // A sketch's snapshot in a function's body is one drawing for every call (C14, M6 of the review of 3 December 2026):
+    // paid only from a run that previewed the function's root case (Tree.RootWay), whichever call the maker looks at.
+    private void PayingSnapshots(Graph graph, IReadOnlyDictionary<NodeId, Node> snapshots, IReadOnlyDictionary<string, string> roots)
     {
         foreach (var (sketch, snapshot) in snapshots)
         {
             if (_drawings.TryGetValue(sketch, out var drawing) && drawing.Floats && graph.Find(sketch) is { Node: var now } && Core.Sketching.Snapshot.Owes(now) &&
                 Core.Sketching.Snapshot.Fits(drawing.Drawn, now) &&
-                (Tree.FunctionOf(graph, sketch) is not { } function || Tree.PreviewsReference(graph, function.Id, editing, previewWith)))
+                (Tree.FunctionOf(graph, sketch) is not { } function || PreviewsRoot(function, roots)))
             {
                 (drawing.Paid, _toFill) = (snapshot, true);
             }
         }
     }
+
+    // Whether the shown run previewed a function with its root case.
+    private bool PreviewsRoot(Function function, IReadOnlyDictionary<string, string> roots) =>
+        roots.TryGetValue(function.Id, out var root) && _shown is { } shown &&
+        shown.Instances.TryGetValue(function.Id, out var previewed) && previewed == root;
+
+    // What every pass and call this run reached owes, paid from it (C14; the second review's MUST 2: the graph it first
+    // appears in, D6): where the selector there is still the one owed and has nothing for that way. Said as not checked yet,
+    // as a call or pass made since (a copy is given its original's, and owes nothing).
+    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached)
+    {
+        foreach (var payment in Selectors.CasePayments(graph, reached, asMade: true))
+        {
+            if (_casesPaid.TryAdd((payment.Owed, payment.Place), payment))
+            {
+                _toFill = true;
+            }
+        }
+    }
+
+    // The cases paid in this document, by the debt and the place with its way: given to every graph the state holds that
+    // still owes them (Selectors.FilledCases), so undo and redo never bring one back owed.
+    private readonly Dictionary<(Owed, SelectorPlace), Selectors.CasePayment> _casesPaid = [];
 
     private void Pay(Debt debt, SelectorPlace place, Core.Selection.Expectation expect)
     {
@@ -880,7 +922,7 @@ public sealed class AppStore
         foreach (var (place, owed, expect) in Selectors.Payments(graph, selections.GetValueOrDefault))
         {
             if (_debts.TryGetValue(owed, out var debt) && debt.Floats(place) &&
-                (Tree.FunctionOf(graph, place.Node) is not { } function || Tree.PreviewsReference(graph, function.Id, editing, previewWith)))
+                true)
             {
                 Pay(debt, place, expect);
             }
@@ -1084,12 +1126,16 @@ public sealed class AppStore
 
     private const string EvaluatorFailed = "swarf.evaluator-failed";
 
+    /// <summary>What a function's body says previewed with a call the graph's run doesn't reach (C14).</summary>
+    public const string CallNotReached = "swarf.call-not-reached";
+
     private static bool NotRemembered(Value value) => value.Warnings.Any(w => w.Code is BuiltIn.NotRemembered or Core.Sketching.Snapshot.NotRemembered);
 
     // The last results a finished run gave for the shown graph, whole, with how its functions were previewed: what is
     // shown once nothing is held back, and what pays what floats.
     private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith,
-             IReadOnlyDictionary<NodeId, Node> Snapshots)? _shown;
+             IReadOnlyDictionary<NodeId, Node> Snapshots, IReadOnlyDictionary<SelectorPlace, Value> Reached, IReadOnlyDictionary<string, string> Instances,
+             IReadOnlyDictionary<string, string> Roots)? _shown;
 
     // Idle: the run that shows results has finished, and nothing is waited for (a queued evaluation; not one set aside).
     private bool _finished = true;
@@ -1165,6 +1211,11 @@ public sealed class AppStore
         // The snapshot each sketch that owes one gave in this run (as worked out for the graph's own results, and for a
         // function's body previewed with its reference case): what pays a sketch's snapshot that floats.
         var snapshots = new Dictionary<NodeId, Node>();
+        // What this run reached inside loops and functions, by way: what it pays (C14), never what an earlier run left here;
+        // the instance of each block the maker sees; and each function's root case, which pays a snapshot in its body.
+        var reached = new Dictionary<SelectorPlace, Value>();
+        var instances = new Dictionary<string, string>(StringComparer.Ordinal);
+        var roots = new Dictionary<string, string>(StringComparer.Ordinal);
         var gate = new object();
         // One partial publish waiting at a time: it takes the results as they are when it runs, so results that come faster
         // than the UI thread shows them are shown together, never each one copied and shown in turn (a sketch of two
@@ -1193,27 +1244,35 @@ public sealed class AppStore
                 Dictionary<NodeId, Value> copy;
                 Dictionary<SelectorPlace, Value> selected;
                 Dictionary<NodeId, Node> drawn;
+                Dictionary<SelectorPlace, Value> got;
+                Dictionary<string, string> shownNow;
+                Dictionary<string, string> rooted;
                 lock (gate)
                 {
                     copy = new Dictionary<NodeId, Value>(results);
                     selected = new Dictionary<SelectorPlace, Value>(selections);
                     drawn = new Dictionary<NodeId, Node>(snapshots);
+                    got = new Dictionary<SelectorPlace, Value>(reached);
+                    shownNow = new Dictionary<string, string>(instances, StringComparer.Ordinal);
+                    rooted = new Dictionary<string, string>(roots, StringComparer.Ordinal);
                 }
 
                 // Finished, it pays what floats and it selects well (and then is worked out again, filled).
                 var paying = false;
                 if (finished)
                 {
-                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn));
+                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted));
                     Paying(graph, selected, editing, previewWith);
-                    PayingSnapshots(graph, drawn, editing, previewWith);
+                    PayingCases(graph, got);
+                    PayingSnapshots(graph, drawn, rooted);
                     paying = _toFill;
                 }
 
                 // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
-                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished), results: true);
+                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished,
+                                                   shown: shownNow), results: true);
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
@@ -1242,6 +1301,25 @@ public sealed class AppStore
                     lock (gate)
                     {
                         selections[r.Place] = r.Value;
+                        if (r.Place.Way is not null)
+                        {
+                            reached[r.Place] = r.Value;
+                            if (r.Shown)
+                            {
+                                selections[r.Place.Written] = r.Value; // what the maker sees where it is written
+                            }
+                        }
+                    }
+                }
+
+                void OnShown(string way)
+                {
+                    lock (gate)
+                    {
+                        if (Ways.ContainerOf(graph, way) is { } container)
+                        {
+                            instances[container] = way;
+                        }
                     }
                 }
 
@@ -1253,50 +1331,44 @@ public sealed class AppStore
                     }
                 }
 
-                // The graph first, noting each call's inputs; then a preview of each function's body (C8), so its nodes
-                // show results while it is edited: with the chosen call's inputs, or the first call's, or the defaults.
-                // Node ids are unique across the graph, so the results merge.
-                var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
-                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c, OnSelection, OnSnapshot).ConfigureAwait(false);
-                // A body previewed with another call than its reference case: what its selectors remember is the
-                // reference case's (D6), so that case is worked out beside it, and what it says of remembering is shown
-                // on the body's nodes in place of what the call would say, naming the case (Selectors.Relayed).
+                // The graph first, noting each call's inputs by way, every pass and call reached checked against its own case
+                // (C14); then a preview of each function's body (C8), so its nodes show results while it is edited: with the
+                // instance chosen, else the first call reached, else the defaults, checked against what that instance
+                // remembers. Node ids are unique across the graph, so the results merge.
+                var calls = new System.Collections.Concurrent.ConcurrentDictionary<string, CallInputs>(StringComparer.Ordinal);
+                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown).ConfigureAwait(false);
                 var previews = graph.Functions.Select(async f =>
                 {
-                    var call = Tree.PreviewCall(graph, f.Id, f.Id == editing ? previewWith : null);
-                    var given = call is { } c && calls.TryGetValue(c, out var inputs) ? inputs.Inputs : null;
-                    if (Selectors.Unreached(graph, f, calls) is { } unreached)
+                    if (Tree.RootWay(graph, f, calls.Values) is { } root)
                     {
-                        // Its reference case can't be worked out (its first call isn't reached): the preview is shown as
-                        // it is, but nothing in it is checked against what its selectors remember or paid from, and
-                        // that is said, never another case under that call's name (D6).
-                        var unworked = await _evaluator.Preview(graph, f, given, run.Token, n => OnResult(n with { Value = Selectors.Unworked(graph, n.Node, n.Value, unreached) }),
-                            n => OnSelection(n with { Value = Selectors.Unworked(graph, null, n.Value, unreached) })).ConfigureAwait(false);
-                        return (IReadOnlyDictionary<NodeId, Value>)unworked.ToDictionary(n => n.Key, n => Selectors.Unworked(graph, n.Key, n.Value, unreached));
+                        lock (gate)
+                        {
+                            roots[f.Id] = root;
+                        }
                     }
 
-                    if (Tree.PreviewsReference(graph, f.Id, editing, previewWith))
+                    var choice = Tree.PreviewWay(graph, f.Id, f.Id == editing ? previewWith : null, calls.Values);
+                    if (choice.Unreached is { } unreached)
                     {
-                        // The reference case: its changed selections travel to what the body makes from them (C14); in any other
-                        // case below they would warn falsely, so nothing is raised there.
-                        return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, reference: true).ConfigureAwait(false);
+                        // A call the graph's run doesn't reach has nothing to show: said on its body's nodes, never shown with
+                        // the defaults under its name (C14; the second review of F7).
+                        var name = graph.Find(unreached)?.Node.Name ?? Tree.Label(graph, unreached);
+                        var none = new ErrorValue(CallNotReached,
+                            $"{name} isn't reached by the graph's run (it sits in a branch not taken, or a loop that runs no passes), so its body has nothing to show for it.")
+                        {
+                            Try = $"Preview {f.Name} with another call, or with its defaults.",
+                        };
+                        var unshown = new Graph(f.Body).AllNodes().ToDictionary(n => n.Id, _ => (Value)none);
+                        foreach (var (id, value) in unshown)
+                        {
+                            OnResult(new NodeResult(id, value, false, TimeSpan.Zero));
+                        }
+
+                        return (IReadOnlyDictionary<NodeId, Value>)unshown;
                     }
 
-                    var reference = Tree.ReferenceCall(graph, f.Id) is { } r && calls.TryGetValue(r, out var referenceInputs) ? referenceInputs.Inputs : null;
-                    var referenceSelections = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
-                    var referenceResults = await _evaluator.Preview(graph, f, reference, run.Token, null, n => referenceSelections[n.Place] = n.Value).ConfigureAwait(false);
-                    var said = Selectors.ReferenceCase(graph, f);
-                    Value Result(NodeId node, Value value) =>
-                        Selectors.Relayed(value, referenceResults.GetValueOrDefault(node), [.. referenceSelections.Where(p => p.Key.Node == node).Select(p => p.Value)],
-                            Owed(p => p.Node == node), said);
-                    // What the reference case gave at the selectors that remember nothing, where it is wanted.
-                    IEnumerable<Value> Owed(Func<SelectorPlace, bool> wanted) =>
-                        referenceSelections.Where(p => wanted(p.Key) && graph.Find(p.Key.Node) is { } place &&
-                                                       SelectorPlace.In(place.Node).Any(found => found.Path == p.Key.Path && found.Selector.IsOwed)).Select(p => p.Value);
-                    var shown = await _evaluator.Preview(graph, f, given, run.Token, n => OnResult(n with { Value = Result(n.Node, n.Value) }),
-                        n => OnSelection(n with { Value = Selectors.Relayed(n.Value, referenceSelections.GetValueOrDefault(n.Place), [], Owed(p => p == n.Place), said) }))
-                        .ConfigureAwait(false);
-                    return (IReadOnlyDictionary<NodeId, Value>)shown.ToDictionary(n => n.Key, n => Result(n.Key, n.Value));
+                    var given = choice.Way is { } way && calls.TryGetValue(way, out var inputs) ? inputs.Inputs : null;
+                    return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, choice.Way, OnShown).ConfigureAwait(false);
                 }).ToList();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)

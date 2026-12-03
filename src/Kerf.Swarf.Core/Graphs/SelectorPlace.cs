@@ -7,15 +7,20 @@ namespace Kerf.Swarf.Core.Graphs;
 /// <c>edges/steps/0/faces</c>, the faces an <c>of</c> step of that selector takes (D5), a selector of its own written
 /// inside another's first step. It names the same selector before and after anything that keeps the selector there
 /// (what it remembers being filled in, its shape's reference followed), which is what lets a result worked out for one
-/// graph be read against the next.
+/// graph be read against the next. <see cref="Way"/> says which instance of its block it is, where it is inside a loop's
+/// or a function's body (C14, 3 December 2026): each pass and each call has a selection of its own, and remembers it.
 /// </summary>
-public readonly record struct SelectorPlace(NodeId Node, string Path)
+/// <param name="Way">The instance (<see cref="Ways"/>): null outside every loop and function body.</param>
+public readonly record struct SelectorPlace(NodeId Node, string Path, string? Way = null)
 {
+    /// <summary>The same place, outside any instance: where the selector is written, whichever instance.</summary>
+    public SelectorPlace Written => Way is null ? this : this with { Way = null };
+
     /// <summary>The way to an argument written inside another: the outer one's way, then this one's name.</summary>
     public static string Within(string outer, string name) => outer.Length == 0 ? name : $"{outer}/{name}";
 
     /// <summary>Whether this place is the other, or written inside it (a selector inside one of its steps).</summary>
-    public bool IsIn(SelectorPlace other) => Node == other.Node && (Path == other.Path || Path.StartsWith(other.Path + "/", StringComparison.Ordinal));
+    public bool IsIn(SelectorPlace other) => Node == other.Node && Way == other.Way && (Path == other.Path || Path.StartsWith(other.Path + "/", StringComparison.Ordinal));
 
     /// <summary>Every selector a node holds, with the way to each: written straight into an input, inside an inline
     /// call there, or inside another selector's steps, as deep as they go. In the arguments' own order, each selector

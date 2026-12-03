@@ -8,6 +8,9 @@ public enum ProblemKind
 {
     Error,
     Warning,
+
+    /// <summary>Something to look at that is not known to be wrong (<see cref="Notice.Note"/>): never counted as a warning.</summary>
+    Note,
 }
 
 /// <summary>
@@ -49,6 +52,14 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     /// matched with <see cref="Own"/>.</summary>
     public string? OwnCode { get; init; }
 
+    /// <summary>For a warning raised inside a loop or a function, the instance it was raised in, its passes taken out
+    /// (<see cref="Notice.RaisedIn"/>).</summary>
+    public string? In { get; init; }
+
+    /// <summary>For a warning raised in a function's body, each call it was raised in (<see cref="In"/>), where more than
+    /// one: one line for them all, "in 25 calls", opened to list each (C14).</summary>
+    public IReadOnlyList<string> Instances { get; init; } = [];
+
     /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
     /// hidden, since something is wrong and nothing else says so.</summary>
     public bool Orphan { get; init; }
@@ -82,6 +93,10 @@ public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, str
     /// <summary>How many warnings are as serious as an error (<see cref="Problem.Grave"/>), shown as errors are.</summary>
     public int Grave => Items.Count(p => p.Grave);
     public int Warnings => Items.Count(p => p.Kind == ProblemKind.Warning);
+
+    /// <summary>How many notes: what was remembered as a call or a pass was made and not yet looked at (C14). Never counted
+    /// as warnings.</summary>
+    public int Notes => Items.Count(p => p.Kind == ProblemKind.Note);
 
     /// <summary>"2 errors and 1 warning", "1 warning", "no problems"; and how many warnings are as serious as an error,
     /// said of the warnings alone, so it can't be read of the errors: "2 errors, and 1 warning as serious as an error",
@@ -189,9 +204,10 @@ public static class Problems
     }
 
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
-        value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
+        value.Warnings.Select(w => new Problem(node, w.Note ? ProblemKind.Note : ProblemKind.Warning, w.Code, w.Message)
         {
             Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message, OwnCode = w.OwnCode ?? w.Code, Grave = w.Grave,
+            In = w.RaisedIn,
         });
 
     // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with
@@ -200,16 +216,66 @@ public static class Problems
     private static IEnumerable<Problem> Travelled(AppState s, List<Problem> warnings)
     {
         bool Raised(Problem p) => p.From is { } from && from == p.Node;
-        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && r.From == p.From && r.OwnCode == p.OwnCode && p.Own == r.Own);
+        // Raised inside a loop or a function, a warning is matched by where and in which instance (C14); anywhere else by
+        // its own words too, as two raised at one step in different words are two.
+        bool Same(Problem root, Problem p) => root.From == p.From && root.OwnCode == p.OwnCode && (p.In is null ? p.Own == root.Own : p.In == root.In);
+        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && Same(r, p));
         var carried = warnings.Where(p => p.From is not null && !Raised(p) && RootOf(p) is not null).ToList();
+
+        // Raised in a function's body for a call not previewed (its node's row shows the previewed call's): one line at the
+        // body node for each thing said, for every call it was said in, "in 25 calls", never a line a call (the second
+        // review of 3 December 2026); the body node's own row joins it where it says the same.
+        var unrooted = warnings.Where(p => p.From is { } from && !Raised(p) && p.In is not null && RootOf(p) is null && s.Graph.Find(from)?.Function is not null)
+            .GroupBy(p => (p.From!.Value, p.OwnCode)).ToList();
+        var joined = new HashSet<Problem>(ReferenceEqualityComparer.Instance);
+        var made = new List<Problem>();
+        foreach (var group in unrooted)
+        {
+            var own = warnings.FirstOrDefault(r => Raised(r) && r.From == group.Key.Value && r.OwnCode == group.Key.OwnCode);
+            var instances = group.Select(p => p.In!).Concat(own?.In is { } i ? [i] : []).Distinct(StringComparer.Ordinal)
+                .OrderBy(w => w, Core.Selection.CaseMap.WayOrder.Instance).ToList();
+            var first = group.First();
+            var waiting = carried.Where(c => own is not null && RootOf(c) == own).Select(c => c.Node).Concat(group.Select(p => p.Node)).Distinct().ToList();
+            var line = (own ?? new Problem(group.Key.Value, ProblemKind.Warning, first.OwnCode ?? first.Code, first.Own ?? first.Message)
+            {
+                From = group.Key.Value, Own = first.Own, OwnCode = first.OwnCode, In = first.In, Grave = first.Grave,
+            }) with
+            {
+                Instances = instances,
+                Message = $"{own?.Message ?? first.Own ?? first.Message} (in {instances.Count} call{(instances.Count == 1 ? "" : "s")})",
+                Waiting = waiting,
+            };
+            if (own is not null)
+            {
+                joined.Add(own);
+            }
+
+            made.Add(line);
+            foreach (var p in group)
+            {
+                joined.Add(p);
+            }
+        }
+
         foreach (var p in warnings)
         {
-            if (carried.Contains(p))
+            if (carried.Contains(p) || joined.Contains(p))
             {
+                if (made.FirstOrDefault(m => ReferenceEquals(warnings.FirstOrDefault(r => Raised(r) && r.From == m.From && r.OwnCode == m.OwnCode), p)) is { } replaced)
+                {
+                    yield return replaced;
+                    made.Remove(replaced);
+                }
+
                 continue;
             }
 
             yield return Raised(p) ? p with { Waiting = [.. carried.Where(c => RootOf(c) == p).Select(c => c.Node).Distinct()] } : p;
+        }
+
+        foreach (var line in made)
+        {
+            yield return line;
         }
     }
 

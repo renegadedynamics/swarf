@@ -1,0 +1,214 @@
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Selection;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>
+/// Where each selector's memory lives, kept true by one structural pass over every edit's result (C14, the owner's
+/// decision of 3 December 2026; the second review's first MUST): outside every loop and function body a selector remembers
+/// in <c>expect</c>; inside one, for each pass and call, in its cases, by a way that leads where it is written. Every edit
+/// goes through <see cref="Commands.Edit"/>, which runs <see cref="Kept"/> inside the edit's own undo step, so no command
+/// keeps cases by hand and none added later can forget to: undo brings back what an edit took, with what it was for.
+/// <para>
+/// It is linear in the graph's selectors and their cases, and never lists ways: only a run knows which there are. A way is
+/// only checked (<see cref="Ways.Problem"/>), and one that no longer leads anywhere is moved where the instance it named
+/// went (a call dragged into a loop is that loop's first pass; out of one, the pass that was shown, its last), mapped to a
+/// copy, or else dropped, in this edit.
+/// </para>
+/// </summary>
+public static class Cases
+{
+    /// <summary>
+    /// The graph an edit made, with every selector's memory where it belongs. <paramref name="copies"/> maps the ids of
+    /// nodes copied (Duplicate, Paste: old to new) and <paramref name="source"/> is the graph they were copied from: every
+    /// case there whose way passes through a copied call or loop is given to the copy too, as it was, a note and all, and
+    /// never a note added (a copy doesn't nag). A cut pasted is the same with the originals gone: a move. The same graph
+    /// where nothing needs it.
+    /// </summary>
+    /// <param name="shown">The instance of each loop and function shown when the edit was made (<see cref="AppState.ShownInstances"/>):
+    /// what a selector picked there, or moved into a block, remembers is that instance's, the one the maker saw.</param>
+    public static Graph Kept(Graph after, IReadOnlyDictionary<NodeId, NodeId>? copies = null, Graph? source = null,
+                             IReadOnlyDictionary<string, string>? shown = null)
+    {
+        var changed = new List<Node>();
+        foreach (var node in after.EveryNode())
+        {
+            var paths = SelectorPlace.In(node).Where(found => found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty ||
+                                                              (copies is not null && source is not null)).ToList();
+            if (paths.Count == 0)
+            {
+                continue;
+            }
+
+            var container = Ways.Container(after, node.Id);
+            var now = node;
+            foreach (var (path, _) in paths)
+            {
+                now = SelectorPlace.With(now, path, selector => Placed(after, node.Id, path, container, selector, copies, source, shown));
+            }
+
+            if (!ReferenceEquals(now, node))
+            {
+                changed.Add(now);
+            }
+        }
+
+        return changed.Count == 0 ? after : after.ReplaceAll(changed);
+    }
+
+    private static Selector Placed(Graph graph, NodeId node, string path, string? container, Selector selector,
+                                   IReadOnlyDictionary<NodeId, NodeId>? copies, Graph? source, IReadOnlyDictionary<string, string>? shown)
+    {
+        // Outside every block: what it remembers is its expect. One that has just left a block keeps what the instance shown
+        // there remembered (a loop's last pass, the last call), as the same selector.
+        if (container is null)
+        {
+            if (selector.Cases.IsEmpty)
+            {
+                return selector;
+            }
+
+            var last = selector.Cases.Entries.Last().Value;
+            return selector.Moved(selector.Expect ?? last.Expect, CaseMap.Empty);
+        }
+
+        var cases = selector.Cases;
+        // Just made inside a block from picks, or entered one with what it remembered outside: that is what the instance
+        // the maker sees there remembers (the one picked on), else the block's first instance.
+        if (selector.Expect is { } expect)
+        {
+            var at = shown is not null && shown.TryGetValue(container, out var seen) && Ways.Problem(graph, seen, node) is null ? seen : FirstWay(graph, container);
+            cases = at is not null && !cases.Has(at) ? cases.With(at, new CaseEntry(expect)) : cases;
+        }
+
+        // Each way checked; one that no longer leads here is mapped to a copy, or moved where its instance went, or dropped.
+        // The ways in reverse order, so where several come to one (a call dragged out of a loop: every pass to one), the
+        // last pass, the one shown, is the one kept.
+        var kept = new List<KeyValuePair<string, CaseEntry>>();
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var moved = false;
+        var lost = new List<KeyValuePair<string, CaseEntry>>();
+        foreach (var (way, entry) in cases.Entries.Reverse())
+        {
+            if (Ways.Problem(graph, way, node) is null)
+            {
+                taken.Add(way);
+                kept.Add(new(way, entry));
+                continue;
+            }
+
+            moved = true;
+            var to = copies is not null && Ways.Mapped(way, copies) is var mapped && mapped != way && Ways.Problem(graph, mapped, node) is null
+                ? mapped
+                : Moved(graph, way, node);
+            if (to is not null && taken.Add(to))
+            {
+                kept.Add(new(to, entry));
+            }
+            else if (to is null)
+            {
+                lost.Add(new(way, entry));
+            }
+        }
+
+        // A step moved from one block to another whose ways all went: the instance shown (the last) is its first there.
+        if (kept.Count == 0 && lost.Count > 0 && FirstWay(graph, container) is { } firstThere)
+        {
+            kept.Add(new(firstThere, lost[0].Value));
+        }
+
+        // A copy: each case of the original, through a copied call or loop, given to the copy's way too.
+        if (copies is not null && source?.Find(node) is { Node: var was } &&
+            SelectorPlace.In(was).FirstOrDefault(found => found.Path == path).Selector is { } original)
+        {
+            foreach (var (way, entry) in original.Cases.Entries)
+            {
+                if (Ways.Mapped(way, copies) is var copied && copied != way && !taken.Contains(copied) && Ways.Problem(graph, copied, node) is null)
+                {
+                    taken.Add(copied);
+                    kept.Add(new(copied, entry));
+                    moved = true;
+                }
+            }
+        }
+
+        var now = moved || selector.Expect is not null ? CaseMap.Of(kept) : cases;
+        return selector.Moved(null, now.Count == cases.Count && now.Equals(cases) ? cases : now);
+    }
+
+    /// <summary>
+    /// Where an instance a way named went, as the graph now stands: the longest end of the way that still leads to the
+    /// selector, after the way to the first instance of where its first node now is. A call dragged into a Repeat is in its
+    /// first pass; dragged out, in the graph again; from one loop to another, in the other's first pass. Null where no end
+    /// of it leads there (its call or loop deleted, or the selector moved elsewhere).
+    /// </summary>
+    private static string? Moved(Graph graph, string way, NodeId node)
+    {
+        var segments = Ways.Segments(way);
+        for (var j = 0; j < segments.Length; j++)
+        {
+            var first = Ways.AsPass(segments[j])?.Loop ?? new NodeId(segments[j]);
+            if (segments[j].StartsWith(Core.Graphs.Function.Prefix, StringComparison.Ordinal) || graph.Find(first) is null)
+            {
+                continue;
+            }
+
+            var around = Ways.Container(graph, first);
+            var prefix = around is null ? null : FirstWay(graph, around);
+            if (around is not null && prefix is null)
+            {
+                continue;
+            }
+
+            var candidate = string.Join('/', prefix is null ? segments[j..] : [prefix, .. segments[j..]]);
+            if (Ways.Problem(graph, candidate, node) is null)
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The way to the first instance of a block, as the graph stands: a loop's first pass, within the first instance of
+    /// what it is in; a function's first call in reading order (or, with none, its defaults where every input has one).
+    /// Null where there is none.
+    /// </summary>
+    public static string? FirstWay(Graph graph, string container, int depth = 0)
+    {
+        if (depth > Core.Evaluation.Evaluator.MaxBlocks)
+        {
+            return null;
+        }
+
+        if (graph.Function(container) is { } function)
+        {
+            foreach (var call in Tree.AllNodes(graph).Where(n => n.Operation == function.Id))
+            {
+                var around = Ways.Container(graph, call.Id);
+                if (around is null)
+                {
+                    return call.Id.Value;
+                }
+
+                if (around != container && FirstWay(graph, around, depth + 1) is { } outer)
+                {
+                    return $"{outer}/{call.Id.Value}";
+                }
+            }
+
+            return function.Inputs.All(i => i.DefaultValue is { } d && d is not Core.Values.ErrorValue) ? Ways.Defaults(function.Id) : null;
+        }
+
+        var loop = new NodeId(container);
+        if (graph.Find(loop) is null)
+        {
+            return null;
+        }
+
+        var outside = Ways.Container(graph, loop);
+        var pass = Ways.Pass(null, loop, 0);
+        return outside is null ? pass : FirstWay(graph, outside, depth + 1) is { } prefix ? $"{prefix}/{pass}" : null;
+    }
+}

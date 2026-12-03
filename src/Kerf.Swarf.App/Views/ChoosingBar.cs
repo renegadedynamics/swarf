@@ -215,8 +215,8 @@ public sealed class ChoosingBar : UserControl
         _said.IsVisible = c.Said is not null;
         _saidText.Text = c.Said ?? "";
 
-        // A function's body previewed with another call: what the rule selects is remembered from the reference case
-        // (D6), and that is said, as beside the inspector's Remember.
+        // Inside a loop or a function: which pass or call what the rule selects is remembered for (C14), as beside the
+        // inspector's Remember.
         var remembered = Choose.RememberedFrom(s, c);
         _remembered.IsVisible = remembered is not null && count > 0;
         _remembered.Text = remembered ?? "";

@@ -133,17 +133,20 @@ public sealed record Selector : Argument
     private readonly Argument _of;
     private readonly SelectorSteps? _steps;
     private readonly Expectation? _expect;
+    private readonly CaseMap _cases;
 
     /// <param name="selects">Edges or faces.</param>
     /// <param name="of">The shape it selects of.</param>
     /// <param name="steps">Its rule; null where none is chosen yet.</param>
     /// <param name="expect">What it selected when it was made; null where that isn't recorded.</param>
-    public Selector(Selects selects, Argument of, SelectorSteps? steps, Expectation? expect) =>
-        (Selects, _of, _steps, _expect) = (selects, of, steps, expect);
+    /// <param name="cases">Inside a loop's or a function's body, what it selected for each instance there, by way
+    /// (C14); empty, or left out, anywhere else.</param>
+    public Selector(Selects selects, Argument of, SelectorSteps? steps, Expectation? expect, CaseMap? cases = null) =>
+        (Selects, _of, _steps, _expect, _cases) = (selects, of, steps, expect, cases ?? CaseMap.Empty);
 
     // The same selector with its references followed: its debt kept.
-    private Selector(Selector original, Argument of, SelectorSteps? steps, Expectation? expect) : base(original) =>
-        (Selects, _of, _steps, _expect, Owed) = (original.Selects, of, steps, expect, original.Owed);
+    private Selector(Selector original, Argument of, SelectorSteps? steps, Expectation? expect, CaseMap cases) : base(original) =>
+        (Selects, _of, _steps, _expect, _cases, Owed) = (original.Selects, of, steps, expect, cases, original.Owed);
 
     /// <summary>Edges or faces.</summary>
     public Selects Selects { get; }
@@ -177,6 +180,18 @@ public sealed record Selector : Argument
         init => (_expect, Owed) = (value, new Owed());
     }
 
+    /// <summary>
+    /// Inside a loop's or a function's body: what it selected for each instance of that body, by its way (C14, the
+    /// owner's decision of 3 December 2026; <see cref="Ways"/>): each pass and each call is checked against its own.
+    /// There, <see cref="Expect"/> is unset. Set with <c>with</c>, it is another memory chosen, and so another selector,
+    /// owed anew; a fill goes through <see cref="PaidFor"/>, which keeps the debt.
+    /// </summary>
+    public CaseMap Cases
+    {
+        get => _cases;
+        init => (_cases, Owed) = (value, new Owed());
+    }
+
     /// <summary>The identity of what this selector is owed while it remembers nothing (see the type's summary).</summary>
     public Owed Owed { get; private init; } = new();
 
@@ -200,22 +215,37 @@ public sealed record Selector : Argument
     {
         var of = map(_of);
         var steps = _steps?.With(map, takingPlace);
-        return ReferenceEquals(of, _of) && ReferenceEquals(steps, _steps) ? this : new Selector(this, of, steps, _expect);
+        return ReferenceEquals(of, _of) && ReferenceEquals(steps, _steps) ? this : new Selector(this, of, steps, _expect, _cases);
     }
 
     /// <summary>This selector given what it is owed: what it remembers set, and nothing else changed.</summary>
-    public Selector Paid(Expectation expect) => new(this, _of, _steps, expect);
+    public Selector Paid(Expectation expect) => new(this, _of, _steps, expect, _cases);
+
+    /// <summary>This selector given what it is owed for instances of its body, by way: its cases set, nothing else
+    /// changed, the debt kept (a fill, or what Remember stores there).</summary>
+    public Selector PaidFor(IEnumerable<KeyValuePair<string, CaseEntry>> entries) =>
+        _cases.WithMany(entries) is var cases && ReferenceEquals(cases, _cases) ? this : new(this, _of, _steps, _expect, cases);
+
+    /// <summary>This selector with its cases rewritten (a way moved, a copy's ways, an instance gone), the debt kept; the
+    /// same selector if nothing changes.</summary>
+    public Selector WithCases(CaseMap cases) => ReferenceEquals(cases, _cases) ? this : new(this, _of, _steps, _expect, cases);
+
+    /// <summary>This selector with what it remembers outside any body set or cleared, and its cases set, the debt kept:
+    /// what a move into or out of a loop or a body makes of the same selector.</summary>
+    public Selector Moved(Expectation? expect, CaseMap cases) =>
+        Equals(expect, _expect) && ReferenceEquals(cases, _cases) ? this : new(this, _of, _steps, expect, cases);
 
     // What it is owed is not part of what it is.
     public bool Equals(Selector? other) =>
-        other is not null && Selects == other.Selects && Operations.Literals.Same(_of, other._of) && Equals(_steps, other._steps) && Equals(_expect, other._expect);
+        other is not null && Selects == other.Selects && Operations.Literals.Same(_of, other._of) && Equals(_steps, other._steps) && Equals(_expect, other._expect) &&
+        _cases.Equals(other._cases);
 
-    public override int GetHashCode() => HashCode.Combine(Selects, _of is Call ? 0 : _of.GetHashCode(), _steps, _expect);
+    public override int GetHashCode() => HashCode.Combine(Selects, _of is Call ? 0 : _of.GetHashCode(), _steps, _expect, _cases);
 
     protected override bool PrintMembers(System.Text.StringBuilder builder)
     {
         builder.Append("Selects = ").Append(Selects).Append(", Of = ").Append(_of).Append(", Steps = ").Append(_steps?.ToString() ?? "unset")
-            .Append(", Expect = ").Append(_expect?.ToString() ?? "unset");
+            .Append(", Expect = ").Append(_expect?.ToString() ?? "unset").Append(", Cases = ").Append(_cases);
         return true;
     }
 }
@@ -873,16 +903,6 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     }
 
     public Function? Function(string id) => Functions.FirstOrDefault(f => f.Id == id);
-
-    /// <summary>
-    /// A function's reference call (D6 of docs/format-4.md): what a selector in its body is remembered from, where its
-    /// inputs don't all have defaults (with them, the defaults are, and this is null): its first call in the graph's
-    /// reading order, not counting calls inside functions' bodies; null where it has none.
-    /// </summary>
-    public NodeId? ReferenceCall(string function) =>
-        Function(function) is not { } f || f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue)
-            ? null
-            : AllNodes().FirstOrDefault(r => r.Operation == function)?.Id;
 
     public Graph WithFunction(Function function)
     {

@@ -593,12 +593,17 @@ public static partial class BuiltIn
     /// until that is remembered.</summary>
     public const string NotRemembered = "swarf.selection-not-remembered";
 
-    /// <summary>The warning on a selector in a loop's body remembered at a pass the loop no longer reaches (D6): it is
-    /// remembered, but there is nothing to check it against; Remember this selection remembers it at the last pass the
-    /// loop runs. Not <see cref="NotRemembered"/>, which the store reads as a selector owed what it selects and fills;
-    /// nor <c>Selectors.Unchecked</c>, a function body's whose reference case can't be worked out, which Remember
-    /// refuses (the re-review: sharing its code disabled this one's remedy).</summary>
-    public const string PassNotRun = "swarf.selection-pass-not-run";
+    /// <summary>The warning on a selector inside a loop or a function at an instance beyond the most cases it keeps
+    /// (<see cref="Selection.CaseMap.Most"/>): nothing is remembered there, so it can't be checked. It travels, carried as
+    /// <see cref="MadeFromUncheckedSelection"/> (C14, C24).</summary>
+    public const string CasesFull = "swarf.selection-cases-full";
+
+    /// <summary>The code a selection that can't be checked is carried under on each step made from its step.</summary>
+    public const string MadeFromUncheckedSelection = "swarf.made-from-unchecked-selection";
+
+    /// <summary>The note on a selection remembered as its call or pass was made and not yet looked at (C14, 3 December
+    /// 2026): cleared by Remember. A note, never a warning, and never in place of one.</summary>
+    public const string SelectionNotChecked = "swarf.selection-not-checked";
 
     /// <summary>The warning on a node whose selector has no rule yet (D7): it gives its shape unchanged.</summary>
     public const string NothingChosen = "swarf.nothing-chosen";

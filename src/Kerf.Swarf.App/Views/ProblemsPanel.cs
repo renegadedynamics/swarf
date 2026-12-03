@@ -411,7 +411,7 @@ public sealed class ProblemsPanel : UserControl
     private Control Entry(AppState s, Problem problem, int index)
     {
         // A grave warning (a check that met a bug in Kerf) is shown as an error is, though its node kept its result.
-        var colour = problem.Kind == ProblemKind.Error ? (problem.Orphan ? Tokens.Muted : Tokens.Error) : problem.Grave ? Tokens.Error : Tokens.Warning;
+        var colour = problem.Kind == ProblemKind.Error ? (problem.Orphan ? Tokens.Muted : Tokens.Error) : problem.Kind == ProblemKind.Note ? Tokens.Muted : problem.Grave ? Tokens.Error : Tokens.Warning;
         var icon = Icons.Create(Icons.CircleAlert, 14, colour);
         icon.VerticalAlignment = VerticalAlignment.Top;
         icon.Margin = new Thickness(0, 2, Tokens.SpaceS, 0);
@@ -487,7 +487,7 @@ public sealed class ProblemsPanel : UserControl
             IsSelected = selected, Choose = () => Choose(problem),
         }.Named(string.Join(", ", new[]
         {
-            $"{(problem.Kind == ProblemKind.Error ? problem.Orphan ? "Not run" : "Error" : problem.Grave ? NodeText.GraveLabel : "Warning")} at {nodeName}: {NodeText.Counted(problem.Message, problem.Count)}",
+            $"{(problem.Kind == ProblemKind.Error ? problem.Orphan ? "Not run" : "Error" : problem.Kind == ProblemKind.Note ? "Note" : problem.Grave ? NodeText.GraveLabel : "Warning")} at {nodeName}: {NodeText.Counted(problem.Message, problem.Count)}",
             problem.Try is { } said ? $"Try: {said}" : null,
         }.OfType<string>()));
         if (selected)

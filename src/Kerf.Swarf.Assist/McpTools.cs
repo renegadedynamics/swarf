@@ -270,11 +270,12 @@ public static class McpTools
              [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Set(node, arguments)));
-        Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. Use it at the node that says swarf.selection-changed: a node that says swarf.made-from-changed-selection is made from that one, and is cleared by remembering there, never by remembering its own selectors. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
+        Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. Use it at the node that says swarf.selection-changed or swarf.selection-cases-full: a node that says swarf.made-from-changed-selection or swarf.made-from-unchecked-selection is made from that one, and is cleared by remembering there, never by remembering its own selectors. Inside a loop or a function each pass and call remembers its own: name the case (a call or a loop by name, every pass or call through it; \"defaults\"; or a way as check prints it), or give a call's or a loop's own node to remember every instance under it; that also clears swarf.selection-not-checked, the note on what was remembered as a call or pass was made. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The input whose selector to remember (edges, openings, plane); leave out for every selector the node holds.")] string? parameter = null,
-             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, dataFolder, file, t => t.Remember(node, parameter)));
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null,
+             [Description("Inside a loop or a function, which pass or call: a call or a loop by name (every instance through it), \"defaults\", or a way as check prints it.")] string? @case = null) =>
+                Run(live, dataFolder, file, t => t.Remember(node, parameter, @case: @case)));
         Add("name", "Names a node, or clears its name.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The new name; leave out to clear it.")] string? name = null,

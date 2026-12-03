@@ -410,19 +410,19 @@ public sealed class CacheReuseTests
 
     private const string Rim = ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()";
 
-    // What the rim selector selected of the plate with two holes, remembered at a pass of a loop (0 for the first).
-    private static async Task<Selection.Expectation> TwoRims(int pass)
+    // What the rim selector selected of the plate with two holes.
+    private static async Task<Selection.Expectation> TwoRims()
     {
         var graph = Drilled(2, out var drilled);
         var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, Token))[drilled.Id]).Part;
-        return Expected(part, Selection.Selects.Edges, Selection.SelectorSteps.Parse(Rim))! with { Pass = pass };
+        return Expected(part, Selection.Selects.Edges, Selection.SelectorSteps.Parse(Rim))!;
     }
 
     // A sketch on the plate's top holding a ring concentric with a rim of a shape.
-    private static Node Ring(Argument of, Selection.Expectation remembered)
+    private static Node Ring(Argument of, Selection.Expectation? remembered, Selection.CaseMap? cases = null)
     {
         var sketch = Node(Flow.Sketch, ("plane", PlaneOf("XY", 10))).WithBlocks(Block.Of(SketchNodes.Nodes));
-        sketch = ModelEdges.Add(sketch, new Selector(Selection.Selects.Edges, of, Selection.SelectorSteps.Parse(Rim), remembered), "rim").Sketch;
+        sketch = ModelEdges.Add(sketch, new Selector(Selection.Selects.Edges, of, Selection.SelectorSteps.Parse(Rim), remembered, cases), "rim").Sketch;
         return SketchNodes.Add(sketch, ["circle ring (0, 0) 9", "concentric ring rim", "diameter ring = 18 mm"]).Sketch!.Named("ring");
     }
 
@@ -432,31 +432,32 @@ public sealed class CacheReuseTests
     public async Task A_loops_passes_that_solve_a_sketch_alike_each_say_what_their_own_selection_says(int rememberedAt)
     {
         // The review's case: a Repeat of two passes holding a sketch with a model edge on a hole's top rim, its selector
-        // remembered at one pass when the plate had two holes (so it selected two rims); it has one now. Every pass sees
-        // the same edge, so the solve's inputs are the same at each but for what the selector says, which differs by
-        // pass: remembered at pass 2, pass 1 isn't checked and pass 2 says the selection changed; remembered at pass 1,
-        // pass 1 says so and pass 2 says what pass 1 said. Served the first pass's solve, the second said only what the
-        // first did.
-        var remembered = await TwoRims(rememberedAt);
+        // remembered for one pass when the plate had two holes (so it selected two rims); it has one now, and the other pass
+        // remembers nothing (C14: each pass its own). Every pass sees the same edge, so the solve's inputs are the same at
+        // each but for what the selector says, which differs by pass: the pass remembered says the selection changed, the
+        // other that nothing is remembered. Served the first pass's solve, the second said only what the first did.
+        var remembered = await TwoRims();
         var graph = Drilled(1, out var drilled);
         var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(drilled)));
-        var ring = Ring(Ref(drilled), remembered);
+        var ring = Ring(Ref(drilled), null, Selection.CaseMap.Of([new(Ways.Pass(null, loop.Id, rememberedAt), new Selection.CaseEntry(remembered))]));
         graph = Graph.Of([.. graph.Nodes, loop.WithBlocks(Block.Of("body", ring))]);
 
         var run = await Checked(new Evaluator(), graph);
-        Assert.Contains(run.Values[ring.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        // The node shows the last pass's.
+        Assert.Equal(rememberedAt == 1, run.Values[ring.Id].Warnings.Any(w => w.Code == BuiltIn.SelectionChanged));
+        Assert.Equal(rememberedAt == 0, run.Values[ring.Id].Warnings.Any(w => w.Code == BuiltIn.NotRemembered));
     }
 
     [Fact]
     public async Task A_functions_body_previewed_with_two_calls_whose_selections_warn_differently_says_each_ones_own()
     {
-        // A body holding the loop above, its count an input, its selector remembered at pass 2. Called for one pass, its
-        // last pass is one before the one remembered, which can't be checked; called for two, the second pass says the
+        // A body holding the loop above, its count an input, its selector remembered for pass 2 previewed with the
+        // defaults' way. Called for one pass, that pass remembers nothing; called for two, the second pass says the
         // selection changed. The edge is the same, so each pass's solve has the same inputs but for what is said.
-        var remembered = await TwoRims(1);
+        var remembered = await TwoRims();
         var plate = Drilled(1, out var drilled);
         var loop = Node("flow.repeat", ("count", new Input("count")), ("from", new Input("shape")));
-        var ring = Ring(new Input("shape"), remembered);
+        var ring = Ring(new Input("shape"), null, Selection.CaseMap.Of([new($"fn.ring/{Ways.Pass(null, loop.Id, 1)}", new Selection.CaseEntry(remembered))]));
         loop = loop.WithBlocks(Block.Of("body", ring));
         var function = new Function("fn.ring", "Ring",
             SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("count", ValueKind.Number, Dimension.None)), SchematiqList.Create(loop));

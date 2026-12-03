@@ -2179,7 +2179,8 @@ public sealed class FileCompatibilityTests
         {
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{name.Replace('\\', '/')}#{i}"));
             var stable = new string([.. hash.Take(10).Select(b => alphabet[b % alphabet.Length])]);
-            json = json.Replace($"\"{ids[i].Value}\"", $"\"{stable}\"", StringComparison.Ordinal);
+            // As a whole string, or a step of a way a selector remembers a pass or a call under (C14: "loop#2/call").
+            json = System.Text.RegularExpressions.Regex.Replace(json, $"(?<=[\"/]){ids[i].Value}(?=[\"/#])", stable);
         }
 
         return json;
