@@ -29,15 +29,18 @@ public sealed class TravelFileTests
     // blanket line "None of its selections remembers …" (it has no selector; its sketch's model edges read Edges()), as a
     // selection that remembers nothing is now said beside its own statement and warned as the program runs (C9). Its
     // text only: the program is otherwise as it was.
+    // Every code figure moved again in that branch's review: Warned keeps what it is told with the flow of the work, not per
+    // thread, and Expectation.Checked refuses a selection of nothing as the node does (swarf.selects-nothing, C9). The files
+    // are as they were.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("F5A950B3182674B4", "08C6524A0B723D00"),
-        ["constrained-link"] = ("EB935230BD69EC42", "60094DAF838C2042"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "CA5AC91B31BF50A8"),
-        ["flange, the bolt holes suppressed"] = ("", "BC0DF2C9A83BC06E"),
-        ["hole-plate"] = ("72DDB46348FD0EC9", "686C2FE309547E92"),
-        ["sketched-link"] = ("72BCE8951C0FF6E2", "2C91EA320DD7D555"),
-        ["spacer"] = ("2AB42900D30C36D8", "0B7BAC86DD8905C0"),
+        ["bracket"] = ("F5A950B3182674B4", "53F771D62B1B3E3D"),
+        ["constrained-link"] = ("EB935230BD69EC42", "6D91571227FF63A6"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "FA339DAA149F547C"),
+        ["flange, the bolt holes suppressed"] = ("", "B4D78FB5E57BFC70"),
+        ["hole-plate"] = ("72DDB46348FD0EC9", "FFDDF1FEB57D9726"),
+        ["sketched-link"] = ("72BCE8951C0FF6E2", "BFCD845BADEC804D"),
+        ["spacer"] = ("2AB42900D30C36D8", "18E9F4E52FB58E03"),
     };
 
     [Fact]
@@ -123,12 +126,13 @@ public sealed class TravelFileTests
     };
 
     // The code's figures without the Expectation class it carries (Without). After kerf/offline-18 (the box seam, C32),
-    // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure; constrained-link's moved
-    // with its header's line (above).
+    // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure. All five moved again that
+    // day (feat/export-checks-each-call, its review): Warned, which every program here carries, keeps what it is told with
+    // the flow of the work rather than per thread (C9), and constrained-link's header lost a line (above). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "F3E1D5EA0272EFA1", ["constrained-link"] = "60094DAF838C2042", ["hole-plate"] = "686C2FE309547E92",
-        ["sketched-link"] = "5597BAF751B867B9", ["spacer"] = "64F2EB42F866C7FF",
+        ["bracket"] = "670918F1E4E05852", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "EBBE3E32308E3714", ["spacer"] = "735F4982A5443C5A",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

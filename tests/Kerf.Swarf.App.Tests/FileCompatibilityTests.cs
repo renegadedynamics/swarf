@@ -646,6 +646,42 @@ public sealed class FileCompatibilityTests
             yield return ("group-by-a-loops-pass", Graph.Of(box, loop));
         }
 
+        // Selections in functions and loops, each call and pass checked by the exported code as by Swarf (C9, C14): calls
+        // within calls, a selection given to a call in a loop (the caller's, by its pass), and a loop selecting nothing.
+        {
+            var shapeIn = new Input("shape");
+            var rounded = N("op.fillet", ("edges", new Selector(Selects.Edges, shapeIn, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1)));
+            var round = new Function("fn.round", "Round", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+                Schematiq.Collections.SchematiqList.Create(rounded));
+            var inner = Node.Create("fn.round", 1, ("shape", shapeIn)).WithName("inner");
+            var outer = new Function("fn.outer", "Outer", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+                Schematiq.Collections.SchematiqList.Create(inner));
+            var small = Box();
+            var big = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10)));
+            yield return ("calls-within-calls", Graph.Of(small, big, Node.Create("fn.outer", 1, ("shape", Ref(small))).WithName("first"),
+                Node.Create("fn.outer", 1, ("shape", Ref(big))).WithName("second")) with { Functions = Schematiq.Collections.SchematiqList.Create(round, outer) });
+        }
+
+        {
+            // Ease rounds its shape's uprights by a selector of its own, and chamfers the edges it is given; with the chamfer
+            // off, it gives the rounded shape, a solid (the suppress sweep).
+            var rounded = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1)));
+            var eased = N("op.chamfer", ("edges", new Input("edges")), ("length", Mm(0.5)));
+            var ease = new Function("fn.ease", "Ease", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("edges", ValueKind.Edges)),
+                Schematiq.Collections.SchematiqList.Create(rounded, eased));
+            var box = Box();
+            var loop = N("flow.repeat", ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(box))).WithName("again");
+            var each = Node.Create("fn.ease", 1, ("shape", Ref(loop)), ("edges", new Selector(Selects.Edges, Ref(loop), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null))).WithName("each");
+            yield return ("a-selection-given-to-a-call-in-a-loop", Graph.Of(box, loop.WithBlocks(Block.Of("body", each))) with { Functions = Schematiq.Collections.SchematiqList.Create(ease) });
+        }
+
+        {
+            var box = Box();
+            var loop = N("flow.repeat", ("count", new Literal(new NumberValue(1, Dimension.None))), ("from", Ref(box)));
+            var hollow = N("op.shell", ("openings", new Selector(Selects.Faces, Ref(loop), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null)), ("thickness", Mm(1)));
+            yield return ("a-loop-selecting-nothing", Graph.Of(box, loop.WithBlocks(Block.Of("body", hollow))));
+        }
+
         // Swarf's own steps (D5; pull request F7), each in the file's form, and a step's axis from a node.
         {
             // The top's outer edges of a drilled plate, not the hole's rim: an "of" step, its faces a selector of their own.
@@ -2183,7 +2219,9 @@ public sealed class FileCompatibilityTests
             json = System.Text.RegularExpressions.Regex.Replace(json, $"(?<=[\"/]){ids[i].Value}(?=[\"/#])", stable);
         }
 
-        return json;
+        // Written again from what it reads: a selector's cases are in the order of their ways (C14), which new ids can
+        // change (two calls' ways, found by calls-within-calls).
+        return GraphFile.Write(GraphFile.Read(json));
     }
 
     /// <summary>Each top-level node's result, by its place from 1: its kind and its measures (D16).</summary>

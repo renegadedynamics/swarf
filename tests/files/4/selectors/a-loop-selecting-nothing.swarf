@@ -1,0 +1,82 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 35,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "r6x255gagx",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "imwcu7rpa7",
+      "operation": "flow.repeat",
+      "arguments": {
+        "count": {
+          "number": 1
+        },
+        "from": {
+          "node": "r6x255gagx"
+        }
+      },
+      "blocks": [
+        {
+          "name": "body",
+          "nodes": [
+            {
+              "id": "fmtsgcuezx",
+              "operation": "op.shell",
+              "arguments": {
+                "openings": {
+                  "select": "faces",
+                  "of": {
+                    "node": "imwcu7rpa7"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    }
+                  ],
+                  "expect": "unset"
+                },
+                "thickness": {
+                  "number": 1,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

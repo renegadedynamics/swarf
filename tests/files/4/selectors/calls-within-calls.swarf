@@ -1,0 +1,167 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 35,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "um5ykw332m",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "24ksxk7j72",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 60,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "yx4zazhv86",
+      "name": "first",
+      "operation": "fn.outer",
+      "arguments": {
+        "shape": {
+          "node": "um5ykw332m"
+        }
+      }
+    },
+    {
+      "id": "847v3cnjej",
+      "name": "second",
+      "operation": "fn.outer",
+      "arguments": {
+        "shape": {
+          "node": "24ksxk7j72"
+        }
+      }
+    }
+  ],
+  "functions": [
+    {
+      "id": "fn.round",
+      "name": "Round",
+      "inputs": [
+        {
+          "name": "shape",
+          "kind": "part"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "9nei49guwy",
+          "operation": "op.fillet",
+          "arguments": {
+            "edges": {
+              "select": "edges",
+              "of": {
+                "input": "shape"
+              },
+              "steps": [
+                {
+                  "step": "parallel",
+                  "to": {
+                    "axis": "Z"
+                  }
+                }
+              ],
+              "expect": "unset",
+              "cases": {
+                "847v3cnjej/gpndixy9ig": {
+                  "count": 4,
+                  "types": [
+                    "line"
+                  ],
+                  "shape": {"centre": [0, 0, 5], "size": [60, 40, 10], "mean": [0, 0, 5]},
+                  "elements": [
+                    {"type": "line", "at": [-30, -20, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                    {"type": "line", "at": [-30, 20, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                    {"type": "line", "at": [30, -20, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
+                    {"type": "line", "at": [30, 20, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
+                  ]
+                },
+                "yx4zazhv86/gpndixy9ig": {
+                  "count": 4,
+                  "types": [
+                    "line"
+                  ],
+                  "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5]},
+                  "elements": [
+                    {"type": "line", "at": [-15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                    {"type": "line", "at": [-15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                    {"type": "line", "at": [15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
+                    {"type": "line", "at": [15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
+                  ]
+                }
+              }
+            },
+            "radius": {
+              "number": 1,
+              "unit": "mm"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fn.outer",
+      "name": "Outer",
+      "inputs": [
+        {
+          "name": "shape",
+          "kind": "part"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "gpndixy9ig",
+          "name": "inner",
+          "operation": "fn.round",
+          "arguments": {
+            "shape": {
+              "input": "shape"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
