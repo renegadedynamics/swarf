@@ -893,7 +893,7 @@ public sealed class AppStore
     // the end of a loop that ran to its end let go from that very graph, a fill, not an edit, which the save checks as it
     // checks any graph; never what a failure, a branch not taken or an input that failed left unreached. Said as not
     // checked yet, as a call or pass made since, or come back.
-    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached, IReadOnlyDictionary<NodeId, int>? ended = null)
+    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached, IReadOnlyDictionary<string, int>? ended = null)
     {
         var change = Selectors.CaseChanges(graph, reached, asMade: true, ended);
         foreach (var drop in change.Drops)
@@ -1185,7 +1185,7 @@ public sealed class AppStore
     // shown once nothing is held back, and what pays what floats.
     private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith,
              IReadOnlyDictionary<NodeId, Node> Snapshots, IReadOnlyDictionary<SelectorPlace, Value> Reached, IReadOnlyDictionary<string, string> Instances,
-             IReadOnlyDictionary<NodeId, Node> RootDrawn, IReadOnlyDictionary<NodeId, int> Ended)? _shown;
+             IReadOnlyDictionary<NodeId, Node> RootDrawn, IReadOnlyDictionary<string, int> Ended)? _shown;
 
     // Idle: the run that shows results has finished, and nothing is waited for (a queued evaluation; not one set aside).
     private bool _finished = true;
@@ -1267,6 +1267,7 @@ public sealed class AppStore
         var instances = new Dictionary<string, string>(StringComparer.Ordinal);
         var rootDrawn = new Dictionary<NodeId, Node>();
         var passes = new Dictionary<NodeId, int>();
+        var ends = new Dictionary<string, int>(StringComparer.Ordinal);
         var showing = State.Showing;
         var gate = new object();
         // One partial publish waiting at a time: it takes the results as they are when it runs, so results that come faster
@@ -1299,6 +1300,7 @@ public sealed class AppStore
                 Dictionary<SelectorPlace, Value> got;
                 Dictionary<string, string> shownNow;
                 Dictionary<NodeId, int> counted;
+                Dictionary<string, int> ended;
                 Dictionary<NodeId, Node> rooted;
                 lock (gate)
                 {
@@ -1316,6 +1318,7 @@ public sealed class AppStore
 
                     shownNow = new Dictionary<string, string>(instances, StringComparer.Ordinal);
                     counted = new Dictionary<NodeId, int>(passes);
+                    ended = new Dictionary<string, int>(ends, StringComparer.Ordinal);
                     rooted = new Dictionary<NodeId, Node>(rootDrawn);
                 }
 
@@ -1323,9 +1326,9 @@ public sealed class AppStore
                 var paying = false;
                 if (finished)
                 {
-                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted, counted));
+                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted, ended));
                     Paying(graph, selected);
-                    PayingCases(graph, got, counted);
+                    PayingCases(graph, got, ended);
                     PayingSnapshots(graph, drawn, rooted);
                     paying = _toFill;
                 }
@@ -1387,6 +1390,14 @@ public sealed class AppStore
                     }
                 }
 
+                void OnEnded(string loop, int count)
+                {
+                    lock (gate)
+                    {
+                        ends[loop] = count;
+                    }
+                }
+
                 void OnShown(string way)
                 {
                     lock (gate)
@@ -1411,7 +1422,7 @@ public sealed class AppStore
                 // instance chosen, else the first call reached, else the defaults, checked against what that instance
                 // remembers. Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<string, CallInputs>(StringComparer.Ordinal);
-                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown, showing, OnPasses).ConfigureAwait(false);
+                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown, showing, OnPasses, OnEnded).ConfigureAwait(false);
                 var previews = graph.Functions.Select(async f =>
                 {
                     // A sketch in its body owing its snapshot is paid from the root case, worked out here for its drawings alone
@@ -1455,7 +1466,7 @@ public sealed class AppStore
                     }
 
                     var given = choice.Way is { } way && calls.TryGetValue(way, out var inputs) ? inputs.Inputs : null;
-                    return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, choice.Way, OnShown, showing, OnPasses).ConfigureAwait(false);
+                    return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, choice.Way, OnShown, showing, OnPasses, OnEnded).ConfigureAwait(false);
                 }).ToList();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)

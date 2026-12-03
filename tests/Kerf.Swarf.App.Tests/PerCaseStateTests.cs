@@ -500,6 +500,72 @@ public sealed class PerCaseStateTests
         Assert.StartsWith("Results are being worked out", Selectors.Unchecked(stale, other.Id), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_step_with_cases_moved_loop_to_loop_into_a_body_body_to_body_and_back_keeps_a_graph_that_saves()
+    {
+        // The re-check's MUST: what the structural pass found of a map is kept by the block it was found in too; a step that
+        // moves keeps its node and the skeleton, and its old ways must be moved, never left.
+        var plate = Box("plate");
+        var l1 = N(Flow.Repeat, ("count", Plain(2))).WithName("l1");
+        var l2 = N(Flow.Repeat, ("count", Plain(3))).WithName("l2");
+        var piece = Box("piece");
+        var fillet = N("op.fillet", ("edges", Uprights(Ref(piece))), ("radius", Mm(1))).WithName("rounded");
+        l1 = l1.WithBlocks(Block.Of("body", piece, fillet));
+        var f = new Function("fn.f1", "F", [], [N("part.box", ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("fbox")]);
+        var g = new Function("fn.g1", "G", [], [N("part.box", ("length", Mm(6)), ("width", Mm(6)), ("height", Mm(6))).WithName("gbox")]);
+        var callF = N("fn.f1").WithName("cf");
+        var callG = N("fn.g1").WithName("cg");
+        var store = await Opened(Graph.Of(plate, l1, l2, callF, callG) with { Functions = [f, g] });
+        Assert.Equal(2, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+
+        // The box and its rounding moved together, as a maker drags two steps.
+        Graph Moved(Graph graph, Func<Graph, Node[], Graph> into)
+        {
+            var nodes = new[] { graph.EveryNode().Single(n => n.Name == "piece"), graph.EveryNode().Single(n => n.Name == "rounded") };
+            return into(graph.RemoveAll([nodes[0].Id, nodes[1].Id]), nodes);
+        }
+
+        Graph IntoLoop(Graph graph, Node[] nodes, string loop) => graph.Replace(graph.Named(loop)!.WithBlock("body", [.. nodes]));
+        Graph IntoFunction(Graph graph, Node[] nodes, string id) => graph.InsertIntoFunction(id, 0, nodes[1]).InsertIntoFunction(id, 0, nodes[0]);
+        string[] Ways(AppState s) => [.. SelectorOf(s.Graph, "rounded").Cases.Ways];
+        async Task Step(Func<Graph, Node[], Graph> into, string startsWith)
+        {
+            store.Dispatch(s => Commands.Edit(s, Moved(s.Graph, into)));
+            await store.Settle();
+            Assert.NotEmpty(Ways(store.State));
+            Assert.All(Ways(store.State), w => Assert.StartsWith(startsWith, w, StringComparison.Ordinal));
+            SavedAndReopened(store.State);
+        }
+
+        await Step((gr, n) => IntoLoop(gr, n, "l2"), l2.Id.Value);           // loop to loop
+        await Step((gr, n) => IntoFunction(gr, n, "fn.f1"), callF.Id.Value);  // loop to a function's body
+        await Step((gr, n) => IntoFunction(gr, n, "fn.g1"), callG.Id.Value);  // body to body
+        await Step((gr, n) => IntoLoop(gr, n, "l1"), l1.Id.Value);           // and back to a loop
+    }
+
+    [Fact]
+    public async Task An_inner_loop_ended_sooner_in_every_call_of_every_pass_lets_its_dead_passes_go_and_the_cap_stops_saying_full()
+    {
+        // The re-check's SHOULD: a Repeat of 100 inside a function, called in a Repeat of 100: 10,000 instances, beyond the
+        // most kept. The inner count lowered to 10 leaves 1,000: what is dead in each instance goes, and nothing is full.
+        var count = N("value.number", ("value", Plain(100)), ("kind", new Literal(new ChoiceValue("number")))).WithName("inner");
+        var fillet = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("rounded");
+        var innerLoop = N(Flow.Repeat, ("count", new Input("n"))).WithName("deep").WithBlocks(Block.Of("body", fillet));
+        var function = new Function("fn.inner", "Inner", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("n", ValueKind.Number, Dimension.None)], [innerLoop]);
+        var plate = Box("plate");
+        var call = N("fn.inner", ("shape", Ref(plate)), ("n", Ref(count))).WithName("c");
+        var outer = N(Flow.Repeat, ("count", Plain(100))).WithName("outer").WithBlocks(Block.Of("body", call));
+        var store = await Opened(Graph.Of(plate, count, outer) with { Functions = [function] });
+        Assert.Equal(CaseMap.Most, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+        Assert.Contains(store.State.Selections.Values.SelectMany(v => v.Warnings), w => w.Code == BuiltIn.CasesFull);
+
+        store.Dispatch(s => Commands.SetArgument(s, count.Id, "value", Plain(10)));
+        await store.Settle();
+        Assert.Equal(1000, SelectorOf(store.State.Graph, "rounded").Cases.Count);
+        Assert.DoesNotContain(store.State.Results.Values.SelectMany(v => v.Warnings), w => w.Code is BuiltIn.CasesFull or BuiltIn.MadeFromUncheckedSelection);
+        Assert.DoesNotContain(store.State.Selections.Values.SelectMany(v => v.Warnings), w => w.Code == BuiltIn.CasesFull);
+    }
+
     // ----- MUST 2 of the code review: a deterministic cap, and nothing over it silent
 
     // Round(shape) called by a call in a Repeat of `count` passes (the loop's id sorting first) and by cA after it (its id

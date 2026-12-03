@@ -577,10 +577,10 @@ public static class Selectors
     /// <param name="reached">What the selector at each place gave, by way, in that evaluation.</param>
     /// <param name="asMade">Whether what is paid is said as not checked yet (the store's fills: a new call, a new pass);
     /// not for a graph built whole (an example, a test).</param>
-    /// <param name="ended">For a run that settled, how many passes each loop of the graph's own ran, having run to its end:
-    /// the passes beyond are let go.</param>
+    /// <param name="ended">For a run that settled, how many passes each loop instance ran (by its way without its pass,
+    /// <see cref="Ways.Within"/>), having run to its end: the passes beyond are let go, wherever the loop is.</param>
     public static CaseChange CaseChanges(Graph graph, IEnumerable<KeyValuePair<SelectorPlace, Value>> reached, bool asMade,
-                                         IReadOnlyDictionary<NodeId, int>? ended = null)
+                                         IReadOnlyDictionary<string, int>? ended = null)
     {
         var payments = new List<CasePayment>();
         var drops = new List<CaseDrop>();
@@ -599,9 +599,26 @@ public static class Selectors
             // its end without failing (fewer passes, a While that stopped sooner). Never for a failure, a branch not taken,
             // an input that failed, or a run that stopped: those keep what they remember, and warn when reached again (the
             // re-review of 3 December 2026). A call or a loop taken out of the graph goes with the edit (Cases.Kept).
-            bool Kept(string way) =>
-                ended is null || Ways.AsPass(Ways.Segments(way)[0]) is not { } pass || !ended.TryGetValue(pass.Loop, out var count) || pass.Pass < count ||
-                Ways.Container(graph, pass.Loop) is not null;
+            bool Kept(string way)
+            {
+                if (ended is null)
+                {
+                    return true;
+                }
+
+                // Any loop on the way, in its own instance (the way up to it), that ran to its end with fewer passes.
+                var segments = Ways.Segments(way);
+                for (var i = 0; i < segments.Length; i++)
+                {
+                    if (Ways.AsPass(segments[i]) is { } pass && ended.TryGetValue(i == 0 ? pass.Loop.Value : $"{string.Join('/', segments[..i])}/{pass.Loop.Value}", out var count) &&
+                        pass.Pass >= count)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
             var fresh = told.Where(t => !selector.Cases.Has(t.Key) && t.Value is SelectionValue { NoRule: false, Now: not null }).Select(t => t.Key);
             var wanted = selector.Cases.Ways.Where(Kept).Concat(fresh).Order(CaseMap.WayOrder.Instance).Take(CaseMap.Most).ToHashSet(StringComparer.Ordinal);
             foreach (var way in selector.Cases.Ways.Where(w => !wanted.Contains(w)))

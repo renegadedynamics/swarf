@@ -158,9 +158,13 @@ public sealed class Evaluator
     public async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph, CancellationToken cancellationToken = default,
                                                                    Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null,
                                                                    Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
-                                                                   Action<string>? onShown = null, string? showing = null, Action<NodeId, int>? onPasses = null)
+                                                                   Action<string>? onShown = null, string? showing = null, Action<NodeId, int>? onPasses = null,
+                                                                   Action<string, int>? onEnded = null)
     {
-        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses };
+        var run = new Run(this, graph, cancellationToken, onResult)
+        {
+            OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
+        };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
@@ -295,11 +299,11 @@ public sealed class Evaluator
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,
                                                                   Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
                                                                   string? way = null, Action<string>? onShown = null, string? showing = null,
-                                                                  Action<NodeId, int>? onPasses = null)
+                                                                  Action<NodeId, int>? onPasses = null, Action<string, int>? onEnded = null)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
-        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses };
+        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded };
         // The instance previewed (C14): a call's, checked against what that call remembers, or the function's defaults,
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
@@ -399,6 +403,11 @@ public sealed class Evaluator
 
         /// <summary>Told how many passes each loop the maker sees ran, as it finishes: what choosing a pass chooses among.</summary>
         public Action<NodeId, int>? OnPasses { get; init; }
+
+        /// <summary>Told each loop instance that ran to its end without failing, wherever it is (in a pass, a call, a preview),
+        /// by its way without its pass (<see cref="Ways.Within"/>), with how many passes it ran: what a settled run lets go
+        /// the passes beyond of (C14).</summary>
+        public Action<string, int>? OnEnded { get; init; }
 
         /// <summary>The instance the maker chose to see (a way), or null for each loop's last pass.</summary>
         public string? Showing { get; init; }
@@ -974,6 +983,8 @@ public sealed class Evaluator
                         OnPasses?.Invoke(node.Id, (int)count);
                     }
 
+                    OnEnded?.Invoke(Ways.Within(scope.Way, node.Id), (int)count);
+
                     return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : LoopNoted(await current.ConfigureAwait(false), node, scope);
                 }
 
@@ -1040,6 +1051,8 @@ public sealed class Evaluator
                     {
                         OnPasses?.Invoke(node.Id, passes);
                     }
+
+                    OnEnded?.Invoke(Ways.Within(scope.Way, node.Id), passes);
 
                     return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : LoopNoted(await current.ConfigureAwait(false), node, scope);
                 }

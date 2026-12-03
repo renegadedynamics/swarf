@@ -79,7 +79,8 @@ public static class Cases
         // Checked before against a graph of the same calls and loops, at the same node, and nothing copied: each way leads
         // where it did, so nothing is worked out again (the cost of an edit is what it changed, not every pass remembered).
         var skeleton = Ways.Skeleton(graph);
-        if (selector.Expect is null && copies is null && Resolved.TryGetValue(selector.Cases, out var resolved) && resolved.Skeleton == skeleton && resolved.Node == node)
+        if (selector.Expect is null && copies is null && Resolved.TryGetValue(selector.Cases, out var resolved) && resolved.Skeleton == skeleton && resolved.Node == node &&
+            resolved.Container == container)
         {
             return selector;
         }
@@ -150,12 +151,13 @@ public static class Cases
 
         var now = moved || selector.Expect is not null ? CaseMap.Of(kept) : cases;
         var placed = now.Count == cases.Count && now.Equals(cases) ? cases : now;
-        Resolved.AddOrUpdate(placed, new Checked(skeleton, node));
+        Resolved.AddOrUpdate(placed, new Checked(skeleton, node, container));
         return selector.Moved(null, placed);
     }
 
-    // Maps whose every way was found to lead where its selector is written: in a graph of which skeleton, at which node.
-    private sealed record Checked(string Skeleton, NodeId Node);
+    // Maps whose every way was found to lead where its selector is written: in a graph of which skeleton, at which node, in
+    // which block (a step moved between loops, or into a body, keeps its node and the skeleton: the code review).
+    private sealed record Checked(string Skeleton, NodeId Node, string? Container);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CaseMap, Checked> Resolved = new();
 

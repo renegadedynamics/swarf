@@ -2668,8 +2668,9 @@ written inline in an argument.
          did, the inspector says which and its button says so, the palette sends the maker there, and the assistants'
          `remember` refuses until asked again with case "all".
        - **Only what the run shows no longer exists is let go** (the re-review of 3 December 2026), a fill from that very
-         graph, never an edit: the passes beyond the end of a loop of the graph's own that ran to its end without failing
-         (fewer passes, a While that stopped sooner); a call or a loop taken out goes with that edit (`Cases.Kept`). Never
+         graph, never an edit: the passes beyond the end of a loop that ran to its end without failing (fewer passes, a
+         While that stopped sooner), in that loop's own instance wherever it is (the graph, a call, a pass of another
+         loop: `Run.OnEnded`, by the loop's way without its pass); a call or a loop taken out goes with that edit (`Cases.Kept`). Never
          for a failure, a branch not taken, an input that failed, or a run that stopped: those keep what they remember,
          and warn when reached again. The lowest ways are kept up to the most, so the cases kept never depend on history.
        - **Picking** inside a loop or a function remembers for the instance picked on.

@@ -19,6 +19,9 @@ public static class Ways
     /// <summary>The way to a call made from the block at <paramref name="around"/> (null: the graph's own).</summary>
     public static string Call(string? around, NodeId call) => around is null ? call.Value : $"{around}/{call.Value}";
 
+    /// <summary>A loop's instance, its way without its pass: the loop in the block at <paramref name="around"/>.</summary>
+    public static string Within(string? around, NodeId loop) => around is null ? loop.Value : $"{around}/{loop.Value}";
+
     /// <summary>The way to one pass of a loop in the block at <paramref name="around"/>.</summary>
     public static string Pass(string? around, NodeId loop, int pass) =>
         $"{(around is null ? "" : around + "/")}{loop.Value}#{pass.ToString(CultureInfo.InvariantCulture)}";

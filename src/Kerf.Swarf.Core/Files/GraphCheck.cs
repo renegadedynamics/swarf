@@ -750,7 +750,7 @@ internal static class GraphCheck
             }
 
             // Each case checked whole, once for a map: an edit keeps the maps it doesn't change, which aren't checked again.
-            if (!EntriesChecked.TryGetValue(selector.Cases, out _))
+            if (!EntriesChecked.TryGetValue(selector.Cases, out var checkedFor) || checkedFor.Selects != selector.Selects)
             {
                 foreach (var (way, entry) in selector.Cases.Entries)
                 {
