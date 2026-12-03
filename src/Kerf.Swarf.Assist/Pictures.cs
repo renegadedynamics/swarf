@@ -28,7 +28,16 @@ public static class Pictures
         };
 
         var s = shape.AsShape();
-        var mesh = s.Mesh(Renderer.DefaultMeshOptions(s));
+        var options = Renderer.DefaultMeshOptions(s);
+        // Kerf's size of a shape it can't bound (a damaged face's whole-space box) would mesh it at an absurd deflection,
+        // a few triangles drawn as the part: it is meshed as fine as the view meshes it instead, by its edges' extent.
+        var (viewed, bounded) = Kerf.Swarf.Scene.ViewTolerances.For(shape);
+        if (!bounded)
+        {
+            options = options with { LinearDeflection = viewed.Linear };
+        }
+
+        var mesh = s.Mesh(options);
         if (!mesh.TryGetValue(out var m))
         {
             throw new AssistException($"Kerf couldn't mesh the result to draw it. Kerf: {mesh.Error!.Message}");

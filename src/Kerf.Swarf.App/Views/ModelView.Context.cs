@@ -112,7 +112,7 @@ public sealed partial class ModelView
                             throw new InvalidOperationException("meshing failed, as a test asked");
                         }
 
-                        return SceneItem.FromMesh(other.Id, await Meshes.GetValue(shape, p => Task.Run(() => p.Triangulate())));
+                        return SceneItem.FromMesh(other.Id, await MeshOf(shape));
                     });
                     byId[other.Id] = made;
                 }

@@ -104,6 +104,18 @@ public sealed class ShowTests
     }
 
     [Fact]
+    public void A_shape_Kerf_cant_bound_is_said_and_meshed_by_its_edges_extent()
+    {
+        // The damaged bowl's box is Kerf's whole space: meshed at Kerf's own tolerance it was six triangles, unsaid.
+        var port = FreePort();
+        var warnings = new StringWriter();
+        var shown = new ShowClient((new Uri($"http://127.0.0.1:{port}/scene"), null), null, warnings).Show([("bowl", Kerf.Swarf.Tests.DamagedShapes.UnboundedBowl())]);
+
+        Assert.False(shown); // no viewer listening, said too
+        Assert.Contains($"Swarf: bowl: {ViewTolerances.Unbounded}.", warnings.ToString());
+    }
+
+    [Fact]
     public void A_bad_address_warns_on_each_show_and_sends_nothing()
     {
         var warnings = new StringWriter();

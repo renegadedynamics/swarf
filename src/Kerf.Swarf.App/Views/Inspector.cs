@@ -1036,7 +1036,9 @@ public sealed partial class Inspector : UserControl
             _properties.Children.Add(warned);
         }
 
-        _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+        // A box Kerf can't bound (a damaged face's, the whole space) is no size: said, never shown as a figure.
+        _properties.Children.Add(Property("Size", Kerf.Swarf.Scene.ViewTolerances.IsBounded(b) ? S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)
+                                                      : $"unknown: {Kerf.Swarf.Scene.ViewTolerances.Unbounded}"));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;
