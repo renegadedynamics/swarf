@@ -2155,13 +2155,13 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   different things at each are solved each for itself (the review found pass 2 served pass 1's solve, and a changed
   selection never said). An evaluator that caches nothing at all (`Caches = false`, for tests) is what the soak and the
   tests compare against, node by node and each function's body for each call.
-- **A warning is on the node that owns it** (*proposed*, 21 November 2026, for the owner's eye; the rule `Value.Warnings`
+- **A warning is on the node that owns it** (*Settled* (owner, 3 December 2026); *proposed* 21 November 2026; the rule `Value.Warnings`
   always stated): a node using a value doesn't carry its warnings, and one that must be seen downstream is raised to
   travel (`RaisedAt`), which the evaluator gives on, after the cache, to every node given a value carrying it. Since
   inputs reach an operation without their warnings, a Number, a Yes or no or a Choice node no longer echoes the
   warnings of the value it takes, as it did by returning its input as it was: a sketch's dimension `extra` that is
   redundant says `sketching.redundant`, but a Number `n1` taking `sk.extra`, and a Number `n2` taking `n1`, now say
-  nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`). *Changed* (*proposed*,
+  nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`). *Changed* (*Settled* (owner, 3 December 2026); *proposed*
   2 December 2026, `fix/a-changed-selection-travels`): a step's changed selection is raised to travel (C14, C24), and a
   selection carries what its shape carries, so what reaches a Fillet or a Chamfer through its edges isn't lost.
 - **A fault in a solve is a fault** (*proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
@@ -2632,7 +2632,10 @@ written inline in an argument.
        selector should remember every pass, or its first. A function's
        reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
        format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
-       nothing calls it, whichever call is looked at.
+       nothing calls it, whichever call is looked at. *Decided* (owner, 3 December 2026): **every call has a remembered case of
+       its own** and is checked against it (the roadmap's "A call other than a function's reference call is never
+       checked"); a lane designs it, the file's shape for it before the freeze. Whether a loop's selector remembers every
+       pass stays open, for that lane to propose beside it.
 
     The selection itself is cached by its shape and its rule, not by what it remembers (C12), so filling or
     remembering works nothing out again. The examples are filled when first made; a command that only reads a file
@@ -2771,7 +2774,7 @@ written inline in an argument.
     `NowSelected` are two more sources beside Named and Given.) Where the change fits more than one reading, each
     element it could be is marked too, solid (`PlaceSource.Candidate`: "…: what the change fits as well: which was
     meant can't be told").
-  - *Added* (*proposed*, 2 December 2026, `fix/a-changed-selection-travels`, from the early edits' finding): **a changed
+  - *Added* (*Settled* (owner, 3 December 2026); *proposed* 2 December 2026, `fix/a-changed-selection-travels`, from the early edits' finding): **a changed
     selection travels with what is made from its step**, until it is remembered there or the selector is changed. What is
     made from a step whose selection changed may be wrong with it, and before this said nothing (the enclosure's pilot
     holes, feet and rim after its pilots' sketch landed on the front wall; the flange's chamfered bore and keyway after
@@ -3625,12 +3628,12 @@ written inline in an argument.
     Cmd+M on macOS, the Windows key's chords on Windows, Alt+F1 to F8 on GNOME. **A set that uses a key a head refuses
     still loads there**: the keys page says which key and offers another way in (SOLIDWORKS's Ctrl+1 in the browser:
     Shift+1). *Done* (keys step 1): `KeyTable.Fixed(chord, context, head, platform)`; the VS Code viewer's head is in the table, though the viewer has no keys yet.
-    *Added* (keys step 4, 2 December 2026, *proposed* (the directing session's ruling, for the owner)): **F5 and F6**, with any keys held,
+    *Added* (keys step 4, 2 December 2026; *Settled* (owner, 3 December 2026)): **F5 and F6**, with any keys held,
     are the browsers' and the VS Code viewer's (reload, the address bar), as Fusion's F6 showed; on a Mac, **Cmd+Shift+3, 4
     and 5** (screenshots) and **Cmd+`** (with or without Shift: the program's next window) are macOS's (Cmd+Tab and
     Cmd+Option+Esc were fixed already, as Tab's and Esc's). A key of the maker's own that one of these now refuses is set
     aside, said at start and on the keys page with another way in, as before.
-    *Added* (keys step 5, *proposed*, the directing session's ruling, for the owner): **the browsers' keys in two tiers**,
+    *Added* (keys step 5; *Settled* (owner, 3 December 2026)): **the browsers' keys in two tiers**,
     those no page can have refused and no key of Swarf's own there, those a page may stop refused for giving, each with its
     source (below the sets). The VS Code viewer's own keys are VS Code keybindings (below the sets).
   - **Enter repeats the last command** (D7), in Swarf's own keys, **only while the 3D view has the focus and nothing is
@@ -3652,16 +3655,16 @@ written inline in an argument.
     neither checked), and tries reading the device directly on Windows. No vendor's SDK goes into the repository until
     the owner has read its terms. The owner decides Windows and macOS from the write-up; it doesn't hold up 1.0.
   - **The first-run question** (D10): **"Which CAD program are you used to?"**, answered by Fusion, Onshape, SOLIDWORKS,
-    FreeCAD, Tinkercad or Shapr3D, Blender, Creo or NX (**Blender, Creo, NX or SketchUp**, matching the preset: *proposed*,
-    keys step 5, the directing session's ruling, for the owner), Plasticity, or **None, or I'm new** (the default: Swarf's own).
+    FreeCAD, Tinkercad or Shapr3D, Blender, Creo or NX (**Blender, Creo, NX or SketchUp**, matching the preset:
+    keys step 5; *Settled* (owner, 3 December 2026)), Plasticity, or **None, or I'm new** (the default: Swarf's own).
     The answer sets both **Navigation as in…** and **Keys as in…**; a program with no key set gets its preset and Swarf's
     own keys. It can be skipped (**Ask me later**, or Esc) and changed later on the keys page, where the two stay separate
     settings. On a Mac it also asks **"Trackpad or mouse?"** (point 5 of the keys batch, owner, 1 December 2026), as Avalonia can't
     tell them apart; elsewhere the trackpad setting starts off, changeable on the keys page. The desktop asks once; the
     browser once in each browser; the VS Code viewer never; tests and the command line never. Afterwards the status line
     says once where to change it. *Done* (keys step 5, 2 December 2026; below the key sets).
-  - **Two windows at once** (*proposed*, fix/keys-two-windows, 3 December 2026; the directing session's rulings, for
-    the owner). The keys and the mouse are the machine's, not a window's: a change made in one Swarf (a second window,
+  - **Two windows at once** (*Settled* (owner, 3 December 2026), as proposed by fix/keys-two-windows the same
+    day). The keys and the mouse are the machine's, not a window's: a change made in one Swarf (a second window,
     a second start, a browser tab) is **merged into what is kept, never written over another's**, in one edit of the
     preferences as they are now (`IPreferences.Edit`: the file read again under its lock, written once, nothing if
     nothing changed; `Set` and `SetUnless` are special cases of it). A command's keys in a context are merged as a whole
@@ -3774,7 +3777,7 @@ written inline in an argument.
       (learnt again at every press, so a change of layout never leaves a stale one) and until then the keys page marks
       it "(US label)", **wherever a key is shown** (the palette, the menus, the tooltips, the accelerator keys, the keys
       page): a US label is never shown as if it were right. A figure isn't marked, as every layout prints its figure on its
-      key. *Changed* (keys step 5, the directing session's ruling, *proposed*, for the owner): **a figure is always named by
+      key. *Changed* (keys step 5; *Settled* (owner, 3 December 2026)): **a figure is always named by
       its figure**, never by what it types alone (a French keyboard's 1 key types &, and "Shift+&" named Swarf's Shift+1 by
       what it isn't). **A letter is always the layout's**, even where it sits in a US keyboard's punctuation place (AZERTY's M, Dvorak's
       Z and S, Colemak's O), so Ctrl+Z, S and V stay themselves; the keypad's *, / and . are keys of one character of their
@@ -3987,8 +3990,8 @@ written inline in an argument.
     over measuring's, G and M over the view's G and Move; Fusion's F in a sketch over its F in the view), and the keys
     page says so under the hidden command (`KeyTable.Hidden`). Onshape's Shift+I isolates in the view and the set gives
     Pattern in a line Shift+I in sketch mode, so it stays that there.
-  - **Fusion's F in a sketch** fillets a corner (`sketch.fillet`), as F fillets in the view (*proposed*, the directing
-    session's ruling, review round 1, for the owner: beyond the Fusion table above, so that F in sketch mode doesn't
+  - **Fusion's F in a sketch** fillets a corner (`sketch.fillet`), as F fillets in the view (*Settled* (owner, 3 December 2026); the directing
+    session's ruling, review round 1: beyond the Fusion table above, so that F in sketch mode doesn't
     reach the 3D Fillet, which refuses there, where Swarf's own F fitted all). A test holds that no set's key in the view
     turns a key that worked in sketch mode into an operation that refuses there.
   - **A key a head refuses** (`KeyTable.SetAside`): not in force, listed on the keys page with **another way in** (the
@@ -4025,7 +4028,7 @@ written inline in an argument.
   physical keys with three layouts, and Keys 4's review nits. Nothing was tried on a real keyboard, trackpad, browser or
   VS Code: every press is headless. *Proposed* (keys step 5, the lane's own choices and words, and the directing session's
   rulings, for the owner):
-  - **The first run** (D10; the directing session's rulings, for the owner). **The head asks, never the window**: the
+  - **The first run** (D10; *Settled* (owner, 3 December 2026)). **The head asks, never the window**: the
     desktop and the browser heads call `MainView.AskFirstRun` once the window is up, so the VS Code viewer, the command
     line and the tests never ask, by construction. It is an unprompted banner question (C26's banner), so it waits its
     turn and **holds up nothing**: whatever the maker does meanwhile is done, and the store refuses nothing (a test works,
@@ -4060,7 +4063,8 @@ written inline in an argument.
     kept over the set's"** (or over Swarf's own), and under the command it keeps out, so a remembered answer is never
     silent. **Reset to the set** forgets them; Put back forgets a command's own. A memory that can't be read is said and
     forgotten: the clashes are asked again, never guessed.
-  - **The Mac's pan by keys** (the directing session's ruling, for the owner): **Ctrl+Shift+arrows** (Cmd+Shift on a Mac)
+  - **The Mac's pan by keys** (*Settled* (owner, 3 December 2026): focus decides, as every arrow chord does; always panning was weighed and not
+    chosen): **Ctrl+Shift+arrows** (Cmd+Shift on a Mac)
     **pan with the 3D view itself focused, on every head and platform**, and the graph keeps them for **moving the node
     alone**: D6's keys of a list given in the view act only with the 3D view focused, **one rule with the roll ruling's
     Alt+arrows**. It reconciles two rulings: the owner's of 24 November 2026 (Ctrl+Shift+arrows move the node alone) and
@@ -4098,7 +4102,7 @@ written inline in an argument.
     (Ctrl+Shift+Delete), the address (Alt+D), home (Alt+Home), caret browsing (F7), and on a Mac Cmd with Left, Right, [
     and ] (back and forward). The second tier is **not tried in a real browser**; **Safari's own are unknown** (WebKit's
     source is on GitHub, which wasn't reached).
-  - **The VS Code viewer's keys** (the directing session's ruling, for the owner): a VS Code webview forwards **every**
+  - **The VS Code viewer's keys** (*Settled* (owner, 3 December 2026)): a VS Code webview forwards **every**
     keydown to the workbench, whatever the page does with it (`out/vs/workbench/contrib/webview/browser/pre/index.html`,
     `handleInnerKeydown`, read in VS Code 1.147.0), and VS Code's own Alt+Left is Go Back on Windows and its Ctrl+Alt+Left
     moves the editor between groups, so the page handles no key. Instead **the extension contributes keybindings**, with
@@ -4114,10 +4118,10 @@ written inline in an argument.
   - **Every mouse action by keys** (`MouseByKeys`; WCAG 2.1's success criterion 2.1.1): each mouse action, with the
     commands that do it by keys, each with a key of Swarf's own on every head and platform, or its way in said (a handle
     through **Change … in the view**), or why there is none yet. A test requires every drag a preset can name to be
-    listed, and orbit, pan, zoom and roll to have a key on a Mac in every set. **Known gaps, for the owner**: **picking** a
+    listed, and orbit, pan, zoom and roll to have a key on a Mac in every set. **Known gaps, to close before 1.0** (owner, 3 December 2026): **picking** a
     face, an edge or a vertex (so a box, and the list under the pointer, whose L needs a pointer), where a selector typed in
     the inspector is the keyboard's way to choose an operation's edges and faces; and **placing a sketch's points**, where
-    a size can be typed but where a shape starts is a click. **"Pick by keys"** is a later design (the roadmap). The guide
+    a size can be typed but where a shape starts is a click. **"Pick by keys"** closes them (the roadmap). The guide
     prints the list.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
     focus; every command whose keys are all of one character is in the palette.
@@ -4808,7 +4812,7 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   there, for a model edge's warning too); and a List or Group node says those it holds as its own, so its row and the
   inspector mark it, the list still saying each once, where raised. Two warnings in the same words raised at two nodes are
   two (`Notice` equality includes `RaisedAt`), each named.
-- *Added* (*proposed*, 2 December 2026, `fix/a-changed-selection-travels`): **a step's changed selection travels too**
+- *Added* (*Settled* (owner, 3 December 2026); *proposed* 2 December 2026, `fix/a-changed-selection-travels`): **a step's changed selection travels too**
   (C14), as an ordinary warning raised at the step, and each step carrying it says it in words and under a code of its
   own (`swarf.made-from-changed-selection`, "Made from root, whose selection changed: check it there, …",
   `Notice.CarriedAs`, `CarriedCode`), so a carrier never reads as at fault; the list still folds it under the step,
