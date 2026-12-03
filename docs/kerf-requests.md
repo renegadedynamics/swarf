@@ -101,6 +101,49 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.18
+
+*3 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 562561a56, which adds to offline.17
+boxes for a face with an edge it can't read (decision 12602): an edge with no pcurve on the face, or a seam with one
+pcurve where it needs two, as only a damaged shape has. Such a face is bounded by its edges where its surface is ruled,
+by its surface's whole range (read through any trim) elsewhere, and on a surface that may continue past its knots by its
+unread edges' curves projected onto it and verified, or else by the whole space; before, its boxes could be short by up
+to 19 without a word. The offset size check, the ray proof and the helicoids' strip refuse such faces outside a short
+list. A revolution's or extrusion's box now reads the curve beneath a trim, so a valid face whose pcurves run past its
+meridian's trim is boxed there instead of short. No public API, diagnostic code or message changed (every member added
+is internal). Swarf compiled unchanged, with no warnings. What changed in Swarf:*
+
+- *Swarf never meets such a face from a file. Kerf's STEP reader builds every edge's pcurves: 72 STEP files read as
+  Swarf's import reads them (NIST's 17 PMI files in both schemas, CTC-02 and CTC-05, NASA's twelve CRM files, Kerf's own
+  reference and user-case files, the sample `imports/step-plate-filleted`) gave no face with an unread edge, and 14 solids
+  damaged by hand (tori, cylinders, spheres, a loft, a turned and an extruded spline, each with a pcurve or a seam's
+  second pcurve taken away) came back whole from Kerf's STEP writer and reader. Only a Kerf fault could hand Swarf one.*
+- *Where one comes, Swarf's view, its scenes for programs (Show) and the assistant's pictures no longer mesh it at an
+  absurd deflection. A damaged face on a continued surface whose edge doesn't lie on it is boxed as the whole space,
+  ±1e100, and Kerf's own tolerances, a thousandth of the box's diagonal, meshed the part at 3.5e97 mm: six triangles,
+  unsaid. `ViewTolerances` keeps Kerf's tolerances, to the bit, wherever the box is bounded, and takes the edges' extent
+  where it isn't; the view's status line and Show say Kerf can't bound the part, and the inspector gives its size as
+  unknown. Check fit and the print checks were already safe: Check fit can't clear a pair by a whole-space box, so it
+  measures it (66 mm in the probe), and the print checks mesh at the document's tolerance and say the faces Kerf
+  couldn't mesh. The other readers of boxes (through depths, alignment, patterns, guides) can't each check: request 66.*
+- *Valid parts' boxes don't move. The topology probe (ko17's, 4,408 lines) and NIST CTC-02 (both files) and CTC-05 face
+  by face, loose and optimal, give the same boxes to the bit on offline.17 and offline.18. Only a turned face past its
+  meridian's trim moves, and Swarf makes none: its revolve trims a spline side to its whole range, which the face
+  reaches exactly. Narrowed by hand to [0.1, 0.9], the face's loose box was 4.86 short of it on offline.17 (1.18 to 4.86
+  a side) and now holds it by 1e-7 on every side; turned 22.5° and 22°, by 4.66 short, now holding. Its optimal box held
+  on both (by its edges), and grows, still holding. Request 67 is new, found on the way: such a face read back from
+  Kerf's own STEP file has a loose box 2.98 short of its own optimal box, the same on both versions.*
+- *Meshes don't change: the 268 sample graphs' view, picture and export meshes have the same triangles and the same
+  distances from every torus, sphere and cone face, and the seven STL files written are the same to the byte.*
+- *No step of Swarf's is slower (offline.17 and offline.18 alternated, medians): the 82 samples evaluate in 14.2 and
+  13.2 s in all, Check fit 13.4 and 13.0 s; CTC-05's print checks 13.5 and 12.7 s, Check fit 748 and 737 ms (twenty
+  runs each); CTC-02 beside a box, Check 59.1 and 62.0 s, print checks 89.4 and 85.5 s, Check fit 170 and 163 s (three
+  runs each). Its evaluation looked 11 s slower in those three runs, the passes disagreeing; eight more runs each, alternated,
+  settle it: 59.6 and 59.5 s by median, the fastest 58.4 s on both. And offline.17's open timing is settled: thread-an-m8-bolt, evaluated alone twenty times on each
+  of offline.16, 17 and 18 at a load under 4, runs in 4.13 to 4.35 s on all three wherever the machine was quiet, slower
+  only in a process's first run and in the passes the load rose under (to 8.4 s on offline.16); by median offline.16
+  took 5.76 s, offline.17 4.26 and offline.18 4.17. ko17's +0.77 s was the machine.*
+
 ## Taking Kerf 0.10.0-offline.17
 
 *3 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 41aa2c690, which adds to offline.16
@@ -306,6 +349,47 @@ S-19's). What changed in Swarf:*
   measured through such an approximation still proves nothing of its least.*
 
 ## Open
+
+### 66. A box Kerf can't give is said, never handed back as a plain value
+
+- **What:** (a) where a shape's box (`Bounds()`, either kind) is the whole space or open, because a face of it can't be
+  bounded (decision 12602: an edge it can't read on a surface continued past its range, whose projection doesn't
+  verify; an unbounded surface), raise a warning through `Kerf.Modeling.Warnings` naming the face, as a measure that
+  can't be confirmed does, or give a `Result<BoundingBox>` form beside today's (the decision names it a possible later
+  item). (b) `MeshTolerances.For` and `Renderer.DefaultMeshOptions`, and so `Triangulate()` and `Render` with their
+  defaults, never take a deflection from such a box: from the shape's edges' extent, or a failure saying why.
+- **Why:** a box of ±1e100 is an enclosure, so Kerf is right to give it rather than a short one; but Swarf reads a
+  shape's box in some sixty places as its size or its place (a hole's through depth, alignment and patterns by a box,
+  guides, the face a part is printed on, the inspector's size), and each would take 2e100 mm for a figure without a word.
+  Kerf's own defaults do the same: the view meshed such a part at 3.5e97 mm, six triangles, quietly. Swarf now meshes its
+  view, the scenes it shows from programs and the assistant's pictures by the edges' extent where the box is Kerf's
+  whole space, and says so in the view and the inspector (`ViewTolerances`), but the other readers can't each check; a
+  warning in the box's own capture scope would be said wherever Swarf works out a node, as every other warning is.
+  Kerf's STEP reader builds every edge's pcurves, so no file Swarf imports gives such a face (ko18 read 72), and Kerf's
+  operations don't make one: only a Kerf fault would.
+- **Example:** Swarf's turned bowl (a Bézier side, (20, 0) to (40, 60) through (35, 10) and (30, 40), turned about Y),
+  written with `ExportBrep`, its top circle's pcurve on the turned face removed and the circle moved 0.5 mm along Z
+  (Swarf's `tests/DamagedShapes.cs` holds the text): `ImportBrep` gives a shape whose `Bounds()` and
+  `Bounds(optimal: false)` are ±1e100, with no diagnostic; `Triangulate()` meshes it at 3.46e97 mm (six triangles), and
+  `Renderer.DefaultMeshOptions` gives the same deflection.
+- *Raised 3 December 2026 (`kerf/offline-18`).*
+
+### 67. A turned face read back from Kerf's own STEP file has a loose box short of its own optimal box
+
+- **What:** the loose box (`Bounds(optimal: false)`) of a face of revolution whose meridian Kerf's STEP writer cut to
+  its trim should hold the face, as its optimal box does.
+- **Why:** Check fit clears a pair of bodies unmeasured where their loose boxes are farther apart than the least gap,
+  and reads single faces' loose boxes for a thread's faces; a loose box short of its face could clear a pair that is
+  closer than the gap, quietly. Found while probing decision 12602, and the same on offline.17 and offline.18, so not of
+  that change: a STEP file Swarf imports may carry such a face, as Kerf's own writer makes one. (The solid's whole loose
+  box holds here, as its planes' boxes reach past it, so Check fit of this solid is safe.)
+- **Example:** Swarf's turned bowl (a Bézier side, (20, 0) to (40, 60) through (35, 10) and (30, 40), turned about Y),
+  its meridian's trim narrowed in the BRep text from [0, 1] to [0.1, 0.9] (the face's pcurves still reaching 0 and 1:
+  valid, and boxed past the trim since decision 12602), written with `ExportStep`: the writer gives the meridian as the
+  Bézier cut to [0.1, 0.9], (23.9, 3.57) to (37.4, 53.7). Read back with `ImportStep` (valid), the turned face's optimal
+  box is y 0 to 60 (its edges, the circles at y = 0 and 60) but its loose box only y 2.98 to 57.3: 2.98 mm short at
+  each end, and short in x and z by 1.3 (38.7 against 40).
+- *Raised 3 December 2026 (`kerf/offline-18`).*
 
 ### 64. Say which figure couldn't be confirmed, and give the figure with the doubt
 

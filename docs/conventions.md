@@ -300,8 +300,15 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.17`** (3 December 2026,
-  `kerf/offline-17`), Kerf's `integration/offline` at 41aa2c690, which adds to offline.16 analytic loose boxes that
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.18`** (3 December 2026,
+  `kerf/offline-18`), Kerf's `integration/offline` at 562561a56, which adds to offline.17 boxes for a face with an edge it
+  can't read, as only a damaged shape has (decision 12602): bounded by its edges, its surface's whole range, or a projection of
+  the edge, else the whole space, where they were up to 19 short; and a turned face past its meridian's trim boxed there. No
+  public API or diagnostic changed, and Swarf compiled unchanged. Probed against offline.17, no STEP file Swarf imports (72
+  read) gives such a face, and no valid part's box, mesh or STL moves but a turned face past its trim, which Swarf doesn't
+  make; Swarf's view, Show and the assistant's pictures mesh a part whose box is the whole space by its edges' extent and say
+  so (`ViewTolerances`; requests 66 and 67), and no step of Swarf's is slower. offline.17 (3 December 2026,
+  `kerf/offline-17`), Kerf's `integration/offline` at 41aa2c690, added to offline.16 analytic loose boxes that
   enclose their arcs (decision 12601): tori by a polygon about the tube (a torus turned off the axes was short of its
   face, a rounded rod turned 45° and 30° by 0.11, so Check fit could clear a pair by such a box), spheres past a pole,
   cones by their apex, and angles far from zero reduced exactly; no public API or diagnostic changed, and Swarf compiled
