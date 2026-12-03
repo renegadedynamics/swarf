@@ -187,11 +187,11 @@ public static class Ways
             }
             else if (AsPass(segment) is { } p)
             {
-                said.Add($"in pass {p.Pass + 1} of {Name(p.Loop)}");
+                said.Add(Selection.Instance.PassWords(Name(p.Loop), p.Pass));
             }
             else
             {
-                said.Add($"as {Name(new NodeId(segment))} calls it");
+                said.Add(Selection.Instance.CallWords(Name(new NodeId(segment))));
             }
         }
 

@@ -2389,9 +2389,7 @@ public sealed class Evaluator
                     Warnings =
                     [
                         .. selection.Warnings,
-                        new Notice(BuiltIn.CasesFull,
-                            $"This selector remembers {CaseMap.Most.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} cases, the most it keeps, so " +
-                            $"this one ({Ways.Named(graph, way)}) can't be checked against anything.")
+                        new Notice(BuiltIn.CasesFull, Selection.Instance.CasesFullWords(Ways.Named(graph, way)))
                         {
                             Try = "Fewer passes or calls bring it within what is kept; or put the work in a function called fewer times.",
                         },
