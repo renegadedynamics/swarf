@@ -1605,10 +1605,11 @@ public static partial class GraphFile
             }
 
             var entries = new List<KeyValuePair<string, Selection.CaseEntry>>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in casesElement.EnumerateObject())
             {
                 var at = $"{where}, what it selected for \"{entry.Name}\"";
-                if (entries.Any(e => e.Key == entry.Name))
+                if (!seen.Add(entry.Name))
                 {
                     throw new GraphFileException($"{at}: the way is given twice.");
                 }

@@ -267,6 +267,31 @@ public sealed class PerCaseTests
         Assert.NotEqual(a, a.WithCases(map.Without(w => w == "a#7")));
     }
 
+    // ----- The C# export's header (design section 6, the code review's SHOULD 5)
+
+    [Fact]
+    public async Task The_export_says_plainly_what_it_doesnt_check()
+    {
+        const string inside = "It doesn't check what a selector in a function or a loop selects against what Swarf remembers for each call and";
+        // Round called twice: inside a function, said.
+        var (round, _, _, _) = RoundInARepeat() is var r ? (r.Graph, r.Loop, r.Call, r.Body) : default;
+        Assert.Contains(inside, Export.CSharpExport.Export(await Filled(round)), StringComparison.Ordinal);
+        // A Repeat holding a fillet: inside a loop, said.
+        var (looped, _, _, _) = Rounding(3);
+        Assert.Contains(inside, Export.CSharpExport.Export(await Filled(looped)), StringComparison.Ordinal);
+        // Neither, every selection remembered: not said, and it checks them.
+        var plate = Box(30, 20, 10);
+        var flat = await Filled(Graph.Of(plate, Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)")), ("radius", Mm(1)))));
+        var code = Export.CSharpExport.Export(flat);
+        Assert.DoesNotContain(inside, code, StringComparison.Ordinal);
+        Assert.Contains("It checks that each selection still selects what it did when it was made", code, StringComparison.Ordinal);
+        // A selection outside every block remembering nothing: said, whether or not others are checked.
+        var unremembered = Graph.Of(plate, Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Z)")), ("radius", Mm(1))));
+        Assert.Contains("None of its selections remembers what it selected when it was made", Export.CSharpExport.Export(unremembered), StringComparison.Ordinal);
+        var mixed = flat with { Nodes = flat.Nodes.Add(Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(plate), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5)))) };
+        Assert.Contains("Some of its selections remember nothing in Swarf", Export.CSharpExport.Export(mixed), StringComparison.Ordinal);
+    }
+
     // ----- The file
 
     private static string Written(Graph graph) => GraphFile.Write(graph);

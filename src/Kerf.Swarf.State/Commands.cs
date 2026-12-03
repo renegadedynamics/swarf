@@ -136,7 +136,9 @@ public static partial class Commands
         // Every selector's memory where it belongs (C14, 3 December 2026): expect outside every loop and function, a case
         // for each pass and call inside one, each way leading where it is written; moved with what an edit moved, dropped
         // with what it took away, in this undo step (Cases.Kept: one pass, for every edit, present and to come).
-        graph = Cases.Kept(graph, shown: ReferenceEquals(s.ResultsOf, s.Graph) ? s.ShownInstances : null);
+        // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
+        // instance seen is the same; each way is checked against the graph as it now stands).
+        graph = Cases.Kept(graph, shown: s.ShownInstances);
 
         // A size the edit names for the first time (a Hole given M5, a Choice node offering M3 or M4) is copied into the
         // document from the app's table, in the same step (D18), so the document holds every figure it reads.
@@ -1459,6 +1461,49 @@ public static partial class Commands
         return id;
     }
 
+    /// <summary>
+    /// Shows one instance of a loop's or a function's body (C14, the code review's MUST 1): a pass ("pass 3 of 5"), a call,
+    /// or a call in a pass, by its way; null for each loop's last pass. Not an edit: the view, worked out again. A call's
+    /// way previews its function with that call.
+    /// </summary>
+    public static AppState Show(AppState s, string? way)
+    {
+        if (s.Showing == way)
+        {
+            return s;
+        }
+
+        var call = way is null ? null : Ways.Segments(way)[^1] is var last && Ways.AsPass(last) is null && s.Graph.Find(new NodeId(last)) is { Node: var n } &&
+                   s.Graph.Function(n.Operation) is not null ? n.Id : (NodeId?)null;
+        return s with { Showing = way, PreviewWith = call ?? s.PreviewWith, Choosing = null, Picked = new HashSet<ElementRef>() };
+    }
+
+    /// <summary>The pass after, or before, the one shown of the loop a node is in (or is), within those it ran; the same
+    /// state at either end. What the inspector's Show pass buttons and the palette's do.</summary>
+    public static AppState ShowPass(AppState s, NodeId node, int by)
+    {
+        var loop = s.Graph.Find(node) is { } place && Ways.IsLoop(place.Node.Operation) ? node
+            : Ways.Container(s.Graph, node) is { } c && s.Graph.Find(new NodeId(c)) is { Node: var l } && Ways.IsLoop(l.Operation) ? l.Id : (NodeId?)null;
+        if (loop is not { } id || !s.Passes.TryGetValue(id, out var count) || count == 0)
+        {
+            return s;
+        }
+
+        var shown = ShownPass(s, id) ?? count - 1;
+        var next = Math.Clamp(shown + by, 0, count - 1);
+        if (next == shown)
+        {
+            return s;
+        }
+
+        var around = s.ShownWay(id) is { } outer ? outer + "/" : "";
+        return Show(s, $"{around}{Ways.Pass(null, id, next)}");
+    }
+
+    /// <summary>The pass of a loop shown: the one chosen, else the last it ran; null where it isn't worked out.</summary>
+    public static int? ShownPass(AppState s, NodeId loop) =>
+        s.ShownInstances.TryGetValue(loop.Value, out var way) && Ways.Segments(way)[^1] is var last && Ways.AsPass(last) is { } p ? p.Pass : null;
+
     /// <summary>Edits a function's body (or the graph again, with null), previewed with its first call.</summary>
     public static AppState EditFunction(AppState s, string? id) =>
         s.Editing == id || (id is not null && s.Graph.Function(id) is null)
@@ -2154,6 +2199,33 @@ public static partial class Commands
         return places.Count == 0 ? (s, []) : Remember(s, places);
     }
 
+    /// <summary>
+    /// What remembering every instance under a call or a loop would do, before it is done (C14, the code review's MUST 1):
+    /// how many instances, and those whose selection changed, each said ("pass 2 of again: Edges: This selector now selects
+    /// 5 edges …"), so a maker who remembers them all knows what is accepted. Where none changed, it can be done at once;
+    /// where any did, it is asked first.
+    /// </summary>
+    public sealed record RememberingAll(int Instances, IReadOnlyList<(string Way, string Said)> Changed)
+    {
+        /// <summary>What the confirmation says: "3 of 12 changed: …".</summary>
+        public string Words(Graph graph) => Changed.Count == 0
+            ? $"Every one of the {Instances} selects what it remembers, or isn't checked yet."
+            : $"{Changed.Count} of {Instances} changed: " + string.Join("; ", Changed.Take(6).Select(c => $"{Ways.Named(graph, c.Way)}: {c.Said}")) +
+              (Changed.Count > 6 ? $"; and {Changed.Count - 6} more" : "") + ". Remembering them all accepts these too.";
+    }
+
+    /// <summary>What <see cref="RememberUnder"/> would do there, said before it is done.</summary>
+    public static RememberingAll RememberingUnder(AppState s, NodeId instance)
+    {
+        var under = ReferenceEquals(s.ResultsOf, s.Graph)
+            ? s.Selections.Where(k => k.Key.Way is { } way && Ways.Through(way, instance)).ToList()
+            : [];
+        var changed = under.Where(k => k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && !w.IsCarried))
+            .Select(k => (k.Key.Way!, k.Value.Warnings.First(w => w.Code == BuiltIn.SelectionChanged).Message))
+            .OrderBy(c => c.Item1, CaseMap.WayOrder.Instance).ToList();
+        return new RememberingAll(under.Count, changed);
+    }
+
     /// <summary>What remembering a place anew did: the selector there before, what it selected (null where that isn't
     /// worked out, or there was no selector), and what it remembers now, or null where nothing was remembered (it
     /// remembered that already, has no rule, or selects nothing that can be).</summary>
@@ -2308,16 +2380,31 @@ public static partial class Commands
     /// <param name="stale">Whether they are still, in part, those of before a change being worked out (<see cref="AppState.Stale"/>).</param>
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
                                        IReadOnlyDictionary<SelectorPlace, Value>? selections = null, bool stale = false,
-                                       IReadOnlyDictionary<string, string>? shown = null) =>
+                                       IReadOnlyDictionary<string, string>? shown = null, IReadOnlyDictionary<NodeId, int>? passes = null) =>
         ReferenceEquals(graph, s.Graph)
             ? Choose.Answer(SketchCommands.KeepingFrame(s with
             {
                 // Settled only by an evaluation that finished of this graph, whose results are all its own (not stale).
                 Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale, Settled = evaluating || stale ? s.Settled : (graph, results),
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
-                ShownInstances = shown ?? (ReferenceEquals(s.ResultsOf, graph) ? s.ShownInstances : new Dictionary<string, string>()),
+                // The instance of each block the maker sees stays what it was until a run says otherwise: a choice's clicks
+                // edit the graph faster than it is worked out, and each must be remembered for the instance seen.
+                ShownInstances = shown is null || shown.Count == 0 ? s.ShownInstances : Overlaid(s.ShownInstances, shown),
+                Passes = passes ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Passes : new Dictionary<NodeId, int>()),
             })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
+
+    // One map over another: what the newer says, and the rest of the older.
+    private static IReadOnlyDictionary<string, string> Overlaid(IReadOnlyDictionary<string, string> older, IReadOnlyDictionary<string, string> newer)
+    {
+        var merged = new Dictionary<string, string>(older, StringComparer.Ordinal);
+        foreach (var (key, value) in newer)
+        {
+            merged[key] = value;
+        }
+
+        return merged;
+    }
 
     // The selection through a change of graph: Selecting.Kept, falling back where nothing of it is left as one node's
     // always did (Keep).

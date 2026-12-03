@@ -158,9 +158,9 @@ public sealed class Evaluator
     public async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph, CancellationToken cancellationToken = default,
                                                                    Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null,
                                                                    Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
-                                                                   Action<string>? onShown = null)
+                                                                   Action<string>? onShown = null, string? showing = null, Action<NodeId, int>? onPasses = null)
     {
-        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown };
+        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
@@ -295,11 +295,12 @@ public sealed class Evaluator
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,
                                                                   Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
-                                                                  string? way = null, Action<string>? onShown = null)
+                                                                  string? way = null, Action<string>? onShown = null, string? showing = null,
+                                                                  Action<NodeId, int>? onPasses = null)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
-        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown };
+        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses };
         // The instance previewed (C14): a call's, checked against what that call remembers, or the function's defaults,
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
@@ -335,6 +336,17 @@ public sealed class Evaluator
 
         /// <summary>Whether its nodes' results are the graph's (not a function's body).</summary>
         public bool Reported { get; init; } = true;
+
+        /// <summary>Whether it is a loop's condition, worked out once more than its body where the loop stops: never an
+        /// instance of its own the maker is shown.</summary>
+        public bool Condition { get; init; }
+
+        /// <summary>Whether it is a pass after the one the maker chose to see: worked out, but not shown.</summary>
+        public bool Hidden { get; init; }
+
+        /// <summary>Whether its results are what the maker sees: the graph's own, or the previewed body's, and not a pass
+        /// after the one chosen.</summary>
+        public bool Shows => Reported && !Hidden;
 
         /// <summary>Which instance of its block this is (C14, <see cref="Ways"/>): each call and each loop's pass round it,
         /// from the graph; null for the graph's own nodes outside any loop. A selector in it is checked against, and
@@ -386,6 +398,16 @@ public sealed class Evaluator
         /// for a loop, each pass in turn, so the last told is the last pass's.</summary>
         public Action<string>? OnShown { get; init; }
 
+        /// <summary>Told how many passes each loop the maker sees ran, as it finishes: what choosing a pass chooses among.</summary>
+        public Action<NodeId, int>? OnPasses { get; init; }
+
+        /// <summary>The instance the maker chose to see (a way), or null for each loop's last pass.</summary>
+        public string? Showing { get; init; }
+
+        // The pass of a loop the maker chose to see, where the chosen way names it.
+        private int? Wanted(NodeId loop) =>
+            Showing is null ? null : Ways.Segments(Showing).Select(Ways.AsPass).FirstOrDefault(p => p is { } q && q.Loop == loop)?.Pass;
+
         /// <summary>Told the snapshot each sketch that owes one gives (<see cref="SnapshotResult"/>), for sketches whose
         /// nodes' results are the graph's, as <see cref="OnSelection"/> is told selections.</summary>
         public Action<SnapshotResult>? OnSnapshot { get; init; }
@@ -404,7 +426,7 @@ public sealed class Evaluator
         {
             // The instance the maker sees, where this is one (C14): a loop's passes are told in turn, so the last told is the
             // last pass; a function's body only where it is previewed.
-            if (scope.Reported && scope.Way is { } shown)
+            if (scope.Shows && !scope.Condition && scope.Way is { } shown)
             {
                 OnShown?.Invoke(shown);
             }
@@ -566,7 +588,7 @@ public sealed class Evaluator
                 Ran.GetOrAdd(call, _ => new()).TryAdd(node.Id, 0);
             }
 
-            if (scope.Reported)
+            if (scope.Shows)
             {
                 Results[node.Id] = result.Value;
                 onResult?.Invoke(new NodeResult(node.Id, result.Value, result.FromCache, clock.Elapsed));
@@ -690,10 +712,14 @@ public sealed class Evaluator
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
             // A loop's pass is a way of its own (ModelEnd.Pass), so what ran in each pass is kept apart: a running list
             // shows every pass's result, not the last alone.
-            Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
+            Scope Inner(Block? block, Task<Value>? start, int pass = 0, bool condition = false) => new()
             {
+                Condition = condition,
                 Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
                 Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Within = scope.Within,
+                // A pass after the one the maker chose to see isn't shown, so what is shown is that pass's (or the last,
+                // where the loop doesn't reach it): C14, the code review's MUST 1.
+                Hidden = scope.Hidden || (loops && Wanted(node.Id) is { } wanted && pass > wanted),
                 Way = loops ? Ways.Pass(scope.Way, node.Id, pass) : scope.Way,
                 Call = loops ? ModelEnd.Pass(scope.Call, node.Id, pass) : scope.Call, Depth = scope.Depth + 1,
             };
@@ -828,7 +854,7 @@ public sealed class Evaluator
                         var off = new OffValue(offInside.Root, null);
                         foreach (var (id, done) in waiting)
                         {
-                            if (scope.Reported)
+                            if (scope.Shows)
                             {
                                 Results[id] = off;
                                 onResult?.Invoke(new NodeResult(id, off, false, TimeSpan.Zero));
@@ -848,7 +874,7 @@ public sealed class Evaluator
                     // told is still the last pass's.
                     // Never one worked out through a step that is off: it would remember the model without that step, and
                     // switching the step back on would find the sketch moved (D2, "Suppress").
-                    if (solved.Snapshot is { } snapshot && scope.Reported && !HandingOn.Downstream(graph).Contains(node.Id) &&
+                    if (solved.Snapshot is { } snapshot && scope.Shows && !HandingOn.Downstream(graph).Contains(node.Id) &&
                         !(solvedFromCache && _told.TryGetValue(node.Id, out var last) && ReferenceEquals(last, snapshot)))
                     {
                         _told[node.Id] = snapshot;
@@ -857,7 +883,7 @@ public sealed class Evaluator
                     foreach (var (id, done) in waiting)
                     {
                         var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve", null, node.Id);
-                        if (scope.Reported)
+                        if (scope.Shows)
                         {
                             Results[id] = value;
                             onResult?.Invoke(new NodeResult(id, value, solvedFromCache, TimeSpan.Zero));
@@ -944,6 +970,10 @@ public sealed class Evaluator
                     }
 
                     Passes[ModelEnd.Way(scope.Call, node.Id)] = (int)count;
+                    if (scope.Shows)
+                    {
+                        OnPasses?.Invoke(node.Id, (int)count);
+                    }
 
                     return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : LoopNoted(await current.ConfigureAwait(false), node, scope);
                 }
@@ -958,7 +988,7 @@ public sealed class Evaluator
                     {
                         if (!until)
                         {
-                            if (await Condition(Inner(node.Block("condition"), current, passes)).ConfigureAwait(false) is { } stop)
+                            if (await Condition(Inner(node.Block("condition"), current, passes, condition: true)).ConfigureAwait(false) is { } stop)
                             {
                                 if (stop is ErrorValue e)
                                 {
@@ -988,7 +1018,7 @@ public sealed class Evaluator
                         passes++;
                         if (until)
                         {
-                            var done = await Condition(Inner(node.Block("condition"), current, passes - 1)).ConfigureAwait(false);
+                            var done = await Condition(Inner(node.Block("condition"), current, passes - 1, condition: true)).ConfigureAwait(false);
                             if (done is ErrorValue e)
                             {
                                 return Failed(e, passes - 1, "condition");
@@ -1007,6 +1037,10 @@ public sealed class Evaluator
                     }
 
                     Passes[ModelEnd.Way(scope.Call, node.Id)] = passes;
+                    if (scope.Shows)
+                    {
+                        OnPasses?.Invoke(node.Id, passes);
+                    }
 
                     return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : LoopNoted(await current.ConfigureAwait(false), node, scope);
                 }
@@ -1112,19 +1146,19 @@ public sealed class Evaluator
         // folded (C14): "2 passes not checked yet". Its own, never travelling.
         private Value LoopNoted(Value value, Node node, Scope scope)
         {
-            var prefix = (scope.Way is null ? "" : scope.Way + "/") + node.Id.Value + "#";
-            var passes = _notChecked.Keys.Where(w => w.StartsWith(prefix, StringComparison.Ordinal))
-                .Select(w => w.AsSpan(prefix.Length).IndexOf('/') is var slash and >= 0 ? w[..(prefix.Length + slash)] : w).Distinct(StringComparer.Ordinal).Count();
+            var under = NotCheckedUnder((scope.Way is null ? "" : scope.Way + "/") + node.Id.Value);
+            var passes = under.Select(w => Ways.Segments(w).Select(Ways.AsPass).First(p => p is { } q && q.Loop == node.Id)!.Value.Pass).Distinct().Count();
             return passes == 0 || value is ErrorValue or OffValue ? value : value with
             {
                 Warnings =
                 [
-                    .. value.Warnings,
+                    // Said once, for the loop: what its last pass's step notes of itself is folded into it.
+                    .. value.Warnings.Where(w => !(w.Note && w.Code == BuiltIn.SelectionNotChecked)),
                     new Notice(BuiltIn.SelectionNotChecked,
                         $"Not checked yet: {(passes == 1 ? "1 pass" : $"{passes} passes")} of this loop remember what {(passes == 1 ? "it" : "they")} selected " +
-                        "when made. Check them, and choose Remember this selection on the loop.")
+                        "when made. Look at each (Show pass, in the inspector), then choose Remember every pass.")
                     {
-                        Note = true,
+                        Note = true, Instances = under,
                     },
                 ],
             };
@@ -1181,7 +1215,7 @@ public sealed class Evaluator
             var result = await Block(body).ConfigureAwait(false);
             // What this call's body remembers as the call was made, and nobody has looked at since, said on the call once
             // (C14): the maker looks at the call, and remembers there.
-            if (NotCheckedUnder(way) > 0 && result is not (ErrorValue or OffValue))
+            if (NotCheckedUnder(way) is { Count: > 0 } notChecked && result is not (ErrorValue or OffValue))
             {
                 // Said once, for the call: what its body's last step notes of itself is folded into it.
                 result = result with
@@ -1190,10 +1224,10 @@ public sealed class Evaluator
                     [
                         .. result.Warnings.Where(w => !(w.Note && w.Code == BuiltIn.SelectionNotChecked)),
                         new Notice(BuiltIn.SelectionNotChecked,
-                            $"Not checked yet: {function.Name}'s selectors remember what they selected when {callName} was made. Check them, and choose " +
-                            $"Remember this selection on {callName}.")
+                            $"Not checked yet: {function.Name}'s selectors remember what they selected when {callName} was made. Look at them (preview " +
+                            $"{function.Name} with {callName}), then choose Remember this call's selections.")
                         {
-                            Note = true,
+                            Note = true, Instances = notChecked,
                         },
                     ],
                 };
@@ -1361,6 +1395,7 @@ public sealed class Evaluator
                     RaisedAt = node.Id,
                     RaisedIn = raisedIn,
                     RaisedInput = Which(w),
+                    Way = scope.Way,
                     // Where one step has two raised, each carried says which (by the input it is put after).
                     CarriedAs = $"Made from {name}, {travels.Why}{(raising > 1 && Which(w) is { } which ? $" ({which})" : "")}: check it there, and " +
                                 "remember the selection if it's what you meant.",
@@ -2107,7 +2142,7 @@ public sealed class Evaluator
             // Said where it is written, for every instance reached (C14: each pass and each call has its own), and whether it
             // is what the maker sees there: what the selector is owed, what Remember stores and what the app shows all come
             // from this, and nowhere else.
-            OnSelection?.Invoke(new SelectorResult(new SelectorPlace(scope.Nodes[index].Id, path, scope.Way), value) { Shown = scope.Reported });
+            OnSelection?.Invoke(new SelectorResult(new SelectorPlace(scope.Nodes[index].Id, path, scope.Way), value) { Shown = scope.Shows });
 
             return value;
         }
@@ -2355,7 +2390,7 @@ public sealed class Evaluator
             var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects);
             if (entry is { AsMade: true } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
             {
-                _notChecked[way] = true;
+                NotChecked(way);
                 value = value with
                 {
                     Warnings =
@@ -2366,14 +2401,14 @@ public sealed class Evaluator
                             $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
                             "Check it, and choose Remember this selection.")
                         {
-                            Note = true,
+                            Note = true, Way = way,
                         },
                     ],
                 };
             }
             else if (entry is { AsMade: true })
             {
-                _notChecked[way] = true;
+                NotChecked(way);
             }
 
             return value;
@@ -2385,15 +2420,32 @@ public sealed class Evaluator
                 ? $"pass {p.Pass + 1} of {graph.Find(p.Loop)?.Node.Name ?? Apart.Label(graph, p.Loop)}"
                 : graph.Find(new NodeId(last))?.Node is { } call ? call.Name ?? Apart.Label(graph, call.Id) : "it";
 
-        // The instances whose selections were remembered as they were made and not yet looked at, by way: what a call's or
-        // a loop's own node says, folded (C14).
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _notChecked = new(StringComparer.Ordinal);
+        // The instances whose selections were remembered as they were made and not yet looked at: by every call and loop
+        // they are under (a way up to a call, or up to a loop without its pass), so what a call's or a loop's own node says,
+        // folded (C14), is a look-up, never a scan.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<string, byte>> _notChecked =
+            new(StringComparer.Ordinal);
 
-        /// <summary>How many instances under a way (a call's or a loop's) are not checked yet.</summary>
-        public int NotCheckedUnder(string way, bool passesOf = false) =>
-            _notChecked.Keys.Count(w => passesOf
-                ? w.StartsWith(way + "#", StringComparison.Ordinal)
-                : w == way || w.StartsWith(way + "/", StringComparison.Ordinal));
+        private void NotChecked(string way)
+        {
+            var segments = Ways.Segments(way);
+            for (var i = 0; i < segments.Length; i++)
+            {
+                var upTo = string.Join('/', segments[..i]);
+                var head = Ways.AsPass(segments[i]) is { } p ? p.Loop.Value : segments[i];
+                _notChecked.GetOrAdd(upTo.Length == 0 ? head : $"{upTo}/{head}", _ => new(StringComparer.Ordinal)).TryAdd(way, 0);
+                if (Ways.AsPass(segments[i]) is null)
+                {
+                    continue;
+                }
+
+                _notChecked.GetOrAdd(upTo.Length == 0 ? segments[i] : $"{upTo}/{segments[i]}", _ => new(StringComparer.Ordinal)).TryAdd(way, 0);
+            }
+        }
+
+        /// <summary>The instances under a call's way, or a loop's (its way without its pass), not checked yet, in way order.</summary>
+        public IReadOnlyList<string> NotCheckedUnder(string way) =>
+            _notChecked.TryGetValue(way, out var under) ? [.. under.Keys.Order(CaseMap.WayOrder.Instance)] : [];
 
         // A node by its id, as a reference from this scope would reach it: in this block or an enclosing one. Null if
         // there is none (the reference's own error says why).

@@ -1,4 +1,5 @@
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.State;
@@ -57,8 +58,13 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     public string? In { get; init; }
 
     /// <summary>For a warning raised in a function's body, each call it was raised in (<see cref="In"/>), where more than
-    /// one: one line for them all, "in 25 calls", opened to list each (C14).</summary>
+    /// one: one line for them all, "in 25 calls", opened to list each (C14). For a note on a call's or a loop's node, each
+    /// instance not checked yet.</summary>
     public IReadOnlyList<string> Instances { get; init; } = [];
+
+    /// <summary>The instance it speaks of (a way, passes and all, <see cref="Notice.Way"/>): where the problems list takes
+    /// the maker to see it, and what Remember there remembers.</summary>
+    public string? Way { get; init; }
 
     /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
     /// hidden, since something is wrong and nothing else says so.</summary>
@@ -185,6 +191,7 @@ public static class Problems
 
         var items = errors.Select(p => waiting.TryGetValue(p.Node, out var w) ? p with { Waiting = w } : p)
                           .Concat(orphans).Concat(Travelled(s, warnings)).ToList();
+        Unshown(s, items);
         // As check says it: the last node's value, or that it failed or didn't run; passing over the nodes that are off,
         // as the model does (D2, "Suppress").
         var last = GraphResult.Of(s);
@@ -207,7 +214,7 @@ public static class Problems
         value.Warnings.Select(w => new Problem(node, w.Note ? ProblemKind.Note : ProblemKind.Warning, w.Code, w.Message)
         {
             Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message, OwnCode = w.OwnCode ?? w.Code, Grave = w.Grave,
-            In = w.RaisedIn,
+            In = w.RaisedIn, Way = w.Way, Instances = w.Instances,
         });
 
     // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with
@@ -225,7 +232,7 @@ public static class Problems
         // Raised in a function's body for a call not previewed (its node's row shows the previewed call's): one line at the
         // body node for each thing said, for every call it was said in, "in 25 calls", never a line a call (the second
         // review of 3 December 2026); the body node's own row joins it where it says the same.
-        var unrooted = warnings.Where(p => p.From is { } from && !Raised(p) && p.In is not null && RootOf(p) is null && s.Graph.Find(from)?.Function is not null)
+        var unrooted = warnings.Where(p => p.From is { } from && !Raised(p) && p.In is not null && RootOf(p) is null && s.Graph.Find(from) is not null)
             .GroupBy(p => (p.From!.Value, p.OwnCode)).ToList();
         var joined = new HashSet<Problem>(ReferenceEqualityComparer.Instance);
         var made = new List<Problem>();
@@ -238,11 +245,12 @@ public static class Problems
             var waiting = carried.Where(c => own is not null && RootOf(c) == own).Select(c => c.Node).Concat(group.Select(p => p.Node)).Distinct().ToList();
             var line = (own ?? new Problem(group.Key.Value, ProblemKind.Warning, first.OwnCode ?? first.Code, first.Own ?? first.Message)
             {
-                From = group.Key.Value, Own = first.Own, OwnCode = first.OwnCode, In = first.In, Grave = first.Grave,
+                From = group.Key.Value, Own = first.Own, OwnCode = first.OwnCode, In = first.In, Grave = first.Grave, Way = first.Way,
             }) with
             {
                 Instances = instances,
-                Message = $"{own?.Message ?? first.Own ?? first.Message} (in {instances.Count} call{(instances.Count == 1 ? "" : "s")})",
+                Message = (own?.Message ?? first.Own ?? first.Message) + (instances.Count > 1 ? $" (in {instances.Count} calls)"
+                    : first.Way is { } way ? $" ({Ways.Named(s.Graph, way)})" : ""),
                 Waiting = waiting,
             };
             if (own is not null)
@@ -276,6 +284,44 @@ public static class Problems
         foreach (var line in made)
         {
             yield return line;
+        }
+    }
+
+    /// <summary>
+    /// Every instance of a loop's or a function's body that says its selection changed, or can't be checked, though it isn't
+    /// the one shown (C14, the code review's MUST 1): a pass not shown, a call not previewed, and nothing made from it that
+    /// the maker sees. Each is said, folded with what is already listed of that node and code into one line, "(in 3
+    /// passes)", which opens the first and lists each; never left to a pass the maker happens to look at.
+    /// </summary>
+    private static void Unshown(AppState s, List<Problem> items)
+    {
+        if (!ReferenceEquals(s.ResultsOf, s.Graph))
+        {
+            return;
+        }
+
+        var unshown = s.Selections.Where(k => k.Key.Way is { } way && s.ShownWay(k.Key.Node) != way)
+            .SelectMany(k => k.Value.Warnings.Where(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.CasesFull && !w.IsCarried).Select(w => (k.Key, Warning: w)))
+            .GroupBy(x => (x.Key.Node, x.Warning.Code)).ToList();
+        foreach (var group in unshown)
+        {
+            var ways = group.Select(x => x.Key.Way!).Distinct(StringComparer.Ordinal).Order(Core.Selection.CaseMap.WayOrder.Instance).ToList();
+            var i = items.FindIndex(p => p.Kind == ProblemKind.Warning && (p.From ?? p.Node) == group.Key.Node && (p.OwnCode ?? p.Code) == group.Key.Code);
+            var first = group.First().Warning;
+            var all = (i >= 0 ? items[i].Instances.Concat(items[i].Way is { } w ? [w] : []) : []).Concat(ways).Distinct(StringComparer.Ordinal)
+                .Order(Core.Selection.CaseMap.WayOrder.Instance).ToList();
+            var count = $" (in {all.Count} {(all.All(w => Ways.AsPass(Ways.Segments(w)[^1]) is not null) ? "passes" : "places")})";
+            if (i >= 0)
+            {
+                items[i] = items[i] with { Instances = all, Way = items[i].Way ?? all[0], Message = all.Count > 1 && !items[i].Message.EndsWith(')') ? items[i].Message + count : items[i].Message };
+            }
+            else
+            {
+                items.Add(new Problem(group.Key.Node, ProblemKind.Warning, group.Key.Code, all.Count > 1 ? first.Message + count : $"{first.Message} ({Ways.Named(s.Graph, all[0])})")
+                {
+                    Try = first.Try, From = group.Key.Node, Own = first.Own ?? first.Message, OwnCode = first.Code, Way = all[0], Instances = all, Grave = first.Grave,
+                });
+            }
         }
     }
 

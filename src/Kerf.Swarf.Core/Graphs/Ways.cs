@@ -37,7 +37,9 @@ public static class Ways
     /// <summary>A segment's loop and pass, where it is one.</summary>
     public static (NodeId Loop, int Pass)? AsPass(string segment) =>
         segment.IndexOf('#', StringComparison.Ordinal) is var h and > 0 &&
-        int.TryParse(segment.AsSpan(h + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var pass)
+        int.TryParse(segment.AsSpan(h + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var pass) &&
+        // One way to write each pass (the code review): "again#1", never "again#01".
+        segment.AsSpan(h + 1).SequenceEqual(pass.ToString(CultureInfo.InvariantCulture))
             ? (new NodeId(segment[..h]), pass)
             : null;
 

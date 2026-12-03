@@ -204,6 +204,13 @@ public sealed partial class Inspector : UserControl
         }
 
         _parameters.Children.Add(title);
+        // Inside a loop or a function, or a loop or a call itself: which instance is shown, the others a click away, and
+        // remembering every one under a loop or a call (C14, the code review's MUST 1).
+        if (!S.Selection.Several && Instances(node) is { } instances)
+        {
+            _parameters.Children.Add(instances);
+        }
+
         // With several selected, the values they all share are shown once, written to all (Sharing).
         var shared = S.Selection.Several ? Sharing.Of(S, Registry).ToDictionary(v => v.Parameter.Name, StringComparer.Ordinal) : [];
         if (S.Selection.Several)
@@ -686,6 +693,65 @@ public sealed partial class Inspector : UserControl
     }
 
     // ----- Properties of the result
+
+    /// <summary>
+    /// Which instance of a loop's or a function's body is shown, and the others reached (C14, the code review's MUST 1):
+    /// "Showing pass 3 of 5 of again", with Show pass buttons; "As c2 calls it"; and, on a loop's or a call's own node,
+    /// Remember every pass (or this call's selections), which says first what changed and asks before accepting it.
+    /// </summary>
+    private Control? Instances(Node node)
+    {
+        var panel = new StackPanel { Spacing = Tokens.SpaceXs, Name = "Instances" };
+        var isLoop = Core.Graphs.Ways.IsLoop(node.Operation);
+        var loop = isLoop ? node.Id
+            : Core.Graphs.Ways.Container(S.Graph, node.Id) is { } c && S.Graph.Find(new NodeId(c)) is { Node: var l } && Core.Graphs.Ways.IsLoop(l.Operation) ? l.Id
+            : (NodeId?)null;
+        if (loop is { } id && S.Passes.TryGetValue(id, out var count) && count > 0)
+        {
+            var shown = Commands.ShownPass(S, id) ?? count - 1;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS };
+            var words = Ui.Text($"Showing pass {shown + 1} of {count} of {Telling.Name(S.Graph, id)}", Tokens.TextSmall, Tokens.Muted);
+            words.Name = "Instances.pass";
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var before = Ui.Button("Show pass before", () => _store.Dispatch(st => Commands.ShowPass(st, id, -1)));
+            before.Name = "Instances.previous";
+            before.IsEnabled = shown > 0;
+            var after = Ui.Button("Show pass after", () => _store.Dispatch(st => Commands.ShowPass(st, id, +1)));
+            after.Name = "Instances.next";
+            after.IsEnabled = shown < count - 1;
+            row.Children.Add(words);
+            row.Children.Add(before);
+            row.Children.Add(after);
+            panel.Children.Add(row);
+        }
+        else if (Core.Graphs.Ways.Container(S.Graph, node.Id) is { } f && S.Graph.Function(f) is { } function && S.ShownInstances.TryGetValue(function.Id, out var way))
+        {
+            var words = Ui.Text($"Showing {function.Name} {Core.Graphs.Ways.Named(S.Graph, way)}", Tokens.TextSmall, Tokens.Muted);
+            words.Name = "Instances.call";
+            panel.Children.Add(words);
+        }
+
+        var call = S.Graph.Function(node.Operation) is not null;
+        if (isLoop || call)
+        {
+            var title = isLoop ? "Remember every pass" : "Remember this call's selections";
+            var summary = Commands.RememberingUnder(S, node.Id);
+            if (summary.Instances > 0)
+            {
+                var said = Ui.Text(summary.Words(S.Graph), Tokens.TextSmall, summary.Changed.Count > 0 ? Tokens.Warning : Tokens.Muted);
+                said.TextWrapping = TextWrapping.Wrap;
+                said.Name = "Instances.summary";
+                var remember = Ui.Button(summary.Changed.Count == 0 ? title : $"{title}, the {summary.Changed.Count} changed too",
+                    () => _store.Dispatch(st => Commands.RememberUnder(st, node.Id).State));
+                remember.Name = "Instances.remember";
+                remember.HorizontalAlignment = HorizontalAlignment.Left;
+                panel.Children.Add(said);
+                panel.Children.Add(remember);
+            }
+        }
+
+        return panel.Children.Count == 0 ? null : panel;
+    }
 
     private void BuildProperties()
     {

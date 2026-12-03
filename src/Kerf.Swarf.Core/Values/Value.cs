@@ -702,6 +702,14 @@ public sealed record Notice(string Code, string Message)
     /// words; null where it wasn't. Not shown.</summary>
     public string? RaisedInput { get; init; }
 
+    /// <summary>The instance it speaks of, passes and all (a way, <see cref="Graphs.Ways"/>): where a maker is taken to see
+    /// it, and what Remember there remembers. For a note folded on a call's or a loop's node, null, and
+    /// <see cref="Instances"/> lists them. Not part of equality: one call's passes raise one warning, said of the first.</summary>
+    public string? Way { get; init; }
+
+    /// <summary>For a note folded on a call's or a loop's own node, the instances it speaks of, in way order.</summary>
+    public IReadOnlyList<string> Instances { get; init; } = [];
+
     /// <summary>
     /// Whether it is a note, not a warning (C14, 3 December 2026): something to look at that is not known to be wrong, as
     /// a selection remembered as its call or pass was made and not yet looked at (<c>swarf.selection-not-checked</c>). Said

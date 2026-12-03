@@ -128,7 +128,7 @@ public sealed partial class GraphPanel
         var calls = Tree.CallsOf(s.Graph, function.Id);
         var options = new List<(string Label, NodeId Choice)> { ("its inputs' defaults", Tree.Defaults) };
         options.AddRange(calls.Select(c => ($"the call at {Tree.Label(s.Graph, c.Id)}{(c.Name is { } n ? $" ({n})" : "")}", c.Id)));
-        var used = Tree.PreviewCall(s.Graph, function.Id, s.PreviewWith);
+        var used = Tree.PreviewCall(s, function.Id); // as the store previewed it (Tree.PreviewWay)
         var combo = new ComboBox
         {
             ItemsSource = options.Select(o => o.Label).ToList(), Name = "PreviewWith", HorizontalAlignment = HorizontalAlignment.Stretch,

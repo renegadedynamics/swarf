@@ -293,10 +293,21 @@ public sealed record AppState
     /// </summary>
     public IReadOnlyDictionary<string, string> ShownInstances { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// The instance the maker chose to see (a way: a pass of a loop, a call, a call in a pass; C14, the code review's MUST
+    /// 1), or null to see each loop's last pass and each function's preview as chosen with <see cref="PreviewWith"/>. Not
+    /// undone, as a view isn't; one no longer reached shows the last pass, or the preview's own choice.
+    /// </summary>
+    public string? Showing { get; init; }
+
+    /// <summary>How many passes each loop the maker sees ran, by the loop's id, for the same graph as <see cref="Results"/>:
+    /// what choosing a pass chooses among.</summary>
+    public IReadOnlyDictionary<NodeId, int> Passes { get; init; } = new Dictionary<NodeId, int>();
+
     /// <summary>The instance shown where a node is written, or null outside any loop or function, or while it isn't worked
     /// out.</summary>
     public string? ShownWay(NodeId node) =>
-        ReferenceEquals(ResultsOf, Graph) && Ways.Container(Graph, node) is { } container && ShownInstances.TryGetValue(container, out var way) ? way : null;
+        Ways.Container(Graph, node) is { } container && ShownInstances.TryGetValue(container, out var way) && Ways.Problem(Graph, way, node) is null ? way : null;
 
     /// <summary>The same, for the selector written at a place.</summary>
     public string? ShownWay(SelectorPlace place) => ShownWay(place.Node);

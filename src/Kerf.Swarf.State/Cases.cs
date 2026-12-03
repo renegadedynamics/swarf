@@ -68,8 +68,12 @@ public static class Cases
                 return selector;
             }
 
-            var last = selector.Cases.Entries.Last().Value;
-            return selector.Moved(selector.Expect ?? last.Expect, CaseMap.Empty);
+            // The instance the maker saw, else the first in reading order (never the ordinal last). One remembered as made,
+            // and not looked at, has no form outside a block: the selector is owed, and the graph pays it.
+            var outOf = selector.Cases.Entries.FirstOrDefault(e => shown?.Values.Contains(e.Key, StringComparer.Ordinal) == true) is { Key: not null } seen
+                ? seen.Value
+                : selector.Cases.Entries.First().Value;
+            return selector.Moved(selector.Expect ?? (outOf.AsMade ? null : outOf.Expect), CaseMap.Empty);
         }
 
         var cases = selector.Cases;
@@ -77,7 +81,10 @@ public static class Cases
         // the maker sees there remembers (the one picked on), else the block's first instance.
         if (selector.Expect is { } expect)
         {
-            var at = shown is not null && shown.TryGetValue(container, out var seen) && Ways.Problem(graph, seen, node) is null ? seen : FirstWay(graph, container);
+            // Never the first instance by default (the code review): what was picked is the instance the maker saw's, and
+            // where that isn't known (results stale, a loop just made), nothing is remembered, and the run that reaches
+            // each instance pays it, noted as not checked yet.
+            var at = shown is not null && shown.TryGetValue(container, out var seen) && Ways.Problem(graph, seen, node) is null ? seen : null;
             cases = at is not null && !cases.Has(at) ? cases.With(at, new CaseEntry(expect)) : cases;
         }
 
@@ -100,7 +107,7 @@ public static class Cases
             moved = true;
             var to = copies is not null && Ways.Mapped(way, copies) is var mapped && mapped != way && Ways.Problem(graph, mapped, node) is null
                 ? mapped
-                : Moved(graph, way, node);
+                : Moved(graph, way, node) ?? Wrapped(graph, way, node, container);
             if (to is not null && taken.Add(to))
             {
                 kept.Add(new(to, entry));
@@ -114,7 +121,8 @@ public static class Cases
         // A step moved from one block to another whose ways all went: the instance shown (the last) is its first there.
         if (kept.Count == 0 && lost.Count > 0 && FirstWay(graph, container) is { } firstThere)
         {
-            kept.Add(new(firstThere, lost[0].Value));
+            var seenLost = lost.FirstOrDefault(e => shown?.Values.Contains(e.Key, StringComparer.Ordinal) == true);
+            kept.Add(new(firstThere, seenLost.Key is not null ? seenLost.Value : lost[^1].Value)); // lost is in reverse: [^1] is the first
         }
 
         // A copy: each case of the original, through a copied call or loop, given to the copy's way too.
@@ -135,6 +143,13 @@ public static class Cases
         var now = moved || selector.Expect is not null ? CaseMap.Of(kept) : cases;
         return selector.Moved(null, now.Count == cases.Count && now.Equals(cases) ? cases : now);
     }
+
+    // Each function's calls, in reading order: one walk of a graph, however many selectors ask (the code review).
+    private static IReadOnlyList<Node> CallsOf(Graph graph, string function) =>
+        CallsByFunction.GetValue(graph, g => Tree.AllNodes(g).Where(n => g.Function(n.Operation) is not null).GroupBy(n => n.Operation)
+            .ToDictionary(c => c.Key, c => (IReadOnlyList<Node>)[.. c], StringComparer.Ordinal)).GetValueOrDefault(function) ?? [];
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Dictionary<string, IReadOnlyList<Node>>> CallsByFunction = new();
 
     /// <summary>A node, and the nodes in its blocks, with every selector's cases left out: what it is, without what it
     /// remembers for each pass and call.</summary>
@@ -187,6 +202,15 @@ public static class Cases
     }
 
     /// <summary>
+    /// Where a step taken into a function's body now is, for a way that led to it where it was (Make a function, steps in a
+    /// loop: each pass's case is the new call's in that pass, <c>again#2</c> becoming <c>again#2/call</c>): the way with
+    /// a call of that function after it, where that leads to the step. Null where none does.
+    /// </summary>
+    private static string? Wrapped(Graph graph, string way, NodeId node, string container) =>
+        graph.Function(container) is null ? null
+            : CallsOf(graph, container).Select(call => $"{way}/{call.Id.Value}").FirstOrDefault(candidate => Ways.Problem(graph, candidate, node) is null);
+
+    /// <summary>
     /// The way to the first instance of a block, as the graph stands: a loop's first pass, within the first instance of
     /// what it is in; a function's first call in reading order (or, with none, its defaults where every input has one).
     /// Null where there is none.
@@ -200,7 +224,7 @@ public static class Cases
 
         if (graph.Function(container) is { } function)
         {
-            foreach (var call in Tree.AllNodes(graph).Where(n => n.Operation == function.Id))
+            foreach (var call in CallsOf(graph, function.Id))
             {
                 var around = Ways.Container(graph, call.Id);
                 if (around is null)

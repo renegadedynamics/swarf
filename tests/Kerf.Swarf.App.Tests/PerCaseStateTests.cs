@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Scene;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -300,6 +301,101 @@ public sealed class PerCaseStateTests
         var line = Assert.Single(lines);
         Assert.Equal(25, line.Instances.Count == 0 ? 1 : line.Instances.Count);
         Assert.Contains("(in 25 calls)", line.Message, StringComparison.Ordinal);
+    }
+
+    // ----- MUST 1 of the code review: every instance reached in the app
+
+    [Fact]
+    public async Task A_five_pass_Repeat_picked_noted_remembered_and_a_changed_pass_accepted_from_the_problems_list()
+    {
+        // A plate, and a Repeat of five holding a fillet with no rule yet.
+        var plate = Box("plate");
+        var loop = N(Flow.Repeat, ("count", Plain(5))).WithName("again");
+        var fillet = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(plate), null, null)), ("radius", Mm(1))).WithName("rounded");
+        loop = loop.WithBlocks(Block.Of("body", fillet));
+        var store = await Opened(Graph.Of(plate, loop));
+        Assert.Equal(5, store.State.Passes[loop.Id]);
+
+        // Pass 3 chosen and shown, then picked on: the pick is that pass's, looked at; the other four are paid as made.
+        store.Dispatch(s => Commands.Select(Commands.Show(s, Ways.Pass(null, loop.Id, 2)), fillet.Id));
+        await store.Settle();
+        Assert.Equal(2, Commands.ShownPass(store.State, loop.Id));
+        store.Dispatch(s => Choose.Start(s, Registry.Default, fillet.Id));
+        var shown = ((PartValue)store.State.ResultOf(plate.Id)!).Part;
+        foreach (var edge in SelectorSearch.Selected(shown, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)")))
+        {
+            store.Dispatch(s => Choose.Click(s, new ElementRef(plate.Id.Value, ElementKind.Edge, edge)));
+        }
+
+        // Remembered for the pass picked on, never the first by default, though the results were a click behind.
+        Assert.True(SelectorOf(store.State.Graph, "rounded").Cases.Has(Ways.Pass(null, loop.Id, 2)));
+        store.Dispatch(Choose.Finish);
+        await store.Settle();
+        var cases = SelectorOf(store.State.Graph, "rounded").Cases;
+        Assert.Equal(5, cases.Count);
+        Assert.False(cases[Ways.Pass(null, loop.Id, 2)]!.AsMade); // picked on, looked at
+        Assert.Equal(4, cases.Entries.Count(e => e.Value.AsMade));
+
+        // The note, on the loop, names what exists: the inspector's Show pass and Remember every pass.
+        var note = Assert.Single(store.State.ResultOf(loop.Id)!.Warnings, w => w.Note);
+        Assert.Contains("Show pass", note.Message, StringComparison.Ordinal);
+        Assert.Contains("Remember every pass", note.Message, StringComparison.Ordinal);
+        Assert.Equal(4, note.Instances.Count);
+        var line = Assert.Single(Problems.Of(store.State).Items, p => p.Kind == ProblemKind.Note);
+        Assert.Equal(4, line.Instances.Count);
+
+        // Remembered every pass: nothing changed, so done at once, and the note goes.
+        Assert.Empty(Commands.RememberingUnder(store.State, loop.Id).Changed);
+        store.Dispatch(s => Commands.RememberUnder(s, loop.Id).State);
+        await store.Settle();
+        Assert.All(SelectorOf(store.State.Graph, "rounded").Cases.Entries, e => Assert.False(e.Value.AsMade));
+        Assert.Equal(0, Problems.Of(store.State).Notes);
+
+        // Pass 2 remembered otherwise (as a file holds it), so it changed there and only there: one line, opening pass 2.
+        var left = Sel.Remembered(30, 20, 10, ".ParallelTo(Axis.Z).GroupBy(Axis.X).First()");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SelectorPlace.With(s.Graph[fillet.Id], "edges", x => x.WithCases(x.Cases.With(Ways.Pass(null, loop.Id, 1), new CaseEntry(left)))))));
+        await store.Settle();
+        var changed = Assert.Single(Problems.Of(store.State).Items, p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionChanged);
+        Assert.Equal(Ways.Pass(null, loop.Id, 1), changed.Way);
+        store.Dispatch(s => Views.ProblemsPanel.Open(s, changed));
+        await store.Settle();
+        Assert.Equal(1, Commands.ShownPass(store.State, loop.Id));
+        Assert.Contains(store.State.ResultOf(fillet.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged); // the pass shown says it
+
+        // Remember every pass now says what changed first; accepted from the line, the warning goes.
+        Assert.Single(Commands.RememberingUnder(store.State, loop.Id).Changed);
+        store.Dispatch(s => Commands.Remember(s, [new SelectorPlace(fillet.Id, "edges", changed.Way)]).State);
+        await store.Settle();
+        Assert.DoesNotContain(Problems.Of(store.State).Items, p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionChanged);
+        SavedAndReopened(store.State);
+    }
+
+    [Fact]
+    public async Task A_call_in_a_pass_is_shown_by_its_way_and_its_change_accepted_from_the_problems_list()
+    {
+        var body = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        var function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+        var plate = Box("plate");
+        var call = N("fn.r0und", ("shape", Ref(plate))).WithName("c");
+        var loop = N(Flow.Repeat, ("count", Plain(3))).WithName("again").WithBlocks(Block.Of("body", call));
+        var store = await Opened(Graph.Of(plate, loop) with { Functions = [function] });
+        var second = $"{Ways.Pass(null, loop.Id, 1)}/{call.Id.Value}";
+        Assert.True(SelectorOf(store.State.Graph, "round").Cases.Has(second));
+
+        var left = Sel.Remembered(30, 20, 10, ".ParallelTo(Axis.Z).GroupBy(Axis.X).First()");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.ReplaceAll([SelectorPlace.With(s.Graph[body.Id], "edges", x => x.WithCases(x.Cases.With(second, new CaseEntry(left))))])));
+        await store.Settle();
+        var changed = Assert.Single(Problems.Of(store.State).Items, p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionChanged);
+        Assert.Equal(second, changed.Way);
+
+        // Opened: the function previewed with that call in that pass, its fillet saying it.
+        store.Dispatch(s => Views.ProblemsPanel.Open(s, changed));
+        await store.Settle();
+        Assert.Equal(second, store.State.ShownInstances[function.Id]);
+        Assert.Contains(store.State.ResultOf(body.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        store.Dispatch(s => Commands.Remember(s, [new SelectorPlace(body.Id, "edges", second)]).State);
+        await store.Settle();
+        Assert.DoesNotContain(Problems.Of(store.State).Items, p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionChanged);
     }
 
     // ----- MUST 2 of the code review: a deterministic cap, and nothing over it silent

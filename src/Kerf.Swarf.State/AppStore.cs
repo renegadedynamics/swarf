@@ -277,8 +277,9 @@ public sealed class AppStore
         // that an edit never turns a graph that saves into one that doesn't. It is what reading checks, and the depths,
         // counted by the walk that writes the file (GraphFile.Problem), so what saves is what opens. Nesting deeper than a
         // file holds, or blocks deeper than Swarf works out, is the one refusal that isn't a fault: a maker can build it,
-        // and is told what to do instead. It costs well under a millisecond on the largest example (EditCheckTests), so
-        // even a drag's many edits can afford it.
+        // and is told what to do instead. It is cheap enough for a drag's many edits on the largest example
+        // (EditCheckTests); a selector's cases for each pass and call are checked again only where they, or the calls and
+        // loops round them, changed (GraphCheck.Cases).
         if (!IsEdit(before, after) && edited && after.History.Undo.Count == 0 && Core.Files.GraphFile.AlreadyTooDeep(after.Graph, Registry) is { } deep)
         {
             // A graph put in whole (a file opened) that nests more deeply than Swarf works out: it opens, as nothing in it
@@ -339,7 +340,7 @@ public sealed class AppStore
             Owe(after.Graph);
             Evaluate(after.Graph, after.Editing, after.PreviewWith, null, null);
         }
-        else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
+        else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith || before.Showing != after.Showing)
         {
             State = after;
             Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections, stale: true);
@@ -1272,6 +1273,8 @@ public sealed class AppStore
         var reached = new Dictionary<SelectorPlace, Value>();
         var instances = new Dictionary<string, string>(StringComparer.Ordinal);
         var roots = new Dictionary<string, string>(StringComparer.Ordinal);
+        var passes = new Dictionary<NodeId, int>();
+        var showing = State.Showing;
         var gate = new object();
         // One partial publish waiting at a time: it takes the results as they are when it runs, so results that come faster
         // than the UI thread shows them are shown together, never each one copied and shown in turn (a sketch of two
@@ -1302,6 +1305,7 @@ public sealed class AppStore
                 Dictionary<NodeId, Node> drawn;
                 Dictionary<SelectorPlace, Value> got;
                 Dictionary<string, string> shownNow;
+                Dictionary<NodeId, int> counted;
                 Dictionary<string, string> rooted;
                 lock (gate)
                 {
@@ -1318,6 +1322,7 @@ public sealed class AppStore
                     }
 
                     shownNow = new Dictionary<string, string>(instances, StringComparer.Ordinal);
+                    counted = new Dictionary<NodeId, int>(passes);
                     rooted = new Dictionary<string, string>(roots, StringComparer.Ordinal);
                 }
 
@@ -1336,7 +1341,7 @@ public sealed class AppStore
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
                 Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished,
-                                                   shown: shownNow), results: true);
+                                                   shown: shownNow, passes: counted), results: true);
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
@@ -1381,6 +1386,14 @@ public sealed class AppStore
                     }
                 }
 
+                void OnPasses(NodeId loop, int count)
+                {
+                    lock (gate)
+                    {
+                        passes[loop] = count;
+                    }
+                }
+
                 void OnShown(string way)
                 {
                     lock (gate)
@@ -1405,7 +1418,7 @@ public sealed class AppStore
                 // instance chosen, else the first call reached, else the defaults, checked against what that instance
                 // remembers. Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<string, CallInputs>(StringComparer.Ordinal);
-                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown).ConfigureAwait(false);
+                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown, showing, OnPasses).ConfigureAwait(false);
                 var previews = graph.Functions.Select(async f =>
                 {
                     if (Tree.RootWay(graph, f, calls.Values) is { } root)
@@ -1416,7 +1429,7 @@ public sealed class AppStore
                         }
                     }
 
-                    var choice = Tree.PreviewWay(graph, f.Id, f.Id == editing ? previewWith : null, calls.Values);
+                    var choice = Tree.PreviewWay(graph, f.Id, f.Id == editing ? previewWith : null, calls.Values, showing);
                     if (choice.Unreached is { } unreached)
                     {
                         // A call the graph's run doesn't reach has nothing to show: said on its body's nodes, never shown with
@@ -1437,7 +1450,7 @@ public sealed class AppStore
                     }
 
                     var given = choice.Way is { } way && calls.TryGetValue(way, out var inputs) ? inputs.Inputs : null;
-                    return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, choice.Way, OnShown).ConfigureAwait(false);
+                    return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, choice.Way, OnShown, showing, OnPasses).ConfigureAwait(false);
                 }).ToList();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)

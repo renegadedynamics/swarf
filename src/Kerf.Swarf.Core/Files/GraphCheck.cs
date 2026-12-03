@@ -98,6 +98,10 @@ internal static class GraphCheck
     /// </summary>
     private static void Cases(Graph graph)
     {
+        // Where each call and loop is: what every way is checked against. A selector's cases checked before against the
+        // same, and unchanged since (the very map, at the same node), aren't checked again, so an edit checks only what it
+        // changed, or what it moved a call or a loop round (the code review: thousands of passes, edited a hundred times).
+        var skeleton = Skeleton(graph);
         foreach (var node in graph.EveryNode())
         {
             foreach (var (path, selector) in SelectorPlace.In(node))
@@ -125,6 +129,11 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: it holds {selector.Cases.Count} cases, more than the {Selection.CaseMap.Most} a selector keeps.");
                 }
 
+                if (Verified.TryGetValue(selector.Cases, out var was) && was.Skeleton == skeleton && was.Node == node.Id && was.Inside == inside)
+                {
+                    continue;
+                }
+
                 foreach (var way in selector.Cases.Ways)
                 {
                     if (Ways.Problem(graph, way, node.Id) is { } problem)
@@ -132,6 +141,8 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: {problem}.");
                     }
                 }
+
+                Verified.AddOrUpdate(selector.Cases, new Checked(skeleton, node.Id, inside));
             }
         }
     }
@@ -831,6 +842,18 @@ internal static class GraphCheck
         static bool Three(double[] v) => v.Length == 3 && v.All(double.IsFinite);
         static bool Box(Selection.Extent e) => Three(e.Centre) && Three(e.Size) && e.Size.All(x => x >= 0);
     }
+
+    // Cases already checked: against which skeleton, at which node, inside what.
+    private sealed record Checked(string Skeleton, NodeId Node, string? Inside);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Selection.CaseMap, Checked> Verified = new();
+
+    // Every call and loop with where it is, and every function's id: all a way is checked against. Interned per graph.
+    private static string Skeleton(Graph graph) =>
+        Skeletons.GetValue(graph, g => string.Join(";", g.EveryNode().Where(n => Ways.IsLoop(n.Operation) || g.Function(n.Operation) is not null)
+            .Select(n => $"{n.Id.Value}:{n.Operation}:{Ways.Container(g, n.Id)}").Concat(g.Functions.Select(f => f.Id))));
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, string> Skeletons = new();
 
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>
     private static void Literal(Value value, string where)

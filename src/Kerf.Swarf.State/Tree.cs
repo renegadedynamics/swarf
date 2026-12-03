@@ -329,8 +329,15 @@ public static class Tree
     /// <summary>The graph's calls of a function, in reading order (not those inside other functions).</summary>
     public static IReadOnlyList<Node> CallsOf(Graph graph, string function) => [.. Flatten(graph.Nodes).Where(r => r.Operation == function)];
 
-    /// <summary>The call a function is previewed with: the one chosen if it still exists, else the first; null for the
-    /// defaults (chosen, or no calls).</summary>
+    /// <summary>The call a function is previewed with, as the maker last saw it (<see cref="AppState.ShownInstances"/>: what
+    /// <see cref="PreviewWay"/> chose), else the one chosen if it still exists, else the first; null for the defaults.</summary>
+    public static NodeId? PreviewCall(AppState s, string function) =>
+        s.ShownInstances.TryGetValue(function, out var way)
+            ? way == Ways.Defaults(function) ? null : new NodeId(Ways.Segments(way)[^1])
+            : PreviewCall(s.Graph, function, s.Editing == function ? s.PreviewWith : null);
+
+    /// <summary>The call a function is previewed with, before any run has said: the one chosen if it still exists, else
+    /// the first; null for the defaults (chosen, or no calls).</summary>
     public static NodeId? PreviewCall(Graph graph, string function, NodeId? choice)
     {
         if (choice == Defaults)
@@ -350,7 +357,9 @@ public static class Tree
     /// call inside another function's body), else the defaults.
     /// </summary>
     /// <param name="reached">Every call the graph's run reached, by way.</param>
-    public static PreviewChoice PreviewWay(Graph graph, string function, NodeId? choice, IEnumerable<Core.Evaluation.CallInputs> reached)
+    /// <param name="showing">The instance the maker chose to see (<see cref="AppState.Showing"/>): where it is a call of this
+    /// function the run reached (a call in a pass, say), that is the way previewed.</param>
+    public static PreviewChoice PreviewWay(Graph graph, string function, NodeId? choice, IEnumerable<Core.Evaluation.CallInputs> reached, string? showing = null)
     {
         if (choice == Defaults)
         {
@@ -358,6 +367,11 @@ public static class Tree
         }
 
         var ways = reached.Where(c => c.Function == function).ToList();
+        if (showing is not null && ways.FirstOrDefault(c => c.Way == showing) is { } shown && (choice is null || choice == shown.Node))
+        {
+            return new(shown.Way, null);
+        }
+
         string? Last(NodeId call) => ways.Where(c => c.Node == call).Select(c => c.Way).Max(Core.Selection.CaseMap.WayOrder.Instance);
         var calls = CallsOf(graph, function);
         if (choice is { } chosen && graph.Find(chosen) is { Node.Operation: var op } && op == function)
@@ -378,7 +392,10 @@ public static class Tree
             return new(root, null);
         }
 
-        return calls.Count > 0 ? new(null, calls[0].Id) : new(null, null);
+        // Nothing reached: the defaults where every input has one (they are a case of their own), else the first call,
+        // which has nothing to show, and says so.
+        var f = graph.Function(function);
+        return f is not null && f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue) || calls.Count == 0 ? new(null, null) : new(null, calls[0].Id);
     }
 
     /// <summary>What a function's body is previewed with: a call's way, or null for the defaults; or a call the run didn't
