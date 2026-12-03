@@ -157,9 +157,48 @@ public sealed partial class MainView
             return;
         }
 
-        var ((table, problems), navigation) = preferences.Edit(p => (KeyTable.ReadAgain(p, new KeyPlace(Head, Platform)), ReadNavigation(p)));
+        var ((now, problems), navigation) = preferences.Edit(p => (KeyTable.ReadAgain(p, new KeyPlace(Head, Platform)), ReadNavigation(p)));
         SayKeyProblems(problems);
-        Arrive(_keysBase, table, _navigationBase, navigation, [], refresh: false);
+        var shown = WithUnsaved(now);
+        SaySuperseded(preferences);
+        Arrive(_keys, shown, now, _navigationBase, navigation, [], refresh: false);
+    }
+
+    // The keys as kept now, with this window's changes that couldn't be saved (its own entries against what was saved)
+    // merged over them, entry by entry, as a change of keys is: what another window kept meanwhile under them is said.
+    private KeyTable WithUnsaved(KeyTable now)
+    {
+        if (_keys.Keeps(_keysBase))
+        {
+            return now;
+        }
+
+        var merged = KeyTable.Merge(_keysBase, _keys, now);
+        SayKept(merged);
+        return merged.Table;
+    }
+
+    // The preferences this window couldn't save that another window changed since: its, the later, are used, and said.
+    private void SaySuperseded(IPreferences preferences)
+    {
+        // The keys are merged entry by entry, and what is replaced said there; the first-run question says its own.
+        var replaced = preferences.TakeSuperseded()
+            .Where(key => !key.StartsWith(KeyTable.Preference, StringComparison.Ordinal) && !key.StartsWith("first-run.", StringComparison.Ordinal))
+            .Select(key => key switch
+            {
+                NavigationKey => "the mouse as in a program",
+                ZoomReversedKey => "which way the wheel zooms",
+                ZoomToPointerKey => "where the wheel zooms to",
+                TrackpadKey => "the trackpad setting",
+                LeftOrbitsKey => "whether left drag orbits",
+                _ => $"a preference (“{key}”)",
+            })
+            .ToList();
+        if (replaced.Count > 0)
+        {
+            ShowMessage($"Your {(replaced.Count == 1 ? "change" : "changes")} to {string.Join(", ", replaced)}, which couldn't be saved, " +
+                        $"{(replaced.Count == 1 ? "was" : "were")} replaced by another Swarf window's, made later; that is used here now.", error: false, warning: true);
+        }
     }
 
     /// <summary>
@@ -168,8 +207,10 @@ public sealed partial class MainView
     /// the one way what came from another Swarf window is said (C15), whether taken up as the window is activated or
     /// merged in as it keeps a change of its own. What differs is said on the status line, but for the commands already
     /// said in the banner; the keys page, if open, then drops what it asked of the keys it had, and is shown once.
+    /// <paramref name="saved"/> is the keys as saved, which this window's next change is made against: without its own
+    /// changes that couldn't be saved, which stay its own.
     /// </summary>
-    private void Arrive(KeyTable meantKeys, KeyTable keys, NavigationSettings meantNavigation, NavigationSettings navigation,
+    private void Arrive(KeyTable meantKeys, KeyTable keys, KeyTable saved, NavigationSettings meantNavigation, NavigationSettings navigation,
                         IReadOnlyCollection<string> saidAlready, bool refresh)
     {
         var said = new List<string>();
@@ -220,7 +261,9 @@ public sealed partial class MainView
 
         var keysChanged = !keys.Keeps(_keys) || keys.Set != _keys.Set;
         var steered = !SameNavigation(navigation, Model.Session.Navigation);
-        _keys = _keysBase = keys;
+        // What was saved is the base this window's changes are made against: one that couldn't be saved stays its own.
+        _keys = keys;
+        _keysBase = saved;
         Model.Session.Navigation = _navigationBase = navigation;
         if (keysChanged)
         {
@@ -269,10 +312,13 @@ public sealed partial class MainView
 
         // Merged into what is kept now, never written over what another Swarf window kept meanwhile (C15); the way of
         // moving the view read with it, so what came from there is taken up and said together.
-        var (kept, navigation) = preferences.Edit(p => (KeyTable.Keep(p, _keysBase, table), ReadNavigation(p)));
+        var current = _keys;
+        var (kept, navigation) = preferences.Edit(p => (KeyTable.Keep(p, _keysBase, table, current), ReadNavigation(p)));
         SayKeyProblems(kept.Problems);
         SayKept(kept);
-        Arrive(table, kept.Table, _navigationBase, navigation, [.. kept.Conflicts.Select(c => c.Command)], refresh: true);
+        SaySuperseded(preferences);
+        Arrive(table, kept.Table, preferences.Unsaved is null ? kept.Table : kept.Kept!, _navigationBase, navigation,
+               [.. kept.Conflicts.Select(c => c.Command)], refresh: true);
     }
 
     // Wrong must be loud: where another Swarf window changed what this one just changed, this one's, made later, wins,
@@ -366,6 +412,8 @@ public sealed partial class MainView
                     KeyTable.ReadAgain(p, new KeyPlace(Head, Platform)));
             });
             SayKeyProblems(problems);
+            var shown = WithUnsaved(keys);
+            SaySuperseded(preferences);
             if (replaced.Count > 0)
             {
                 ShowMessage($"The way of moving the view was changed in another Swarf window too ({string.Join(", ", replaced)}); the change made here, later, " +
@@ -373,7 +421,7 @@ public sealed partial class MainView
             }
 
             // The keys read with it, so what came from another window is taken up and said as a change of keys does.
-            Arrive(_keysBase, keys, meant, merged, [], refresh: true);
+            Arrive(_keys, shown, keys, meant, merged, [], refresh: true);
             return;
         }
 

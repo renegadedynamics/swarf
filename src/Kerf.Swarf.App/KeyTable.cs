@@ -91,8 +91,11 @@ public sealed record KeyConflict(string Command, KeyContext Context, IReadOnlyLi
 
 /// <summary>What keeping a window's keys (<see cref="KeyTable.Keep"/>) kept: the table as kept now, the changes of another
 /// window this one's replaced or that change what this one meant, the set another window chose that this one's choice
-/// replaced, whether the single-letter switch another window changed was replaced, and what couldn't be read, set aside.</summary>
-public sealed record KeyKeeping(KeyTable Table, IReadOnlyList<KeyConflict> Conflicts, string? SetReplaced, bool LettersReplaced, IReadOnlyList<string> Problems);
+/// replaced, whether the single-letter switch another window changed was replaced, and what couldn't be read, set aside;
+/// and <paramref name="Kept"/>, the table as the preferences kept it before (without any change of this run's that
+/// couldn't be saved), which is what is saved where this keeping couldn't be either.</summary>
+public sealed record KeyKeeping(KeyTable Table, IReadOnlyList<KeyConflict> Conflicts, string? SetReplaced, bool LettersReplaced, IReadOnlyList<string> Problems,
+                                KeyTable? Kept = null);
 
 /// <summary>A key of the maker's that isn't in force here, and why: refused on this head or platform (D6), or given to
 /// two commands in one context. Kept, and written back, so it acts again wherever it can; the keys page says it.</summary>
@@ -837,8 +840,18 @@ public sealed class KeyTable
     /// </summary>
     public static (KeyTable Table, IReadOnlyList<string> Problems) ReadAgain(IPreferences preferences, KeyPlace place)
     {
-        var (table, problems, _) = preferences.Edit(p => Read(p, place, workedOut: false));
+        var (table, problems, _) = preferences.Edit(p => Read(new AsKept(p), place, workedOut: false));
         return (table, problems);
+    }
+
+    // The preferences as kept, without this run's changes that couldn't be saved: the keys never lean on those, as a
+    // window's own unsaved keys are its own entries against what was saved (C15), merged into what is kept now as any
+    // change is, entry by entry.
+    private sealed class AsKept(IPreferences under) : IPreferences
+    {
+        public string? Get(string key) => under.Kept(key);
+
+        public void Set(string key, string value) => under.Set(key, value);
     }
 
     /// <summary>Sets a value of <see cref="Preference"/> that couldn't be read at all aside, untouched, after anything set
@@ -863,13 +876,27 @@ public sealed class KeyTable
     /// kept, with what this window added and without what it took away. Where another window changed what this one changed
     /// too, this one's, the later, wins, and it is returned to be said. The table returned is what is kept now.
     /// </summary>
-    public static KeyKeeping Keep(IPreferences preferences, KeyTable before, KeyTable after) => preferences.Edit(p =>
+    public static KeyKeeping Keep(IPreferences preferences, KeyTable before, KeyTable after, KeyTable? current = null) => preferences.Edit(p =>
     {
-        var (now, problems, unread) = Read(p, after.Place, workedOut: false);
+        var (now, problems, unread) = Read(new AsKept(p), after.Place, workedOut: false);
         if (unread is not null)
         {
             PutUnreadAside(p, unread);
         }
+
+        var merging = Merge(before, after, now, current);
+        merging.Table.Write(p);
+        return merging with { Problems = problems, Kept = now };
+    });
+
+    /// <summary>
+    /// The merge <see cref="Keep"/> makes, without writing it: <paramref name="after"/>, changed from
+    /// <paramref name="before"/> (what was saved), merged into <paramref name="now"/>, what is kept now. Where
+    /// <paramref name="current"/> is given, the window's table before this change (with changes not yet saved), another
+    /// window's entry the same as it is no conflict: it is this window's own, saved meanwhile.
+    /// </summary>
+    public static KeyKeeping Merge(KeyTable before, KeyTable after, KeyTable now, KeyTable? current = null)
+    {
 
         var b = Entries(before);
         var a = Entries(after);
@@ -917,13 +944,12 @@ public sealed class KeyTable
             }
         }
 
-        merged.Write(p);
-
+        var c = current is null ? null : Entries(current);
         foreach (var id in mine)
         {
             var (command, context) = id;
             var theirs = n.GetValueOrDefault(id);
-            if (!Same(theirs, b.GetValueOrDefault(id)) && !Same(theirs, a.GetValueOrDefault(id)))
+            if (!Same(theirs, b.GetValueOrDefault(id)) && !Same(theirs, a.GetValueOrDefault(id)) && (c is null || !Same(theirs, c.GetValueOrDefault(id))))
             {
                 conflicts.Add(new KeyConflict(command, context, now.KeysOf(command, context), merged.KeysOf(command, context), KeyConflictKind.Replaced));
             }
@@ -937,8 +963,8 @@ public sealed class KeyTable
 
         return new KeyKeeping(merged, conflicts, setHere && now.Set != before.Set && now.Set != after.Set ? now.Set : null,
                               lettersHere && now.SingleLetters != before.SingleLetters && now.SingleLetters != after.SingleLetters,
-                              problems);
-    });
+                              []);
+    }
 
     /// <summary>Whether this table keeps the same as <paramref name="other"/>: the same changes, set, switch, clashes
     /// answered and changes that couldn't be read.</summary>
