@@ -56,7 +56,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return shown;
         }
 
-        if (s.Selected is not { } selected || RestOfTheModel.IsWhole(s, end.Id, shown))
+        // Nothing selected, the view shows the last node (Plain), which may be a sketch begun after the end: the rest of
+        // the model is behind it then, as for any step that isn't the end.
+        var selected = s.Selected ?? nodes[^1].Id;
+        if (RestOfTheModel.IsWhole(s, end.Id, shown))
         {
             return shown; // the model itself (the simple case, as the view always was)
         }

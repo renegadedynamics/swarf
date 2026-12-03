@@ -30,7 +30,19 @@ public static class RestOfTheModel
 
     /// <summary>Why there is no rest of the model to ghost or hide now, in the maker's words, or null where there is.</summary>
     public const string WholeModel =
-        "The selection is the whole model, so there's no rest of the model to ghost or hide: select an earlier step to see the model behind it.";
+        "What's shown is the whole model, so there's no rest of the model to ghost or hide: select an earlier step to see the model behind it.";
+
+    /// <summary>Why not while focused: focus ghosts the shapes it's among instead.</summary>
+    public const string WhileFocused =
+        "Focused on one shape, the others ghosted round it, so the rest of the model isn't drawn: Show all, or focus again, first.";
+
+    /// <summary>Why not while choosing for a selector: the shape chosen on is what's shown.</summary>
+    public const string WhileChoosing =
+        "While choosing, the shape chosen on is what's shown, so the rest of the model isn't drawn: finish choosing first.";
+
+    /// <summary>Why not while showing what a selector selects: its selection, on its shape, is what's looked at.</summary>
+    public const string WhileInspecting =
+        "While showing what a selector selects, its shape is what's shown, so the rest of the model isn't drawn: select a step first.";
 
     /// <summary>Why the toggle can't be used now (null where it can): in sketch mode, when nothing of the model is behind
     /// the sketch; else when there is no model, no step gives a part, or the selection is the whole model (nothing
@@ -45,6 +57,23 @@ public static class RestOfTheModel
                 : null;
         }
 
+        // Modes that draw no rest of the model: toggling there would flip a state nobody sees.
+        shown ??= Shown.For(s);
+        if (shown?.FocusedAmong is not null)
+        {
+            return WhileFocused;
+        }
+
+        if (shown?.Choosing is not null || s.Choosing is not null)
+        {
+            return WhileChoosing;
+        }
+
+        if (shown?.Inspecting is not null)
+        {
+            return WhileInspecting;
+        }
+
         if (Tree.Nodes(s) is not { Count: > 0 } nodes)
         {
             return "There's no model yet, so there's no rest of the model to ghost or hide.";
@@ -55,11 +84,12 @@ public static class RestOfTheModel
             return "No step gives a part yet, so there's no rest of the model to ghost or hide.";
         }
 
-        return s.Selected is null || IsWhole(s, end.Id, shown ?? Shown.For(s)) ? WholeModel : null;
+        return IsWhole(s, end.Id, shown) ? WholeModel : null;
     }
 
-    /// <summary>Whether the selection is the whole model: the end selected, or among several selected (everything not
-    /// among them is the rest), or the end's shape what's shown for the selection.</summary>
+    /// <summary>Whether what's shown is the whole model, decided by what is shown, never by whether anything is selected:
+    /// the node shown for the selection (the last node, with nothing selected) is the end, the end is among several
+    /// selected (everything not among them is the rest), or the end's shape is what's shown.</summary>
     internal static bool IsWhole(AppState s, NodeId end, Shown? shown) =>
-        s.Selected == end || s.Selection.Contains(end) || shown?.Node == end;
+        (s.Selected ?? (Tree.Nodes(s) is { Count: > 0 } nodes ? nodes[^1].Id : null)) == end || s.Selection.Contains(end) || shown?.Node == end;
 }

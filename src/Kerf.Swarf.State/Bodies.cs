@@ -68,15 +68,21 @@ public static class Bodies
     /// The bodies drawn solid for a state, in order: each shape's solids in Kerf's order. <paramref name="before"/> is the
     /// list the view showed last, whose colours carry over to the bodies known again in it.
     /// </summary>
-    public static BodyList Of(AppState s, Shown? shown, BodyList? before = null)
+    public static BodyList Of(AppState s, Shown? shown, BodyList? before = null) =>
+        Of(s, [.. Drawn(shown).Select(i => (i, BodyMap.Of(i.Shape)))], before);
+
+    /// <summary>
+    /// As <see cref="Of(AppState, Shown?, BodyList?)"/>, for shapes whose maps are worked out already (off the UI thread):
+    /// the rest of the model's, so a body ghosted has the colour it has solid, known again by the same rule.
+    /// </summary>
+    public static BodyList Of(AppState s, IReadOnlyList<(ShownItem Item, BodyMap Map)> mapped, BodyList? before)
     {
-        var drawn = Drawn(shown);
+        var drawn = mapped.Select(m => m.Item).ToList();
         var bodies = new List<Body>();
         var lost = new List<string>();
         var forget = new List<HiddenBody>();
-        foreach (var item in drawn)
+        foreach (var (item, map) in mapped)
         {
-            var map = BodyMap.Of(item.Shape);
             var label = item.Node is { } node && s.Graph.Find(node) is not null ? Telling.Name(s.Graph, node) : item.Id;
             var hidden = new HashSet<int>();
             foreach (var h in s.View.HiddenBodies.Where(h => h.Item == item.Id))

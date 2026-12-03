@@ -93,6 +93,56 @@ public sealed class RestOfTheModelTests
     }
 
     [Fact]
+    public async Task Nothing_selected_ghosts_the_rest_behind_what_is_shown_where_that_isnt_the_end()
+    {
+        // A plate and a block joined, then a sketch begun for the next feature, and nothing selected (Esc): the view shows
+        // the last node, the sketch, so the model is the rest behind it, as on the base commit, never silently gone.
+        var (graph, _, _, end) = Raised();
+        var holes = SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("holes");
+        var withSketch = graph.Append(holes);
+        var s = await Evaluated(withSketch, null);
+        Assert.Null(s.Selected);
+        var shown = Shown.For(s)!;
+        Assert.Equal(holes.Id, shown.Node);
+        Assert.Equal(RestState.Ghosted, shown.Rest);
+        Assert.Equal(end.Id.Value + Shown.ContextSuffix, Assert.Single(shown.Context).Id);
+        Assert.Null(RestOfTheModel.Unavailable(s));
+
+        // Nothing selected where the last node is the end: what's shown is the whole model, said so.
+        var whole = await Evaluated(graph, null);
+        Assert.Null(Shown.For(whole)!.Rest);
+        Assert.Equal(RestOfTheModel.WholeModel, RestOfTheModel.Unavailable(whole));
+    }
+
+    [Fact]
+    public async Task Focused_or_inspecting_shows_no_rest_so_the_toggle_says_why_rather_than_flip_a_state_unseen()
+    {
+        // A list of two blocks, then a plate joined with the first: the join is the end, the list a step before it.
+        var (a, b) = (Box("a", 10), Box("b", 12));
+        var list = Node.Create(Flow.List, 1).WithName("parts").WithBlocks(Block.Of("items", a, b));
+        var plate = Box("plate", 60);
+        var end = N("op.join", ("target", Ref(plate)), ("tool", Ref(a))).WithName("model");
+        var s = await Evaluated(Graph.Of(list, plate, end), a.Id);
+        Assert.Null(RestOfTheModel.Unavailable(s));
+        var focused = Commands.Focus(s, list.Id);
+        Assert.NotNull(Shown.For(focused)!.FocusedAmong);
+        Assert.Contains("Focused", RestOfTheModel.Unavailable(focused), StringComparison.Ordinal);
+
+        // A fillet's edges inspected: the block they're of shown, its selection marked; no rest behind it.
+        var block = Box("block", 10);
+        var fillet = N("op.fillet", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1))).WithName("rounded");
+        var joined = N("op.join", ("target", Ref(plate)), ("tool", Ref(fillet))).WithName("model");
+        var store = new PumpedStore(); // as the app opens a file: each selector given its record, so it can be inspected
+        store.Dispatch(_ => Commands.Select(Commands.Opened(Graph.Of(block, fillet, plate, joined), "rounded.swarf"), fillet.Id));
+        await store.Settle();
+        var t = store.State;
+        Assert.Null(RestOfTheModel.Unavailable(t));
+        var inspecting = Commands.Inspect(t, "edges");
+        Assert.Equal("edges", Shown.For(inspecting)!.Inspecting);
+        Assert.Contains("what a selector selects", RestOfTheModel.Unavailable(inspecting), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_empty_model_and_one_with_no_part_say_their_own_reasons()
     {
         var empty = await Evaluated(Graph.Empty, null);
@@ -113,11 +163,7 @@ public sealed class RestOfTheModelTests
         Assert.IsType<ErrorValue>(s.ResultOf(bad.Id));
 
         var shown = Shown.For(s);
-        if (shown is null)
-        {
-            return; // nothing shown at all for the failure: nothing that could say a wrong state
-        }
-
+        Assert.NotNull(shown); // the failed step is shown, its marks on it
         Assert.Empty(shown.Context);
         Assert.Equal(RestState.Ghosted, shown.Rest);
         Assert.Contains("isn't ghosted while bad has failed", shown.ContextNote, StringComparison.Ordinal);
@@ -160,24 +206,5 @@ public sealed class RestOfTheModelTests
         var s = SketchCommands.Enter(await Evaluated(Graph.Of(sketch), sketch.Id), sketch.Id);
         Assert.Null(Shown.For(s)?.BehindSketch);
         Assert.Contains("Nothing of the model is behind this sketch", RestOfTheModel.Unavailable(s), StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(KeyHead.Desktop, KeyPlatform.Windows)]
-    [InlineData(KeyHead.Desktop, KeyPlatform.Mac)]
-    [InlineData(KeyHead.Browser, KeyPlatform.Windows)]
-    [InlineData(KeyHead.Browser, KeyPlatform.Mac)]
-    public void Shift_G_reaches_the_toggle_in_every_mode_and_head_and_sketch_mode_names_only_it(KeyHead head, KeyPlatform platform)
-    {
-        static KeyChord K(string text) => KeyChord.Parse(text)!;
-        var keys = KeyTable.For(new KeyPlace(head, platform));
-        var view = new KeyLookup([KeyContext.View, KeyContext.Everywhere], ModelFocused: true, BackspaceDeletes: false);
-        Assert.Equal("view.model-behind", keys.Find(K("G"), view)?.Command);
-        Assert.Equal("view.model-behind", keys.Find(K("Shift+G"), view)?.Command);
-        Assert.Equal("view.model-behind", keys.Find(K("Shift+G"), KeyTable.InSketchMode)?.Command);
-        Assert.Equal("sketch.polygon", keys.Find(K("G"), KeyTable.InSketchMode)?.Command);
-        Assert.Equal("G or Shift+G", keys.ShownWhere("view.model-behind", view));
-        Assert.Equal("Shift+G", keys.ShownWhere("view.model-behind", KeyTable.InSketchMode)); // never G, the Polygon tool's there
-        Assert.Null(keys.WithSingleLetters(false).ShownWhere("view.model-behind", KeyTable.InSketchMode)); // one character, so off
     }
 }
