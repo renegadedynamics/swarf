@@ -49,8 +49,9 @@ public enum FitKind
 /// it, and whether it is a mesh (checked on its triangles).</summary>
 public sealed record FitBody(string Name, string Item, NodeId? Node, bool Mesh)
 {
-    /// <summary>Its box, in the model's coordinates (Kerf's box round the solid, or the mesh's).</summary>
-    public Bounds Box { get; init; }
+    /// <summary>Its box, in the model's coordinates (Kerf's box round the solid, or the mesh's); null where Kerf can't bound
+    /// the solid (a damaged face, C32).</summary>
+    public Bounds? Box { get; init; }
 }
 
 /// <summary>
@@ -348,14 +349,19 @@ public static class FitChecks
 
                 var solid = map.Solids[i];
                 // Kept in double precision: far from the origin a float's box loses the hundredths the least gap is about.
-                var box = Take(label, () => solid.Bounds(optimal: false));
-                var (min, max) = (new D3(box.Min.X, box.Min.Y, box.Min.Z), new D3(box.Max.X, box.Max.Y, box.Max.Z));
+                // Read through the box seam (C32). A body Kerf can't bound (a damaged face) reaches everywhere as far as its box
+                // says: no pair with it is cleared by boxes, each is measured, and every thread and trap of its part is taken
+                // for its own.
+                var boxed = Take(label, () => Boxes.Loose(solid));
+                var known = boxed.TryGet(out var box);
+                var (min, max) = known ? (new D3(box.Min.X, box.Min.Y, box.Min.Z), new D3(box.Max.X, box.Max.Y, box.Max.Z))
+                    : (new D3(double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity), new D3(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity));
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
                 // A thread or a trap is this body's where its middle is in the body's box (a part of several solids).
-                bool Holds(Kerf.Geometry.Point3D at) => at.X >= box.Min.X && at.X <= box.Max.X && at.Y >= box.Min.Y && at.Y <= box.Max.Y && at.Z >= box.Min.Z && at.Z <= box.Max.Z;
+                bool Holds(Kerf.Geometry.Point3D at) => !known || at.X >= box.Min.X && at.X <= box.Max.X && at.Y >= box.Min.Y && at.Y <= box.Max.Y && at.Z >= box.Min.Z && at.Z <= box.Max.Z;
                 var own = threads.Where(t => Holds(Along(t.Place, (t.Place.From + t.Place.To) / 2))).ToList();
                 var trapped = traps.Where(t => Holds(TrapMiddle(t.t))).Select(t => (t.t, t.label)).ToList();
-                bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, false) { Box = new Bounds(F(box.Min), F(box.Max)) }, (min, max), solid, null, own, trapped));
+                bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, false) { Box = known ? new Bounds(F(box.Min), F(box.Max)) : null }, (min, max), solid, null, own, trapped));
             }
         }
 
@@ -662,16 +668,18 @@ public static class FitChecks
         double va = Volumes.OfShape(sa).Value, vb = Volumes.OfShape(sb).Value;
         if (volume > Math.Max(1e-6, 1e-9 * Math.Min(va, vb)))
         {
-            var box = shared.Shape.Bounds(optimal: true);
-            var bounds = new Bounds(F(box.Min), F(box.Max));
-            var size = box.Max - box.Min;
+            // The shared part's box, said and drawn where it is known (C32); where Kerf can't bound it, the overlap is said
+            // without it.
+            var sharedKnown = Boxes.Of(shared.Shape).TryGet(out var box);
+            Bounds? bounds = sharedKnown ? new Bounds(F(box.Min), F(box.Max)) : null;
+            var size = sharedKnown ? box.Max - box.Min : default;
             var allOfOne = Math.Abs(volume - Math.Min(va, vb)) <= 1e-6 * Math.Max(1, volume);
             var inner = va <= vb ? nameA : nameB;
             var outer = va <= vb ? nameB : nameA;
             return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
                                (allOfOne && distance.IsInnerSolution
                                    ? $"{Cap(inner)} is wholly inside {outer}: all of its {held.Said(Volume(volume))} is shared"
-                                   : $"{Cap(nameA)} and {nameB} overlap: {held.Said(Volume(volume))} shared, in a box {Mm(size.X)} × {Mm(size.Y)} × {Mm(size.Z)} mm") +
+                                   : $"{Cap(nameA)} and {nameB} overlap: {held.Said(Volume(volume))} shared, " + (sharedKnown ? $"in a box {Mm(size.X)} × {Mm(size.Y)} × {Mm(size.Z)} mm" : "in a box Kerf can't give (a damaged face)")) +
                                ". As separate parts they can't both be where they are; printed together they would be one.")
             {
                 Distance = 0, Volume = volume, VolumeConfirmed = held.Confirmed, Box = bounds, Lines = Edges(shared.Shape),
@@ -1144,7 +1152,9 @@ public static class FitChecks
         }
 
         var taken = Distances.Between(hole, bolt.Moved(new Kerf.Topology.Placement(t)), new DistanceOptions { Parallel = true }, cancellationToken);
-        return Bounded(t, taken.Apart, taken.Said.Count > 0, hole.Bounds(optimal: false), bolt.Bounds(optimal: false));
+        // A box Kerf can't give (C32) is none: Bounded takes an empty one for unbounded, and proves nothing by it.
+        return Bounded(t, taken.Apart, taken.Said.Count > 0, Boxes.Loose(hole).TryGet(out var h) ? h : Kerf.Geometry.BoundingBox.Empty,
+                       Boxes.Loose(bolt).TryGet(out var b) ? b : Kerf.Geometry.BoundingBox.Empty);
     }
 
     /// <summary>The rigid motion that carries the bolt's thread's axis onto the hole's: its frame at the middle of the hole's
@@ -1395,7 +1405,7 @@ public static class FitChecks
         foreach (var f in fa)
         {
             var (nf, cf) = (f.NormalAt(), f.Center());
-            var boxF = ((Shape)f).Bounds(optimal: false);
+            var boxF = Boxes.Loose((Shape)f).Box; // a flat face, which Kerf always bounds
             foreach (var g in fb)
             {
                 var ng = g.NormalAt();
@@ -1410,7 +1420,7 @@ public static class FitChecks
                     continue;
                 }
 
-                var boxG = ((Shape)g).Bounds(optimal: false);
+                var boxG = Boxes.Loose((Shape)g).Box;
                 if (boxF.Min.X > boxG.Max.X || boxG.Min.X > boxF.Max.X || boxF.Min.Y > boxG.Max.Y || boxG.Min.Y > boxF.Max.Y || boxF.Min.Z > boxG.Max.Z || boxG.Min.Z > boxF.Max.Z)
                 {
                     continue;
@@ -1432,9 +1442,13 @@ public static class FitChecks
                     if (faceArea > 1e-9)
                     {
                         area += faceArea;
-                        var bb = on.Shape.Bounds(optimal: true);
-                        var next = new Bounds(F(bb.Min), F(bb.Max));
-                        box = box is { } was ? new Bounds(Vector3.Min(was.Min, next.Min), Vector3.Max(was.Max, next.Max)) : next;
+                        // Flat faces' common part, which Kerf always bounds; were it not (C32), it is left out of the box drawn.
+                        if (Boxes.Of(on.Shape).TryGet(out var bb))
+                        {
+                            var next = new Bounds(F(bb.Min), F(bb.Max));
+                            box = box is { } was ? new Bounds(Vector3.Min(was.Min, next.Min), Vector3.Max(was.Max, next.Max)) : next;
+                        }
+
                         lines.AddRange(Edges(on.Shape));
                     }
                 }

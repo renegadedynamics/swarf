@@ -276,7 +276,7 @@ public static class Planes
         var d = axis.Direction;
         var across = new Vector3D(d.Y * n.Z - d.Z * n.Y, d.Z * n.X - d.X * n.Z, d.X * n.Y - d.Y * n.X);
         var onAxis = new Location(new Plane(axis.Position, across, new Vector3D(n.X, n.Y, n.Z))).Inverse() * sketch.Sketch;
-        return [.. onAxis.Faces().Select(f => ((Shape)f).Bounds() is var box ? (box.Min.X, box.Max.X) : default)];
+        return [.. onAxis.Faces().Select(f => Boxes.Of((Shape)f).Box is var box ? (box.Min.X, box.Max.X) : default)];
     }
 
     /// <summary>

@@ -1082,7 +1082,7 @@ public static class EditableDrawing
 
         static (double Area, double X0, double Y0, double X1, double Y1) Of(Face f)
         {
-            var b = ((Shape)f).Bounds();
+            var b = Boxes.Of((Shape)f).Box;
             return (f.Area, b.Min.X, b.Min.Y, b.Max.X, b.Max.Y);
         }
 

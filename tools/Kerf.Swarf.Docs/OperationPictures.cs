@@ -189,7 +189,9 @@ public static class OperationPictures
 
         try
         {
-            return Pictures.Png(shape, "iso", 720, 440);
+            // A guide's picture is of a recipe Kerf can bound: one drawn by its edges' extent (C32) is a fault, said.
+            var drawn = Pictures.Draw(shape, "iso", 720, 440);
+            return drawn.Note is { } note ? throw new InvalidOperationException($"The picture of {op.Id}: {note}") : drawn.Png;
         }
         catch (Exception e) when (e is AssistException or InvalidOperationException or ArgumentException)
         {

@@ -672,7 +672,7 @@ public static partial class BuiltIn
 
     private static Notice? Behind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why)
     {
-        var box = hole.Shape.Bounds();
+        var box = Boxes.Of(hole).Box;
         if (box.Max.Z <= 1e-9)
         {
             return null; // a tool that is all below its start: nothing behind
@@ -698,7 +698,7 @@ public static partial class BuiltIn
         // The mouth: the tool's widest radius, a little more, and long enough to reach through anything the face does
         // inside it; and how far down a patch of the start face is swept to reach its tangent plane.
         var radius = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) / 2;
-        var tb = target.Shape.Bounds();
+        var tb = Boxes.Of(target).Box;
         var length = Math.Sqrt(Math.Pow(tb.Max.X - tb.Min.X, 2) + Math.Pow(tb.Max.Y - tb.Min.Y, 2) + Math.Pow(tb.Max.Z - tb.Min.Z, 2)) + box.Max.Z - box.Min.Z + 1;
         var faces = target.Faces();
         var holes = new List<int>();

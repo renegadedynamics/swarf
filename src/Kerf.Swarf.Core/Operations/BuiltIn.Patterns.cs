@@ -108,7 +108,7 @@ public static partial class BuiltIn
     {
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
         // A copy that fills the same space has the same box: one that doesn't is told without a Boolean.
-        var (a, b) = (shape.Shape.Bounds(optimal: true), mirrored.Shape.Bounds(optimal: true));
+        var (a, b) = (Boxes.Of(shape).Box, Boxes.Of(mirrored).Box);
         var size = Math.Max(1, a.Diagonal);
         static bool Near(Point3D p, Point3D q, double size) => (p - q).Magnitude <= 1e-5 * size;
         if (!Same(mirrored.Volume, shape.Volume) || !Near(a.Min, b.Min, size) || !Near(a.Max, b.Max, size))
@@ -662,8 +662,8 @@ public static partial class BuiltIn
         var pieces = new Dictionary<int, IReadOnlyList<Shape>>();
         Shape Piece(int n, int s) => n == 0 ? solids[s] : (pieces.TryGetValue(n, out var got) ? got : pieces[n] = [.. copies[n - 1].Solids()])[s];
         Point3D Moved(int n, Point3D p) => n == 0 ? p : new Plane(places[n - 1]) is var f ? f.Origin + f.XDir * p.X + f.YDir * p.Y + f.ZDir * p.Z : p;
-        var boxes = solids.Select(s => s.Bounds()).ToList();
-        var box = target.Shape.Bounds();
+        var boxes = solids.Select(s => Boxes.Of(s).Box).ToList();
+        var box = Boxes.Of(target).Box;
         BoundingBox BoxOf(int n, int s)
         {
             var (a, b) = (boxes[s].Min, boxes[s].Max);
@@ -783,7 +783,7 @@ public static partial class BuiltIn
             // Where Kerf can't prove a copy apart, the result says: apart if no solid of the result holds both it and the
             // target, found as StandApart finds a piece's solid.
             var made = after.Solids().ToList();
-            var holders = target.Solids().Select(t => Holder(made, t.Bounds(), t)).ToHashSet();
+            var holders = target.Solids().Select(t => Holder(made, Boxes.Of(t).Box, t)).ToHashSet();
             var apart = all.Where(p => Apart(p.n, p.s, () => !holders.Contains(Holder(made, BoxOf(p.n, p.s), Piece(p.n, p.s))))).ToList();
             if (apart.Count > 0)
             {
@@ -854,7 +854,7 @@ public static partial class BuiltIn
     // Kerf's figure (an order, not a check, so a figure it couldn't prove still orders them).
     private static int Holder(List<Kerf.Topology.Solid> made, BoundingBox box, Shape piece)
     {
-        var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(made[r].Bounds(), Holes.OnFace)).ToList();
+        var holding = Enumerable.Range(0, made.Count).Where(r => box.Within(Boxes.Of(made[r]).Box, Holes.OnFace)).ToList();
         return holding.Count == 1 ? holding[0]
             : (holding.Count == 0 ? Enumerable.Range(0, made.Count) : holding).OrderBy(r => Checks.Measured(made[r], piece).Found).First();
     }

@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -603,7 +604,7 @@ public static class Threads
     {
         var thin = new System.Collections.Generic.List<int>();
         var may = new System.Collections.Generic.List<(int Hole, Checks.Apart Wall)>();
-        var far = target.Shape.Bounds().Diagonal + 1;
+        var far = Boxes.Of(target).Box.Diagonal + 1;
         var reach = majorRadius + LeastWall;
         for (var n = 0; n < at.Count; n++)
         {
@@ -616,12 +617,12 @@ public static class Threads
 
             var along = (Shape)Edge.MakeLine(At(frame, 0, 0, from), At(frame, 0, 0, to));
             var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
-            var box = along.Bounds();
+            var box = Boxes.Of(along).Box;
             Checks.Apart? unsure = null;
             void Unsure(Checks.Apart wall) => unsure = unsure is { } was && was.Found <= wall.Found ? was : wall;
             foreach (var face in target.Faces())
             {
-                var b = ((Shape)face).Bounds();
+                var b = Boxes.Of((Shape)face).Box;
                 // A face Kerf can't prove the axis passes through is measured as a wall, not passed over; but as Kerf
                 // couldn't say whether it is the hole's own end, a wall near it is said only as one that may be thin.
                 var onAxis = false;
@@ -876,18 +877,18 @@ public static class Threads
     public static double? SleeveFits(Part target, Location place, double radius, double depth, bool through, double pitch)
     {
         var frame = new Plane(place);
-        var far = target.Shape.Bounds().Diagonal + 1;
+        var far = Boxes.Of(target).Box.Diagonal + 1;
         var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
         var reach = radius + 0.01;
         var ends = new System.Collections.Generic.List<double>();
         var deepest = through ? far : depth + pitch / 2;
         var along = (Shape)Edge.MakeLine(At(frame, 0, 0, 0.01), At(frame, 0, 0, -deepest - 0.01));
-        var box = along.Bounds();
+        var box = Boxes.Of(along).Box;
         var axisWay = frame.ZDir.ToVector();
         var origin = new Vector3D(frame.Origin.X, frame.Origin.Y, frame.Origin.Z);
         foreach (var face in target.Faces())
         {
-            var b = ((Shape)face).Bounds();
+            var b = Boxes.Of((Shape)face).Box;
             if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
                 b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach)
             {
@@ -1035,7 +1036,7 @@ public static class Threads
 
         // How deep the part is at each hole, along its axis: through, the screw passes the deepest; and the wall is judged
         // along each hole's own thread.
-        var most = target.Shape.Bounds().Diagonal + 1;
+        var most = Boxes.Of(target).Box.Diagonal + 1;
         var deep = through ? at.Select(l => DepthAlong(target, l, pitch, most)).ToList() : at.Select(_ => depth).ToList();
         if (threadDepth is { } given)
         {
@@ -1058,7 +1059,7 @@ public static class Threads
 
         // Through, the screw passes the farthest the part reaches below any hole's start (its box, in the hole's frame), so
         // a part the axis leaves and enters again is threaded right through, as a plain hole goes through.
-        var reach = through ? at.Max(l => -new Plane(l).ToLocalCoords(target.Shape).Bounds().Min.Z) : depth;
+        var reach = through ? at.Max(l => -Boxes.Of(new Plane(l).ToLocalCoords(target.Shape)).Box.Min.Z) : depth;
         var rMajor = (major + allowance) / 2;
         var rMinor = (MinorOf(major, pitch) + allowance) / 2;
 
@@ -1186,7 +1187,7 @@ public static class Threads
 
         // The face along its axis, and whether the solid is inside it all the way round.
         var frame = new Plane(axis);
-        var box = frame.ToLocalCoords((Shape)faces[0]).Bounds();
+        var box = Boxes.Of(frame.ToLocalCoords((Shape)faces[0])).Box;
         var (low, high) = (box.Min.Z, box.Max.Z);
         var hair = System.Math.Min(0.05, radius / 4);
         var middle = (low + high) / 2;

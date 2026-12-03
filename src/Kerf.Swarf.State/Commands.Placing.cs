@@ -153,6 +153,17 @@ public static partial class Commands
     /// </summary>
     public static AppState AddPlacement(AppState s, Registry registry, PlacedPick placed, PlacedPick against, string how)
     {
+        // A part Kerf can't bound (C32) has no place to set another against, or to be set by: refused, saying why, never a
+        // placement worked out from a box of ±1e100.
+        foreach (var pick in new[] { placed, against })
+        {
+            if (OffValue.Shown(s.ResultOf(pick.Source)) is PartValue { Part: var part } && !Boxes.Of(part).IsKnown)
+            {
+                var called = Handles.Called(s.Graph, pick.Source);
+                return s with { Refusal = $"{char.ToUpperInvariant(called[0])}{called[1..]} can't be placed by a face: {Boxes.Words}." };
+            }
+        }
+
         if (PlacementSpot(s.Graph, placed.Source, against.Source) is not (After: { } after, _) || OperationOf(s.Graph, registry, BuiltIn.PlaceAgainst) is not { } op)
         {
             return s with { Refusal = PlacementSpot(s.Graph, placed.Source, against.Source).Problem };

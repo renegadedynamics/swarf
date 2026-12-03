@@ -2,6 +2,8 @@
   <!-- The graph, values, the operation registry, the evaluator, saving and loading, C# export (C6). No Avalonia, so it
        runs anywhere: the desktop, multithreaded WebAssembly, or one thread in VS Code (C12). -->
   <ItemGroup>
+    <!-- The one place Swarf reads a box from Kerf (C32), shared with Scene, which Core mayn't reference (C6). -->
+    <Compile Include="..\Kerf.Swarf.Scene\Boxes.cs" Link="Values\Boxes.cs" />
     <PackageReference Include="Kerf.Modeling" />
     <PackageReference Include="Kerf.Sketching" />
     <PackageReference Include="Schematiq.Collections" />
@@ -25,6 +27,7 @@
     <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
     <EmbeddedResource Include="Operations/Placing.cs" LogicalName="Kerf.Swarf.Core.Operations.Placing.cs" />
     <EmbeddedResource Include="Refused.cs" LogicalName="Kerf.Swarf.Core.Refused.cs" />
+    <EmbeddedResource Include="..\Kerf.Swarf.Scene\Boxes.cs" LogicalName="Kerf.Swarf.Core.Values.Boxes.cs" />
     <EmbeddedResource Include="Imports/MeshCheck.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshCheck.cs" />
     <EmbeddedResource Include="Operations/Booleans.cs" LogicalName="Kerf.Swarf.Core.Operations.Booleans.cs" />
     <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />

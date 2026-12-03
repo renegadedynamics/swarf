@@ -438,8 +438,13 @@ public static class McpTools
             var workspace = file is null
                 ? live() ?? throw new AssistException("Swarf isn't open, so there's no open graph: give a .swarf file as `file`.")
                 : new FileWorkspace(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
-            var png = await new AssistantTools(workspace).Picture(node, view, 800, 600).ConfigureAwait(false);
-            return new CallToolResult { Content = [ImageContentBlock.FromBytes(png, "image/png")] };
+            var drawn = await new AssistantTools(workspace).Picture(node, view, 800, 600).ConfigureAwait(false);
+            // What the picture can't show (drawn by a damaged part's edges' extent, C32) said beside it.
+            return new CallToolResult
+            {
+                Content = drawn.Note is { } note ? [ImageContentBlock.FromBytes(drawn.Png, "image/png"), new TextContentBlock { Text = note }]
+                    : [ImageContentBlock.FromBytes(drawn.Png, "image/png")],
+            };
         }
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)
         {

@@ -389,6 +389,14 @@ public sealed class ShowView : UserControl
             row.Children.Add(shown);
             row.Children.Add(name);
             _list.Children.Add(row);
+            if (body.Warning is { } warning)
+            {
+                // What can't be trusted as drawn (a shape Kerf can't bound, C32), under its row.
+                var warned = Ui.Text(warning, Tokens.TextSmall, Tokens.Warning);
+                warned.TextWrapping = TextWrapping.Wrap;
+                warned.Name = $"Warning.{item.Id}";
+                _list.Children.Add(warned);
+            }
         }
     }
 

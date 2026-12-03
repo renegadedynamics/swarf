@@ -324,7 +324,7 @@ public sealed partial class ModelView
                             throw new InvalidOperationException("meshing failed, as a test asked");
                         }
 
-                        var item = SceneItem.FromMesh(other.Id, await Meshes.GetValue(shape, p => Task.Run(() => p.Triangulate())));
+                        var item = SceneItem.FromMesh(other.Id, await MeshOf(shape));
                         // Its bodies and their prints, for Keep colours, worked out here and never on the UI thread.
                         var map = BodyMap.Of(shape);
                         _ = map.Prints;

@@ -58,6 +58,9 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
             }
         }
 
+        // The box seam, linked into Core from Scene's folder (C32): Core's compilation holds it.
+        var seam = Path.Combine(root.FullName, "src", "Kerf.Swarf.Scene", "Boxes.cs");
+        trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(seam), options, seam));
         trees.Add(CSharpSyntaxTree.ParseText(
             "global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; global using System.Net.Http; " +
             "global using System.Threading; global using System.Threading.Tasks;", options));

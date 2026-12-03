@@ -23,16 +23,17 @@ public sealed class TravelFileTests
     // made "\n" first, so Windows' "\r\n" gives the same figure.
     // Written again on 3 December 2026 (fix/every-call-checked): the files are at draft 35, and the code that checks a
     // selection carries Swarf's Expectation, which no longer holds a pass (C14: each pass remembers its own); nothing of a
-    // travelling warning reaches either, as before.
+    // travelling warning reaches either, as before. The code's figures moved again that day (kerf/offline-18) as the
+    // exported code gained the box seam (C32), its text only: what each program builds is as it was.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("F5A950B3182674B4", "98120278E9E288F5"),
+        ["bracket"] = ("F5A950B3182674B4", "08C6524A0B723D00"),
         ["constrained-link"] = ("EB935230BD69EC42", "D982E2093ABDFAF8"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "DEAAA10998B4C184"),
-        ["flange, the bolt holes suppressed"] = ("", "FA7CAA84E74526C3"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "CA5AC91B31BF50A8"),
+        ["flange, the bolt holes suppressed"] = ("", "BC0DF2C9A83BC06E"),
         ["hole-plate"] = ("72DDB46348FD0EC9", "686C2FE309547E92"),
-        ["sketched-link"] = ("72BCE8951C0FF6E2", "578A847758B62ED2"),
-        ["spacer"] = ("2AB42900D30C36D8", "B8780F5B1E8E2A52"),
+        ["sketched-link"] = ("72BCE8951C0FF6E2", "2C91EA320DD7D555"),
+        ["spacer"] = ("2AB42900D30C36D8", "0B7BAC86DD8905C0"),
     };
 
     [Fact]
@@ -117,11 +118,12 @@ public sealed class TravelFileTests
         ["sketched-link"] = "00900CAB37BE3D21", ["spacer"] = "B56A11F5D0A6F600",
     };
 
-    // The code's figures without the Expectation class it carries (Without).
+    // The code's figures without the Expectation class it carries (Without). After kerf/offline-18 (the box seam, C32),
+    // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "23C698A5B6C34584", ["constrained-link"] = "D982E2093ABDFAF8", ["hole-plate"] = "686C2FE309547E92",
-        ["sketched-link"] = "8D6BC9616700C08B", ["spacer"] = "62EE0F423766D6B5",
+        ["bracket"] = "F3E1D5EA0272EFA1", ["constrained-link"] = "D982E2093ABDFAF8", ["hole-plate"] = "686C2FE309547E92",
+        ["sketched-link"] = "5597BAF751B867B9", ["spacer"] = "64F2EB42F866C7FF",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

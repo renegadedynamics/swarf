@@ -2729,8 +2729,17 @@ public sealed class Evaluator
             }
         });
 
-        return explain is null ? value : explain(value);
+        return Bounded(explain is null ? value : explain(value));
     }
+
+    // A part Kerf can't bound (a damaged face, C32) is said on its node's value, so every head that shows the node says it,
+    // whichever of its readers needs the box: Kerf says nothing of such a box until Swarf's request 66 is answered, when
+    // this gives way to Kerf's own warning. The loose box is enough to tell (Kerf gives the whole space in both), and the
+    // seam keeps it for the part's other readers.
+    internal static Value Bounded(Value value) =>
+        value is PartValue part && !Boxes.Loose(part.Part).IsKnown && value.Warnings.All(w => w.Code != Boxes.Code)
+            ? value with { Warnings = [.. value.Warnings, new Notice(Boxes.Code, Boxes.Words + ".") { Try = Boxes.TryThis }] }
+            : value;
 
     /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot
     /// it gives. Never a node's value.</summary>

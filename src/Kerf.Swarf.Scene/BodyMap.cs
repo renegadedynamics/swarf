@@ -113,6 +113,10 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
     /// <summary>How many faces and edges it has.</summary>
     public (int Faces, int Edges) Counts { get; init; }
 
+    /// <summary>Whether Kerf can't bound it (a damaged face, C32): its <see cref="Min"/> and <see cref="Max"/> are then
+    /// naught, not figures, and it is told from another by the rest of its print alone.</summary>
+    public bool Unbounded { get; init; }
+
     /// <summary>A solid's inertia tensor about its centre of mass (Ixx, Iyy, Izz, Ixy, Ixz, Iyz); all naught for anything else.</summary>
     public (double Xx, double Yy, double Zz, double Xy, double Xz, double Yz) Inertia { get; init; }
 
@@ -120,25 +124,28 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
     {
         // An empty shape (a sketch of points alone has no faces) has no bounds, centre or volume: all at the origin, so
         // two empty ones are alike, and can't be told apart, as is true.
-        var bounds = solid.Bounds();
-        if (bounds.IsEmpty)
+        // Read through the box seam (C32): a box Kerf can't give (±1e100) is no figure, so it isn't compared; two damaged
+        // bodies alike in nothing but that would otherwise be taken for one.
+        var boxed = Boxes.Of(solid);
+        if (boxed.TryGet(out var bounds) && bounds.IsEmpty)
         {
             return new BodyPrint(0, default, default, default);
         }
 
         // A solid's centre of mass; a sketch's, a curve's or points' (which Kerf has no centre of mass for), its bounds' middle.
-        var (min, max) = (bounds.Min, bounds.Max);
+        var unbounded = !boxed.IsKnown;
+        var (min, max) = unbounded ? (default, default) : (bounds.Min, bounds.Max);
         var isSolid = solid.Type == ShapeType.Solid || solid.Solids().Count > 0; // a solid, or a compound of solids
         var counts = (solid.Faces().Count, solid.Edges().Count);
         if (!isSolid)
         {
-            return new BodyPrint(0, min, max, new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2)) { Counts = counts };
+            return new BodyPrint(0, min, max, new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2)) { Counts = counts, Unbounded = unbounded };
         }
 
         try
         {
             var m = solid.MatrixOfInertia;
-            return new BodyPrint(solid.Volume, min, max, solid.Center()) { Counts = counts, Inertia = (m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]) };
+            return new BodyPrint(solid.Volume, min, max, solid.Center()) { Counts = counts, Unbounded = unbounded, Inertia = (m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]) };
         }
         catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
         {
@@ -150,13 +157,20 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
             var rough = solid.MassProperties(Dimension.Volume, new MassOptions { Tolerance = 0 });
             var m = new double[9];
             rough.Inertia.CopyTo(m);
-            return new BodyPrint(rough.Mass, min, max, rough.CentreOfMass) { Counts = counts, Inertia = (m[0], m[4], m[8], m[1], m[2], m[5]) };
+            return new BodyPrint(rough.Mass, min, max, rough.CentreOfMass) { Counts = counts, Unbounded = unbounded, Inertia = (m[0], m[4], m[8], m[1], m[2], m[5]) };
         }
     }
 
     public bool Matches(BodyPrint other)
     {
-        var scale = Math.Max(1, Math.Max(Max.DistanceTo(Min), other.Max.DistanceTo(other.Min)));
+        if (Unbounded != other.Unbounded)
+        {
+            return false;
+        }
+
+        // An unbounded body's scale from its volume, as its box is no figure.
+        var scale = Unbounded ? Math.Max(1, Math.Cbrt(Math.Max(Math.Abs(Volume), Math.Abs(other.Volume))))
+            : Math.Max(1, Math.Max(Max.DistanceTo(Min), other.Max.DistanceTo(other.Min)));
         bool Near(Kerf.Geometry.Point3D a, Kerf.Geometry.Point3D b) => a.DistanceTo(b) <= Tolerance * scale;
         double[] mine = [Inertia.Xx, Inertia.Yy, Inertia.Zz, Inertia.Xy, Inertia.Xz, Inertia.Yz];
         double[] theirs = [other.Inertia.Xx, other.Inertia.Yy, other.Inertia.Zz, other.Inertia.Xy, other.Inertia.Xz, other.Inertia.Yz];

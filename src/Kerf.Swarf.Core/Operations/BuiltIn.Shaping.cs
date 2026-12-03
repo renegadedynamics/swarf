@@ -222,7 +222,7 @@ public static partial class BuiltIn
     /// </summary>
     public static double? ThroughMiddle(Plane plane, Part part)
     {
-        var box = part.Shape.Bounds();
+        var box = Boxes.Of(part).Box;
         if (box.IsEmpty)
         {
             return null;
