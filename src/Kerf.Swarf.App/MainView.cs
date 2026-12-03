@@ -388,6 +388,10 @@ public sealed partial class MainView : UserControl
         Model.Session.CancelPointer(); // a drag whose release went to another window isn't left held
     }
 
+    // Coming back to this window, the keys and the mouse as another Swarf window kept them meanwhile are taken up (C15). A
+    // browser's tab has no such event, so there they are taken up as the keys page opens and as a change of keys is kept.
+    private void OnActivated(object? sender, EventArgs e) => Ui.Run(TakeUpKeys);
+
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {
         Model.KeyHeld(e, down: false);
@@ -422,6 +426,7 @@ public sealed partial class MainView : UserControl
         if (_top is WindowBase window)
         {
             window.Deactivated += OnDeactivated;
+            window.Activated += OnActivated;
         }
 
         ShowState();
@@ -435,6 +440,7 @@ public sealed partial class MainView : UserControl
         if (_top is WindowBase window)
         {
             window.Deactivated -= OnDeactivated;
+            window.Activated -= OnActivated;
         }
 
         _top = null;
