@@ -25,10 +25,14 @@ public sealed class TravelFileTests
     // selection carries Swarf's Expectation, which no longer holds a pass (C14: each pass remembers its own); nothing of a
     // travelling warning reaches either, as before. The code's figures moved again that day (kerf/offline-18) as the
     // exported code gained the box seam (C32), its text only: what each program builds is as it was.
+    // constrained-link's code figure moved again on 3 December 2026 (feat/export-checks-each-call): its header lost the
+    // blanket line "None of its selections remembers …" (it has no selector; its sketch's model edges read Edges()), as a
+    // selection that remembers nothing is now said beside its own statement and warned as the program runs (C9). Its
+    // text only: the program is otherwise as it was.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("F5A950B3182674B4", "08C6524A0B723D00"),
-        ["constrained-link"] = ("EB935230BD69EC42", "D982E2093ABDFAF8"),
+        ["constrained-link"] = ("EB935230BD69EC42", "60094DAF838C2042"),
         ["enclosure, the box 30 → 40 tall"] = ("", "CA5AC91B31BF50A8"),
         ["flange, the bolt holes suppressed"] = ("", "BC0DF2C9A83BC06E"),
         ["hole-plate"] = ("72DDB46348FD0EC9", "686C2FE309547E92"),
@@ -119,10 +123,11 @@ public sealed class TravelFileTests
     };
 
     // The code's figures without the Expectation class it carries (Without). After kerf/offline-18 (the box seam, C32),
-    // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure.
+    // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure; constrained-link's moved
+    // with its header's line (above).
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "F3E1D5EA0272EFA1", ["constrained-link"] = "D982E2093ABDFAF8", ["hole-plate"] = "686C2FE309547E92",
+        ["bracket"] = "F3E1D5EA0272EFA1", ["constrained-link"] = "60094DAF838C2042", ["hole-plate"] = "686C2FE309547E92",
         ["sketched-link"] = "5597BAF751B867B9", ["spacer"] = "64F2EB42F866C7FF",
     };
 

@@ -338,7 +338,8 @@ public static class CSharpExport
         }
 
         // Which call and pass the code is in, as Swarf keys its cases (C14), and the checks that read it: Swarf's own code.
-        if (Calls("Instance."))
+        // By its entry points: "Instance." alone is also a word of Swarf's own source written above (a comparer's Instance).
+        if (Calls("Instance.Call(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases "))
         {
             Nested("Kerf.Swarf.Core.Selection.Instance.cs", "Instance",
                 "Which call of a function and which pass of a loop the code is in, by the node ids Swarf keys a selector's cases by (C14), so each is checked against its own.");
