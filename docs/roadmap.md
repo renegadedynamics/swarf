@@ -765,6 +765,8 @@ Beside it, in the lanes it leaves free:
   preferences; behind the selected nodes and behind a sketch in sketch mode, with a state of its own there; never
   picked (a hover says how to select it), Fit all fitting what is drawn, disabled with a reason when the selection is
   the whole model, the state always said in words. Desktop and browser; the VS Code viewer later.
+  *Built (3 December 2026, `feat/ghosted-or-hidden`; conventions.md C17):* all of the above on the desktop and in the
+  browser, How ghosts look… as a sidebar panel. *Not yet:* the VS Code viewer.
 
 ### Phase 3. Touch and reach
 

@@ -94,7 +94,9 @@ origin drops onto the face, not at a corner or an edge of the face. So a hole he
 edges, below.
 
 **Model edges.** While you draw, the rest of the model is shown behind the sketch, ghosted, so you can see it through
-what stands in front of the sketch's plane; the sketch is always drawn over it. **Model** in the bar hides it. Choose
+what stands in front of the sketch's plane; the sketch is always drawn over it. **Model** in the bar, or **Shift+G**,
+switches it between **Ghosted** and **Hidden**, a setting of its own apart from the rest of the model's outside sketch
+mode (**G** is the Polygon tool here). Choose
 **Model edge** (N) and the model is drawn solid: click one of its edges and it becomes a model edge of the sketch, as
 **edge1**, a line, circle or arc drawn in long dashes in a colour of its own, where the model puts it. Click a face to
 take each edge round its outside (a hole's rim you click on its own). Then draw as usual: a click near a model edge's

@@ -146,8 +146,15 @@ says so.
 shows what that step makes, solid, as always, and behind it the rest of the model as it finally is (what the last
 node that makes a solid makes), see-through in grey. So you can see where the step is: the pin a cut
 drills with stands solid inside the part, with its hole round it. The grey can't be picked or measured; what you pick
-and measure is the step. **G**, or **Model** under the view, hides it and shows it again. Select the last node and the
-view is the model alone, as before. While the rest is still being worked out, or if it failed, it isn't shown, and the
+and measure is the step, and pointing at the grey says so: "part of the rest of the model: select it in the graph".
+The rest of the model is **Ghosted** or **Hidden**: **G** or **Shift+G**, or **Model** under the view, switches between
+them, and both the button and the line under the view say which it is. Select the last node (or nothing) and the view is
+the model alone, as before: there's no rest of the model then, so **Model** is greyed out and says why. With several
+steps selected, the rest is everything not among them.
+
+**How ghosts look** (in the palette, or the view's menu) opens a panel in the sidebar: **Ghost opacity** (5 to 90%),
+**Keep colours** (each body's own colour, faded, rather than grey) and a **Ghost tint**. They're this computer's
+preferences, kept for next time, never saved in your file. While the rest is still being worked out, or if it failed, it isn't shown, and the
 line under the view says why, rather than show the model as it was. A sketch you've started after the last solid
 doesn't count: the model behind it is still the solid.
 
@@ -293,7 +300,8 @@ each shape whole, so nothing within one changes.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a join's tool, see-through, so you can see what was taken away.
-- **Model** shows the rest of the model behind the step you've selected, see-through (**G**).
+- **Model** shows the rest of the model behind the step you've selected, see-through, or hides it: it says
+  **Model: Ghosted** or **Model: Hidden** (**G** or **Shift+G**).
 - **Grid**, **Origin** and **Bed** show or hide what the view draws round your model (below).
 
 ## The grid, the origin and your printer's bed
