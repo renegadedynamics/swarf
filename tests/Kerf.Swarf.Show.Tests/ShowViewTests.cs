@@ -102,6 +102,16 @@ public sealed class ShowViewTests
     }
 
     [AvaloniaFact]
+    public void A_bodys_warning_is_listed_under_it_in_the_warnings_colour()
+    {
+        // As Show sends a shape Kerf can't bound (C32): drawn, and said beside it in the viewer, not only on stderr.
+        var (_, view) = Open();
+        Assert.Null(view.Load(Scene(Body("plate", new Box(30, 20, 4)) with { Warning = "Kerf can't bound some of its faces." }, Body("pin", new Cylinder(2, 12)))));
+        Assert.Equal("Kerf can't bound some of its faces.", Find<TextBlock>(view, "Warning.0").Text);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "Warning.1");
+    }
+
+    [AvaloniaFact]
     public void A_scene_that_cant_be_read_says_so_over_the_view_and_the_last_stays()
     {
         var (_, view) = Open();

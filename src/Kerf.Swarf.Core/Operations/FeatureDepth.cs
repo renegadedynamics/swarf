@@ -2,6 +2,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
 using static Kerf.Modeling.Operations;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -73,7 +74,7 @@ public static class FeatureDepth
     // tight box in the plane's own coordinates.
     private static (double Least, double Most) Along(Shape shape, Point3D from, Vector3D direction)
     {
-        var box = new Plane(from, zDir: direction).ToLocalCoords(shape).Bounds(optimal: true);
+        var box = Boxes.Of(new Plane(from, zDir: direction).ToLocalCoords(shape)).Box;
         return (box.Min.Z, box.Max.Z);
     }
 
@@ -213,7 +214,7 @@ public static class FeatureDepth
     {
         var normal = OneWay(faces, "go through the target");
         var start = faces[0].Center();
-        var box = target.Shape.Bounds();
+        var box = Boxes.Of(target).Box;
         var reach = box.Diagonal + (box.Center() - start).Magnitude + 1;
         (both, behind) = (false, 0);
         // The prism in line with the profile, both ways, is part of the question too: its warnings kept once, and one leaves
@@ -696,7 +697,7 @@ public static class FeatureDepth
         if (taper < 0 && faces.Count > 1)
         {
             // Each face's box grown by the lean rules out nearly every pair before anything exact is asked.
-            var boxes = faces.Select(f => f.Bounds()).ToList();
+            var boxes = faces.Select(f => Boxes.Of(f).Box).ToList();
             System.Collections.Generic.List<Shape?> grown = [.. faces.Select(_ => (Shape?)null)];
             Shape? GrownFace(int k) => grown[k] ??= Asked(Offset((Shape)faces[k], by, mitred)).TryGetValue(out var one) ? one.Shape : null;
             var reach = 2 * by * 1.5 + Tolerance; // a mitred corner reaches further than the lean, and both faces grow
@@ -781,7 +782,7 @@ public static class FeatureDepth
     {
         if (taper < 0)
         {
-            var boxes = faces.Select(f => f.Bounds()).ToList();
+            var boxes = faces.Select(f => Boxes.Of(f).Box).ToList();
             for (var m = 0; m < faces.Count; m++)
             {
                 for (var n = m + 1; n < faces.Count; n++)
@@ -804,9 +805,9 @@ public static class FeatureDepth
             var holes = face.InnerWires();
             for (var m = 0; m < holes.Count; m++)
             {
-                var hole = holes[m].Bounds();
+                var hole = Boxes.Of(holes[m]).Box;
                 var inner = $"a hole of {(faces.Count == 1 ? "the profile" : Name(face, faces))}";
-                if (Near(hole, face.OuterWire().Bounds()) && Checks.Within(holes[m], face.OuterWire(), Tolerance, "whether a hole of the profile touches its outer edge"))
+                if (Near(hole, Boxes.Of(face.OuterWire()).Box) && Checks.Within(holes[m], face.OuterWire(), Tolerance, "whether a hole of the profile touches its outer edge"))
                 {
                     return new Fault(Check.Touching, $"{inner} touches its outer edge in the profile, so leaning in, the hole grows through that edge from the start")
                     {
@@ -816,7 +817,7 @@ public static class FeatureDepth
 
                 for (var n = m + 1; n < holes.Count; n++)
                 {
-                    if (Near(hole, holes[n].Bounds()) && Checks.Within(holes[m], holes[n], Tolerance, "whether two of the profile's holes touch"))
+                    if (Near(hole, Boxes.Of(holes[n]).Box) && Checks.Within(holes[m], holes[n], Tolerance, "whether two of the profile's holes touch"))
                     {
                         return new Fault(Check.Touching, $"two holes of {(faces.Count == 1 ? "the profile" : Name(face, faces))} touch in the profile, so leaning in, each grows into the other from the start")
                         {
@@ -1248,7 +1249,7 @@ public static class FeatureDepth
         {
             for (var n = m + 1; n < solids.Count && !meet; n++)
             {
-                meet = Near(solids[m].Bounds(), solids[n].Bounds()) && Checks.Within(solids[m], solids[n], Tolerance, "whether two of the tapered solids meet");
+                meet = Near(Boxes.Of(solids[m]).Box, Boxes.Of(solids[n]).Box) && Checks.Within(solids[m], solids[n], Tolerance, "whether two of the tapered solids meet");
             }
         }
 
@@ -1267,7 +1268,7 @@ public static class FeatureDepth
                 // Each edge's ends and box asked of Kerf once.
                 var edges = cap.Edges();
                 var ends = edges.Select(e => e.Vertices()).ToList();
-                var boxes = edges.Select(e => e.Bounds()).ToList();
+                var boxes = edges.Select(e => Boxes.Of(e).Box).ToList();
                 for (var m = 0; m < edges.Count; m++)
                 {
                     for (var n = m + 1; n < edges.Count; n++)
@@ -1416,7 +1417,7 @@ public static class FeatureDepth
             for (var q = p + 1; q < faces.Count; q++)
             {
                 if (made[p] is not { } a || made[q] is not { } b ||
-                    !a.Any(x => b.Any(y => Near(x.Bounds(), y.Bounds()) && Checks.Within(x, y, Tolerance, "whether the profile's tapered faces run into each other"))))
+                    !a.Any(x => b.Any(y => Near(Boxes.Of(x).Box, Boxes.Of(y).Box) && Checks.Within(x, y, Tolerance, "whether the profile's tapered faces run into each other"))))
                 {
                     continue;
                 }
@@ -1433,7 +1434,7 @@ public static class FeatureDepth
         // Solids of one face meeting, or a face its own call couldn't make where the whole call did (which a deterministic
         // Kerf doesn't give): said, unnamed.
         static bool Within(System.Collections.Generic.IReadOnlyList<Solid> ones) =>
-            ones.Select((x, i) => ones.Skip(i + 1).Any(y => Near(x.Bounds(), y.Bounds()) && Checks.Within(x, y, Tolerance, "whether two of the profile's solids run into each other"))).Any(t => t);
+            ones.Select((x, i) => ones.Skip(i + 1).Any(y => Near(Boxes.Of(x).Box, Boxes.Of(y).Box) && Checks.Within(x, y, Tolerance, "whether two of the profile's solids run into each other"))).Any(t => t);
         return made.Any(m => m is null || Within(m)) ? BuiltWrongly("two of the profile's solids run into each other") : null;
     }
 
@@ -1449,7 +1450,7 @@ public static class FeatureDepth
             // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
             KerfFaults.Sort(e, "a face of one of the profile's outlines, to judge the taper by its area");
 
-            var box = wire.Bounds();
+            var box = Boxes.Of(wire).Box;
             return (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y) + (box.Max.Y - box.Min.Y) * (box.Max.Z - box.Min.Z) + (box.Max.X - box.Min.X) * (box.Max.Z - box.Min.Z);
         }
     }
@@ -1980,8 +1981,8 @@ public static class FeatureDepth
         var loops = new System.Collections.Generic.List<(Wire Wire, int Face, bool Hole, BoundingBox Box)>();
         for (var k = 0; k < faces.Count; k++)
         {
-            loops.Add((faces[k].OuterWire(), k, false, faces[k].OuterWire().Bounds()));
-            loops.AddRange(faces[k].InnerWires().Select(w => (w, k, true, w.Bounds())));
+            loops.Add((faces[k].OuterWire(), k, false, Boxes.Of(faces[k].OuterWire()).Box));
+            loops.AddRange(faces[k].InnerWires().Select(w => (w, k, true, Boxes.Of(w).Box)));
         }
 
         double? least = null;

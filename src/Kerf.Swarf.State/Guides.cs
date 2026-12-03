@@ -51,7 +51,9 @@ public static class Guides
 
     private static Part? Make(AppState s, Node node, Part made)
     {
-        var box = made.Shape.Bounds();
+        // Read through the box seam (C32): a part Kerf can't bound has no size to draw a guide by, so it has none (its refusal
+        // is caught above), never a sheet 2e100 wide that would move the view's framing.
+        var box = Boxes.Of(made).Box;
         var (lx, ly, lz) = (box.Max.X - box.Min.X, box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z);
         // Within the result's box, so the guide never moves the view's framing or its bounds: a sheet as wide as the box
         // is along the plane's own X and Y, a rod as long as the box is along the axis.

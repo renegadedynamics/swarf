@@ -442,6 +442,30 @@ build.
   with Avalonia 12 and keeps the page responsive while Kerf works in `Task.Run`; a VS Code webview needs the
   single-threaded build, where the page freezes while an operation runs. The web-worker alternative wasn't needed.
 - **Viewer and Scene are the parts other hosts reuse** (Bento, VS Code). They must not depend on Core.
+- *Added* (*proposed*, 3 December 2026, `kerf/offline-18`, with C32): one source file may be compiled into both Scene and
+  Core where both need the same code and neither may reference the other: the box seam, `Kerf.Swarf.Scene/Boxes.cs`,
+  internal in Scene and public in Core, linked by Core's project.
+
+**C32. A box is read through one seam, and an unknown box is never a figure.** *Proposed* (3 December 2026,
+`kerf/offline-18`, the coordinator's review of Kerf 0.10.0-offline.18's taking). Kerf gives a face it can't bound (a
+damaged face, with an edge it can't read; Kerf's decision 12602) the whole space (±1e100) or an open box, an enclosure but
+no size, and says nothing (Swarf's request 66).
+- **Every read of a shape's box from Kerf goes through `Boxes`** (`Boxes.Of`, the tight box; `Boxes.Loose`), which gives
+  it bounded or unknown (`Boxed`), computed once a part (by the part itself). So do the reads Kerf makes for Swarf with
+  its own defaults: a view's tolerances (`Boxes.ViewTolerances`, Kerf's `MeshTolerances.For` where the box is known), a
+  picture's (`Boxes.PictureOptions`), and a `Triangulate()` given none (`Boxes.Triangulated`). A source test
+  (`BoxSeamTests`) finds any other, with its allowances counted and each given its reason; the seam is written into the
+  exported C# where the exported code reads a box (C9).
+- **An unknown box is never a figure.** `Boxed.Box` refuses (`swarf.box-unknown`) where it is unknown, so a node that
+  needs a part's size (a through hole, a thread's reach, a pattern, a nut trap) fails saying why. A reader outside a node
+  decides what unknown means for it, and says it: the view draws the part at a thousandth of its edges' extent and says
+  so on its status line (and the rest of the model, the whole of a list, Show and the VS Code viewer likewise); the
+  inspector and Measure give the size as unknown; the assistant is told where the part lies is unknown, and a picture
+  drawn by the edges' extent says so; Check fit clears no pair by such a box and draws none; the face on the bed isn't
+  turned onto by it, and an export turned for printing is set down by its mesh, or refused as STEP; a guide isn't drawn;
+  two such bodies are told apart by the rest of their prints, never by equal boxes.
+- **A node whose result is such a part says so on its value** (`swarf.box-unknown`, a warning), so every head shows it.
+  It gives way to Kerf's own warning when request 66 is answered.
 
 ## The sheet
 

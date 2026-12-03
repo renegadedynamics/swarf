@@ -184,7 +184,7 @@ public sealed partial class ModelView : UserControl
 
                     // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
                     return faces.TryGetValue(out var sketch)
-                        ? (SceneItem.FromMesh(grab.Node.Value, (Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch).Triangulate()), (string?)null)
+                        ? (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch)), (string?)null)
                         : ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
@@ -196,6 +196,7 @@ public sealed partial class ModelView : UserControl
                 if (item is not null)
                 {
                     _item = item;
+                    _unboundedShown = false; // the dragged sketch's flat faces alone are shown now
                     Session.Printed = new HashSet<string>(); // a sketch's faces: not a print
                     Session.Scene = new SceneModel([item]);
                 }
@@ -2200,7 +2201,7 @@ public sealed partial class ModelView : UserControl
             _item = item;
             _itemShape = shown.Shape;
             _unboundedShown = Unbounded.TryGetValue(shown.Shape, out _) || tool is { } solid && Unbounded.TryGetValue(solid.Part, out _) ||
-                              shown.Others.Any(o => Unbounded.TryGetValue(o.Shape, out _));
+                              shown.Others.Any(o => Unbounded.TryGetValue(o.Shape, out _)) || shown.Context.Any(c => Unbounded.TryGetValue(c.Shape, out _));
             // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
             Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
@@ -2281,7 +2282,7 @@ public sealed partial class ModelView : UserControl
         }
 
         _item = null;
-        _unboundedShown = shown.Items.Any(i => Unbounded.TryGetValue(i.Shape, out _));
+        _unboundedShown = shown.Items.Any(i => Unbounded.TryGetValue(i.Shape, out _)) || shown.Context.Any(c => Unbounded.TryGetValue(c.Shape, out _));
         // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
         Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);

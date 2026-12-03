@@ -132,13 +132,14 @@ internal sealed class ShowClient
         try
         {
             // A shape Kerf can't bound is meshed by its edges' extent (ViewTolerances), and said, as its box can't be trusted.
+            // Said in the viewer beside the body, and on the program's standard error.
             var (tolerances, bounded) = ViewTolerances.For(shape);
             if (!bounded)
             {
                 Warn($"{name}: {ViewTolerances.Unbounded}.");
             }
 
-            return SceneBody.Of(name, SceneItem.FromShape(name, shape, tolerances));
+            return SceneBody.Of(name, SceneItem.FromShape(name, shape, tolerances)) with { Warning = bounded ? null : ViewTolerances.Unbounded + "." };
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

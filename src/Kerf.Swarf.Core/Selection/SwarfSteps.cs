@@ -178,7 +178,7 @@ public static class SwarfSteps
         var grouped = Enumerable.Range(0, boundary.Count).GroupBy(Loop).Select(g =>
         {
             var members = g.ToList();
-            var box = Extent.Round(members.Select(i => boundary[i].Edge.Bounds()));
+            var box = Extent.Round(members.Select(i => Boxes.Of(boundary[i].Edge).Box));
             return (Edges: members.Select(i => boundary[i].Edge).ToList(), Region: Root(boundary[members[0]].Face), Extent: Length(box.Size));
         }).ToList();
         var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));
@@ -644,8 +644,8 @@ public static class SwarfSteps
                 var grouped = Enumerable.Range(0, boundary.Count).GroupBy(Loop).Select(g =>
                 {
                     var members = g.Select(i => boundary[i]).ToList();
-                    var min = new[] { members.Min(m => m.Edge.Bounds().Min.X), members.Min(m => m.Edge.Bounds().Min.Y), members.Min(m => m.Edge.Bounds().Min.Z) };
-                    var max = new[] { members.Max(m => m.Edge.Bounds().Max.X), members.Max(m => m.Edge.Bounds().Max.Y), members.Max(m => m.Edge.Bounds().Max.Z) };
+                    var min = new[] { members.Min(m => Boxes.Of(m.Edge).Box.Min.X), members.Min(m => Boxes.Of(m.Edge).Box.Min.Y), members.Min(m => Boxes.Of(m.Edge).Box.Min.Z) };
+                    var max = new[] { members.Max(m => Boxes.Of(m.Edge).Box.Max.X), members.Max(m => Boxes.Of(m.Edge).Box.Max.Y), members.Max(m => Boxes.Of(m.Edge).Box.Max.Z) };
                     return (Edges: members.Select(m => m.Edge).ToList(), Region: Root(members[0].Face), Extent: Math.Sqrt(Enumerable.Range(0, 3).Sum(i => Math.Pow(max[i] - min[i], 2))));
                 }).ToList();
                 var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));

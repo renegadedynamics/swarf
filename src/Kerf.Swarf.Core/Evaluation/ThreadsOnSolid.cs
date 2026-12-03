@@ -47,7 +47,7 @@ internal static class ThreadsOnSolid
         }
 
         var faces = solid.Faces();
-        var boxes = faces.Select(f => ((Shape)f).Bounds(optimal: false)).ToArray();
+        var boxes = faces.Select(f => Boxes.Loose((Shape)f).Box).ToArray();
         foreach (var mark in marks)
         {
             if (Left(mark.Place, mark.LeftHanded, faces, boxes) is { } place)

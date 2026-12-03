@@ -66,4 +66,27 @@ public sealed class ViewTolerancesTests
         Assert.True(ViewTolerances.IsBounded(BoundingBox.Empty));
         Assert.False(ViewTolerances.IsBounded(new BoundingBox(new Point3D(-1, -1, -1), new Point3D(1, far, 1))));
     }
+
+    [Fact]
+    public void A_shape_neither_it_nor_its_edges_bounded_isnt_meshed_at_a_guess()
+    {
+        // A face on the whole of a plane: Kerf's box is open, and it has no edge to take a fineness by, so no fineness is
+        // sensible (a micron on a face of unknown size could mesh for ever): refused, saying why.
+        var plane = Face.FromPlane(Plane.XY);
+        var refused = Assert.Throws<InvalidOperationException>(() => ViewTolerances.For(plane));
+        Assert.StartsWith("Kerf can't bound the shape (a damaged face) or say how far its edges reach", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_bodies_Kerf_cant_bound_are_told_apart_by_the_rest_of_their_prints_never_by_equal_boxes()
+    {
+        var bowl = (Shape)DamagedShapes.UnboundedBowl().Solids().First();
+        var moved = bowl.Translate(new Vector3D(50, 0, 0));
+        var (a, b, again) = (BodyPrint.Of(bowl), BodyPrint.Of(moved), BodyPrint.Of((Shape)DamagedShapes.UnboundedBowl().Solids().First()));
+        Assert.True(a.Unbounded);
+        Assert.Equal(default, a.Min); // no figure for its box
+        Assert.False(a.Matches(b)); // their boxes are both ±1e100, alike; their centres aren't
+        Assert.True(a.Matches(again)); // the same body worked out again is the same body
+        Assert.False(a.Matches(BodyPrint.Of(new Box(10, 10, 10).Shape)));
+    }
 }

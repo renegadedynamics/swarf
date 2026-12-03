@@ -145,21 +145,22 @@ public static class GripsOf
 
     // A shape's box, worked out once for a value and kept while the value lives (a value is never changed): the triad
     // asks for it for each of its nine handles, and the view asks for the handles on every change of state and of hover.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, StrongBox> Boxes = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, StrongBox> Kept = [];
 
-    private sealed class StrongBox(BoundingBox box)
+    private sealed class StrongBox(BoundingBox? box)
     {
-        public BoundingBox Box { get; } = box;
+        public BoundingBox? Box { get; } = box;
     }
 
+    // Read through the box seam (C32): a shape Kerf can't bound has no middle or size to put a handle by, so none.
     private static BoundingBox? BoundsOf(Value? shape) => shape switch
     {
-        PartValue or SketchValue or MeshValue => Boxes.GetValue(shape, v => new StrongBox(v switch
+        PartValue or SketchValue or MeshValue => Kept.GetValue(shape, v => new StrongBox((v switch
         {
-            PartValue p => p.Part.Shape.Bounds(),
-            SketchValue s => ((Shape)s.Sketch.Shape).Bounds(),
-            _ => ((Shape)((MeshValue)v).Shape).Bounds(),
-        })).Box,
+            PartValue p => Boxes.Of(p.Part),
+            SketchValue s => Boxes.Of((Shape)s.Sketch.Shape),
+            _ => Boxes.Of((Shape)((MeshValue)v).Shape),
+        }).TryGet(out var box) ? box : null)).Box,
         _ => null,
     };
 

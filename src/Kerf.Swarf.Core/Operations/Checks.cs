@@ -3,6 +3,7 @@
 // checked by the node's own rule, and a step Kerf refuses with no code of its own is refused as the node refuses it. It
 // uses only Kerf and System, with names written in full where the exported file has no using for them.
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -166,7 +167,7 @@ public static class Checks
             (x, y, z) = (x / length, y / length, z / length);
             return new Spread((p, s) => new Location(new Kerf.Geometry.Vector3D(x * s, y * s, z * s)) * p, step, " mm", "along the Direction", p =>
             {
-                var b = p.Bounds();
+                var b = Boxes.Of(p).Box;
                 var along = (from cx in new[] { b.Min.X, b.Max.X } from cy in new[] { b.Min.Y, b.Max.Y } from cz in new[] { b.Min.Z, b.Max.Z }
                              select cx * x + cy * y + cz * z).ToList();
                 return along.Max() - along.Min();
@@ -186,7 +187,7 @@ public static class Checks
         {
             var (o, d) = (axis.Position, axis.Direction);
             var (ax, ay, az) = (d.X, d.Y, d.Z);
-            var b = p.Bounds();
+            var b = Boxes.Of(p).Box;
             (double X, double Y, double Z) Across(double x, double y, double z)
             {
                 var (vx, vy, vz) = (x - o.X, y - o.Y, z - o.Z);
@@ -413,7 +414,7 @@ public static class Checks
         static bool Across(double a0, double a1, double b0, double b1) => System.Math.Min(a1, b1) - System.Math.Max(a0, b0) > hair;
         var items = shape.Solids().Select(s => (N: 0, S: (Kerf.Topology.Shape)s))
                          .Concat(copies.SelectMany((c, k) => c.Solids().Select(s => (N: k + 1, S: (Kerf.Topology.Shape)s))))
-                         .Select(x => (x.N, x.S, B: x.S.Bounds())).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
+                         .Select(x => (x.N, x.S, B: Boxes.Of(x.S).Box)).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
         var crossing = new System.Collections.Generic.SortedSet<(int, int)>();
         // Pairs of copies whose Boolean Kerf left in doubt (Ask): never taken as apart, said as pairs that may overlap.
         var doubted = new System.Collections.Generic.SortedSet<(int, int)>();

@@ -123,7 +123,7 @@ public static class Outlines
             };
         }
 
-        var box = local.Bounds();
+        var box = Boxes.Of(local).Box;
         if (box.Max.Z - box.Min.Z > 1e-6 || box.Min.Z < -1e-6 || box.Max.Z > 1e-6)
         {
             throw new ShapeExportException($"{what} isn't flat: it doesn't all lie in one plane, so it can't be written at true size.", "swarf.export-not-flat");

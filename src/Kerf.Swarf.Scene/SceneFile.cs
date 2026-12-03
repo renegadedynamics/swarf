@@ -8,6 +8,10 @@ namespace Kerf.Swarf.Scene;
 /// <summary>One body a program shows (docs/vscode-extension.md): its name, and its mesh or why it has none.</summary>
 public sealed record SceneBody(string Name, SceneItem? Item, string? Error)
 {
+    /// <summary>What the viewer says beside a body it shows, where it can't be trusted as drawn (a shape Kerf can't bound,
+    /// C32); null where nothing.</summary>
+    public string? Warning { get; init; }
+
     public static SceneBody Of(string name, SceneItem item) => new(name, item, null);
 
     /// <summary>A body that couldn't be meshed, shown as an error rather than left out.</summary>
@@ -20,14 +24,15 @@ public sealed class SceneFileException(string message) : Exception(message);
 /// <summary>
 /// Scenes as bytes (docs/vscode-extension.md), as <c>Kerf.Swarf.Show</c> sends them to the viewer: bodies already meshed,
 /// so the reader needs no Kerf, keeping Kerf's numbering (C17). Little-endian: "SWSC", the format's version (a
-/// ushort), the body count, then each body's name and either its arrays as <see cref="SceneItem"/> holds them or an
-/// error. Arrays are copied as they lie in memory, which is little-endian on everything Swarf runs on (x64, Arm64,
+/// ushort), the body count, then each body's name and either its arrays as <see cref="SceneItem"/> holds them (kind 0),
+/// an error (1), or, from version 2, its arrays and a warning (2). A scene with no warning is written as version 1, so a
+/// viewer that reads only version 1 still reads it. Arrays are copied as they lie in memory, which is little-endian on everything Swarf runs on (x64, Arm64,
 /// WebAssembly). A reader refuses a newer version by saying so, never reading it wrongly.
 /// </summary>
 public static class SceneFile
 {
-    /// <summary>The version this code writes, and the newest it reads.</summary>
-    public const ushort Version = 1;
+    /// <summary>The newest version this code writes and reads: 2 where a body carries a warning, else 1.</summary>
+    public const ushort Version = 2;
 
     private static ReadOnlySpan<byte> Magic => "SWSC"u8;
 
@@ -37,20 +42,24 @@ public static class SceneFile
         using (var w = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
         {
             w.Write(Magic);
-            w.Write(Version);
+            w.Write(bodies.Any(b => b.Item is not null && b.Warning is not null) ? Version : (ushort)1);
             w.Write(bodies.Count);
             foreach (var body in bodies)
             {
                 w.Write(body.Name);
                 if (body.Item is { } item)
                 {
-                    w.Write((byte)0);
+                    w.Write(body.Warning is null ? (byte)0 : (byte)2);
                     Array(w, item.Vertices);
                     Array(w, item.Indices);
                     Array(w, item.FaceTriangles);
                     Array(w, item.EdgePoints);
                     Array(w, item.EdgeSegments);
                     Array(w, item.Points);
+                    if (body.Warning is { } warning)
+                    {
+                        w.Write(warning);
+                    }
                 }
                 else
                 {
@@ -92,17 +101,18 @@ public static class SceneFile
             var name = r.String();
             switch (r.Byte())
             {
-                case 0:
+                case var kind and (0 or 2) when kind == 0 || version >= 2:
                     var vertices = r.Array<float>();
                     var indices = r.Array<uint>();
                     var faceTriangles = r.Array<int>();
                     var edgePoints = r.Array<float>();
                     var edgeSegments = r.Array<int>();
                     var points = r.Array<Vector3>();
+                    var warned = kind == 2 ? r.String() : null;
                     try
                     {
                         bodies.Add(SceneBody.Of(name, new SceneItem(i.ToString(System.Globalization.CultureInfo.InvariantCulture), vertices, indices,
-                                                                    faceTriangles, edgePoints, edgeSegments, points)));
+                                                                    faceTriangles, edgePoints, edgeSegments, points)) with { Warning = warned });
                     }
                     catch (ArgumentException e)
                     {

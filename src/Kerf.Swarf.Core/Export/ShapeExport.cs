@@ -367,6 +367,15 @@ public static class ShapeExport
         {
             using var stream = new MemoryStream();
             var solids = target.Turned ? Turned(target) : target.Bodies.Select(b => b.Solid).ToList();
+            if (target.Turned && !SetDown(target))
+            {
+                // A STEP has no mesh to rest on the bed by: with no lowest point known, it isn't written turned at all.
+                throw new ShapeExportException($"{what} can't be turned for printing and set down on the bed: {Boxes.Words}.", Boxes.Code)
+                {
+                    Try = "Export it as drawn (no face chosen for the bed), or as an STL or 3MF, which are set down by their mesh; or " + Boxes.TryThis[..1].ToLowerInvariant() + Boxes.TryThis[1..],
+                };
+            }
+
             var written = target.Partial ? new Part(solids) : shape;
             var result = Exporters3D.ExportStep(written, stream, StepExportOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
             if (result.IsFailure)
@@ -382,6 +391,11 @@ public static class ShapeExport
         // Turned for print, the solids are turned and set down first, as a STEP's are: Kerf meshes each as drawn and places
         // it last, so its triangles are the as-drawn ones turned.
         IReadOnlyList<ExportBody> bodies = target.Turned ? [.. Turned(target).Select((solid, i) => target.Bodies[i] with { Solid = solid })] : target.Bodies;
+        if (target.Turned && !SetDown(target))
+        {
+            notes.Add(NotSetDownByBox(what));
+        }
+
         List<BodyMesh> Meshed(IReadOnlyList<ExportBody> those, List<Notice> said)
         {
             var made = new List<BodyMesh>(those.Count);
@@ -509,6 +523,11 @@ public static class ShapeExport
         if (target.Turned)
         {
             var (solids, down) = TurnedAndDown(target);
+            if (!SetDown(target))
+            {
+                notes.Add(NotSetDownByBox(what));
+            }
+
             bodies = [.. solids.Select((solid, i) => target.Bodies[i] with { Solid = solid })];
             faces = [.. faces.Select(f => Placed(f, target.Turn, down))];
         }
@@ -557,7 +576,7 @@ public static class ShapeExport
 
             for (var m = 0; m < target.Meshes.Count; m++)
             {
-                var below = -faces[m].Bounds().Min.Z;
+                var below = -Boxes.Of(faces[m]).Box.Min.Z; // an imported mesh's faces, flat, which Kerf always bounds
                 if (below > PrintBelow)
                 {
                     notes.Add(new Notice("swarf.export-mesh-below-bed",
@@ -632,7 +651,19 @@ public static class ShapeExport
     // before they are meshed.
     private static List<Shape> Turned(ExportTarget target) => TurnedAndDown(target).Solids;
 
+    // Whether the solids, turned, can be set down by their boxes (C32): not where Kerf can't bound one (a damaged face),
+    // whose lowest point by its box would be 1e100 below the bed. A mesh file is set down by its mesh's lowest point after,
+    // as always; a STEP is refused.
+    private static bool SetDown(ExportTarget target) => target.Bodies.All(b => Boxes.Of(b.Solid).IsKnown);
+
+    private static Notice NotSetDownByBox(string what) =>
+        new(Boxes.Code, $"{what} was turned for printing and set down on the bed by its mesh's lowest point alone: {Boxes.Words}.")
+        {
+            Try = "Look at it in the slicer before printing. " + Boxes.TryThis,
+        };
+
     // The solids turned and set down, and how far they were set down, so what goes beside them can be moved by as much.
+    // Where a solid can't be bounded (SetDown), they are turned only: never moved by a figure that isn't one.
     private static (List<Shape> Solids, double Down) TurnedAndDown(ExportTarget target)
     {
         var solids = target.Bodies.Select(b => b.Solid).ToList();
@@ -642,7 +673,12 @@ public static class ShapeExport
             solids = [.. solids.Select(s => s.Rotate(turn, degrees))];
         }
 
-        var lowest = solids.Min(s => s.Bounds().Min.Z);
+        if (!SetDown(target))
+        {
+            return (solids, 0);
+        }
+
+        var lowest = solids.Min(s => Boxes.Of(s).Box.Min.Z);
         return Math.Abs(lowest) > 0 ? ([.. solids.Select(s => s.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)))], lowest) : (solids, 0);
     }
 

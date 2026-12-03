@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -175,7 +176,7 @@ public static class NutTraps
     public static double Thickness(Part target, Location start)
     {
         var frame = new Plane(start);
-        var most = target.Shape.Bounds().Diagonal + 1;
+        var most = Boxes.Of(target).Box.Diagonal + 1;
         var stretches = Stretches(target, At(frame, 0, 0, Past), -frame.ZDir.ToVector(), most + Past);
         return stretches.Count > 0 && stretches[0].From <= Past + 1e-4 ? stretches[0].To - Past : 0;
     }
@@ -327,7 +328,7 @@ public static class NutTraps
                 "Choose Through for Extent, or From the face for Nut goes in.");
         }
 
-        var most = target.Shape.Bounds().Diagonal + 1;
+        var most = Boxes.Of(target).Box.Diagonal + 1;
         var thick = at.Select(l => Thickness(target, l)).ToList();
         var ways = new WayIn(target);
         var bridgingDepth = layers * layer;
@@ -522,7 +523,7 @@ public static class NutTraps
                 continue;
             }
 
-            var outside = shells.OrderByDescending(s => ((Shape)s).Bounds().Diagonal).First();
+            var outside = shells.OrderByDescending(s => Boxes.Of((Shape)s).Box.Diagonal).First();
             foreach (var shell in shells.Where(s => !((Shape)s).IsSame(outside)))
             {
                 faces.AddRange(((Shape)shell).Faces());
@@ -565,7 +566,7 @@ public static class NutTraps
                 return (Closed, 0);
             }
 
-            var box = target.Shape.Bounds();
+            var box = Boxes.Of(target).Box;
             var past = exit + direction * 0.05;
             if (past.X <= box.Min.X + 1e-6 || past.X >= box.Max.X - 1e-6 || past.Y <= box.Min.Y + 1e-6 || past.Y >= box.Max.Y - 1e-6 ||
                 past.Z <= box.Min.Z + 1e-6 || past.Z >= box.Max.Z - 1e-6)
@@ -606,7 +607,7 @@ public static class NutTraps
                     continue;
                 }
 
-                var b = ((Shape)face).Bounds();
+                var b = Boxes.Of((Shape)face).Box;
                 var (lo, hi) = (b.Min, b.Max);
                 double[] spans;
                 if (System.Math.Abs(hi.X - lo.X) < 1e-6 && (System.Math.Abs(lo.X - box.Min.X) < 1e-6 || System.Math.Abs(lo.X - box.Max.X) < 1e-6))
@@ -659,7 +660,7 @@ public static class NutTraps
         // Whether they meet: null where Kerf's answer is in doubt.
         static bool? Meet(Shape a, Shape b)
         {
-            var (p, q) = (a.Bounds(), b.Bounds());
+            var (p, q) = (Boxes.Of(a).Box, Boxes.Of(b).Box);
             if (p.Min.X > q.Max.X || q.Min.X > p.Max.X || p.Min.Y > q.Max.Y || q.Min.Y > p.Max.Y || p.Min.Z > q.Max.Z || q.Min.Z > p.Max.Z)
             {
                 return false;
@@ -852,7 +853,7 @@ public static class NutTraps
                     foreach (var z in new[] { top - 0.02, middle, bottom + 0.02 })
                     {
                         var from = At(frame, 0, 0, z) + square * off;
-                        var stretches = Stretches(target, from, direction, System.Math.Max(slotLength, target.Shape.Bounds().Diagonal) + 1);
+                        var stretches = Stretches(target, from, direction, System.Math.Max(slotLength, Boxes.Of(target).Box.Diagonal) + 1);
                         if (stretches.Count == 0 || stretches[0].From > 1e-4)
                         {
                             exits.Add(0);

@@ -66,13 +66,13 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     {
         if (KerfWarnings.InNode)
         {
-            var made = shape.Triangulate();
+            var made = Boxes.Triangulated(shape);
             Warned.KeepOnce(KerfSeam.Added); // a test's warning, which no scope of Kerf's saw
             return made;
         }
 
         using var raised = Kerf.Modeling.Warnings.Capture();
-        var mesh = shape.Triangulate();
+        var mesh = Boxes.Triangulated(shape);
         Warned.KeepOnce([.. raised.Diagnostics, .. KerfSeam.Added]);
         return mesh;
     }

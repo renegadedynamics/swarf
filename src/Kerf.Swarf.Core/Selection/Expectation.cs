@@ -1,5 +1,6 @@
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
 
@@ -93,10 +94,10 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var measures = Measures.For(shape, faces);
         var expect = new Expectation(shapes.Count, types)
         {
-            Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()).Rounded(),
+            Shape = Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known).Rounded(),
             Mean = measures.Mean is { } mean ? [.. mean.Select(Round)] : null,
             Elements = many ? null : [.. shapes.Select(s => measures.Of(s).Rounded())],
-            Box = many ? Extent.Round(shapes.Select(s => s.Bounds())).Rounded() : null,
+            Box = many ? Extent.Round(shapes.Select(s => Boxes.Of(s).Known).OfType<Kerf.Geometry.BoundingBox>()).Rounded() : null,
             FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
             FrameNormal = frame is { } g ? [.. g.Normal.Select(Round)] : null,
         };
@@ -488,7 +489,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             // An edge's faces, from the shape's own topology: built once for the shape.
             _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Build(shape.AsShape()));
             _mean = new(() => MeanOf(shape));
-            _box = new(() => Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()));
+            _box = new(() => Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known));
         }
 
         public static Measures For(ModelShape shape, bool faces) => (faces ? FacesOf : EdgesOf).GetValue(shape, s => new Measures(s, faces));
@@ -575,7 +576,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         // there of a face, or of the faces an edge lies between, each once, in order.
         private Element Measured(Shape s, double[] at)
         {
-            var size = Extent.Of(s.Bounds()).Size;
+            var size = Extent.Of(Boxes.Of(s).Known).Size;
             var point = new Kerf.Geometry.Point3D(at[0], at[1], at[2]);
             double measure = 0;
             var facing = new System.Collections.Generic.List<double[]>();
@@ -615,14 +616,14 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                 // Kerf's distance itself, not the shorthand, which would raise its warning of a nearest it couldn't prove
                 // into the node's scope: any point of the face Kerf finds will do to remember it by.
                 var p = !faces ? s.As<Edge>().PositionAt(0.5)
-                    : Kerf.Swarf.Core.Operations.Checks.Hinted(s, Kerf.Construction.ShapeFactory.At(s.Bounds().Center())).TryGetValue(out var near) && near.Solutions.Length > 0
+                    : Kerf.Swarf.Core.Operations.Checks.Hinted(s, Kerf.Construction.ShapeFactory.At((Boxes.Of(s).Known ?? throw new InvalidOperationException("Kerf can't bound the face.")).Center())).TryGetValue(out var near) && near.Solutions.Length > 0
                         ? near.Solutions[0].OnA
                         : throw new InvalidOperationException("Kerf found no point on the face.");
                 return [p.X, p.Y, p.Z];
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
             {
-                return Extent.Of(s.Bounds()).Centre;
+                return Extent.Of(Boxes.Of(s).Known).Centre;
             }
         }
 

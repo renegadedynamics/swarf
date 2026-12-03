@@ -321,6 +321,13 @@ public static class CSharpExport
             Group("Frames", "A face as a plane, an edge or a round face as an axis, and a sketch's own plane carried (D10).", ExportedSource.Only(Planes.ExportedCode, Uses()));
         }
 
+        // Swarf's box seam (C32), where anything above reads a shape's box: the box, or a refusal where Kerf can't bound it,
+        // as Swarf reads it. Before the refusal, which it uses.
+        if (Calls("Boxes."))
+        {
+            Add(Environment.NewLine + ExportedSource.Members("Kerf.Swarf.Core.Values.Boxes.cs", 4, Uses()) + Environment.NewLine);
+        }
+
         // Swarf's refusal and warnings (C9), where anything above refuses or warns: only what is used of them.
         if (Calls("Refused", "Warned."))
         {

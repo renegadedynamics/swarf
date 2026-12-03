@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -260,7 +261,7 @@ public static class AlongAPath
     /// </summary>
     public static Run Started(Wire wire, IShape1D? drawn, IShape near, bool reverse)
     {
-        var c = near.AsShape().Bounds().Centre;
+        var c = Boxes.Of(near.AsShape()).Box.Centre;
         var length = wire.Length;
         var flip = reverse ? -1 : 1;
         var closed = wire.StartPoint().DistanceTo(wire.EndPoint()) < Near;
