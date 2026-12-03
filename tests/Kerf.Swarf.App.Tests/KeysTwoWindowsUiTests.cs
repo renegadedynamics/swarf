@@ -504,7 +504,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task A_later_conflict_on_a_command_replaces_what_was_said_of_the_earlier()
+    public async Task Two_conflicts_on_a_command_in_two_keeps_are_both_said()
     {
         var (windowA, a) = await Open();
         var (windowB, b) = await Open();
@@ -513,8 +513,30 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+L"), add: false));
         b.KeepKeys(b.Keys.Give("view.fit", KeyContext.View, K("Shift+M"), add: false));
         await Settle(windowB, b);
+        // Each holds the only record of what the other window gave: neither takes the other's place.
         var said = Said(b).Split(" | ").Where(t => t.Contains("were changed in another Swarf window too", StringComparison.Ordinal)).ToList();
-        Assert.Contains("to Shift+L", Assert.Single(said), StringComparison.Ordinal);
+        Assert.Equal(2, said.Count);
+        Assert.Contains(said, t => t.Contains("to Shift+J", StringComparison.Ordinal));
+        Assert.Contains(said, t => t.Contains("to Shift+L", StringComparison.Ordinal));
+        windowA.Close();
+        windowB.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_reset_that_meets_another_windows_keys_in_two_contexts_says_both_in_one_message()
+    {
+        var (windowA, a) = await Open();
+        var (windowB, b) = await Open();
+        b.KeepKeys(b.Keys.Give("help.welcome", KeyContext.View, K("Ctrl+Shift+F5"), add: true).Give("help.welcome", KeyContext.Everywhere, K("Ctrl+Shift+F6"), add: true));
+        a.TakeUpKeys();
+        a.KeepKeys(a.Keys.Give("help.welcome", KeyContext.View, K("Ctrl+Shift+F7"), add: true).Give("help.welcome", KeyContext.Everywhere, K("Ctrl+Shift+F8"), add: true));
+        b.KeepKeys(b.Keys.Reset("help.welcome")); // B never saw A's
+        await Settle(windowB, b);
+        var said = Assert.Single(Said(b).Split(" | "), t => t.Contains("another Swarf window too", StringComparison.Ordinal));
+        Assert.Contains("in the view were changed in another Swarf window too, to", said, StringComparison.Ordinal);
+        Assert.Contains("Ctrl+Shift+F7", said, StringComparison.Ordinal);
+        Assert.Contains("everywhere were changed in another Swarf window too, to", said, StringComparison.Ordinal);
+        Assert.Contains("Ctrl+Shift+F8", said, StringComparison.Ordinal);
         windowA.Close();
         windowB.Close();
     }

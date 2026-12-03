@@ -407,35 +407,41 @@ public sealed partial class MainView
         SaySaved();
     }
 
+    // One conflict in words, without what to do about it; the context named even where it is everywhere, when the
+    // command met another window's keys in more than one.
+    private string Conflict(KeyConflict c, bool several)
+    {
+        var where = c.Context == KeyContext.Everywhere ? several ? " everywhere" : "" : $" in {KeyTable.Said(c.Context)}";
+        return c.Kind switch
+        {
+            KeyConflictKind.Replaced =>
+                $"{KeyTitle(c.Command)}'s keys{where} were changed in another Swarf window too, to {KeysSaid(c.Before)}; the change made here, later, " +
+                $"replaces that, so it has {KeysSaid(c.Now)}.",
+            KeyConflictKind.Superseded when c.Chord is { } chord =>
+                $"Your {chord.Label(_labels)} for {KeyTitle(c.Command)}{where}, which couldn't be saved, was given to {KeyTitle(c.Taker!)} in another Swarf " +
+                $"window, later, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)}.",
+            KeyConflictKind.Superseded =>
+                $"Your change to {KeyTitle(c.Command)}'s keys{where}, which couldn't be saved, was replaced by another Swarf window's, made later, so it " +
+                $"has {KeysSaid(c.Now)} (yours: {KeysSaid(c.Before)}).",
+            KeyConflictKind.Taken =>
+                $"{KeyTitle(c.Command)} was given {c.Chord!.Label(_labels)}{where} in another Swarf window; given here to {KeyTitle(c.Taker!)}, later, it is " +
+                $"{KeyTitle(c.Taker!)}'s, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)} (it had {KeysSaid(c.Before)}).",
+            _ => $"{KeyTitle(c.Command)}'s keys{where} aren't as set here ({KeysSaid(c.Before)}): with keys changed in another Swarf window, it has " +
+                 $"{KeysSaid(c.Now)}.",
+        };
+    }
+
     // Wrong must be loud: where another Swarf window changed what this one just changed, this one's, made later, wins,
     // and what it replaced is said, so the maker can set it again.
-    private readonly Dictionary<string, string> _conflictSaid = new(StringComparer.Ordinal);
-
     private void SayKept(KeyKeeping kept)
     {
-        foreach (var c in kept.Conflicts)
+        // One message for a command, naming each context where it met another window's keys, with what it had and has:
+        // never one taking the place of another, as each may hold the only record of the other window's keys.
+        foreach (var conflicts in kept.Conflicts.GroupBy(c => c.Command))
         {
-            var where = c.Context == KeyContext.Everywhere ? "" : $" in {KeyTable.Said(c.Context)}";
-            var said = c.Kind switch
-            {
-                KeyConflictKind.Replaced =>
-                    $"{KeyTitle(c.Command)}'s keys{where} were changed in another Swarf window too, to {KeysSaid(c.Before)}; the change made here, later, " +
-                    $"replaces that, so it has {KeysSaid(c.Now)}. Keys and navigation… in the palette changes it again.",
-                KeyConflictKind.Superseded when c.Chord is { } chord =>
-                    $"Your {chord.Label(_labels)} for {KeyTitle(c.Command)}{where}, which couldn't be saved, was given to {KeyTitle(c.Taker!)} in another Swarf " +
-                    $"window, later, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)}. Keys and navigation… in the palette changes it again.",
-                KeyConflictKind.Superseded =>
-                    $"Your change to {KeyTitle(c.Command)}'s keys{where}, which couldn't be saved, was replaced by another Swarf window's, made later, so it " +
-                    $"has {KeysSaid(c.Now)} (yours: {KeysSaid(c.Before)}). Keys and navigation… in the palette changes it again.",
-                KeyConflictKind.Taken =>
-                    $"{KeyTitle(c.Command)} was given {c.Chord!.Label(_labels)}{where} in another Swarf window; given here to {KeyTitle(c.Taker!)}, later, it is " +
-                    $"{KeyTitle(c.Taker!)}'s, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)} (it had {KeysSaid(c.Before)}). Keys and navigation… in the palette changes it again.",
-                _ => $"{KeyTitle(c.Command)}'s keys{where} aren't as set here ({KeysSaid(c.Before)}): with keys changed in another Swarf window, it has " +
-                     $"{KeysSaid(c.Now)}. Keys and navigation… in the palette lists them.",
-            };
-            // One at a time for a command: a later conflict on it replaces what was said of the earlier.
-            ShowMessage(said, error: false, warning: true, waits: true, replacing: _conflictSaid.GetValueOrDefault(c.Command));
-            _conflictSaid[c.Command] = said;
+            var several = conflicts.Count() > 1;
+            ShowMessage(string.Join(" ", conflicts.Select(c => Conflict(c, several))) + " Keys and navigation… in the palette changes it again.",
+                        error: false, warning: true, waits: true);
         }
 
         if (kept.SetReplaced is { } set)
