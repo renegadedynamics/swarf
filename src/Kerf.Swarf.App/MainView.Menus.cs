@@ -72,11 +72,17 @@ public sealed partial class MainView
         "Splice the node up", "Splice the node down", "Splice the node into the block above", "Splice the node out of its block",
     ];
 
+    /// <summary>The rest of the model's toggle (E3), as the palette and the menus call it.</summary>
+    internal const string RestTitle = "The rest of the model: Ghosted or Hidden";
+
+    /// <summary>How ghosts look, as the palette and the menus call it.</summary>
+    internal const string GhostLookTitle = "How ghosts look…";
+
     /// <summary>The view's own menu, over empty space.</summary>
     internal static readonly string[][] ViewOwnMenu =
     [
         ["Fit the model in the view", "Fit the selection in the view", "Level the view", "Previous view", "Next view"],
-        ["Orthographic or perspective", "Hidden edges dashed, or not", "The rest of the model, shown or hidden", "Show all faces and shapes", "Hide or show what's picked"],
+        ["Orthographic or perspective", "Hidden edges dashed, or not", RestTitle, GhostLookTitle, "Show all faces and shapes", "Hide or show what's picked"],
         ["Section, on or off", "Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
         ["Print checks: will it print?", CheckFitTitle],
     ];

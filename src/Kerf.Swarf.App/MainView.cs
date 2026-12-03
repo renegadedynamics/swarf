@@ -70,7 +70,7 @@ public sealed partial class MainView : UserControl
         _graph.Keys = _names;
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
-        var inspector = _inspector = new Inspector(store, Model.Measures, Model.BodiesPanel)
+        var inspector = _inspector = new Inspector(store, Model.Measures, Model.SidebarPanels)
         {
             OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow, AskHandle = (node, parameter) => Model.AskHandle(node, parameter),
