@@ -1269,9 +1269,10 @@ checked over every kept file, and exported code refuses and warns where the app 
   Swarf, listed in the header, not checked at other values:* the Hole's seat (`swarf.hole-shoulder`,
   `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1, a split or
   an Extrude through that does nothing a maker means, a pattern's copy that misses (`swarf.intersect-missed` and kin),
-  nothing chosen, a chamfer not square, a selection picked by number (`swarf.picked-by-number`) (since 23 November 2026 every
-  selection is checked against what it remembers, and since 3 December 2026 each call's and each pass's against its own
-  case: `swarf.selection-changed` is no longer on this list). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
+  nothing chosen, a chamfer not square, and a selection picked by number (`swarf.picked-by-number`). Since 23 November
+  2026 every selection is checked against what it remembers, and since 3 December 2026 each call's and each pass's
+  against its own case, so `swarf.selection-changed` is no longer on this list; a selection of nothing throws
+  `swarf.selects-nothing` in Swarf's words, as the node fails (`NothingSelected`, in `Expectation.cs`). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
   `swarf.bad-path`), a loop's condition not a yes or no, a sweep's path. The rest are the graph's own checks of its
   shape (a node below, a function's preview, a version, too deep), which the export refuses or C# can't reach. Each is
   said in the roadmap's known faults.
@@ -1293,7 +1294,9 @@ doesn't"). A program that selects now carries the comparison, about 1,300 lines 
 *Changed* (*proposed*, 3 December 2026, `feat/export-checks-each-call`): **the exported code checks each call and each
 pass against its own case, as the app does (C14).** The program keeps which instance it is in, by the very ways Swarf
 keys a selector's cases by: a call of a function whose body checks selections is written
-`Part big = Instance.Call("czfyvgxhxp", "big", () => Round(plate, 3));`, and a loop whose blocks do opens each pass with
+`Part big = Instance.Call("czfyvgxhxp", "big", () => Round(plate, 3));`, whose function's body begins
+`using var thisCall = Instance.Entered();` (so the call's arguments are worked out where the caller is, as Swarf works
+them out, and only its body is the call), and a loop whose blocks do opens each pass with
 `using var againPass = Instance.Pass("k3m2p0q9aa", "again", i);`; nothing else in the model changes, and a graph with no
 selector in a function or a loop reads as before. A selector in a body is written
 `Instance.Checked(shape.Edges()…, shape, Remembered.Selection2)`, its cases a table by way after the model (each named
@@ -1302,15 +1305,17 @@ the instance ("As big calls it in pass 3 of again: …"), `swarf.selection-chang
 `swarf.selection-not-remembered` where nothing is remembered for the instance or the code is in none Swarf knows (a body
 run from outside the model's own calls: never checked against another instance's case), or `swarf.selection-cases-full`
 beyond a full table, as the evaluator says each. A selection outside every block that remembers nothing warns
-`swarf.selection-not-remembered` as it runs too (`Instance.NothingRemembered`), as Swarf does. Each selection that
+`swarf.selection-not-remembered` as it runs too (`Instance.NothingRemembered`), as Swarf does. A selection of nothing,
+in a block or out, throws `swarf.selects-nothing`, as the node fails. Each selection that
 remembers nothing is said in a comment above its statement, not in a line of the header. A case kept as its instance was
 made (Swarf's "Not checked yet") is checked like any other, marked in its comment and listed in the header. The way is
-kept in an `AsyncLocal`, so a body a reader's edit runs on another thread keeps it. `Instance` is
+kept in an `AsyncLocal`, and so is what `Warned` keeps (no longer per thread), so a body a reader's edit runs on another
+thread keeps its way and says its warnings to the Build that started it. `Instance` is
 `Selection/Instance.cs`, compiled into Swarf and written into the program between its markers: Swarf's words for an
 instance (`Ways.Named`), its order of ways (`CaseMap.WayOrder`) and its not-remembered and cases-full warnings are that
 code, one copy for both. Held by `ExportCaseCheckTests`, whose sweep runs every kept model with a function or a loop, as
-kept and with every block's cases forgotten, and requires the same warnings for the same instances in Swarf and the
-program.
+kept and with every block's cases forgotten (every call and loop named by its id, so an instance is told by its way),
+and requires the same warnings for the same instances in Swarf and the program.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape

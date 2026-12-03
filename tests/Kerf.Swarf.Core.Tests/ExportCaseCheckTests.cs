@@ -135,6 +135,14 @@ public sealed class ExportCaseCheckTests
         Assert.Contains("Instance.Call(", program, StringComparison.Ordinal);
         var (_, code, _) = await Said(changed);
         Assert.StartsWith($"{BuiltIn.SelectionChanged}: As inner calls it as second calls it: ", Assert.Single(code), StringComparison.Ordinal);
+
+        // second/inner forgotten, while another key ends in inner (as a call of Round straight from the graph would be):
+        // the code warns for second/inner as Swarf does, never checking it against the case of its last call alone.
+        var cases2 = Cases(graph, body.Id);
+        var stray = Recased(graph, body.Id, c => c.Without(w => w == $"{second.Id.Value}/{inner.Id.Value}").With(inner.Id.Value, cases2[$"{second.Id.Value}/{inner.Id.Value}"]!));
+        var (_, strayCode, _) = await Said(stray);
+        Assert.StartsWith($"{BuiltIn.NotRemembered}: As inner calls it as second calls it: ", Assert.Single(strayCode), StringComparison.Ordinal);
+        await Agreeing(stray, 1);
     }
 
     [Fact]
@@ -225,6 +233,75 @@ public sealed class ExportCaseCheckTests
         Assert.StartsWith($"{BuiltIn.SelectionChanged}: As each calls it in pass 3 of again: ", Assert.Single(inCode), StringComparison.Ordinal);
     }
 
+    // ----- A call's arguments are the caller's (the review's MUST 1): worked out in the caller's instance, as Swarf does
+
+    [Fact]
+    public async Task A_selection_given_to_a_call_in_a_loop_is_checked_as_the_loops_pass_not_as_the_call()
+    {
+        // Ease(shape, edges) chamfers the edges it is given and selects its shape's top faces itself; a Repeat calls it with
+        // its own running block's top edges, selected in the call's argument, which is the pass's selection (again#k).
+        var looked = Selecting(BuiltIn.SelectFaces, new Input("shape"), ".GroupBy(Axis.Z).Last()").Named("looked");
+        var eased = Node("op.chamfer", ("edges", new Input("edges")), ("length", Mm(0.5))).Named("eased");
+        var ease = new Function("fn.ease", "Ease", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("edges", ValueKind.Edges)),
+            SchematiqList.Create(looked, eased));
+        var block = Box(40, 30, 20).Named("block");
+        var loop = Node(Flow.Repeat, ("count", Plain(2)), ("from", Ref(block))).Named("again");
+        var argument = Select(BuiltIn.SelectEdges, Ref(loop), ".GroupBy(Axis.Z).Last()");
+        var each = Graphs.Node.Create("fn.ease", 1, ("shape", Ref(loop)), ("edges", argument)).Named("each");
+        loop = loop.WithBlocks(Block.Of("body", each));
+        var graph = await Filled(Graph.Of(block, loop) with { Functions = SchematiqList.Create(ease) });
+        Assert.Equal(new[] { 0, 1 }.Select(p => $"{loop.Id.Value}#{p}"), SelectorPlace.In(graph.Find(each.Id)!.Node).Single().Selector.Cases.Ways);
+        var program = await Agreeing(graph, 0);
+        Assert.Contains("using var thisCall = Instance.Entered();", program, StringComparison.Ordinal);
+        // The argument's case for pass 2 unlike what it selects: named as the pass, never as the call.
+        var (_, code, _) = await Said(Recased(graph, each.Id, c => c.With($"{loop.Id.Value}#1", Other())));
+        Assert.StartsWith($"{BuiltIn.SelectionChanged}: In pass 2 of again: ", Assert.Single(code), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_recursive_call_checks_its_argument_at_the_level_that_gives_it()
+    {
+        // Peel(picked, n) chamfers the edges it is given and, while n > 0, peels again the top edges of what it made: that
+        // argument is selected at the level that calls, so its cases are the levels top and top/again, never one down.
+        var cut = Node("op.chamfer", ("edges", new Input("picked")), ("length", Mm(0.5))).Named("cut");
+        var less = Call("math.subtract", ("a", new Input("n")), ("b", Plain(1)));
+        var again = Graphs.Node.Create("fn.peel", 1, ("picked", Select(BuiltIn.SelectEdges, Ref(cut), ".GroupBy(Axis.Z).Last()")), ("n", less)).Named("again");
+        var more = Node(Flow.If, ("condition", Expression(new Input("n"), ">", Plain(0))), ("from", Ref(cut))).Named("more")
+            .WithBlocks(Block.Of("then", again), Block.Of("else"));
+        var peel = new Function("fn.peel", "Peel", SchematiqList.Create(new FunctionInput("picked", ValueKind.Edges), new FunctionInput("n", ValueKind.Number, Dimension.None)),
+            SchematiqList.Create(cut, more));
+        var block = Box(40, 30, 20).Named("block");
+        var top = Graphs.Node.Create("fn.peel", 1, ("picked", Select(BuiltIn.SelectEdges, Ref(block), ".GroupBy(Axis.Z).Last()")), ("n", Plain(2))).Named("top");
+        var graph = await Filled(Graph.Of(block, top) with { Functions = SchematiqList.Create(peel) });
+        Assert.Equal(new[] { top.Id.Value, $"{top.Id.Value}/{again.Id.Value}" }, Cases(graph, again.Id).Ways);
+        await Agreeing(graph, 0);
+        // The level top's case unlike what it selects: Swarf warns as top calls it, and so must the code (before, it checked
+        // each level against the level below's case, and never against top's).
+        var (_, code, _) = await Said(Recased(graph, again.Id, c => c.With(top.Id.Value, Other())));
+        Assert.StartsWith($"{BuiltIn.SelectionChanged}: As top calls it: ", Assert.Single(code), StringComparison.Ordinal);
+        await Agreeing(Recased(graph, again.Id, c => c.With(top.Id.Value, Other())), 1);
+    }
+
+    // ----- A selection of nothing errs as Swarf errs (the review's MUST 2)
+
+    [Fact]
+    public async Task A_shell_whose_openings_select_nothing_in_a_loop_fails_as_in_Swarf()
+    {
+        var block = Box(40, 30, 20).Named("block");
+        var loop = Node(Flow.Repeat, ("count", Plain(1)), ("from", Ref(block))).Named("again");
+        var hollow = Node("op.shell", ("openings", Select(BuiltIn.SelectFaces, Ref(loop), ".Where(GeomType.Cylinder)")), ("thickness", Mm(1))).Named("hollow");
+        loop = loop.WithBlocks(Block.Of("body", hollow));
+        var graph = Graph.Of(block, loop);
+        var results = await new Evaluator().Evaluate(graph, Token);
+        Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(results[hollow.Id]).Code);
+        var built = ExportSweep.Build([CSharpExport.Export(graph, results: results)], new List<IReadOnlyList<string>>());
+        Assert.Equal("swarf.selects-nothing", ExportSweep.CodeOf(Assert.IsAssignableFrom<Exception>(built[0])));
+        // Outside every block too, remembered or not: one rule.
+        var plain = Graph.Of(block, Node("op.shell", ("openings", Select(BuiltIn.SelectFaces, Ref(block), ".Where(GeomType.Cylinder)")), ("thickness", Mm(1))));
+        var plainBuilt = ExportSweep.Build([CSharpExport.Export(plain)], new List<IReadOnlyList<string>>());
+        Assert.Equal("swarf.selects-nothing", ExportSweep.CodeOf(Assert.IsAssignableFrom<Exception>(plainBuilt[0])));
+    }
+
     [Fact]
     public async Task A_selector_with_no_case_says_so_beside_it_and_warns_each_instance()
     {
@@ -285,6 +362,13 @@ public sealed class ExportCaseCheckTests
             if (kept.Functions.Count == 0 && !kept.EveryNode().Any(n => Ways.IsLoop(n.Operation)))
             {
                 continue;
+            }
+
+            // Every call and loop named by its id, on both sides, so an instance is told by its way, never by a name two
+            // instances might share.
+            foreach (var node in kept.EveryNode().Where(n => Ways.IsLoop(n.Operation) || kept.Function(n.Operation) is not null).ToList())
+            {
+                kept = kept.Replace(kept.Find(node.Id)!.Node.WithName("w" + node.Id.Value));
             }
 
             var forgotten = kept;
@@ -363,49 +447,73 @@ public sealed class ExportCaseCheckTests
         var said = Assert.Single(Warnings(() => Instance.Checked(edges, shape, cases)));
         Assert.Equal(BuiltIn.NotRemembered, said.Code);
         Assert.StartsWith("Outside the model's own calls and passes", said.Said, StringComparison.Ordinal);
-        Assert.Empty(Warnings(() => Instance.Call("c1", "c", () => Instance.Checked(edges, shape, cases))));
+        Assert.Empty(Warnings(() => Instance.Call("c1", "c", () => { using var entered = Instance.Entered(); return Instance.Checked(edges, shape, cases); })));
+        // A body entered with no call being made (a maker's own call of the function) is in no instance Swarf knows.
+        Assert.StartsWith("Outside", Assert.Single(Warnings(() => { using var entered = Instance.Entered(); Instance.Checked(edges, shape, cases); })).Said, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void The_way_follows_a_body_run_on_another_thread()
+    public void The_way_and_the_warnings_follow_a_body_run_on_another_thread()
     {
-        // AsyncLocal: a thread started in a call's pass keeps that way (a [ThreadStatic] or ThreadLocal way would be lost
-        // there, and the body checked as outside every call). A thread of its own, never a pool task a wait could run inline.
+        // Both kept with the flow of the work (AsyncLocal): a thread started in a call's pass keeps the call's way, and what
+        // it warns of reaches the list the work began, without beginning one of its own.
         var (edges, shape, expect) = Plate();
         var cases = new Instance.Cases("edges") { ["c1/L#0"] = expect };
         var caller = Environment.CurrentManagedThreadId;
-        var (ran, count) = (caller, -1);
-        Instance.Call("c1", "c", () =>
+        var ran = caller;
+        void OnAnotherThread(Action body)
         {
-            using var pass = Instance.Pass("L", "loop", 0);
             var other = new Thread(() =>
             {
                 ran = Environment.CurrentManagedThreadId;
-                // Warned keeps a thread's own warnings: begun here so this thread's are seen.
-                Warned.Begin();
-                Instance.Checked(edges, shape, cases);
-                count = Warned.Said.Count;
+                body();
             });
             other.Start();
             other.Join();
+        }
+
+        // Its own case: nothing said.
+        Assert.Empty(Warnings(() => Instance.Call("c1", "c", () =>
+        {
+            using var entered = Instance.Entered();
+            using var pass = Instance.Pass("L", "loop", 0);
+            OnAnotherThread(() => Instance.Checked(edges, shape, cases));
             return 0;
-        });
+        })));
         Assert.NotEqual(caller, ran);
-        Assert.Equal(0, count);
-        // And the way is let go after: outside again, it warns.
-        Assert.Single(Warnings(() => Instance.Checked(edges, shape, cases)));
+        // Pass 2, which remembers nothing: said, on the list the work began.
+        var said = Assert.Single(Warnings(() => Instance.Call("c1", "c", () =>
+        {
+            using var entered = Instance.Entered();
+            using var pass = Instance.Pass("L", "loop", 1);
+            OnAnotherThread(() => Instance.Checked(edges, shape, cases));
+            return 0;
+        })));
+        Assert.Equal(BuiltIn.NotRemembered, said.Code);
+        Assert.StartsWith("In pass 2 of loop as c calls it: ", said.Said, StringComparison.Ordinal);
+        // And the way is let go after: outside again, it warns as outside.
+        Assert.StartsWith("Outside", Assert.Single(Warnings(() => Instance.Checked(edges, shape, cases))).Said, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_selection_of_nothing_is_left_to_Swarfs_error_and_warns_nothing_here()
+    public void A_selection_of_nothing_is_refused_as_Swarf_refuses_it()
     {
-        // Swarf says swarf.selects-nothing, an error, never these warnings (problems/model-edge-gone found it).
+        // Swarf says swarf.selects-nothing, an error (the review's MUST 2): so does the code, in every one of its checks.
         var (_, shape, expect) = Plate();
         var none = new ShapeList<Edge>([]);
         var cases = new Instance.Cases("edges") { ["c1"] = expect };
-        Assert.Empty(Warnings(() => Instance.Checked(none, shape, cases)));
-        Assert.Empty(Warnings(() => Instance.Call("c2", "c", () => Instance.Checked(none, shape, cases))));
-        Assert.Empty(Warnings(() => Instance.NothingRemembered(none, "edges")));
+        foreach (var check in new Action[]
+                 {
+                     () => Instance.Checked(none, shape, cases),
+                     () => Instance.Call("c1", "c", () => { using var entered = Instance.Entered(); return Instance.Checked(none, shape, cases); }),
+                     () => Instance.NothingRemembered(none, "edges"),
+                     () => Expectation.Checked(none, shape, expect, "edges"),
+                 })
+        {
+            var refused = Assert.Throws<Refused>(check);
+            Assert.Equal("swarf.selects-nothing", refused.Code);
+            Assert.Equal("These edges are none: the selector selects nothing.", refused.Said);
+        }
     }
 
     [Fact]

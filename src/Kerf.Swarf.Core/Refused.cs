@@ -230,8 +230,10 @@ public sealed record Warning(string Code, string Said);
 /// </summary>
 public static class Warned
 {
-    [System.ThreadStatic]
-    private static System.Collections.Generic.List<Warning>? s_said;
+    // What this Build has said: kept with the flow of the work, not with the thread it is on, as the way Instance keeps is,
+    // so a body a reader's edit runs on another thread (a Task, Parallel) says its warnings to the Build that started it.
+    // Locked as it is added to, as such bodies may add at once.
+    private static readonly System.Threading.AsyncLocal<System.Collections.Generic.List<Warning>?> Current = new();
 
     // How deep in a trial this thread's work is: its own, so a trial on one thread doesn't hide another's warnings (a
     // trial runs on the thread that asks it).
@@ -241,14 +243,37 @@ public static class Warned
     /// <summary>Whether this thread's work is a trial (<see cref="Trying"/>), whose warnings and doubts aren't the node's.</summary>
     public static bool InTrial => s_trialDepth > 0;
 
-    /// <summary>What was warned of in the last Build on this thread, in order.</summary>
-    public static System.Collections.Generic.IReadOnlyList<Warning> Said => s_said ?? [];
+    /// <summary>What was warned of in the last Build begun in this flow of work, in order.</summary>
+    public static System.Collections.Generic.IReadOnlyList<Warning> Said
+    {
+        get
+        {
+            if (Current.Value is not { } said)
+            {
+                return [];
+            }
+
+            lock (said)
+            {
+                return [.. said];
+            }
+        }
+    }
 
     /// <summary>Begins afresh, as Build does first.</summary>
-    public static void Begin() => s_said = [];
+    public static void Begin() => Current.Value = [];
 
     /// <summary>Keeps a warning, within a Build.</summary>
-    public static void Add(string code, string said) => s_said?.Add(new Warning(code, said));
+    public static void Add(string code, string said)
+    {
+        if (Current.Value is { } kept)
+        {
+            lock (kept)
+            {
+                kept.Add(new Warning(code, said));
+            }
+        }
+    }
 
     /// <summary>
     /// Where Kerf's warnings on a result the code goes on with are passed besides: in Swarf, to the node whose work this
@@ -305,9 +330,15 @@ public static class Warned
 
         foreach (var w in warnings)
         {
-            if (s_said is { } said && !System.Linq.Enumerable.Any(said, k => k.Code == w.Code.Value && k.Said == w.Message))
+            if (Current.Value is { } said)
             {
-                said.Add(new Warning(w.Code.Value, w.Message));
+                lock (said)
+                {
+                    if (!System.Linq.Enumerable.Any(said, k => k.Code == w.Code.Value && k.Said == w.Message))
+                    {
+                        said.Add(new Warning(w.Code.Value, w.Message));
+                    }
+                }
             }
         }
 

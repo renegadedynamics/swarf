@@ -33,20 +33,38 @@ public static class Instance
     /// <summary>A loop's pass in words, as Swarf names it: counted from 1.</summary>
     public static string PassWords(string loop, int pass) => $"in pass {pass + 1} of {loop}";
 
-    /// <summary>Runs a call of a function as the call node <paramref name="call"/> (its id) makes it, so the selections in its
-    /// body are checked against what Swarf remembers for this call.</summary>
+    // The call about to be entered: set by Call while the call's arguments are worked out, which are the caller's (Swarf
+    // works them out in the caller's instance, then enters the call), and taken by Entered as the function's body begins.
+    private static readonly System.Threading.AsyncLocal<(string Call, string Name)?> Calling = new();
+
+    /// <summary>Runs a call of a function as the call node <paramref name="call"/> (its id) makes it: its arguments are worked
+    /// out where the caller is, and its body, from <see cref="Entered"/>, as this call, so the selections in it are checked
+    /// against what Swarf remembers for this call.</summary>
     public static T Call<T>(string call, string name, System.Func<T> make)
     {
-        var was = Current.Value;
-        Current.Value = was is { } at ? ($"{at.Way}/{call}", $"{CallWords(name)} {at.Named}") : (call, CallWords(name));
+        var was = Calling.Value;
+        Calling.Value = (call, name);
         try
         {
             return make();
         }
         finally
         {
-            Current.Value = was;
+            Calling.Value = was;
         }
+    }
+
+    /// <summary>The first line of a function whose body checks selections: from here to the body's end the code is in the
+    /// call that <see cref="Call"/> is making, or in no instance Swarf knows where the function is called otherwise.</summary>
+    public static System.IDisposable Entered()
+    {
+        var was = Current.Value;
+        var calling = Calling.Value;
+        Calling.Value = null;
+        Current.Value = calling is not { } call ? null
+            : was is { } at ? ($"{at.Way}/{call.Call}", $"{CallWords(call.Name)} {at.Named}")
+            : (call.Call, CallWords(call.Name));
+        return new Left(was);
     }
 
     /// <summary>Enters a pass of the loop <paramref name="loop"/> (its id), until the result is disposed at the pass's end, so
@@ -96,15 +114,14 @@ public static class Instance
     /// A selection in a function's or a loop's body checked against what its selector remembers for the instance the code is
     /// in, as Swarf checks it: where it differs, Swarf's warning; where nothing is remembered for it, or the code is in no
     /// instance Swarf knows (a body run from outside the model's own calls), the warning that it can't be checked, never a
-    /// check against another instance's case. Each warning names the instance. The selection is given back as it is.
+    /// check against another instance's case. Each warning names the instance. The selection is given back as it is; one
+    /// of nothing is refused, as Swarf refuses it (swarf.selects-nothing).
     /// </summary>
     public static ShapeList<T> Checked<T>(ShapeList<T> selection, ModelShape shape, Cases cases) where T : IShape
     {
-        // A selection of nothing is Swarf's error (swarf.selects-nothing), never these warnings; what the code does with it
-        // is the step's own business.
         if (selection.Count == 0)
         {
-            return selection;
+            throw Selections.NothingSelected.Of(cases.What);
         }
 
         if (Current.Value is not { } at)
@@ -131,14 +148,15 @@ public static class Instance
     }
 
     /// <summary>A selection outside every function and loop whose selector remembers nothing: Swarf's warning, as Swarf
-    /// gives it, and the selection given back as it is.</summary>
+    /// gives it, and the selection given back as it is; one of nothing refused, as Swarf refuses it.</summary>
     public static ShapeList<T> NothingRemembered<T>(ShapeList<T> selection, string what) where T : IShape
     {
-        if (selection.Count > 0) // a selection of nothing is Swarf's error, not this warning
+        if (selection.Count == 0)
         {
-            Warned.Add(NotRemembered, NotRememberedWords(what));
+            throw Selections.NothingSelected.Of(what);
         }
 
+        Warned.Add(NotRemembered, NotRememberedWords(what));
         return selection;
     }
 

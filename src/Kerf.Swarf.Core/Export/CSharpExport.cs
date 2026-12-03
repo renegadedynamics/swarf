@@ -315,6 +315,8 @@ public static class CSharpExport
                 // A selector in a function's or a loop's body: what it selected for each call and pass (C14), by Swarf's way to
                 // it, each named as Swarf names it; where it holds the most a selector keeps, the last way it holds.
                 var cases = Writer.Ran(body.Cases);
+                // Full as the evaluator judges it, by every case it keeps (a function's defaults' among them). Its other test,
+                // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
                 remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects == Selects.Edges ? "edges" : "faces")}\"{full})");
@@ -339,7 +341,7 @@ public static class CSharpExport
 
         // Which call and pass the code is in, as Swarf keys its cases (C14), and the checks that read it: Swarf's own code.
         // By its entry points: "Instance." alone is also a word of Swarf's own source written above (a comparer's Instance).
-        if (Calls("Instance.Call(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases "))
+        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases "))
         {
             Nested("Kerf.Swarf.Core.Selection.Instance.cs", "Instance",
                 "Which call of a function and which pass of a loop the code is in, by the node ids Swarf keys a selector's cases by (C14), so each is checked against its own.");
@@ -925,6 +927,14 @@ public static class CSharpExport
             s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(MethodName(function.Name))
              .Append('(').Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
+            // A body that checks selections is the call Instance.Call is making (C14), from here: its arguments were worked
+            // out where the caller is, as Swarf works them out.
+            if (Leading(function.Id))
+            {
+                var entered = _taken.Contains("thisCall") ? Unique("thisCall", numberFirst: false) : "thisCall";
+                s.Append("        using var ").Append(entered).AppendLine(" = Instance.Entered();");
+            }
+
             s.Append(body);
             s.Append("        return ").Append(last.Expression).AppendLine(";");
             s.AppendLine("    }");
@@ -1520,9 +1530,9 @@ public static class CSharpExport
                     var b = Carry(Nodes(node.Block("else")?.Nodes ?? [], context with { Owners = ownerAsSeed }, other, inner), where);
                     shape = Unify(a.Shape, b.Shape, where);
                     body.Append(indent).Append("if (").Append(Arg("condition")).AppendLine(")");
-                    body.Append(indent).AppendLine("{").Append(then).Append(inner).Append(id).Append(" = ").Append(a.Expression).AppendLine(";");
+                    body.Append(indent).AppendLine("{").Append(then).Append(inner).Append(id).Append(" = ").Append(Assigned(a, shape)).AppendLine(";");
                     body.Append(indent).AppendLine("}").Append(indent).AppendLine("else");
-                    body.Append(indent).AppendLine("{").Append(other).Append(inner).Append(id).Append(" = ").Append(b.Expression).AppendLine(";");
+                    body.Append(indent).AppendLine("{").Append(other).Append(inner).Append(id).Append(" = ").Append(Assigned(b, shape)).AppendLine(";");
                     body.Append(indent).AppendLine("}");
                     break;
                 }
@@ -1671,6 +1681,14 @@ public static class CSharpExport
             new Dictionary<NodeId, string>(map) { [key] = value };
 
         private static string PassName(Context context) => context.Loops.Count switch { 0 => "i", 1 => "j", 2 => "k", var n => $"i{n}" };
+
+        // A branch's result as the variable it is given to is typed: cast where the exporter can't tell its kind (a function's
+        // own recursive call, typed object as it is written before the function's result is known) and the other branch
+        // tells the variable's, so C# takes it as the graph does (the review's N3).
+        private static string Assigned((string Expression, Shape Shape) branch, Shape to) =>
+            branch.Shape.Kind == ValueKind.Any && !branch.Shape.IsSelection && to.Kind != ValueKind.Any && TypeOf(to) is var type && type != "object"
+                ? $"({type}){branch.Expression}"
+                : branch.Expression;
 
         private static Shape Unify(Shape a, Shape b, string where) =>
             a.Kind == b.Kind ? a : b.Kind == ValueKind.Any ? a : a.Kind == ValueKind.Any ? b
@@ -2185,7 +2203,7 @@ public static class CSharpExport
                     }
                     else if (!inBlock)
                     {
-                        _notes.Add($"Swarf remembers nothing for what this selects, so it can't check it: it warns {BuiltIn.NotRemembered}, as Swarf does.");
+                        _notes.Add($"Swarf remembers nothing for what this selects, so it can't check it: where it selects anything, it warns {BuiltIn.NotRemembered}, as Swarf does.");
                         selected = $"Instance.NothingRemembered({selected}, \"{what}\")";
                     }
                     else
@@ -2193,7 +2211,7 @@ public static class CSharpExport
                         Remembered.Add((where, null, selector));
                         if (Ran(selector.Cases).Count == 0)
                         {
-                            _notes.Add($"Swarf remembers nothing for what this selects in any call or pass, so it can't check it: each warns {BuiltIn.NotRemembered}, as Swarf does.");
+                            _notes.Add($"Swarf remembers nothing for what this selects in any call or pass, so it can't check it: where it selects anything, each warns {BuiltIn.NotRemembered}, as Swarf does.");
                         }
 
                         selected = $"Instance.Checked({selected}, {shape}, Remembered.Selection{Remembered.Count})";

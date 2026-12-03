@@ -122,7 +122,14 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         Assert.True(counts["bracket.swarf"].Model <= 205 + 10, $"The bracket's model is {counts["bracket.swarf"].Model} lines.");
     }
 
-    private const string InstanceWay = "System.Threading.AsyncLocal<(string Way, string Named)?> Current = new();";
+    // The async-local values a program holds that are no test's: Instance's way and the call being made (C14), and what Warned
+    // keeps (C9), each with the flow of the work.
+    private static readonly string[] Flowing =
+    [
+        "System.Threading.AsyncLocal<(string Way, string Named)?> Current = new();",
+        "System.Threading.AsyncLocal<(string Call, string Name)?> Calling = new();",
+        "System.Threading.AsyncLocal<System.Collections.Generic.List<Warning>?> Current = new();",
+    ];
 
     private async Task NoPlumbing()
     {
@@ -147,8 +154,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
                 }
 
                 read++;
-                // Instance's way (C14) is the one async-local value a program holds, and it is no test's: it is passed over.
-                code = code.Replace(InstanceWay, "", StringComparison.Ordinal);
+                code = Flowing.Aggregate(code, (c, f) => c.Replace(f, "", StringComparison.Ordinal));
                 found.AddRange(plumbing.Where(w => code.Contains(w, StringComparison.Ordinal)).Select(w => $"{file}: {w}"));
             }
         }

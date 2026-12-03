@@ -507,10 +507,9 @@ public static partial class BuiltIn
 
             if (value.Count == 0)
             {
-                return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.")
-                {
-                    Try = $"Check the steps against the solid as it is now (the shape above may have changed), or pick the {what} again in the view.",
-                };
+                // In the words the exported code refuses it in (one copy).
+                var nothing = NothingSelected.Of(what);
+                return new ErrorValue(nothing.Code, nothing.Said) { Try = nothing.Try };
             }
 
             if (steps.Numbers is not { } numbers)
