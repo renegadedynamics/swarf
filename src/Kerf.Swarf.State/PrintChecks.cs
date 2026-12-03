@@ -245,6 +245,12 @@ public static class PrintChecks
         var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken,
                                         [.. marks.Select(m => (IReadOnlyList<ThreadPlace>)[.. m.Select(t => t.Place)])]);
         var traps = items.Select(i => Traps(s, (Part)i.Shape, missed)).ToList();
+        // A selection the parts are made from that isn't checked (C14): said, so nothing reads as checked against it.
+        if (Selectors.Unchecked(s, report.Node) is { } unsure)
+        {
+            missed.Add(unsure);
+        }
+
         return Report(report with { Unchecked = missed }, found, names, printer, traps, marks);
     }
 

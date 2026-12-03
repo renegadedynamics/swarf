@@ -664,3 +664,184 @@ internal sealed class HoleRow : EarlyModel
         yield return Dimension("the plate 6 → 8 thick", "plate", "height", "T", 8);
     }
 }
+
+/// <summary>
+/// The organiser bin with each compartment a call of a function, Pocket(target, x, y): its box, moved to the cell, cut
+/// from the target, and its floor's edges rounded, in the function's body (C14: each call remembers its own). Judged per
+/// call against the bin written out step by step (<see cref="Bin"/>).
+/// </summary>
+internal sealed class FunctionBin(int across, int deep) : EarlyModel
+{
+    private readonly Bin _plain = new(across, deep);
+
+    public override string Name => $"function-bin-{across}x{deep}";
+
+    public override P Start => _plain.Start;
+
+    public override EarlyModel Unrolled => _plain;
+
+    public override string FreshName(string step, P p) => step.StartsWith('p') && step.Length == 3 ? "f" + step[1..] : step;
+
+    private double Length(P p, int n) => n * p["pitch"] + (p["pitch"] - p["cw"]);
+
+    public override Graph Build(P p)
+    {
+        var (L, W, H) = (Length(p, across), Length(p, deep), p["H"]);
+        var base_ = Make.N("base", "part.box", ("length", Make.Mm(L)), ("width", Make.Mm(W)), ("height", Make.Mm(H)));
+        var corners = Make.N("corners", "op.fillet", ("edges", Make.Edges(base_, ".ParallelTo(Axis.Z)")), ("radius", Make.Mm(p["rc"])));
+        var box = Make.N("box", "part.box", ("length", Make.Mm(p["cw"])), ("width", Make.Mm(p["cw"])), ("height", Make.Mm(p["depth"] + 1)));
+        var at = Make.N("at", "op.move", ("shape", Make.Ref(box)), ("by", Literals.Vector(new Input("x"), new Input("y"), Make.Mm(p["floor"]))));
+        var cut = Make.N("cut", "op.cut", ("target", new Input("target")), ("tool", Make.Ref(at)));
+        var floor = Make.N("floor", "op.fillet", ("edges", Make.Edges(cut, [Make.MadeBy(cut), .. Make.Steps(".GroupBy(Axis.Z).First()")])), ("radius", Make.Mm(p["rf"])));
+        var pocket = new Function("fn.pocket", "Pocket",
+            [new FunctionInput("target", ValueKind.Part), new FunctionInput("x", ValueKind.Number, Core.Values.Dimension.Length), new FunctionInput("y", ValueKind.Number, Core.Values.Dimension.Length)],
+            [box, at, cut, floor]);
+        var nodes = new List<Node> { base_, corners };
+        var last = corners;
+        for (var j = 0; j < deep; j++)
+        {
+            for (var i = 0; i < across; i++)
+            {
+                var x = -L / 2 + (p["pitch"] - p["cw"]) + i * p["pitch"] + p["cw"] / 2;
+                var y = -W / 2 + (p["pitch"] - p["cw"]) + j * p["pitch"] + p["cw"] / 2;
+                var call = Node.Create(pocket.Id, 1, ("target", Make.Ref(last)), ("x", Make.Mm(x)), ("y", Make.Mm(y))).WithName($"p{i}{j}");
+                nodes.Add(call);
+                last = call;
+            }
+        }
+
+        nodes.Add(Make.N("lip", "op.chamfer", ("edges", Make.Edges(last, Make.Loop(last, ".GroupBy(Axis.Z).Last()", EdgeLoop.Outer))), ("length", Make.Mm(p["lc"]))));
+        return Make.Graph([.. nodes]) with { Functions = [pocket] };
+    }
+
+    public override IReadOnlyDictionary<string, Intent> Intents(P p)
+    {
+        var plain = _plain.Intents(p);
+        var intents = new Dictionary<string, Intent>(StringComparer.Ordinal) { ["corners:edges"] = plain["corners:edges"], ["lip:edges"] = plain["lip:edges"] };
+        for (var j = 0; j < deep; j++)
+        {
+            for (var i = 0; i < across; i++)
+            {
+                intents[$"floor:edges@p{i}{j}"] = plain[$"f{i}{j}:edges"];
+            }
+        }
+
+        return intents;
+    }
+
+    public override IEnumerable<Edit> Edits()
+    {
+        yield return Dimension("the base's corners 4 → 8 round", "corners", "radius", "rc", 8);
+        yield return Dimension("the base 25 → 22 tall", "base", "height", "H", 22);
+        yield return Delete("the base's corners' rounding deleted", "corners", "p00");
+        // Inside the function: every call's floor rounded more, each checked against its own.
+        yield return new Edit("the pockets' floors 1 → 1.5 round (in the function)", "body", "p00", g =>
+        {
+            var f = g.Function("fn.pocket")!;
+            var floor = f.Body.Single(n => n.Name == "floor");
+            return g.Replace(floor.WithArgument("radius", Make.Mm(1.5)));
+        }, Start.With("rf", 1.5));
+    }
+}
+
+/// <summary>
+/// A plate with a Repeat of square pockets cut along it, a pitch apart, each pocket's top edges bevelled in the loop's body
+/// (C14: each pass remembers its own), and the plate moved after. Judged per pass against the same written out step by step
+/// (<see cref="Pockets"/>).
+/// </summary>
+internal sealed class LoopedPlate : EarlyModel
+{
+    private readonly Pockets _plain = new();
+
+    public override string Name => "looped-plate";
+
+    public override P Start => _plain.Start;
+
+    public override EarlyModel Unrolled => _plain;
+
+    public override string FreshName(string step, P p) => step == "again" ? $"rim{(int)p["n"] - 1}" : step;
+
+    public override Graph Build(P p)
+    {
+        var plate = Make.N("plate", "part.box", ("length", Make.Mm(p["L"])), ("width", Make.Mm(p["W"])), ("height", Make.Mm(p["T"])));
+        var loop = Make.N("again", Flow.Repeat, ("count", Make.Plain(p["n"])), ("from", Make.Ref(plate)));
+        var x = new Call("math.add", 1, Node.Args(("a", Make.Mm(Pockets.X(p, 0))), ("b", new Call("math.multiply", 1, Node.Args(("a", Make.Mm(p["pitch"])), ("b", new LoopVariable(loop.Id)))))));
+        var square = Make.N("square", "part.box", ("length", Make.Mm(p["s"])), ("width", Make.Mm(p["s"])), ("height", Make.Mm(p["T"] + 2)));
+        var at = Make.N("at", "op.move", ("shape", Make.Ref(square)), ("by", Literals.Vector(x, Make.Mm(0), Make.Mm(-1))));
+        var cut = Make.N("cut", "op.cut", ("target", Make.Ref(loop)), ("tool", Make.Ref(at)));
+        var rim = Make.N("rim", "op.chamfer", ("edges", Make.Edges(cut, [Make.MadeBy(cut), .. Make.Steps(".GroupBy(Axis.Z).Last()")])), ("length", Make.Mm(p["mc"])));
+        loop = loop.WithBlocks(Block.Of("body", square, at, cut, rim));
+        var shift = Make.N("shift", "op.move", ("shape", Make.Ref(loop)), ("by", Literals.Vector(0, 0, 5)));
+        return Make.Graph(plate, loop, shift);
+    }
+
+    public override IReadOnlyDictionary<string, Intent> Intents(P p)
+    {
+        var plain = _plain.Intents(p);
+        var intents = new Dictionary<string, Intent>(StringComparer.Ordinal);
+        for (var k = 0; k < (int)p["n"]; k++)
+        {
+            intents[$"rim:edges@again#{k}"] = plain[$"rim{k}:edges"];
+        }
+
+        return intents;
+    }
+
+    private Edit Count(string label, int to) => new(label, "count", "again", g => g.Replace(g.Named("again")!.WithArgument("count", Make.Plain(to))), Start.With("n", to));
+
+    public override IEnumerable<Edit> Edits()
+    {
+        yield return Count("the loop's passes 3 → 1", 1);
+        yield return Count("the loop's passes 3 → 4", 4);
+        yield return Dimension("the plate 8 → 10 thick", "plate", "height", "T", 10);
+        yield return new Edit("the pockets 6 → 8 square (in the loop)", "body", "again", g =>
+        {
+            var square = g.Named("square")!;
+            return g.Replace(square.WithArgument("length", Make.Mm(8)).WithArgument("width", Make.Mm(8)));
+        }, Start.With("s", 8));
+    }
+}
+
+/// <summary><see cref="LoopedPlate"/> written out step by step: its oracle.</summary>
+internal sealed class Pockets : EarlyModel
+{
+    public override string Name => "pockets";
+
+    public override P Start { get; } = P.Of(("L", 80), ("W", 30), ("T", 8), ("s", 6), ("pitch", 15), ("n", 3), ("mc", 0.5));
+
+    public static double X(P p, int k) => -p["L"] / 2 + 15 + k * p["pitch"];
+
+    public override Graph Build(P p)
+    {
+        var plate = Make.N("plate", "part.box", ("length", Make.Mm(p["L"])), ("width", Make.Mm(p["W"])), ("height", Make.Mm(p["T"])));
+        var nodes = new List<Node> { plate };
+        var last = plate;
+        for (var k = 0; k < (int)p["n"]; k++)
+        {
+            var square = Make.N($"square{k}", "part.box", ("length", Make.Mm(p["s"])), ("width", Make.Mm(p["s"])), ("height", Make.Mm(p["T"] + 2)));
+            var at = Make.N($"at{k}", "op.move", ("shape", Make.Ref(square)), ("by", Literals.Vector(X(p, k), 0, -1)));
+            var cut = Make.N($"cut{k}", "op.cut", ("target", Make.Ref(last)), ("tool", Make.Ref(at)));
+            var rim = Make.N($"rim{k}", "op.chamfer", ("edges", Make.Edges(cut, [Make.MadeBy(cut), .. Make.Steps(".GroupBy(Axis.Z).Last()")])), ("length", Make.Mm(p["mc"])));
+            nodes.AddRange([square, at, cut, rim]);
+            last = rim;
+        }
+
+        nodes.Add(Make.N("shift", "op.move", ("shape", Make.Ref(last)), ("by", Literals.Vector(0, 0, 5))));
+        return Make.Graph([.. nodes]);
+    }
+
+    public override IReadOnlyDictionary<string, Intent> Intents(P p)
+    {
+        var intents = new Dictionary<string, Intent>(StringComparer.Ordinal);
+        for (var k = 0; k < (int)p["n"]; k++)
+        {
+            var x = X(p, k);
+            intents[$"rim{k}:edges"] = new(4, e => e.Type == GeomType.Line && e.FlatAt(2, p["T"]) && e.Within(0, x - p["s"] / 2, x + p["s"] / 2) && e.Within(1, -p["s"] / 2, p["s"] / 2),
+                $"pocket {k}'s top edges");
+        }
+
+        return intents;
+    }
+
+    public override IEnumerable<Edit> Edits() => [];
+}

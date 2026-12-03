@@ -204,6 +204,13 @@ public sealed partial class Inspector : UserControl
         }
 
         _parameters.Children.Add(title);
+        // Inside a loop or a function, or a loop or a call itself: which instance is shown, the others a click away, and
+        // remembering every one under a loop or a call (C14, the code review's MUST 1).
+        if (!S.Selection.Several && Instances(node) is { } instances)
+        {
+            _parameters.Children.Add(instances);
+        }
+
         // With several selected, the values they all share are shown once, written to all (Sharing).
         var shared = S.Selection.Several ? Sharing.Of(S, Registry).ToDictionary(v => v.Parameter.Name, StringComparer.Ordinal) : [];
         if (S.Selection.Several)
@@ -687,6 +694,65 @@ public sealed partial class Inspector : UserControl
 
     // ----- Properties of the result
 
+    /// <summary>
+    /// Which instance of a loop's or a function's body is shown, and the others reached (C14, the code review's MUST 1):
+    /// "Showing pass 3 of 5 of again", with Show pass buttons; "As c2 calls it"; and, on a loop's or a call's own node,
+    /// Remember every pass (or this call's selections), which says first what changed and asks before accepting it.
+    /// </summary>
+    private Control? Instances(Node node)
+    {
+        var panel = new StackPanel { Spacing = Tokens.SpaceXs, Name = "Instances" };
+        var isLoop = Core.Graphs.Ways.IsLoop(node.Operation);
+        var loop = isLoop ? node.Id
+            : Core.Graphs.Ways.Container(S.Graph, node.Id) is { } c && S.Graph.Find(new NodeId(c)) is { Node: var l } && Core.Graphs.Ways.IsLoop(l.Operation) ? l.Id
+            : (NodeId?)null;
+        if (loop is { } id && S.Passes.TryGetValue(id, out var count) && count > 0)
+        {
+            var shown = Commands.ShownPass(S, id) ?? count - 1;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS };
+            var words = Ui.Text($"Showing pass {shown + 1} of {count} of {Telling.Name(S.Graph, id)}", Tokens.TextSmall, Tokens.Muted);
+            words.Name = "Instances.pass";
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var before = Ui.Button("Show pass before", () => _store.Dispatch(st => Commands.ShowPass(st, id, -1)));
+            before.Name = "Instances.previous";
+            before.IsEnabled = shown > 0;
+            var after = Ui.Button("Show pass after", () => _store.Dispatch(st => Commands.ShowPass(st, id, +1)));
+            after.Name = "Instances.next";
+            after.IsEnabled = shown < count - 1;
+            row.Children.Add(words);
+            row.Children.Add(before);
+            row.Children.Add(after);
+            panel.Children.Add(row);
+        }
+        else if (Core.Graphs.Ways.Container(S.Graph, node.Id) is { } f && S.Graph.Function(f) is { } function && S.ShownInstances.TryGetValue(function.Id, out var way))
+        {
+            var words = Ui.Text($"Showing {function.Name} {Core.Graphs.Ways.Named(S.Graph, way)}", Tokens.TextSmall, Tokens.Muted);
+            words.Name = "Instances.call";
+            panel.Children.Add(words);
+        }
+
+        var call = S.Graph.Function(node.Operation) is not null;
+        if (isLoop || call)
+        {
+            var title = isLoop ? "Remember every pass" : "Remember this call's selections";
+            var summary = Commands.RememberingUnder(S, node.Id);
+            if (summary.Instances > 0)
+            {
+                var said = Ui.Text(summary.Words(S.Graph), Tokens.TextSmall, summary.Changed.Count > 0 ? Tokens.Warning : Tokens.Muted);
+                said.TextWrapping = TextWrapping.Wrap;
+                said.Name = "Instances.summary";
+                var remember = Ui.Button(summary.Changed.Count == 0 ? title : $"{title}, the {summary.Changed.Count} changed too",
+                    () => _store.Dispatch(st => Commands.RememberUnder(st, node.Id).State));
+                remember.Name = "Instances.remember";
+                remember.HorizontalAlignment = HorizontalAlignment.Left;
+                panel.Children.Add(said);
+                panel.Children.Add(remember);
+            }
+        }
+
+        return panel.Children.Count == 0 ? null : panel;
+    }
+
     private void BuildProperties()
     {
         _properties.Children.Clear();
@@ -896,7 +962,7 @@ public sealed partial class Inspector : UserControl
         // Its number in the one list the view numbers its marks by: this very place, the first time it's given a row.
         var index = Enumerable.Range(0, _places.Count).FirstOrDefault(i => ReferenceEquals(_places[i].Place, place) && _places[i].Kind == kind && !_placed.Contains(i), -1);
         _placed.Add(index);
-        var colour = kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning;
+        var colour = kind == ProblemKind.Error ? Tokens.Error : kind == ProblemKind.Note ? Tokens.Muted : Tokens.Warning;
         Control swatch = place.Source is PlaceSource.Given or PlaceSource.WasSelected
             ? new StackPanel // dashed, as the view draws it, and quieter
             {
@@ -962,7 +1028,7 @@ public sealed partial class Inspector : UserControl
         {
             // A grave warning (a check that met a bug in Kerf) is shown as an error is, its node's result kept.
             Problem(NodeText.Counted(warning.Message, warning.Count), warning.Grave ? Tokens.Error : Tokens.Warning, warning.Grave ? "Result.graveWarning" : "Result.warning",
-                    warning.Try, warning.Where, warning.Detail, false, ProblemKind.Warning, () => ProblemText.Of(warning));
+                    warning.Try, warning.Where, warning.Detail, false, warning.Note ? ProblemKind.Note : ProblemKind.Warning, () => ProblemText.Of(warning));
             // The answers act on a List's item; a call says where its body's List is, and is answered there (its warning's
             // Try), as an answer in a body changes every call of the function.
             if (warning.Code == PartAgain.Code && PartAgain.RunOf(S.Graph, _store.Registry, node.Id) is not null)

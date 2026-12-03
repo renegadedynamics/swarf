@@ -481,8 +481,8 @@ and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait t
   November 2026) that every node of a List stays an item: such a List is now also warned of for as long as it holds the
   part twice (`swarf.part-again`, C8), and Edit it in place answers it wherever the part can leave the List.
 - Exported C# checks a selection against what it remembered only outside a function's body and a loop's (C9, 23
-  November 2026): there the app checks the function's reference case or the loop's remembered pass, which the code can't
-  tell apart; its header says so.
+  November 2026): there the app checks each call and each pass against its own case (C14), which the code can't tell
+  apart; its header says so, and says too where a selection remembers nothing.
 - Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
   to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
   axis and a selector Kerf can't follow throw Kerf's words where the app says `swarf.drawing` and `swarf.bad-selector`;
@@ -1092,26 +1092,18 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
     said on the step, or (c) silently wrong against an oracle apart from Swarf's selection code; any (c) not listed as
     known fails it. The seven silent steps it found, made from a step whose selection changed, say so since
     `fix/a-changed-selection-travels` (C14, C24, 2 December 2026), and the oracle now judges each edit again as the maker
-    leaves it, every right changed selection remembered. *Known, D6's limit, outside the suite:* a function's call other
-    than its reference call, whose body's selection changed for its own inputs, says nothing below it (only the reference
-    case is remembered and checked), nor does any call of a function whose inputs all have defaults. *Known, loud:* a
-    reference call inside a loop raises on every pass, so a pass with other inputs can say "Made from …" falsely.
-  - **A selection that can't be checked doesn't travel** (found 2 December 2026 by `fix/a-changed-selection-travels`;
-    *decided* by the owner, 3 December 2026: **it travels**, under words and a code of its own, as wrong must be loud; a
-    lane before 1.0). `swarf.selection-pass-not-run`: a Repeat lowered from 3 passes to 1 whose body's
-    fillet was remembered at pass 2 says, at the fillet, that it can't be checked; a chamfer after the loop says nothing,
-    though it may be made from the wrong edges. `swarf.selection-unchecked`: a function whose first call sits in a branch
-    not taken has a body that can't be checked, said on the body's nodes in its preview; nothing made from any call says
-    so. Making them travel needs words and a code of their own for a carrier ("can't be checked" isn't "changed"), and
-    the second is added by the store after evaluation, outside the evaluator's travelling. The early edits have no loop
-    or function edits, so how much they would spread isn't measured.
-  - **A call other than a function's reference call is never checked** (D6, found the same day; *decided* by the owner,
-    3 December 2026: **a remembered case per call**, every call checked against its own, its preview showing its own
-    warnings; a lane before 1.0, with the one above). A function Round called twice, first on a 30 mm box and then on a 60 mm one: its body's fillet is
-    remembered from the first call, so only that call is checked and raises "Made from a Fillet in Round, as … calls it";
-    if the second call's fillet selects the wrong edges for its own input, nothing made from it says so, and the
-    in-app preview of that call shows the reference case's warning, not its own. Checking every call needs a remembered
-    case per call, or a rule that holds for any input.
+    leaves it, every right changed selection remembered. D6's limits (a call other than the reference call never
+    checked, a reference call in a loop raising on every pass) are gone with per-pass and per-call memory
+    (`fix/every-call-checked`, 3 December 2026).
+  - **A selection that can't be checked travels, and every pass and call is checked against its own case** (*built*,
+    3 December 2026, `fix/every-call-checked`; the owner's decisions and rulings of 3 December, C14, C24). Each pass of a
+    loop and each call of a function, and each call within a pass, remembers what its selectors selected for itself
+    (`"cases"`, draft 35), is checked against that, and says it there; a fresh call or pass is filled from the run that
+    reaches it and noted "Not checked yet" until remembered; copies inherit. With that, `swarf.selection-pass-not-run` and
+    `swarf.selection-unchecked` no longer arise and are retired; an instance beyond the most a selector keeps can't be
+    checked, says so, and travels (`swarf.made-from-unchecked-selection`). Measured: a Repeat of 1,000 passes against
+    one of 4,000 (`PerCaseStateTests`): filled, remembered all, and saved and opened, each within the 8× budget; 0.87 MB
+    and 3.5 MB of file. *Not yet:* the early edits' loop and function models (FunctionBin, LoopedPlate), for the spread.
   - **Speed budgets in CI**, once CI returns: a rebuild of 100 steps, opening the 54 MB wing, orbiting, and the browser's
     first frame. The budgets are the owner's to approve. *Measured locally, 2 December 2026* (`SWARF_SPEED=1`: the App
     tests' `SpeedTests` and the viewer's `OrbitSpeedTests`, reporting without asserting); the browser's first frame

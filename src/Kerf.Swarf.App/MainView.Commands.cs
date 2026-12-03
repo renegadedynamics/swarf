@@ -6,6 +6,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
 using ExportSettings = Kerf.Swarf.Core.Values.ExportSettings;
 using PrintSettings = Kerf.Swarf.Core.Values.PrintSettings;
 
@@ -193,6 +194,29 @@ public sealed partial class MainView
                 Description: "Switches it back on: the model is worked out with it again, as it was, and what was off with it comes back. With several selected, all of them.", Command: "node.unsuppress")
             {
                 Asks = () => selected is null ? "Nothing is selected to switch back on: select a suppressed node first." : Asked(st => Commands.Suppress(st, st.SelectedInOrder, false)),
+            },
+            // Each pass and call (C14, the code review's MUST 1): another pass of the loop the node is in shown, and every
+            // instance under a loop or a call remembered, which, where any changed, is done from the inspector, after saying what.
+            new("Show the pass after", "View", Icons.ArrowRight, () => Store.Dispatch(st => st.Selected is { } n ? Commands.ShowPass(st, n, +1) : st),
+                Description: "Inside a loop, or on it: shows the loop's next pass, its results, selections and warnings, as if it were the last.", Command: "pass.next")
+            {
+                Unavailable = PassUnavailable(),
+            },
+            new("Show the pass before", "View", Icons.ArrowLeft, () => Store.Dispatch(st => st.Selected is { } n ? Commands.ShowPass(st, n, -1) : st),
+                Description: "Inside a loop, or on it: shows the loop's pass before the one shown.", Command: "pass.previous")
+            {
+                Unavailable = PassUnavailable(),
+            },
+            new("Show each loop's last pass", "View", Icons.ArrowRight, () => Store.Dispatch(st => Commands.Show(st, null)),
+                Description: "Shows every loop's last pass again, and each function previewed as chosen.", Command: "pass.last")
+            {
+                Unavailable = state.Showing is null ? "Each loop's last pass is shown already." : null,
+            },
+            new("Remember every pass or call", "Edit", Icons.Circle, () => Store.Dispatch(st => st.Selected is { } n ? Commands.RememberUnder(st, n).State : st),
+                Description: "On a loop or a call: remembers what every pass, or the call's body, selects now, so each warns only if it changes again. " +
+                             "Where any of them changed, it says which in the inspector first, and is done from there.", Command: "node.remember-all")
+            {
+                Unavailable = RememberAllUnavailable(),
             },
             // The key's own command (Ctrl+E): one binding of a toggle, which the two entries above are the states of, so a
             // key moved moves both (KeyTable.Follows).
@@ -876,4 +900,30 @@ public sealed partial class MainView
         new("Chat with Claude", "Assistants", Icons.Sparkles, ToggleChat, Command: "chat.open"),
         new("Showcase: watch Claude design a link (a recording)", "Assistants", Icons.Sparkles, () => Ui.Observe(ShowcaseAsync()), Command: "chat.showcase"),
     ];
+
+    // Why the selected node has no pass to step to: none selected, not in or on a loop, or the loop not worked out yet.
+    private string? PassUnavailable()
+    {
+        var s = Store.State;
+        return s.Selected is not { } n ? "Select a node in a loop, or the loop, first."
+            : Ways.IsLoop(s.Graph.Find(n)?.Node.Operation ?? "") || Ways.Container(s.Graph, n) is { } c && Ways.IsLoop(s.Graph.Find(new NodeId(c))?.Node.Operation ?? "")
+                ? null
+                : "The selected node isn't in a loop, nor one.";
+    }
+
+    // Why every instance under the selected node can't be remembered from here: not a loop or a call, nothing worked out,
+    // or some changed, which the inspector says before remembering them (C14, the code review's MUST 1).
+    private string? RememberAllUnavailable()
+    {
+        var s = Store.State;
+        if (s.SelectedNode is not { } node || !(Ways.IsLoop(node.Operation) || s.Graph.Function(node.Operation) is not null))
+        {
+            return "Select a loop or a call of a function first.";
+        }
+
+        var summary = Commands.RememberingUnder(s, node.Id);
+        return summary.Instances == 0 ? "Nothing under it is worked out yet."
+            : summary.Changed.Count > 0 ? $"{summary.Changed.Count} of them changed: the inspector says which, and remembers them all from there, once you have looked."
+            : null;
+    }
 }

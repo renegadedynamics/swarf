@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 34;
+    public const int Draft = 35;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -670,57 +670,25 @@ public static partial class GraphFile
         else
         {
             w.WriteStartObject("expect");
-            w.WriteNumber("count", expect.Count);
-            w.WriteStartArray("types");
-            foreach (var type in expect.Types)
-            {
-                w.WriteStringValue(type);
-            }
+            WriteExpectation(w, expect);
+            w.WriteEndObject();
+        }
 
-            w.WriteEndArray();
-            // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
-            // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
-            // own, so 256 elements cost 256 lines.
-            if (expect.Shape is { } shape)
+        // Inside a loop's or a function's body, what it selected for each instance, by way (C14, 3 December 2026), in the
+        // map's own order (a pass by its number), so the file is stable; left out where there is none.
+        if (!selector.Cases.IsEmpty)
+        {
+            w.WriteStartObject("cases");
+            foreach (var (way, entry) in selector.Cases.Entries)
             {
-                w.WritePropertyName("shape");
-                // {"centre": […], "size": […], "mean": […]}: two levels.
-                w.WriteRawValue(() => expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape), 2);
-            }
-
-            if (expect.Elements is { } elements)
-            {
-                w.WriteStartArray("elements");
-                foreach (var e in elements)
+                w.WriteStartObject(way);
+                WriteExpectation(w, entry.Expect);
+                if (entry.AsMade)
                 {
-                    // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
-                    // before a raw one.
-                    // {"type": …, "at": […], …, "facing": [[…], …]}: three levels.
-                    w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
-                                          $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}", 3);
+                    // Remembered as its instance was made, and not looked at since: said as "Not checked yet".
+                    w.WriteBoolean("as-made", true);
                 }
 
-                w.WriteEndArray();
-            }
-
-            if (expect.Box is { } box)
-            {
-                w.WritePropertyName("box");
-                w.WriteRawValue(() => Compact(box), 2);
-            }
-
-            if (expect.Pass is { } pass)
-            {
-                // In a loop's body, the pass whose selection this is: the selector is checked at that pass.
-                w.WriteNumber("pass", pass);
-            }
-
-            if (expect is { FrameX: { } x, FrameNormal: { } normal })
-            {
-                // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
-                w.WriteStartObject("frame");
-                WriteNumbers(w, "x", x);
-                WriteNumbers(w, "normal", normal);
                 w.WriteEndObject();
             }
 
@@ -728,6 +696,58 @@ public static partial class GraphFile
         }
 
         w.WriteEndObject();
+    }
+
+    // What a selector selected (D6), its fields into an object already begun: "expect", or a case's.
+    private static void WriteExpectation(Sink w, Selection.Expectation expect)
+    {
+        w.WriteNumber("count", expect.Count);
+        w.WriteStartArray("types");
+        foreach (var type in expect.Types)
+        {
+            w.WriteStringValue(type);
+        }
+
+        w.WriteEndArray();
+        // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
+        // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
+        // own, so 256 elements cost 256 lines.
+        if (expect.Shape is { } shape)
+        {
+            w.WritePropertyName("shape");
+            // {"centre": […], "size": […], "mean": […]}: two levels.
+            w.WriteRawValue(() => expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape), 2);
+        }
+
+        if (expect.Elements is { } elements)
+        {
+            w.WriteStartArray("elements");
+            foreach (var e in elements)
+            {
+                // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
+                // before a raw one.
+                // {"type": …, "at": […], …, "facing": [[…], …]}: three levels.
+                w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
+                                      $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}", 3);
+            }
+
+            w.WriteEndArray();
+        }
+
+        if (expect.Box is { } box)
+        {
+            w.WritePropertyName("box");
+            w.WriteRawValue(() => Compact(box), 2);
+        }
+
+        if (expect is { FrameX: { } x, FrameNormal: { } normal })
+        {
+            // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
+            w.WriteStartObject("frame");
+            WriteNumbers(w, "x", x);
+            WriteNumbers(w, "normal", normal);
+            w.WriteEndObject();
+        }
     }
 
     /// <summary>What a selector's steps or expectation say when there are none yet: said, never left out.</summary>
@@ -1524,7 +1544,7 @@ public static partial class GraphFile
     /// </summary>
     private static Selector Selector(JsonElement e, string where)
     {
-        Fields(e, where, "select", "of", "steps", "expect");
+        Fields(e, where, "select", "of", "steps", "expect", "cases");
         var selects = String(e, "select", where) switch
         {
             "edges" => Selection.Selects.Edges,
@@ -1574,7 +1594,45 @@ public static partial class GraphFile
             throw new GraphFileException($"{where}: a selector's \"expect\" is an object (what it selected when made), or \"unset\".");
         }
 
-        return new Selector(selects, of, steps, expect);
+        // Inside a loop's or a function's body, what it selected for each instance, by way (C14, 3 December 2026). Whether
+        // each way leads where the selector is written is the graph's check (GraphCheck), once the whole graph is read.
+        var cases = Selection.CaseMap.Empty;
+        if (e.TryGetProperty("cases", out var casesElement))
+        {
+            if (casesElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{where}: a selector's \"cases\" is an object: what it selected for each pass and call, by way.");
+            }
+
+            var entries = new List<KeyValuePair<string, Selection.CaseEntry>>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in casesElement.EnumerateObject())
+            {
+                var at = $"{where}, what it selected for \"{entry.Name}\"";
+                if (!seen.Add(entry.Name))
+                {
+                    throw new GraphFileException($"{at}: the way is given twice.");
+                }
+
+                if (entry.Value.ValueKind != JsonValueKind.Object)
+                {
+                    throw new GraphFileException($"{at}: each case is an object, what it selected there; an instance with none is left out, never \"unset\".");
+                }
+
+                var asMade = entry.Value.TryGetProperty("as-made", out var made) &&
+                             (made.ValueKind == JsonValueKind.True ? true : throw new GraphFileException($"{at}: \"as-made\" is true, or left out."));
+                entries.Add(new(entry.Name, new Selection.CaseEntry(Expect(entry.Value, at, aCase: true), asMade)));
+            }
+
+            if (entries.Count == 0)
+            {
+                throw new GraphFileException($"{where}: \"cases\" is empty: it is left out where there are none.");
+            }
+
+            cases = Selection.CaseMap.Of(entries);
+        }
+
+        return new Selector(selects, of, steps, expect, cases);
     }
 
     private static Selection.SelectorSteps Steps(JsonElement list, string where)
@@ -1687,9 +1745,17 @@ public static partial class GraphFile
         return numbers is not null ? Selection.SelectorSteps.Numbered(numbers) : Selection.SelectorSteps.Of(steps);
     }
 
-    private static Selection.Expectation Expect(JsonElement e, string where)
+    private static Selection.Expectation Expect(JsonElement e, string where, bool aCase = false)
     {
-        Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "pass");
+        if (aCase)
+        {
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "as-made");
+        }
+        else
+        {
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame");
+        }
+
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
         // Each element, or (for more than the most kept one by one) the box round them all: one or the other, never both
@@ -1708,7 +1774,6 @@ public static partial class GraphFile
             Mean = Three(Property(e, "shape", where, JsonValueKind.Object), "mean", $"{where}, its shape"),
             Elements = hasElements ? Elements(e, where) : null,
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
-            Pass = e.TryGetProperty("pass", out _) ? Int(e, "pass", where) : null,
         };
         if (!e.TryGetProperty("frame", out var frame))
         {

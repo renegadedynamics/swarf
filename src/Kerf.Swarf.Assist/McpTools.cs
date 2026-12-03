@@ -140,9 +140,9 @@ public static class McpTools
         printed exactly as it is read, so what a reply shows can be set back, and setting it back as printed changes
         nothing. It remembers what it selected when it was first worked out, edge by edge (each one's type, a point on
         it, its size, its length or area, and which ways the faces at it face), and is checked against the shape as it
-        is now (in a function's body, with the function's reference case: the defaults if every input has one, else the
-        first call, said where that call isn't reached; its warning is said whichever call is previewed, naming that
-        case; in a loop's body, at the pass it was remembered at, the last, so one more pass doesn't warn): if a change
+        is now (in a loop's or a function's body, each pass and each call against what it selected itself, so more passes
+        or other calls warn of nothing that hasn't changed; a new call or pass says swarf.selection-not-checked, a note,
+        until remembered): if a change
         above makes it select something different, its node warns (swarf.selection-changed, saying what is selected in
         place of what; a box made longer, holes kept where they are or dimensioned from an end, a radius or a pocket
         changed, a part moved or turned a quarter, don't); where the change fits more than one reading, as a row of
@@ -270,11 +270,12 @@ public static class McpTools
              [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Set(node, arguments)));
-        Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. Use it at the node that says swarf.selection-changed: a node that says swarf.made-from-changed-selection is made from that one, and is cleared by remembering there, never by remembering its own selectors. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
+        Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. Use it at the node that says swarf.selection-changed or swarf.selection-cases-full: a node that says swarf.made-from-changed-selection or swarf.made-from-unchecked-selection is made from that one, and is cleared by remembering there, never by remembering its own selectors. Inside a loop or a function each pass and call remembers its own: name the case (a call or a loop by name, every pass or call through it; \"defaults\"; or a way as check prints it), or give a call's or a loop's own node to remember every instance under it; that also clears swarf.selection-not-checked, the note on what was remembered as a call or pass was made. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The input whose selector to remember (edges, openings, plane); leave out for every selector the node holds.")] string? parameter = null,
-             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, dataFolder, file, t => t.Remember(node, parameter)));
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null,
+             [Description("Inside a loop or a function, which pass or call: a call or a loop by name (every instance through it), \"defaults\", or a way as check prints it.")] string? @case = null) =>
+                Run(live, dataFolder, file, t => t.Remember(node, parameter, @case: @case)));
         Add("name", "Names a node, or clears its name.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The new name; leave out to clear it.")] string? name = null,

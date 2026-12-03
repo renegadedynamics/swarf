@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 
@@ -249,11 +250,20 @@ public sealed class ProblemsPanel : UserControl
         return Commands.Select(there, id);
     }
 
-    /// <summary>Selects a problem's node, and frames its places in the view once they're drawn.</summary>
+    /// <summary>Selects a problem's node, and frames its places in the view once they're drawn; where it speaks of one
+    /// instance of a loop's or a function's body (C14), shows that instance.</summary>
     public void Choose(Problem problem)
     {
-        _store.Dispatch(s => Go(s, problem.Node));
+        _store.Dispatch(s => Open(s, problem));
         _frame();
+    }
+
+    /// <summary>The state with a problem's node selected, and the instance it speaks of shown (a pass, a call: C14, the code
+    /// review's MUST 1), so the warning there is the one seen, with its marks and its Remember.</summary>
+    public static AppState Open(AppState s, Problem problem)
+    {
+        var there = Go(s, problem.Node);
+        return (problem.Way ?? problem.Instances.FirstOrDefault()) is { } way ? Commands.Show(there, way) : there;
     }
 
     /// <summary>
@@ -408,10 +418,47 @@ public sealed class ProblemsPanel : UserControl
 
     /// <summary>One problem: its mark and node, its message and what to try; under a failure, the nodes waiting on it,
     /// folded until asked for.</summary>
+    // Remember, offered on a problem's line where it speaks of an instance: that instance's selectors, or, for a note on a
+    // call's or a loop's node, every one under it (after saying what changed).
+    private Control? Remembers(AppState s, Problem problem)
+    {
+        if ((problem.OwnCode ?? problem.Code) is not (BuiltIn.SelectionChanged or BuiltIn.SelectionNotChecked))
+        {
+            return null;
+        }
+
+        var node = problem.From ?? problem.Node;
+        if (s.Graph.Find(node) is not { } place)
+        {
+            return null;
+        }
+
+        if (problem.Kind == ProblemKind.Note && problem.Instances.Count > 0 && (Core.Graphs.Ways.IsLoop(place.Node.Operation) || s.Graph.Function(place.Node.Operation) is not null))
+        {
+            var summary = Commands.RememberingUnder(s, node);
+            var all = Ui.Button(summary.Changed.Count == 0 ? $"Remember all {summary.Instances}" : $"Remember all {summary.Instances}, the {summary.Changed.Count} changed too",
+                () => _store.Dispatch(st => Commands.RememberUnder(st, node).State));
+            all.Name = $"ProblemRememberAll.{node}";
+            ToolTip.SetTip(all, summary.Words(s.Graph));
+            return new StackPanel { Spacing = 1, Children = { Ui.Text(summary.Words(s.Graph), Tokens.TextSmall, Tokens.Muted), all } };
+        }
+
+        if (problem.Way is not { } way)
+        {
+            return null;
+        }
+
+        var places = SelectorPlace.In(place.Node).Select(f => new SelectorPlace(node, f.Path, way)).ToList();
+        var one = Ui.Button($"Remember this selection, {Core.Graphs.Ways.Named(s.Graph, way)}", () => _store.Dispatch(st => Commands.Remember(st, places).State));
+        one.Name = $"ProblemRemember.{node}";
+        one.HorizontalAlignment = HorizontalAlignment.Left;
+        return one;
+    }
+
     private Control Entry(AppState s, Problem problem, int index)
     {
         // A grave warning (a check that met a bug in Kerf) is shown as an error is, though its node kept its result.
-        var colour = problem.Kind == ProblemKind.Error ? (problem.Orphan ? Tokens.Muted : Tokens.Error) : problem.Grave ? Tokens.Error : Tokens.Warning;
+        var colour = problem.Kind == ProblemKind.Error ? (problem.Orphan ? Tokens.Muted : Tokens.Error) : problem.Kind == ProblemKind.Note ? Tokens.Muted : problem.Grave ? Tokens.Error : Tokens.Warning;
         var icon = Icons.Create(Icons.CircleAlert, 14, colour);
         icon.VerticalAlignment = VerticalAlignment.Top;
         icon.Margin = new Thickness(0, 2, Tokens.SpaceS, 0);
@@ -421,6 +468,14 @@ public sealed class ProblemsPanel : UserControl
         var message = new TextBlock { Text = NodeText.Counted(problem.Message, problem.Count), FontSize = Tokens.TextSmall, TextWrapping = TextWrapping.Wrap, Name = $"ProblemMessage.{index}" }
             .Token(TextBlock.ForegroundProperty, colour);
         var body = new StackPanel { Spacing = 1, Children = { node, message } };
+        // One instance of a loop's or a function's body changed, or not checked yet (C14, the code review's MUST 1): opened
+        // there, and remembered there, from this line; a note or a fold of several, remembered all from their call or loop
+        // after saying what changed, as the inspector does.
+        if (Remembers(s, problem) is { } remember)
+        {
+            body.Children.Add(remember);
+        }
+
         if (problem.Try is { } tryThis)
         {
             var line = new TextBlock { Text = $"Try: {tryThis}", FontSize = Tokens.TextSmall, TextWrapping = TextWrapping.Wrap }.Token(TextBlock.ForegroundProperty, Tokens.Muted);
@@ -487,7 +542,7 @@ public sealed class ProblemsPanel : UserControl
             IsSelected = selected, Choose = () => Choose(problem),
         }.Named(string.Join(", ", new[]
         {
-            $"{(problem.Kind == ProblemKind.Error ? problem.Orphan ? "Not run" : "Error" : problem.Grave ? NodeText.GraveLabel : "Warning")} at {nodeName}: {NodeText.Counted(problem.Message, problem.Count)}",
+            $"{(problem.Kind == ProblemKind.Error ? problem.Orphan ? "Not run" : "Error" : problem.Kind == ProblemKind.Note ? "Note" : problem.Grave ? NodeText.GraveLabel : "Warning")} at {nodeName}: {NodeText.Counted(problem.Message, problem.Count)}",
             problem.Try is { } said ? $"Try: {said}" : null,
         }.OfType<string>()));
         if (selected)

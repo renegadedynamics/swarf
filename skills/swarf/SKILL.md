@@ -185,12 +185,14 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   of holes from one end, the plate grown by two pitches; a part the same each way round, turned). Check it, and
   `remember` it if it's right. Every node made from it says so too (`swarf.made-from-changed-selection`: "Made from
   root, whose selection changed: …"), until it is remembered at the node that changed, which clears them all; never
-  `remember` at a node that only carries it. In a loop's body it remembers the last pass and which pass that was, and is checked at
-  that pass, so one more pass doesn't warn; fewer, and it is checked at the last, saying which pass. In a function's
-  body it remembers what it selects with the function's reference case (its inputs' defaults if every input has one,
-  else its first call; if that call is never reached, it says the case can't be worked out and remembers nothing); its
-  warning is said whichever call is previewed, naming that case, and `remember` there remembers that case's
-  selection, and says so. Look at it (`swarf render`, `swarf describe`); if the new
+  `remember` at a node that only carries it. In a loop's body each pass, and in a function's body each call, remembers
+  what it selects for itself and is checked against that (C14), so more passes or fewer warn of nothing that hasn't
+  changed, and each call says its own. `remember` there names the `case` (a call or a loop by name, every instance
+  through it; `defaults`; or a way as `check` prints it), or is given the call's or the loop's own node to remember
+  every instance under it. A new call, or a pass a loop gains, remembers what it selects when first worked out and
+  says `swarf.selection-not-checked` (a NOTE, never a warning) until remembered; a copy keeps the original's. A
+  selection beyond the most a selector keeps can't be checked (`swarf.selection-cases-full`), and what is made from it
+  says `swarf.made-from-unchecked-selection`. Look at it (`swarf render`, `swarf describe`); if the new
   selection is right, say so: **`swarf remember FILE NODE`** (the `remember` tool), whose reply says what changed:
   `edges: remembered anew: 5 edges where it remembered 4.` If not, change its steps. Nothing else replaces what a
   selector remembers, so sending a node's arguments again to change a radius never accepts a changed selection.
@@ -371,8 +373,8 @@ radius left = 8 mm                            # or a value written here
   solid or a Hole through; for pockets meant, the pattern a New solid and a Cut after it, or a Hole to a depth; a Cut
   node's own tool never says it), a counterbore or countersink that leaves
   less than 1 mm under the head (`swarf.hole-shoulder`; none at all is the error `swarf.hole-size`) or whose head reaches
-  past the side of the part (`swarf.hole-past-side`), a selector in a loop remembered at a pass the loop no longer runs
-  (`swarf.selection-pass-not-run`), a Split whose plane misses (`swarf.split-nothing`), a
+  past the side of the part (`swarf.hole-past-side`), a selector holding more cases than it keeps
+  (`swarf.selection-cases-full`), a Split whose plane misses (`swarf.split-nothing`), a
   Mirror onto itself (`swarf.mirror-same`), a pattern of Count 1, which makes no copies (`swarf.pattern-one`), and one
   whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
   nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a

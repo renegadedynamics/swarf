@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 34,
+  "draft": 35,
   "settings": {
     "units": {
       "length": "mm"
@@ -85,17 +85,30 @@
                       }
                     }
                   ],
-                  "expect": {
-                    "count": 2,
-                    "types": [
-                      "line"
-                    ],
-                    "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [-4.3333, 0, 5]},
-                    "elements": [
-                      {"type": "line", "at": [15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
-                      {"type": "line", "at": [15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
-                    ],
-                    "pass": 1
+                  "expect": "unset",
+                  "cases": {
+                    "2nmhhw92v9#0": {
+                      "count": 2,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5]},
+                      "elements": [
+                        {"type": "line", "at": [-15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                        {"type": "line", "at": [-15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]}
+                      ]
+                    },
+                    "2nmhhw92v9#1": {
+                      "count": 2,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [-4.3333, 0, 5]},
+                      "elements": [
+                        {"type": "line", "at": [15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
+                        {"type": "line", "at": [15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
+                      ]
+                    }
                   }
                 },
                 "radius": {

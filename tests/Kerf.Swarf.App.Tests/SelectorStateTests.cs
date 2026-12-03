@@ -166,7 +166,9 @@ public sealed class SelectorStateTests
     [Fact]
     public void Removing_a_functions_input_leaves_a_selector_of_it_missing_its_shape_and_keeping_its_rule()
     {
-        var round = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), new Input("shape"), TopEdges)), ("radius", Mm(1))).WithName("round");
+        // Inside a function, what it selected is remembered for each case (C14): here, its defaults previewed.
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null,
+            CaseMap.Of([new("fn.ease", new CaseEntry(TopEdges))]))), ("radius", Mm(1))).WithName("round");
         var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(1))], [round]);
         var s = AppState.Empty with { Graph = Graph.Empty with { Functions = [function] } };
         s = Commands.SetFunction(s, function with { Inputs = [function.Inputs[1]] }, Registry);
@@ -174,7 +176,8 @@ public sealed class SelectorStateTests
         var missing = Assert.IsType<Missing>(edges.Of);
         Assert.Equal("the input shape", missing.Deleted);
         Assert.Equal(".ParallelTo(Axis.Z)", Selectors.Text(Graph.Empty, null, edges.Steps));
-        Assert.Equal(TopEdges, edges.Expect);
+        Assert.Equal(TopEdges, edges.Cases["fn.ease"]!.Expect);
+        Assert.Null(edges.Expect);
         GraphFile.Read(GraphFile.Write(s.Graph));
     }
 

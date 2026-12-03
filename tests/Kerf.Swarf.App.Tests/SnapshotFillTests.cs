@@ -155,10 +155,10 @@ public sealed class SnapshotFillTests
     }
 
     [Fact]
-    public async Task A_functions_body_is_filled_from_its_reference_case_whichever_call_is_previewed()
+    public async Task A_functions_body_is_filled_from_its_root_case_whichever_call_is_previewed()
     {
         // A function making the plate and its drilled hole, its length an input whose default is 60 (so the defaults are
-        // its reference case), called with 30 and previewed with that call: the snapshot is the defaults' (the left edge at
+        // its root case, C14: one drawing for every call), called with 30 and previewed with that call: the snapshot is the defaults' (the left edge at
         // x = −30), and the call's plate, 30 long, is followed from it, the hole at x = −5.
         var plate = Node.Create("part.box", 1, ("length", new Input("length")), ("width", Mm(30)), ("height", Mm(8))).WithName("plate");
         var top = Sel.Faces(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()");
@@ -169,7 +169,7 @@ public sealed class SnapshotFillTests
         var function = new Function("fn.drilled", "Drilled", [new FunctionInput("length", ValueKind.Number, Dimension.Length, Default: Mm(60))], [plate, sketch]);
         var call = Node.Create("fn.drilled", 1, ("length", Mm(30))).WithName("called");
         var graph = Graph.Of(call) with { Functions = [function] };
-        Assert.Null(Tree.ReferenceCall(graph, function.Id));
+        Assert.Equal(Ways.Defaults(function.Id), Tree.RootWay(graph, function, []));
 
         var store = new PumpedStore();
         store.Dispatch(_ => Commands.Opened(graph, "drilled.swarf") with { Editing = function.Id, PreviewWith = call.Id });
@@ -180,6 +180,26 @@ public sealed class SnapshotFillTests
         Assert.Equal(new VectorValue(-20, -5, 0), ((Literal)Inside(s.Graph, "hole").Arguments["center"]).Value);
         Assert.Equal(-5, Centre(s).X, 6);
         Assert.False(s.Dirty);
+    }
+
+    [Fact]
+    public async Task A_functions_body_is_filled_from_its_first_call_reached_whichever_call_is_previewed()
+    {
+        // M6 of the review of 3 December 2026: with no defaults for every input, the root case is the first call reached; the
+        // snapshot is that call's (the plate 30 long, its left edge at x = −15) though the second, 60 long, is previewed.
+        var plate = Node.Create("part.box", 1, ("length", new Input("length")), ("width", Mm(30)), ("height", Mm(8))).WithName("plate");
+        var top = Sel.Faces(new NodeReference(plate.Id), ".GroupBy(Axis.Z).Last()");
+        var sketch = Node.Create(Flow.Sketch, 1, ("plane", top)).WithBlocks(Block.Of(SketchNodes.Nodes)).WithName("holes");
+        sketch = ModelEdges.Add(sketch, Sel.Edges(new NodeReference(plate.Id), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+        sketch = SketchNodes.Add(sketch, ["circle hole (-5, 0) 3", "distance hole.center left = 10 mm", "diameter hole = 6 mm"]).Sketch!;
+        var function = new Function("fn.drilled", "Drilled", [new FunctionInput("length", ValueKind.Number, Dimension.Length)], [plate, sketch]);
+        var first = Node.Create("fn.drilled", 1, ("length", Mm(30))).WithName("short");
+        var second = Node.Create("fn.drilled", 1, ("length", Mm(60))).WithName("long");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(first, second) with { Functions = [function] }, "drilled.swarf") with { Editing = function.Id, PreviewWith = second.Id });
+        await store.Settle();
+        Assert.False(Snapshot.Owes(Sketch(store.State.Graph)));
+        Assert.Equal(-15, Stored(store.State.Graph, "left")!.Value.X, 6);
     }
 
     [Fact]

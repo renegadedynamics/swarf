@@ -365,7 +365,7 @@ public sealed class SelectorEditorUiTests
         Assert.NotNull(of.SelectedItem);
         Assert.Contains("shape", of.SelectedItem!.ToString(), StringComparison.Ordinal);
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.edges").Text); // of the plate the call gives it
-        Assert.Equal(4, Sel.In(view.Store.State.Graph.Functions[0].Body[0]).Expect!.Count);
+        Assert.Equal(4, Sel.In(view.Store.State.Graph.Functions[0].Body[0]).Cases[call.Id.Value]!.Expect.Count); // the call's own (C14)
 
         // In a loop's body, of the loop itself: its running result.
         var (_, looped) = Open();
@@ -378,7 +378,7 @@ public sealed class SelectorEditorUiTests
         var own = Find<ComboBox>(looped, "Source.edges.shape");
         Assert.Equal("↑ stepped: its running result (node 2)", own.SelectedItem!.ToString());
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(looped, "Count.edges").Text);
-        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Expect!.Around.Size); // the last pass's: the top after one bevel
+        Assert.Equal([8, 8, 0], Sel.In(looped.Store.State.Graph[chamfer.Id]).Cases[Ways.Pass(null, loop.Id, 1)]!.Expect.Around.Size); // the last pass's: the top after one bevel
     }
 
     [AvaloniaFact]

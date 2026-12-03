@@ -120,25 +120,46 @@ internal static class S
     /// </summary>
     public static async Task<Graph> Filled(Graph graph)
     {
-        var results = await new Evaluation.Evaluator().Evaluate(graph, Xunit.TestContext.Current.CancellationToken);
-
-        Argument Fill(Argument argument) => argument switch
+        // What each selector gave, by where it is written and, inside a loop or a function, each pass and call (C14): what
+        // the app fills from, its graph's own evaluation.
+        var told = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
+        await new Evaluation.Evaluator().Evaluate(graph, Xunit.TestContext.Current.CancellationToken, onSelection: r => told[r.Place] = r.Value);
+        var filled = graph;
+        foreach (var node in graph.EveryNode())
         {
-            Selector { Steps: { } steps, Expect: null, Of: NodeReference of } selector when results.GetValueOrDefault(of.Node) is { } value &&
-                                                                                          (value is GroupValue { Shape: { } made } ? made : value) is var shape &&
-                                                                                          (shape is PartValue or SketchValue) =>
-                selector with { Expect = Expected(shape is PartValue p ? p.Part : ((SketchValue)shape).Sketch, selector.Selects, steps) },
-            Call call => call with { Arguments = call.Arguments.ToSchematiqDictionary(a => a.Key, a => Fill(a.Value), StringComparer.Ordinal) },
-            _ => argument,
-        };
+            var now = node;
+            foreach (var (path, selector) in SelectorPlace.In(node))
+            {
+                if (selector.Steps is null)
+                {
+                    continue;
+                }
 
-        ISchematiqList<Node> Nodes(IEnumerable<Node> nodes) => nodes.Select(node => node with
-        {
-            Arguments = node.Arguments.ToSchematiqDictionary(a => a.Key, a => Fill(a.Value), StringComparer.Ordinal),
-            Blocks = node.Blocks.Select(b => b with { Nodes = Nodes(b.Nodes) }).ToSchematiqList(),
-        }).ToSchematiqList();
+                if (Ways.Container(graph, node.Id) is null)
+                {
+                    if (selector.Expect is null && told.GetValueOrDefault(new SelectorPlace(node.Id, path)) is SelectionValue { Now: { } remembered })
+                    {
+                        now = SelectorPlace.With(now, path, s => s.Paid(remembered));
+                    }
 
-        return graph with { Nodes = Nodes(graph.Nodes) };
+                    continue;
+                }
+
+                var cases = told.Where(t => t.Key.Node == node.Id && t.Key.Path == path && t.Key.Way is { } way && !selector.Cases.Has(way) && t.Value is SelectionValue { Now: not null })
+                    .Select(t => new KeyValuePair<string, Selection.CaseEntry>(t.Key.Way!, new Selection.CaseEntry(((SelectionValue)t.Value).Now!))).ToList();
+                if (cases.Count > 0)
+                {
+                    now = SelectorPlace.With(now, path, s => s.PaidFor(cases));
+                }
+            }
+
+            if (!ReferenceEquals(now, node))
+            {
+                filled = filled.Replace(now);
+            }
+        }
+
+        return filled;
     }
 
     /// <summary>What some steps select of a shape, as a selector remembers it; null if they select nothing or can't be

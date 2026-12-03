@@ -205,13 +205,14 @@ public sealed partial class Inspector
         // as swarf.selection-changed, so the code alone can't tell (C14, C24).
         if (selection is not SelectionValue { NoRule: false } selected ||
             selected.Warnings.FirstOrDefault(w => w.RaisedAt is null && w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered
-                                                      or Core.Operations.BuiltIn.PassNotRun) is not { } warning)
+                                                      or Core.Operations.BuiltIn.SelectionNotChecked) is not { } warning)
         {
             return;
         }
 
         var name = parameter ?? "steps";
-        var note = Ui.Text(warning.Message, Tokens.TextSmall, Tokens.Warning);
+        // A note (not checked yet) is quieter than a warning, never in a warning's colour (C14, C24).
+        var note = Ui.Text(warning.Message, Tokens.TextSmall, warning.Note ? Tokens.Muted : Tokens.Warning);
         note.TextWrapping = TextWrapping.Wrap;
         note.Name = $"Remembered.{name}";
         panel.Children.Add(note);
@@ -229,8 +230,8 @@ public sealed partial class Inspector
         panel.Children.Add(remember);
         if (Commands.RememberedFrom(S, node.Id, parameter) is { } from)
         {
-            // Another call is previewed: what is remembered is the reference case's (D6), and that is said.
-            var whence = Ui.Text($"It remembers what it selects {from}, whichever call is previewed.", Tokens.TextSmall, Tokens.Muted);
+            // Inside a loop or a function: which pass or call it remembers for, as each remembers its own (C14).
+            var whence = Ui.Text($"It remembers what it selects {from}; each pass and call remembers its own.", Tokens.TextSmall, Tokens.Muted);
             whence.TextWrapping = TextWrapping.Wrap;
             whence.Name = $"Remember.{name}.from";
             panel.Children.Add(whence);

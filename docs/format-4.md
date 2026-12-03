@@ -1035,7 +1035,18 @@ where each remembered element not given back was (a point) and what is selected 
 pure and runs wherever the selector does. What matters is where `expect` is recorded from and where its warning is
 shown:
 
-- **In a loop's body:** the pass it was remembered at. *As changed with the second review of F7:* checked at the last
+- *Changed* (owner, 3 December 2026, with the second review's findings; `fix/every-call-checked`, **draft 35**): **every
+  pass and every call remembers its own case.** A selector inside a loop's or a function's body holds, under
+  `"cases"`, what it selected for each instance, by its way (`"again#2"`, `"c2"`, `"again#2/c2"`; a function's defaults
+  previewed under the function's id, `"fn.…"`), each value D6's `expect` object without `"pass"`, and `"as-made": true`
+  where it was remembered as its call or pass was made and not looked at since. `"expect"` is `"unset"` inside a loop or
+  a body. Each instance is checked against its own; one is owed only once a run reaches it. The open point (every pass,
+  or its first) is closed: every pass. GraphCheck refuses an `expect` inside a loop or a body, `"cases"` outside them,
+  a case that isn't a whole `expect`, `"cases"` on a selector with no rule, a way that doesn't lead where the selector is
+  written (each step a call or a loop's pass from 0 in the instance before it), and more than 8,192 cases; nothing is
+  dropped or filled again on reading or writing. A draft-34 file is refused, as its body's `expect` meant the reference
+  case. What follows is the history this replaces.
+- **In a loop's body** (draft 34 and before): the pass it was remembered at. *As changed with the second review of F7:* checked at the last
   pass, a Repeat given one more pass, the commonest edit a loop has, warned by construction (the selection remembered
   was the old last pass's, compared with another pass's). So `expect` records **which pass it was remembered at**,
   `"pass"`, counted from 0 as a loop's own pass is, present only in a loop's body (the innermost loop round it). Fill and
@@ -1060,7 +1071,7 @@ shown:
   *Open, for the owner before the freeze:* whether a selector in a loop's body should remember every pass, or its first,
   so that changing a count never leaves it unchecked. Remembering the last, as now, leaves it unchecked whenever the
   count is lowered.
-- **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
+- **In a function's body** (draft 34 and before): the function's **reference case**: its inputs' defaults where every input has one, otherwise
   its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
   defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)
   `expect` is always worked out from the reference case, whichever call is being previewed. Its warning is shown on the
@@ -1218,8 +1229,8 @@ rule the maker saw, and nothing they picked is lost without a word.**
   that don't fit, named with why, the rest kept.
 - **Shift+click** in the view is a click with Shift (it adds to or takes from the picks); only a Shift+drag is a box. In
   choosing, a quick second click takes a pick away and is never half of a double-click.
-- **In a function's body** previewed with another call than its reference case, what the rule selects is remembered
-  from the reference case (D6), paid by the store, and the bar says so; the picks panel does the same.
+- **Inside a loop or a function's body** what the rule selects is remembered for the pass or call picked on (D6 as changed
+  on 3 December 2026), and the bar says which; the picks panel does the same.
 
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.
@@ -1921,8 +1932,8 @@ nothing more of the format than this.
     with an exception leaves it owed and unpaid, said on the sketch (`swarf.evaluator-failed`); a fill is no undo step
     and leaves the document as changed as it was, reaching the shown graph, the saved one and every undo and redo step
     (`Selectors.Filled` on the state, the one helper); a graph that turns up later holding the sketch still owed is given
-    what was paid on its way in; and a function's body is paid from its reference case, a shown run paying a floating
-    debt only where it previews that case. **Where the snapshot can't follow the same rule**: a selector's debt has an
+    what was paid on its way in; and a function's body is paid from its root case (C14: its defaults where every input
+    has one, else its first call reached), whichever call is previewed. **Where the snapshot can't follow the same rule**: a selector's debt has an
     identity of its own in memory (`Owed`), kept by every change that keeps the selector; a sketch is a node, and nodes
     carry nothing the file doesn't, so the debt is the sketch's, by its id, with the drawing it held when the debt
     appeared. That suffices, because every edit that writes a position into a sketch with model edges stores every model
@@ -2816,12 +2827,11 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the
-owner's answers to the questions that would change the file: D6's open point (a selector in a loop whose remembered pass
-no longer runs), and whether D5's made-by step as built, of the selector's own node only, is what should be frozen. At
+owner's answers to the questions that would change the file: whether D5's made-by step as built, of the selector's own node only, is what should be frozen. At
 most three are open at once, and the Core lane (F1, F2, F3a, F3b, F9, F5, F10) was the critical path. Nothing waits on
 Kerf now: K1 is in Kerf 0.9.0. Lanes not named in a row are free for work outside this document (the desktop's safety
 nets, the palette, the view's grid and origin), which after P0 touches none of the files owned above except

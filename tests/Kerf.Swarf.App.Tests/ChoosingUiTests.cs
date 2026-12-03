@@ -1522,10 +1522,10 @@ public sealed class ChoosingUiTests
     }
 
     [Fact]
-    public async Task In_a_functions_body_previewed_with_another_call_the_rule_is_remembered_from_the_reference_case()
+    public async Task In_a_functions_body_previewed_with_a_call_the_rule_is_remembered_for_that_call()
     {
-        // D6: Ease's every input has a default, so the defaults are its reference case, though the preview shows its
-        // call, 80 mm high. The picks are made on the call's shape; what the rule selects is remembered from the defaults'.
+        // C14 (3 December 2026): each call remembers its own. Ease's preview shows its call, 80 mm high; the picks are made on
+        // the call's shape, and what the rule selects is remembered for that call, never for the defaults it isn't showing.
         var body = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", new Input("height"))).WithName("body");
         var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(body.Id), null, null)), ("radius", Mm(1))).WithName("eased");
         var function = new Function("fn.ease", "Ease", [new FunctionInput("height", ValueKind.Number, Dimension.Length, Default: Mm(10))], [body, round]);
@@ -1536,8 +1536,7 @@ public sealed class ChoosingUiTests
         var registry = Core.Operations.Registry.Default;
         store.Dispatch(s => Choose.Start(s, registry, round.Id));
         Assert.NotNull(store.State.Choosing);
-        Assert.False(Choose.Remembers(store.State, round.Id));
-        Assert.Contains("with Ease's defaults", Choose.RememberedFrom(store.State, store.State.Choosing!));
+        Assert.Contains("as called calls it", Choose.RememberedFrom(store.State, store.State.Choosing!));
 
         var shown = ((PartValue)store.State.ResultOf(body.Id)!).Part; // 80 mm high
         var uprights = Selected(shown, Selects.Edges, ".ParallelTo(Axis.Z)");
@@ -1549,7 +1548,12 @@ public sealed class ChoosingUiTests
         var rules = SelectorSearch.Suggest(shown, Selects.Edges, uprights);
         Assert.Equal(rules[0], store.State.Choosing!.Rule); // found with the last pick
         await store.Settle();
-        Assert.Equal(Sel.Remembered(40, 30, 10, Text(rules[0])), Sel.In(store.State.Graph.Functions[0].Body[1]).Expect);
+        var selector = Sel.In(store.State.Graph.Functions[0].Body[1]);
+        Assert.Null(selector.Expect); // inside a function, never expect
+        var entry = Assert.Single(selector.Cases.Entries);
+        Assert.Equal(call.Id.Value, entry.Key);
+        Assert.Equal(Sel.Remembered(40, 30, 80, Text(rules[0])), entry.Value.Expect);
+        Assert.False(entry.Value.AsMade); // picked, looked at: no note
     }
 
     // ----- The sixth review's faults

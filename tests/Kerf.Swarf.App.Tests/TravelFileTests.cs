@@ -20,18 +20,20 @@ public sealed class TravelFileTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // SHA-256 of the file as written and of the C# as exported with the results Swarf showed, each with its line endings
-    // made "\n" first, so Windows' "\r\n" gives the same figure. The code's figures of five moved on 3 December 2026
-    // (kerf/offline-18) as the exported code gained the box seam (C32), its text only: the files' figures, and what each
-    // program builds, are as they were.
+    // made "\n" first, so Windows' "\r\n" gives the same figure.
+    // Written again on 3 December 2026 (fix/every-call-checked): the files are at draft 35, and the code that checks a
+    // selection carries Swarf's Expectation, which no longer holds a pass (C14: each pass remembers its own); nothing of a
+    // travelling warning reaches either, as before. The code's figures moved again that day (kerf/offline-18) as the
+    // exported code gained the box seam (C32), its text only: what each program builds is as it was.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("9D6A693830B39A23", "0C7CBD364FB8B301"),
-        ["constrained-link"] = ("FCBE76D46F4B174D", "D982E2093ABDFAF8"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "8ED37AF7694B3EAB"),
-        ["flange, the bolt holes suppressed"] = ("", "3FEB1A673604137D"),
-        ["hole-plate"] = ("F8E0870B79A89C13", "686C2FE309547E92"),
-        ["sketched-link"] = ("00900CAB37BE3D21", "973474AD45D44F5E"),
-        ["spacer"] = ("B56A11F5D0A6F600", "71C2F3B90D5F4C02"),
+        ["bracket"] = ("F5A950B3182674B4", "08C6524A0B723D00"),
+        ["constrained-link"] = ("EB935230BD69EC42", "D982E2093ABDFAF8"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "CA5AC91B31BF50A8"),
+        ["flange, the bolt holes suppressed"] = ("", "BC0DF2C9A83BC06E"),
+        ["hole-plate"] = ("72DDB46348FD0EC9", "686C2FE309547E92"),
+        ["sketched-link"] = ("72BCE8951C0FF6E2", "2C91EA320DD7D555"),
+        ["spacer"] = ("2AB42900D30C36D8", "0B7BAC86DD8905C0"),
     };
 
     [Fact]
@@ -68,6 +70,22 @@ public sealed class TravelFileTests
             found[$"{model.Name}, {label}"] = ("", Hash(CSharpExport.Export(edited)));
         }
 
+        // Shown apart from the figures written again (the code review): each file is b79924bc's but for its draft, and each
+        // code is b79924bc's but for Swarf's Expectation it carries (checked once on 3 December 2026 with Expectation as
+        // it was: every code figure that carries it came back as b79924bc's, and those that don't are b79924bc's as they
+        // stand), so the code without it is held to its own figure.
+        var stripped = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in new[] { "bracket", "hole-plate", "spacer", "sketched-link", "constrained-link" })
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(Root(), name + ".swarf"), Token));
+            Assert.Equal(Before[name], Hash(GraphFile.Write(graph).Replace($"\"draft\": {GraphFile.Draft}", "\"draft\": 34", StringComparison.Ordinal)));
+            var results = await new Evaluator().Evaluate(graph, Token);
+            var code = CSharpExport.Export(graph, results: results);
+            stripped[name] = Hash(Without(code));
+        }
+
+        Assert.True(stripped.All(p => WithoutExpectation[p.Key] == p.Value), "Without Expectation: " + string.Join(", ", stripped.Select(p => $"[\"{p.Key}\"] = \"{p.Value}\"")));
+
         var said = string.Join("\n", found.Select(f => $"[\"{f.Key}\"] = (\"{f.Value.File}\", \"{f.Value.Code}\"),"));
         Assert.True(AtB79924bc.Count == found.Count && found.All(f => AtB79924bc.TryGetValue(f.Key, out var was) && was == f.Value),
             $"The files or the code differ from b79924bc's:\n{said}");
@@ -91,6 +109,36 @@ public sealed class TravelFileTests
     {
         var results = await new Evaluator().Evaluate(graph, Token);
         return (Hash(GraphFile.Write(graph)), Hash(CSharpExport.Export(graph, results: results)));
+    }
+
+    // b79924bc's file figures, before draft 35.
+    private static readonly Dictionary<string, string> Before = new(StringComparer.Ordinal)
+    {
+        ["bracket"] = "9D6A693830B39A23", ["constrained-link"] = "FCBE76D46F4B174D", ["hole-plate"] = "F8E0870B79A89C13",
+        ["sketched-link"] = "00900CAB37BE3D21", ["spacer"] = "B56A11F5D0A6F600",
+    };
+
+    // The code's figures without the Expectation class it carries (Without). After kerf/offline-18 (the box seam, C32),
+    // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure.
+    private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
+    {
+        ["bracket"] = "F3E1D5EA0272EFA1", ["constrained-link"] = "D982E2093ABDFAF8", ["hole-plate"] = "686C2FE309547E92",
+        ["sketched-link"] = "5597BAF751B867B9", ["spacer"] = "64F2EB42F866C7FF",
+    };
+
+    // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
+    // has one.
+    private static string Without(string code)
+    {
+        var at = code.IndexOf("    private static class Selections", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return code;
+        }
+
+        var from = code.LastIndexOf("\n    /// <summary>", at, StringComparison.Ordinal);
+        var to = code.IndexOf("\n    }\n", at, StringComparison.Ordinal) + "\n    }\n".Length;
+        return code[..from] + code[to..];
     }
 
     private static string Hash(string text) =>

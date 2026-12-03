@@ -67,6 +67,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | `SelectorOf` (edges or faces), beside `Selector.Of` (the shape) | **`Selects`**: what a selector selects, edges or faces. `Of` is only ever the shape | C14 (F5) |
 | `SelectionValue.Selected` (what a selection is now), beside the selected node | **`SelectionValue.Now`** | C14 (F5) |
 | A primitive's Origin (`origin`: Base, Centre) | **Align** (`align`). **Origin** is a point: a sketch's own (0, 0) on its plane (`origin` in its constraints), and the point Plane of a face's Origin chooses | C20 (F11) |
+| (new) | **A case** (`"cases"`, `Selector.Cases`, `CaseMap`): what a selector inside a loop or a function remembers for one instance, a pass or a call; its **way** names the instance (`Ways`, `SelectorPlace.Way`). Not "reference case", which is gone. **Not checked yet**: a case remembered as its call or pass was made and not looked at since (`swarf.selection-not-checked`, a note); never "kept" or "filled" where a maker reads it | C14 |
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
 | A Hole's Points (`sketch`) and Shape (`shape`) | **At** (`at`), where its holes go, and **Target** (`target`), the solid it drills, as a feature's is | C11, C22 (F12) |
 | (new) | **Made by**: a selector step that keeps what one node made (`MadeByStep`, `"made-by"`, `.MadeBy(@cut1)`; "made by cut1" in words), by Kerf's record of that node's operation: what it brought in or created, not what was there before it. The node it **names** is its **maker** (`SelectorStep.Maker`) | C14 (F14) |
@@ -1089,7 +1090,10 @@ Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; 
   which is for after F7 settles the form of what is remembered. *Still so* (22 November 2026): checking it in the code means
   writing every selector's remembered elements into it and Swarf's comparison beside them, which isn't cheap; it stays a
   said limit, now in every exported file's header too (below, "Swarf's warnings"). *Closed* (23 November 2026, below:
-  the code checks a selection against what it remembered, but in a function's body or a loop's).
+  the code checks a selection against what it remembered, but in a function's body or a loop's). *Still so* (3 December
+  2026): inside a loop or a function each pass and call remembers its own (C14), which the code doesn't check; its
+  header says so plainly, and says too where a selection outside them remembers nothing. Checking each call and pass in
+  the code is a lane before 1.0.
 
 *Changed* (`docs/format-4.md`, D5's three steps and an axis from a node; pull request F7, 20 November 2026): **Swarf's
 own selector steps are helpers written into the class, only where used** (`SwarfSteps.ExportedCode`), around the
@@ -1281,8 +1285,8 @@ words the node's) in `Model.Warned.Said` where it differs and giving the selecti
 app and the code alike: the frame of one flat face, its turns and a type's key moved into it from `Planes` and
 `SelectorKeys` for that, which now ask it); what each selector remembered is written after the model in a class of its
 own, `Remembered`, one field a selector, every figure exact, so the model's lines stay its own. Not checked, and said in
-the header: a selection in a function's body (the app checks its reference case only) or in a loop's body (the app checks
-its remembered pass only), which the code can't tell apart from the rest. The sweep holds it both ways: the code keeps the
+the header: a selection in a function's body or in a loop's body (the app checks each call and each pass against its own
+case, C14, which the code can't tell apart), and one that remembers nothing. The sweep holds it both ways: the code keeps the
 warning only where the graph gives it, and where the graph gives it the code that checks its selections keeps it too
 (`ExportSelectionCheckTests`; the sweep's row "Swarf says a selection changed, and the code … doesn't"). A program that
 selects now carries the comparison, about 1,300 lines after the model.
@@ -2158,7 +2162,11 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   seconds on a machine other busy work shares, which a maker's desktop usually is.
 - **The evaluator says what each selector gave, by where it is written** (the review of pull request F5, 20 November
   2026; C14): its selection, or the error it is, for every selector whose node's result is the graph's
-  (`SelectorResult`), each pass of a loop in turn, so the last said is the last pass's, as a node's result is. What
+  (`SelectorResult`), each pass of a loop in turn, so the last said is the last pass's, as a node's result is.
+  *Changed* (owner, 3 December 2026, `fix/every-call-checked`): for every instance a run reaches, each pass and each
+  call by its way (`SelectorPlace.Way`), with whether it is what the maker sees where it is written
+  (`SelectorResult.Shown`); every call reached at any depth is told by its way (`CallInputs.Way`), and each instance shown
+  (`OnShown`). `Evaluator.Preview` takes the way it previews, and its `reference` is gone. What
   a step takes from elsewhere (which group, from a number or a loop's pass) is an input given its value where the
   selector is worked out, and the selection is cached by its shape and its rule with those values in.
 - **One edit doesn't always cancel the run before** (the same review; bounded with its third review, 20 November
@@ -2584,7 +2592,8 @@ written inline in an argument.
     hand, a step at a time, where an assistant or the inspector's steps box gives it, and `Write` writes it; what
     the tools print of a selector they read back to the same selector (C21). Both read by one rule
     (`Selectors.Read`): `unset`, in any case, is no rule; nothing is every edge or face.
-  - **`expect` is required** (D6: "never absent"). A selector always holds what it selected when made (`Expectation`,
+  - **`expect` is required** (D6: "never absent"; inside a loop or a function's body it is `"unset"`, what each pass and
+    call selected being in `"cases"`, rule 6 below). A selector always holds what it selected when made (`Expectation`,
     which was `Fingerprint`), or says that it holds none:
 
     ```json
@@ -2647,27 +2656,63 @@ written inline in an argument.
        remembered nothing, and was said to have). A selector given again with the `of` and steps it has is the selector
        it was, and keeps what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other
        steps it is another selector, owed anew.
-    6. **In a loop's body, the pass it was remembered at.** The evaluator says what each selector gave, by where it is
-       written (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a
-       loop's body each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the
-       inspector's count and "Show what it selects" all read that, and none works a selector out again from its shape.
-       So a body's selector remembers the last pass, the one shown, and its `expect` says which (`"pass"`, from 0,
-       present only there); it is checked at that pass, or at the last where the loop now runs fewer, and every later
-       pass says what that pass said, naming it ("In pass 2, where it was remembered, …"). Changed with the second
-       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction.
-       *Changed* (*proposed*, 21 November 2026, fix/operations-after-the-soak): **"or at the last where the loop now
-       runs fewer" is gone**: a pass before the one remembered has nothing remembered of its own, and differs from that
-       pass by design, so it isn't compared; where the loop no longer reaches the pass remembered, the last pass says it
-       can't be checked (`swarf.selection-pass-not-run`, with Remember this selection offered, which remembers it at the last pass the loop runs), never silence (the soak: a
-       Repeat's count lowered from 2 to 1 warned of a change in its one pass, which took its own group as the rule
-       says; the review: silence then hid a real change). Open for the owner before the freeze (D6): whether such a
-       selector should remember every pass, or its first. A function's
-       reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
-       format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
-       nothing calls it, whichever call is looked at. *Decided* (owner, 3 December 2026): **every call has a remembered case of
-       its own** and is checked against it (the roadmap's "A call other than a function's reference call is never
-       checked"); a lane designs it, the file's shape for it before the freeze. Whether a loop's selector remembers every
-       pass stays open, for that lane to propose beside it.
+    6. **Every pass and every call remembers its own case** (*settled*, owner, 3 December 2026, with the second
+       review's findings; `fix/every-call-checked`; it replaces "in a loop's body, the pass it was remembered at" and the
+       function's reference case, whose history is in docs/format-4.md, D6). Each **instance** of a loop's or a function's
+       body (a pass, a call, a call within a pass, a function's defaults previewed) is named by its **way**: the ids of the
+       calls and the loops' passes that lead to it from the graph, joined by "/" (`again#2`, `c2`, `again#2/c2`; a
+       function's defaults previewed start with the function's id, `fn.…`; `Ways`). A selector inside a loop or a body
+       holds what it selected for each instance in its **cases** (`"cases"` in the file, `Selector.Cases`, `CaseMap`);
+       `expect` is only for a selector outside every loop and body, and is `"unset"` inside one. Each instance is checked
+       against its own case, raises from it (C24's `Notice.RaisedIn`, the way without its passes), and is remembered into
+       it. So a loop given more passes or fewer warns of nothing that hasn't changed, and `swarf.selection-pass-not-run`
+       and `expect`'s `"pass"` are gone; a call with other inputs is checked against what it selected itself.
+       - **Owed only once reached.** Which instances there are is known only from a run (a While's passes, a count from
+         an expression), so nothing lists ways: an instance is owed once a run reaches it, and is paid by that run, the
+         graph it first appears in (D6), as a fill. `Selectors.MayOwe` decides only whether a run of its own is worth
+         queuing (C12), and registers nothing. An instance never reached owes nothing and says nothing.
+       - **Not checked yet.** What the store fills inside a loop or a function (a call added, a pass the loop gains, every
+         call but the one looked at when a body's rule is changed) is said as a **note**, `swarf.selection-not-checked`
+         ("Not checked yet: Round's fillet remembers what it selected when big was made (4 edges). Check it, and choose
+         Remember this selection."), folded on the call's or the loop's own node, until it is remembered (`"as-made"` in
+         the file). A note is never a warning, never counted as one, never travels, and never stands in place of a
+         warning: an instance noted whose selection then changes says that it changed. The fit and print checks read it
+         as remembered. A graph built whole (an example, the tools' fill with no store) is filled without notes.
+       - **Copies inherit.** Duplicate and Paste within the document give the copy every case its original's calls and
+         loops held, nested ways included, as they were, notes and all; a copy never adds a note. A cut pasted is a move.
+         A paste from another document starts fresh.
+       - **One structural pass keeps it so** (`Cases.Kept`, in `Commands.Edit`, inside every edit's undo step): a selector
+         entering a block takes what it remembered into the instance shown there (else the first); one leaving takes the
+         shown instance's into `expect`; a way whose call or loop moved is moved with it (a call dragged into a Repeat is
+         its first pass; dragged out, the pass shown); one whose call, loop or function is gone is dropped in that edit,
+         so undo brings both back. No command keeps cases by hand. Function ids are made unique for the document's life
+         (`Commands.NewFunctionId`), never from the name, so a function deleted and remade can't take up old ways.
+       - **Every instance is reached in the app** (the code review's MUST 1, 3 December 2026): the maker chooses which
+         pass or call to see (`AppState.Showing`, `Commands.Show`, `ShowPass`; the inspector's "Showing pass 3 of 5 of
+         again" with Show pass before and after, the palette's Show the pass after and before, Ctrl+] and Ctrl+[, and
+         Show each loop's last pass), and what is shown is that pass's results, selections and warnings; a call's way
+         previews its function with that call. Every changed or uncheckable instance is in the problems list, whether
+         or not it is shown, folded by node ("(in 3 passes)"), and its line opens it and offers Remember for it.
+       - **Remember** stores the instance shown (a loop's last pass unless another is chosen, the call previewed); on a
+         call's or a loop's own node (the inspector's Remember every pass or Remember this call's selections, the
+         palette's Remember every pass or call, the node's menu, the problems list's Remember all on a note), every
+         instance under it, in one undo step, **after saying what changed** (`Commands.RememberingUnder`): where any
+         did, the inspector says which and its button says so, the palette sends the maker there, and the assistants'
+         `remember` refuses until asked again with case "all".
+       - **Only what the run shows no longer exists is let go** (the re-review of 3 December 2026), a fill from that very
+         graph, never an edit: the passes beyond the end of a loop that ran to its end without failing (fewer passes, a
+         While that stopped sooner), in that loop's own instance wherever it is (the graph, a call, a pass of another
+         loop: `Run.OnEnded`, by the loop's way without its pass); a call or a loop taken out goes with that edit (`Cases.Kept`). Never
+         for a failure, a branch not taken, an input that failed, or a run that stopped: those keep what they remember,
+         and warn when reached again. The lowest ways are kept up to the most, so the cases kept never depend on history.
+       - **Picking** inside a loop or a function remembers for the instance picked on.
+       - **At most 8,192 cases a selector** (`CaseMap.Most`), passes ordered by number, so which go over never depends on
+         history; one beyond says `swarf.selection-cases-full`, which travels (below). A 100 × 50 nested Repeat calling a
+         function is 5,000.
+       - **A sketch's snapshot in a body is one drawing for every call**, paid from the function's root case
+         (`Tree.RootWay`: its defaults where every input has one, else the first way reached); its model edges'
+         selections are checked per case, and in another call D17's model-edge codes (`swarf.model-edge-turned-far` and
+         those beside it) say what the follow from the root case's drawing met.
 
     The selection itself is cached by its shape and its rule, not by what it remembers (C12), so filling or
     remembering works nothing out again. The examples are filled when first made; a command that only reads a file
@@ -2822,37 +2867,21 @@ written inline in an argument.
     **Remember at the step clears the whole chain in one undoable step.** Where the change is what was meant (fewer
     edges once corners aren't rounded, a grown circle, a pocket more), the steps below are marked too until it is
     remembered: of the early edits' 16 such changes, 9 have steps below, 20 in all. Nothing is saved: the file, and the
-    code exported without results, are as before (`TravelFileTests`). **In a function's body only for its reference
-    case** (D6): its reference call, whose carriers name it ("Made from a Fillet in Round, as rounded calls it, …"), and a
-    preview of that case. Any other call, or a preview of any other case or of a body whose reference case can't be
-    worked out, is compared with the reference case's selections, so it raises nothing (`Scope.Raises`,
-    `Evaluator.Preview`'s `reference`). *Known, a limit of D6:* a call other than the reference call whose body's
-    selection really changed for its own inputs says nothing below it, as its selections can't be checked for its inputs
-    at all (only the reference case is remembered); and a function whose inputs all have defaults has no reference call,
-    so none of its calls raises. *Known, loud:* a reference call inside a loop raises on every pass, so a pass whose
-    inputs differ from the remembered case can say "Made from …" of a body that is right for it; kept so, as raising only
-    at the last pass could silence a real wrong. Not travelling yet, and said only where they are: a loop's selection that can't be
-    checked because the loop no longer reaches the pass it was remembered at (`swarf.selection-pass-not-run`), and a
-    body's that can't be checked as its reference case isn't reached (`swarf.selection-unchecked`).
-  - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
-    selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
-    otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
-    `Selectors.Evaluated`, and floated to a shown run only where that run previews it (`Tree.PreviewsReference`). Its
-    warning is shown on the body's node **whichever call is previewed** (as changed with the review of F7, which found
-    the rule "only when the preview is the reference case" hid it in the common case: a function with defaults, called,
-    is previewed with its call): the store works the reference case out beside the preview, and what it says of
-    remembering is said in place of what the call would say, naming the case ("Edges: With Ease's defaults, this
-    selector now selects …", "As Ease is first called, by flat, …"; `Selectors.Relayed`), without marks, which would
-    be of another shape. *Remember this selection* there remembers the reference case's selection
-    (`SelectionValue.ReferenceCase`) and says so beside the button ("It remembers what it selects with Ease's defaults,
-    whichever call is previewed."); the tool `remember` says it in its reply ("remembered anew with Ease's defaults:
-    …"). What the preview shows by default is unchanged (`Tree.PreviewCall`: the first call, else the defaults). A
-    function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed. Nor
-    can one whose first call the graph's run doesn't reach (in a branch not taken, a loop of no passes): it has no
-    inputs, and the defaults, some missing, are another case. That is said on the body's selectors, whichever call is
-    previewed (`swarf.selection-unchecked`: "As Ease is first called, by flat, it can't be worked out …"), they are not
-    checked against what they remember, and nothing is paid or remembered from it (`SelectionValue.Unreached`; the
-    second review of F7 found the defaults worked out and named as the call).
+    code exported without results, are as before (`TravelFileTests`). **In every pass and every call** (*changed*, owner, 3
+    December 2026, `fix/every-call-checked`): each checked against its own case (rule 6), each raising its own, its
+    carriers naming it ("Made from a Fillet in Round, as big calls it, …"); one call's passes carry one notice, as the
+    pass is taken out of where it was raised (`Notice.RaisedIn`), and two calls carry two. The reference case and its
+    two *Known* limits are gone with it. **What can't be checked travels too** (owner, 3 December 2026): an instance
+    beyond the most cases a selector keeps says `swarf.selection-cases-full`, carried as
+    `swarf.made-from-unchecked-selection` ("Made from …, whose selection can't be checked: …"), cleared by fewer passes or
+    calls. `swarf.selection-pass-not-run` and `swarf.selection-unchecked` are retired, as per-pass and per-call memory
+    leaves neither state (a call the graph doesn't reach makes nothing, so nothing can carry it; its preview says
+    `swarf.call-not-reached`). `swarf.selection-not-remembered` doesn't travel (the review agreed): where it persists,
+    the C# export and the fit and print checks say it isn't checked.
+  - **A function's reference case** (D6, settled in F7) is *gone* (owner, 3 December 2026): every call, and the
+    function's defaults previewed, is an instance with a case of its own (rule 6 above). The preview shows the instance
+    it previews, checked against what that instance remembers, with its own marks and its own Remember; a call the run
+    doesn't reach shows `swarf.call-not-reached` on the body's nodes, never the defaults under its name.
   - **No selection is chosen for the maker** (D7). A new Fillet, Chamfer, Shell or Draft, a new Edges or Faces node,
     an input's "A selector", and an assistant's `add` that gives no selector all get a selector of the node before
     (D2's rule 1) with **no rule**, which F5 already shows as `swarf.nothing-chosen` (or a missing input). A node made
@@ -2940,8 +2969,7 @@ written inline in an argument.
     kept by number ("2 edges picked, kept by number:") and the node will warn, and why; why a click was refused (an
     icon with it, never colour alone), a click or a box on the other kind (a face's middle, while edges are chosen)
     included; the node's own failure with the picks so far, in its own message; and, in a
-    function's body previewed with another call, that what the rule selects is remembered from the reference case
-    (D6). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
+    loop's or a function's body, which pass or call what the rule selects is remembered for, the one picked on (C14). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
     (choosing one is choosing a rule, and ends choosing).
   - **The rule, not the clicks.** Each click adds an element or takes it away (no Shift). The rule is
     `SelectorSearch.Suggest`'s first for the picks (the new rules first, by number last), written into the selector
@@ -4854,6 +4882,22 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   what its shape carries**, as a list or a group does what it holds: a Fillet's or a Chamfer's shape reaches it only
   through the selection of its edges, and a grave warning or a model edge's above one was lost there, so nothing below
   it said anything. A loop's later pass, made from an earlier one that said the same, carries it once.
+- *Added* (*settled*, owner, 3 December 2026, with the second review's findings; `fix/every-call-checked`): **what
+  travels from a step's selection is one table** (`Evaluator.Travels`), each kind with its carrier, and nothing a healthy
+  loop or call says is in it:
+
+  | Raised at the step | Carried as | Words on a step made from it | Cleared by |
+  |---|---|---|---|
+  | `swarf.selection-changed` | `swarf.made-from-changed-selection` | "Made from …, whose selection changed: check it there, and remember the selection if it's what you meant." | Remember at the step; another rule |
+  | `swarf.selection-cases-full` | `swarf.made-from-unchecked-selection` | "Made from …, whose selection can't be checked: …" | fewer passes or calls |
+
+  Inside a loop or a function a warning is raised in an instance too (`Notice.RaisedIn`: the way without its passes,
+  C14), so one call's passes carry one notice and two calls two; carried notices are matched by where, in which
+  instance, their own code and the input they were put after, kept in a set, so a loop of thousands of passes carries in
+  time in proportion. **The problems list folds a function's body by call:** one line at the body node for each thing
+  said, "(in 25 calls)", opened to list each (`Problem.Instances`), never a line a call. **A note** (`Notice.Note`,
+  `ProblemKind.Note`; only `swarf.selection-not-checked`, C14) is said quieter than a warning, in a section of its own,
+  never counted as one, and never travels.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
@@ -7557,7 +7601,7 @@ behind the sketch.** The two bullets just above that F11 left are built:
     (`SnapshotResult`, beside `SelectorResult`); and **the graph it is owed by pays it**, by the store's one queue and
     under D6's rules (its own graph's evaluation, which no edit cancels; a debt that can't be paid floats to the first
     shown run in which the sketch solves; patience, another document, abandonment and a failed evaluation alike; a fill
-    is no edit and reaches every graph the state holds; a function's body from its reference case), every model edge's
+    is no edit and reaches every graph the state holds; a function's body from its root case, C14), every model edge's
     place and every geometry's position together, never one half (`Snapshot.Filled`). Where it differs: the debt is the
     sketch's, by its id and the drawing it held (`Snapshot.Fits`), as a node carries no identity of its own, which
     suffices because every edit that writes a position stores the places and ends the debt; and a copy made before its

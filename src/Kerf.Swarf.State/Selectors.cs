@@ -315,7 +315,13 @@ public static class Selectors
     /// <summary>Whether a graph holds a selector that is owed what it selects and, by <paramref name="paid"/>, hasn't
     /// been paid it: one with a rule and nothing remembered.</summary>
     public static bool Owes(Graph graph, Func<Owed, bool>? paid = null) =>
-        All(graph).Any(found => found.Selector.IsOwed && paid?.Invoke(found.Selector.Owed) != true);
+        All(graph).Any(found => Outside(graph, found.Place, found.Selector) && paid?.Invoke(found.Selector.Owed) != true);
+
+    /// <summary>Whether a selector is owed its <c>expect</c>: it has a rule and remembers nothing, and is outside every
+    /// loop and function body (inside one, each pass and call is owed its own case, paid by the run that reaches it:
+    /// <see cref="CaseChanges"/>).</summary>
+    public static bool Outside(Graph graph, SelectorPlace place, Selector selector) =>
+        selector.IsOwed && Ways.Container(graph, place.Node) is null;
 
     /// <summary>
     /// What a graph's own evaluation pays the selectors in it that are owed: each one that gave a good selection
@@ -340,8 +346,7 @@ public static class Selectors
                 continue;
             }
 
-            // Never from a body previewed while its reference case can't be worked out (D6).
-            if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now, Unreached: null })
+            if (Outside(graph, place, selector) && selection(place) is SelectionValue { NoRule: false, Now: { } now })
             {
                 payments.Add((place, selector.Owed, now));
             }
@@ -361,7 +366,7 @@ public static class Selectors
         var filled = graph;
         foreach (var (place, selector) in All(graph))
         {
-            if (selector.IsOwed && paid(graph, place, selector) is { } expect)
+            if (Outside(graph, place, selector) && paid(graph, place, selector) is { } expect)
             {
                 // The node as it is now in the graph being built: its blocks may hold nodes filled before it.
                 filled = filled.Replace(SelectorPlace.With(filled[place.Node], place.Path, owed => owed.Paid(expect)));
@@ -415,6 +420,31 @@ public static class Selectors
         return s with { Graph = shown, Saved = saved, ResultsOf = results, History = new History(undo, redo) };
     }
 
+    /// <summary>Whether two inputs are the same but for what their selectors remember, wherever they remember it
+    /// (expect or cases), at any depth: a selector inside another's step, or in an inline call, remembers its own.</summary>
+    public static bool SameButRemembered(Argument? now, Argument? then) =>
+        Equals(now, then) || (now is Selector or Call && then is not null && Equals(Unremembered(now), Unremembered(then)));
+
+    // The argument with every selector in it remembering nothing.
+    private static Argument Unremembered(Argument argument)
+    {
+        switch (argument)
+        {
+            case Selector selector:
+                return selector.Moved(null, CaseMap.Empty).Following(Unremembered);
+            case Call call:
+                var arguments = call.Arguments;
+                foreach (var (name, inner) in call.Arguments)
+                {
+                    arguments = arguments.SetItem(name, Unremembered(inner));
+                }
+
+                return call with { Arguments = arguments };
+            default:
+                return argument;
+        }
+    }
+
     /// <summary>
     /// Whether two inputs are the same but for a fill: equal, or differing only in that a selector of the second
     /// remembers nothing where the first's remembers. An account of an edit (<see cref="Told"/>) names inputs by what
@@ -457,29 +487,33 @@ public static class Selectors
     }
 
     /// <summary>What an evaluation of a whole graph gave: every node's result, the graph's and each function's body's
-    /// as previewed, what each selector gave where it is written, and the snapshot each sketch that owes one gave
-    /// (<see cref="SnapshotResult"/>), by the sketch.</summary>
+    /// as previewed, what each selector gave for every instance reached (each pass and call, by way, C14) and, where it is
+    /// written, what the maker sees there, and the snapshot each sketch that owes one gave, by the sketch.</summary>
     public sealed record Evaluation(IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections)
     {
         public IReadOnlyDictionary<NodeId, Node> Snapshots { get; init; } = new Dictionary<NodeId, Node>();
     }
 
     /// <summary>
-    /// A graph evaluated whole, as what is owed is paid from: its nodes, then each function's body previewed with its
-    /// reference case (D6 of docs/format-4.md; <see cref="Tree.ReferenceCall"/>): its inputs' defaults where every input
-    /// has one, else its first call's inputs. That choice never depends on which call the maker happens to be looking
-    /// at, so the app and the assistants' tools pay the same, and a kept file holds what the reference case selected. A
-    /// body with neither a call nor defaults for every input can't be worked out, and its selectors stay owed.
+    /// A graph evaluated whole, as what is owed is paid from: its nodes, every pass and every call of them told by way;
+    /// and each function's body previewed with its root case (<see cref="Tree.RootWay"/>: its defaults where every input
+    /// has one, which is an instance of its own then, else its first call reached), which pays a sketch's snapshot in it
+    /// (one per sketch, the maker draws it once). That never depends on which call the maker happens to look at, so the app
+    /// and the assistants' tools pay the same.
     /// </summary>
     public static async Task<Evaluation> Evaluated(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
-        var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
+        var calls = new System.Collections.Concurrent.ConcurrentDictionary<string, CallInputs>(StringComparer.Ordinal);
         var selections = new Dictionary<SelectorPlace, Value>();
         void Selected(SelectorResult r)
         {
             lock (selections)
             {
                 selections[r.Place] = r.Value;
+                if (r.Shown && r.Place.Way is not null)
+                {
+                    selections[r.Place.Written] = r.Value;
+                }
             }
         }
 
@@ -492,16 +526,16 @@ public static class Selectors
             }
         }
 
-        var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Node] = c, Selected, Drawn).ConfigureAwait(false));
+        var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Way] = c, Selected, Drawn).ConfigureAwait(false));
         foreach (var function in graph.Functions)
         {
-            if (Unreached(graph, function, calls) is not null)
+            if (Tree.RootWay(graph, function, calls.Values) is not { } root)
             {
-                continue; // its reference case can't be worked out: its selectors stay owed, never paid from missing inputs
+                continue; // no defaults for every input, and no call reached: nothing to work its body out with
             }
 
-            var given = Tree.ReferenceCall(graph, function.Id) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
-            foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected, Drawn).ConfigureAwait(false))
+            var given = calls.TryGetValue(root, out var found) ? found.Inputs : null;
+            foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected, Drawn, given is null ? null : root).ConfigureAwait(false))
             {
                 results[id] = value;
             }
@@ -512,12 +546,15 @@ public static class Selectors
 
     /// <summary>
     /// A graph evaluated, and everything in it that is owed paid from that evaluation: every selector owed what it selects,
-    /// and every sketch owed its snapshot (<see cref="Core.Sketching.Snapshot"/>), each from the one evaluation: for the
-    /// examples, the kept files and tests, which have no store. The same graph if nothing is paid.
+    /// for every instance reached, and every sketch owed its snapshot (<see cref="Core.Sketching.Snapshot"/>), each from the
+    /// one evaluation: for the examples, the kept files and tests, which have no store. What it pays in a loop or a
+    /// function is the graph as it was built, never noted as not checked. The same graph if nothing is paid.
     /// </summary>
     public static async Task<Graph> Filled(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
-        if (!Owes(graph) && !Core.Sketching.Snapshot.Owing(graph).Any())
+        // Only a run knows which passes and calls there are, so a graph with any selector in a loop or a function is run:
+        // a pass gained owes, though nothing in the graph says so (the early edits: a count raised, filled with no store).
+        if (!Owes(graph) && !Core.Sketching.Snapshot.Owing(graph).Any() && !InsideAny(graph))
         {
             return graph;
         }
@@ -525,124 +562,282 @@ public static class Selectors
         var evaluation = await Evaluated(graph, evaluator, cancellationToken).ConfigureAwait(false);
         var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
         var filled = Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
+        filled = FilledCases(filled, CaseChanges(filled, evaluation.Selections, asMade: false).Payments);
         return Core.Sketching.Snapshot.Filled(filled, sketch => evaluation.Snapshots.GetValueOrDefault(sketch.Id));
     }
 
-    /// <summary>
-    /// A result of a function's body previewed with another call than its reference case, without what its own
-    /// selections say of being remembered (D6): what they remember is the reference case's, so compared with it a call
-    /// with other inputs would warn falsely. What the reference case says is said in its place (<see cref="Relayed"/>).
-    /// Anything else it warns of stands.
-    /// </summary>
-    public static Value Unremembered(Value value) =>
-        value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
+    // Whether a selector inside a loop or a function has a rule: what it is owed only a run can say.
+    private static bool InsideAny(Graph graph) =>
+        All(graph).Any(found => found.Selector.Steps is not null && Ways.Container(graph, found.Place.Node) is not null);
 
-    // What a selection in the body says of being remembered; not a changed selection carried, which here came in from
-    // outside the body and is no comparison with the reference case: a body previewed for any other case, as these are,
-    // raises none of its own (Evaluator.Preview's `reference`, C14, 2 December 2026).
-    private static bool Remembering(Notice notice) =>
-        notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered or BuiltIn.PassNotRun && !notice.IsCarried;
+    // ----- Cases: what a selector inside a loop or a function remembers for each pass and call (C14, 3 December 2026)
 
-    /// <summary>
-    /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As
-    /// Ease is first called, by flat".
-    /// </summary>
-    /// <summary>
-    /// Why a function's reference case can't be worked out, as said on its body's nodes, or null where it can (D6): its
-    /// reference case is its first call, and the graph's own run didn't reach that call (it sits in a branch not
-    /// taken, or a loop that runs no passes), so it has no inputs. Worked out with the defaults instead, some missing,
-    /// it would be another case under that call's name.
-    /// </summary>
-    /// <param name="calls">The inputs each call reached was given, in the graph's run.</param>
-    public static string? Unreached(Graph graph, Function function, IReadOnlyDictionary<NodeId, CallInputs> calls) =>
-        Tree.ReferenceCall(graph, function.Id) is { } call && !calls.ContainsKey(call)
-            ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}, it can't be worked out: the graph doesn't reach that call " +
-              "(it sits in a branch not taken, or a loop that runs no passes), so its inputs aren't known"
-            : null;
+    /// <summary>A payment of a case: at a place and way, to the selector whose debt is <paramref name="Owed"/>, what it
+    /// selected there, and whether it is said as not checked yet.</summary>
+    public sealed record CasePayment(SelectorPlace Place, Owed Owed, CaseEntry Entry);
 
-    /// <summary>The warning on a body's selector whose reference case can't be worked out (<see cref="Unreached"/>):
-    /// it can't be checked against what it remembers, nor remembered.</summary>
-    public const string Unchecked = "swarf.selection-unchecked";
+    /// <summary>A case let go: at a place and way, from the selector whose debt is <paramref name="Owed"/>: an instance the
+    /// run that settled didn't reach (a pass beyond the count, a call gone), or one beyond the most a selector keeps.</summary>
+    public sealed record CaseDrop(SelectorPlace Place, Owed Owed);
 
-    /// <summary>
-    /// A function's body previewed while its reference case can't be worked out (D6): what the preview gives, without
-    /// what its selections say of remembering (they would be compared with, or paid from, another case), and, at a
-    /// node with a selector or a selector's own place, why nothing is checked or remembered there. A selection so
-    /// shown carries the reason (<see cref="SelectionValue.Unreached"/>), so it is never paid or remembered from.
-    /// </summary>
-    /// <param name="node">The node, for a node's result; null for a selector's own selection.</param>
-    public static Value Unworked(Graph graph, NodeId? node, Value shown, string why)
+    /// <summary>What a run pays, and what it lets go (<see cref="CaseChanges"/>).</summary>
+    public sealed record CaseChange(IReadOnlyList<CasePayment> Payments, IReadOnlyList<CaseDrop> Drops)
     {
-        var without = Unremembered(shown);
-        var selecting = node is not { } id || graph.Find(id) is { } place && SelectorPlace.In(place.Node).Any();
-        var result = !selecting ? without : without with
-        {
-            Warnings =
-            [
-                .. without.Warnings,
-                new Notice(Unchecked, $"{why}. So this selector can't be checked against what it remembers, and nothing can be remembered from it.")
-                {
-                    Try = "Give each of the function's inputs a default (the defaults are then its reference case), or let the graph reach its first call.",
-                },
-            ],
-        };
-        return result is SelectionValue selection ? selection with { Unreached = why, ReferenceCase = null } : result;
+        public static CaseChange None { get; } = new([], []);
+
+        public bool IsEmpty => Payments.Count == 0 && Drops.Count == 0;
     }
 
-    public static string ReferenceCase(Graph graph, Function function) =>
-        Tree.ReferenceCall(graph, function.Id) is { } call
-            ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}"
-            : $"With {function.Name}'s defaults";
-
     /// <summary>
-    /// A function's body previewed with another call than its reference case (D6, as changed with the review of F7): what
-    /// the call gives, without what its own selections say of remembering (they are compared with what the reference
-    /// case selected, and would warn falsely), and with what the reference case says of it in their place, naming that
-    /// case: "With Ease's defaults, this selector now selects …". So a changed selection, or nothing remembered, is shown
-    /// on the body's node whichever call is previewed. A place in the reference case that selects nothing at all while
-    /// nothing is remembered says that too, since nothing can be remembered from it. The marks of the reference case's
-    /// selection aren't carried: they are of another shape than the one shown.
+    /// What an evaluation pays the selectors inside loops and functions (C14), and, for a run that settled, what it lets
+    /// go. Each selector keeps a case for each instance the run reached (each place told with a way), up to the most a
+    /// selector keeps (<see cref="CaseMap.Most"/>): the lowest ways, a pass by its number, so which instances are kept never
+    /// depends on the order they were reached in, nor on the history before. A new instance with a good selection is paid
+    /// what it selected; one whose shape failed, or whose rule selects nothing, is paid nothing. With
+    /// <paramref name="prune"/>, an instance the run didn't reach is let go (a pass beyond the count, a call gone), but a
+    /// function's defaults' cases where the run didn't preview them; as is one kept beyond the most. Nothing lists ways:
+    /// only a run knows which there are.
     /// </summary>
-    /// <param name="shown">The result or selection the previewed call gave.</param>
-    /// <param name="reference">What the reference case gave at the same node (its result) or place (its selection);
-    /// null where it gave nothing there.</param>
-    /// <param name="owed">The reference case's selections at the node's selectors that remember nothing, each with what
-    /// it gave: only for a node's result, where an error there is said as nothing that can be remembered.</param>
-    /// <param name="said">How the reference case is named (<see cref="ReferenceCase"/>).</param>
-    /// <param name="selections">For a node's result, what the reference case's selectors at the node gave: a node says
-    /// a selector's warning after the input's name ("edges: …"), and the case is named after that.</param>
-    public static Value Relayed(Value shown, Value? reference, IReadOnlyList<Value> selections, IEnumerable<Value> owed, string said)
+    /// <param name="graph">The graph that was evaluated.</param>
+    /// <param name="reached">What the selector at each place gave, by way, in that evaluation.</param>
+    /// <param name="asMade">Whether what is paid is said as not checked yet (the store's fills: a new call, a new pass);
+    /// not for a graph built whole (an example, a test).</param>
+    /// <param name="ended">For a run that settled, how many passes each loop instance ran (by its way without its pass,
+    /// <see cref="Ways.Within"/>), having run to its end: the passes beyond are let go, wherever the loop is.</param>
+    public static CaseChange CaseChanges(Graph graph, IEnumerable<KeyValuePair<SelectorPlace, Value>> reached, bool asMade,
+                                         IReadOnlyDictionary<string, int>? ended = null)
     {
-        var relayed = new List<Notice>();
-        foreach (var warning in reference?.Warnings.Where(Remembering) ?? [])
+        var payments = new List<CasePayment>();
+        var drops = new List<CaseDrop>();
+        var through = HandingOn.Downstream(graph);
+        foreach (var group in reached.Where(r => r.Key.Way is not null).GroupBy(r => r.Key.Written))
         {
-            // The selection's own words, which are Swarf's (a selection's warnings are made by Swarf, never Kerf's): the
-            // warning's own, where it is one of the selections' said after the input's name (Notice.Own); else the whole.
-            var own = warning.Own is { Length: > 0 } words && selections.Any(v => v.Warnings.Any(w => w.Own is null && w.Message == words)) ? words : warning.Message;
-            relayed.Add(warning with
+            var written = group.Key;
+            if (through.Contains(written.Node) || graph.Find(written.Node) is not { } place ||
+                SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == written.Path).Selector is not { Steps: not null } selector)
             {
-                Message = $"{warning.Message[..^own.Length]}{said}, {char.ToLowerInvariant(own[0])}{own[1..]}",
-                Try = $"{warning.Try} Remember this selection remembers what it selects there.".TrimStart(),
-                Where = [],
-            });
-        }
+                continue;
+            }
 
-        if (relayed.Count == 0)
-        {
-            // A selector's error is Swarf's words (a rule that selects nothing, a shape that failed, said by Swarf).
-            foreach (var because in owed.OfType<ErrorValue>().Select(e => e is { Message: var m } ? m : ""))
+            var told = group.ToDictionary(r => r.Key.Way!, r => r.Value, StringComparer.Ordinal);
+            // Let go only what the run shows no longer exists: a pass beyond the end of a loop of the graph's own that ran to
+            // its end without failing (fewer passes, a While that stopped sooner). Never for a failure, a branch not taken,
+            // an input that failed, or a run that stopped: those keep what they remember, and warn when reached again (the
+            // re-review of 3 December 2026). A call or a loop taken out of the graph goes with the edit (Cases.Kept).
+            bool Kept(string way)
             {
-                relayed.Add(new Notice(BuiltIn.NotRemembered, $"{said}, this selector gives no selection ({because}), so what it selects isn't recorded, and it can't warn if that changes.")
+                if (ended is null)
                 {
-                    Try = "Mend it there (preview that case to see it); what it selects there is what it remembers.",
-                });
+                    return true;
+                }
+
+                // Any loop on the way, in its own instance (the way up to it), that ran to its end with fewer passes.
+                var segments = Ways.Segments(way);
+                for (var i = 0; i < segments.Length; i++)
+                {
+                    if (Ways.AsPass(segments[i]) is { } pass && ended.TryGetValue(i == 0 ? pass.Loop.Value : $"{string.Join('/', segments[..i])}/{pass.Loop.Value}", out var count) &&
+                        pass.Pass >= count)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            var fresh = told.Where(t => !selector.Cases.Has(t.Key) && t.Value is SelectionValue { NoRule: false, Now: not null }).Select(t => t.Key);
+            var wanted = selector.Cases.Ways.Where(Kept).Concat(fresh).Order(CaseMap.WayOrder.Instance).Take(CaseMap.Most).ToHashSet(StringComparer.Ordinal);
+            foreach (var way in selector.Cases.Ways.Where(w => !wanted.Contains(w)))
+            {
+                drops.Add(new CaseDrop(written with { Way = way }, selector.Owed));
+            }
+
+            foreach (var way in wanted.Where(w => !selector.Cases.Has(w)).Order(CaseMap.WayOrder.Instance))
+            {
+                payments.Add(new CasePayment(written with { Way = way }, selector.Owed, new CaseEntry(((SelectionValue)told[way]).Now!, asMade)));
             }
         }
 
-        var without = Unremembered(shown);
-        var result = relayed.Count == 0 ? without : without with { Warnings = [.. without.Warnings, .. relayed] };
-        return result is SelectionValue selection && reference is SelectionValue referenceCase ? selection with { ReferenceCase = referenceCase } : result;
+        return new CaseChange(payments, drops);
     }
+
+    /// <summary>A graph with the cases let go removed, where the selector is still the one they were of; a fill, not an
+    /// edit. The same graph if none is.</summary>
+    public static Graph Dropped(Graph graph, IEnumerable<CaseDrop> drops)
+    {
+        var dropped = graph;
+        foreach (var byPlace in drops.GroupBy(d => d.Place.Written))
+        {
+            var place = byPlace.Key;
+            if (dropped.Find(place.Node) is not { Node: var node })
+            {
+                continue;
+            }
+
+            var gone = byPlace.Select(d => (d.Owed, d.Place.Way!)).ToHashSet();
+            var changed = SelectorPlace.With(node, place.Path, selector =>
+                selector.WithCases(selector.Cases.Without(way => gone.Contains((selector.Owed, way)))));
+            if (!ReferenceEquals(changed, node))
+            {
+                dropped = dropped.Replace(changed);
+            }
+        }
+
+        return dropped;
+    }
+
+    /// <summary>
+    /// A graph with each case paid where the selector there is still the one it was owed by (the same debt: its rule and
+    /// shape not changed since) and still has nothing for that way; a fill, never an edit. One map built per selector,
+    /// however many instances are paid. The same graph if none is.
+    /// </summary>
+    public static Graph FilledCases(Graph graph, IEnumerable<CasePayment> payments)
+    {
+        var filled = graph;
+        foreach (var byPlace in payments.GroupBy(p => p.Place.Written))
+        {
+            var place = byPlace.Key;
+            if (filled.Find(place.Node) is not { Node: var node })
+            {
+                continue;
+            }
+
+            var changed = SelectorPlace.With(node, place.Path, selector =>
+            {
+                // Only where the way still leads to this selector in this graph: a payment from a run of an earlier graph is
+                // never given to an instance an edit has since moved or taken away (Cases.Kept moved what it remembered).
+                var due = byPlace.Where(p => ReferenceEquals(p.Owed, selector.Owed) && !selector.Cases.Has(p.Place.Way!) && Ways.Problem(filled, p.Place.Way!, place.Node) is null)
+                                 .Take(Math.Max(0, CaseMap.Most - selector.Cases.Count))
+                                 .Select(p => new KeyValuePair<string, CaseEntry>(p.Place.Way!, p.Entry)).ToList();
+                return due.Count == 0 ? selector : selector.PaidFor(due);
+            });
+            if (!ReferenceEquals(changed, node))
+            {
+                filled = filled.Replace(changed);
+            }
+        }
+
+        return filled;
+    }
+
+    /// <summary>
+    /// The instances a graph may owe that no earlier graph did, for the store to decide whether a run of its own is worth
+    /// queuing (C12): by selector and the call or loop node no case of it names yet. One linear pass over the graph's
+    /// selectors and their cases, never a list of ways; it registers nothing (the run that reaches an instance pays it), and
+    /// a "maybe" that is wrong only queues a run that pays nothing. Stable through a drag: raising a loop's count, or
+    /// dragging a value, keeps the same pairs, so it queues nothing.
+    /// </summary>
+    public static IReadOnlySet<(Owed Owed, string Instance)> MayOwe(Graph graph)
+    {
+        var maybe = new HashSet<(Owed, string)>();
+        foreach (var (place, selector) in All(graph))
+        {
+            if (selector.Steps is null || Ways.Container(graph, place.Node) is not { } container)
+            {
+                continue;
+            }
+
+            if (selector.Cases.IsEmpty)
+            {
+                maybe.Add((selector.Owed, container));
+                continue;
+            }
+
+            // The calls of its function, and the loop round it, each named by some case: worked out once a map.
+            var named = Named.GetValue(selector.Cases, cases =>
+            {
+                var set = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var way in cases.Ways)
+                {
+                    foreach (var segment in Ways.Segments(way))
+                    {
+                        set.Add(Ways.AsPass(segment) is { } p ? p.Loop.Value : segment);
+                    }
+                }
+
+                return set;
+            });
+
+            if (graph.Function(container) is { } function)
+            {
+                foreach (var call in Tree.AllNodes(graph).Where(n => n.Operation == function.Id && !named.Contains(n.Id.Value)))
+                {
+                    maybe.Add((selector.Owed, call.Id.Value));
+                }
+            }
+            else if (!named.Contains(container))
+            {
+                maybe.Add((selector.Owed, container));
+            }
+        }
+
+        return maybe;
+    }
+
+    /// <summary>
+    /// What a check that reads the model (fit, print) says of selections it can't count as checked (C14, Q2 and the code
+    /// review's SHOULD 11): those remembering nothing, those remembered as their call or pass was made and not looked at,
+    /// and those beyond the most a selector keeps, by where they are; null where there are none. The parts made from them
+    /// are read as they are, never presented as checked against what their selections remember.
+    /// </summary>
+    public static string? Unchecked(AppState s, NodeId of)
+    {
+        // Results out of date: what the parts are made from selects isn't known, and is said so, never nothing.
+        if (!ReferenceEquals(s.ResultsOf, s.Graph))
+        {
+            return "Results are being worked out: the selections the parts are made from aren't known yet, so none is counted as checked.";
+        }
+
+        var from = MadeFrom(s.Graph, of);
+        static bool Unsure(Notice w) => w.Code is BuiltIn.NotRemembered or BuiltIn.SelectionNotChecked or BuiltIn.CasesFull && !w.IsCarried;
+        var said = s.Selections.Where(k => from.Contains(k.Key.Node) && k.Value.Warnings.Any(Unsure))
+            .Select(k => $"{Telling.Name(s.Graph, k.Key.Node)}{(k.Key.Way is { } way ? $" ({Ways.Named(s.Graph, way)})" : "")}")
+            .Distinct(StringComparer.Ordinal).ToList();
+        return said.Count == 0 ? null
+            : $"Made from {(said.Count == 1 ? "a selection" : $"{said.Count} selections")} not checked against what {(said.Count == 1 ? "it remembers" : "they remember")} " +
+              $"({string.Join("; ", said.Take(8))}{(said.Count > 8 ? $"; and {said.Count - 8} more" : "")}): what is read here is made from what they select now, unchecked.";
+    }
+
+    /// <summary>Every node a node's result is made from: those it uses, at any depth, the nodes in its blocks, and the
+    /// bodies of the functions called on the way (C14: a check reads only what its parts are made from).</summary>
+    public static IReadOnlySet<NodeId> MadeFrom(Graph graph, NodeId node)
+    {
+        var seen = new HashSet<NodeId>();
+        var functions = new HashSet<string>(StringComparer.Ordinal);
+        var stack = new Stack<NodeId>([node]);
+        while (stack.TryPop(out var id))
+        {
+            if (!seen.Add(id) || graph.Find(id) is not { Node: var n })
+            {
+                continue;
+            }
+
+            foreach (var used in Apart.Uses(n.Arguments.Values))
+            {
+                stack.Push(used);
+            }
+
+            foreach (var inner in n.Blocks.SelectMany(b => b.Nodes))
+            {
+                stack.Push(inner.Id);
+            }
+
+            if (graph.Function(n.Operation) is { } f && functions.Add(f.Id))
+            {
+                foreach (var inner in new Graph(f.Body).AllNodes())
+                {
+                    stack.Push(inner.Id);
+                }
+            }
+        }
+
+        return seen;
+    }
+
+    // The calls and loops a map's ways name, by the map (MayOwe).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CaseMap, HashSet<string>> Named = new();
+
+    /// <summary>Why a selection remembered as its instance was made isn't checked yet; the note said beside it (C14).</summary>
+    public static bool NotChecked(Notice notice) => notice.Code == BuiltIn.SelectionNotChecked;
 
     // ----- In words
 

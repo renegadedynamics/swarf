@@ -123,7 +123,7 @@ public static class GraphFiles
         }
 
         var after = workspace.State.Graph;
-        var unset = Selectors.All(before).Count(found => found.Selector.IsOwed);
+        var unset = Selectors.All(before).Count(found => Selectors.Outside(before, found.Place, found.Selector));
         // Sketches whose model edges have no place stored (D11): owed their snapshot, filled as a selector is.
         var undrawn = Core.Sketching.Snapshot.Owing(before).Count();
         if (Edited(workspace, before))
@@ -131,7 +131,7 @@ public static class GraphFiles
             // Edited; or changed with nothing to fill, which no read does: saved, as any change always was, never dropped.
             // What was filled is saved with it, and said, as the edit's own words don't say it.
             await Save(path, after, cancellationToken).ConfigureAwait(false);
-            var (paidSelectors, paidSketches) = (unset - Selectors.All(after).Count(found => found.Selector.IsOwed), undrawn - Core.Sketching.Snapshot.Owing(after).Count());
+            var (paidSelectors, paidSketches) = (unset - Selectors.All(after).Count(found => Selectors.Outside(after, found.Place, found.Selector)), undrawn - Core.Sketching.Snapshot.Owing(after).Count());
             var also = new List<string>();
             if (paidSketches > 0)
             {
@@ -152,7 +152,7 @@ public static class GraphFiles
         }
 
         // Only read. What was filled is known here and not in the file; what couldn't be is known nowhere.
-        var still = Selectors.All(after).Count(found => found.Selector.IsOwed);
+        var still = Selectors.All(after).Count(found => Selectors.Outside(after, found.Place, found.Selector));
         var filled = unset - still;
         var notes = new List<string>();
         var stillUndrawn = Core.Sketching.Snapshot.Owing(after).Count();
@@ -196,7 +196,7 @@ public static class GraphFiles
     // no read makes.
     private static bool Edited(FileWorkspace workspace, Graph before) =>
         workspace.State.CanUndo ||
-        !ReferenceEquals(before, workspace.State.Graph) && !Selectors.All(before).Any(found => found.Selector.IsOwed) && !Core.Sketching.Snapshot.Owing(before).Any();
+        !ReferenceEquals(before, workspace.State.Graph) && !Selectors.All(before).Any(found => Selectors.Outside(before, found.Place, found.Selector)) && !Core.Sketching.Snapshot.Owing(before).Any();
 
     /// <summary>Written beside the file and moved over it, so a failure halfway never leaves half a graph (and a watching
     /// Swarf sees one change).</summary>

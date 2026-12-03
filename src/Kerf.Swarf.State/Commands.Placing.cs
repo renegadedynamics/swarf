@@ -170,7 +170,7 @@ public static partial class Commands
         }
 
         Selector Of(PlacedPick pick) => Selectors.Make(Selects.Faces, pick.Steps.Bound(new NodeReference(pick.Source)), new NodeReference(pick.Source),
-            Choose.Remembers(s, pick.Source) ? pick.Selected : null);
+            pick.Selected);
 
         // A placement placed again is edited, never stacked: as the next drag of a Move edits that Move.
         if (s.Graph[placed.Source] is { Operation: BuiltIn.PlaceAgainst } placement)

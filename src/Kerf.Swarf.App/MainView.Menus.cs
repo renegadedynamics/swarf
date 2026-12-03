@@ -58,6 +58,7 @@ public sealed partial class MainView
     [
         ["Name the node", "Draw the selected sketch in the view", Editable.Command, "Move in the view"],
         ["Duplicate the node", "Suppress the node", "Unsuppress the node"],
+        ["Remember every pass or call", "Show the pass before", "Show the pass after"],
         [GroupTheseTitle, UngroupTitle],
         ["Copy the node", "Cut the node", "Paste"],
         ["Show the problem on the model", "Open the guide"],

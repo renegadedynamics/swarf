@@ -171,74 +171,87 @@ public sealed class SelectorFillTests
     }
 
     [Fact]
-    public async Task A_bodys_selector_is_remembered_from_its_reference_case_whichever_call_is_looked_at()
+    public async Task Each_call_remembers_its_own_case_said_as_not_checked_until_remembered()
     {
-        // D6's reference case, settled in F7: a function whose every input has a default is remembered from the defaults,
-        // though a call exists and is being looked at. Looked at with that call, which selects otherwise, nothing warns:
-        // what it remembers is the defaults', which select just that, and a call with other inputs can't warn falsely.
-        // Looked at with the defaults, it is what it remembers, and says nothing either.
+        // C14 (the owner's decision of 3 December 2026): each call remembers its own, a new one filled from the run that
+        // reaches it and said as not checked yet, a note, never a warning, until the maker remembers it. Its defaults are
+        // a case of their own, reached only once previewed.
         var body = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", new Input("height"))).WithName("body");
         var round = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(body), SelectorSteps.Parse(".GroupBy(ShapeKey.Length).Last()"), null)), ("radius", Mm(1))).WithName("eased");
         var function = new Function("fn.ease", "Ease", [new FunctionInput("height", ValueKind.Number, Dimension.Length, Default: Mm(10))], [body, round]);
         var call = N("fn.ease", ("height", Mm(80))).WithName("called");
         var graph = Graph.Of(call) with { Functions = [function] };
-        Assert.Null(Tree.ReferenceCall(graph, function.Id)); // the defaults
-        Assert.Equal(call.Id, Tree.PreviewCall(graph, function.Id, null)); // though the preview shows the call
 
         var store = new PumpedStore();
         store.Dispatch(_ => Commands.Opened(graph, "ease.swarf") with { Editing = function.Id, PreviewWith = call.Id });
         await store.Settle();
-        // The defaults' longest edges are the box's four 40 mm ones; the call's, 80 mm high, would be its four uprights.
-        var remembered = Sel.In(store.State.Graph.Functions[0].Body[1]).Expect!;
-        Assert.Equal(Sel.Remembered(40, 30, 10, ".GroupBy(ShapeKey.Length).Last()"), remembered);
-        Assert.Empty(store.State.ResultOf(round.Id)!.Warnings); // looked at with the call: the defaults select what is remembered
-        Assert.Equal("with Ease's defaults", Commands.RememberedFrom(store.State, round.Id, "edges"));
-        Assert.Same(store.State.Graph, Commands.Remember(store.State, round.Id, "edges").Graph); // and nothing to remember anew from them
+        // The call's longest edges, 80 mm high, are its four uprights: its own, remembered as made.
+        var selector = Sel.In(store.State.Graph.Functions[0].Body[1]);
+        Assert.Null(selector.Expect);
+        var entry = Assert.Single(selector.Cases.Entries);
+        Assert.Equal(call.Id.Value, entry.Key);
+        Assert.Equal(Sel.Remembered(40, 30, 80, ".GroupBy(ShapeKey.Length).Last()"), entry.Value.Expect);
+        Assert.True(entry.Value.AsMade);
+        Assert.False(store.State.Dirty);
+        Assert.Single(store.State.History.Undo.Concat(store.State.History.Redo).DefaultIfEmpty()); // no edit: the fill is none
+        var note = Assert.Single(store.State.ResultOf(round.Id)!.Warnings);
+        Assert.True(note.Note);
+        Assert.Equal(BuiltIn.SelectionNotChecked, note.Code);
+        Assert.Equal("Not checked yet: this selector remembers what it selected when called was made (4 edges). Check it, and choose Remember this selection.",
+            note.Message.Split(": ", 2)[^1] == note.Message ? note.Message : note.Message[(note.Message.IndexOf("Not checked", StringComparison.Ordinal))..]);
+        Assert.Equal("as called calls it", Commands.RememberedFrom(store.State, round.Id, "edges"));
 
+        // Remembered: checked, the note gone, an edit.
+        store.Dispatch(s => Commands.Remember(s, round.Id, "edges"));
+        await store.Settle();
+        Assert.False(Sel.In(store.State.Graph.Functions[0].Body[1]).Cases[call.Id.Value]!.AsMade);
+        Assert.Empty(store.State.ResultOf(round.Id)!.Warnings);
+        Assert.Empty(Problems.Of(store.State).Items);
+
+        // Previewed with the defaults: a case of its own, reached now, and so remembered (as made).
         store.Dispatch(s => s with { PreviewWith = Tree.Defaults });
         await store.Settle();
-        Assert.Empty(store.State.ResultOf(round.Id)!.Warnings);
-        Assert.Null(Commands.CanRemember(store.State, round.Id, "edges")); // nothing to do, it remembers what it selects
+        var defaults = Sel.In(store.State.Graph.Functions[0].Body[1]).Cases[Ways.Defaults(function.Id)];
+        Assert.Equal(Sel.Remembered(40, 30, 10, ".GroupBy(ShapeKey.Length).Last()"), defaults!.Expect);
     }
 
     [Fact]
-    public async Task A_bodys_changed_selection_is_said_whichever_call_is_previewed_and_remember_there_takes_the_reference_cases()
+    public async Task A_calls_changed_selection_is_said_at_that_call_with_its_marks_and_Remember_there_takes_that_calls()
     {
-        // As changed with the review of F7: the warning of the reference case is shown on the body's node whichever call
-        // is previewed, saying which case it speaks of. A function whose every input has a default (so the defaults are
-        // its reference case, though the preview shows its call): its body's fillet remembers the box's top edges, and its
-        // rule selects the uprights. Looked at with the call, the defaults' changed selection is said, as theirs, with no
-        // marks (they would be of another shape than the one shown); Remember there remembers the defaults' selection.
+        // The fillet remembers, for the call 80 mm high, the box's top edges; its rule selects the uprights. Previewed with
+        // the call, the change is said as the call's own, with its marks (its shape is the one shown); Remember there
+        // remembers that call's, and nothing else.
         var body = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", new Input("height"))).WithName("body");
-        var round = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(body), Sel.Remembered(40, 30, 10, ".GroupBy(Axis.Z).Last()"))),
-            ("radius", Mm(1))).WithName("eased");
-        var function = new Function("fn.ease", "Ease", [new FunctionInput("height", ValueKind.Number, Dimension.Length, Default: Mm(10))], [body, round]);
         var call = N("fn.ease", ("height", Mm(80))).WithName("called");
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(body), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null,
+            CaseMap.Of([new(call.Id.Value, new CaseEntry(Sel.Remembered(40, 30, 80, ".GroupBy(Axis.Z).Last()")))]))), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("height", ValueKind.Number, Dimension.Length, Default: Mm(10))], [body, round]);
         var store = new PumpedStore();
         store.Dispatch(_ => Commands.Opened(Graph.Of(call) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = call.Id });
         await store.Settle();
 
         var warning = store.State.ResultOf(round.Id)!.Warnings.Single(w => w.Code == BuiltIn.SelectionChanged);
-        Assert.StartsWith("Edges: With Ease's defaults, this selector now selects", warning.Message);
-        Assert.Empty(warning.Where);
+        Assert.StartsWith("Edges: This selector now selects", warning.Message);
+        Assert.NotEmpty(warning.Where);
         Assert.Null(Commands.CanRemember(store.State, round.Id, "edges"));
-        Assert.Equal("with Ease's defaults", Commands.RememberedFrom(store.State, round.Id, "edges"));
+        Assert.Equal("as called calls it", Commands.RememberedFrom(store.State, round.Id, "edges"));
+        // What is made from the call says so, naming it, once in the problems list.
+        Assert.Contains(store.State.ResultOf(call.Id)!.Warnings, w => w.Code == BuiltIn.MadeFromChangedSelection && w.Message.Contains("as called calls it", StringComparison.Ordinal));
 
         store.Dispatch(s => Commands.Remember(s, round.Id, "edges"));
         await store.Settle();
-        Assert.Equal(Sel.Remembered(40, 30, 10, ".ParallelTo(Axis.Z)"), Sel.In(store.State.Graph.Functions[0].Body[1]).Expect); // the defaults', not the call's 80 mm uprights
+        Assert.Equal(Sel.Remembered(40, 30, 80, ".ParallelTo(Axis.Z)"), Sel.In(store.State.Graph.Functions[0].Body[1]).Cases[call.Id.Value]!.Expect);
         Assert.Empty(store.State.ResultOf(round.Id)!.Warnings);
+        Assert.DoesNotContain(store.State.ResultOf(call.Id)!.Warnings, w => w.Code == BuiltIn.MadeFromChangedSelection);
     }
 
     [Fact]
-    public async Task A_bodys_selector_its_reference_case_cant_pay_says_nothing_at_another_call_and_floats_to_its_reference_case()
+    public async Task A_call_whose_selection_fails_says_so_there_and_is_paid_by_the_run_that_mends_it()
     {
-        // A function with no defaults, called twice: first with a sketch, whose edges none of them stand upright, so the
-        // body's selector selects nothing there; then with a solid. Its reference case is the first call (D6), which
-        // can't pay it. Looked at with the second call, nothing is said of remembering, and it can't be remembered from
-        // there; looked at with the first, the selector's own error is said. The first call is then given the solid: the
-        // debt floats (its own graph couldn't pay it), so the first shown run that previews the reference case and
-        // selects well pays it, as a fill, not an edit.
+        // A function with no defaults, called first with a sketch, whose edges none of them stand upright, so the body's
+        // selector selects nothing there; then with a solid. Each call is its own: the solid's is paid at once; the
+        // sketch's says its error where it is previewed, and is paid by the first run that reaches it with a good
+        // selection, as a fill, not an edit.
         var sketch = Node.Create("sketch.drawn", 1).WithName("outline");
         sketch = Core.Sketching.SketchNodes.WithText(sketch, Core.Sketching.Drawing.Rectangle).Sketch!;
         var plate = Box("plate");
@@ -247,43 +260,33 @@ public sealed class SelectorFillTests
         var first = N("fn.ease", ("shape", Ref(sketch))).WithName("flat");
         var second = N("fn.ease", ("shape", Ref(plate))).WithName("solid");
         var store = new PumpedStore();
-        var early = false;
-        store.Store.Changed += (_, after) => early |= after.Evaluating && WarnsNotRemembered(after.ResultOf(round.Id));
         store.Dispatch(_ => Commands.Opened(Graph.Of(sketch, plate, first, second) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = second.Id });
         await store.Settle();
 
         var s = store.State;
-        Assert.False(early); // not while the answer was on its way
-        Assert.True(Sel.In(Named(s, "eased")).IsOwed);
-        // Settled, and still nothing remembered: said, on the body's node, of the case it is remembered from, though
-        // another call is looked at (as changed with the review of F7).
-        Assert.True(WarnsNotRemembered(s.ResultOf(round.Id)));
-        Assert.Contains("As Ease is first called, by flat, this selector gives no selection", s.ResultOf(round.Id)!.Warnings.Single(w => w.Code == BuiltIn.NotRemembered).Message);
-        Assert.Contains("as Ease is first called, by flat", Commands.CanRemember(s, round.Id, "edges"));
+        var cases = Sel.In(Named(s, "eased")).Cases;
+        Assert.Equal([second.Id.Value], cases.Ways);
+        Assert.Equal(4, cases[second.Id.Value]!.Expect.Count);
         Assert.False(s.Dirty);
 
         store.Dispatch(state => state with { PreviewWith = first.Id });
         await store.Settle();
-        Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(store.State.ResultOf(round.Id)).Code); // loud, where it is remembered from
+        Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(store.State.ResultOf(round.Id)).Code); // loud, at that call
 
-        // The first call given the solid: still owed (its graph's debt was paid by nothing), and settled, it says so.
         store.Dispatch(state => Commands.SetArgument(state, first.Id, "shape", Ref(plate)));
         await store.Settle();
         s = store.State;
-        Assert.Equal(4, Sel.In(Named(s, "eased")).Expect!.Count);
-        Assert.False(WarnsNotRemembered(s.ResultOf(round.Id)));
+        Assert.Equal(4, Sel.In(Named(s, "eased")).Cases[first.Id.Value]!.Expect.Count);
         Assert.Single(s.History.Undo); // the edit, and no more: the fill is none
     }
 
     [Fact]
-    public async Task A_bodys_reference_case_the_graph_doesnt_reach_is_said_and_nothing_is_remembered_from_inputs_missing()
+    public async Task A_call_the_graph_doesnt_reach_owes_nothing_shows_nothing_and_nothing_is_made_from_it()
     {
-        // The second review of F7, by reading the store: a function with no default for its input, first called inside a
-        // branch not taken (an If whose condition is false), then called again where the graph reaches it. Its
-        // reference case is that first call, which the graph's run never reaches, so it has no inputs; worked out with
-        // the defaults instead (the one input missing), it was still named "As Ease is first called, by flat". Now it is
-        // said that the case can't be worked out, whichever call is previewed, and nothing is paid or remembered from a
-        // case with inputs missing: the selector stays owed.
+        // The case swarf.selection-unchecked was for (retired, C14): a function with no default, first called inside a
+        // branch not taken, then called where the graph reaches it. The reached call is checked against its own case;
+        // the one not reached makes nothing, so nothing carries anything from it, and its preview has nothing to show,
+        // never the defaults under its name.
         var plate = Box("plate");
         var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))).WithName("eased");
         var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Any)], [round]);
@@ -291,29 +294,23 @@ public sealed class SelectorFillTests
         var never = N(Flow.If, ("condition", new Literal(new BooleanValue(false))), ("from", Ref(plate))).WithName("never").WithBlocks(Block.Of("then", first), Block.Of("else"));
         var second = N("fn.ease", ("shape", Ref(plate))).WithName("solid");
         var graph = Graph.Of(plate, never, second) with { Functions = [function] };
-        Assert.Equal(first.Id, Tree.ReferenceCall(graph, function.Id));
         var store = new PumpedStore();
         store.Dispatch(_ => Commands.Opened(graph, "ease.swarf") with { Editing = function.Id, PreviewWith = second.Id });
         await store.Settle();
 
         var s = store.State;
-        Assert.True(Sel.In(Named(s, "eased")).IsOwed);
-        var said = s.ResultOf(round.Id)!.Warnings.Single(w => w.Code == Selectors.Unchecked).Message;
-        Assert.Contains("As Ease is first called, by flat, it can't be worked out: the graph doesn't reach that call", said);
-        Assert.DoesNotContain(s.ResultOf(round.Id)!.Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered);
-        Assert.Contains("can't be worked out", Commands.CanRemember(s, round.Id, "edges"));
+        Assert.Equal([second.Id.Value], Sel.In(Named(s, "eased")).Cases.Ways);
+        Assert.DoesNotContain(s.Results.Values.SelectMany(v => v.Warnings), w => w.Code is "swarf.selection-unchecked" or BuiltIn.SelectionChanged);
 
-        // Previewed with that very call: the same, never the defaults' selection remembered under its name.
         store.Dispatch(state => state with { PreviewWith = first.Id });
         await store.Settle();
         s = store.State;
-        Assert.True(Sel.In(Named(s, "eased")).IsOwed);
-        Assert.Contains("can't be worked out", Commands.CanRemember(s, round.Id, "edges"));
+        Assert.Equal(AppStore.CallNotReached, Assert.IsType<ErrorValue>(s.ResultOf(round.Id)).Code);
         Assert.Same(s.Graph, Commands.Remember(s, round.Id, "edges").Graph);
         Assert.False(s.Dirty);
 
-        // And the tools' own evaluation leaves it owed too.
-        Assert.True(Sel.In((await Selectors.Filled(s.Graph, new Core.Evaluation.Evaluator(), TestContext.Current.CancellationToken)).Functions[0].Body[0]).IsOwed);
+        // And the tools' own evaluation pays the reached call alone.
+        Assert.Equal([second.Id.Value], Sel.In((await Selectors.Filled(graph, new Core.Evaluation.Evaluator(), TestContext.Current.CancellationToken)).Functions[0].Body[0]).Cases.Ways);
     }
 
     // ----- 1. A fill belongs to the graph it was owed by
@@ -594,24 +591,29 @@ public sealed class SelectorFillTests
     // ----- 6. In a loop's body, the last pass
 
     [Fact]
-    public async Task In_a_loops_body_a_selector_is_paid_and_remembered_from_its_last_pass()
+    public async Task In_a_loops_body_each_pass_is_paid_its_own_and_Remember_takes_the_pass_shown()
     {
         // Each pass bevels the top edges of the running result, so the top face is 2 mm smaller each way every pass:
-        // 40 × 30 before the first pass, 38 × 28 before the second, 36 × 26 before a third. Filled from the loop's From
-        // (as it was, working the selector out again), it remembered the first pass's 40 × 30 whatever the last selected.
+        // 40 × 30 before the first pass, 38 × 28 before the second, 36 × 26 before a third. Each pass remembers its own
+        // (C14, 3 December 2026), paid from the run that reaches it; the selection shown is the last pass's.
         var block = Box("block");
         var loop = N(Flow.Repeat, ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(block))).WithName("stepped");
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(loop), ".GroupBy(Axis.Z).Last()")), ("length", Mm(1))).WithName("eased");
         var store = Open(block, loop.WithBlocks(Block.Of("body", chamfer)));
         await store.Settle();
-        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size);
+        CaseMap Cases() => Sel.In(Named(store.State, "eased")).Cases;
+        Assert.Null(Sel.In(Named(store.State, "eased")).Expect);
+        Assert.Equal([40, 30, 0], Cases()[Ways.Pass(null, loop.Id, 0)]!.Expect.Around.Size);
+        Assert.Equal([38, 28, 0], Cases()[Ways.Pass(null, loop.Id, 1)]!.Expect.Around.Size);
         Assert.Equal(4, Assert.IsAssignableFrom<SelectionValue>(Selectors.Selection(store.State, chamfer.Id, "edges")).Count);
 
         store.Dispatch(s => Commands.SetArgument(s, loop.Id, "count", new Literal(new NumberValue(3, Dimension.None))));
         await store.Settle();
-        Assert.Equal([38, 28, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size); // kept: a little smaller isn't a change to warn of
+        Assert.Equal([36, 26, 0], Cases()[Ways.Pass(null, loop.Id, 2)]!.Expect.Around.Size); // the new pass, its own
+        Assert.True(Cases()[Ways.Pass(null, loop.Id, 2)]!.AsMade);
         store.Dispatch(s => Commands.Remember(s, chamfer.Id, "edges"));
-        Assert.Equal([36, 26, 0], Sel.In(Named(store.State, "eased")).Expect!.Around.Size); // the last pass's, as the maker sees it
+        Assert.False(Cases()[Ways.Pass(null, loop.Id, 2)]!.AsMade); // the last pass, as the maker sees it, now checked
+        Assert.True(Cases()[Ways.Pass(null, loop.Id, 1)]!.AsMade); // the others still to look at
         await store.Settle();
     }
 
@@ -989,8 +991,11 @@ public sealed class SelectorFillTests
         Assert.Null(store.State.ResultOf(round.Id)); // held: the answer is on its way
         gate.Open.Set();
         await store.Settle();
-        Assert.True(Sel.In(store.State.Graph.Functions[0].Body[0]).IsOwed); // the first call couldn't pay
-        Assert.True(WarnsNotRemembered(store.State.ResultOf(round.Id))); // and that is said, not held for ever
+        // Each call its own (C14): the second, looked at, is paid by the run that reached it; what it shows is said, not held
+        // for ever.
+        Assert.Contains(second.Id.Value, Sel.In(store.State.Graph.Functions[0].Body[0]).Cases.Ways);
+        Assert.NotNull(store.State.ResultOf(round.Id));
+        Assert.Contains(store.State.ResultOf(round.Id)!.Warnings, w => w.Code == BuiltIn.SelectionNotChecked);
         Assert.False(store.State.Evaluating);
     }
 

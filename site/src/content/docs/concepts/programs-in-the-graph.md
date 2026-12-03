@@ -119,7 +119,7 @@ of the function.
 
 A **function** is a block of nodes with named inputs, which you can then use as an operation of its own. Make one with
 **New function** in the palette. Swarf shows its nodes in place of the graph, under a header with its name and inputs;
-**Back to the graph** returns. While you edit it, its nodes show a preview worked out with its inputs' defaults (or a
+**Back to the graph** returns. While you edit it, its nodes show a preview, checked against what that call (or its defaults) remembers, worked out with its inputs' defaults (or a
 call's inputs, if you choose one).
 
 A function's nodes see only its inputs, not the graph's other nodes, so it works the same wherever it's used. A new

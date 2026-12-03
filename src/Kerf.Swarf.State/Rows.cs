@@ -123,7 +123,7 @@ public static class Rows
             case NodeReference r when graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } choice:
                 return Now(s, registry, choice.Id, "value", depth + 1);
             case Input input when Tree.FunctionOf(graph, id) is { } function:
-                var call = Tree.PreviewCall(graph, function.Id, function.Id == s.Editing ? s.PreviewWith : null);
+                var call = Tree.PreviewCall(s, function.Id);
                 return call is { } at ? Now(s, registry, at, input.Name, depth + 1)
                     : (function.Inputs.FirstOrDefault(i => i.Name == input.Name)?.DefaultValue as ChoiceValue)?.Choice;
             default:

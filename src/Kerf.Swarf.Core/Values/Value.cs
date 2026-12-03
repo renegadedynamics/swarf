@@ -453,16 +453,6 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// selection with no rule.</summary>
     public Selection.Expectation? Now { get; init; }
 
-    /// <summary>Where a function's body is previewed with another call than its reference case (D6): what this selector
-    /// selected in the reference case, which is what it remembers, and what <i>Remember this selection</i> stores there.
-    /// Null anywhere else.</summary>
-    public SelectionValue? ReferenceCase { get; init; }
-
-    /// <summary>Where a function's body is previewed and its reference case can't be worked out (D6: its first call,
-    /// which the graph's run doesn't reach, so it has no inputs): why, as said on the body's node. Nothing is
-    /// remembered from such a preview, nor checked against what the selector remembers. Null anywhere else.</summary>
-    public string? Unreached { get; init; }
-
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }
@@ -702,6 +692,36 @@ public sealed record Notice(string Code, string Message)
     public Graphs.NodeId? RaisedAt { get; init; }
 
     /// <summary>
+    /// The instance it was raised in, where <see cref="RaisedAt"/> is inside a loop's or a function's body (C14, 3 December
+    /// 2026): its way without passes (<see cref="Graphs.Ways.WithoutPasses"/>), so two calls' warnings at one body node are
+    /// two, and one call's passes raise one. Null outside them. Part of equality.
+    /// </summary>
+    public string? RaisedIn { get; init; }
+
+    /// <summary>The input a raised warning was put after ("Edges"), so two raised at one step stay two whatever their
+    /// words; null where it wasn't. Not shown.</summary>
+    public string? RaisedInput { get; init; }
+
+    /// <summary>The instance it speaks of, passes and all (a way, <see cref="Graphs.Ways"/>): where a maker is taken to see
+    /// it, and what Remember there remembers. For a note folded on a call's or a loop's node, null, and
+    /// <see cref="Instances"/> lists them. Not part of equality: one call's passes raise one warning, said of the first.</summary>
+    public string? Way { get; init; }
+
+    /// <summary>For a note folded on a call's or a loop's own node, the instances it speaks of, in way order.</summary>
+    public IReadOnlyList<string> Instances { get; init; } = [];
+
+    /// <summary>
+    /// Whether it is a note, not a warning (C14, 3 December 2026): something to look at that is not known to be wrong, as
+    /// a selection remembered as its call or pass was made and not yet looked at (<c>swarf.selection-not-checked</c>). Said
+    /// quieter than a warning, never counted as one, never travelling, and never in place of a warning. Only the codes in
+    /// <see cref="Notes"/> may be notes.
+    /// </summary>
+    public bool Note { get; init; }
+
+    /// <summary>The codes that may be notes.</summary>
+    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked" };
+
+    /// <summary>
     /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December
     /// 2026): a changed selection, said where it changed in the selector's words, is said on each step made from it as "Made
     /// from fillet, whose selection changed: …", so a step carrying it never reads as at fault itself. Null where it is
@@ -758,7 +778,7 @@ public sealed record Notice(string Code, string Message)
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
         other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
-        Count == other.Count && Grave == other.Grave && RaisedAt == other.RaisedAt && Where.SequenceEqual(other.Where);
+        Count == other.Count && Grave == other.Grave && Note == other.Note && RaisedAt == other.RaisedAt && RaisedIn == other.RaisedIn && Where.SequenceEqual(other.Where);
 
     public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
 

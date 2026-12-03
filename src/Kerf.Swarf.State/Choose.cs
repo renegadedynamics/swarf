@@ -512,9 +512,8 @@ public static class Choose
             return s;
         }
 
-        // In a function's body previewed with another call: what it selects is remembered from the reference case (D6),
-        // so the store pays it from there, not from the shape picked on.
-        expect = Remembers(s, c.Node) ? expect : null;
+        // Inside a loop or a function, what it selects is remembered for the instance shown, the one picked on (C14;
+        // Cases.Kept puts it there).
         // A suggestion's faces (an "of" step) are of the shape picked on, which is the selector's own.
         var bound = rule?.Bound(selector.Of);
         var changed = Equals(bound, selector.Steps) && (rule is null || Equals(expect, selector.Expect))
@@ -659,17 +658,12 @@ public static class Choose
         return Commands.Edit(left, s.Graph.Replace(Selectors.With(place.Node, c.Parameter, was)!));
     }
 
-    /// <summary>Whether what a node's selector selects is remembered from the shape it is picked on: everywhere but a
-    /// function's body previewed with another call than its reference case, where it is the reference case's (D6).</summary>
-    public static bool Remembers(AppState s, NodeId node) =>
-        Tree.FunctionOf(s.Graph, node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith);
-
-    /// <summary>Where a choice's rule is remembered from another case than the one shown (D6), the words that say so,
-    /// as the inspector's Remember says it; null where it is remembered from what is shown.</summary>
+    /// <summary>Inside a loop or a function, the words that say which instance a choice's rule is remembered for, as the
+    /// inspector's Remember says it (C14); null outside them.</summary>
     public static string? RememberedFrom(AppState s, Choosing c) =>
-        Remembers(s, c.Node) || Tree.FunctionOf(s.Graph, c.Node) is not { } function
-            ? null
-            : $"What the rule selects is remembered {Lower(Selectors.ReferenceCase(s.Graph, function))}, the function's reference case, whichever call is previewed.";
+        s.ShownWay(c.Node) is { } way
+            ? $"What the rule selects is remembered {Ways.Named(s.Graph, way)}; each pass and call remembers its own."
+            : null;
 
     /// <summary>
     /// What the maker is asked to do, in a line, in the operation's own words (<see cref="Parameter.Picking"/>, else its

@@ -94,6 +94,18 @@ public sealed class EarlyEditBinTests : EarlyEditTests
     private protected override EarlyModel Model { get; } = new Bin(5, 5);
 }
 
+[RunsLong(120, "the organiser bin with each compartment a call of a function, judged per call, rebuilt after each of four early edits")]
+public sealed class EarlyEditFunctionBinTests : EarlyEditTests
+{
+    private protected override EarlyModel Model { get; } = new FunctionBin(3, 3);
+}
+
+[RunsLong(60, "a plate with a loop of pockets, judged per pass, rebuilt after each of four early edits")]
+public sealed class EarlyEditLoopedPlateTests : EarlyEditTests
+{
+    private protected override EarlyModel Model { get; } = new LoopedPlate();
+}
+
 /// <summary>The oracle itself: it must be able to disagree with Swarf, or a suite of (a)s proves nothing.</summary>
 public sealed class EarlyEditOracleTests
 {

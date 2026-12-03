@@ -25,6 +25,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     private Graph Graph => workspace.State.Graph;
 
+    // What changed under each call or loop, as remember last said it to the assistant: what case "all" accepts (C14).
+    private readonly Dictionary<NodeId, string> _changesSaid = [];
+
     // Whether the document is in millimetres. The tools read a bare length as millimetres only there; in a document in
     // any other unit they refuse one, saying to write the unit, since an assistant reading "25.4 mm" and writing 25.4
     // back would otherwise get 645 mm (owner's ruling on #158).
@@ -432,6 +435,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         string Named(NodeId id) => s.Graph.Find(id) is { } found ? $"{Addresses.Of(Graph, id)}{(found.Node.Name is { } n ? $" ({n})" : "")}" : id.ToString();
         foreach (var problem in Problems.Of(s).Items)
         {
+            // A note (C14: not checked yet), never a warning or an error, and folded where there are several.
+            if (problem.Kind == ProblemKind.Note)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"NOTE at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
+                continue;
+            }
+
             if (problem.Kind == ProblemKind.Warning)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"{(problem.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
@@ -604,7 +614,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                   $"{string.Join(", ", problems.OffWith.Select(id => Addresses.Of(Graph, id)))}.") +
               (problems.Suppressed.Count == 1 ? " The model is worked out without it; `suppress NODE off` switches it back on."
                   : " The model is worked out without them; `suppress NODE off` switches one back on.");
-        return $"{status}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
+        // Notes (C14): what was remembered as a call or a pass was made and not yet looked at, never counted as warnings.
+        var notes = problems.Notes == 0 ? "" : $" NOTES {problems.Notes}: not checked yet ({string.Join("; ", problems.Items.Where(p => p.Kind == ProblemKind.Note).Take(6).Select(p => $"{Addresses.Of(Graph, p.Node)}{(Graph.Find(p.Node)?.Node.Name is { } nn ? $" ({nn})" : "")}"))}); look, then `remember` there.";
+        return $"{status}{notes}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
     // ----- Editing
@@ -646,7 +658,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 if (block.EndsWith(':'))
                 {
-                    var function = s.Graph.Function(Function.Prefix + block.TrimEnd(':').Trim()) ??
+                    var function = Addresses.FunctionNamed(s.Graph, block.TrimEnd(':')) ??
                                    throw new AssistException($"There is no function \"{block.TrimEnd(':')}\".");
                     a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id, settle: false);
                 }
@@ -1570,8 +1582,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         var t = text.Trim();
         var all = Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
+        // A function named so comes before a built-in of that name, as when a function's id was made from its name (its
+        // id no longer is, C14: a function is found by its name).
         var byId = all.FirstOrDefault(o => string.Equals(o.Id, t, StringComparison.OrdinalIgnoreCase) ||
-                                           string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase));
+                                           string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase)) ??
+                   (Addresses.FunctionNamed(Graph, t) is { } named ? Functions.AsOperation(named) : null);
         if (byId is not null)
         {
             return byId;
@@ -1764,11 +1779,57 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// that selects something other than it remembers. The reply says what changed for each: "remembered anew: 5
     /// edges where it remembered 4".
     /// </summary>
-    public async Task<string> Remember(string node, string? parameter = null, CancellationToken cancellationToken = default)
+    public async Task<string> Remember(string node, string? parameter = null, CancellationToken cancellationToken = default, string? @case = null)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         var held = SelectorPlace.In(Graph[id]).ToList();
+        // A call's or a loop's own node: every instance under it remembered (C14), as Remember on that node in the app.
+        if (held.Count == 0 && (Graph.Function(Graph[id].Operation) is not null || Ways.IsLoop(Graph[id].Operation)))
+        {
+            // As the app does (the code review's MUST 1): what changed is said first, and accepted only when asked again
+            // with case "all", and only what was said: where it has changed since (an edit between, the maker's or the
+            // model's), it is refused again, saying what changed now (the re-review of 3 December 2026).
+            var summary = Commands.RememberingUnder(workspace.State, id);
+            var words = summary.Words(Graph);
+            var all = string.Equals(@case, "all", StringComparison.OrdinalIgnoreCase);
+            var shown = _changesSaid.TryGetValue(id, out var before) ? before : null;
+            if (summary.Changed.Count > 0 && (!all || shown != words))
+            {
+                _changesSaid[id] = words;
+                throw new AssistException($"Not remembered: {words} Look at each (check prints them), then call remember on {node} with case \"all\" " +
+                                          $"to accept them all{(all ? ", now that you have seen these" : "")}, or remember each where it is right.");
+            }
+
+            IReadOnlyList<Commands.Remembering> under = [];
+            string? moved = null;
+            Edit(s =>
+            {
+                // What changed, checked again where the edit is made: another edit may have come between.
+                if (Commands.RememberingUnder(s, id).Words(s.Graph) is var now && now != words)
+                {
+                    moved = now;
+                    return s;
+                }
+
+                var (after, did) = Commands.RememberUnder(s, id);
+                under = did;
+                return after;
+            });
+            if (moved is not null)
+            {
+                _changesSaid[id] = moved;
+                throw new AssistException($"Not remembered: what changed is not what was said, as the model changed meanwhile. Now: {moved} " +
+                                          $"Look again, then call remember on {node} with case \"all\".");
+            }
+
+            _changesSaid.Remove(id);
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            var anew = under.Count(d => d.Now is not null);
+            var changedSaid = summary.Changed.Count == 0 ? "" : $" Accepted as changed: {string.Join("; ", summary.Changed.Select(c => $"{Ways.Named(Graph, c.Way)}: {c.Said}"))}.";
+            return $"{Line(Graph[id])}\nremembered anew under it: {anew} of {under.Count} selections, each pass and call its own.{changedSaid}\n{Summary()}";
+        }
+
         if (held.Count == 0)
         {
             throw new AssistException($"Node {node} holds no selector to remember.");
@@ -1786,6 +1847,34 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // Every place remembered at once, by one command run on the state as it is when it runs (in the app, on the
         // UI thread, after anything the maker did meanwhile): one undo step, and the reply says what that command did.
         var places = held.Select(found => new SelectorPlace(id, found.Path)).ToList();
+        // Inside a loop or a function, each pass and call remembers its own (C14): which, said by the case named; with none
+        // named where there is more than one, refused, saying which warn, so nothing is remembered for an instance unseen.
+        if (@case is not null && Ways.Container(Graph, id) is null)
+        {
+            throw new AssistException($"Node {node} isn't inside a loop or a function, so it remembers one selection, not one for each pass or call: " +
+                                      "leave case out.");
+        }
+
+        if (Ways.Container(Graph, id) is not null)
+        {
+            var reached = workspace.State.Selections.Keys.Where(k => k.Node == id && k.Way is not null).Select(k => k.Way!).Distinct(StringComparer.Ordinal)
+                .OrderBy(w => w, Core.Selection.CaseMap.WayOrder.Instance).ToList();
+            if (@case is null && reached.Count > 1)
+            {
+                var warning = reached.Where(w => places.Any(p => workspace.State.SelectionAt(p with { Way = w }) is { } v &&
+                                                                  v.Warnings.Any(n => n.Code is BuiltIn.SelectionChanged or BuiltIn.SelectionNotChecked))).ToList();
+                throw new AssistException($"Node {node} is inside a loop or a function, where each pass and call remembers its own ({reached.Count} here). " +
+                                          $"Name the case: {(warning.Count == 0 ? "none of them warns" : "these say something: " + string.Join("; ", warning.Take(12).Select(w => Ways.Named(Graph, w))))}. " +
+                                          "A case is a call or a loop by name (every pass or call through it), \"defaults\", or a way as check prints it.");
+            }
+
+            if (@case is not null)
+            {
+                var ways = Cased(id, @case, reached);
+                places = [.. places.SelectMany(p => ways.Select(w => p with { Way = w }))];
+            }
+        }
+
         IReadOnlyList<Commands.Remembering> done = [];
         Edit(s =>
         {
@@ -1806,13 +1895,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             var path = place.Path;
             var what = (selector ?? held.First(found => found.Path == path).Selector).Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
             var (why, from) = (done.First(d => d.Place == place).Why, done.First(d => d.Place == place).From);
-            // In a function's body previewed with another call, what is remembered is the reference case's (D6): said.
+            // Inside a loop or a function, the instance remembered (C14): said.
             var whence = from is null ? "" : $" {from}";
+            var before = done.First(d => d.Place == place) is { From: not null } inside ? inside.WasCase : selector?.Expect;
             said.Add((selector, selection, remembered) switch
             {
                 _ when why is not null => $"{path}: not remembered: {why}",
                 (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
-                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(before, now, what)}.",
                 (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects{whence}, {Counted(now.Count, what)}.",
                 (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",
                 (_, ErrorValue error, _) => $"{path}: not remembered: it selects nothing that can be: {error.Message}",
@@ -1826,15 +1916,33 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         static string Counted(int count, string what) => count == 1 ? $"1 {what[..^1]}" : $"{count} {what}";
     }
 
+    // The ways a case names, of those reached for a node: a way as written, "defaults", or a call or a loop by name or
+    // place (every way through it).
+    private List<string> Cased(NodeId node, string named, IReadOnlyList<string> reached)
+    {
+        if (reached.Contains(named, StringComparer.Ordinal))
+        {
+            return [named];
+        }
+
+        if (named.Equals("defaults", StringComparison.OrdinalIgnoreCase))
+        {
+            var defaults = reached.Where(w => w.StartsWith(Function.Prefix, StringComparison.Ordinal) && !w.Contains('/', StringComparison.Ordinal)).ToList();
+            return defaults.Count > 0 ? defaults : throw new AssistException("Its function's defaults aren't worked out: preview it with its defaults first.");
+        }
+
+        var through = Addresses.Find(Graph, named);
+        var ways = reached.Where(w => Ways.Through(w, through)).ToList();
+        return ways.Count > 0 ? ways : throw new AssistException($"No pass or call through {named} reaches node {Graph[node].Name ?? node.Value}.");
+    }
+
     // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
     // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
     private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
         (was is null ? "nothing"
             : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
             : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
-            : "the same, a little differently placed") +
-        // In a loop's body, the pass it was remembered at, where that has changed (D6).
-        (was?.Pass is { } then && now.Pass is { } pass && then != pass ? $" (at pass {then + 1}; now at pass {pass + 1}, the one shown)" : "");
+            : "the same, a little differently placed");
 
     // ----- Seeing
 

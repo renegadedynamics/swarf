@@ -62,10 +62,6 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// element is held by itself.</summary>
     public Extent? Box { get; init; }
 
-    /// <summary>In a loop's body, the pass (counted from 0, as a loop's own pass is) whose selection this is: the selector
-    /// is checked at that pass, or at the last where the loop now runs fewer (D6). Null anywhere else.</summary>
-    public int? Pass { get; init; }
-
     /// <summary>The box round the whole selection as remembered: <see cref="Box"/>, or, from the elements, the box round
     /// each element's box laid about the point remembered on it (exact for straight lines and flat faces about their
     /// middle; about right for a curve). Never stored beside them; for tests.</summary>
@@ -244,7 +240,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     public override string ToString() =>
         $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") +
-        (Elements is { } elements ? $";e={elements.Count}" : "") + (Pass is { } pass ? $";pass={pass}" : "");
+        (Elements is { } elements ? $";e={elements.Count}" : "");
 
     internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -446,7 +442,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     public bool Equals(Expectation? other) =>
         other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Equals(Shape, other.Shape) && Equals(Box, other.Box) &&
-        (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) && Pass == other.Pass &&
+        (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []);
 
