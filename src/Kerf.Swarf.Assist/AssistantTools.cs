@@ -331,20 +331,26 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             case PartValue p:
             {
-                var b = p.Part.Bounds();
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {(Core.Operations.Volumes.Of(p.Part) is var volume ? volume.Said(settings.Volume(volume.Value)) : "")}, area {(Core.Operations.Volumes.AreaOf(p.Part) is var area ? area.Said(settings.Area(area.Value)) : "")},");
-                text.AppendLine(CultureInfo.InvariantCulture, $"  from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
+                // Where it lies, through the box seam (C32): where Kerf can't bound it, said as unknown, never ±1e100 as fact.
+                var where = Boxes.Of(p.Part).TryGet(out var b)
+                    ? $"from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}"
+                    : $"where it lies unknown ({Boxes.Words})";
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 break;
             }
 
-            case SketchValue k when k.Sketch.Bounds().IsEmpty:
+            case SketchValue k when Boxes.Of(k.Sketch).Known is { IsEmpty: true }:
                 // Nothing drawn yet (D11): no bounds to give.
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: {k.Summary}, nothing drawn in it yet.");
                 break;
             case SketchValue k:
             {
-                var b = k.Sketch.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}.");
+                // A sketch's faces are flat, which Kerf always bounds; were one not (C32), it is said, not given as a figure.
+                var where = Boxes.Of(k.Sketch).TryGet(out var b)
+                    ? $"from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}"
+                    : $"where it lies unknown ({Boxes.Words})";
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, {where}.");
                 break;
             }
 
@@ -1834,7 +1840,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>A PNG of a node's result (the graph's result if none is named), from a view; a selector node's
     /// selected faces marked on the shape it selects from.</summary>
-    public async Task<byte[]> Picture(string? node = null, string view = "iso", int width = 800, int height = 600, CancellationToken cancellationToken = default)
+    public async Task<Drawing> Picture(string? node = null, string view = "iso", int width = 800, int height = 600, CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var s = workspace.State;
@@ -1851,7 +1857,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         }
 
-        return Pictures.Png(shown.Shape, view, width, height, shown.Faces);
+        return Pictures.Draw(shown.Shape, view, width, height, shown.Faces);
     }
 
     // ----- Exporting

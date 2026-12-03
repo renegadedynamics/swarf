@@ -185,7 +185,7 @@ public static class ChatTools
     {
         // Smaller than the MCP tool's: the picture goes back to Claude with every turn of the conversation, so a modest
         // size keeps the conversation's cost down while still showing the shape clearly.
-        var png = await tools.Picture(node, view, 640, 480, cancellationToken).ConfigureAwait(false);
-        return new($"The picture of {(node is null ? "the graph's result" : $"node {node}")} from the {view} view.", png);
+        var drawn = await tools.Picture(node, view, 640, 480, cancellationToken).ConfigureAwait(false);
+        return new($"The picture of {(node is null ? "the graph's result" : $"node {node}")} from the {view} view.{(drawn.Note is { } note ? " " + note : "")}", drawn.Png);
     }
 }

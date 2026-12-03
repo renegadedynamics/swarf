@@ -246,10 +246,10 @@ public static class Program
         }
 
         var node = rest.Count > 0 ? rest[0] : null;
-        var png = await tools.Picture(node, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
+        var drawn = await tools.Picture(node, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
         var full = Path.GetFullPath(output);
-        await File.WriteAllBytesAsync(full, png).ConfigureAwait(false);
-        return $"Drew {(node is null ? "the graph's result" : $"node {node}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.";
+        await File.WriteAllBytesAsync(full, drawn.Png).ConfigureAwait(false);
+        return $"Drew {(node is null ? "the graph's result" : $"node {node}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.{(drawn.Note is { } note ? " " + note : "")}";
     }
 
     private static async Task<string> Export(AssistantTools tools, FileWorkspace workspace, string format, Dictionary<string, string> options)

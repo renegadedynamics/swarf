@@ -746,8 +746,9 @@ public sealed partial class Inspector : UserControl
                 var k = sketch.Sketch;
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
-                var b = k.Bounds();
-                _properties.Children.Add(Property("Size", b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+                // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
+                _properties.Children.Add(Property("Size", Boxes.Of(k).Known is not { } b ? $"unknown: {Boxes.Words}"
+                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -1019,7 +1020,7 @@ public sealed partial class Inspector : UserControl
     {
         // Measured here, outside any node: taken, so what Kerf warned of in measuring (the volume's own, kept with its figure,
         // and the area's or the box's) is said under the figures, never dropped.
-        var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: Core.Operations.Volumes.ShownArea(part), Box: part.Bounds()));
+        var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: Core.Operations.Volumes.ShownArea(part), Box: Boxes.Of(part)));
         var (shownVolume, area, b) = taken.Value;
         // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
         _properties.Children.Add(Property("Volume", shownVolume is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
@@ -1036,7 +1037,9 @@ public sealed partial class Inspector : UserControl
             _properties.Children.Add(warned);
         }
 
-        _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+        // A box Kerf can't bound (a damaged face's, the whole space) is no size: said, never shown as a figure.
+        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Max.X - size.Min.X, size.Max.Y - size.Min.Y, size.Max.Z - size.Min.Z)
+                                                  : "unknown")); // the node's warning says why
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;

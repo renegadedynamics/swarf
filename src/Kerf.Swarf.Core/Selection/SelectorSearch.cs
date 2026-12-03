@@ -2,6 +2,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
 
@@ -281,7 +282,7 @@ public static class SelectorSearch
     {
         try
         {
-            return shape.Bounds().Centre;
+            return Boxes.Of(shape).Known?.Centre; // an unknown box (C32) has no centre: no "nearest" rule, the others still offered
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
         {

@@ -127,11 +127,19 @@ internal sealed class ShowClient
     /// <summary>An address as a warning shows it: without its path, which holds the extension's token.</summary>
     private static string Shown(Uri address) => address.GetLeftPart(UriPartial.Authority);
 
-    private static SceneBody Body(string name, IShape shape)
+    private SceneBody Body(string name, IShape shape)
     {
         try
         {
-            return SceneBody.Of(name, SceneItem.FromShape(name, shape));
+            // A shape Kerf can't bound is meshed by its edges' extent (ViewTolerances), and said, as its size isn't known.
+            // Said in the viewer beside the body, and on the program's standard error.
+            var (tolerances, bounded) = ViewTolerances.For(shape);
+            if (!bounded)
+            {
+                Warn($"{name}: {ViewTolerances.Unbounded}.");
+            }
+
+            return SceneBody.Of(name, SceneItem.FromShape(name, shape, tolerances)) with { Warning = bounded ? null : ViewTolerances.Unbounded + "." };
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

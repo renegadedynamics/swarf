@@ -191,21 +191,31 @@ public static class PrintFace
         }
 
         var n = found.NormalAt();
-        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = Above(shape, found) };
+        // How far the face stands above where the part rests needs the part's box (C32): where Kerf can't bound it, the part
+        // isn't turned onto the face, as where it lies on the bed then can't be known; said, never a figure 1e100 below it.
+        if (Above(shape, found) is not { } above)
+        {
+            return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {Boxes.Words}." };
+        }
+
+        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = above };
     }
 
     // How far a flat face stands above the lowest point of the part, the way up it puts the part: both turned by the one
     // turn, by Kerf's tight bounds.
-    private static double Above(ModelShape shape, Face face)
+    // Null where Kerf can't bound the part (C32).
+    private static double? Above(ModelShape shape, Face face)
     {
         var n = face.NormalAt();
         if (PrintGeometry.TurningExactly((n.X, n.Y, n.Z)) is not var (axis, degrees))
         {
-            return ((Kerf.Topology.Shape)face).Bounds().Min.Z - shape.Shape.Bounds().Min.Z;
+            return Boxes.Of(shape).TryGet(out var part) ? Boxes.Of((Kerf.Topology.Shape)face).Box.Min.Z - part.Min.Z : null;
         }
 
         var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-        return ((Kerf.Topology.Shape)face).Rotate(turn, degrees).Bounds().Min.Z - shape.Shape.Rotate(turn, degrees).Bounds().Min.Z;
+        return Boxes.Of(shape.Shape.Rotate(turn, degrees)).TryGet(out var turned)
+            ? Boxes.Of(((Kerf.Topology.Shape)face).Rotate(turn, degrees)).Box.Min.Z - turned.Min.Z
+            : null;
     }
 
     // A node, or, for a group, its shape's node, as deep as groups nest (passing over what hands nothing on).
@@ -293,8 +303,9 @@ public static class PrintFace
         }
 
         // Any other step: the face on the same plane that overlaps the one carried.
-        var box = face.Bounds();
-        var candidates = result.Faces().Where(f => f.IsPlanar is not null && Same(f, face) && Overlap(box, f.Bounds())).ToList();
+        // Flat faces, which Kerf always bounds (C32).
+        var box = Boxes.Of(face).Box;
+        var candidates = result.Faces().Where(f => f.IsPlanar is not null && Same(f, face) && Overlap(box, Boxes.Of(f).Box)).ToList();
         if (candidates is not [var only])
         {
             return (default, candidates.Count == 0
@@ -432,7 +443,13 @@ public static class PrintFace
         // of the part lies from the face: seen from it, the part's corners' mean and the means of their products.
         if (print.Seen is { Count: 7 } then && See(shape, faces[0]) is { } seenNow)
         {
-            var box = shape.Bounds();
+            // The part's size sets how near is near (C32): where Kerf can't bound it, the face can't be confirmed by it, and
+            // is in doubt, never confirmed against a tolerance of 3e98.
+            if (!Boxes.Of(shape).TryGet(out var box))
+            {
+                return (default, $"The face chosen for the bed can't be confirmed: {Boxes.Words}.");
+            }
+
             var diagonal = box.Min.DistanceTo(box.Max);
             var tolerance = Math.Max(0.1, diagonal / 100);
             // Each figure compared in its own units: the means in millimetres, the products in square and cubic ones.

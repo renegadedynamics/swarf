@@ -751,7 +751,8 @@ public static class Measuring
     private static double Reach(Thing t) => t switch
     {
         Straight s => s.Direction.Length / 2,
-        _ => t.Shape.Bounds() is { IsEmpty: false } box ? V.Of(box.Size).Length / 2 : 1,
+        // How big to draw the angle, not a measure: a thing Kerf can't bound (C32) is drawn at a millimetre's reach.
+        _ => Boxes.Of(t.Shape).Known is { IsEmpty: false } box ? V.Of(box.Size).Length / 2 : 1,
     };
 
     /// <summary>
@@ -847,8 +848,13 @@ public static class Measuring
             readings.Add(new Reading(Capital(Count(corners, "corner")), [], "picked"));
         }
 
-        var box = picks.Aggregate(BoundingBox.Empty, (b, p) => b.Union(p.Shape.Bounds()));
-        if (!box.IsEmpty)
+        // Through the box seam (C32): where Kerf can't bound a pick, the box round them is said unknown, never a figure.
+        var boxes = picks.Select(p => Boxes.Of(p.Shape)).ToList();
+        if (boxes.Any(b => !b.IsKnown))
+        {
+            readings.Add(new Reading("The box round them", [], $"unknown: {Boxes.Words}"));
+        }
+        else if (boxes.Aggregate(BoundingBox.Empty, (b, p) => b.Union(p.Box)) is { IsEmpty: false } box)
         {
             readings.Add(Box("The box round them", box, settings));
         }
@@ -912,17 +918,21 @@ public static class Measuring
             // Shapes shown together with an imported mesh among them (an assembly, Shown.Combined): Kerf's box of the whole
             // passes over a mesh's face of triangles, so the box is each shape's own together, a mesh's by its triangles.
             var parts = shape is Assembly { Children.Count: > 0 } together && together.Children.Any(MeshValue.IsMesh) ? together.Children : null;
-            var box = parts is null ? shape.Shape.Bounds()
-                : parts.Aggregate(BoundingBox.Empty, (b, c) => b.Union(MeshValue.Of(c) is { } m ? new BoundingBox(m.Box.Min, m.Box.Max) : c.Shape.Bounds()));
-            if (box.IsEmpty)
+            // Through the box seam (C32): a shape Kerf can't bound has its size said unknown, as the inspector says it, and
+            // its volume and area measured as ever.
+            var boxed = parts is null ? [Boxes.Of(shape)] : parts.Select(c => MeshValue.Of(c) is { } m ? new Boxed(new BoundingBox(m.Box.Min, m.Box.Max)) : Boxes.Of(c)).ToList();
+            var known = boxed.All(b => b.IsKnown);
+            var box = known ? boxed.Aggregate(BoundingBox.Empty, (b, c) => b.Union(c.Box)) : default;
+            if (known && box.IsEmpty)
             {
                 return Measurement.Cannot($"Size of {of}", $"{Capital(of)} is empty: there's nothing to measure.");
             }
 
-            var size = V.Of(box.Size);
+            var size = known ? V.Of(box.Size) : default;
             var readings = new List<Reading>
             {
-                new("Size", [new Figure(Length(settings, size.X), "L"), new Figure(Length(settings, size.Y), "W"), new Figure(Length(settings, size.Z), "H")], "along X, Y and Z"),
+                known ? new("Size", [new Figure(Length(settings, size.X), "L"), new Figure(Length(settings, size.Y), "W"), new Figure(Length(settings, size.Z), "H")], "along X, Y and Z")
+                    : new("Size", [], $"unknown: {Boxes.Words}"),
             };
             if (shape is Part part)
             {
@@ -940,6 +950,11 @@ public static class Measuring
             if (area.Value > 0)
             {
                 readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null));
+            }
+
+            if (!known)
+            {
+                return new Measurement($"Size of {of}", readings, "size unknown");
             }
 
             readings.Add(new Reading("From", [new Figure(Length(settings, box.Min.X), "X"), new Figure(Length(settings, box.Min.Y), "Y"), new Figure(Length(settings, box.Min.Z), "Z")],

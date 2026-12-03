@@ -235,8 +235,9 @@ public sealed class AssistantToolsTests
     public async Task A_picture_of_the_result_is_a_PNG()
     {
         var w = new FileWorkspace(Examples.Bracket());
-        var png = await new AssistantTools(w).Picture(view: "iso", width: 320, height: 240, cancellationToken: Token);
-        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], png[..4]);
+        var drawn = await new AssistantTools(w).Picture(view: "iso", width: 320, height: 240, cancellationToken: Token);
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], drawn.Png[..4]);
+        Assert.Null(drawn.Note); // nothing to say of a part Kerf bounds
         await Assert.ThrowsAsync<AssistException>(() => new AssistantTools(w).Picture(view: "underneath", cancellationToken: Token));
     }
 

@@ -12,5 +12,7 @@
   <ItemGroup>
     <!-- Kerf's own switch that makes every confirmation fail, shared (KerfConfirmsNothing.cs). -->
     <Compile Include="..\KerfConfirmsNothing.cs" Link="KerfConfirmsNothing.cs" />
+    <!-- A solid Kerf can't bound (a damaged face), for the view's tolerances, shared (DamagedShapes.cs). -->
+    <Compile Include="..\DamagedShapes.cs" Link="DamagedShapes.cs" />
   </ItemGroup>
 </Project>

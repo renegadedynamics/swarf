@@ -20,16 +20,18 @@ public sealed class TravelFileTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // SHA-256 of the file as written and of the C# as exported with the results Swarf showed, each with its line endings
-    // made "\n" first, so Windows' "\r\n" gives the same figure.
+    // made "\n" first, so Windows' "\r\n" gives the same figure. The code's figures of five moved on 3 December 2026
+    // (kerf/offline-18) as the exported code gained the box seam (C32), its text only: the files' figures, and what each
+    // program builds, are as they were.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("9D6A693830B39A23", "CCBA23624D7E5A6D"),
+        ["bracket"] = ("9D6A693830B39A23", "0C7CBD364FB8B301"),
         ["constrained-link"] = ("FCBE76D46F4B174D", "D982E2093ABDFAF8"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "CDBA69479317EE50"),
-        ["flange, the bolt holes suppressed"] = ("", "4FA7CF96FA340672"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "8ED37AF7694B3EAB"),
+        ["flange, the bolt holes suppressed"] = ("", "3FEB1A673604137D"),
         ["hole-plate"] = ("F8E0870B79A89C13", "686C2FE309547E92"),
-        ["sketched-link"] = ("00900CAB37BE3D21", "6983D1758537B143"),
-        ["spacer"] = ("B56A11F5D0A6F600", "09B8817DA4B80D3C"),
+        ["sketched-link"] = ("00900CAB37BE3D21", "973474AD45D44F5E"),
+        ["spacer"] = ("B56A11F5D0A6F600", "71C2F3B90D5F4C02"),
     };
 
     [Fact]

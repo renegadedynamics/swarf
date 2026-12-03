@@ -122,9 +122,10 @@ public sealed class SceneItem
         }
     }
 
-    /// <summary>Meshes a shape (by default at <see cref="MeshTolerances.For"/> it) and makes an item of it.</summary>
+    /// <summary>Meshes a shape (by default at <see cref="ViewTolerances.For"/> it, Kerf's own tolerances where Kerf can bound
+    /// it) and makes an item of it.</summary>
     public static SceneItem FromShape(string id, IShape shape, MeshTolerances? tolerances = null) =>
-        FromMesh(id, shape.Triangulate(tolerances));
+        FromMesh(id, shape.Triangulate(tolerances ?? ViewTolerances.For(shape).Tolerances));
 
     /// <summary>Makes an item from Kerf's mesh of a shape, keeping its numbering.</summary>
     public static SceneItem FromMesh(string id, ShapeMesh mesh)

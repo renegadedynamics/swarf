@@ -27,6 +27,25 @@ public sealed partial class ModelView : UserControl
     // Meshes by solid, so going back to a node doesn't mesh it again; dropped with the solid.
     private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
 
+    // The solids Kerf can't bound (ViewTolerances), meshed by their edges' extent, so the status line says so while one is shown.
+    private static readonly ConditionalWeakTable<ModelShape, object> Unbounded = new();
+
+    /// <summary>A solid's mesh for the view, off the UI thread, once: at Kerf's own tolerances where Kerf can bound it, and
+    /// by its edges' extent where it can't (a damaged face), which is remembered to be said.</summary>
+    private static Task<ShapeMesh> MeshOf(ModelShape shape) => Meshes.GetValue(shape, p => Task.Run(() =>
+    {
+        var (tolerances, bounded) = ViewTolerances.For(p);
+        if (!bounded)
+        {
+            Unbounded.AddOrUpdate(p, p);
+        }
+
+        return p.Triangulate(tolerances);
+    }));
+
+    // Whether a solid shown now is one Kerf can't bound: said on the status line, in the warning's colour.
+    private bool _unboundedShown;
+
     private readonly AppStore _store;
     private readonly TextBlock _status;
     private Shown? _shown;
@@ -165,7 +184,7 @@ public sealed partial class ModelView : UserControl
 
                     // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
                     return faces.TryGetValue(out var sketch)
-                        ? (SceneItem.FromMesh(grab.Node.Value, (Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch).Triangulate()), (string?)null)
+                        ? (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch)), (string?)null)
                         : ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
@@ -177,6 +196,7 @@ public sealed partial class ModelView : UserControl
                 if (item is not null)
                 {
                     _item = item;
+                    _unboundedShown = false; // the dragged sketch's flat faces alone are shown now
                     Session.Printed = new HashSet<string>(); // a sketch's faces: not a print
                     Session.Scene = new SceneModel([item]);
                 }
@@ -1659,6 +1679,7 @@ public sealed partial class ModelView : UserControl
         else if (shown is null && _store.State.Sketching is null)
         {
             _item = null;
+            _unboundedShown = false;
             Session.Scene = SceneModel.Empty;
             InScene = null;
             _loadedVersion = _version;
@@ -2154,18 +2175,18 @@ public sealed partial class ModelView : UserControl
                 return;
             }
 
-            var mesh = await Meshes.GetValue(shown.Shape, p => Task.Run(() => p.Triangulate()));
+            var mesh = await MeshOf(shown.Shape);
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
             var ghosted = new List<SceneItem>();
             if (tool is { } t)
             {
-                var toolMesh = await Meshes.GetValue(t.Part, p => Task.Run(() => p.Triangulate()));
+                var toolMesh = await MeshOf(t.Part);
                 ghosted.Add(await Task.Run(() => SceneItem.FromMesh(t.Id, toolMesh)));
             }
 
             foreach (var other in shown.Others)
             {
-                var otherMesh = await Meshes.GetValue(other.Shape, p => Task.Run(() => p.Triangulate()));
+                var otherMesh = await MeshOf(other.Shape);
                 ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
             }
 
@@ -2179,6 +2200,8 @@ public sealed partial class ModelView : UserControl
 
             _item = item;
             _itemShape = shown.Shape;
+            _unboundedShown = Unbounded.TryGetValue(shown.Shape, out _) || tool is { } solid && Unbounded.TryGetValue(solid.Part, out _) ||
+                              shown.Others.Any(o => Unbounded.TryGetValue(o.Shape, out _)) || shown.Context.Any(c => Unbounded.TryGetValue(c.Shape, out _));
             // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
             Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
@@ -2217,6 +2240,7 @@ public sealed partial class ModelView : UserControl
             if (version == _version)
             {
                 _item = null;
+                _unboundedShown = false;
                 Session.Scene = SceneModel.Empty;
                 // Swarf's words on the status line; Kerf's, never a message of their own, in its tip and the error log, and
                 // in LoadFailure for the start-up check's report.
@@ -2246,7 +2270,7 @@ public sealed partial class ModelView : UserControl
         var items = new List<SceneItem>();
         foreach (var shownItem in shown.Items)
         {
-            var mesh = await Meshes.GetValue(shownItem.Shape, p => Task.Run(() => p.Triangulate()));
+            var mesh = await MeshOf(shownItem.Shape);
             items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
         }
 
@@ -2258,6 +2282,7 @@ public sealed partial class ModelView : UserControl
         }
 
         _item = null;
+        _unboundedShown = shown.Items.Any(i => Unbounded.TryGetValue(i.Shape, out _)) || shown.Context.Any(c => Unbounded.TryGetValue(c.Shape, out _));
         // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
         Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);
@@ -2334,6 +2359,11 @@ public sealed partial class ModelView : UserControl
         if (HandleStatus is { } handle)
         {
             parts.Add(handle);
+        }
+
+        if (_unboundedShown)
+        {
+            parts.Add($"{ViewTolerances.Unbounded[..1].ToUpperInvariant()}{ViewTolerances.Unbounded[1..]}");
         }
 
         if (_meshFailure is { } m)
@@ -2437,7 +2467,7 @@ public sealed partial class ModelView : UserControl
         // The view described as the status line says it: what is shown, picked and measured. One source, so the two agree.
         DescribeView();
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
-                                                    : _surroundings.Problem is not null || _ghostLook.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
+                                                    : _surroundings.Problem is not null || _ghostLook.Problem is not null || _unboundedShown || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
     }
 
     /// <summary>What the view is called for assistive technology: it is drawn, so it is one thing to a screen reader,

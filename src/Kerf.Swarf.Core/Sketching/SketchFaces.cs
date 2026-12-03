@@ -6,6 +6,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Sketching;
 
@@ -115,7 +116,7 @@ public static class SketchFaces
                 }
 
                 var face = Face.Make(Wire.Make(loop.Select(l => l.Edge)));
-                var b = ((Shape)face).Bounds();
+                var b = Boxes.Of((Shape)face).Box;
                 faces.Add((face, (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)));
             }
 
@@ -372,7 +373,7 @@ public static class SketchFaces
         var size = 1.0;
         foreach (var (_, e) in loop)
         {
-            var b = ((Shape)e).Bounds();
+            var b = Boxes.Of((Shape)e).Box;
             size = Math.Max(size, Math.Max(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y));
         }
 
@@ -439,7 +440,7 @@ public static class SketchFaces
     // Whether an open path all but closes: its ends a hundredth of its size apart or less.
     private static bool Nearly(OpenPath path)
     {
-        var box = path.Edges.Select(e => ((Shape)e.Edge).Bounds()).ToList();
+        var box = path.Edges.Select(e => Boxes.Of((Shape)e.Edge).Box).ToList();
         var size = Math.Max(box.Max(b => b.Max.X) - box.Min(b => b.Min.X), box.Max(b => b.Max.Y) - box.Min(b => b.Min.Y));
         return Distance(path.From, path.To) <= 0.01 * Math.Max(size, 1e-9);
     }
@@ -467,7 +468,7 @@ public static class SketchFaces
     {
         var shape = (Shape)face;
         var edges = shape.Edges().Select(e => (Edge: e, Box: Bounds(e))).ToList();
-        var box = shape.Bounds();
+        var box = Boxes.Of(shape).Box;
         var size = Math.Max(1e-9, Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y));
         bool Good(double x, double y, double margin)
         {
@@ -532,7 +533,7 @@ public static class SketchFaces
 
     private static (double X0, double Y0, double X1, double Y1) Bounds(Edge e)
     {
-        var b = ((Shape)e).Bounds();
+        var b = Boxes.Of((Shape)e).Box;
         return (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y);
     }
 
@@ -543,7 +544,7 @@ public static class SketchFaces
 
     private static string Middle(Face face)
     {
-        var c = ((Shape)face).Bounds();
+        var c = Boxes.Of((Shape)face).Box;
         return Place((c.Min.X + c.Max.X) / 2, (c.Min.Y + c.Max.Y) / 2);
     }
 
