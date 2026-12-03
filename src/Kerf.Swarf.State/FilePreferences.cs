@@ -87,9 +87,14 @@ public sealed class FilePreferences : IPreferences
     /// changed, so two Swarfs running at once each keep what the other set (one's recent files aren't lost when the other
     /// changes the theme). What the other set is taken up here too.
     /// </summary>
-    public void Set(string key, string value)
+    public void Set(string key, string value) => Write(key, value, unless: null);
+
+    /// <summary>As <see cref="Set"/>, unless the file, read again under the lock, has <paramref name="unless"/> for the key:
+    /// another Swarf running at once set it since this one read it.</summary>
+    public bool SetUnless(string key, string value, string unless) => Write(key, value, unless);
+
+    private bool Write(string key, string value, string? unless)
     {
-        _values[key] = value;
         try
         {
             using (Lock())
@@ -100,21 +105,37 @@ public sealed class FilePreferences : IPreferences
                     Report?.Invoke(problem);
                 }
 
+                // This key's value is taken up too where it decides whether to write.
                 foreach (var (k, v) in now)
                 {
-                    if (k != key)
+                    if (k != key || unless is not null)
                     {
                         _values[k] = v;
                     }
                 }
 
+                if (unless is not null && _values.GetValueOrDefault(key) == unless)
+                {
+                    Unsaved = null;
+                    return false;
+                }
+
+                _values[key] = value;
                 AtomicFile.Write(_file, Json(_values));
             }
 
             Unsaved = null;
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // The file can't be read again: this run's own value decides.
+            if (unless is not null && _values.GetValueOrDefault(key) == unless)
+            {
+                return false;
+            }
+
+            _values[key] = value;
             Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
             // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
             if (!_toldWriteFailed)
@@ -122,6 +143,8 @@ public sealed class FilePreferences : IPreferences
                 _toldWriteFailed = true;
                 Report?.Invoke($"Swarf's preferences couldn't be saved to {_file} ({e.Message}), so changes to them last until Swarf closes.");
             }
+
+            return true;
         }
     }
 

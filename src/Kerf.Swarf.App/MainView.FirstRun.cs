@@ -70,7 +70,7 @@ public sealed partial class MainView
         // Whether the maker chose already is asked only of one from before the question (nothing kept of it): once it has
         // been shown, a checkbox ticked on the keys page (which keeps the navigation and the keys whole) never silences it.
         var program = kept.Get(FirstRun.ProgramPreference);
-        if (program is null ? !ChoseAlready(kept) : program != "answered")
+        if (program is null ? !ChoseAlready(kept) : program != Answered)
         {
             AskProgram();
         }
@@ -87,6 +87,15 @@ public sealed partial class MainView
 
     private void AskProgram()
     {
+        // Shown, and so put off until answered: a run that ends with it unanswered asks again next time. Unless another
+        // Swarf running at once (a second window, a second tab) has had it answered since this one read the preferences:
+        // then it isn't asked here, and that answer isn't put back to later.
+        if (Preferences?.SetUnless(FirstRun.ProgramPreference, Later, Answered) == false)
+        {
+            AskPointer();
+            return;
+        }
+
         BannerMessage? asked = null;
         var text = Ui.Text(FirstRun.Question + " Swarf's keys and mouse can work as theirs do. Keys and navigation… in the palette changes it later.");
         text.TextWrapping = TextWrapping.Wrap;
@@ -105,32 +114,40 @@ public sealed partial class MainView
             answers.Children.Add(button);
         }
 
-        void Later()
+        void PutOff()
         {
             Dealt(asked);
             _firstRunAsked = null;
-            Preferences?.Set(FirstRun.ProgramPreference, "later");
-            Model.ShowNote("Keys and navigation… in the palette chooses a CAD program's keys and mouse at any time; Swarf asks again next time.");
+            Model.ShowNote(PutOffAgain(FirstRun.ProgramPreference)
+                ? "Keys and navigation… in the palette chooses a CAD program's keys and mouse at any time; Swarf asks again next time."
+                : AnsweredInAnother);
         }
 
-        var later = Ui.Button("Ask me later", Later);
+        var later = Ui.Button("Ask me later", PutOff);
         later.Name = "FirstRunLater";
         answers.Children.Add(later);
         asked = Say(new BannerMessage(FirstRun.Question, new StackPanel { Spacing = Tokens.SpaceS, Children = { text, answers } }, Waits: true, Question: true)
         {
-            Escape = Later,
+            Escape = PutOff,
         });
         _firstRunAsked = FirstRun.Question;
-        // Shown, and so put off until answered: a run that ends with it unanswered asks again next time.
-        Preferences?.Set(FirstRun.ProgramPreference, "later");
     }
+
+    private const string Later = "later", Answered = "answered";
+
+    private const string AnsweredInAnother = "It was answered in another Swarf window meanwhile, so it isn't asked again. This window keeps the keys and " +
+                                             "mouse it started with until Swarf starts again; Keys and navigation… in the palette changes them.";
+
+    // Ask me later: kept as put off unless another Swarf running at once had it answered meanwhile, read afresh now, never
+    // as this run read it at the start, so Later here can't undo an answer there. Returns whether it is put off.
+    private bool PutOffAgain(string preference) => Preferences?.SetUnless(preference, Later, Answered) != false;
 
     /// <summary>The first-run question answered (as its button does): the navigation and the key set chosen, each as the
     /// keys page chooses it, the maker's own keys kept where the set clashes with them (D8's default) and how many said;
     /// then, on a Mac, the trackpad question.</summary>
     internal void AnswerFirstRun(FirstRunAnswer answer)
     {
-        Preferences?.Set(FirstRun.ProgramPreference, "answered");
+        Preferences?.Set(FirstRun.ProgramPreference, Answered);
         var preset = Navigation.Find(answer.Navigation) ?? Navigation.Swarf;
         Steer(Model.Session.Navigation with { Preset = preset });
         var said = new List<string>();
@@ -164,9 +181,10 @@ public sealed partial class MainView
     private void AskPointer()
     {
         // Asked once the program question is answered (here or on the keys page), never of a maker who chose before the
-        // question existed, nor while the program question is put off.
-        if (Platform != KeyPlatform.Mac || Preferences is not { } kept || kept.Get(FirstRun.PointerPreference) == "answered" ||
-            kept.Get(FirstRun.ProgramPreference) != "answered")
+        // question existed, nor while the program question is put off; put off at once, as the program question is, unless
+        // another Swarf answered it meanwhile.
+        if (Platform != KeyPlatform.Mac || Preferences is not { } kept || kept.Get(FirstRun.PointerPreference) == Answered ||
+            kept.Get(FirstRun.ProgramPreference) != Answered || !kept.SetUnless(FirstRun.PointerPreference, Later, Answered))
         {
             return;
         }
@@ -178,11 +196,15 @@ public sealed partial class MainView
             _firstRunAsked = null;
             if (trackpad is not { } yes)
             {
-                kept.Set(FirstRun.PointerPreference, "later");
+                if (!PutOffAgain(FirstRun.PointerPreference))
+                {
+                    Model.ShowNote(AnsweredInAnother);
+                }
+
                 return;
             }
 
-            kept.Set(FirstRun.PointerPreference, "answered");
+            kept.Set(FirstRun.PointerPreference, Answered);
             Steer(Model.Session.Navigation with { Trackpad = yes });
             Model.ShowNote(yes ? "A trackpad: two fingers orbit, with Shift they pan, a pinch zooms. Keys and navigation… in the palette changes it."
                                : "A mouse: the wheel zooms. Keys and navigation… in the palette changes it.");
@@ -206,7 +228,6 @@ public sealed partial class MainView
             Escape = () => Answer(null),
         });
         _firstRunAsked = FirstRun.PointerQuestion;
-        kept.Set(FirstRun.PointerPreference, "later");
     }
 
     // A way of moving the view or a key set chosen on the keys page while the question waits answers it: withdrawn, quietly,
@@ -219,7 +240,7 @@ public sealed partial class MainView
         }
 
         _firstRunAsked = null;
-        Preferences?.Set(asked == FirstRun.Question ? FirstRun.ProgramPreference : FirstRun.PointerPreference, "answered");
+        Preferences?.Set(asked == FirstRun.Question ? FirstRun.ProgramPreference : FirstRun.PointerPreference, Answered);
         WithdrawMessage(asked);
     }
 }

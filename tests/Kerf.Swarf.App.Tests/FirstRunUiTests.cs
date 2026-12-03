@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Viewer;
 using Xunit;
 using static Kerf.Swarf.App.Tests.FocusKeysUiTests;
 
@@ -23,7 +24,7 @@ public sealed class FirstRunUiTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
-    private static async Task<(Window Window, MainView View)> Open(MemoryPreferences preferences, KeyPlatform platform = KeyPlatform.Windows, bool ask = true)
+    private static async Task<(Window Window, MainView View)> Open(IPreferences preferences, KeyPlatform platform = KeyPlatform.Windows, bool ask = true)
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { Head = KeyHead.Desktop, Platform = platform };
         preferences.Set("welcome-seen", "yes");
@@ -41,6 +42,11 @@ public sealed class FirstRunUiTests
 
     private static void Click(MainView view, string name) =>
         view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name && b.IsEffectivelyVisible).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    // A button by the name it is read out by (Names.Named), as the keys page names its own.
+    private static void Spoken(MainView view, string name) =>
+        view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     private static string Answer(FirstRunAnswer answer) => $"FirstRun.{answer.Navigation}.{answer.Keys}";
 
@@ -314,6 +320,195 @@ public sealed class FirstRunUiTests
         Assert.True(view.Model.Session.Navigation.Trackpad);
         Assert.Equal("fusion", preferences.Get("view.navigation"));
         Assert.Equal("yes", preferences.Get("view.trackpad"));
+        window.Close();
+    }
+    // Two starts at once, sharing what's kept: two browser tabs share the page's local storage, read afresh at every look
+    // (a memory store shared stands in for it); two desktop processes share the preferences file, each reading it once as
+    // it starts.
+    private static (Func<IPreferences> Store, Action Done) Shared(bool files)
+    {
+        if (!files)
+        {
+            var shared = new MemoryPreferences();
+            return (() => shared, () => { });
+        }
+
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-first-run-" + Guid.NewGuid().ToString("N"));
+        return (() => new FilePreferences(folder), () =>
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Two_starts_at_once_answered_in_one_then_put_off_in_the_other_stays_answered(bool files, bool esc)
+    {
+        var (store, done) = Shared(files);
+        try
+        {
+            var (windowA, a) = await Open(store());
+            var (windowB, b) = await Open(store());
+            Assert.True(a.FirstRunWaiting);
+            Assert.True(b.FirstRunWaiting);
+
+            Click(a, Answer(FirstRun.Answers[0])); // Fusion
+            await Settle(windowA, a);
+            if (esc)
+            {
+                b.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "FirstRunLater").Focus();
+                await Press(windowB, b, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+            }
+            else
+            {
+                Click(b, "FirstRunLater");
+                await Settle(windowB, b);
+            }
+
+            Assert.False(b.FirstRunWaiting);
+            Assert.Equal("answered", store().Get(FirstRun.ProgramPreference));
+            // Said as it is: not "asks again next time", which it won't.
+            Assert.Contains("answered in another Swarf window", b.Model.Note, StringComparison.Ordinal);
+            windowA.Close();
+            windowB.Close();
+
+            var (again, next) = await Open(store());
+            Assert.False(next.FirstRunWaiting);
+            Assert.Equal("fusion", next.Keys.KeySet.Name);
+            again.Close();
+        }
+        finally
+        {
+            done();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Two_starts_at_once_the_second_asked_after_the_first_answered_isnt_asked_and_puts_nothing_back(bool files)
+    {
+        // The second read what's kept before the first was answered, and asks only after: it reads again before asking.
+        var (store, done) = Shared(files);
+        try
+        {
+            var (windowA, a) = await Open(store());
+            var (windowB, b) = await Open(store(), ask: false);
+            Click(a, Answer(FirstRun.Answers[1])); // Onshape
+            await Settle(windowA, a);
+            b.AskFirstRun();
+            await Settle(windowB, b);
+            Assert.False(b.FirstRunWaiting);
+            Assert.Equal("answered", store().Get(FirstRun.ProgramPreference));
+            windowA.Close();
+            windowB.Close();
+        }
+        finally
+        {
+            done();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task On_a_mac_two_starts_at_once_the_trackpad_answered_in_one_then_put_off_in_the_other_stays_answered(bool files)
+    {
+        var (store, done) = Shared(files);
+        try
+        {
+            store().Set(FirstRun.ProgramPreference, "answered");
+            var (windowA, a) = await Open(store(), KeyPlatform.Mac);
+            var (windowB, b) = await Open(store(), KeyPlatform.Mac);
+            Assert.True(a.FirstRunWaiting);
+            Assert.True(b.FirstRunWaiting);
+            Click(a, "FirstRunTrackpad");
+            await Settle(windowA, a);
+            Click(b, "FirstRunPointerLater");
+            await Settle(windowB, b);
+            Assert.Equal("answered", store().Get(FirstRun.PointerPreference));
+            Assert.Contains("answered in another Swarf window", b.Model.Note, StringComparison.Ordinal);
+            windowA.Close();
+            windowB.Close();
+        }
+        finally
+        {
+            done();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_clash_question_on_the_keys_page_goes_when_the_first_run_answer_changes_the_set_under_it()
+    {
+        // The page asks about Onshape's clash with the maker's own Y; the maker then answers Fusion in the banner. The page
+        // shows Fusion, and the question, about leaving Swarf's own for Onshape, is no longer true: it goes.
+        var preferences = new MemoryPreferences();
+        preferences.Set(FirstRun.ProgramPreference, "later");
+        preferences.Set(KeyTable.Preference, """{"format":2,"changes":[{"command":"view.fit","context":"view","add":[["Y"]]}]}""");
+        var (window, view) = await Open(preferences);
+        Assert.True(view.FirstRunWaiting);
+        view.ShowKeys();
+        await Settle(window, view);
+        view.KeysPage!.ChooseSet("onshape");
+        await Settle(window, view);
+        Assert.NotNull(view.KeysPage.Asking);
+
+        // A change that leaves the set in force leaves the question: the Single-letter switch, a way of zooming.
+        Tick(view, "SingleLetters");
+        await Settle(window, view);
+        Tick(view, "ZoomToPointer");
+        await Settle(window, view);
+        Assert.NotNull(view.KeysPage.Asking);
+
+        Click(view, Answer(FirstRun.Answers[0])); // Fusion
+        await Settle(window, view);
+        Assert.Equal("fusion", view.Keys.KeySet.Name);
+        Assert.Equal("Fusion", view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "KeySet").SelectedItem);
+        Assert.Null(view.KeysPage.Asking);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "KeyKeyClashes" && t.IsEffectivelyVisible);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "Keep mine" && b.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task One_action_on_the_keys_page_rebuilds_it_once()
+    {
+        // The window refreshes the page whenever the keys or the navigation change, and the page's own actions change them:
+        // the refresh from inside waits for the action, which shows the page once, with its own words.
+        var preferences = new MemoryPreferences();
+        preferences.Set(FirstRun.ProgramPreference, "answered");
+        var (window, view) = await Open(preferences);
+        view.ShowKeys();
+        await Settle(window, view);
+        var page = view.KeysPage!;
+
+        async Task Once(string what, Action act)
+        {
+            var before = page.Rebuilds;
+            act();
+            await Settle(window, view);
+            Assert.True(page.Rebuilds - before == 1, $"{what} rebuilt the page {page.Rebuilds - before} times");
+        }
+
+        await Once("The Single-letter switch", () => Tick(view, "SingleLetters"));
+        await Once("A way of zooming", () => Tick(view, "ZoomToPointer"));
+        await Once("A set chosen", () => page.ChooseSet("fusion"));
+        await Once("A key given", () => page.Give("view.fit", KeyChord.Parse("Shift+J")!));
+        Assert.Contains("Shift+J", view.Keys.Of("view.fit").Select(r => r.Chord.Text));
+        await Once("Put back", () => Spoken(view, "Put back Fit the model in the view's key"));
+        await Once("Reset asked", () => Spoken(view, "Reset to the set (as in Fusion)"));
+        Assert.Equal("fusion", view.Keys.KeySet.Name);
+
+        // And a change from outside the page, a way of moving the view chosen elsewhere, still shows on it.
+        view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "NavigationPreset").SelectedIndex = 2;
+        await Settle(window, view);
+        Assert.Equal(Navigation.All[2].Key, view.Model.Session.Navigation.Preset.Key);
         window.Close();
     }
 }
