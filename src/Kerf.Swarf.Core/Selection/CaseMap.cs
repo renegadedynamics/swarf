@@ -39,7 +39,12 @@ public sealed class CaseMap : IEquatable<CaseMap>
         }
 
         _hash = hash.ToHashCode();
+        Last = entries.IsEmpty ? null : entries.Keys.Last();
     }
+
+    /// <summary>The last way it holds, in way order; null when empty. An instance after it, when the map is full, is one
+    /// beyond the most a selector keeps.</summary>
+    public string? Last { get; }
 
     public int Count => _entries.Count;
 

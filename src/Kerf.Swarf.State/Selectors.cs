@@ -319,7 +319,7 @@ public static class Selectors
 
     /// <summary>Whether a selector is owed its <c>expect</c>: it has a rule and remembers nothing, and is outside every
     /// loop and function body (inside one, each pass and call is owed its own case, paid by the run that reaches it:
-    /// <see cref="CasePayments"/>).</summary>
+    /// <see cref="CaseChanges"/>).</summary>
     public static bool Outside(Graph graph, SelectorPlace place, Selector selector) =>
         selector.IsOwed && Ways.Container(graph, place.Node) is null;
 
@@ -535,7 +535,7 @@ public static class Selectors
         var evaluation = await Evaluated(graph, evaluator, cancellationToken).ConfigureAwait(false);
         var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
         var filled = Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
-        filled = FilledCases(filled, CasePayments(filled, evaluation.Selections, asMade: false));
+        filled = FilledCases(filled, CaseChanges(filled, evaluation.Selections, asMade: false).Payments);
         return Core.Sketching.Snapshot.Filled(filled, sketch => evaluation.Snapshots.GetValueOrDefault(sketch.Id));
     }
 
@@ -549,24 +549,41 @@ public static class Selectors
     /// selected there, and whether it is said as not checked yet.</summary>
     public sealed record CasePayment(SelectorPlace Place, Owed Owed, CaseEntry Entry);
 
+    /// <summary>A case let go: at a place and way, from the selector whose debt is <paramref name="Owed"/>: an instance the
+    /// run that settled didn't reach (a pass beyond the count, a call gone), or one beyond the most a selector keeps.</summary>
+    public sealed record CaseDrop(SelectorPlace Place, Owed Owed);
+
+    /// <summary>What a run pays, and what it lets go (<see cref="CaseChanges"/>).</summary>
+    public sealed record CaseChange(IReadOnlyList<CasePayment> Payments, IReadOnlyList<CaseDrop> Drops)
+    {
+        public static CaseChange None { get; } = new([], []);
+
+        public bool IsEmpty => Payments.Count == 0 && Drops.Count == 0;
+    }
+
     /// <summary>
-    /// What an evaluation pays the selectors inside loops and functions (C14): at every instance it reached (each place
-    /// told with a way), where the selector there has a rule and nothing for that way, what it selected there, as a
-    /// selection is remembered. One whose shape failed, whose rule fails or selects nothing, pays nothing. Never beyond the
-    /// most a selector keeps (<see cref="CaseMap.Most"/>), and then the lowest ways first, a pass by its number, so which
-    /// instances go over never depends on the order they were reached in. Only the instances reached, never a list of ways:
+    /// What an evaluation pays the selectors inside loops and functions (C14), and, for a run that settled, what it lets
+    /// go. Each selector keeps a case for each instance the run reached (each place told with a way), up to the most a
+    /// selector keeps (<see cref="CaseMap.Most"/>): the lowest ways, a pass by its number, so which instances are kept never
+    /// depends on the order they were reached in, nor on the history before. A new instance with a good selection is paid
+    /// what it selected; one whose shape failed, or whose rule selects nothing, is paid nothing. With
+    /// <paramref name="prune"/>, an instance the run didn't reach is let go (a pass beyond the count, a call gone), but a
+    /// function's defaults' cases where the run didn't preview them; as is one kept beyond the most. Nothing lists ways:
     /// only a run knows which there are.
     /// </summary>
     /// <param name="graph">The graph that was evaluated.</param>
     /// <param name="reached">What the selector at each place gave, by way, in that evaluation.</param>
     /// <param name="asMade">Whether what is paid is said as not checked yet (the store's fills: a new call, a new pass);
     /// not for a graph built whole (an example, a test).</param>
-    public static IReadOnlyList<CasePayment> CasePayments(Graph graph, IEnumerable<KeyValuePair<SelectorPlace, Value>> reached, bool asMade)
+    /// <param name="prune">Whether the run settled, so what it didn't reach can be let go.</param>
+    /// <param name="defaults">The functions whose defaults the run previewed.</param>
+    public static CaseChange CaseChanges(Graph graph, IEnumerable<KeyValuePair<SelectorPlace, Value>> reached, bool asMade, bool prune = false,
+                                         IReadOnlySet<string>? defaults = null)
     {
         var payments = new List<CasePayment>();
+        var drops = new List<CaseDrop>();
         var through = HandingOn.Downstream(graph);
-        foreach (var group in reached.Where(r => r.Key.Way is not null && r.Value is SelectionValue { NoRule: false, Now: not null })
-                                     .GroupBy(r => r.Key.Written))
+        foreach (var group in reached.Where(r => r.Key.Way is not null).GroupBy(r => r.Key.Written))
         {
             var written = group.Key;
             if (through.Contains(written.Node) || graph.Find(written.Node) is not { } place ||
@@ -575,19 +592,48 @@ public static class Selectors
                 continue;
             }
 
-            var room = CaseMap.Most - selector.Cases.Count;
-            foreach (var (at, value) in group.Where(r => !selector.Cases.Has(r.Key.Way!)).OrderBy(r => r.Key.Way, CaseMap.WayOrder.Instance))
+            var told = group.ToDictionary(r => r.Key.Way!, r => r.Value, StringComparer.Ordinal);
+            bool Kept(string way) => told.ContainsKey(way) || !prune ||
+                                     (Ways.Segments(way)[0] is var root && root.StartsWith(Function.Prefix, StringComparison.Ordinal) && defaults?.Contains(root) != true);
+            var fresh = told.Where(t => !selector.Cases.Has(t.Key) && t.Value is SelectionValue { NoRule: false, Now: not null }).Select(t => t.Key);
+            var wanted = selector.Cases.Ways.Where(Kept).Concat(fresh).Order(CaseMap.WayOrder.Instance).Take(CaseMap.Most).ToHashSet(StringComparer.Ordinal);
+            foreach (var way in selector.Cases.Ways.Where(w => !wanted.Contains(w)))
             {
-                if (room-- <= 0)
-                {
-                    break;
-                }
+                drops.Add(new CaseDrop(written with { Way = way }, selector.Owed));
+            }
 
-                payments.Add(new CasePayment(at, selector.Owed, new CaseEntry(((SelectionValue)value).Now!, asMade)));
+            foreach (var way in wanted.Where(w => !selector.Cases.Has(w)).Order(CaseMap.WayOrder.Instance))
+            {
+                payments.Add(new CasePayment(written with { Way = way }, selector.Owed, new CaseEntry(((SelectionValue)told[way]).Now!, asMade)));
             }
         }
 
-        return payments;
+        return new CaseChange(payments, drops);
+    }
+
+    /// <summary>A graph with the cases let go removed, where the selector is still the one they were of; a fill, not an
+    /// edit. The same graph if none is.</summary>
+    public static Graph Dropped(Graph graph, IEnumerable<CaseDrop> drops)
+    {
+        var dropped = graph;
+        foreach (var byPlace in drops.GroupBy(d => d.Place.Written))
+        {
+            var place = byPlace.Key;
+            if (dropped.Find(place.Node) is not { Node: var node })
+            {
+                continue;
+            }
+
+            var gone = byPlace.Select(d => (d.Owed, d.Place.Way!)).ToHashSet();
+            var changed = SelectorPlace.With(node, place.Path, selector =>
+                selector.WithCases(selector.Cases.Without(way => gone.Contains((selector.Owed, way)))));
+            if (!ReferenceEquals(changed, node))
+            {
+                dropped = dropped.Replace(changed);
+            }
+        }
+
+        return dropped;
     }
 
     /// <summary>

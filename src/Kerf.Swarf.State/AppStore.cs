@@ -544,7 +544,8 @@ public sealed class AppStore
     // document it couldn't save. A graph already too deep (put in whole) is given all of it, as it makes nothing worse.
     private Graph Paid(Graph graph)
     {
-        var all = Core.Sketching.Snapshot.Filled(Selectors.FilledCases(Selectors.Filled(graph, PaidAt), _casesPaid.Values), SnapshotAt);
+        var kept = _dropping is { } dropping && ReferenceEquals(dropping.Graph, graph) ? Selectors.Dropped(graph, dropping.Drops) : graph;
+        var all = Core.Sketching.Snapshot.Filled(Selectors.FilledCases(Selectors.Filled(kept, PaidAt), _casesPaid.Values), SnapshotAt);
         if (ReferenceEquals(all, graph) || Core.Files.GraphFile.Fits(all, Registry) || !Core.Files.GraphFile.Fits(graph, Registry))
         {
             return all;
@@ -795,6 +796,7 @@ public sealed class AppStore
     {
         waited |= Waiting;
         Abandon();
+        ForgetCaseDebts();
         while (_owing.Count > 0)
         {
             var head = _owing[0];
@@ -816,7 +818,7 @@ public sealed class AppStore
         if (_shown is { } shown && ReferenceEquals(shown.Graph, State.Graph))
         {
             Paying(shown.Graph, shown.Selections, shown.Editing, shown.PreviewWith);
-            PayingCases(shown.Graph, shown.Reached);
+            PayingCases(shown.Graph, shown.Reached, settled: true, shown.Instances);
             PayingSnapshots(shown.Graph, shown.Snapshots, shown.Roots);
         }
 
@@ -891,11 +893,31 @@ public sealed class AppStore
         shown.Instances.TryGetValue(function.Id, out var previewed) && previewed == root;
 
     // What every pass and call this run reached owes, paid from it (C14; the second review's MUST 2: the graph it first
-    // appears in, D6): where the selector there is still the one owed and has nothing for that way. Said as not checked yet,
-    // as a call or pass made since (a copy is given its original's, and owes nothing).
-    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached)
+    // appears in, D6), the lowest ways first, up to the most a selector keeps; and, from a run that settled, what it didn't
+    // reach let go from that very graph (a pass beyond the count, a call gone), a fill, not an edit, which the save checks
+    // as it checks any graph. Said as not checked yet, as a call or pass made since, or come back.
+    private void PayingCases(Graph graph, IReadOnlyDictionary<SelectorPlace, Value> reached, bool settled = false,
+                             IReadOnlyDictionary<string, string>? instances = null)
     {
-        foreach (var payment in Selectors.CasePayments(graph, reached, asMade: true))
+        var defaults = instances is null ? null : instances.Where(i => i.Key == i.Value).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+        var change = Selectors.CaseChanges(graph, reached, asMade: true, prune: settled, defaults);
+        foreach (var drop in change.Drops)
+        {
+            _casesPaid.Remove((drop.Owed, drop.Place));
+        }
+
+        if (change.Drops.Count > 0)
+        {
+            if (_dropping is not { } same || !ReferenceEquals(same.Graph, graph))
+            {
+                _dropping = new Dropping(graph, []);
+            }
+
+            _dropping.Drops.AddRange(change.Drops);
+            _toFill = true;
+        }
+
+        foreach (var payment in change.Payments)
         {
             if (_casesPaid.TryAdd((payment.Owed, payment.Place), payment))
             {
@@ -907,6 +929,39 @@ public sealed class AppStore
     // The cases paid in this document, by the debt and the place with its way: given to every graph the state holds that
     // still owes them (Selectors.FilledCases), so undo and redo never bring one back owed.
     private readonly Dictionary<(Owed, SelectorPlace), Selectors.CasePayment> _casesPaid = [];
+
+    // What a settled run let go, from the very graph it ran (and nowhere else: an undo step's graph ran with other passes).
+    private sealed record Dropping(Graph Graph, List<Selectors.CaseDrop> Drops);
+
+    private Dropping? _dropping;
+
+    // The debts of selectors inside loops and functions any graph the state holds still has: what is paid, or was seen to
+    // maybe owe, for any other is let go (a rule changed renews the debt; a document's history moves on).
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, HashSet<Owed>> _caseDebts = new();
+
+    private void ForgetCaseDebts()
+    {
+        if (_casesPaid.Count == 0 && _mayOweSeen.Count == 0)
+        {
+            return;
+        }
+
+        var s = State;
+        var held = new HashSet<Owed>(ReferenceEqualityComparer.Instance);
+        foreach (var graph in new[] { s.Graph, s.Saved, s.ResultsOf }.Concat(s.History.Undo.Select(u => u.Graph)).Concat(s.History.Redo.Select(r => r.Graph))
+                     .Distinct(ReferenceEqualityComparer.Instance).Cast<Graph>())
+        {
+            held.UnionWith(_caseDebts.GetValue(graph, g => [.. Selectors.All(g).Where(f => f.Selector.Steps is not null && Ways.Container(g, f.Place.Node) is not null)
+                                                                                .Select(f => f.Selector.Owed)]));
+        }
+
+        foreach (var key in _casesPaid.Keys.Where(k => !held.Contains(k.Item1)).ToList())
+        {
+            _casesPaid.Remove(key);
+        }
+
+        _mayOweSeen.RemoveWhere(m => !held.Contains(m.Item1));
+    }
 
     private void Pay(Debt debt, SelectorPlace place, Core.Selection.Expectation expect)
     {
@@ -1037,6 +1092,7 @@ public sealed class AppStore
     {
         var before = State;
         var after = Selectors.Filled(before, Paid);
+        _dropping = null; // let go from the graph it ran, once
         if (ReferenceEquals(before, after))
         {
             return;
@@ -1271,7 +1327,7 @@ public sealed class AppStore
                 {
                     (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn, got, shownNow, rooted));
                     Paying(graph, selected, editing, previewWith);
-                    PayingCases(graph, got);
+                    PayingCases(graph, got, settled: true, shownNow);
                     PayingSnapshots(graph, drawn, rooted);
                     paying = _toFill;
                 }

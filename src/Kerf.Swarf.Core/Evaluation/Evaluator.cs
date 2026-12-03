@@ -2332,8 +2332,10 @@ public sealed class Evaluator
             }
 
             var entry = selector.Cases[way];
+            // Full, and this instance after every one kept: beyond the most kept, so never paid, and said (it travels). One
+            // before the last kept is paid in its place (the lowest ways are kept, whatever the history), so is owed.
             if (entry is null && selector.Steps is not null && selector.Cases.Count >= CaseMap.Most && selection is SelectionValue &&
-                CaseMap.WayOrder.Instance.Compare(way, selector.Cases.Ways.Last()) > 0)
+                CaseMap.WayOrder.Instance.Compare(way, selector.Cases.Last) > 0)
             {
                 return selection with
                 {

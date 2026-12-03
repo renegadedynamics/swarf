@@ -302,6 +302,55 @@ public sealed class PerCaseStateTests
         Assert.Contains("(in 25 calls)", line.Message, StringComparison.Ordinal);
     }
 
+    // ----- MUST 2 of the code review: a deterministic cap, and nothing over it silent
+
+    // Round(shape) called by a call in a Repeat of `count` passes (the loop's id sorting first) and by cA after it (its id
+    // sorting last), and a move made from cA.
+    private static Graph Capped(int count, bool callFirst)
+    {
+        var body = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        var function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+        var plate = Box("plate");
+        var inLoop = new Node(new NodeId("bbbbbbbbbb"), "c", "fn.r0und", 1, Node.Args(("shape", Ref(plate))));
+        var loop = new Node(new NodeId("aaaaaaaaaa"), "again", Flow.Repeat, 1, Node.Args(("count", Plain(count)))).WithBlocks(Block.Of("body", inLoop));
+        var cA = new Node(new NodeId("zzzzzzzzzz"), "cA", "fn.r0und", 1, Node.Args(("shape", Ref(plate))));
+        var after = N("op.move", ("shape", Ref(cA)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 1))).WithName("after");
+        return (callFirst ? Graph.Of(plate, cA, after, loop) : Graph.Of(plate, loop, cA, after)) with { Functions = [function] };
+    }
+
+    [Fact]
+    public async Task The_cap_keeps_the_lowest_ways_whatever_the_history_and_what_goes_over_says_so_and_travels()
+    {
+        var most = CaseMap.Most;
+        // One history: the loop of the most there are, then cA beyond it. cA can't be checked, and says so, and what is
+        // made from it carries it.
+        var store = await Opened(Capped(most, callFirst: false));
+        var cases = SelectorOf(store.State.Graph, "round").Cases;
+        Assert.Equal(most, cases.Count);
+        Assert.False(cases.Has("zzzzzzzzzz"));
+        Assert.Contains(store.State.ResultOf(store.State.Graph.Named("after")!.Id)!.Warnings, w => w.Code == BuiltIn.MadeFromUncheckedSelection);
+        Assert.Equal(1, Problems.Of(store.State).Items.Count(p => (p.OwnCode ?? p.Code) == BuiltIn.CasesFull && p.Kind == ProblemKind.Warning));
+
+        // The other: cA first, then the loop. The same cases at the end, the lowest ways.
+        var other = await Opened(Capped(most, callFirst: true));
+        Assert.Equal(cases.Ways, SelectorOf(other.State.Graph, "round").Cases.Ways);
+
+        // The count lowered: the passes no longer reached are let go, so cA fits, and is paid (as made: a note, not silence).
+        store.Dispatch(s => Commands.SetArgument(s, new NodeId("aaaaaaaaaa"), "count", Plain(most - 10)));
+        await store.Settle();
+        cases = SelectorOf(store.State.Graph, "round").Cases;
+        Assert.Equal(most - 10 + 1, cases.Count);
+        Assert.True(cases["zzzzzzzzzz"]!.AsMade);
+        Assert.DoesNotContain(store.State.Results.Values.SelectMany(v => v.Warnings), w => w.Code is BuiltIn.CasesFull or BuiltIn.MadeFromUncheckedSelection or BuiltIn.NotRemembered);
+
+        // c0 added, a call of its own: paid too, as there is room.
+        var c0 = N("fn.r0und", ("shape", Ref(store.State.Graph.Named("plate")!))).WithName("c0");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Append(c0)));
+        await store.Settle();
+        Assert.True(SelectorOf(store.State.Graph, "round").Cases.Has(c0.Id.Value));
+        SavedAndReopened(store.State);
+    }
+
     // ----- Budgets that catch a quadratic (measured; asserted only against each other on the same machine)
 
     [Fact]
