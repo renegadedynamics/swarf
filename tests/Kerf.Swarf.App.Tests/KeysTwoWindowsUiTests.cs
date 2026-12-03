@@ -416,7 +416,8 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         }
 
         await Settle(windowA, a);
-        Assert.Contains("couldn't be saved", Said(a), StringComparison.Ordinal);
+        // Said once, though two changes couldn't be saved.
+        Assert.Single(Said(a).Split(" | "), t => t.Contains("couldn't be saved to", StringComparison.Ordinal));
         NeverSavedNowUnsaved();
         b.KeepKeys(b.Keys.Give("view.peel", KeyContext.View, K("Shift+P"), add: true));
         if (takeUpFirst)
