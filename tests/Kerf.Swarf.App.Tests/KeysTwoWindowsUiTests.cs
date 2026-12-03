@@ -367,9 +367,11 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         using (Held())
         {
             a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+            a.KeepKeys(a.Keys.Give("view.peel", KeyContext.View, K("Shift+Q"), add: true));
         }
 
         b.KeepKeys(b.Keys.Give("view.fit", KeyContext.View, K("Shift+L"), add: false));
+        b.KeepKeys(b.Keys.Give("view.peel", KeyContext.View, K("Shift+R"), add: false));
         if (takeUpFirst)
         {
             a.TakeUpKeys();
@@ -392,6 +394,10 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
             var fit = Kept().Shown("view.fit") ?? "";
             Assert.Contains("Shift+K", fit, StringComparison.Ordinal);
             Assert.DoesNotContain("Shift+L", fit, StringComparison.Ordinal);
+
+            // Peel's, changed earlier here and not saved, and not in this act, is older than B's: B's is kept, and said.
+            Assert.Equal("Shift+R", Kept().Shown("view.peel"));
+            Assert.Contains("Your change to Peel", Said(a), StringComparison.Ordinal);
         }
 
         windowA.Close();
@@ -435,6 +441,80 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         var kept = new FilePreferences(_folder);
         Assert.Equal(("no", "yes"), (kept.Get("view.zoom-to-pointer"), kept.Get("view.zoom-reversed")));
         Assert.Single(Said(a).Split(" | "), t => t.Contains("are saved now", StringComparison.Ordinal));
+        Assert.DoesNotContain("couldn't be saved to", Said(a), StringComparison.Ordinal); // withdrawn, as no longer true
+        windowA.Close();
+        windowB.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_preference_set_off_the_ui_thread_is_set_on_it_and_saves_the_keys_that_waited()
+    {
+        // An assistant keeping the maker's own rows, on its own thread, with a key of the window's unsaved.
+        var (window, a) = await OpenWaitingLittle();
+        var ui = Environment.CurrentManagedThreadId;
+        using (Held())
+        {
+            a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+        }
+
+        int? editedOn = null;
+        var set = Task.Run(() => a.Preferences!.Edit(p =>
+        {
+            editedOn = Environment.CurrentManagedThreadId;
+            p.Set("tables", "{}");
+            return "kept";
+        }), TestContext.Current.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!set.IsCompleted)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.True(DateTime.UtcNow < deadline, "the edit never ran");
+        }
+
+        Assert.Equal("kept", await set); // the caller hears what was kept, not a failure
+        Assert.Equal(ui, editedOn);
+        await Settle(window, a);
+        Assert.Contains("Shift+J", Kept().Shown("view.fit") ?? "", StringComparison.Ordinal);
+        Assert.Equal("{}", new FilePreferences(_folder).Get("tables"));
+        Assert.Contains("are saved now", Said(a), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    private sealed class NoLauncher : ILauncher
+    {
+        public void Start(System.Diagnostics.ProcessStartInfo start)
+        {
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_slicer_chosen_that_couldnt_be_saved_is_said()
+    {
+        var (window, a) = await OpenWaitingLittle();
+        var slicers = new SlicerService(Desktop.Linux, [], new NoLauncher(), a.Preferences!, _folder, Path.Combine(_folder, "slicer"));
+        using (Held())
+        {
+            slicers.Choose(new Slicer("PrusaSlicer", "/opt/prusa-slicer"));
+        }
+
+        await Settle(window, a);
+        Assert.Contains("couldn't be saved", Said(a), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_later_conflict_on_a_command_replaces_what_was_said_of_the_earlier()
+    {
+        var (windowA, a) = await Open();
+        var (windowB, b) = await Open();
+        a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: false));
+        b.KeepKeys(b.Keys.Give("view.fit", KeyContext.View, K("Shift+K"), add: false));
+        a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+L"), add: false));
+        b.KeepKeys(b.Keys.Give("view.fit", KeyContext.View, K("Shift+M"), add: false));
+        await Settle(windowB, b);
+        var said = Said(b).Split(" | ").Where(t => t.Contains("were changed in another Swarf window too", StringComparison.Ordinal)).ToList();
+        Assert.Contains("to Shift+L", Assert.Single(said), StringComparison.Ordinal);
         windowA.Close();
         windowB.Close();
     }

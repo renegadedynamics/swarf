@@ -240,8 +240,8 @@ public sealed partial class MainView
         SaySaved();
     }
 
-    // Whether the maker was told their changes couldn't be saved.
-    private bool _toldUnsaved;
+    // What the maker was told when their changes couldn't be saved, until they are.
+    private string? _toldUnsaved;
 
     // The one place that says whether the preferences are saved: nothing waiting in the store, and the keys as saved.
     private void SaySaved()
@@ -252,16 +252,17 @@ public sealed partial class MainView
         }
 
         var unsaved = preferences.Pending || !_keys.Keeps(_keysBase);
-        if (unsaved && !_toldUnsaved)
+        if (unsaved && _toldUnsaved is null)
         {
-            _toldUnsaved = true;
-            ShowMessage($"{preferences.Unsaved ?? "Swarf's preferences couldn't be saved"}, so changes to them last until Swarf closes, unless a later change " +
-                        "can save them.", error: false, warning: true, waits: true);
+            _toldUnsaved = $"{preferences.Unsaved ?? "Swarf's preferences couldn't be saved"}, so changes to them last until Swarf closes, unless a later " +
+                           "change can save them.";
+            ShowMessage(_toldUnsaved, error: false, warning: true, waits: true);
         }
-        else if (!unsaved && _toldUnsaved)
+        else if (!unsaved && _toldUnsaved is { } told)
         {
-            _toldUnsaved = false;
-            ShowMessage("Your changes to Swarf's preferences that couldn't be saved are saved now.", error: false);
+            // In its place: no longer true, it isn't left up.
+            _toldUnsaved = null;
+            ShowMessage("Your changes to Swarf's preferences that couldn't be saved are saved now.", error: false, replacing: told);
         }
     }
 
@@ -408,12 +409,14 @@ public sealed partial class MainView
 
     // Wrong must be loud: where another Swarf window changed what this one just changed, this one's, made later, wins,
     // and what it replaced is said, so the maker can set it again.
+    private readonly Dictionary<string, string> _conflictSaid = new(StringComparer.Ordinal);
+
     private void SayKept(KeyKeeping kept)
     {
         foreach (var c in kept.Conflicts)
         {
             var where = c.Context == KeyContext.Everywhere ? "" : $" in {KeyTable.Said(c.Context)}";
-            ShowMessage(c.Kind switch
+            var said = c.Kind switch
             {
                 KeyConflictKind.Replaced =>
                     $"{KeyTitle(c.Command)}'s keys{where} were changed in another Swarf window too, to {KeysSaid(c.Before)}; the change made here, later, " +
@@ -429,7 +432,10 @@ public sealed partial class MainView
                     $"{KeyTitle(c.Taker!)}'s, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)} (it had {KeysSaid(c.Before)}). Keys and navigation… in the palette changes it again.",
                 _ => $"{KeyTitle(c.Command)}'s keys{where} aren't as set here ({KeysSaid(c.Before)}): with keys changed in another Swarf window, it has " +
                      $"{KeysSaid(c.Now)}. Keys and navigation… in the palette lists them.",
-            }, error: false, warning: true, waits: true);
+            };
+            // One at a time for a command: a later conflict on it replaces what was said of the earlier.
+            ShowMessage(said, error: false, warning: true, waits: true, replacing: _conflictSaid.GetValueOrDefault(c.Command));
+            _conflictSaid[c.Command] = said;
         }
 
         if (kept.SetReplaced is { } set)
