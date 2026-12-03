@@ -16,6 +16,11 @@ public sealed class FilePreferences : IPreferences
     private readonly Dictionary<string, string> _values;
     private bool _toldWriteFailed;
 
+    // One edit at a time in this run (Monitor is re-entrant, so an edit inside an edit gets through), and the edit under
+    // way, which a Get or Set inside it reads and changes.
+    private readonly object _gate = new();
+    private Edited? _editing;
+
     /// <param name="folder">Swarf's folder of the user's application data; tests give a temporary one.</param>
     public FilePreferences(string folder)
     {
@@ -80,72 +85,135 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
-    public string? Get(string key) => _values.GetValueOrDefault(key);
+    public string? Get(string key)
+    {
+        lock (_gate)
+        {
+            return (_editing ?? (IPreferences)new Values(_values)).Get(key);
+        }
+    }
 
     /// <summary>
     /// Sets one preference, and writes it into the file as it is now: read again under a lock, with only this key
     /// changed, so two Swarfs running at once each keep what the other set (one's recent files aren't lost when the other
     /// changes the theme). What the other set is taken up here too.
     /// </summary>
-    public void Set(string key, string value) => Write(key, value, unless: null);
+    public void Set(string key, string value) => Edit(p => p.Set(key, value));
 
     /// <summary>As <see cref="Set"/>, unless the file, read again under the lock, has <paramref name="unless"/> for the key:
     /// another Swarf running at once set it since this one read it.</summary>
-    public bool SetUnless(string key, string value, string unless) => Write(key, value, unless);
+    public bool SetUnless(string key, string value, string unless) => Edit(p => IPreferences.SetUnlessIn(p, key, value, unless));
 
-    private bool Write(string key, string value, string? unless)
+    /// <summary>As <see cref="Edit{T}(Func{IPreferences, T})"/>, for an edit with nothing to return.</summary>
+    public void Edit(Action<IPreferences> edit) => Edit<bool>(p =>
     {
-        try
+        edit(p);
+        return true;
+    });
+
+    /// <summary>
+    /// Reads the file again under the lock and hands <paramref name="edit"/> the preferences as they are there (with this
+    /// run's own where the file has none), then writes what it set in one atomic write, and nothing if it set nothing or
+    /// threw. Whatever the file holds is taken up here too. An edit inside an edit is part of it: the lock is taken once.
+    /// Where the lock can't be taken, this run's own values decide; where the file can't be written, what was set lasts
+    /// for this run and the maker is told, once, as for <see cref="Set"/>.
+    /// </summary>
+    public T Edit<T>(Func<IPreferences, T> edit)
+    {
+        lock (_gate)
         {
-            using (Lock())
+            if (_editing is not null)
             {
+                return edit(_editing);
+            }
+
+            FileStream? held = null;
+            var values = new Dictionary<string, string>(_values, StringComparer.Ordinal);
+            try
+            {
+                held = Lock();
                 var (now, problem) = Read(_file);
                 if (problem is not null)
                 {
                     Report?.Invoke(problem);
                 }
 
-                // This key's value is taken up too where it decides whether to write.
                 foreach (var (k, v) in now)
                 {
-                    if (k != key || unless is not null)
+                    values[k] = v;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The file can't be read again: this run's own values decide, and what is set can't be written.
+                held?.Dispose();
+                held = null;
+            }
+
+            using (held)
+            {
+                var edited = new Edited(new Values(values));
+                T result;
+                _editing = edited;
+                try
+                {
+                    result = edit(edited);
+                }
+                finally
+                {
+                    _editing = null;
+                }
+
+                if (!edited.Changed)
+                {
+                    TakeUp(values);
+                    return result;
+                }
+
+                edited.Keep();
+                TakeUp(values);
+                try
+                {
+                    if (held is null)
                     {
-                        _values[k] = v;
+                        throw new IOException("the preferences are being written by another Swarf");
+                    }
+
+                    AtomicFile.Write(_file, Json(values));
+                    Unsaved = null;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
+                    // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
+                    if (!_toldWriteFailed)
+                    {
+                        _toldWriteFailed = true;
+                        Report?.Invoke($"Swarf's preferences couldn't be saved to {_file} ({e.Message}), so changes to them last until Swarf closes.");
                     }
                 }
 
-                if (unless is not null && _values.GetValueOrDefault(key) == unless)
-                {
-                    Unsaved = null;
-                    return false;
-                }
-
-                _values[key] = value;
-                AtomicFile.Write(_file, Json(_values));
+                return result;
             }
-
-            Unsaved = null;
-            return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+    }
+
+    // What the file holds now, with this run's own where it has none, is this run's from here on.
+    private void TakeUp(Dictionary<string, string> values)
+    {
+        _values.Clear();
+        foreach (var (k, v) in values)
         {
-            // The file can't be read again: this run's own value decides.
-            if (unless is not null && _values.GetValueOrDefault(key) == unless)
-            {
-                return false;
-            }
-
-            _values[key] = value;
-            Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
-            // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
-            if (!_toldWriteFailed)
-            {
-                _toldWriteFailed = true;
-                Report?.Invoke($"Swarf's preferences couldn't be saved to {_file} ({e.Message}), so changes to them last until Swarf closes.");
-            }
-
-            return true;
+            _values[k] = v;
         }
+    }
+
+    // The preferences of a dictionary, for an edit to read and set.
+    private sealed class Values(Dictionary<string, string> values) : IPreferences
+    {
+        public string? Get(string key) => values.GetValueOrDefault(key);
+
+        public void Set(string key, string value) => values[key] = value;
     }
 
     /// <summary>A short-lived lock on the preferences, waited for a moment if another Swarf is writing them.</summary>
