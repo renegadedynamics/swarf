@@ -214,6 +214,10 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         }
 
         var (window, view) = await Open();
+        // Older keys and zoom kept in the file, for the changes that can't be saved to be newer than.
+        view.KeepKeys(view.Keys.Give("view.peel", KeyContext.View, K("Shift+L"), add: true));
+        view.Steer(view.Model.Session.Navigation with { ReverseZoom = false });
+        Assert.Equal("no", new FilePreferences(_folder).Get("view.zoom-reversed"));
         File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
@@ -276,15 +280,37 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         windowA.Close();
     }
 
+    // A window's preferences that, as the preset is read, have another window choose one: the moment between this one
+    // reading what is kept and replacing it.
+    private sealed class Racing(FilePreferences inner, Action meanwhile) : IPreferences
+    {
+        private bool _raced;
+
+        public string? Get(string key)
+        {
+            var value = inner.Get(key);
+            if (key == "view.navigation" && !_raced)
+            {
+                _raced = true;
+                meanwhile();
+            }
+
+            return value;
+        }
+
+        public void Set(string key, string value) => inner.Set(key, value);
+
+        public T Edit<T>(Func<IPreferences, T> edit) => inner.Edit(edit);
+    }
+
     [AvaloniaFact]
-    public async Task A_preset_swarf_hasnt_got_is_replaced_only_where_no_other_window_chose_one_meanwhile()
+    public void A_preset_swarf_hasnt_got_is_replaced_only_where_no_other_window_chose_one_meanwhile()
     {
         var kept = new FilePreferences(_folder);
         kept.Set("view.navigation", "nonesuch");
+        kept.Set("welcome-seen", "yes");
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { Head = KeyHead.Desktop, Platform = KeyPlatform.Windows };
-        var preferences = new FilePreferences(_folder);
-        new FilePreferences(_folder).Set("view.navigation", "fusion"); // chosen in another window after this one read
-        preferences.Set("welcome-seen", "yes");
+        var preferences = new Racing(new FilePreferences(_folder), () => new FilePreferences(_folder).Set("view.navigation", "fusion"));
         view.UsePreferences(preferences);
         Assert.Equal("fusion", new FilePreferences(_folder).Get("view.navigation"));
         Assert.Equal("fusion", view.Model.Session.Navigation.Preset.Key);
