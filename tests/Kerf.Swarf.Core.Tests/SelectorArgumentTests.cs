@@ -72,7 +72,8 @@ public sealed class SelectorArgumentTests
         var (results, selections) = await Run(Graph.Of(box, loop));
 
         Assert.Equal(15, X(results[loop.Id]), 6);
-        var said = selections[new SelectorPlace(edges.Id, "select")];
+        // Each pass is said at a way of its own (C14, 3 December 2026), the first pass's and the last's.
+        var said = new[] { 0, 1 }.Select(pass => Assert.Single(selections[new SelectorPlace(edges.Id, "select", Ways.Pass(null, loop.Id, pass))])).ToList();
         Assert.Equal([-15.0, 15.0], said.Select(X).Select(x => Math.Round(x, 6))); // each pass in turn, the last last
         Assert.Equal(X(results[edges.Id]), X(said[^1]), 6); // and the last is the node's result, as the app keeps it
     }
@@ -98,8 +99,9 @@ public sealed class SelectorArgumentTests
         CaseMap Both(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0))), new(Ways.Pass(null, loop, 1), new CaseEntry(Pair(1)))]);
         Assert.Empty(await Said(Both, 2));
         Assert.Empty(await Said(Both, 1)); // fewer passes: each that runs is checked against its own
-        // One more pass, with nothing remembered there: owed, and said so where it is shown, never compared with another's.
-        Assert.Equal(BuiltIn.NotRemembered, Assert.Single(await Said(Both, 3)).Code);
+        // A pass with nothing remembered there (the last, the one shown): owed, and said so, never compared with another's.
+        CaseMap First(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0)))]);
+        Assert.Equal(BuiltIn.NotRemembered, Assert.Single(await Said(First, 2)).Code);
 
         // A real change at a pass is said there: pass 2 remembered as the pair at −15 now takes the pair at +15.
         CaseMap Wrong(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0))), new(Ways.Pass(null, loop, 1), new CaseEntry(Pair(0)))]);

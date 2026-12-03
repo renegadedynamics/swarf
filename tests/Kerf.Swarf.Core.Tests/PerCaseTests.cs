@@ -19,6 +19,19 @@ public sealed class PerCaseTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    // A failed assertion prints the places it compares: Written, the place itself when it has no way, must not be
+    // printed inside it, or the text never ends and the test run dies of a stack overflow.
+    [Fact]
+    public void A_place_prints_its_node_path_and_way()
+    {
+        var outside = new SelectorPlace(new NodeId("n1"), "edges").ToString();
+        var inside = new SelectorPlace(new NodeId("n1"), "edges", "L#2").ToString();
+        Assert.Contains("n1", outside);
+        Assert.Contains("edges", outside);
+        Assert.Contains("L#2", inside);
+        Assert.DoesNotContain("Written", inside);
+    }
+
     // A graph evaluated, with what each selector gave told by place and way.
     private static async Task<(IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Told)> Run(Graph graph, Evaluator? evaluator = null)
     {

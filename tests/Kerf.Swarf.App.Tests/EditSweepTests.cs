@@ -449,7 +449,8 @@ public sealed class EditSweepTests
         Assert.All(graph.Nodes, n => Assert.Empty(results[n.Id].Warnings));
         // Seven selectors, the faces inside each "of" step among them (one in the function's body), each paid what it selects.
         Assert.Equal(7, Selectors.All(graph).Count());
-        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
+        // Each remembers: outside every block its expect, inside a loop or a function a case for each pass and call (C14).
+        Assert.All(Selectors.All(graph), found => Assert.True(found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty, $"{found.Place} remembers nothing"));
         Assert.Contains(Selectors.All(graph), found => found.Place.Path == "edges/steps/0/faces");
     }
 
@@ -504,9 +505,10 @@ public sealed class EditSweepTests
         Assert.All(graph.Nodes.Where(n => n.Operation != "op.join"), n => Assert.Empty(results[n.Id].Warnings));
         // In the graph, in the loop's body and in the function's body: none is left owed.
         Assert.Equal(3, Selectors.All(graph).Count());
-        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
-        // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
-        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.Centre);
+        // Each remembers: outside every block its expect, inside a loop or a function a case for each pass and call (C14).
+        Assert.All(Selectors.All(graph), found => Assert.True(found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty, $"{found.Place} remembers nothing"));
+        // The loop's last pass's case: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
+        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Cases.Entries.Last().Value.Expect.Around.Centre);
     }
 
     [Fact]
@@ -1105,6 +1107,26 @@ public sealed class EditSweepTests
             }
         }
 
+        // 1b. A selector outside every loop and function that remembered what it selected before the edit (the maker's,
+        // not only as made: C14) still does: an edit keeps it, or the maker would see a selection the graph never checked.
+        // Inside a block a selector that just entered one remembers nothing until the run reaching each pass or call pays
+        // it, noted as not checked yet (C14, the code review of 3 December 2026), so that is what the results below are
+        // judged by: the graph as the store pays it.
+        var remembered = Selectors.All(graph).Where(found => found.Selector.Expect is not null || found.Selector.Cases.Entries.Any(e => !e.Value.AsMade))
+                                  .Select(found => found.Place.Written).ToHashSet();
+        // A copy's node is checked as its original: a copy keeps what its original remembered (C14).
+        var originals = copied is { } of && after.Told?.Node is { } copyOf && graph.Find(of) is { } originalAt && after.Graph.Find(copyOf) is { } copyAt
+            ? Deleting.Inside(copyAt.Node).Zip(Deleting.Inside(originalAt.Node)).ToDictionary(p => p.First, p => p.Second)
+            : new Dictionary<NodeId, NodeId>();
+        foreach (var found in Selectors.All(after.Graph))
+        {
+            var was = found.Place.Written with { Node = originals.GetValueOrDefault(found.Place.Node, found.Place.Node) };
+            if (Selectors.Outside(after.Graph, found.Place, found.Selector) && remembered.Contains(was))
+            {
+                failures.Add($"{Called(after.Graph, found.Place.Node)}'s {found.Place.Path} remembered what it selected, and the edit left it owed.");
+            }
+        }
+
         // What the edit reported by name: an input changed or left missing, an owner whose result changed, a switch
         // whose case was added or removed. An account kept from before the edit isn't this edit's.
         var told = after.Told;
@@ -1172,7 +1194,8 @@ public sealed class EditSweepTests
         // A node moved, and what is in it, gives what it gives where it now is (in a branch not taken, nothing): that is
         // the move itself, which the maker made, not a change to another node.
         var follows = Follows(after.Graph, [.. reported, .. about ?? [], .. (moved ?? []).SelectMany(m => after.Graph.Find(m) is { } p ? Deleting.Inside(p.Node) : [])], told?.Node, told?.Owners.Select(o => o.Function).OfType<string>().ToList() ?? []);
-        var results = await evaluator.Evaluate(after.Graph, TestContext.Current.CancellationToken);
+        // As the store pays it (1b): a pass or call's selection is checked once it remembers one.
+        var results = await evaluator.Evaluate(await Sel.Filled(after.Graph, evaluator), TestContext.Current.CancellationToken);
         var compared = 0;
         foreach (var (id, was) in before)
         {

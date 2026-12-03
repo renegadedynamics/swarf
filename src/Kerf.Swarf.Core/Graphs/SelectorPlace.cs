@@ -16,6 +16,14 @@ public readonly record struct SelectorPlace(NodeId Node, string Path, string? Wa
     /// <summary>The same place, outside any instance: where the selector is written, whichever instance.</summary>
     public SelectorPlace Written => Way is null ? this : this with { Way = null };
 
+    // A record's text lists its properties, and Written is the place itself where it has no way: printed (in a test's
+    // message, a debugger) it would print itself without end. It is left out; Node, Path and Way say it all.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Node = ").Append(Node).Append(", Path = ").Append(Path).Append(", Way = ").Append(Way);
+        return true;
+    }
+
     /// <summary>The way to an argument written inside another: the outer one's way, then this one's name.</summary>
     public static string Within(string outer, string name) => outer.Length == 0 ? name : $"{outer}/{name}";
 

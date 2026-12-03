@@ -139,6 +139,7 @@ public static partial class Commands
         // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
         // instance seen is the same; each way is checked against the graph as it now stands).
         graph = Cases.Kept(graph, shown: s.ShownInstances);
+        told = Accounted(told, graph);
 
         // A size the edit names for the first time (a Hole given M5, a Choice node offering M3 or M4) is copied into the
         // document from the app's table, in the same step (D18), so the document holds every figure it reads.
@@ -490,6 +491,29 @@ public static partial class Commands
         left = left with { Unused = left.Node is { } added && left.Changes.Count == 0 && Deleting.Unused(graph, registry, added) ? [added] : left.Unused };
         var edited = Edit(s, graph, s.Selected, left);
         return left.Any ? edited : edited with { Told = null };
+    }
+
+    // An account is worked out before Cases.Kept puts each selector's memory where it belongs (its expect moved into a
+    // case on entering a block, a case back into expect on leaving one, a copy's cases given it): a change it names
+    // whose selector is now the same but for what it remembers names it as it now is, or the account would say an input
+    // is what it isn't, and putting the change back would be refused as given something else since.
+    private static Told? Accounted(Told? told, Graph graph)
+    {
+        if (told is null)
+        {
+            return null;
+        }
+
+        InputChange Now(InputChange change) =>
+            graph.Find(change.Node)?.Node.Arguments.GetValueOrDefault(change.Parameter) is { } now && !Equals(now, change.Now) &&
+            Selectors.SameButRemembered(now, change.Now)
+                ? change with { Now = now }
+                : change;
+
+        IReadOnlyList<InputChange> All(IReadOnlyList<InputChange> changes) =>
+            changes.Select(Now).ToList() is var mapped && mapped.SequenceEqual(changes) ? changes : mapped;
+
+        return told with { Changes = All(told.Changes), Missing = All(told.Missing), Restored = All(told.Restored) };
     }
 
     /// <summary>Whether a change an account names is still as the account left it, so putting it back undoes just that

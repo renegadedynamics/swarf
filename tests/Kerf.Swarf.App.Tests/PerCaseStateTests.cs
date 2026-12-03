@@ -61,6 +61,33 @@ public sealed class PerCaseStateTests
         return Graph.Of(plate, loop);
     }
 
+    // An edit's account is worked out before the structural pass moves what a selector remembers (here, a selector given
+    // inside a loop's body with an expect, which the pass makes a case or drops): the account names the selector as the
+    // graph now holds it, so it is true and putting it back applies. But only where the two differ in memory alone: an
+    // account naming other steps than the graph holds stays as it was, untrue, never made true by the pass.
+    [Fact]
+    public async Task An_account_names_a_selector_as_the_pass_left_its_memory_and_never_another()
+    {
+        var store = await Opened(Looped(2, out _, out _));
+        var s = store.State;
+        var rounded = s.Graph.EveryNode().First(n => n.Name == "rounded");
+        var was = rounded.Arguments["edges"];
+        var remembered = SelectorOf(s.Graph, "rounded").Cases.Entries.First().Value.Expect;
+        var plate = s.Graph.Named("plate")!;
+        var given = Uprights(Ref(plate)).Paid(remembered);
+
+        var edited = Commands.Edit(s, s.Graph.Replace(rounded.WithArgument("edges", given)), told: new Told { Changes = [new InputChange(rounded.Id, "edges", was, given)] });
+        var held = edited.Graph.EveryNode().First(n => n.Name == "rounded").Arguments["edges"];
+        Assert.NotEqual<Argument>(given, held); // the pass moved its memory
+        Assert.Equal(held, Assert.Single(edited.Told!.Changes).Now);
+        Assert.True(Commands.Applies(edited.Graph, edited.Told.Changes[0]));
+
+        var other = new Selector(Selects.Edges, Ref(plate), SelectorSteps.Parse(".ParallelTo(Axis.X)"), null).Paid(remembered);
+        var untrue = Commands.Edit(s, s.Graph.Replace(rounded.WithArgument("edges", given)), told: new Told { Changes = [new InputChange(rounded.Id, "edges", was, other)] });
+        Assert.Equal(other, Assert.Single(untrue.Told!.Changes).Now);
+        Assert.False(Commands.Applies(untrue.Graph, untrue.Told.Changes[0]));
+    }
+
     // ----- MUST 2: debts paid from the run that reaches them
 
     [Fact]

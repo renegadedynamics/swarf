@@ -420,6 +420,31 @@ public static class Selectors
         return s with { Graph = shown, Saved = saved, ResultsOf = results, History = new History(undo, redo) };
     }
 
+    /// <summary>Whether two inputs are the same but for what their selectors remember, wherever they remember it
+    /// (expect or cases), at any depth: a selector inside another's step, or in an inline call, remembers its own.</summary>
+    public static bool SameButRemembered(Argument? now, Argument? then) =>
+        Equals(now, then) || (now is Selector or Call && then is not null && Equals(Unremembered(now), Unremembered(then)));
+
+    // The argument with every selector in it remembering nothing.
+    private static Argument Unremembered(Argument argument)
+    {
+        switch (argument)
+        {
+            case Selector selector:
+                return selector.Moved(null, CaseMap.Empty).Following(Unremembered);
+            case Call call:
+                var arguments = call.Arguments;
+                foreach (var (name, inner) in call.Arguments)
+                {
+                    arguments = arguments.SetItem(name, Unremembered(inner));
+                }
+
+                return call with { Arguments = arguments };
+            default:
+                return argument;
+        }
+    }
+
     /// <summary>
     /// Whether two inputs are the same but for a fill: equal, or differing only in that a selector of the second
     /// remembers nothing where the first's remembers. An account of an edit (<see cref="Told"/>) names inputs by what
