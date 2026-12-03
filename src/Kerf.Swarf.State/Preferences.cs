@@ -52,6 +52,14 @@ public interface IPreferences
         return true;
     }
 
+    /// <summary>A preference as kept where the preferences are kept, without this run's changes that couldn't be saved
+    /// there (<see cref="Get"/> has them): what they are changes of. The same as Get where every change is kept.</summary>
+    string? Kept(string key) => Get(key);
+
+    /// <summary>The preferences this run couldn't save that another Swarf has changed since, so that Swarf's, the later,
+    /// replaced them, since last asked: for the maker to be told. None where every change is kept.</summary>
+    IReadOnlyList<string> TakeSuperseded() => [];
+
     /// <summary>Why the last <see cref="Set"/> couldn't be kept beyond this run (it couldn't be written), or null if it
     /// was, or if these preferences are only ever for this run. For a caller that must say so, not only the maker's
     /// banner: the command line, which has no other way to tell.</summary>
@@ -73,6 +81,9 @@ internal sealed class Edited(IPreferences under) : IPreferences
     public IEnumerable<string> Keys => _set.Keys;
 
     public string? Get(string key) => _set.TryGetValue(key, out var value) ? value : under.Get(key);
+
+    // Set in this edit isn't kept until the edit is.
+    public string? Kept(string key) => under.Kept(key);
 
     public void Set(string key, string value)
     {

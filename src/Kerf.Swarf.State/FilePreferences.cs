@@ -21,9 +21,12 @@ public sealed class FilePreferences : IPreferences
     private readonly object _gate = new();
     private Edited? _editing;
 
-    // The preferences this run set but couldn't write (the folder read-only, the disk full, the lock not had in time):
-    // this run's own, so they win over the file in every read of it, and are written by the next edit that writes.
-    private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
+    // The preferences this run set but couldn't write (the folder read-only, the disk full, the lock not had in time),
+    // each with what the file held for it then (null: nothing). Three-way, as every change here is: while the file still
+    // holds that, the change is this run's own, and wins over the file in every read of it until an edit writes it;
+    // once another Swarf has changed it since, theirs is the later, and wins, and the change is superseded, to be said.
+    private readonly Dictionary<string, string?> _pending = new(StringComparer.Ordinal);
+    private readonly List<string> _superseded = [];
 
     /// <param name="folder">Swarf's folder of the user's application data; tests give a temporary one.</param>
     public FilePreferences(string folder)
@@ -98,7 +101,16 @@ public sealed class FilePreferences : IPreferences
     {
         lock (_gate)
         {
-            return (_editing ?? (IPreferences)new Values(_values)).Get(key);
+            return _editing is { } editing ? editing.Get(key) : _values.GetValueOrDefault(key);
+        }
+    }
+
+    /// <summary>A preference as the file held it when last read, without this run's changes that couldn't be saved.</summary>
+    public string? Kept(string key)
+    {
+        lock (_gate)
+        {
+            return _editing is { } editing ? editing.Kept(key) : _pending.TryGetValue(key, out var then) ? then : _values.GetValueOrDefault(key);
         }
     }
 
@@ -161,8 +173,27 @@ public sealed class FilePreferences : IPreferences
                     Report?.Invoke(problem);
                 }
 
-                // What this run couldn't write is its own, newer than the file's.
-                foreach (var (k, v) in now.Where(kv => !_pending.Contains(kv.Key)))
+                // What this run couldn't write is its own while the file holds what it did then; changed there since,
+                // the file's is the later.
+                foreach (var (k, then) in _pending.ToList())
+                {
+                    var there = now.GetValueOrDefault(k);
+                    if (there == values.GetValueOrDefault(k))
+                    {
+                        _pending.Remove(k); // the file has it now: saved, by whichever Swarf
+                    }
+                    else if (there != then)
+                    {
+                        _pending.Remove(k);
+                        _superseded.Add(k);
+                        if (there is null)
+                        {
+                            values.Remove(k);
+                        }
+                    }
+                }
+
+                foreach (var (k, v) in now.Where(kv => !_pending.ContainsKey(kv.Key)))
                 {
                     values[k] = v;
                 }
@@ -176,7 +207,21 @@ public sealed class FilePreferences : IPreferences
 
             using (held)
             {
-                var edited = new Edited(new Values(values));
+                // The file as it is, without this run's changes that couldn't be saved: what they are changes of.
+                var kept = new Dictionary<string, string>(values, StringComparer.Ordinal);
+                foreach (var (k, then) in _pending)
+                {
+                    if (then is null)
+                    {
+                        kept.Remove(k);
+                    }
+                    else
+                    {
+                        kept[k] = then;
+                    }
+                }
+
+                var edited = new Edited(new Values(values, kept));
                 T result;
                 _editing = edited;
                 try
@@ -215,7 +260,11 @@ public sealed class FilePreferences : IPreferences
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    _pending.UnionWith(edited.Keys);
+                    foreach (var k in edited.Keys)
+                    {
+                        _pending.TryAdd(k, kept.GetValueOrDefault(k));
+                    }
+
                     Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
                     // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
                     if (!_toldWriteFailed)
@@ -240,10 +289,24 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
-    // The preferences of a dictionary, for an edit to read and set.
-    private sealed class Values(Dictionary<string, string> values) : IPreferences
+    /// <summary>The preferences this run couldn't save that another Swarf has changed since, its own replaced by that
+    /// Swarf's, the later, since last asked: for the maker to be told.</summary>
+    public IReadOnlyList<string> TakeSuperseded()
+    {
+        lock (_gate)
+        {
+            var taken = _superseded.Distinct(StringComparer.Ordinal).ToList();
+            _superseded.Clear();
+            return taken;
+        }
+    }
+
+    // The preferences of a dictionary, for an edit to read and set, with the file's own beside them.
+    private sealed class Values(Dictionary<string, string> values, Dictionary<string, string> kept) : IPreferences
     {
         public string? Get(string key) => values.GetValueOrDefault(key);
+
+        public string? Kept(string key) => kept.GetValueOrDefault(key);
 
         public void Set(string key, string value) => values[key] = value;
     }

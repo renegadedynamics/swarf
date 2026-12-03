@@ -275,4 +275,47 @@ public sealed class PreferencesEditTests : IDisposable
         Assert.Contains("couldn't be saved", Assert.Single(told));
         Assert.Contains("couldn't be saved", preferences.Unsaved);
     }
+
+    // Another Swarf stuck writing: the lock held, so an edit's change can't be saved.
+    private FileStream Held() => new(Path.Combine(_folder, "preferences.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    [Fact]
+    public void A_change_that_couldnt_be_saved_is_replaced_by_a_later_one_from_another_swarf_and_that_is_reported()
+    {
+        Directory.CreateDirectory(_folder);
+        var preferences = new FilePreferences(_folder) { LockWait = TimeSpan.FromMilliseconds(100) };
+        preferences.Set("a", "1");
+        using (Held())
+        {
+            preferences.Set("a", "2");
+        }
+
+        // Not moved on: still this run's own, and the file's is what it is a change of.
+        Assert.Equal(("2", "1"), preferences.Edit(p => (p.Get("a"), p.Kept("a"))));
+        Assert.Empty(preferences.TakeSuperseded());
+
+        new FilePreferences(_folder).Set("a", "3"); // another Swarf, later
+        Assert.Equal("3", preferences.Edit(p => p.Get("a")));
+        Assert.Equal(["a"], preferences.TakeSuperseded());
+        Assert.Empty(preferences.TakeSuperseded()); // said once
+        preferences.Set("b", "4");
+        var kept = new FilePreferences(_folder);
+        Assert.Equal(("3", "4"), (kept.Get("a"), kept.Get("b")));
+    }
+
+    [Fact]
+    public void Put_off_but_not_saved_then_answered_in_another_swarf_stays_answered()
+    {
+        Directory.CreateDirectory(_folder);
+        var preferences = new FilePreferences(_folder) { LockWait = TimeSpan.FromMilliseconds(100) };
+        using (Held())
+        {
+            Assert.True(preferences.SetUnless("first-run.program", "later", "answered"));
+        }
+
+        new FilePreferences(_folder).Set("first-run.program", "answered");
+        Assert.False(preferences.SetUnless("first-run.program", "later", "answered"));
+        preferences.Set("theme", "dark");
+        Assert.Equal("answered", new FilePreferences(_folder).Get("first-run.program"));
+    }
 }
