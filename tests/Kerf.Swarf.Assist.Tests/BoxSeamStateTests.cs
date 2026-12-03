@@ -104,6 +104,25 @@ public sealed class BoxSeamStateTests
         Assert.StartsWith("Swarf can't draw the result: Kerf can't bound the shape", refused.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_turned_face_of_a_part_Kerf_cant_bound_is_offered_its_rules_and_placing_by_it_is_refused_saying_why()
+    {
+        var (s, node, bowl) = await WithBowl();
+        // Picked for a fillet, its rules are offered as ever; only the "nearest its box's middle" rule can't be (C32).
+        var rules = Choose.Suggest(bowl, Kerf.Swarf.Core.Selection.Selects.Faces, [0]);
+        Assert.NotEmpty(rules);
+
+        // Placed against, or by: refused in Swarf's words, the store never faulted.
+        var other = Node.Create("part.box", Registry.Default.Find("part.box")!.Version, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("block");
+        var graph = Graph.Of(node, other);
+        var results = new Dictionary<NodeId, Value>(s.Results) { [other.Id] = new PartValue(new Box(5, 5, 5)) };
+        var both = Commands.WithResults(s with { Graph = graph }, graph, results, evaluating: false);
+        var placed = Commands.AddPlacement(both, Registry.Default, new PlacedPick(other.Id, Kerf.Swarf.Core.Selection.SelectorSteps.Numbered([0]), null),
+                                           new PlacedPick(node.Id, rules[0], null, 0), "against");
+        Assert.Equal($"Bowl can't be placed by a face: {Boxes.Words}.", placed.Refusal);
+        Assert.Same(graph, placed.Graph);
+    }
+
     // A workspace whose state is given, for a tool to read.
     private sealed class Fixed(AppState state) : IWorkspace
     {

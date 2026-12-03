@@ -53,7 +53,7 @@ static partial class Boxes
     public const string Code = "swarf.box-unknown";
 
     /// <summary>What is wrong, of a part: said on its node's value, and wherever a box is needed and can't be read.</summary>
-    public const string Words = "Kerf can't bound some of this part's faces (a damaged face, with an edge Kerf can't read), so its size and where it lies aren't known";
+    public const string Words = "Kerf can't bound some of its faces (a damaged face, with an edge Kerf can't read), so its size and where it lies aren't known";
 
     /// <summary>What to try.</summary>
     public const string TryThis = "Repair the part in the program it came from and bring it in again, or rebuild the step that damaged it.";

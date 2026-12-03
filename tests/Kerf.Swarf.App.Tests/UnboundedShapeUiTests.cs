@@ -148,7 +148,7 @@ public sealed class UnboundedShapeUiTests
             var item = Assert.Single(view.Model.Session.Scene.Items);
             Assert.Equal(AtEdges(bowl), item.TriangleCount); // six at Kerf's own tolerance; exactly as its edges' extent meshes it
             Assert.Contains(ViewTolerances.Unbounded[1..], status.Text, StringComparison.Ordinal);
-            Assert.Equal($"unknown: {Boxes.Words}", Find<TextBlock>(view, "Property.Size").Text);
+            Assert.Equal("unknown", Find<TextBlock>(view, "Property.Size").Text); // the node's warning says why
         }
         finally
         {

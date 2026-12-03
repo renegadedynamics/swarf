@@ -131,7 +131,7 @@ internal sealed class ShowClient
     {
         try
         {
-            // A shape Kerf can't bound is meshed by its edges' extent (ViewTolerances), and said, as its box can't be trusted.
+            // A shape Kerf can't bound is meshed by its edges' extent (ViewTolerances), and said, as its size isn't known.
             // Said in the viewer beside the body, and on the program's standard error.
             var (tolerances, bounded) = ViewTolerances.For(shape);
             if (!bounded)

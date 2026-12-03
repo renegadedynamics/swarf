@@ -17,7 +17,7 @@ public static class Pictures
     private static readonly Kerf.Color Accent = new(0xE8 / 255.0, 0x69 / 255.0, 0x0F / 255.0);
 
     /// <summary>What a picture says beside itself where Kerf can't bound the shape drawn (C32).</summary>
-    public const string Unbounded = "Drawn as fine as its edges' extent asks: " + Boxes.Words + ".";
+    public const string Unbounded = Boxes.Words + "; it is drawn by its edges' extent.";
 
     /// <summary>
     /// A PNG of a shape, from a view (iso, top, front or right), with faces (by their number) marked, and what the assistant
