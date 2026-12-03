@@ -6404,18 +6404,26 @@ translation of it.
     mode doesn't show (`RestOfTheModel.Toggle`). `Shown.Rest` and `Shown.BehindSketch` say the state where one applies,
     Hidden too, so the status line says "the rest of the model (bracket) hidden (G or Shift+G ghosts it)" and "the model
     behind the sketch ghosted (Shift+G hides it)", naming only the keys that act there (`KeyTable.ShownWhere`); both
-    bars read **Model: Ghosted** or **Model: Hidden**. One reason for the palette, the view's menu, the keys and the bars
-    (`RestOfTheModel.Unavailable`): the whole model (nothing selected, the end selected or among several selected, or
-    the end's shape what the selection shows), no model yet, no step giving a part, and in sketch mode nothing behind
+    bars read **Model: Ghosted** or **Model: Hidden**; in sketch mode the view's bar has no Model button, only sketch
+    mode's bar has its own. One reason for the palette, the view's menu, the keys and the bars
+    (`RestOfTheModel.Unavailable`): what's shown is the whole model (decided by what is shown, never by whether anything
+    is selected: the node shown, the last node with nothing selected, is the end; the end is among several selected; or
+    the end's shape is what's shown), focused, choosing, or showing what a selector selects (no rest is drawn then, so
+    a toggle would flip a state nobody sees), no model yet, no step giving a part, and in sketch mode nothing behind
     the sketch. A failed step selected, while Ghosted, says the rest isn't ghosted while it has failed. How a ghost looks
     (`GhostLook`, through `IPreferences.Edit`; keys `view.ghost-opacity`, `view.ghost-colours`, `view.ghost-tint`) is
     edited in a sidebar panel, **How ghosts look…** (`view.ghost-look`; in the browser the canvas would cover a pop-up),
-    with **Ghosts: keep colours, or towards grey** (`view.ghost-keep-colours`) in the palette; a value that can't be read
-    is said and the default drawn. It applies to the rest of the model and the model behind a sketch; a Boolean's tool
+    with **Ghosts: keep colours, or towards grey** (`view.ghost-keep-colours`) in the palette and the view's menu; a value
+    that can't be read is said on the status line, in the warning colour, and the default drawn. A change writes only
+    the setting it changed, merged with what another window kept meanwhile, and the opacity slider draws as it is
+    dragged and writes once, when let go or moved by a key. Keep colours draws each body in its own colour (`Body.Colour`),
+    known again by the same rule as the bodies drawn solid, so a body has the same colour ghosted and solid, after an
+    edit that reorders them too; the ghost's body maps are made with its meshes, off the UI thread. It applies to the rest of the model and the model behind a sketch; a Boolean's tool
     and focus's ghosts keep their own look. A tint is mixed half way over the grey, or over the kept colours. The viewer
     takes a `Ghost` per item (tint, opacity, mix over its own colours, each body's where the host gives them), its lines'
     opacity in proportion to its faces' (0.6 at the usual 0.28), and reports the ghost under a still pointer where nothing
-    pickable is (`ViewerSession.GhostHover`). Fit all fits the scene, and a hidden rest isn't in it.
+    pickable is and the ghost is what's drawn in front (`ViewerSession.GhostHover`; a solid face nearer along the line of
+    sight hides it, though the filter won't let it be picked). Fit all fits the scene, and a hidden rest isn't in it.
   - **Whether the end uses the node.** Said where the selected node comes before the end and the end doesn't use it,
     however indirectly: a node with blocks uses each block's last node, a list every item, a group every named node
     and its shape, a sketch every node in it. A node after the end (a sketch begun) isn't said to be unused: it can't
