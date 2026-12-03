@@ -300,8 +300,15 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.16`** (2 December 2026,
-  `kerf/offline-16`), Kerf's `integration/offline` at 06fe3e939, which adds to offline.15 a face's optimal box that reads
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.17`** (3 December 2026,
+  `kerf/offline-17`), Kerf's `integration/offline` at 41aa2c690, which adds to offline.16 analytic loose boxes that
+  enclose their arcs (decision 12601): tori by a polygon about the tube (a torus turned off the axes was short of its
+  face, a rounded rod turned 45° and 30° by 0.11, so Check fit could clear a pair by such a box), spheres past a pole,
+  cones by their apex, and angles far from zero reduced exactly; no public API or diagnostic changed, and Swarf compiled
+  unchanged. Probed against offline.16, only loose boxes of tori, spheres and cones move, each side holding the face
+  (tilted tori grow by up to 0.48, partial tori tighten by up to 4.9); optimal boxes move by rounding at most, and
+  meshes and STL files are unchanged, to the byte, on every sample with a torus. SPEED. offline.16 (2 December 2026,
+  `kerf/offline-16`), Kerf's `integration/offline` at 06fe3e939, added to offline.15 a face's optimal box that reads
   its boundary both ways, each edge's 3D curve and its pcurve's image on the surface (decision 12505, Swarf's request 65),
   so it holds both, short by at most Confusion (1e-7) where Kerf's own search reads a side; no public API or diagnostic
   changed, and Swarf compiled unchanged. Probed against offline.15, optimal boxes only grow, never shrink, and loose
