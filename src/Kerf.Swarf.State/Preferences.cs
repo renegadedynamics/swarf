@@ -69,6 +69,9 @@ internal sealed class Edited(IPreferences under) : IPreferences
     /// <summary>Whether the edit changed anything.</summary>
     public bool Changed => _set.Count > 0;
 
+    /// <summary>The preferences the edit changed.</summary>
+    public IEnumerable<string> Keys => _set.Keys;
+
     public string? Get(string key) => _set.TryGetValue(key, out var value) ? value : under.Get(key);
 
     public void Set(string key, string value)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Swarf.State;
 using Xunit;
 
@@ -139,23 +140,122 @@ public sealed class PreferencesEditTests : IDisposable
     [Fact]
     public async Task Edits_of_two_swarfs_at_once_lose_nothing()
     {
-        // Each reads, adds one and writes; two Swarfs at once, each its own copy. Read stale or written in pieces, an add
-        // would be lost.
+        // Each reads, adds one and writes, and sets a key of its own; two Swarfs at once, each its own copy. Read stale or
+        // written in pieces, an add would be lost; a key of its own is never lost, even by an edit that waited too long
+        // for the lock (it is written by the next).
         Directory.CreateDirectory(_folder);
         const int each = 40;
-        void Count(FilePreferences preferences)
+        async Task Count(FilePreferences preferences, string who)
         {
             for (var i = 0; i < each; i++)
             {
-                preferences.Edit(p => p.Set("count", (int.Parse(p.Get("count") ?? "0", System.Globalization.CultureInfo.InvariantCulture) + 1)
-                                                         .ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                preferences.Edit(p =>
+                {
+                    p.Set("count", (int.Parse(p.Get("count") ?? "0", CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture));
+                    p.Set($"{who}.{i}", "yes");
+                });
+                await Task.Yield();
             }
+
+            preferences.Set($"{who}.done", "yes"); // a last edit, which writes any that waited
         }
 
         var first = new FilePreferences(_folder);
         var second = new FilePreferences(_folder);
-        await Task.WhenAll(Task.Run(() => Count(first), TestContext.Current.CancellationToken), Task.Run(() => Count(second), TestContext.Current.CancellationToken));
-        Assert.Equal((2 * each).ToString(System.Globalization.CultureInfo.InvariantCulture), new FilePreferences(_folder).Get("count"));
+        await Task.WhenAll(Task.Run(() => Count(first, "first"), TestContext.Current.CancellationToken), Task.Run(() => Count(second, "second"), TestContext.Current.CancellationToken));
+        var kept = new FilePreferences(_folder);
+        Assert.All(Enumerable.Range(0, each), i => Assert.Equal(("yes", "yes"), (kept.Get($"first.{i}"), kept.Get($"second.{i}"))));
+        Assert.Null(first.Unsaved);
+        Assert.Null(second.Unsaved);
+        // With no edit kept waiting past the lock's wait (five seconds), none of the adds is lost either.
+        Assert.Equal((2 * each).ToString(CultureInfo.InvariantCulture), kept.Get("count"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void An_edit_inside_an_edit_that_throws_keeps_none_of_its_own_and_the_outer_goes_on(string kind)
+    {
+        var preferences = Make(kind);
+        preferences.Edit(p =>
+        {
+            p.Set("a", "1");
+            Assert.Throws<InvalidOperationException>(() => p.Edit<bool>(q =>
+            {
+                q.Set("b", "2");
+                throw new InvalidOperationException("half done");
+            }));
+            if (kind == "file")
+            {
+                // Through the outer preferences, as code that only has them would.
+                Assert.Throws<InvalidOperationException>(() => preferences.Edit<bool>(q =>
+                {
+                    q.Set("c", "3");
+                    throw new InvalidOperationException("half done");
+                }));
+            }
+
+            Assert.Null(p.Get("b"));
+            p.Set("d", "4");
+        });
+        var read = kind == "file" ? new FilePreferences(_folder) : preferences;
+        Assert.Equal(("1", null, null, "4"), (read.Get("a"), read.Get("b"), read.Get("c"), read.Get("d")));
+    }
+
+    [Fact]
+    public void A_change_that_couldnt_be_saved_wins_over_the_file_until_it_is_saved_and_that_is_said()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // a folder made read-only by its mode: the Mac and Linux
+        }
+
+        Directory.CreateDirectory(_folder);
+        var told = new List<string>();
+        var preferences = new FilePreferences(_folder) { Report = told.Add };
+        preferences.Set("a", "1");
+        File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            preferences.Set("a", "2");
+            Assert.NotNull(preferences.Unsaved);
+            Assert.Equal("2", preferences.Get("a"));
+            // Read again under the lock, the file's older value doesn't put it back.
+            Assert.Equal("2", preferences.Edit(p => p.Get("a")));
+            Assert.Equal("2", preferences.Get("a"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Assert.Equal("1", new FilePreferences(_folder).Get("a"));
+        preferences.Set("b", "3");
+        var kept = new FilePreferences(_folder);
+        Assert.Equal(("2", "3"), (kept.Get("a"), kept.Get("b")));
+        Assert.Null(preferences.Unsaved);
+        Assert.Contains(told, t => t.Contains("are saved now", StringComparison.Ordinal));
+
+        // Saved, it is the file's again: another Swarf's later change is taken up.
+        new FilePreferences(_folder).Set("a", "4");
+        Assert.Equal("4", preferences.Edit(p => p.Get("a")));
+    }
+
+    [Fact]
+    public void A_change_that_waited_too_long_for_the_lock_is_written_by_a_later_edit()
+    {
+        Directory.CreateDirectory(_folder);
+        var preferences = new FilePreferences(_folder) { LockWait = TimeSpan.FromMilliseconds(100) };
+        preferences.Set("a", "1");
+        using (new FileStream(Path.Combine(_folder, "preferences.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            preferences.Set("a", "2"); // another Swarf stuck writing
+            Assert.NotNull(preferences.Unsaved);
+        }
+
+        Assert.Equal("1", new FilePreferences(_folder).Get("a"));
+        preferences.Set("b", "3");
+        var kept = new FilePreferences(_folder);
+        Assert.Equal(("2", "3"), (kept.Get("a"), kept.Get("b")));
     }
 
     [Fact]

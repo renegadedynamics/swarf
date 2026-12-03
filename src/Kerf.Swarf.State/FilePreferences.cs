@@ -21,6 +21,10 @@ public sealed class FilePreferences : IPreferences
     private readonly object _gate = new();
     private Edited? _editing;
 
+    // The preferences this run set but couldn't write (the folder read-only, the disk full, the lock not had in time):
+    // this run's own, so they win over the file in every read of it, and are written by the next edit that writes.
+    private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
+
     /// <param name="folder">Swarf's folder of the user's application data; tests give a temporary one.</param>
     public FilePreferences(string folder)
     {
@@ -37,6 +41,11 @@ public sealed class FilePreferences : IPreferences
 
     /// <summary>Told, once a run, if the preferences can't be written: they then last for this run only.</summary>
     public Action<string>? Report { get; set; }
+
+    /// <summary>How long to wait for another Swarf writing the preferences before this one's change lasts for this run
+    /// only (until a later change writes it): writing takes milliseconds, so this is only ever reached by a Swarf stuck.
+    /// Tests set it short.</summary>
+    public TimeSpan LockWait { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>Why the last change couldn't be written to the file, or null if it was.</summary>
     public string? Unsaved { get; private set; }
@@ -122,9 +131,23 @@ public sealed class FilePreferences : IPreferences
     {
         lock (_gate)
         {
-            if (_editing is not null)
+            if (_editing is { } outer)
             {
-                return edit(_editing);
+                // Part of the edit under way, kept in it only if it ends without throwing, as a savepoint is.
+                var inner = new Edited(outer);
+                _editing = inner;
+                T kept;
+                try
+                {
+                    kept = edit(inner);
+                }
+                finally
+                {
+                    _editing = outer;
+                }
+
+                inner.Keep();
+                return kept;
             }
 
             FileStream? held = null;
@@ -138,7 +161,8 @@ public sealed class FilePreferences : IPreferences
                     Report?.Invoke(problem);
                 }
 
-                foreach (var (k, v) in now)
+                // What this run couldn't write is its own, newer than the file's.
+                foreach (var (k, v) in now.Where(kv => !_pending.Contains(kv.Key)))
                 {
                     values[k] = v;
                 }
@@ -181,9 +205,17 @@ public sealed class FilePreferences : IPreferences
 
                     AtomicFile.Write(_file, Json(values));
                     Unsaved = null;
+                    if (_pending.Count > 0)
+                    {
+                        // Said, as their not being saved was: the maker may have been told to set them again.
+                        _pending.Clear();
+                        _toldWriteFailed = false;
+                        Report?.Invoke("Your changes to Swarf's preferences that couldn't be saved, kept only until Swarf closed, are saved now.");
+                    }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
+                    _pending.UnionWith(edited.Keys);
                     Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
                     // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
                     if (!_toldWriteFailed)
@@ -221,15 +253,18 @@ public sealed class FilePreferences : IPreferences
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
         var path = Path.Combine(Path.GetDirectoryName(_file)!, "preferences.lock");
-        for (var tries = 0; ; tries++)
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
             try
             {
                 return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException) when (tries < 20)
+            catch (IOException) when (waited.Elapsed < LockWait)
             {
-                Thread.Sleep(50); // another Swarf is writing: it takes milliseconds
+                // Another Swarf is writing: it takes milliseconds. Waits of differing lengths, so two Swarfs waiting
+                // don't keep trying at the same moments, and each gets its turn.
+                Thread.Sleep(Random.Shared.Next(5, 40));
             }
         }
     }
