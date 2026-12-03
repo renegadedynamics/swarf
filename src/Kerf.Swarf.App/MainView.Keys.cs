@@ -13,6 +13,14 @@ public sealed partial class MainView
     // ----- The keys and the way the view moves (C15's keys and navigation): the machine's preferences, never the document's
 
     private KeyTable _keys = KeyTable.Defaults;
+
+    // The keys and the way of moving the view as this window last read or kept them: what it changes since is its own,
+    // merged into what is kept now, where another Swarf window may have changed the rest (C15).
+    private KeyTable _keysBase = KeyTable.Defaults;
+    private NavigationSettings _navigationBase = NavigationSettings.Default;
+
+    // What has been said of the keys kept that can't be used, so a read again doesn't say it twice.
+    private readonly HashSet<string> _keyProblemsSaid = new(StringComparer.Ordinal);
     private readonly KeyLabels _labels = new();
 
     // The keys as the maker reads them, for every word and tooltip that names one (KeyNames): the toolbar's, the view's,
@@ -76,24 +84,15 @@ public sealed partial class MainView
     private void RestoreKeys()
     {
         var (table, problems, unread) = KeyTable.Read(Preferences, new KeyPlace(Head, Platform));
-        _keys = table;
+        _keys = _keysBase = table;
         if (unread is not null && Preferences is { } kept)
         {
             // Never lost: what couldn't be read is moved aside untouched (after anything set aside before), so the next
             // write of the keys can't wipe it, and the keys page offers to forget it.
-            var before = kept.Get(KeyTable.UnreadPreference);
-            if (before is null || !before.Contains(unread, StringComparison.Ordinal))
-            {
-                kept.Set(KeyTable.UnreadPreference, string.IsNullOrEmpty(before) ? unread : before + "\n" + unread);
-            }
-
-            kept.Set(KeyTable.Preference, "");
+            kept.Edit(p => KeyTable.PutUnreadAside(p, unread));
         }
 
-        foreach (var problem in problems)
-        {
-            ShowMessage(problem, error: false, warning: true);
-        }
+        SayKeyProblems(problems);
 
         if (_keys.Orphans(Known) is { Count: > 0 } orphans)
         {
@@ -111,7 +110,14 @@ public sealed partial class MainView
             // Said once: what was kept is replaced by Swarf's own, and that is said too, so the next start says nothing.
             ShowMessage($"The way of moving the view kept on this machine (“{preset}”) isn't one Swarf has, so Swarf's own is used and kept from now on: " +
                         "right drag orbits, middle drag pans, left drag draws a box. Keys and navigation… in the palette chooses another.", error: false, warning: true);
-            Preferences?.Set(NavigationKey, Navigation.Swarf.Key);
+            // Only where it is still what was read: another Swarf window may have chosen one meanwhile.
+            Preferences?.Edit(p =>
+            {
+                if (p.Get(NavigationKey) == preset)
+                {
+                    p.Set(NavigationKey, Navigation.Swarf.Key);
+                }
+            });
         }
 
         if (Preferences?.Get(OldScrollPansKey) == "yes")
@@ -123,15 +129,260 @@ public sealed partial class MainView
             Preferences.Set(OldScrollPansKey, "");
         }
 
-        Model.Session.Navigation = new NavigationSettings(found ?? Navigation.Swarf, Preferences?.Get(ZoomReversedKey) == "yes",
-                                                          Preferences?.Get(ZoomToPointerKey) != "no", Preferences?.Get(TrackpadKey) == "yes",
-                                                          Preferences?.Get(LeftOrbitsKey) == "yes");
+        Model.Session.Navigation = _navigationBase = Preferences is { } preferences ? ReadNavigation(preferences) : NavigationSettings.Default;
     }
+
+    // The way of moving the view as kept, a preset Swarf hasn't got read as Swarf's own (said as Swarf starts).
+    private static NavigationSettings ReadNavigation(IPreferences preferences) =>
+        new(Navigation.Find(preferences.Get(NavigationKey)) ?? Navigation.Swarf, preferences.Get(ZoomReversedKey) == "yes",
+            preferences.Get(ZoomToPointerKey) != "no", preferences.Get(TrackpadKey) == "yes", preferences.Get(LeftOrbitsKey) == "yes");
+
+    // What is said of the keys kept that can't be used, once: a read again finds the same until it is put right.
+    private void SayKeyProblems(IEnumerable<string> problems)
+    {
+        foreach (var problem in problems.Where(_keyProblemsSaid.Add))
+        {
+            ShowMessage(problem, error: false, warning: true);
+        }
+    }
+
+    /// <summary>
+    /// Takes up the keys and the way of moving the view as kept now, where another Swarf window changed them since this
+    /// one read or kept them (C15): as the window is activated, and as the keys page opens. Only read, never written.
+    /// </summary>
+    internal void TakeUpKeys()
+    {
+        if (Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        var (keys, navigation) = KeysEdit(p => (KeysNow(p), ReadNavigation(p)));
+        Arrived(keys);
+        Arrive(_keys, keys.Table, Saved(keys), _navigationBase, navigation, [.. keys.Conflicts.Select(c => c.Command)], refresh: false);
+        SaySaved();
+    }
+
+    /// <summary>
+    /// The keys as kept now, in an edit of the preferences, with this window's changes that couldn't be saved (its own
+    /// entries against what was last saved) merged in and written, as any change of keys is (C15): so every edit that
+    /// can be saved saves them too. Only read where there are none.
+    /// </summary>
+    private KeyKeeping KeysNow(IPreferences p)
+    {
+        if (_keys.Keeps(_keysBase))
+        {
+            var (now, problems) = KeyTable.ReadAgain(p, new KeyPlace(Head, Platform));
+            return new KeyKeeping(now, [], null, false, problems, Kept: now);
+        }
+
+        return KeyTable.Keep(p, _keysBase, _keys, _keys);
+    }
+
+    // What was saved, after an edit that kept keys: what it wrote, or, where nothing could be written, what was kept.
+    private KeyTable Saved(KeyKeeping keys) => Preferences?.Pending == true ? keys.Kept ?? keys.Table : keys.Table;
+
+    // What an edit that kept the keys found, said: problems, conflicts and the preferences another window replaced.
+    private void Arrived(KeyKeeping keys)
+    {
+        SayKeyProblems(keys.Problems);
+        SayKept(keys);
+        if (Preferences is { } preferences)
+        {
+            SaySuperseded(preferences);
+        }
+    }
+
+    // An edit of the preferences by the keys' own paths (a change of keys, taking up, steering), which merge the keys
+    // themselves: the window's preferences then leave the keys to them, and say whether all is saved once they have.
+    private T KeysEdit<T>(Func<IPreferences, T> edit)
+    {
+        _keysOwnEdit = true;
+        try
+        {
+            return Preferences!.Edit(edit);
+        }
+        finally
+        {
+            _keysOwnEdit = false;
+        }
+    }
+
+    private bool _keysOwnEdit;
+    private KeyKeeping? _joined;
+
+    /// <summary>In every other edit of the window's preferences (the theme, recent files, anything): this window's keys
+    /// that couldn't be saved are merged in and written with it (<see cref="WindowPreferences"/>).</summary>
+    internal void JoinKeys(IPreferences p)
+    {
+        if (!_keysOwnEdit && !_keys.Keeps(_keysBase))
+        {
+            _joined = KeyTable.Keep(p, _keysBase, _keys, _keys);
+        }
+    }
+
+    /// <summary>After every edit of the window's preferences: what keeping the keys with it found said and used, and
+    /// whether all is saved said.</summary>
+    internal void Edited()
+    {
+        if (_keysOwnEdit)
+        {
+            return; // the keys' own path says, once it has used what it found
+        }
+
+        if (_joined is { } joined)
+        {
+            _joined = null;
+            Arrived(joined);
+            Arrive(_keys, joined.Table, Saved(joined), Model.Session.Navigation, Model.Session.Navigation, [.. joined.Conflicts.Select(c => c.Command)], refresh: false);
+        }
+
+        SaySaved();
+    }
+
+    // What the maker was told when their changes couldn't be saved, until they are.
+    private string? _toldUnsaved;
+
+    // The one place that says whether the preferences are saved: nothing waiting in the store, and the keys as saved.
+    private void SaySaved()
+    {
+        if (Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        var unsaved = preferences.Pending || !_keys.Keeps(_keysBase);
+        if (unsaved && _toldUnsaved is null)
+        {
+            _toldUnsaved = $"{preferences.Unsaved ?? "Swarf's preferences couldn't be saved"}, so changes to them last until Swarf closes, unless a later " +
+                           "change can save them.";
+            ShowMessage(_toldUnsaved, error: false, warning: true, waits: true);
+        }
+        else if (!unsaved && _toldUnsaved is { } told)
+        {
+            // In its place: no longer true, it isn't left up.
+            _toldUnsaved = null;
+            ShowMessage("Your changes to Swarf's preferences that couldn't be saved are saved now.", error: false, replacing: told);
+        }
+    }
+
+    // The preferences this window couldn't save that another window changed since: its, the later, are used, and said.
+    private void SaySuperseded(IPreferences preferences)
+    {
+        // The keys are merged entry by entry, and what is replaced said there; the first-run question says its own.
+        var replaced = preferences.TakeSuperseded()
+            .Where(key => !key.StartsWith(KeyTable.Preference, StringComparison.Ordinal) && !key.StartsWith("first-run.", StringComparison.Ordinal))
+            .Select(key => key switch
+            {
+                NavigationKey => "the mouse as in a program",
+                ZoomReversedKey => "which way the wheel zooms",
+                ZoomToPointerKey => "where the wheel zooms to",
+                TrackpadKey => "the trackpad setting",
+                LeftOrbitsKey => "whether left drag orbits",
+                _ => $"a preference (“{key}”)",
+            })
+            .ToList();
+        if (replaced.Count > 0)
+        {
+            ShowMessage($"Your {(replaced.Count == 1 ? "change" : "changes")} to {string.Join(", ", replaced)}, which couldn't be saved, " +
+                        $"{(replaced.Count == 1 ? "was" : "were")} replaced by another Swarf window's, made later; that is used here now.", error: false, warning: true, waits: true);
+        }
+    }
+
+    /// <summary>
+    /// Uses <paramref name="keys"/> and <paramref name="navigation"/>, as kept now, where this window meant
+    /// <paramref name="meantKeys"/> and <paramref name="meantNavigation"/> (what it last read or kept, with its own change):
+    /// the one way what came from another Swarf window is said (C15), whether taken up as the window is activated or
+    /// merged in as it keeps a change of its own. What differs is said on the status line, but for the commands already
+    /// said in the banner; the keys page, if open, then drops what it asked of the keys it had, and is shown once.
+    /// <paramref name="saved"/> is the keys as saved, which this window's next change is made against: without its own
+    /// changes that couldn't be saved, which stay its own.
+    /// </summary>
+    private void Arrive(KeyTable meantKeys, KeyTable keys, KeyTable saved, NavigationSettings meantNavigation, NavigationSettings navigation,
+                        IReadOnlyCollection<string> saidAlready, bool refresh)
+    {
+        var said = new List<string>();
+        if (keys.Set != meantKeys.Set)
+        {
+            said.Add(keys.KeySet.IsSwarfsOwn ? "Swarf's own keys" : $"keys as in {keys.KeySet.Program}");
+        }
+
+        if (keys.Differing(meantKeys).Where(c => !saidAlready.Contains(c)).ToList() is { Count: > 0 } commands)
+        {
+            said.Add($"your keys for {string.Join(", ", commands.Select(KeyTitle))}");
+        }
+
+        if (keys.SingleLetters != meantKeys.SingleLetters)
+        {
+            said.Add(keys.SingleLetters ? "single-letter keys on" : "single-letter keys off");
+        }
+
+        if (said.Count == 0 && !keys.SameAside(meantKeys))
+        {
+            said.Add("your answers to the keys' clashes, and the keys that couldn't be read, as kept there");
+        }
+
+        if (navigation.Preset.Key != meantNavigation.Preset.Key)
+        {
+            said.Add(navigation.Preset.Key == Navigation.Swarf.Key ? "Swarf's own mouse" : $"the mouse as in {navigation.Preset.Program}");
+        }
+
+        if (navigation.ReverseZoom != meantNavigation.ReverseZoom)
+        {
+            said.Add(navigation.ReverseZoom ? "the wheel zooming the other way from the preset's" : "the wheel zooming the preset's way");
+        }
+
+        if (navigation.ZoomToPointer != meantNavigation.ZoomToPointer)
+        {
+            said.Add(navigation.ZoomToPointer ? "the wheel zooming towards the pointer" : "the wheel zooming towards the view's middle");
+        }
+
+        if (navigation.Trackpad != meantNavigation.Trackpad)
+        {
+            said.Add(navigation.Trackpad ? "the trackpad setting on" : "the trackpad setting off");
+        }
+
+        if (navigation.LeftOrbits != meantNavigation.LeftOrbits)
+        {
+            said.Add(navigation.LeftOrbits ? "left drag orbiting" : "left drag drawing a box");
+        }
+
+        var keysChanged = !keys.Keeps(_keys) || keys.Set != _keys.Set;
+        var steered = !SameNavigation(navigation, Model.Session.Navigation);
+        // What was saved is the base this window's changes are made against: one that couldn't be saved stays its own.
+        _keys = keys;
+        _keysBase = saved;
+        Model.Session.Navigation = _navigationBase = navigation;
+        if (keysChanged)
+        {
+            ShowToolKeys();
+        }
+
+        if (said.Count > 0)
+        {
+            Model.ShowNote($"From another Swarf window, used here now: {string.Join("; ", said)}.");
+            _keysPage?.Adopted();
+        }
+        else if (refresh || keysChanged || steered)
+        {
+            _keysPage?.Refresh();
+        }
+    }
+
+    private static bool SameNavigation(NavigationSettings one, NavigationSettings other) =>
+        one.Preset.Key == other.Preset.Key && one with { Preset = other.Preset } == other;
+
+    // A command's title, as the keys page names it.
+    private string KeyTitle(string command) =>
+        KeyCommands().FirstOrDefault(i => i.CommandId == command)?.Title ?? SketchModeTitles.GetValueOrDefault(command) ?? command;
+
+    private string KeysSaid(IReadOnlyList<KeyChord> keys) =>
+        keys.Count == 0 ? "no key" : string.Join(" or ", keys.Select(k => k.Label(_labels)));
 
     /// <summary>Whether a command id is one this Swarf has: a command of its own, or an operation.</summary>
     internal bool Known(string command) => SwarfKeys.Commands.Contains(command) || Store.Registry.All.Any(o => o.Id == command);
 
-    private void KeepKeys(KeyTable table)
+    internal void KeepKeys(KeyTable table)
     {
         // A key set chosen while the first-run question waits answers it (D10).
         if (table.Set != _keys.Set)
@@ -139,14 +390,85 @@ public sealed partial class MainView
             FirstRunAnsweredElsewhere(FirstRun.Question);
         }
 
-        _keys = table;
-        if (Preferences is { } preferences)
+        if (Preferences is not { } preferences)
         {
-            table.Write(preferences);
+            _keys = _keysBase = table;
+            ShowToolKeys();
+            _keysPage?.Refresh();
+            return;
         }
 
-        ShowToolKeys();
-        _keysPage?.Refresh();
+        // Merged into what is kept now, never written over what another Swarf window kept meanwhile (C15); the way of
+        // moving the view read with it, so what came from there is taken up and said together.
+        var current = _keys;
+        var (kept, navigation) = KeysEdit(p => (KeyTable.Keep(p, _keysBase, table, current), ReadNavigation(p)));
+        Arrived(kept);
+        Arrive(table, kept.Table, Saved(kept), _navigationBase, navigation, [.. kept.Conflicts.Select(c => c.Command)], refresh: true);
+        SaySaved();
+    }
+
+    // One conflict in words, without what to do about it; the context named even where it is everywhere, when the
+    // command met another window's keys in more than one.
+    private string Conflict(KeyConflict c, bool several)
+    {
+        var where = c.Context == KeyContext.Everywhere ? several ? " everywhere" : "" : $" in {KeyTable.Said(c.Context)}";
+        return c.Kind switch
+        {
+            KeyConflictKind.Replaced =>
+                $"{KeyTitle(c.Command)}'s keys{where} were changed in another Swarf window too, to {KeysSaid(c.Before)}; the change made here, later, " +
+                $"replaces that, so it has {KeysSaid(c.Now)}.",
+            KeyConflictKind.Superseded when c.Chord is { } chord =>
+                $"Your {chord.Label(_labels)} for {KeyTitle(c.Command)}{where}, which couldn't be saved, was given to {KeyTitle(c.Taker!)} in another Swarf " +
+                $"window, later, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)}.",
+            KeyConflictKind.Superseded =>
+                $"Your change to {KeyTitle(c.Command)}'s keys{where}, which couldn't be saved, was replaced by another Swarf window's, made later, so it " +
+                $"has {KeysSaid(c.Now)} (yours: {KeysSaid(c.Before)}).",
+            KeyConflictKind.Taken =>
+                $"{KeyTitle(c.Command)} was given {c.Chord!.Label(_labels)}{where} in another Swarf window; given here to {KeyTitle(c.Taker!)}, later, it is " +
+                $"{KeyTitle(c.Taker!)}'s, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)} (it had {KeysSaid(c.Before)}).",
+            _ => $"{KeyTitle(c.Command)}'s keys{where} aren't as set here ({KeysSaid(c.Before)}): with keys changed in another Swarf window, it has " +
+                 $"{KeysSaid(c.Now)}.",
+        };
+    }
+
+    // Wrong must be loud: where another Swarf window changed what this one just changed, this one's, made later, wins,
+    // and what it replaced is said, so the maker can set it again.
+    private void SayKept(KeyKeeping kept)
+    {
+        // One message for a command, naming each context where it met another window's keys, with what it had and has:
+        // never one taking the place of another, as each may hold the only record of the other window's keys.
+        foreach (var conflicts in kept.Conflicts.GroupBy(c => c.Command))
+        {
+            var several = conflicts.Count() > 1;
+            ShowMessage(string.Join(" ", conflicts.Select(c => Conflict(c, several))) + " Keys and navigation… in the palette changes it again.",
+                        error: false, warning: true, waits: true);
+        }
+
+        if (kept.SetReplaced is { } set)
+        {
+            var there = KeySets.Find(set) is { } found ? found.IsSwarfsOwn ? "Swarf's own" : $"as in {found.Program}" : $"“{set}”";
+            ShowMessage($"The keys were made {there} in another Swarf window; the choice made here, later, replaces that. " +
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+        }
+
+        if (kept.SetSuperseded is { } mine)
+        {
+            var here = KeySets.Find(mine) is { } found ? found.IsSwarfsOwn ? "Swarf's own" : $"as in {found.Program}" : $"“{mine}”";
+            ShowMessage($"Your choice of keys {here}, which couldn't be saved, was replaced by another Swarf window's, made later. " +
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+        }
+
+        if (kept.LettersSuperseded)
+        {
+            ShowMessage("Your switch of single-letter keys, which couldn't be saved, was replaced by another Swarf window's, made later. " +
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+        }
+
+        if (kept.LettersReplaced)
+        {
+            ShowMessage("Single-letter keys were switched in another Swarf window too; the change made here, later, replaces that. " +
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+        }
     }
 
     // The sketch tools' buttons name the keys they have now, and every other word that names a key is told to (KeyNames).
@@ -156,7 +478,7 @@ public sealed partial class MainView
         _names.Changes();
     }
 
-    private void Steer(NavigationSettings settings)
+    internal void Steer(NavigationSettings settings)
     {
         // A way of moving the view chosen, or the trackpad set, while the first-run question waits answers it (D10).
         if (settings.Preset.Key != Model.Session.Navigation.Preset.Key)
@@ -169,27 +491,93 @@ public sealed partial class MainView
             FirstRunAnsweredElsewhere(FirstRun.PointerQuestion);
         }
 
-        Model.Session.Navigation = settings;
         if (Preferences is { } preferences)
         {
-            preferences.Set(NavigationKey, settings.Preset.Key);
-            preferences.Set(ZoomReversedKey, settings.ReverseZoom ? "yes" : "no");
-            preferences.Set(ZoomToPointerKey, settings.ZoomToPointer ? "yes" : "no");
-            preferences.Set(TrackpadKey, settings.Trackpad ? "yes" : "no");
-            preferences.Set(LeftOrbitsKey, settings.LeftOrbits ? "yes" : "no");
+            // Only what changed here (or isn't kept yet) is written, into what is kept now, so another Swarf window's change
+            // to another setting stays; where it changed the same one, this one's, made later, wins, and that is said (C15).
+            var before = _navigationBase;
+            var meant = settings;
+            var replaced = new List<string>();
+            var (merged, keys) = KeysEdit(p =>
+            {
+                var now = ReadNavigation(p);
+                T Field<T>(Func<NavigationSettings, T> of, string key, Func<T, string> written, string name)
+                {
+                    // Unchanged here, what is kept stands; where nothing is kept yet, the value in force is written, as a
+                    // choice made (the first-run question's mouse), which overwrites no other window's.
+                    if (EqualityComparer<T>.Default.Equals(of(settings), of(before)) && p.Get(key) is { Length: > 0 })
+                    {
+                        return of(now);
+                    }
+
+                    if (!EqualityComparer<T>.Default.Equals(of(now), of(before)) && !EqualityComparer<T>.Default.Equals(of(now), of(settings)))
+                    {
+                        replaced.Add(name);
+                    }
+
+                    p.Set(key, written(of(settings)));
+                    return of(settings);
+                }
+
+                var preset = Field(n => n.Preset.Key, NavigationKey, k => k, "the mouse as in a program");
+                return (new NavigationSettings(Navigation.Find(preset) ?? Navigation.Swarf,
+                    Field(n => n.ReverseZoom, ZoomReversedKey, YesNo, "which way the wheel zooms"),
+                    Field(n => n.ZoomToPointer, ZoomToPointerKey, YesNo, "where the wheel zooms to"),
+                    Field(n => n.Trackpad, TrackpadKey, YesNo, "the trackpad"),
+                    Field(n => n.LeftOrbits, LeftOrbitsKey, YesNo, "whether left drag orbits")),
+                    KeysNow(p));
+            });
+            Arrived(keys);
+            if (replaced.Count > 0)
+            {
+                ShowMessage($"The way of moving the view was changed in another Swarf window too ({string.Join(", ", replaced)}); the change made here, later, " +
+                            "replaces that. Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+            }
+
+            // The keys read with it, so what came from another window is taken up and said as a change of keys does.
+            Arrive(_keys, keys.Table, Saved(keys), meant, merged, [.. keys.Conflicts.Select(c => c.Command)], refresh: true);
+            SaySaved();
+            return;
         }
 
+        Model.Session.Navigation = _navigationBase = settings;
         _keysPage?.Refresh();
     }
+
+    private static string YesNo(bool on) => on ? "yes" : "no";
 
     /// <summary>Opens the keys and navigation page in the sidebar.</summary>
     public void ShowKeys()
     {
+        // What another Swarf window changed meanwhile is shown, never an older choice to be put back.
+        TakeUpKeys();
         _keysPage = new KeysPage(KeyCommands, () => _keys, KeepKeys, () => Model.Session.Navigation, Steer, CloseKeys, _labels,
-                                 () => Preferences?.Get(KeyTable.UnreadPreference) is { Length: > 0 } text ? text : null,
-                                 () => Preferences?.Set(KeyTable.UnreadPreference, ""), mac: Platform == KeyPlatform.Mac);
+                                 () => _unreadShown = Preferences?.Get(KeyTable.UnreadPreference) is { Length: > 0 } text ? text : null,
+                                 ForgetUnreadShown, mac: Platform == KeyPlatform.Mac);
         _keysBorder!.Child = _keysPage;
         _keysBorder.IsVisible = true;
+    }
+
+    // The keys that couldn't be read at all, as the keys page last showed them: Forget forgets those, not what another
+    // Swarf window set aside since.
+    private string? _unreadShown;
+
+    private void ForgetUnreadShown()
+    {
+        if (_unreadShown is not { } shown || Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        preferences.Edit(p =>
+        {
+            // Set aside one after another, each on a line of its own: what was shown is what was there first.
+            var now = p.Get(KeyTable.UnreadPreference) ?? "";
+            var lines = shown.Split('\n');
+            var left = now.StartsWith(shown, StringComparison.Ordinal) ? now[shown.Length..] : string.Join("\n", now.Split('\n').Where(l => !lines.Contains(l)));
+            p.Set(KeyTable.UnreadPreference, left.Trim('\n'));
+        });
+        _unreadShown = null;
     }
 
     private void CloseKeys()

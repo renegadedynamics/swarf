@@ -388,6 +388,10 @@ public sealed partial class MainView : UserControl
         Model.Session.CancelPointer(); // a drag whose release went to another window isn't left held
     }
 
+    // Coming back to this window, the keys and the mouse as another Swarf window kept them meanwhile are taken up (C15). A
+    // browser's tab has no such event, so there they are taken up as the keys page opens and as a change of keys is kept.
+    private void OnActivated(object? sender, EventArgs e) => Ui.Run(TakeUpKeys);
+
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {
         Model.KeyHeld(e, down: false);
@@ -422,6 +426,7 @@ public sealed partial class MainView : UserControl
         if (_top is WindowBase window)
         {
             window.Deactivated += OnDeactivated;
+            window.Activated += OnActivated;
         }
 
         ShowState();
@@ -435,6 +440,7 @@ public sealed partial class MainView : UserControl
         if (_top is WindowBase window)
         {
             window.Deactivated -= OnDeactivated;
+            window.Activated -= OnActivated;
         }
 
         _top = null;
@@ -522,7 +528,10 @@ public sealed partial class MainView : UserControl
     /// welcome if this is the first run.</summary>
     public void UsePreferences(IPreferences preferences)
     {
-        Preferences = preferences;
+        // Every edit this window makes goes through its own preferences, which save its keys that couldn't be saved with
+        // it, and say whether all is saved (C15).
+        var ui = Dispatcher; // taken here, on the UI thread: an edit from another thread mustn't look it up there (C4)
+        Preferences = preferences = new WindowPreferences(preferences, this, action => ui.Invoke(action));
         // Only where files have paths to open again by: the browser's have none (RecentFiles).
         Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
         RestoreTheme();

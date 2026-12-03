@@ -3660,6 +3660,33 @@ written inline in an argument.
     tell them apart; elsewhere the trackpad setting starts off, changeable on the keys page. The desktop asks once; the
     browser once in each browser; the VS Code viewer never; tests and the command line never. Afterwards the status line
     says once where to change it. *Done* (keys step 5, 2 December 2026; below the key sets).
+  - **Two windows at once** (*proposed*, fix/keys-two-windows, 3 December 2026; the directing session's rulings, for
+    the owner). The keys and the mouse are the machine's, not a window's: a change made in one Swarf (a second window,
+    a second start, a browser tab) is **merged into what is kept, never written over another's**, in one edit of the
+    preferences as they are now (`IPreferences.Edit`: the file read again under its lock, written once, nothing if
+    nothing changed; `Set` and `SetUnless` are special cases of it). A command's keys in a context are merged as a whole
+    entry; the set, the single-letter switch and each navigation setting are written only where this window changed
+    them; the clashes answered Keep mine and the keys that couldn't be read are merged as sets. **Where two windows
+    changed the same thing, the later change wins, and the banner says what it replaced**, a reset as much as a change;
+    a key given to two commands is the later giver's, and the command that loses it is said with the keys it had.
+    A window **takes up keys and the mouse changed elsewhere when it's activated, and when the keys page opens**, only
+    reading; whatever path brings in another window's keys or mouse (taking up, or keeping a change of its own), it is
+    said on the status line ("From another Swarf window, used here now: …") and the page's question about the keys it
+    had goes. A change this run couldn't save (a read-only folder, a full disk, the lock not had in five seconds) is
+    three-way too: it is its own, never put back from the file nor said to come from elsewhere, while the file still
+    holds what it did then, and is written by the next change that can be, which says so; once another window has
+    changed it since, theirs, the later, is used and the maker told their unsaved change was replaced. The keys never
+    lean on that: a window's base is what it last saved, so its unsaved keys stay its own entries, merged into what is
+    kept, and written, by every edit the window makes of its preferences (a change of keys, taking up, the mouse, the
+    theme, recent files), through one hook. **The latest act wins, literally**: a key entry changed in the act being
+    kept wins over another window's; one changed earlier that couldn't be saved loses to another window's change saved
+    since, and the maker is told. **Whether the preferences are saved is said in one place, the window**, which asks
+    both the store (nothing waiting) and its keys (as saved): "couldn't be saved" once, "saved now" only when both are,
+    in its place. An edit from another thread (an assistant, an update) is made on the UI thread, as an assistant's
+    edit of the model is.
+    No file watch. In the browser, an edit is one turn of the tab with no lock shared between tabs,
+    a race accepted as a maker works in one tab at a time; a tab takes up what another kept as the keys page opens and
+    as it keeps a change, having no activation of its own.
   - **To change**, where today's code differs from these rulings: a left drag orbits (D5); Space is fixed as the palette
     (D6); one list of fixed keys (D6); sketch mode's letters fixed in `SketchTools`, outside the table (D1); the
     SOLIDWORKS preset's Shift+middle orbits (D3); one key per command (D1); commands without an operation's id kept by

@@ -92,6 +92,7 @@ public sealed partial class MainView
         // then it isn't asked here, and that answer isn't put back to later.
         if (Preferences?.SetUnless(FirstRun.ProgramPreference, Later, Answered) == false)
         {
+            TakeUpKeys(); // the answer's keys and mouse, kept there
             AskPointer();
             return;
         }
@@ -118,9 +119,15 @@ public sealed partial class MainView
         {
             Dealt(asked);
             _firstRunAsked = null;
-            Model.ShowNote(PutOffAgain(FirstRun.ProgramPreference)
-                ? "Keys and navigation… in the palette chooses a CAD program's keys and mouse at any time; Swarf asks again next time."
-                : AnsweredInAnother);
+            if (PutOffAgain(FirstRun.ProgramPreference))
+            {
+                Model.ShowNote("Keys and navigation… in the palette chooses a CAD program's keys and mouse at any time; Swarf asks again next time.");
+            }
+            else
+            {
+                TakeUpKeys(); // the answer's keys and mouse, kept there
+                Model.ShowNote(AnsweredInAnother);
+            }
         }
 
         var later = Ui.Button("Ask me later", PutOff);
@@ -135,8 +142,8 @@ public sealed partial class MainView
 
     private const string Later = "later", Answered = "answered";
 
-    private const string AnsweredInAnother = "It was answered in another Swarf window meanwhile, so it isn't asked again. This window keeps the keys and " +
-                                             "mouse it started with until Swarf starts again; Keys and navigation… in the palette changes them.";
+    private const string AnsweredInAnother = "It was answered in another Swarf window meanwhile, so it isn't asked again; the keys and mouse chosen there " +
+                                             "are used here too. Keys and navigation… in the palette changes them.";
 
     // Ask me later: kept as put off unless another Swarf running at once had it answered meanwhile, read afresh now, never
     // as this run read it at the start, so Later here can't undo an answer there. Returns whether it is put off.
@@ -198,6 +205,7 @@ public sealed partial class MainView
             {
                 if (!PutOffAgain(FirstRun.PointerPreference))
                 {
+                    TakeUpKeys(); // the answer's trackpad setting, kept there
                     Model.ShowNote(AnsweredInAnother);
                 }
 

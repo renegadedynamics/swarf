@@ -149,7 +149,7 @@ internal static class Program
                                    ?? (Path.Combine(local, "Swarf"), Path.Combine(local, "Swarf", "slicer"));
         view.Slicer = new SlicerService(desktop, Slicers.Find(desktop, p => File.Exists(p) || Directory.Exists(p),
                                                               d => Directory.Exists(d) ? Directory.EnumerateFileSystemEntries(d) : [], Environment.GetEnvironmentVariable),
-                                        new ProcessLauncher(), preferences, root, slicerFolder);
+                                        new ProcessLauncher(), view.Preferences!, root, slicerFolder); // the window's: one owner of saved
 
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action), () => view.Preferences);
