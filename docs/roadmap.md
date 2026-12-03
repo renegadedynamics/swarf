@@ -431,7 +431,7 @@ checks on every platform come before anything else is built on it.
   today Swarf shows Kerf's words.
 
 **Still to do beyond format 4:** phase 2's loose ends: a sketch's patterns' and offsets' sizes aren't yet shown as
-dimensions in the view, and copies don't take part in the solve (Kerf request 36); a spline through the points clicked
+dimensions in the view, and copies don't take part in the solve (Kerf request 36; **before 1.0**, owner, 3 December 2026); a spline through the points clicked
 waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: of handles and placement, the triad aligned
 to a turned part's own axes, a second ring on a Rotate, a taper's angle by handle, edge-on-edge and point-on-point
 placement and a mesh as the part placed; of holes and threads, a run-out at a bolt's shoulder and inch nuts; of the print
@@ -520,7 +520,7 @@ and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait t
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in
   Kerf 0.9.0; request 22), so what is held to its ends may be at the other end with nothing said; between 135° and
   225° its ends are named the other way round. Free geometry tied equally near to two edges is carried by their mean.
-  Two answers of a sketch less than 0.01 mm apart can't be told apart by following (request 24).
+  Two answers of a sketch less than 0.01 mm apart can't be told apart by following (request 24; **before 1.0**, owner, 3 December 2026).
 - New nodes after a new Sketch: a Revolve on a box's top face turns about an axis lying flat on the face (its sketch's
   vertical, as the rule says). A new Hole after a sketch of faces with no points takes it as At and says only "Hole
   needs Target" with the generic advice. A new Sweep after a profile sketch and then a path sketch takes the path and
