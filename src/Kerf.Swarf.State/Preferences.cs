@@ -56,6 +56,9 @@ public interface IPreferences
     /// there (<see cref="Get"/> has them): what they are changes of. The same as Get where every change is kept.</summary>
     string? Kept(string key) => Get(key);
 
+    /// <summary>Whether a change this run made is still waiting to be saved. None where every change is kept.</summary>
+    bool Pending => false;
+
     /// <summary>The preferences this run couldn't save that another Swarf has changed since, so that Swarf's, the later,
     /// replaced them, since last asked: for the maker to be told. None where every change is kept.</summary>
     IReadOnlyList<string> TakeSuperseded() => [];

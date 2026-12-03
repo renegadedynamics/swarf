@@ -603,7 +603,7 @@ public sealed class SafetyNetTests : IDisposable
     }
 
     [Fact]
-    public void Preferences_that_cant_be_saved_are_said_once()
+    public void Preferences_that_cant_be_saved_last_for_the_run_and_are_left_for_the_window_to_say()
     {
         Directory.CreateDirectory(_folder);
         // A folder where the file should be: it can't be written.
@@ -613,7 +613,10 @@ public sealed class SafetyNetTests : IDisposable
         preferences.Set("theme", "dark");
         preferences.Set("theme", "light");
         Assert.Equal("light", preferences.Get("theme")); // kept for this run
-        Assert.Contains("couldn't be saved", Assert.Single(told));
+        // Said by the window, which alone knows whether everything is saved (its keys too): the store says why.
+        Assert.Empty(told);
+        Assert.True(preferences.Pending);
+        Assert.Contains("couldn't be saved", preferences.Unsaved);
     }
 
     [Fact]
@@ -651,7 +654,8 @@ public sealed class SafetyNetTests : IDisposable
         preferences.Set("first-run.program", "answered");
         Assert.False(preferences.SetUnless("first-run.program", "later", "answered"));
         Assert.Equal("answered", preferences.Get("first-run.program"));
-        Assert.Contains("couldn't be saved", Assert.Single(told));
+        Assert.Empty(told);
+        Assert.Contains("couldn't be saved", preferences.Unsaved);
     }
 
     // ----- Screenshots

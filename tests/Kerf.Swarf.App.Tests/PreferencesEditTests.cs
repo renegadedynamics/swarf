@@ -202,7 +202,7 @@ public sealed class PreferencesEditTests : IDisposable
     }
 
     [Fact]
-    public void A_change_that_couldnt_be_saved_wins_over_the_file_until_it_is_saved_and_that_is_said()
+    public void A_change_that_couldnt_be_saved_wins_over_the_file_until_it_is_saved()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -233,7 +233,8 @@ public sealed class PreferencesEditTests : IDisposable
         var kept = new FilePreferences(_folder);
         Assert.Equal(("2", "3"), (kept.Get("a"), kept.Get("b")));
         Assert.Null(preferences.Unsaved);
-        Assert.Contains(told, t => t.Contains("are saved now", StringComparison.Ordinal));
+        Assert.False(preferences.Pending);
+        Assert.Empty(told); // the store doesn't say it: the window does, knowing of its keys too
 
         // Saved, it is the file's again: another Swarf's later change is taken up.
         new FilePreferences(_folder).Set("a", "4");
@@ -259,7 +260,7 @@ public sealed class PreferencesEditTests : IDisposable
     }
 
     [Fact]
-    public void An_edit_whose_file_cant_be_written_lasts_for_the_run_and_is_said_once()
+    public void An_edit_whose_file_cant_be_written_lasts_for_the_run_and_waits()
     {
         Directory.CreateDirectory(Path.Combine(_folder, "preferences.json"));
         var told = new List<string>();
@@ -272,7 +273,8 @@ public sealed class PreferencesEditTests : IDisposable
         preferences.Edit(p => p.Set("a", "3"));
         Assert.Equal("3", preferences.Get("a"));
         Assert.Equal("2", preferences.Get("b"));
-        Assert.Contains("couldn't be saved", Assert.Single(told));
+        Assert.Empty(told);
+        Assert.True(preferences.Pending);
         Assert.Contains("couldn't be saved", preferences.Unsaved);
     }
 

@@ -14,7 +14,6 @@ public sealed class FilePreferences : IPreferences
 {
     private readonly string _file;
     private readonly Dictionary<string, string> _values;
-    private bool _toldWriteFailed;
 
     // One edit at a time in this run (Monitor is re-entrant, so an edit inside an edit gets through), and the edit under
     // way, which a Get or Set inside it reads and changes.
@@ -42,13 +41,28 @@ public sealed class FilePreferences : IPreferences
     /// nothing did.</summary>
     public string? Problem { get; }
 
-    /// <summary>Told, once a run, if the preferences can't be written: they then last for this run only.</summary>
+    /// <summary>Told what went wrong reading the preferences again (moved aside, as at the start). Whether they are saved
+    /// isn't said here: <see cref="Unsaved"/> and <see cref="Pending"/> say it, for the one place in the app that tells
+    /// the maker, which knows of changes not yet given to the preferences (a window's keys).</summary>
     public Action<string>? Report { get; set; }
 
     /// <summary>How long to wait for another Swarf writing the preferences before this one's change lasts for this run
     /// only (until a later change writes it): writing takes milliseconds, so this is only ever reached by a Swarf stuck.
     /// Tests set it short.</summary>
     public TimeSpan LockWait { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Whether a change this run made is still waiting to be written (it couldn't be, and no other Swarf has
+    /// changed it since).</summary>
+    public bool Pending
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _pending.Count > 0;
+            }
+        }
+    }
 
     /// <summary>Why the last change couldn't be written to the file, or null if it was.</summary>
     public string? Unsaved { get; private set; }
@@ -250,13 +264,7 @@ public sealed class FilePreferences : IPreferences
 
                     AtomicFile.Write(_file, Json(values));
                     Unsaved = null;
-                    if (_pending.Count > 0)
-                    {
-                        // Said, as their not being saved was: the maker may have been told to set them again.
-                        _pending.Clear();
-                        _toldWriteFailed = false;
-                        Report?.Invoke("Your changes to Swarf's preferences that couldn't be saved, kept only until Swarf closed, are saved now.");
-                    }
+                    _pending.Clear();
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
@@ -265,13 +273,8 @@ public sealed class FilePreferences : IPreferences
                         _pending.TryAdd(k, kept.GetValueOrDefault(k));
                     }
 
+                    // Kept for this run, and written by the next edit that can be: a preference isn't worth stopping for.
                     Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
-                    // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
-                    if (!_toldWriteFailed)
-                    {
-                        _toldWriteFailed = true;
-                        Report?.Invoke($"Swarf's preferences couldn't be saved to {_file} ({e.Message}), so changes to them last until Swarf closes.");
-                    }
                 }
 
                 return result;
