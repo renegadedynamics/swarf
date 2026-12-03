@@ -157,25 +157,112 @@ public sealed partial class MainView
             return;
         }
 
-        var ((now, problems), navigation) = preferences.Edit(p => (KeyTable.ReadAgain(p, new KeyPlace(Head, Platform)), ReadNavigation(p)));
-        SayKeyProblems(problems);
-        var shown = WithUnsaved(now);
-        SaySuperseded(preferences);
-        Arrive(_keys, shown, now, _navigationBase, navigation, [], refresh: false);
+        var (keys, navigation) = KeysEdit(p => (KeysNow(p), ReadNavigation(p)));
+        Arrived(keys);
+        Arrive(_keys, keys.Table, Saved(keys), _navigationBase, navigation, [.. keys.Conflicts.Select(c => c.Command)], refresh: false);
+        SaySaved();
     }
 
-    // The keys as kept now, with this window's changes that couldn't be saved (its own entries against what was saved)
-    // merged over them, entry by entry, as a change of keys is: what another window kept meanwhile under them is said.
-    private KeyTable WithUnsaved(KeyTable now)
+    /// <summary>
+    /// The keys as kept now, in an edit of the preferences, with this window's changes that couldn't be saved (its own
+    /// entries against what was last saved) merged in and written, as any change of keys is (C15): so every edit that
+    /// can be saved saves them too. Only read where there are none.
+    /// </summary>
+    private KeyKeeping KeysNow(IPreferences p)
     {
         if (_keys.Keeps(_keysBase))
         {
-            return now;
+            var (now, problems) = KeyTable.ReadAgain(p, new KeyPlace(Head, Platform));
+            return new KeyKeeping(now, [], null, false, problems, Kept: now);
         }
 
-        var merged = KeyTable.Merge(_keysBase, _keys, now);
-        SayKept(merged);
-        return merged.Table;
+        return KeyTable.Keep(p, _keysBase, _keys, _keys);
+    }
+
+    // What was saved, after an edit that kept keys: what it wrote, or, where nothing could be written, what was kept.
+    private KeyTable Saved(KeyKeeping keys) => Preferences?.Pending == true ? keys.Kept ?? keys.Table : keys.Table;
+
+    // What an edit that kept the keys found, said: problems, conflicts and the preferences another window replaced.
+    private void Arrived(KeyKeeping keys)
+    {
+        SayKeyProblems(keys.Problems);
+        SayKept(keys);
+        if (Preferences is { } preferences)
+        {
+            SaySuperseded(preferences);
+        }
+    }
+
+    // An edit of the preferences by the keys' own paths (a change of keys, taking up, steering), which merge the keys
+    // themselves: the window's preferences then leave the keys to them, and say whether all is saved once they have.
+    private T KeysEdit<T>(Func<IPreferences, T> edit)
+    {
+        _keysOwnEdit = true;
+        try
+        {
+            return Preferences!.Edit(edit);
+        }
+        finally
+        {
+            _keysOwnEdit = false;
+        }
+    }
+
+    private bool _keysOwnEdit;
+    private KeyKeeping? _joined;
+
+    /// <summary>In every other edit of the window's preferences (the theme, recent files, anything): this window's keys
+    /// that couldn't be saved are merged in and written with it (<see cref="WindowPreferences"/>).</summary>
+    internal void JoinKeys(IPreferences p)
+    {
+        if (!_keysOwnEdit && !_keys.Keeps(_keysBase))
+        {
+            _joined = KeyTable.Keep(p, _keysBase, _keys, _keys);
+        }
+    }
+
+    /// <summary>After every edit of the window's preferences: what keeping the keys with it found said and used, and
+    /// whether all is saved said.</summary>
+    internal void Edited()
+    {
+        if (_keysOwnEdit)
+        {
+            return; // the keys' own path says, once it has used what it found
+        }
+
+        if (_joined is { } joined)
+        {
+            _joined = null;
+            Arrived(joined);
+            Arrive(_keys, joined.Table, Saved(joined), Model.Session.Navigation, Model.Session.Navigation, [.. joined.Conflicts.Select(c => c.Command)], refresh: false);
+        }
+
+        SaySaved();
+    }
+
+    // Whether the maker was told their changes couldn't be saved.
+    private bool _toldUnsaved;
+
+    // The one place that says whether the preferences are saved: nothing waiting in the store, and the keys as saved.
+    private void SaySaved()
+    {
+        if (Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        var unsaved = preferences.Pending || !_keys.Keeps(_keysBase);
+        if (unsaved && !_toldUnsaved)
+        {
+            _toldUnsaved = true;
+            ShowMessage($"{preferences.Unsaved ?? "Swarf's preferences couldn't be saved"}, so changes to them last until Swarf closes, unless a later change " +
+                        "can save them.", error: false, warning: true, waits: true);
+        }
+        else if (!unsaved && _toldUnsaved)
+        {
+            _toldUnsaved = false;
+            ShowMessage("Your changes to Swarf's preferences that couldn't be saved are saved now.", error: false);
+        }
     }
 
     // The preferences this window couldn't save that another window changed since: its, the later, are used, and said.
@@ -197,7 +284,7 @@ public sealed partial class MainView
         if (replaced.Count > 0)
         {
             ShowMessage($"Your {(replaced.Count == 1 ? "change" : "changes")} to {string.Join(", ", replaced)}, which couldn't be saved, " +
-                        $"{(replaced.Count == 1 ? "was" : "were")} replaced by another Swarf window's, made later; that is used here now.", error: false, warning: true);
+                        $"{(replaced.Count == 1 ? "was" : "were")} replaced by another Swarf window's, made later; that is used here now.", error: false, warning: true, waits: true);
         }
     }
 
@@ -313,12 +400,10 @@ public sealed partial class MainView
         // Merged into what is kept now, never written over what another Swarf window kept meanwhile (C15); the way of
         // moving the view read with it, so what came from there is taken up and said together.
         var current = _keys;
-        var (kept, navigation) = preferences.Edit(p => (KeyTable.Keep(p, _keysBase, table, current), ReadNavigation(p)));
-        SayKeyProblems(kept.Problems);
-        SayKept(kept);
-        SaySuperseded(preferences);
-        Arrive(table, kept.Table, preferences.Unsaved is null ? kept.Table : kept.Kept!, _navigationBase, navigation,
-               [.. kept.Conflicts.Select(c => c.Command)], refresh: true);
+        var (kept, navigation) = KeysEdit(p => (KeyTable.Keep(p, _keysBase, table, current), ReadNavigation(p)));
+        Arrived(kept);
+        Arrive(table, kept.Table, Saved(kept), _navigationBase, navigation, [.. kept.Conflicts.Select(c => c.Command)], refresh: true);
+        SaySaved();
     }
 
     // Wrong must be loud: where another Swarf window changed what this one just changed, this one's, made later, wins,
@@ -333,25 +418,44 @@ public sealed partial class MainView
                 KeyConflictKind.Replaced =>
                     $"{KeyTitle(c.Command)}'s keys{where} were changed in another Swarf window too, to {KeysSaid(c.Before)}; the change made here, later, " +
                     $"replaces that, so it has {KeysSaid(c.Now)}. Keys and navigation… in the palette changes it again.",
+                KeyConflictKind.Superseded when c.Chord is { } chord =>
+                    $"Your {chord.Label(_labels)} for {KeyTitle(c.Command)}{where}, which couldn't be saved, was given to {KeyTitle(c.Taker!)} in another Swarf " +
+                    $"window, later, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)}. Keys and navigation… in the palette changes it again.",
+                KeyConflictKind.Superseded =>
+                    $"Your change to {KeyTitle(c.Command)}'s keys{where}, which couldn't be saved, was replaced by another Swarf window's, made later, so it " +
+                    $"has {KeysSaid(c.Now)} (yours: {KeysSaid(c.Before)}). Keys and navigation… in the palette changes it again.",
                 KeyConflictKind.Taken =>
                     $"{KeyTitle(c.Command)} was given {c.Chord!.Label(_labels)}{where} in another Swarf window; given here to {KeyTitle(c.Taker!)}, later, it is " +
                     $"{KeyTitle(c.Taker!)}'s, so {KeyTitle(c.Command)} has {KeysSaid(c.Now)} (it had {KeysSaid(c.Before)}). Keys and navigation… in the palette changes it again.",
                 _ => $"{KeyTitle(c.Command)}'s keys{where} aren't as set here ({KeysSaid(c.Before)}): with keys changed in another Swarf window, it has " +
                      $"{KeysSaid(c.Now)}. Keys and navigation… in the palette lists them.",
-            }, error: false, warning: true);
+            }, error: false, warning: true, waits: true);
         }
 
         if (kept.SetReplaced is { } set)
         {
             var there = KeySets.Find(set) is { } found ? found.IsSwarfsOwn ? "Swarf's own" : $"as in {found.Program}" : $"“{set}”";
             ShowMessage($"The keys were made {there} in another Swarf window; the choice made here, later, replaces that. " +
-                        "Keys and navigation… in the palette changes it again.", error: false, warning: true);
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+        }
+
+        if (kept.SetSuperseded is { } mine)
+        {
+            var here = KeySets.Find(mine) is { } found ? found.IsSwarfsOwn ? "Swarf's own" : $"as in {found.Program}" : $"“{mine}”";
+            ShowMessage($"Your choice of keys {here}, which couldn't be saved, was replaced by another Swarf window's, made later. " +
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
+        }
+
+        if (kept.LettersSuperseded)
+        {
+            ShowMessage("Your switch of single-letter keys, which couldn't be saved, was replaced by another Swarf window's, made later. " +
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
         }
 
         if (kept.LettersReplaced)
         {
             ShowMessage("Single-letter keys were switched in another Swarf window too; the change made here, later, replaces that. " +
-                        "Keys and navigation… in the palette changes it again.", error: false, warning: true);
+                        "Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
         }
     }
 
@@ -382,7 +486,7 @@ public sealed partial class MainView
             var before = _navigationBase;
             var meant = settings;
             var replaced = new List<string>();
-            var (merged, (keys, problems)) = preferences.Edit(p =>
+            var (merged, keys) = KeysEdit(p =>
             {
                 var now = ReadNavigation(p);
                 T Field<T>(Func<NavigationSettings, T> of, string key, Func<T, string> written, string name)
@@ -409,19 +513,18 @@ public sealed partial class MainView
                     Field(n => n.ZoomToPointer, ZoomToPointerKey, YesNo, "where the wheel zooms to"),
                     Field(n => n.Trackpad, TrackpadKey, YesNo, "the trackpad"),
                     Field(n => n.LeftOrbits, LeftOrbitsKey, YesNo, "whether left drag orbits")),
-                    KeyTable.ReadAgain(p, new KeyPlace(Head, Platform)));
+                    KeysNow(p));
             });
-            SayKeyProblems(problems);
-            var shown = WithUnsaved(keys);
-            SaySuperseded(preferences);
+            Arrived(keys);
             if (replaced.Count > 0)
             {
                 ShowMessage($"The way of moving the view was changed in another Swarf window too ({string.Join(", ", replaced)}); the change made here, later, " +
-                            "replaces that. Keys and navigation… in the palette changes it again.", error: false, warning: true);
+                            "replaces that. Keys and navigation… in the palette changes it again.", error: false, warning: true, waits: true);
             }
 
             // The keys read with it, so what came from another window is taken up and said as a change of keys does.
-            Arrive(_keys, shown, keys, meant, merged, [], refresh: true);
+            Arrive(_keys, keys.Table, Saved(keys), meant, merged, [.. keys.Conflicts.Select(c => c.Command)], refresh: true);
+            SaySaved();
             return;
         }
 

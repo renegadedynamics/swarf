@@ -76,6 +76,10 @@ public enum KeyConflictKind
 
     /// <summary>Merged with the other's change, this window's doesn't act as meant.</summary>
     NotAsMeant,
+
+    /// <summary>This window's change, made earlier and not saved, met the other's, made since and saved: the other's,
+    /// the later, won. With a key, the other gave it to <see cref="KeyConflict.Taker"/>.</summary>
+    Superseded,
 }
 
 /// <summary>A command's keys in a context changed in this window and, meanwhile, in another Swarf window (C15), by
@@ -95,7 +99,7 @@ public sealed record KeyConflict(string Command, KeyContext Context, IReadOnlyLi
 /// and <paramref name="Kept"/>, the table as the preferences kept it before (without any change of this run's that
 /// couldn't be saved), which is what is saved where this keeping couldn't be either.</summary>
 public sealed record KeyKeeping(KeyTable Table, IReadOnlyList<KeyConflict> Conflicts, string? SetReplaced, bool LettersReplaced, IReadOnlyList<string> Problems,
-                                KeyTable? Kept = null);
+                                KeyTable? Kept = null, string? SetSuperseded = null, bool LettersSuperseded = false);
 
 /// <summary>A key of the maker's that isn't in force here, and why: refused on this head or platform (D6), or given to
 /// two commands in one context. Kept, and written back, so it acts again wherever it can; the keys page says it.</summary>
@@ -897,11 +901,20 @@ public sealed class KeyTable
     /// </summary>
     public static KeyKeeping Merge(KeyTable before, KeyTable after, KeyTable now, KeyTable? current = null)
     {
-
         var b = Entries(before);
         var a = Entries(after);
         var n = Entries(now);
+        var c = current is null ? null : Entries(current);
         var mine = a.Keys.Union(b.Keys).Where(k => !Same(a.GetValueOrDefault(k), b.GetValueOrDefault(k))).ToHashSet();
+
+        // The latest act wins (C15). An entry changed in this act is the latest; one this window changed earlier and
+        // couldn't save is older than another window's change to it since, which then wins.
+        bool ThisAct((string, KeyContext) id) => c is null || !Same(c.GetValueOrDefault(id), a.GetValueOrDefault(id));
+        bool Theirs((string, KeyContext) id) =>
+            !Same(n.GetValueOrDefault(id), b.GetValueOrDefault(id)) && !Same(n.GetValueOrDefault(id), a.GetValueOrDefault(id)) &&
+            (c is null || !Same(n.GetValueOrDefault(id), c.GetValueOrDefault(id)));
+        var superseded = mine.Where(id => Theirs(id) && !ThisAct(id)).ToList();
+        mine.ExceptWith(superseded);
 
         // In the order kept, so the file doesn't change for nothing; this window's new ones after.
         var changes = new List<KeyChange>();
@@ -918,38 +931,57 @@ public sealed class KeyTable
             }
         }
 
-        changes.AddRange(after._changes.Where(c => mine.Contains((c.Command, c.Context)) && !n.ContainsKey((c.Command, c.Context))));
+        changes.AddRange(after._changes.Where(x => mine.Contains((x.Command, x.Context)) && !n.ContainsKey((x.Command, x.Context))));
 
         var setHere = after.Set != before.Set;
+        var setThere = setHere && now.Set != before.Set && now.Set != after.Set;
+        var setOurs = setHere && !(setThere && current is not null && current.Set == after.Set);
         var lettersHere = after.SingleLetters != before.SingleLetters;
+        var lettersThere = lettersHere && now.SingleLetters != before.SingleLetters && now.SingleLetters != after.SingleLetters;
+        var lettersOurs = lettersHere && !(lettersThere && current is not null && current.SingleLetters == after.SingleLetters);
         var merged = new KeyTable(changes, Merged(before._unread, after._unread, now._unread, u => u.Json),
-                                  lettersHere ? after.SingleLetters : now.SingleLetters, after.Place,
-                                  setHere ? after.KeySet : now.KeySet, setHere ? after.Set : now.Set,
+                                  lettersOurs ? after.SingleLetters : now.SingleLetters, after.Place,
+                                  setOurs ? after.KeySet : now.KeySet, setOurs ? after.Set : now.Set,
                                   Merged(before._kept, after._kept, now._kept, k => k));
 
-        // A key given here is this window's: the latest act. Another window's command given it meanwhile in the same
-        // context loses it, rather than the two being settled by their names, and that is said.
         var conflicts = new List<KeyConflict>();
         foreach (var id in mine.Where(a.ContainsKey))
         {
-            var given = b.GetValueOrDefault(id)?.Add ?? [];
-            foreach (var chord in a[id].Add.Where(k => !given.Contains(k)))
+            // A key given in this act is this window's, the latest: another window's command given it meanwhile in the
+            // same context loses it, rather than the two being settled by their names, and that is said. One given
+            // earlier here and not saved is older than another window's giving it since, which keeps it.
+            var given = (ThisAct(id) ? c?.GetValueOrDefault(id) ?? b.GetValueOrDefault(id) : b.GetValueOrDefault(id))?.Add ?? [];
+            var earlier = b.GetValueOrDefault(id)?.Add ?? [];
+            foreach (var chord in a[id].Add.Where(k => !earlier.Contains(k)))
             {
-                foreach (var holder in merged._changes.Where(c => c.Context == id.Context && c.Command != id.Command && c.Add.Contains(chord) && !mine.Contains((c.Command, c.Context)))
-                                                      .Select(c => c.Command).Distinct().ToList())
+                var newHere = !given.Contains(chord) && ThisAct(id);
+                foreach (var holder in merged._changes.Where(x => x.Context == id.Context && x.Command != id.Command && x.Add.Contains(chord) && !mine.Contains((x.Command, x.Context)))
+                                                      .Select(x => x.Command).Distinct().ToList())
                 {
-                    merged = merged.TakeAway(holder, id.Context, chord);
-                    conflicts.Add(new KeyConflict(holder, id.Context, now.KeysOf(holder, id.Context), merged.KeysOf(holder, id.Context), KeyConflictKind.Taken, chord, id.Command));
+                    if (newHere)
+                    {
+                        merged = merged.TakeAway(holder, id.Context, chord);
+                        conflicts.Add(new KeyConflict(holder, id.Context, now.KeysOf(holder, id.Context), merged.KeysOf(holder, id.Context), KeyConflictKind.Taken, chord, id.Command));
+                    }
+                    else if (!Same(n.GetValueOrDefault((holder, id.Context)), b.GetValueOrDefault((holder, id.Context))))
+                    {
+                        var was = merged.KeysOf(id.Command, id.Context);
+                        merged = merged.TakeAway(id.Command, id.Context, chord);
+                        conflicts.Add(new KeyConflict(id.Command, id.Context, was, merged.KeysOf(id.Command, id.Context), KeyConflictKind.Superseded, chord, holder));
+                    }
                 }
             }
         }
 
-        var c = current is null ? null : Entries(current);
-        foreach (var id in mine)
+        foreach (var id in superseded)
+        {
+            conflicts.Add(new KeyConflict(id.Item1, id.Item2, after.KeysOf(id.Item1, id.Item2), merged.KeysOf(id.Item1, id.Item2), KeyConflictKind.Superseded));
+        }
+
+        foreach (var id in mine.Where(id => conflicts.All(x => (x.Command, x.Context) != id)))
         {
             var (command, context) = id;
-            var theirs = n.GetValueOrDefault(id);
-            if (!Same(theirs, b.GetValueOrDefault(id)) && !Same(theirs, a.GetValueOrDefault(id)) && (c is null || !Same(theirs, c.GetValueOrDefault(id))))
+            if (Theirs(id))
             {
                 conflicts.Add(new KeyConflict(command, context, now.KeysOf(command, context), merged.KeysOf(command, context), KeyConflictKind.Replaced));
             }
@@ -961,9 +993,8 @@ public sealed class KeyTable
             }
         }
 
-        return new KeyKeeping(merged, conflicts, setHere && now.Set != before.Set && now.Set != after.Set ? now.Set : null,
-                              lettersHere && now.SingleLetters != before.SingleLetters && now.SingleLetters != after.SingleLetters,
-                              []);
+        return new KeyKeeping(merged, conflicts, setThere && setOurs ? now.Set : null, lettersThere && lettersOurs, [],
+                              SetSuperseded: setThere && !setOurs ? after.Set : null, LettersSuperseded: lettersThere && !lettersOurs);
     }
 
     /// <summary>Whether this table keeps the same as <paramref name="other"/>: the same changes, set, switch, clashes

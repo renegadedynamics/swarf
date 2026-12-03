@@ -528,7 +528,9 @@ public sealed partial class MainView : UserControl
     /// welcome if this is the first run.</summary>
     public void UsePreferences(IPreferences preferences)
     {
-        Preferences = preferences;
+        // Every edit this window makes goes through its own preferences, which save its keys that couldn't be saved with
+        // it, and say whether all is saved (C15).
+        Preferences = preferences = new WindowPreferences(preferences, this);
         // Only where files have paths to open again by: the browser's have none (RecentFiles).
         Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
         RestoreTheme();

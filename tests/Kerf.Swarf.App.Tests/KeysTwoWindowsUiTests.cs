@@ -26,6 +26,9 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         }
     }
 
+    // Everything said in the banner: what shows, and what waits behind it.
+    private static string Said(MainView view) => string.Join(" | ", [Banners(view), .. view.Waiting]);
+
     private static KeyChord K(string text) => KeyChord.Parse(text) ?? throw new InvalidOperationException(text);
 
     private Task<(Window Window, MainView View)> Open() => Open(new FilePreferences(_folder), KeyHead.Desktop);
@@ -74,7 +77,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         // Taken up as kept, so a change in B now puts nothing of A's back, and says no conflict.
         b.KeepKeys(b.Keys.Give("view.peel", KeyContext.View, K("Shift+P"), add: true));
         await Settle(windowB, b);
-        Assert.DoesNotContain("another Swarf window too", Banners(b), StringComparison.Ordinal);
+        Assert.DoesNotContain("another Swarf window too", Said(b), StringComparison.Ordinal);
         windowA.Close();
         windowB.Close();
     }
@@ -101,7 +104,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
         b.KeepKeys(b.Keys.Give("view.fit", KeyContext.View, K("Shift+K"), add: false));
         await Settle(windowB, b);
-        var said = Banners(b);
+        var said = Said(b);
         Assert.Contains("were changed in another Swarf window too", said, StringComparison.Ordinal);
         Assert.Contains("Shift+J", said, StringComparison.Ordinal);
         Assert.Equal("Shift+K", KeyTable.Read(new FilePreferences(_folder), KeyPlace.Default).Table.Shown("view.fit"));
@@ -121,7 +124,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         Assert.Equal("fusion", kept.Get("view.navigation"));
         Assert.Equal("yes", kept.Get("view.zoom-reversed"));
         Assert.Equal("fusion", b.Model.Session.Navigation.Preset.Key); // taken up as it wrote
-        Assert.DoesNotContain("another Swarf window too", Banners(b), StringComparison.Ordinal);
+        Assert.DoesNotContain("another Swarf window too", Said(b), StringComparison.Ordinal);
 
         windowA.Activate();
         await Settle(windowA, a);
@@ -135,7 +138,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         a.Steer(a.Model.Session.Navigation with { Preset = Navigation.Find("onshape")! });
         b.Steer(b.Model.Session.Navigation with { Preset = Navigation.Find("solidworks")! });
         await Settle(windowB, b);
-        Assert.Contains("changed in another Swarf window too", Banners(b), StringComparison.Ordinal);
+        Assert.Contains("changed in another Swarf window too", Said(b), StringComparison.Ordinal);
         Assert.Equal("solidworks", new FilePreferences(_folder).Get("view.navigation"));
         windowA.Close();
         windowB.Close();
@@ -151,7 +154,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         a.TakeUpKeys();
         a.TakeUpKeys();
         await Settle(windowA, a);
-        Assert.Single(Banners(a).Split(" | "), t => t.Contains("couldn't be read", StringComparison.Ordinal));
+        Assert.Single(Said(a).Split(" | "), t => t.Contains("couldn't be read", StringComparison.Ordinal));
         Assert.Equal(before, File.ReadAllText(file));
         windowA.Close();
     }
@@ -258,7 +261,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         await Settle(windowB, b);
         Assert.Contains("Shift+K", b.Keys.Shown(second) ?? "", StringComparison.Ordinal);
         Assert.DoesNotContain("Shift+K", b.Keys.Shown(first) ?? "", StringComparison.Ordinal);
-        Assert.Contains("was given Shift+K in the view in another Swarf window", Banners(b), StringComparison.Ordinal);
+        Assert.Contains("was given Shift+K in the view in another Swarf window", Said(b), StringComparison.Ordinal);
         windowA.Close();
         windowB.Close();
     }
@@ -348,14 +351,17 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         Assert.Contains("Shift+P", kept.Shown("view.peel") ?? "", StringComparison.Ordinal);
         Assert.Contains("Shift+J", kept.Shown("view.fit") ?? "", StringComparison.Ordinal);
         Assert.Contains("Shift+K", kept.Shown("view.fit") ?? "", StringComparison.Ordinal);
-        Assert.DoesNotContain("another Swarf window too", Banners(a), StringComparison.Ordinal);
+        Assert.DoesNotContain("another Swarf window too", Said(a), StringComparison.Ordinal);
         windowA.Close();
         windowB.Close();
     }
 
-    [AvaloniaFact]
-    public async Task A_key_that_couldnt_be_saved_against_another_windows_later_change_of_the_same_command_is_said()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_key_that_couldnt_be_saved_against_another_windows_later_change_of_the_same_command_is_the_later_ones(bool takeUpFirst)
     {
+        // The latest act wins: B's Shift+L, saved after A's unsaved Shift+J, over it; then A's new Shift+K, the latest.
         var (windowA, a) = await OpenWaitingLittle();
         var (windowB, b) = await Open();
         using (Held())
@@ -364,12 +370,92 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         }
 
         b.KeepKeys(b.Keys.Give("view.fit", KeyContext.View, K("Shift+L"), add: false));
-        a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+K"), add: true));
+        if (takeUpFirst)
+        {
+            a.TakeUpKeys();
+            await Settle(windowA, a);
+            Assert.Equal("Shift+L", a.Keys.Shown("view.fit"));
+            Assert.Equal("Shift+L", Kept().Shown("view.fit"));
+            Assert.Contains("Your change to Fit", Said(a), StringComparison.Ordinal);
+            Assert.Contains("which couldn't be saved, was replaced by another Swarf window's, made later", Said(a), StringComparison.Ordinal);
+            a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+K"), add: true));
+            await Settle(windowA, a);
+            Assert.Equal(["Shift+K", "Shift+L"], (Kept().Shown("view.fit") ?? "").Split(" or ").Order());
+            Assert.DoesNotContain("another Swarf window too", Said(a), StringComparison.Ordinal);
+        }
+        else
+        {
+            // Changed again in this act, Fit's keys here are the latest: they win, and what they replaced is said.
+            a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+K"), add: true));
+            await Settle(windowA, a);
+            Assert.Contains("were changed in another Swarf window too, to Shift+L", Said(a), StringComparison.Ordinal);
+            var fit = Kept().Shown("view.fit") ?? "";
+            Assert.Contains("Shift+K", fit, StringComparison.Ordinal);
+            Assert.DoesNotContain("Shift+L", fit, StringComparison.Ordinal);
+        }
+
+        windowA.Close();
+        windowB.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Saved_now_is_said_only_once_the_keys_that_couldnt_be_saved_are(bool takeUpFirst)
+    {
+        // The reviewer's probe: A locked out gives Fit Shift+J and turns zoom to the pointer off; B saves Shift+P for
+        // Peel; A reverses the zoom.
+        var (windowA, a) = await OpenWaitingLittle();
+        var (windowB, b) = await Open();
+        bool FitSaved() => (Kept().Shown("view.fit") ?? "").Contains("Shift+J", StringComparison.Ordinal);
+        void NeverSavedNowUnsaved() => Assert.True(!Said(a).Contains("saved now", StringComparison.Ordinal) || FitSaved(), "saved now said with Fit's key unsaved");
+        using (Held())
+        {
+            a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+            a.Steer(a.Model.Session.Navigation with { ZoomToPointer = false });
+        }
+
         await Settle(windowA, a);
-        Assert.Contains("were changed in another Swarf window too, to Shift+L", Banners(a), StringComparison.Ordinal);
-        var fit = Kept().Shown("view.fit") ?? "";
-        Assert.Contains("Shift+K", fit, StringComparison.Ordinal);
-        Assert.DoesNotContain("Shift+L", fit, StringComparison.Ordinal);
+        Assert.Contains("couldn't be saved", Said(a), StringComparison.Ordinal);
+        NeverSavedNowUnsaved();
+        b.KeepKeys(b.Keys.Give("view.peel", KeyContext.View, K("Shift+P"), add: true));
+        if (takeUpFirst)
+        {
+            a.TakeUpKeys();
+            await Settle(windowA, a);
+            NeverSavedNowUnsaved();
+        }
+
+        a.Steer(a.Model.Session.Navigation with { ReverseZoom = true });
+        await Settle(windowA, a);
+        NeverSavedNowUnsaved();
+        Assert.True(FitSaved());
+        Assert.Contains("Shift+P", Kept().Shown("view.peel") ?? "", StringComparison.Ordinal);
+        var kept = new FilePreferences(_folder);
+        Assert.Equal(("no", "yes"), (kept.Get("view.zoom-to-pointer"), kept.Get("view.zoom-reversed")));
+        Assert.Single(Said(a).Split(" | "), t => t.Contains("are saved now", StringComparison.Ordinal));
+        windowA.Close();
+        windowB.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_that_couldnt_be_saved_is_saved_by_the_next_preference_written_whatever_it_is()
+    {
+        var (windowA, a) = await OpenWaitingLittle();
+        var (windowB, b) = await Open();
+        using (Held())
+        {
+            a.KeepKeys(a.Keys.Give("view.fit", KeyContext.View, K("Shift+J"), add: true));
+        }
+
+        b.KeepKeys(b.Keys.Give("view.peel", KeyContext.View, K("Shift+P"), add: true)); // the store's own copy superseded
+        a.Preferences!.Set("theme", "dark");
+        await Settle(windowA, a);
+        var kept = Kept();
+        Assert.Contains("Shift+J", kept.Shown("view.fit") ?? "", StringComparison.Ordinal);
+        Assert.Contains("Shift+P", kept.Shown("view.peel") ?? "", StringComparison.Ordinal);
+        Assert.Equal("dark", new FilePreferences(_folder).Get("theme"));
+        Assert.Contains("are saved now", Said(a), StringComparison.Ordinal);
         windowA.Close();
         windowB.Close();
     }
@@ -389,8 +475,8 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         a.TakeUpKeys();
         await Settle(windowA, a);
         Assert.Equal("onshape", a.Model.Session.Navigation.Preset.Key);
-        Assert.Contains("the mouse as in a program", Banners(a), StringComparison.Ordinal);
-        Assert.Contains("which couldn't be saved, was replaced by another Swarf window's", Banners(a), StringComparison.Ordinal);
+        Assert.Contains("the mouse as in a program", Said(a), StringComparison.Ordinal);
+        Assert.Contains("which couldn't be saved, was replaced by another Swarf window's", Said(a), StringComparison.Ordinal);
         a.Steer(a.Model.Session.Navigation with { ReverseZoom = true });
         Assert.Equal("onshape", new FilePreferences(_folder).Get("view.navigation"));
         windowA.Close();
@@ -411,7 +497,7 @@ public sealed class KeysTwoWindowsUiTests : IDisposable
         Assert.Contains("Shift+J", Kept().Shown("view.fit") ?? "", StringComparison.Ordinal);
         view.KeepKeys(view.Keys.Give("view.fit", KeyContext.View, K("Shift+K"), add: true));
         await Settle(window, view);
-        Assert.DoesNotContain("another Swarf window", Banners(view), StringComparison.Ordinal);
+        Assert.DoesNotContain("another Swarf window", Said(view), StringComparison.Ordinal);
         Assert.Contains("Shift+K", Kept().Shown("view.fit") ?? "", StringComparison.Ordinal);
         window.Close();
     }
