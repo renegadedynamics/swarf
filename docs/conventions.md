@@ -4008,7 +4008,11 @@ written inline in an argument.
     answered** (`first-run.program`: `answered` or `later`, the machine's preferences on the desktop, the page's storage in
     a browser, so once in each browser and each address). **A maker who chose already isn't asked**: one with
     `view.navigation`, `keys.set` or keys of their own kept. A set or a preset chosen on the keys page while it waits
-    answers it, and it is withdrawn; the Mac's question then waits until the next start. **Shown is put off**: the answer
+    answers it, and it is withdrawn; the Mac's question then waits until the next start. **Two starts at once** (two tabs,
+    two desktop windows; *proposed*, the Keys 5 follow-ups, 2 December 2026) share the answer: `later` is written only where
+    what's kept, read afresh at that moment (`IPreferences.SetUnless`, the desktop's file read again under its lock), isn't
+    `answered` already, both when the question is shown (not shown then) and on Ask me later or Esc (which then says it was
+    answered in another window, and that this one keeps the keys and mouse it started with until the next start). **Shown is put off**: the answer
     is kept `later` as soon as the question is shown, so a run that ends with it unanswered asks again, and whether the
     maker chose already is asked only of one from before the question (nothing kept of it), so a checkbox ticked on the
     keys page, which keeps the navigation and the keys whole, never silences it (the review, round 1). The keys page, open
@@ -4038,8 +4042,13 @@ written inline in an argument.
     Onshape set's Ctrl+arrows (5° turns) leave panning a key. **One rule for every arrow chord** (the review, round 1, the
     directing session's ruling): with the 3D view itself focused, no arrow chord, whatever keys are held, falls through to
     everywhere's keys, where the graph's node moves are (`KeyTable.Find`); one the view has no row for (Alt+Down,
-    Ctrl+Alt+Shift with any arrow, Cmd with the arrows on a Mac) leaves the model alone and says on the status line what
-    the arrows do in the view, as Alt+Down did. In the graph every one is the graph's, as before.
+    Ctrl+Alt+Shift with any arrow, Cmd with the arrows on the desktop on a Mac) leaves the model alone and says on the
+    status line what the arrows do in the view, as Alt+Down did. In the graph every one is the graph's, as before. **A chord
+    the head keeps is left to it** (*proposed*, the Keys 5 follow-ups, 2 December 2026): one the browser or VS Code keeps
+    where the desktop on the same platform wouldn't, of either tier below (Cmd+Left and Right, Back and Forward in a browser
+    on a Mac; Cmd+Option+Left and Right, its tabs), is no key of Swarf's at all there, as it can't be given, so the window
+    doesn't handle it (`KeyTable.HeadKeeps`). Avalonia's browser head stops it all the same (below), so in a browser today
+    this keeps the rule true rather than giving Back back.
   - **The browsers' keys, in two tiers.** **The first tier never reaches a page**, so it is refused, and Swarf's own key of
     it is **no key at all** on that head, nor its quiet variants (Ctrl+Alt+N), and the keys page says why under the command
     ("No key here: Ctrl+N is the browser's…"), as the guide does (`KeyTable.Unreachable`, checked before every other
@@ -4054,7 +4063,8 @@ written inline in an argument.
     `IsReservedCommand`); Firefox's keys marked `reserved="true"`, which a page never sees (bugzilla.mozilla.org bugs
     1593883 and 1325692; `browser-sets.inc` itself couldn't be fetched from searchfox.org). **The second tier a page may
     stop**, and Avalonia's browser head stops every key it is given (`avalonia.js`, `subscribeKeyEvents`: `preventDefault`
-    after the key is handled, read in Avalonia.Browser 12.1.6), but a maker expects the browser's own, so each is **refused
+    on every keydown, handled or not, except a handled one while a paste is being read; read again in Avalonia.Browser
+    12.1.6 for the Keys 5 follow-ups), but a maker expects the browser's own, so each is **refused
     for giving**, as Ctrl+D was, and Swarf's own key of it still acts, fixed (Ctrl+G, Ctrl+Shift+G, Ctrl+E): find (Ctrl+F,
     F3, Shift+F3), Ctrl+G, Ctrl+Shift+G, zoom (Ctrl with = and -; Ctrl+0 was the tab keys'), the page's source (Ctrl+U), the
     search box (Ctrl+E), the developer tools (Ctrl+Shift+I, J, C), bookmarks (Ctrl+Shift+B, O), clearing data

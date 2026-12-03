@@ -616,6 +616,44 @@ public sealed class SafetyNetTests : IDisposable
         Assert.Contains("couldn't be saved", Assert.Single(told));
     }
 
+    [Fact]
+    public void Set_unless_reads_the_file_afresh_so_another_swarfs_answer_isnt_put_back()
+    {
+        // Two Swarfs running at once, each reading the file once as it starts: one answers, the other then puts off. The
+        // second's own copy still says put off, so only the file, read again under the lock, can tell it not to write.
+        Directory.CreateDirectory(_folder);
+        var first = new FilePreferences(_folder);
+        var second = new FilePreferences(_folder);
+        first.Set("first-run.program", "later");
+        second.Set("theme", "dark"); // takes up the first's "later"
+        first.Set("first-run.program", "answered");
+        Assert.Equal("later", second.Get("first-run.program")); // its copy, stale
+
+        Assert.False(second.SetUnless("first-run.program", "later", "answered"));
+        Assert.Equal("answered", new FilePreferences(_folder).Get("first-run.program"));
+        Assert.Equal("answered", second.Get("first-run.program")); // taken up
+
+        // Where the file holds something else, it is set; and a key with no value at all is set.
+        Assert.True(first.SetUnless("theme", "light", "answered"));
+        Assert.Equal("light", new FilePreferences(_folder).Get("theme"));
+        Assert.True(first.SetUnless("first-run.pointer", "later", "answered"));
+        Assert.Equal("later", new FilePreferences(_folder).Get("first-run.pointer"));
+    }
+
+    [Fact]
+    public void Set_unless_with_a_file_that_cant_be_written_decides_by_this_runs_own_value()
+    {
+        Directory.CreateDirectory(_folder);
+        Directory.CreateDirectory(Path.Combine(_folder, "preferences.json"));
+        var told = new List<string>();
+        var preferences = new FilePreferences(_folder) { Report = told.Add };
+        Assert.True(preferences.SetUnless("first-run.program", "later", "answered"));
+        preferences.Set("first-run.program", "answered");
+        Assert.False(preferences.SetUnless("first-run.program", "later", "answered"));
+        Assert.Equal("answered", preferences.Get("first-run.program"));
+        Assert.Contains("couldn't be saved", Assert.Single(told));
+    }
+
     // ----- Screenshots
 
     /// <summary>The recovery offer, and the welcome with recent files, in both themes (in the test output's screenshots
