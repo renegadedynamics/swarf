@@ -142,11 +142,13 @@ public static class MeshSolids
                 count = v.Name == "count" ? v.Value : count;
             }
 
-            said.Add(d.IsError
-                ? new Said("swarf.mesh-solid-wrong", $"{Cannot($"{who}, its body {body},", op)}: Kerf can't hold its triangles.", null, $"{d.Code.Value}: {d.Message}", true)
+            var words = d.IsError
+                ? new Said("swarf.mesh-solid-wrong", $"{Cannot($"{who}, its body {body},", op)}: Kerf can't hold its triangles.", null, null, true)
                 : new Said("swarf.mesh-triangles-dropped",
                     Invariant($"{(count is { } n && n != 1 ? $"{n:#,0} triangles" : "A triangle")} of {who}, its body {body}, {(count is { } m && m != 1 ? "have" : "has")} two corners at one point: no area, so left out of its solid."),
-                    "Nothing is lost from the surface.", $"{d.Code.Value}: {d.Message}", false));
+                    "Nothing is lost from the surface.", null, false);
+            // Kerf's own words, the detail only.
+            said.Add(words with { Detail = $"{d.Code.Value}: {d.Message}" });
         }
 
         return said;
@@ -182,36 +184,39 @@ public static class MeshSolids
         var named = Value("triangle") is { } t && bodyOf?.Invoke((int)t) is { } body ? $"{who}, its body {body}," : who;
         var cannot = Cannot(named, op);
         var took = Took(op);
-        return d.Code.Value switch
+        var said = d.Code.Value switch
         {
-            "mesh.open" => new Said("swarf.mesh-open", $"{cannot}: it isn't closed ({Count("open edge", "open edges")}), so it bounds no inside.", Repair, d.Message, true),
+            "mesh.open" => new Said("swarf.mesh-open", $"{cannot}: it isn't closed ({Count("open edge", "open edges")}), so it bounds no inside.", Repair, null, true),
             "mesh.non-manifold" => new Said("swarf.mesh-not-manifold",
-                $"{cannot}: {Count("edge or corner is", "edges or corners are")} shared by more than one surface (more than two triangles along an edge, or two fans of triangles at a corner).", Repair, d.Message, true),
-            "mesh.non-orientable" => new Said("swarf.mesh-one-sided", $"{cannot}: its triangles can't all face one way, as a surface with one side (a Möbius strip) can't.", Repair, d.Message, true),
-            "mesh.degenerate" => new Said("swarf.mesh-degenerate", $"{cannot}: {Count("triangle has", "triangles have")} no area, or {(Value("count") == 1 ? "is" : "are")} too thin to be a face.", Repair, d.Message, true),
+                $"{cannot}: {Count("edge or corner is", "edges or corners are")} shared by more than one surface (more than two triangles along an edge, or two fans of triangles at a corner).", Repair, null, true),
+            "mesh.non-orientable" => new Said("swarf.mesh-one-sided", $"{cannot}: its triangles can't all face one way, as a surface with one side (a Möbius strip) can't.", Repair, null, true),
+            "mesh.degenerate" => new Said("swarf.mesh-degenerate", $"{cannot}: {Count("triangle has", "triangles have")} no area, or {(Value("count") == 1 ? "is" : "are")} too thin to be a face.", Repair, null, true),
             "mesh.self-intersecting" => new Said("swarf.mesh-self-crossing",
-                $"{cannot}: it crosses or touches itself ({Count("pair", "pairs")} of triangles meet where they share no edge).", Repair, d.Message, true),
+                $"{cannot}: it crosses or touches itself ({Count("pair", "pairs")} of triangles meet where they share no edge).", Repair, null, true),
             "mesh.nested" => new Said("swarf.mesh-nested", $"{cannot}: one of its pieces lies inside another facing the same way, so the space between would be inside twice.",
-                "Turn the inner piece round in a mesh program (a piece facing in is a cavity), or make the pieces separate files.", d.Message, true),
+                "Turn the inner piece round in a mesh program (a piece facing in is a cavity), or make the pieces separate files.", null, true),
             "mesh.limit-exceeded" => new Said("swarf.mesh-too-large-for-solid",
                 Value("faces") is { } faces && Value("estimate") is { } bytes
                     ? Invariant($"{cannot}: its solid would have {faces:#,0} faces and take about {bytes / 1e6:#,0} MB, more than Swarf models with ({(Value("limit") ?? 1073741824) / 1e6:#,0} MB).")
                     : $"{cannot}: its solid would take more memory than Swarf models with.",
-                "Reduce it to fewer triangles in a mesh program (decimate), or use it as a mesh: shown, measured and placed.", d.Message, true),
-            "mesh.mixed" => new Said("swarf.mesh-mixed", $"{cannot}: it holds faces with surfaces beside its triangles in one shell.", Repair, d.Message, true),
+                "Reduce it to fewer triangles in a mesh program (decimate), or use it as a mesh: shown, measured and placed.", null, true),
+            "mesh.mixed" => new Said("swarf.mesh-mixed", $"{cannot}: it holds faces with surfaces beside its triangles in one shell.", Repair, null, true),
             "mesh.flipped" => new Said("swarf.mesh-flipped", $"{Count("triangle", "triangles")} of {named} faced against {(Value("count") == 1 ? "its" : "their")} neighbours; {took} took {(Value("count") == 1 ? "it" : "them")} turned round.",
-                "Nothing is wrong with the solid. To quiet this, repair the mesh in a mesh program and import it again.", d.Message, false),
+                "Nothing is wrong with the solid. To quiet this, repair the mesh in a mesh program and import it again.", null, false),
             "mesh.inside-out" => new Said("swarf.mesh-inside-out", $"{Capital(named)} was inside out ({Count("piece faced", "pieces faced")} in); {took} took it turned round.",
-                "Nothing is wrong with the solid. To quiet this, turn the mesh's triangles round (flip normals) in a mesh program and import it again.", d.Message, false),
+                "Nothing is wrong with the solid. To quiet this, turn the mesh's triangles round (flip normals) in a mesh program and import it again.", null, false),
             "mesh.faces-merged" => new Said("swarf.mesh-faces-merged",
                 Invariant($"{took} merged the flat triangles of {named} into faces whose corners are up to {Value("largest") ?? 0:G3} mm off their planes ({Counted("faces", "face", "faces")}), more than Swarf's {MergeWarning:0.###} mm."),
-                "Sizes measured on those faces may be off by that much. Where that matters, use a mesh made more exactly, or measure the mesh itself.", d.Message, false),
+                "Sizes measured on those faces may be off by that much. Where that matters, use a mesh made more exactly, or measure the mesh itself.", null, false),
             "mesh.cavity-ambiguous" => new Said("swarf.mesh-cavity-ambiguous",
                 $"A cavity of {named} lies inside {Count("piece", "pieces")} of it that overlap there; {took} made it the cavity of the smallest alone.",
-                "Check the result is hollow where you meant. Separate overlapping pieces in a mesh program to say which holds it.", d.Message, false),
-            "result.invalid" => new Said("swarf.mesh-solid-wrong", $"{cannot}: Kerf's solid of it wasn't valid, which is a fault of Kerf's.", null, d.Message, true),
-            _ => new Said(d.Code.Value, d.IsError ? $"{cannot}: Kerf refused it ({d.Code.Value})." : $"Kerf warned of {named} ({d.Code.Value}).", null, d.Message, d.IsError),
+                "Check the result is hollow where you meant. Separate overlapping pieces in a mesh program to say which holds it.", null, false),
+            "result.invalid" => new Said("swarf.mesh-solid-wrong", $"{cannot}: Kerf's solid of it wasn't valid, which is a fault of Kerf's.", null, null, true),
+            _ => new Said(d.Code.Value, d.IsError ? $"{cannot}: Kerf refused it ({d.Code.Value})." : $"Kerf warned of {named} ({d.Code.Value}).", null, null, d.IsError),
         };
+
+        // Kerf's own words, the detail only.
+        return said with { Detail = d.Message };
     }
     // </exported>
 }
