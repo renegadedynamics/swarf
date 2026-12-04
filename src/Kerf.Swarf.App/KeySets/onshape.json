@@ -21,6 +21,7 @@
     { "command": "sketch.model-edge", "context": "sketching", "keys": [["U"]], "why": "Onshape's U brings a model edge into the sketch; Rounded rectangle then has no key" },
     { "command": "sketch.relation-coincident", "context": "sketching", "keys": [["I"]], "why": "Onshape's I makes two points coincide" },
     { "command": "sketch.relation-parallel", "context": "sketching", "keys": [["B"]], "why": "Onshape's B makes two lines parallel" },
+    { "command": "view.pointer-box", "context": "pointer", "keys": [["W"]], "why": "Onshape's B makes two lines parallel in a sketch, where the keyboard pointer works too, so its box is W, free in every context of this set; no program studied has a key for a box" },
     { "command": "sketch.relation-perpendicular", "context": "sketching", "keys": [["Shift+L"]], "why": "Onshape's Shift+L makes two lines perpendicular; Spline then has no key" },
     { "command": "sketch.relation-midpoint", "context": "sketching", "keys": [["Shift+M"]], "why": "Onshape's Shift+M puts a point at a middle; clearing measurements then has no key in a sketch" },
     { "command": "sketch.relation-symmetric", "context": "sketching", "keys": [["Shift+Q"]], "why": "Onshape's Shift+Q makes two points symmetric" },

@@ -1028,7 +1028,7 @@ devices". The steps go in this order, each one lane's pull request or a few, and
   keyboard pointer (K) and the list of faces, edges and vertices (Shift+K), in five pieces: A, the session's pointer;
   B, the pointer in the app (closing picking, the box and the list under the pointer); C, the list, with the script for
   the NVDA and VoiceOver sessions; D, the sketch pointer and typed X and Y (closing placing); E, the VS Code viewer (in
-  1.0 if A to D land by the release run, otherwise just after). *Done*: A (4 December 2026).
+  1.0 if A to D land by the release run, otherwise just after). *Done*: A and B (4 December 2026).
 - **The 3D mouse on Linux** (split from keys 3, 2 December 2026): libspnav (BSD-3) talking to spacenavd, loaded at run
   time, driving the camera through the session as the presets do (orbit, pan, zoom and roll from its six axes), its
   absence said rather than silent; a lane of its own, with a Linux machine and a device to try it on.

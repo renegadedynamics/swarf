@@ -13,7 +13,8 @@ public sealed record MouseAction(string What, IReadOnlyList<string> Commands, st
 /// Every mouse action and its way in by keys (C15's keys and navigation, Keys 5: every mouse action reachable by a key,
 /// WCAG 2.1's success criterion 2.1.1). A test holds that every drag a preset can name is here, that every command named
 /// is one Swarf has and has a key of Swarf's own on every head and platform, and that what has none says why. The guide
-/// prints it. Picking with the keyboard and placing a sketch's points are known gaps, for a later design ("pick by keys").
+/// prints it. Picking, a box and the list under the pointer are the keyboard pointer's (pick by keys, piece B); placing a
+/// sketch's points is the known gap left, closed by piece D.
 /// </summary>
 public static class MouseByKeys
 {
@@ -34,12 +35,13 @@ public static class MouseByKeys
         new("Move a node (a drag in the graph)", ["node.move-up", "node.move-down", "node.move-in", "node.move-out"]),
         new("Draw in a sketch (a double click on its lines or its row)", ["sketch.draw"], Way: "Draw in the view, in the palette"),
         new("Change a size by its handle (a drag)", [], Way: "Change … in the view in the palette, then the arrows, or Tab to type it"),
-        new("Pick a face, an edge or a vertex (a click; Shift to add)", [], Gap:
-            "the keyboard can't pick yet: a selector typed in the inspector chooses edges and faces for an operation (\"pick by keys\" is a later design)"),
-        new("Pick by a box (a left drag)", [], Gap: "the keyboard can't pick yet, so nor by a box: a later design, with picking", Drag: DragAction.Box),
+        new("Pick a face, an edge or a vertex (a click; Shift to add)", ["view.pointer", "view.pointer-jump"],
+            Way: "the keyboard pointer: the arrows move it (or a jump to the next thing nearest), Enter clicks where it is, Shift+Enter adds"),
+        new("Pick by a box (a left drag)", ["view.pointer-box"], Drag: DragAction.Box,
+            Way: "from the keyboard pointer: the arrows move its other corner, Enter takes it (Shift+Enter adds, Ctrl+Enter toggles)"),
         new("List what's under the pointer (a long press; Alt and the wheel)", ["view.list-under"],
-            Gap: "L lists what's under the pointer, which the keyboard can't move: as picking, a later design"),
+            Way: "at the keyboard pointer; Up and Down step through it, Enter picks"),
         new("Place a sketch's points (a click)", [], Gap:
-            "a size can be typed (a figure, or Tab), but where a shape starts is a click: a later design, with picking"),
+            "a size can be typed (a figure, or Tab), and the keyboard pointer clicks on the sketch's plane, but not yet at an exact point: the sketch pointer and typed X and Y come next"),
     ];
 }

@@ -1879,7 +1879,7 @@ public sealed partial class ViewerSession
     }
 
     /// <summary>What a left press takes before the model and empty space do, in the order a press asks.</summary>
-    internal enum PressTaker
+    public enum PressTaker
     {
         View,
         Entry,
@@ -1896,6 +1896,13 @@ public sealed partial class ViewerSession
     // double-click's even over the toolbar), the toolbar, the view cube, else the view itself (the model or empty space).
     // The one rule: the keyboard pointer asks it too, so a jump never lands where a press would be something else's, and a
     // box by keys never starts where a dragged one wouldn't.
+    /// <summary>What a left press at a pixel would take (the one rule <see cref="PointerDown"/> follows): for the host's words
+    /// on what a click by a key there would do, where nothing of the model is hovered.</summary>
+    public PressTaker PressTakes(double x, double y) => LeftPressTakes(x, y, second: false);
+
+    /// <summary>The toolbar's button at a pixel, or null.</summary>
+    public ToolbarItem? ToolbarItemAt(double x, double y) => ToolbarButtonAt(x, y) is { } i && i >= 0 && i < _toolbar.Count ? _toolbar[i] : null;
+
     private PressTaker LeftPressTakes(double x, double y, bool second)
     {
         if (EntryAt(x, y) is not null)

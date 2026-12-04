@@ -140,10 +140,17 @@ public sealed class KeySetsUiTests
 
             view.Model.Session.Look(StandardView.Right, animate: false);
             FocusView(view);
+            if (row.Context == KeyContext.Pointer)
+            {
+                view.Model.Session.ShowKeyPointer(); // the keyboard pointer's keys act while it's out
+            }
+
             view.LastKeyCommand = null;
             Press(window, row.Chord);
             await Settle(view);
             Assert.True(row.Command == view.LastKeyCommand, $"{row.Chord.Text} reached {view.LastKeyCommand ?? "nothing"}, not {row.Command}.");
+            view.Model.Session.DropKeyBox();
+            view.Model.Session.HideKeyPointer();
             if (Looks.TryGetValue(row.Command, out var forward))
             {
                 Assert.True(Vector3.Distance(forward, Forward(view)) < 1e-4f, $"{row.Chord.Text}: {Forward(view)}");

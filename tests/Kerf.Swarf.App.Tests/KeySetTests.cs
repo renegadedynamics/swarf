@@ -36,7 +36,7 @@ public sealed class KeySetTests
                 "view Ctrl+Up view.turn-up-5", "view Ctrl+Down view.turn-down-5", "sketching G sketch.rectangle", "sketching R sketch.centre-rectangle",
                 "sketching M sketch.trim", "sketching T sketch.relation-tangent", "sketching U sketch.model-edge", "sketching I sketch.relation-coincident",
                 "sketching B sketch.relation-parallel", "sketching Shift+L sketch.relation-perpendicular", "sketching Shift+M sketch.relation-midpoint",
-                "sketching Shift+Q sketch.relation-symmetric", "sketching Shift+J sketch.relation-fix",
+                "sketching Shift+Q sketch.relation-symmetric", "sketching Shift+J sketch.relation-fix", "pointer W view.pointer-box",
             ]
         },
         {
@@ -87,7 +87,7 @@ public sealed class KeySetTests
             [
                 "view Shift+I sketch.pattern-line", "view [ view.back", "view Ctrl+Left view.pan-left", "view Ctrl+Right view.pan-right", "view Ctrl+Up view.pan-up",
                 "view Ctrl+Down view.pan-down", "sketching G sketch.polygon", "sketching R sketch.rectangle", "sketching M sketch.mirror", "sketching T sketch.trim",
-                "sketching U sketch.rounded-rectangle", "sketching Shift+L sketch.spline",
+                "sketching U sketch.rounded-rectangle", "sketching Shift+L sketch.spline", "pointer B view.pointer-box",
             ]
         },
         // Space is the palette's everywhere, not the view's: SOLIDWORKS's and FreeCAD's Space in the view shadow it only
@@ -355,15 +355,16 @@ public sealed class KeySetTests
     [Fact]
     public void A_key_added_under_a_set_is_kept_as_added_and_going_back_to_swarfs_own_brings_nothing_of_the_set()
     {
-        // The review's M2: with Fusion chosen, K added to Fillet; back to Swarf's own, F is Fit all's again.
-        var fusion = KeyTable.For(KeyPlace.Default, Set("fusion")).Give("op.fillet", KeyContext.View, K("K"), add: true);
+        // The review's M2: with Fusion chosen, Y added to Fillet (a key of no command's; K is the keyboard pointer's now);
+        // back to Swarf's own, F is Fit all's again.
+        var fusion = KeyTable.For(KeyPlace.Default, Set("fusion")).Give("op.fillet", KeyContext.View, K("Y"), add: true);
         var change = Assert.Single(fusion.Changes);
-        Assert.Equal(["K"], change.Add.Select(k => k.Text));
+        Assert.Equal(["Y"], change.Add.Select(k => k.Text));
         Assert.Empty(change.Remove);
-        Assert.Equal("Shift+F or F or K", fusion.Shown("op.fillet"));
+        Assert.Equal("Shift+F or F or Y", fusion.Shown("op.fillet"));
         var swarf = fusion.WithSet(KeySet.Swarf);
         Assert.Empty(fusion.Clashes(KeySet.Swarf));
-        Assert.Equal("Shift+F or K", swarf.Shown("op.fillet"));
+        Assert.Equal("Shift+F or Y", swarf.Shown("op.fillet"));
         Assert.Equal("view.fit", swarf.Find(K("F"), View)!.Command);
         Assert.Equal(KeySource.SwarfsOwn, swarf.Find(K("F"), View)!.Source);
         // And back again: the set's F, not a copy of it.
@@ -374,9 +375,9 @@ public sealed class KeySetTests
     [Fact]
     public void Keep_mine_leaves_no_key_dead_a_set_takes_swarfs_own_only_with_a_key_still_in_force()
     {
-        // The review's M1: Fillet's keys made Shift+F and K, then Fusion chosen, Keep mine: F is Fillet's (the set's, as
+        // The review's M1: Fillet's keys made Shift+F and Y, then Fusion chosen, Keep mine: F is Fillet's (the set's, as
         // the maker took nothing of it away), and never a key of nobody's.
-        var table = KeyTable.Defaults.Give("op.fillet", KeyContext.View, K("K"), add: true).WithSet(Set("fusion"));
+        var table = KeyTable.Defaults.Give("op.fillet", KeyContext.View, K("Y"), add: true).WithSet(Set("fusion"));
         Assert.Equal("op.fillet", table.Find(K("F"), View)!.Command);
 
         // The maker taking the set's F away from Fillet gives Swarf's own F back to Fit all, never leaves it dead.

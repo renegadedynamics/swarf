@@ -107,7 +107,7 @@ public sealed class KeyTableTests
     public void Swarfs_own_keys_have_no_clash_and_no_one_character_key_outside_the_view_or_a_sketch()
     {
         Assert.Null(KeyTable.Defaults.Clash());
-        Assert.DoesNotContain(SwarfKeys.Rows, r => r.Chord.SingleCharacter && r.Context is not (KeyContext.View or KeyContext.Sketching));
+        Assert.DoesNotContain(SwarfKeys.Rows, r => r.Chord.SingleCharacter && r.Context is not (KeyContext.View or KeyContext.Sketching or KeyContext.Pointer));
         Assert.All(SwarfKeys.Rows, r => Assert.Equal(KeySource.SwarfsOwn, r.Source));
         Assert.All(SwarfKeys.Rows, r => Assert.False(string.IsNullOrWhiteSpace(r.Why), $"{r.Chord} for {r.Command} says no why."));
     }

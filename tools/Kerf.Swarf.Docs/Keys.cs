@@ -176,6 +176,22 @@ public static class Keys
             ],
             "Drag a handle to change its value, the model following as you go; it snaps to round figures (hold **Alt** for " +
             "none), and letting go is one change. [Dragging a size in the view](/swarf/start/the-window/#dragging-a-size-in-the-view) says more."),
+        new("The keyboard pointer",
+            "A crosshair in the view that the arrows move, to pick, box and list with the keyboard alone (every mouse action has a key). " +
+            "Its keys act while it's out and the view itself has the focus; elsewhere the arrows are the graph's or a list's, as ever. " +
+            "**K** brings it out where the mouse is (else at what's picked, else in the middle) and puts it away.",
+            [
+                P("Pick with the keyboard: bring out the keyboard pointer", "Bring the keyboard pointer out, or put it away."),
+                H("Left or Right", "Move the pointer a step (8 pixels, so finer as you zoom in); held, it speeds up. While it's out the plain arrows are its, so the view turns by them again once it's away; with **Shift**, **Alt**, **Ctrl** or **Ctrl+Shift** they still turn, roll and pan the view."),
+                H("Up or Down", "Move the pointer up or down a step. With the list of what's under the pointer open: the entry above or below, round from the last to the first."),
+                H("Enter", "Click where the pointer is, as the mouse's click there: it picks, chooses, presses the toolbar beside the picks or turns the view cube. **Shift+Enter** clicks with Shift (adds or takes away), **Alt+Enter** with Alt (in a sketch, nothing inferred). With a box drawn: take it (**Shift+Enter** adds, **Ctrl+Enter** toggles). With the list open: pick the entry stepped to. While the pointer is out, **Esc** then **Enter** does what Enter does without it (keeps a choice, finishes a spline, opens a dimension, repeats, names the node)."),
+                P("Box from the keyboard pointer", "Start a box with its first corner at the pointer; the arrows move the other. Left to right, it takes what's wholly inside; right to left, what it crosses, as a dragged box does."),
+                P("Jump the keyboard pointer to the next thing nearest", "Jump to the next face, edge or vertex outward from where the pointer was, of what can be seen and the selection filter allows."),
+                H("Home or End", "With the list of what's under the pointer open (**L**): its first or last entry."),
+                H("Esc", "Drop a box being drawn, then close the list under the pointer, then put the pointer away; the picks stay."),
+            ],
+            "What's under the pointer is named on the status line, and a screen reader hears it each time a key moves it (never as " +
+            "the mouse passes). As in Onshape, the box is **W**, as Onshape's **B** makes two lines parallel in a sketch."),
         new("Choosing edges or faces",
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
             "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
@@ -386,10 +402,10 @@ public static class Keys
                     "focus, never while you type or with a list, a choice, a banner or the inspector focused.\n\n" +
                     "**Esc** goes first to a handle being dragged in the view (it lets go, the model as it was); then to a question in the banner, wherever you are (it answers Cancel), or to a message " +
                     "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
-                    "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +
-                    "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
-                    "a handle you'd clicked; then of the picks; then of all but one of several nodes selected. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
-                    "keeps a choice's rule, then opens a selected dimension in sketch mode, then, with the 3D view itself focused, repeats the " +
+                    "box or a size being typed in sketch mode; then to what you've clicked; then drops a box drawn from the keyboard pointer; then closes the list of what's " +
+                    "under the pointer; then puts the keyboard pointer away; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
+                    "a handle you'd clicked; then of the picks; then of all but one of several nodes selected. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then, " +
+                    "with the keyboard pointer out and the view focused, clicks where it is; then keeps a choice's rule, then opens a selected dimension in sketch mode, then, with the 3D view itself focused, repeats the " +
                     "last command that made or edited something, or in the graph names the node.\n\n" +
                     "A question about the document waiting in the banner (deleting a node others use, a move, discarding " +
                     "changes) doesn't stop you working: whatever you do meanwhile is done, and the question is kept true. " +
@@ -421,6 +437,7 @@ public static class Keys
         "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
         "ModelView.Sketching.cs" => ["Sketch mode"],
         "ModelView.Handles.cs" => ["A handle in the view"],
+        "ModelView.Pointer.cs" => ["The keyboard pointer"],
         "KeysPage.cs" => ["On the keys page"],
         _ => null,
     };

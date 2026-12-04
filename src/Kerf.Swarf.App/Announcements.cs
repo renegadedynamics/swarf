@@ -50,6 +50,9 @@ internal sealed class Announcements
         };
         model.Measures.Changed += Later;
         model.Session.Failed += failure => _announcer.Say(failure, urgent: true);
+        // A hover moved by a key, once each change (C26, pick by keys): a key moved it, so it's never the flood a mouse's
+        // hover would be.
+        model.PointerSaid += said => _announcer.Say(said);
         // The print checks' findings, once, as a count: what the colours on the model show, heard in words.
         model.Print.Heard += said => _announcer.Say(said);
         model.Fit.Heard += said => _announcer.Say(said);

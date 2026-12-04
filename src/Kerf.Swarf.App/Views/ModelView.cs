@@ -431,6 +431,28 @@ public sealed partial class ModelView : UserControl
         Session.EntryPressed += EntryPressed;
         Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
+        Session.KeyPointerChanged += ShowStatus;
+        // The keyboard pointer follows the window's focus, by every route (pick by keys): see PointerFocusMoved.
+        _viewer.LostFocus += (_, _) => PointerFocusMoved();
+        AttachedToVisualTree += (_, _) =>
+        {
+            _focusWindow = TopLevel.GetTopLevel(this);
+            _focusWindow?.AddHandler(GotFocusEvent, PointerFocusMoved, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+            if (_focusWindow is WindowBase window)
+            {
+                window.Activated += PointerWindowActivated;
+            }
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _focusWindow?.RemoveHandler(GotFocusEvent, PointerFocusMoved);
+            if (_focusWindow is WindowBase window)
+            {
+                window.Activated -= PointerWindowActivated;
+            }
+
+            _focusWindow = null;
+        };
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
         // Who a click on the model belongs to, in this order: sketch mode's (the viewer sends it as a click on the drawing
@@ -2448,6 +2470,7 @@ public sealed partial class ModelView : UserControl
                       (Keys.Of("measure.clear") is { } clears ? $" ({clears} clears)" : ""));
         }
 
+        PointerStatus(parts);
         if (_surroundings.Problem is { } kept)
         {
             parts.Insert(0, kept);

@@ -188,7 +188,7 @@ public sealed class KeyboardLayoutUiTests
     {
         var (window, view) = Open(set);
         var sketch = await PlateAndSketch(view);
-        var rows = view.Keys.Rows.Where(r => Placed(r) && r.Context is KeyContext.View or KeyContext.Sketching).ToList();
+        var rows = view.Keys.Rows.Where(r => Placed(r) && r.Context is KeyContext.View or KeyContext.Sketching or KeyContext.Pointer).ToList();
         Assert.NotEmpty(rows);
         var missed = new List<string>();
         foreach (var sketching in new[] { false, true })
@@ -234,6 +234,35 @@ public sealed class KeyboardLayoutUiTests
                     view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select));
                     await Settle(view);
                 }
+
+                // K brings the keyboard pointer out: put away, so the next key starts where this one did.
+                view.Model.Session.HideKeyPointer();
+            }
+        }
+
+        // The keyboard pointer's own rows (pick by keys), pressed with it out, in sketch mode and out of it.
+        foreach (var row in rows.Where(r => r.Context == KeyContext.Pointer))
+        {
+            foreach (var sketching in new[] { false, true })
+            {
+                if (sketching != (view.Store.State.Sketching is not null))
+                {
+                    view.Store.Dispatch(s => sketching ? SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id) : SketchCommands.Exit(s));
+                    await Settle(view);
+                }
+
+                FocusView(view);
+                view.Model.Session.ShowKeyPointer();
+                view.LastKeyCommand = null;
+                Press(window, layout, row.Chord);
+                await Settle(view);
+                if (view.LastKeyCommand != row.Command)
+                {
+                    missed.Add($"{row.Chord.Text} ({KeyTable.Said(row.Context)}{(sketching ? ", in sketch mode" : "")}) reached {view.LastKeyCommand ?? "nothing"}, not {row.Command}");
+                }
+
+                view.Model.Session.DropKeyBox();
+                view.Model.Session.HideKeyPointer();
             }
         }
 
