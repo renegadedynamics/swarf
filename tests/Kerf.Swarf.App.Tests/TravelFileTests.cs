@@ -31,16 +31,17 @@ public sealed class TravelFileTests
     // text only: the program is otherwise as it was.
     // Every code figure moved again in that branch's review: Warned keeps what it is told with the flow of the work, not per
     // thread, and Expectation.Checked refuses a selection of nothing as the node does (swarf.selects-nothing, C9). The files
-    // are as they were.
+    // are as they were. The file figures moved on 4 December 2026 (feat/stl-units) with the draft alone, 35 to 36: no
+    // example holds an Import mesh, and every code figure is as it was.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("F5A950B3182674B4", "53F771D62B1B3E3D"),
-        ["constrained-link"] = ("EB935230BD69EC42", "6D91571227FF63A6"),
+        ["bracket"] = ("49CB090E44DA7DA6", "53F771D62B1B3E3D"),
+        ["constrained-link"] = ("AE6E2FC09CDCE693", "6D91571227FF63A6"),
         ["enclosure, the box 30 → 40 tall"] = ("", "FA339DAA149F547C"),
         ["flange, the bolt holes suppressed"] = ("", "B4D78FB5E57BFC70"),
-        ["hole-plate"] = ("72DDB46348FD0EC9", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("72BCE8951C0FF6E2", "BFCD845BADEC804D"),
-        ["spacer"] = ("2AB42900D30C36D8", "18E9F4E52FB58E03"),
+        ["hole-plate"] = ("35A7CB1442AC0D40", "FFDDF1FEB57D9726"),
+        ["sketched-link"] = ("ED64C892BF3CD91A", "BFCD845BADEC804D"),
+        ["spacer"] = ("76DBC1A1F3957E9D", "18E9F4E52FB58E03"),
     };
 
     [Fact]
