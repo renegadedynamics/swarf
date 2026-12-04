@@ -761,15 +761,12 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        // Where on the face the click was, for Hole here; a pick made some other way (the list of faces, edges and vertices)
-        // was no click, so where it was is forgotten, as after a box (Hole here then goes to the face's centre).
+        // Where on the face the click was, for Hole here. A pick made some other way (the list of faces, edges and vertices)
+        // was no click, so it records none and leaves the last real one be: Hole here uses that only where the one face
+        // picked is the face clicked (ClickedAt), so it never stands for a pick that wasn't a click on it.
         if (byClick)
         {
             Clicked(pick);
-        }
-        else
-        {
-            _clicked = null;
         }
 
         _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));

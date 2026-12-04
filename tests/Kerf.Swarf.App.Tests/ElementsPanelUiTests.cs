@@ -360,24 +360,37 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
     }
 
     [AvaloniaFact]
-    public async Task A_pick_from_the_list_is_no_click_so_Hole_here_never_drills_where_you_clicked()
+    public async Task A_pick_from_the_list_is_no_click_so_Hole_here_uses_only_a_real_click_on_the_one_face_picked()
     {
         var (window, view, plate) = await Plate();
         var item = view.Model.Session.Scene.Find(plate.Id.Value)!;
-        var top = new ElementRef(item.Id, ElementKind.Face, Enumerable.Range(0, item.FaceCount).First(f => item.BoundsOf(ElementKind.Face, f).Min.Z > item.Bounds.Max.Z - 1e-4f));
+        int FaceWhere(Func<Bounds, bool> which) => Enumerable.Range(0, item.FaceCount).First(f => which(item.BoundsOf(ElementKind.Face, f)));
+        var top = new ElementRef(item.Id, ElementKind.Face, FaceWhere(b => b.Min.Z > item.Bounds.Max.Z - 1e-4f));
+        var side = new ElementRef(item.Id, ElementKind.Face, FaceWhere(b => b.Max.X < item.Bounds.Min.X + 1e-4f));
 
-        // A click on the top face first, off its middle: where it was is kept, for Hole here.
+        // A click on the top face, off its middle: where it was is kept, for Hole here.
         var s = view.Model.Session;
         var at = s.Camera.Project(item.BoundsOf(ElementKind.Face, top.Index).Centre + new System.Numerics.Vector3(5, 3, 0), s.Width, s.Height)!.Value;
         s.PointerMove(at.X, at.Y);
         s.PointerDown(at.X, at.Y, Viewer.PointerButton.Left);
         s.PointerUp(at.X, at.Y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
         await Settle(view);
-        Assert.NotNull(view.Model.ClickedAt(PicksPanel.Read(view.Store.State).Picks!));
         Assert.EndsWith("where you clicked", HoleHere(view).Label, StringComparison.Ordinal);
 
-        // The same face picked from the list: no click, so none kept; Hole here goes to the face's centre.
-        await TopFromTheList(window, view, item.Id);
+        // Another face added from the list and taken away again (Space twice): the top face is the one picked again, and the
+        // real click on it still stands.
+        FocusView(view);
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        await MoveTo(window, view, e => e.Element == side);
+        await Press(window, view, Key.Space);
+        Assert.Equal(2, view.Store.State.Picked.Count);
+        await Press(window, view, Key.Space);
+        Assert.Equal([top], view.Store.State.Picked);
+        Assert.EndsWith("where you clicked", HoleHere(view).Label, StringComparison.Ordinal);
+
+        // The side picked alone from the list: no click on it, so Hole here goes to its centre.
+        await Press(window, view, Key.Enter);
+        Assert.Equal([side], view.Store.State.Picked);
         Assert.Null(view.Model.ClickedAt(PicksPanel.Read(view.Store.State).Picks!));
         Assert.Equal("Hole here, at the face's centre", HoleHere(view).Label);
         window.Close();
@@ -487,6 +500,19 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
         await Press(window, view, Key.Down);
         await Press(window, view, Key.Down);
         Assert.Equal(2, told);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task When_the_filter_takes_the_focused_row_away_the_first_kind_allowed_opens_its_first_row_focused_and_why_is_said()
+    {
+        var (window, view, _) = await Plate();
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        Assert.Equal(ElementKind.Face, CurrentEntry(view).Element!.Value.Kind);
+        view.Store.Dispatch(st => Commands.View(st, v => v with { Filter = ElementKinds.Edges }));
+        await Settle(view);
+        Assert.Equal(ElementKind.Edge, CurrentEntry(view).Element!.Value.Kind);
+        Assert.Contains("Only edges can be picked now", view.Model.Note ?? "", StringComparison.Ordinal);
         window.Close();
     }
 }

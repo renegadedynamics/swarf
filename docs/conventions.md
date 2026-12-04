@@ -4379,9 +4379,11 @@ written inline in an argument.
     table of whose keys are whose is the problems list's (`AboutTheNode`, keeping the arrows, Enter, Space and Esc). The
     script for the NVDA and VoiceOver sessions is `docs/accessibility-trial.md`. *Not done*: F and N acting on the row with
     the focus (one-character keys act only with the view or the graph focused).
-    *Changed* (piece C's review, 4 December 2026, *proposed*): **a pick from the list is no click**, so where a click on the
-    face was is forgotten (Hole here then goes to the face's centre, or asks for a click where the centre isn't on the face),
-    as after a box; the keyboard pointer's click keeps its real point. **Only what the selection filter lets be picked is
+    *Changed* (piece C's review, 4 December 2026, *proposed*): **a pick from the list is no click**: it records no click
+    point and leaves the last real one be, which Hole here uses only where the one face picked is the face clicked; a face
+    picked from the list alone goes to its centre (or asks for a click where the centre isn't on the face), as after a
+    box; the keyboard pointer's click keeps its real point. Where the filter takes away the row with the focus, the first
+    kind it allows opens with the focus on its first row, and why is said ("Only edges can be picked now"). **Only what the selection filter lets be picked is
     listed** (and of an element's neighbours only those), the first such kind open to start with, built again when the
     filter changes (choosing begins or ends), so Enter on a row is exactly a click. A flat face says **its holes** ("with a
     hole", "with 2 holes"); **a mesh's elements** are said as Measure says them ("a mesh: its faces aren't measured one by

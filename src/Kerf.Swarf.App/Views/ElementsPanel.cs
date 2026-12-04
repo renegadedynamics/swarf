@@ -183,11 +183,27 @@ public sealed class ElementsPanel : UserControl
         }
 
         var key = Current >= 0 && Current < _entries.Count ? _entries[Current].Key : null;
+        var filtered = BuiltFor != _view.Session.Filter;
         BuiltFor = _view.Session.Filter;
         _entries = Build();
+        var again = key is null ? -1 : _entries.ToList().FindIndex(e => e.Key == key);
+        if (filtered && key is not null && again < 0 && Kinds().FirstOrDefault() is var kind)
+        {
+            // The filter took the row with the focus away (choosing edges began, say): the first kind it allows opened, the
+            // focus on its first row, and why said.
+            foreach (var (id, _, _) in Items())
+            {
+                _open.UnionWith([$"kind:{Plural(kind)}:{id}:-1", $"kind:{Plural(kind)}:{id}:0"]);
+            }
+
+            _entries = Build();
+            again = _entries.ToList().FindIndex(e => e.Element is not null);
+            var kinds = Kinds().Select(Plural).ToList();
+            _view.ShowNote($"Only {(kinds.Count == 1 ? kinds[0] : string.Join(" and ", kinds))} can be picked now, so the list shows only them.");
+        }
+
         _places = Places(_entries);
         _items.ItemsSource = _entries;
-        var again = key is null ? -1 : _entries.ToList().FindIndex(e => e.Key == key);
         _current = Math.Clamp(again >= 0 ? again : _current, 0, Math.Max(0, _entries.Count - 1));
         var shown = Items();
         _title.Text = shown.Count == 0 ? "Nothing shown to pick" : shown.Count == 1 ? $"Faces, edges and vertices of {shown[0].Label}" : $"Faces, edges and vertices of {shown.Count} shapes";
