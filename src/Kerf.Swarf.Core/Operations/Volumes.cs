@@ -74,6 +74,11 @@ public static class Volumes
         /// <summary>Whether Kerf failed to measure it at all (<see cref="FailedWith"/>): no figure.</summary>
         public bool Failed => double.IsNaN(Value);
 
+        /// <summary>Whether it is of a part Kerf can't bound (its loose box isn't finite, C32): a part whose faces may reach
+        /// the whole space has no figure to trust (a cone thickened across its tip measured 3.7e102 mm³), so it is never
+        /// confirmed, and says why.</summary>
+        public bool Unbounded { get; init; }
+
         /// <summary>Whether it failed for a fault, a bug in Kerf or Swarf's own, to be reported (<see cref="Values.FaultCodes"/>),
         /// rather than Kerf's refusal.</summary>
         public bool Faulted => Failed && Warnings.FirstOrDefault()?.Code.Value is { } code && Values.FaultCodes.IsFault(code);
@@ -88,6 +93,7 @@ public static class Volumes
                 SwarfFault => "not measured: a fault in Swarf",
                 _ => "not measured: Kerf failed",
             }
+            : Unbounded ? $"{figure} (not confirmed: {Boxes.Unconfirmed})"
             : (Confirmed, Warnings.Any(w => !IsDoubt(w))) switch
         {
             (true, false) => figure,
@@ -275,7 +281,11 @@ public static class Volumes
     /// <para>Read within a surface's taking (<see cref="KerfWarnings.Taken{T}"/>), the figure's warnings are given it too, so a
     /// surface that reports a volume deep in its work (Check fit's overlap, an export's check of its mesh) says them.</para>
     /// </summary>
-    public static Figure Of(ModelShape part) => Given(Measure(part, owed: null));
+    public static Figure Of(ModelShape part) => Given(Bound(part, Measure(part, owed: null)));
+
+    // A figure of a part Kerf can't bound (C32), marked so: never confirmed, and said why, wherever it is shown or decided by.
+    private static Figure Bound(ModelShape part, Figure figure) =>
+        figure.Failed || Boxes.Loose(part).IsKnown ? figure : figure with { Confirmed = false, Unbounded = true };
 
     // A figure read: its warnings given to the surface taking it, if one is (none in a node's work).
     private static Figure Given(Figure figure)
@@ -348,7 +358,7 @@ public static class Volumes
     public static Figure AreaOf(ModelShape part)
     {
         var entry = Find(part, -1, (Shape)part.Shape);
-        return Given(KeptArea(entry) ?? MeasureArea(entry, part));
+        return Given(Bound(part, KeptArea(entry) ?? MeasureArea(entry, part)));
     }
 
     /// <summary>
@@ -361,7 +371,7 @@ public static class Volumes
         var entry = Find(part, -1, (Shape)part.Shape);
         if (KeptArea(entry) is { } kept)
         {
-            return Given(kept);
+            return Given(Bound(part, kept));
         }
 
         lock (Gate)
@@ -493,7 +503,7 @@ public static class Volumes
     /// usual figure (measured now if need be, as it always was); null where the fine measure hasn't landed, which this asks
     /// for (the app is told when it lands: <see cref="Measured"/>).
     /// </summary>
-    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false, owed: null).Figure is { } figure ? Given(figure) : null;
+    public static Figure? Shown(ModelShape part) => Look(part, app: true, wait: false, owed: null).Figure is { } figure ? Given(Bound(part, figure)) : null;
 
     /// <summary>The volume as the app says it, by <paramref name="said"/>; <see cref="Working"/> where it isn't measured yet.</summary>
     public static string Showing(ModelShape part, Func<Figure, string> said) => Shown(part) is { } figure ? said(figure) : Working;

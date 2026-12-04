@@ -302,6 +302,13 @@ public static partial class Measuring
                 return Measurement.Cannot(Title(picks, of), $"{Name(p)} isn't on {of}'s shape as it is now: pick again.");
             }
 
+            // A pick Kerf can't bound even loosely (a face reaching the whole space, C32) has no length, area or distance to
+            // trust: refused, saying why, never a figure of 1e100.
+            if (Boxes.Enclosure(found) is { IsKnown: false } unknown)
+            {
+                return Measurement.Cannot(Title(picks, of), $"{Name(p)} can't be measured: {unknown.Said}");
+            }
+
             shapes.Add((found, p));
         }
 
@@ -854,9 +861,10 @@ public static partial class Measuring
 
         // Through the box seam (C32): where Kerf can't bound a pick, the box round them is said unknown, never a figure.
         var boxes = picks.Select(p => Boxes.Of(p.Shape)).ToList();
-        if (boxes.Any(b => !b.IsKnown))
+        // Found by index: a Boxed's default is an unknown box, so FirstOrDefault can't tell none from one.
+        if (boxes.FindIndex(b => !b.IsKnown) is var at && at >= 0)
         {
-            readings.Add(new Reading("The box round them", [], $"unknown: {Boxes.Words}"));
+            readings.Add(new Reading("The box round them", [], $"unknown: {boxes[at].Said}"));
         }
         else if (boxes.Aggregate(BoundingBox.Empty, (b, p) => b.Union(p.Box)) is { IsEmpty: false } box)
         {
@@ -884,6 +892,7 @@ public static partial class Measuring
     {
         double solids = 0, meshes = 0;
         var confirmed = true;
+        var unbounded = false;
         foreach (var part in parts)
         {
             if (MeshValue.Of(part) is { } mesh)
@@ -901,10 +910,11 @@ public static partial class Measuring
                 var volume = Core.Operations.Volumes.Of(solid);
                 solids += volume.Value;
                 confirmed &= volume.Confirmed;
+                unbounded |= volume.Unbounded;
             }
         }
 
-        var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed);
+        var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed) { Unbounded = unbounded };
         return new Reading("Volume", all.Said(Volume(settings, all.Value)),
                            $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles");
     }
@@ -936,7 +946,7 @@ public static partial class Measuring
             var readings = new List<Reading>
             {
                 known ? new("Size", [new Figure(Length(settings, size.X), "L"), new Figure(Length(settings, size.Y), "W"), new Figure(Length(settings, size.Z), "H")], "along X, Y and Z")
-                    : new("Size", [], $"unknown: {Boxes.Words}"),
+                    : new("Size", [], $"unknown: {boxed.First(b => !b.IsKnown).Said}"),
             };
             if (shape is Part part)
             {

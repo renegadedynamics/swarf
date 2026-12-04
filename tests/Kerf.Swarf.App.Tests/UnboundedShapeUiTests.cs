@@ -119,7 +119,7 @@ public sealed class UnboundedShapeUiTests
         var measured = Measuring.Overall(Bowl(), Settings.Default, "the bowl");
         var size = Assert.Single(measured.Readings, r => r.Label == "Size");
         Assert.Empty(size.Figures);
-        Assert.Equal($"unknown: {Boxes.Words}", size.Note);
+        Assert.StartsWith($"unknown: {Boxes.Words}. Kerf: The box may be larger than the shape", size.Note, StringComparison.Ordinal);
         Assert.Equal("size unknown", measured.Headline);
         Assert.DoesNotContain(measured.Readings, r => r.Label == "From");
     }
@@ -148,7 +148,8 @@ public sealed class UnboundedShapeUiTests
             var item = Assert.Single(view.Model.Session.Scene.Items);
             Assert.Equal(AtEdges(bowl), item.TriangleCount); // six at Kerf's own tolerance; exactly as its edges' extent meshes it
             Assert.Contains(ViewTolerances.Unbounded[1..], status.Text, StringComparison.Ordinal);
-            Assert.Equal("unknown", Find<TextBlock>(view, "Property.Size").Text); // the node's warning says why
+            // Said here too, with Kerf's reason, as a part whose tight box alone fell back has no node's warning to say it.
+            Assert.StartsWith($"unknown: {Boxes.Words}. Kerf: ", Find<TextBlock>(view, "Property.Size").Text, StringComparison.Ordinal);
         }
         finally
         {

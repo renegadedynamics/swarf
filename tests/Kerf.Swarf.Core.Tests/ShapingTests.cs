@@ -99,6 +99,34 @@ public sealed class ShapingTests
     }
 
     [Fact]
+    public async Task A_cones_side_thickened_out_across_its_tip_is_said_as_Kerf_cant_bound_it()
+    {
+        // A Kerf fault (Swarf's request 68): the side of a cone that comes to a point, thickened outwards, is a "solid" whose
+        // faces reach the whole space (a volume of about 3.7e102 mm³), with no word from Kerf. From Kerf 0.10.0-offline.19
+        // its loose box is the whole space too (it was finite, 11.8 across, before), so the node says it can't be bounded,
+        // where before it said nothing; Kerf gives no reason, so the warning has no detail. Inwards it is refused.
+        var cone = Node("part.cone", ("diameter", Mm(20)), ("tip", Mm(0)), ("height", Mm(20)));
+        var side = FacesOf(cone, ".Where(GeomType.Cone)");
+        var outwards = await Last(cone, ThickenNode(side, 2));
+        Assert.IsType<PartValue>(outwards);
+        var said = Assert.Single(outwards.Warnings, w => w.Code == Boxes.Code);
+        Assert.Null(said.Detail);
+        Assert.Equal(Boxes.Words + ".", said.Message);
+        // Its volume and area are no figures to trust: never confirmed, and said so, wherever they are shown.
+        var part = ((PartValue)outwards).Part;
+        foreach (var figure in new[] { Volumes.Of(part), Volumes.AreaOf(part) })
+        {
+            Assert.True(figure.Unbounded);
+            Assert.False(figure.Confirmed);
+            Assert.EndsWith($" (not confirmed: {Boxes.Unconfirmed})", figure.Said("a figure"), StringComparison.Ordinal);
+        }
+
+        // A part Kerf bounds is measured as ever.
+        Assert.False(Volumes.Of(new Box(10, 10, 10)).Unbounded);
+        Assert.Equal("modeling.thicken-failed", Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 2, "in"))).Code);
+    }
+
+    [Fact]
     public async Task A_split_keeps_the_top_the_bottom_or_both_as_two_solids()
     {
         var box = Box(20, 20, 10);

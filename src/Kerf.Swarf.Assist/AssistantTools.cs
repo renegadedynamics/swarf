@@ -336,9 +336,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {(Core.Operations.Volumes.Of(p.Part) is var volume ? volume.Said(settings.Volume(volume.Value)) : "")}, area {(Core.Operations.Volumes.AreaOf(p.Part) is var area ? area.Said(settings.Area(area.Value)) : "")},");
                 // Where it lies, through the box seam (C32): where Kerf can't bound it, said as unknown, never ±1e100 as fact.
-                var where = Boxes.Of(p.Part).TryGet(out var b)
+                var where = Boxes.Of(p.Part) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}"
-                    : $"where it lies unknown ({Boxes.Words})";
+                    : $"where it lies unknown ({boxed.Said})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 break;
             }
@@ -350,9 +350,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             case SketchValue k:
             {
                 // A sketch's faces are flat, which Kerf always bounds; were one not (C32), it is said, not given as a figure.
-                var where = Boxes.Of(k.Sketch).TryGet(out var b)
+                var where = Boxes.Of(k.Sketch) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}"
-                    : $"where it lies unknown ({Boxes.Words})";
+                    : $"where it lies unknown ({boxed.Said})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, {where}.");
                 break;
             }

@@ -181,12 +181,26 @@ public sealed class SketchConstraintTests
         Assert.DoesNotContain("Not solved", SketchView.Of(store.State, store.State.Sketching.Node)!.State);
     }
 
-    /// <summary>The list above covers every kind of constraint Kerf's solver has, and the toolbar offers nothing that isn't
-    /// a word of a drawing: so a kind Kerf adds fails here until it's offered.</summary>
+    /// <summary>
+    /// The kinds Kerf's solver has that the toolbar deliberately doesn't offer yet, each with why. Kerf 0.10.0-offline.19's
+    /// copies (Swarf's request 36): a copy held in the solve is made by the pattern and offset commands, not picked from
+    /// the toolbar, and Swarf still makes its copies outside the solve until request 36's lane turns them into these.
+    /// </summary>
+    private static readonly Dictionary<SketchConstraintKind, string> NotOfferedYet = new()
+    {
+        [SketchConstraintKind.Translated] = "request 36's lane: a pattern's copies held in the solve",
+        [SketchConstraintKind.Rotated] = "request 36's lane: a circular pattern's copies held in the solve",
+        [SketchConstraintKind.Offset] = "request 36's lane: an offset's copies held in the solve",
+    };
+
+    /// <summary>The list above covers every kind of constraint Kerf's solver has but those deliberately not offered yet, and
+    /// the toolbar offers nothing that isn't a word of a drawing: so any other kind Kerf adds fails here until it's offered
+    /// or named as not offered, with why.</summary>
     [Fact]
     public void Every_kind_of_constraint_the_solver_has_is_in_the_list_of_pairings()
     {
-        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Order(), Equations.Select(e => e.Kind).Distinct().Order());
+        Assert.Empty(NotOfferedYet.Keys.Intersect(Equations.Select(e => e.Kind)));
+        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(NotOfferedYet.Keys).Order(), Equations.Select(e => e.Kind).Distinct().Order());
         Assert.Equal(SketchCommands.Relations.Select(r => r.Id).Order(), Equations.Select(e => e.Relation).Distinct().Order());
         Assert.All(SketchCommands.Relations, r =>
             Assert.True(SketchNodes.InSketchOnly(SketchNodes.OperationOf(r.Id == "on-within" ? "on" : r.Id)), $"{r.Id} isn't a word of a drawing"));

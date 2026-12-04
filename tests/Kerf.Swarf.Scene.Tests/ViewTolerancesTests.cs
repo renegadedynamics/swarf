@@ -89,4 +89,18 @@ public sealed class ViewTolerancesTests
         Assert.True(a.Matches(again)); // the same body worked out again is the same body
         Assert.False(a.Matches(BodyPrint.Of(new Box(10, 10, 10).Shape)));
     }
+
+    [Fact]
+    public void A_shape_bounded_only_coarsely_is_drawn_by_that_box_and_said_so_and_one_unbounded_by_its_edges()
+    {
+        // Kerf's own case (its BoxFallbackTests): an offset of a turned line across its apex, whose tight box falls back to
+        // its loose one. Drawn by that box, but marked, as its size isn't known exactly (Kerf 0.10.0-offline.19, C32).
+        var surface = new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, -1)),
+                                                              new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 1);
+        var face = (Shape)Kerf.Construction.ShapeFactory.FromSurface(surface, (new Interval(-0.5, 0.5), new Interval(-0.5877, 0.4123)), checkResult: false).Value;
+        var (_, bounded) = ViewTolerances.For(face);
+        Assert.False(bounded);
+        Assert.Equal(ViewTolerances.Coarse, ViewTolerances.Said(face));
+        Assert.Equal(ViewTolerances.Unbounded, ViewTolerances.Said(DamagedShapes.UnboundedBowl()));
+    }
 }

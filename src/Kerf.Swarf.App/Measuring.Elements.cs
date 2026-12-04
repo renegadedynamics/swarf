@@ -103,6 +103,13 @@ public static partial class Measuring
         }
 
         string L(double mm) => Length(settings, mm);
+        // An element Kerf can't bound even loosely (a face reaching the whole space, C32) has no length or area to trust:
+        // said, never a figure of 1e100, with Kerf's reason as the row's help where it gave one.
+        if (Boxes.Enclosure(all[index]) is { IsKnown: false } unknown)
+        {
+            return ($"not measured: Kerf can't bound this {KindName(kind)}", unknown.Fallback?.Message);
+        }
+
         try
         {
             switch (Classify(all[index], kind, index))

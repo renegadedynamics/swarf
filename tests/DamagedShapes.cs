@@ -16,7 +16,7 @@ internal static class DamagedShapes
     /// away, and the circle is moved 0.5 mm off that face along Z. The shape check calls it invalid (NoCurveOnSurface). As
     /// the turned face continues past its meridian's range, Kerf (0.10.0-offline.18, decision 12602) projects the unread
     /// edge onto it to find its reach, the projection can't be verified, and its loose and optimal boxes are the whole
-    /// space, ±1e100.
+    /// space, ±1e100. From offline.19 (decision 12701) Kerf says so, <c>measurement.box-fallback</c>.
     /// </summary>
     public static ModelShape UnboundedBowl() =>
         Importers.ImportBrep(new MemoryStream(Encoding.ASCII.GetBytes(Bowl))).Value;

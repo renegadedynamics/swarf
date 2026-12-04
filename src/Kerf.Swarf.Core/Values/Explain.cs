@@ -465,6 +465,15 @@ public static class Explain
             ($"The {c.Noun} is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place" +
              (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "If that is too far for this part, offset by less, or draw the tightest curves with a larger radius.")),
+        // A box Kerf held only by a coarser enclosure than asked (Kerf 0.10.0-offline.19, its decision 12701): the whole
+        // space, or for a tight box a face's loose one, counted by `faces`. Swarf reads boxes through its seam, which takes
+        // such a box as unknown and says so under swarf.box-unknown with these words as Kerf's (C32); this is for where
+        // Kerf raises it on a result Swarf goes on with.
+        new([], ["measurement.box-fallback"], c =>
+            ($"Kerf couldn't bound " +
+             (c.Value("measurement.box-fallback", "faces") is { } faces && faces > 1 ? $"{faces:0} faces" : "a face") +
+             $" of the {c.Noun} closely: it holds them in a larger box than asked (perhaps the whole space), so the {c.Noun}'s size and where it lies aren't known from it.",
+             "Repair the part in the program it came from and bring it in again, or rebuild the step that damaged it.")),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
         // on a distance ask Kerf's proof (Checks.Within, Checks.Near); what is left chooses by Kerf's figure (a selector's

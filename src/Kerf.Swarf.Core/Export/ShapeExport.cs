@@ -370,7 +370,7 @@ public static class ShapeExport
             if (target.Turned && !SetDown(target))
             {
                 // A STEP has no mesh to rest on the bed by: with no lowest point known, it isn't written turned at all.
-                throw new ShapeExportException($"{what} can't be turned for printing and set down on the bed: {Boxes.Words}.", Boxes.Code)
+                throw new ShapeExportException($"{what} can't be turned for printing and set down on the bed: {NotBounded(target)}", Boxes.Code)
                 {
                     Try = "Export it as drawn (no face chosen for the bed), or as an STL or 3MF, which are set down by their mesh; or " + Boxes.TryThis[..1].ToLowerInvariant() + Boxes.TryThis[1..],
                 };
@@ -393,7 +393,7 @@ public static class ShapeExport
         IReadOnlyList<ExportBody> bodies = target.Turned ? [.. Turned(target).Select((solid, i) => target.Bodies[i] with { Solid = solid })] : target.Bodies;
         if (target.Turned && !SetDown(target))
         {
-            notes.Add(NotSetDownByBox(what));
+            notes.Add(NotSetDownByBox(what, target));
         }
 
         List<BodyMesh> Meshed(IReadOnlyList<ExportBody> those, List<Notice> said)
@@ -525,7 +525,7 @@ public static class ShapeExport
             var (solids, down) = TurnedAndDown(target);
             if (!SetDown(target))
             {
-                notes.Add(NotSetDownByBox(what));
+                notes.Add(NotSetDownByBox(what, target));
             }
 
             bodies = [.. solids.Select((solid, i) => target.Bodies[i] with { Solid = solid })];
@@ -656,8 +656,13 @@ public static class ShapeExport
     // as always; a STEP is refused.
     private static bool SetDown(ExportTarget target) => target.Bodies.All(b => Boxes.Of(b.Solid).IsKnown);
 
-    private static Notice NotSetDownByBox(string what) =>
-        new(Boxes.Code, $"{what} was turned for printing and set down on the bed by its mesh's lowest point alone: {Boxes.Words}.")
+    // Why a body can't be set down by its box: the first one's own words, and Kerf's where it gave them.
+    // (Not FirstOrDefault: a Boxed's default is an unknown box, so it can't tell none from one.)
+    private static string NotBounded(ExportTarget target) =>
+        target.Bodies.Select(b => Boxes.Of(b.Solid)).Where(b => !b.IsKnown).Select(b => b.Said).FirstOrDefault() ?? Boxes.Words + ".";
+
+    private static Notice NotSetDownByBox(string what, ExportTarget target) =>
+        new(Boxes.Code, $"{what} was turned for printing and set down on the bed by its mesh's lowest point alone: {NotBounded(target)}")
         {
             Try = "Look at it in the slicer before printing. " + Boxes.TryThis,
         };

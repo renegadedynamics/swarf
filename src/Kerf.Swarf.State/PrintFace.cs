@@ -193,29 +193,33 @@ public static class PrintFace
         var n = found.NormalAt();
         // How far the face stands above where the part rests needs the part's box (C32): where Kerf can't bound it, the part
         // isn't turned onto the face, as where it lies on the bed then can't be known; said, never a figure 1e100 below it.
-        if (Above(shape, found) is not { } above)
+        var (above, why) = Above(shape, found);
+        if (above is null)
         {
-            return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {Boxes.Words}." };
+            return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {why}" };
         }
 
-        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = above };
+        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = above.Value };
     }
 
     // How far a flat face stands above the lowest point of the part, the way up it puts the part: both turned by the one
     // turn, by Kerf's tight bounds.
-    // Null where Kerf can't bound the part (C32).
-    private static double? Above(ModelShape shape, Face face)
+    // Null where Kerf can't bound the part, as drawn or as turned (C32), with why: the reason of the box that failed, the
+    // turned part's where only that one did.
+    private static (double? Above, string Why) Above(ModelShape shape, Face face)
     {
         var n = face.NormalAt();
         if (PrintGeometry.TurningExactly((n.X, n.Y, n.Z)) is not var (axis, degrees))
         {
-            return Boxes.Of(shape).TryGet(out var part) ? Boxes.Of((Kerf.Topology.Shape)face).Box.Min.Z - part.Min.Z : null;
+            var boxed = Boxes.Of(shape);
+            return boxed.TryGet(out var part) ? (Boxes.Of((Kerf.Topology.Shape)face).Box.Min.Z - part.Min.Z, "") : (null, boxed.Said);
         }
 
         var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-        return Boxes.Of(shape.Shape.Rotate(turn, degrees)).TryGet(out var turned)
-            ? Boxes.Of(((Kerf.Topology.Shape)face).Rotate(turn, degrees)).Box.Min.Z - turned.Min.Z
-            : null;
+        var turnedBox = Boxes.Of(shape.Shape.Rotate(turn, degrees));
+        return turnedBox.TryGet(out var turned)
+            ? (Boxes.Of(((Kerf.Topology.Shape)face).Rotate(turn, degrees)).Box.Min.Z - turned.Min.Z, "")
+            : (null, turnedBox.Said);
     }
 
     // A node, or, for a group, its shape's node, as deep as groups nest (passing over what hands nothing on).
@@ -445,9 +449,9 @@ public static class PrintFace
         {
             // The part's size sets how near is near (C32): where Kerf can't bound it, the face can't be confirmed by it, and
             // is in doubt, never confirmed against a tolerance of 3e98.
-            if (!Boxes.Of(shape).TryGet(out var box))
+            if (Boxes.Of(shape) is var boxed && !boxed.TryGet(out var box))
             {
-                return (default, $"The face chosen for the bed can't be confirmed: {Boxes.Words}.");
+                return (default, $"The face chosen for the bed can't be confirmed: {boxed.Said}");
             }
 
             var diagonal = box.Min.DistanceTo(box.Max);

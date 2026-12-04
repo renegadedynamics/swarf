@@ -157,10 +157,10 @@ public static partial class Commands
         // placement worked out from a box of ±1e100.
         foreach (var pick in new[] { placed, against })
         {
-            if (OffValue.Shown(s.ResultOf(pick.Source)) is PartValue { Part: var part } && !Boxes.Of(part).IsKnown)
+            if (OffValue.Shown(s.ResultOf(pick.Source)) is PartValue { Part: var part } && Boxes.Of(part) is { IsKnown: false } unknown)
             {
                 var called = Handles.Called(s.Graph, pick.Source);
-                return s with { Refusal = $"{char.ToUpperInvariant(called[0])}{called[1..]} can't be placed by a face: {Boxes.Words}." };
+                return s with { Refusal = $"{char.ToUpperInvariant(called[0])}{called[1..]} can't be placed by a face: {unknown.Said}" };
             }
         }
 
