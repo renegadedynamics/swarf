@@ -542,4 +542,29 @@ public sealed class MeasuringTests
             Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void A_measure_that_failed_where_whose_fault_cant_be_told_says_so_never_Swarfs_or_Kerfs_alone()
+    {
+        // A build that can't read the frames (the web app compiled ahead of time) says a failed measure may be a fault in
+        // Swarf or Kerf, or Kerf refusing it, with what was thrown and its code for Report a problem…, never Swarf's alone
+        // nor "not a problem with your model".
+        Exception thrown;
+        try
+        {
+            throw new InvalidOperationException("Thrown somewhere.");
+        }
+        catch (InvalidOperationException e)
+        {
+            thrown = e;
+        }
+
+        Assert.StartsWith("Swarf couldn't measure the box: a fault in Swarf's own code", Measuring.CouldntMeasure(thrown, "the box"), StringComparison.Ordinal);
+        using (Core.KerfFaults.DroppingFrames())
+        {
+            var said = Measuring.CouldntMeasure(thrown, "the box");
+            Assert.Equal("Swarf couldn't measure the box. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: Thrown somewhere. (swarf.measure-fault-unknown)", said);
+            Assert.Equal(Core.Operations.Volumes.UnknownFault, FaultCodes.In(said));
+        }
+    }
 }

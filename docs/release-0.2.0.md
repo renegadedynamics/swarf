@@ -282,6 +282,17 @@ lines meet a contrast ratio on what they're drawn on (4.5 for text) in both them
 
 Section boxes, focus and exploded views (picking-and-seeing.md, parts 1 to 3, "As built" there): step 2 is done.
 
+## Before the tag
+
+Checks GitHub's CI made that the Mac makes while CI is away (each on the commit to be tagged):
+
+- **The trimmed browser builds** (4 December 2026): `tools/trim-check/check.sh --aot`, then
+  `tools/trim-check/check.sh --aot --threads`. Each publishes the web app and the VS Code viewer trimmed and compiled
+  ahead of time, as the deploy does, failing on any trim warning, then runs the trim probe under Node: whose fault an
+  exception is, as the trimmed build answers it (C10). The trimmed publish failed from 1 December to 4 December
+  (IL2026, `StackFrame.GetMethod` in `KerfFaults`) and nothing said so, as CI was away; the guide's pictures and the
+  web deploy both need it.
+
 ## Later, not yet planned
 
 - ~~Remembering the folding for each graph.~~ *Done* (18 November 2026): in the maker's preferences (a file on the
