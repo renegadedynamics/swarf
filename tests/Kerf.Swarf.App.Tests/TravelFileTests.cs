@@ -37,12 +37,15 @@ public sealed class TravelFileTests
     // (kerf/offline-19), the programs carrying the box seam, which reads Kerf's box as a result and says what is known
     // (C32, amended); the files are as they were. Text only. The file figures moved again with the draft alone, 37 to 38
     // (feat/sketch-copies-in-the-solve, a line pattern's driven spacing): no example holds a pattern in a sketch, and every
-    // code figure is as it was.
+    // code figure is as it was. The enclosure's code figure moved on 4 December 2026 (fix/trimmed-browser-publish): its
+    // program carries KerfFaults, whose text gained how it reads the frames in a trimmed or ahead-of-time build
+    // (DiagnosticMethodInfo, "whose fault can't be told"); a desktop's answers, and what the program builds, are as they
+    // were. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("A3A49B98D7794223", "D14034C1C5146E7E"),
         ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "AE0282738092852A"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "3741411D707B9E17"),
         ["flange, the bolt holes suppressed"] = ("", "425EDB2087F96C05"),
         ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
         ["sketched-link"] = ("D3937B4EF70F8760", "EC8C909298452E5B"),

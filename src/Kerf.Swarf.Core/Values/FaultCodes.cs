@@ -49,6 +49,10 @@ public static class FaultCodes
         UnsaveableGraph, MoveStuck, HeldTwice, RuleNotFound, MeshInverted, CurveUnknown,
     ];
 
+    // Where Swarf can't tell whose fault it is, or whether it is one (FaultOf.Unknown): not Swarf's own, nor Kerf's report
+    // of a bug, but offered Report a problem… as either may be its cause.
+    private static readonly string[] Untold = [Operations.Volumes.UnknownFault];
+
     // A code as a message carries it, in brackets after the words: "… please report it. (swarf.move-stuck)".
     private static readonly System.Text.RegularExpressions.Regex Bracketed = new(@"\(([a-z]+(?:\.[a-z0-9-]+)+)\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
@@ -61,8 +65,9 @@ public static class FaultCodes
     /// <summary>Whether a code is Swarf's own fault.</summary>
     public static bool IsSwarfs(string code) => Array.IndexOf(Swarfs, code) >= 0;
 
-    /// <summary>Whether a code says a fault: Swarf's own, or part of Kerf's report of a bug (<see cref="KerfFaults.IsBug"/>).</summary>
-    public static bool IsFault(string code) => IsSwarfs(code) || KerfFaults.IsBug(code);
+    /// <summary>Whether a code says a fault: Swarf's own, part of Kerf's report of a bug (<see cref="KerfFaults.IsBug"/>), or
+    /// one whose fault can't be told (a fault in either, or Kerf's refusal), which is offered Report a problem… in case.</summary>
+    public static bool IsFault(string code) => IsSwarfs(code) || KerfFaults.IsBug(code) || Array.IndexOf(Untold, code) >= 0;
 
     /// <summary>Whether an error is a fault: its own code, or any code Kerf gave with it (a refusal of the size asked that
     /// went on to meet a bug in Kerf is said with the bug, and the bug is reported). A "not run" is never one: the fault is

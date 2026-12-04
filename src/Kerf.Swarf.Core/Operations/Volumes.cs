@@ -91,6 +91,7 @@ public static class Volumes
             {
                 KerfFaults.Fault => "not measured: a bug in Kerf",
                 SwarfFault => "not measured: a fault in Swarf",
+                UnknownFault => "not measured: a fault or Kerf's refusal",
                 _ => "not measured: Kerf failed",
             }
             : Unbounded ? $"{figure} (not confirmed: {Boxes.Unconfirmed})"
@@ -441,13 +442,19 @@ public static class Volumes
     /// Swarf's own code, not Kerf's (<see cref="Failure"/>).</summary>
     public const string SwarfFault = "swarf.measure-fault";
 
+    /// <summary>The warning of a figure the app was to show that work off its thread failed to measure where this build
+    /// can't tell why (<see cref="FaultOf.Unknown"/>): a fault in Swarf or Kerf, or Kerf refusing it. Offered Report a
+    /// problem…, as it may be a fault; never guessed as any of the three.</summary>
+    public const string UnknownFault = "swarf.measure-fault-unknown";
+
     /// <summary>The warning of a figure the app was to show that Kerf failed to measure, refusing it (not a bug in Kerf).</summary>
     public const string KerfFailed = "swarf.measure-failed";
 
     // Why a measure for the app failed, as a warning the app says, by Swarf's one answer to whose fault it is
     // (KerfFaults.Whose, C10): a bug in Kerf said as Kerf's bug, in its words (engine.fault); Kerf's refusal as Kerf's
-    // failure, its code and words kept; a fault in Swarf's own code as Swarf's, never put on Kerf.
-    private static Diagnostic Failure(Exception e)
+    // failure, its code and words kept; a fault in Swarf's own code as Swarf's, never put on Kerf; one this build can't
+    // tell as that, with what was thrown, never guessed. Any other answer is a FaultOf this doesn't know, and throws.
+    internal static Diagnostic Failure(Exception e)
     {
         static Diagnostic Warn(string code, string words) => Diagnostic.Warning(new DiagnosticCode(code), words);
         switch (KerfFaults.Whose(e))
@@ -458,8 +465,12 @@ public static class Volumes
                 return fault.Code.Value == KerfFaults.Fault ? fault with { Severity = Severity.Warning } : Warn(KerfFaults.Fault, fault.Message);
             case FaultOf.KerfRefused:
                 return Warn(KerfFailed, e is ModelingException modeling ? modeling.Error.ToString() : Diagnostic.FromException(e).ToString());
-            default:
+            case FaultOf.Unknown:
+                return Warn(UnknownFault, $"{e.GetType().Name}: {e.Message}");
+            case FaultOf.Swarf:
                 return Warn(SwarfFault, $"{e.GetType().Name}: {e.Message}");
+            default:
+                throw new ArgumentOutOfRangeException(nameof(e), KerfFaults.Whose(e), "An answer to whose fault it is that a measure doesn't know.");
         }
     }
 

@@ -934,9 +934,9 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
-            // A bug in Kerf is no step that can't be applied (KerfFaults), and a fault in Swarf's own code goes on to the
-            // safety net, never said as a step.
-            if (KerfFaults.Whose(e) == FaultOf.Swarf)
+            // A bug in Kerf is no step that can't be applied (KerfFaults), and a fault in Swarf's own code, or one whose
+            // fault can't be told, goes on to the safety net, never said as a step.
+            if (KerfFaults.Whose(e) is FaultOf.Swarf or FaultOf.Unknown)
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
             }
@@ -1072,8 +1072,9 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
-            // A fault in Swarf's own code goes on to the safety net, never read as a step that doesn't apply.
-            if (KerfFaults.Whose(e) == FaultOf.Swarf)
+            // A fault in Swarf's own code, or one whose fault can't be told, goes on to the safety net, never read as a
+            // step that doesn't apply.
+            if (KerfFaults.Whose(e) is FaultOf.Swarf or FaultOf.Unknown)
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
             }

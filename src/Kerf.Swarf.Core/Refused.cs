@@ -86,14 +86,23 @@ public static class KerfFaults
     /// <item><see cref="FaultOf.KerfBug"/>: a fault already met (<see cref="KerfFaulted"/>), Kerf's failure holding
     /// <c>engine.fault</c>, or an exception of a kind Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a
     /// bad cast, an index or argument out of range, a division by zero) thrown inside Kerf.</item>
-    /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), or any other exception
-    /// thrown inside Kerf: a refusal of what it was asked, which a search may read as a size or a shape.</item>
+    /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), a refusal Kerf marks as
+    /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>) and not of a bug's kind by Kerf's own
+    /// verdict, or any other exception thrown inside Kerf: a refusal of what it was asked, which a search may read as a
+    /// size or a shape.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
+    /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a
+    /// build that drops frames (the web app compiled ahead of time keeps no frame of a method that threw, only of the one
+    /// that caught), a frame whose method it can't name before any of Kerf's or Swarf's, or no frames kept at all.</item>
     /// </list>
-    /// Where it was thrown is the innermost frame of Kerf's or Swarf's code (a frame of .NET's own, a LINQ call or a
-    /// collection, belongs to whoever called it); an exception rethrown across a task keeps its first frames. With no frame
-    /// of either (a stack cut short), it is Swarf's: putting it on Kerf would need evidence there isn't.
+    /// What Kerf marks is told by the exception alone, in every build. Otherwise where it was thrown is the innermost frame
+    /// of Kerf's or Swarf's code (a frame of .NET's own, a LINQ call or a collection, belongs to whoever called it); an
+    /// exception rethrown across a task keeps its first frames. With every frame read and none of either (an exception
+    /// never thrown, or thrown in .NET's code alone), it is Swarf's: putting it on Kerf would need evidence there isn't. A
+    /// frame that can't be read is never passed over, and a build that drops frames is never read: either may hide Kerf's.
+    /// One hole no build can see: a small method of Kerf's the runtime has inlined into Swarf's caller leaves no frame of
+    /// its own, so what it throws, unmarked, reads as Swarf's (C10; a reason for the request that Kerf mark its bugs).
     /// </summary>
     public static FaultOf Whose(System.Exception e)
     {
@@ -107,18 +116,27 @@ public static class KerfFaults
             return Holds(m.Diagnostics) ? FaultOf.KerfBug : FaultOf.KerfRefused;
         }
 
-        if (ThrownInSwarf(e))
+        // Kerf's refusals carry their failure, and its argument errors are of its own types: told without the frames. Which
+        // is a bug is Kerf's own verdict (IsKernelBug, as its FromException says it): an argument error of a bug's kind, an
+        // index out of range in an internal check, is a fault, never a size that doesn't fit.
+        if (global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e))
         {
-            return FaultOf.Swarf;
+            return global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused;
         }
 
-        return global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused;
+        return ThrownIn(e) switch
+        {
+            FaultOf.Swarf => FaultOf.Swarf,
+            FaultOf.Unknown => FaultOf.Unknown,
+            _ => global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused,
+        };
     }
 
     /// <summary>
     /// Where a search or judgement over Kerf's results caught an exception: a bug in Kerf ends the work as the fault it is
-    /// (<see cref="Of"/>); a fault in Swarf's own code goes on as it was thrown, to the safety net that says it as Swarf's;
-    /// only Kerf's refusal returns, for the caller to read as it reads a failure.
+    /// (<see cref="Of"/>); a fault in Swarf's own code, or one whose fault can't be told, goes on as it was thrown, to the
+    /// safety net that says it as a fault in Swarf or Kerf; only Kerf's refusal returns, for the caller to read as it reads
+    /// a failure.
     /// </summary>
     public static void Sort(System.Exception e, string tried, bool asked = false)
     {
@@ -126,37 +144,139 @@ public static class KerfFaults
         {
             case FaultOf.KerfBug:
                 throw Of(e, tried, asked);
-            case FaultOf.Swarf:
+            case FaultOf.Swarf or FaultOf.Unknown:
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
                 break;
         }
     }
 
-    // Whether the innermost frame of Kerf's or Swarf's code is Swarf's, or there is none of either.
-    private static bool ThrownInSwarf(System.Exception e)
+    // Whose code threw it, by the innermost frame of Kerf's or Swarf's code: FaultOf.Swarf, FaultOf.KerfRefused for Kerf's
+    // (its kind sorts a bug from a refusal), or FaultOf.Unknown where the frames can't say.
+    private static FaultOf ThrownIn(System.Exception e)
     {
-        foreach (var frame in new System.Diagnostics.StackTrace(e).GetFrames())
+        // A build that drops the frames that threw can't tell a thrown exception from one never thrown: nothing is read.
+        if (!KeepsFrames)
         {
-            var where = frame.GetMethod()?.DeclaringType?.Namespace;
-            if (where is null)
+            return FaultOf.Unknown;
+        }
+
+        var frames = new System.Diagnostics.StackTrace(e).GetFrames();
+        if (frames.Length == 0)
+        {
+            // Never thrown, it was made by whoever holds it; thrown with no frame kept, where isn't known.
+            return string.IsNullOrEmpty(e.StackTrace) ? FaultOf.Swarf : FaultOf.Unknown;
+        }
+
+        foreach (var frame in frames)
+        {
+            if (!Read(frame, out var type))
+            {
+                return FaultOf.Unknown;
+            }
+
+            if (type is null)
             {
                 continue;
             }
 
-            if (where == "Kerf.Swarf" || where.StartsWith("Kerf.Swarf.", System.StringComparison.Ordinal))
+            if (type.StartsWith("Kerf.Swarf.", System.StringComparison.Ordinal))
             {
-                return true;
+                return FaultOf.Swarf;
             }
 
-            if (where == "Kerf" || where.StartsWith("Kerf.", System.StringComparison.Ordinal))
+            if (type.StartsWith("Kerf.", System.StringComparison.Ordinal))
             {
-                return false;
+                return FaultOf.KerfRefused;
             }
         }
 
-        return true;
+        return FaultOf.Swarf;
     }
 
+    // Whether this build keeps the frame of a method that threw. The web app compiled ahead of time doesn't: its trace holds
+    // only the frames that caught, so the innermost frame read would be Swarf's catch, and a bug in Kerf put on Swarf.
+    // Found out once, by throwing from a method that can't be inlined and looking for it, rather than by asking which
+    // runtime this is, so a build that drops frames for any reason is caught.
+    private static bool KeepsFrames
+    {
+        get
+        {
+            // <not-exported>
+            if (FramesDropped.Value)
+            {
+                return false;
+            }
+
+            // </not-exported>
+            return FramesKept.Value;
+        }
+    }
+
+    private static readonly System.Lazy<bool> FramesKept = new(() =>
+    {
+        try
+        {
+            ThrowToSeeTheFrames();
+        }
+        catch (System.InvalidOperationException e)
+        {
+            foreach (var frame in new System.Diagnostics.StackTrace(e).GetFrames())
+            {
+                if (System.Diagnostics.DiagnosticMethodInfo.Create(frame) is { Name: nameof(ThrowToSeeTheFrames) } method &&
+                    method.DeclaringTypeName == typeof(KerfFaults).FullName)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    });
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void ThrowToSeeTheFrames() => throw new System.InvalidOperationException("Thrown to see whether this build keeps the frame that threw.");
+
+    // The full name of the type whose method a frame is in (null for a method of no type), or false where the frame can't
+    // be read. By DiagnosticMethodInfo, which trimming keeps working, not StackFrame.GetMethod, which it may break (IL2026:
+    // the trimmed web app's build refused it, and a GetMethod giving null put every exception on Swarf). A frame either
+    // can't name is false, never passed over, as it may be Kerf's.
+    private static bool Read(System.Diagnostics.StackFrame frame, out string? type)
+    {
+        var method =
+            // <not-exported>
+            FrameReader.Value is { } reader ? reader(frame) :
+            // </not-exported>
+            System.Diagnostics.DiagnosticMethodInfo.Create(frame);
+        type = method?.DeclaringTypeName;
+        return method is not null;
+    }
+
+    // <not-exported>
+    // For tests only: the frames read by another reader in place of DiagnosticMethodInfo.Create (one that can't name some
+    // frames, as a trimmed build may not), or dropped, as the web app compiled ahead of time drops the frames that threw,
+    // so a test shows what such a build says (FaultOfTests; tools/trim-check runs the real builds).
+    private static readonly System.Threading.AsyncLocal<System.Func<System.Diagnostics.StackFrame, System.Diagnostics.DiagnosticMethodInfo?>?> FrameReader = new();
+
+    private static readonly System.Threading.AsyncLocal<bool> FramesDropped = new();
+
+    internal static System.IDisposable ReadingFrames(System.Func<System.Diagnostics.StackFrame, System.Diagnostics.DiagnosticMethodInfo?> reader)
+    {
+        FrameReader.Value = reader;
+        return new Restored(() => FrameReader.Value = null);
+    }
+
+    internal static System.IDisposable DroppingFrames()
+    {
+        FramesDropped.Value = true;
+        return new Restored(() => FramesDropped.Value = false);
+    }
+
+    private sealed class Restored(System.Action restore) : System.IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    // </not-exported>
     /// <summary>A bug in Kerf (<see cref="IsKerfBug"/>) as the fault it is, to end the work with.</summary>
     public static KerfFaulted Of(System.Exception e, string tried, bool asked = false) =>
         e as KerfFaulted ?? new KerfFaulted(tried, e is global::Kerf.Modeling.ModelingException m ? m.Diagnostics : [global::Kerf.Diagnostic.FromException(e)], asked, e);
@@ -173,6 +293,12 @@ public enum FaultOf
 
     /// <summary>A fault in Swarf's own code.</summary>
     Swarf,
+
+    /// <summary>Whose it is can't be told: thrown where this build can't read the frames that would say (the web app
+    /// compiled ahead of time, which keeps no frame of the method that threw, only of the one that caught; a trimmed build
+    /// that kept no name for a frame's method; or no frames at all). It may be a fault in Swarf or in Kerf, or Kerf
+    /// refusing what it was asked: never guessed as any, and never read as a size or a shape.</summary>
+    Unknown,
 }
 
 /// <summary>
