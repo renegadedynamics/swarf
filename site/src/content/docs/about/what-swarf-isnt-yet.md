@@ -18,11 +18,12 @@ them.
 STEP, and a laser takes the outline itself, so a drawing is seldom what a maker needs, and drawings and tolerances
 matter less here than in engineering CAD.
 
-**What there is instead:** Swarf exports a sketch or a flat face as SVG or DXF, at true size, for a laser cutter or a
-CNC router ([exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/)). In the view, hidden edges can be drawn
+**What there is instead:** Swarf exports a sketch or a flat face as SVG or DXF, at true size, for a laser or vinyl
+cutter
+([exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/#for-laser-and-vinyl-cutters-svg-or-dxf)). In the view, hidden edges can be drawn
 dashed, and [measuring](/swarf/start/the-window/#measuring) gives sizes.
 
-**When:** not planned. Neither 1.0 nor the work planned after it includes drawings.
+**When:** after 1.0.
 
 ## Assemblies
 
@@ -30,15 +31,15 @@ dashed, and [measuring](/swarf/start/the-window/#measuring) gives sizes.
 as components you can reuse.
 
 **Why not yet:** one part has to be right first. Assemblies are planned with joints, each linking two parts and leaving
-them a set freedom (turning, sliding and so on), and they need a solver for those joints from Kerf, the kernel Swarf is
-built on, which has been asked for and doesn't exist yet.
+them a set freedom (turning, sliding and so on). Parts joined in a closed loop, such as a lid with two hinges, will also
+need a solver for those joints from Kerf, the kernel Swarf is built on.
 
 **What there is instead:** one graph can hold several bodies. **Place against** puts one part on a face of another,
 flush with it or with their axes in line, and keeps it there when the other changes; **Check fit** finds where parts
 overlap or are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view pulls the
 bodies apart to look at.
 
-**When:** after 1.0, once one part is right.
+**When:** soon after 1.0, once one part is right.
 
 ## Relief from an image
 
@@ -71,10 +72,10 @@ one has used it with VoiceOver, Narrator or Orca on a real window.
 
 ## Not done yet, planned before 1.0
 
-These are on the way, but aren't in Swarf yet:
+Among the things on the way, but not in Swarf yet:
 
-- **A signed installer for Windows, and signed and notarised packages for macOS**, so that neither warns the first
-  time ([download](/swarf/download/#before-10)).
+- **A signed installer for Windows**, so that Windows doesn't warn the first time
+  ([download](/swarf/download/#before-10)). Swarf's macOS releases are already signed and notarised.
 - **The promise about files:** from 1.0, every later Swarf opens every file. Until then, a file saved by a preview may
   not open in every later version.
 - **The public web app**, open to everyone. Until then it's by invitation ([the web app](/swarf/download/web-app/)).
@@ -88,7 +89,8 @@ These are on the way, but aren't in Swarf yet:
 
 ## Planned after 1.0
 
-Besides assemblies and relief from an image, the roadmap names these for soon after 1.0, with no dates:
+Besides assemblies, relief from an image, 2D drawings and a screen reader in the browser, the roadmap names these for
+soon after 1.0, with no dates:
 
 - a fit profile for your printer;
 - a model's parameters as a customiser, then a page to share one;
@@ -103,8 +105,8 @@ Besides assemblies and relief from an image, the roadmap names these for soon af
 - curated hardware;
 - the basics for laser cutting.
 
-A 3D mouse is planned on Linux before 1.0. On Windows and macOS it waits on a decision, and has no place in the plan
-yet.
+A 3D mouse is planned on Linux before 1.0. On Windows and macOS it's on the roadmap's later list, once Swarf's own
+trial of it has been read over and the maker of the mice's terms checked.
 
 ## Not planned at all
 
@@ -119,12 +121,12 @@ Some things Swarf leaves out on purpose, so that it stays a small, clear tool fo
 - **A canvas of nodes and wires**, a scripting language of Swarf's own, or a ribbon, workbenches or modes. The graph is
   a list you read top to bottom, it can be a program when you need one, and it exports as C#.
 - **Accounts, cloud storage, licence keys, metered AI or paid export.** Your files are `.swarf` files on your own
-  computer.
+  computer. The web app's beta asks you to sign in only because it's by invitation.
 - **A vendor's catalogue** of parts.
 
 ## Not in the plan either way
 
-**Sheet metal** (flanges, bends and flat patterns) is neither planned nor ruled out: the roadmap doesn't mention it.
+**Sheet metal** (flanges, bends and flat patterns) is neither planned nor ruled out: Swarf's roadmap doesn't name it.
 
 If something you need isn't here, or you think it should be, write to
 [swarf@renegadedynamics.co.uk](mailto:swarf@renegadedynamics.co.uk).

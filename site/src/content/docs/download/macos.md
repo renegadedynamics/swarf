@@ -25,13 +25,12 @@ On the [releases page](https://github.com/renegadedynamics/swarf/releases), open
 | Apple silicon | `Swarf-osx-Setup.pkg` | `Swarf-osx-Portable.zip` |
 | Intel | `Swarf-osx-x64-Setup.pkg` | `Swarf-osx-x64-Portable.zip` |
 
-Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)). A link
-straight to the newest package comes when 1.0 is released.
+Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)).
 
-The Intel package is newer than the first release candidates: a release made before it existed has only the Apple
-silicon one. It has been tried only by the release's automatic checks, which start it through Rosetta, not yet on a real
-Intel Mac. On both kinds of Mac those checks can't see whether the 3D view draws, as the build machines have no OpenGL
-for it. If something is wrong, please [report it](/swarf/help/reporting-a-problem/).
+The Intel package comes from 0.2.0 on: 0.1 releases have only the Apple silicon one. It has been tried only by the
+release's automatic checks, which start it through Rosetta, not yet on a real Intel Mac. On both kinds of Mac those
+checks can't see whether the 3D view draws, as the build machines have no OpenGL for it. If something is wrong, please
+[report it](/swarf/help/reporting-a-problem/).
 
 ## Install
 
@@ -40,12 +39,12 @@ says more.
 
 ## If macOS won't open Swarf
 
-Swarf's Mac packages are meant to be signed and notarised, so that macOS can check them. That needs certificates that
-aren't in place yet; it's planned for 1.0. Until then a package may be unsigned, and then macOS's Gatekeeper refuses to
-open it at first, saying it "can't be opened" or that Apple "cannot check it for malicious software". If you downloaded
-it from Swarf's releases page, try to open it once, then open **System Settings**, **Privacy & Security**, and choose
-**Open Anyway** beside the message about Swarf. [Troubleshooting](/swarf/help/troubleshooting/#macos-wont-open-swarf)
-has the steps, and what to do on older versions of macOS.
+Swarf's macOS releases are signed and notarised, so that macOS can check them. A release candidate (marked
+**Pre-release** on the releases page) may not be, and then macOS's Gatekeeper refuses to open it at first, saying it
+"can't be opened" or that Apple "cannot check it for malicious software". If you downloaded it from Swarf's releases
+page, try to open it once, then open **System Settings**, **Privacy & Security**, and choose **Open Anyway** beside the
+message about Swarf. [Troubleshooting](/swarf/help/troubleshooting/#macos-wont-open-swarf) has the steps, and what to do
+on older versions of macOS.
 
 ## Afterwards
 

@@ -14,13 +14,11 @@ install.
 On the [releases page](https://github.com/renegadedynamics/swarf/releases), open the release you want and, under
 **Assets**, download `Swarf.AppImage`.
 
-Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)). A link
-straight to the newest AppImage comes when 1.0 is released.
+Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)).
 
-The AppImage is newer than the first release candidates: a release made before it existed doesn't have one. It has been
-tried only by the release's automatic checks, which start it under a virtual display and make sure it opens a graph,
-works it out and draws it, not yet by anyone on a real Linux desktop. If something is wrong, please
-[report it](/swarf/help/reporting-a-problem/).
+The AppImage comes from 0.2.0 on: 0.1 releases don't have one. It has been tried only by the release's automatic checks,
+which start it under a virtual display and make sure it opens a graph, works it out and draws it, not yet by anyone on a
+real Linux desktop. If something is wrong, please [report it](/swarf/help/reporting-a-problem/).
 
 ## Run it
 

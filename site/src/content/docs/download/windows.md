@@ -17,8 +17,7 @@ On the [releases page](https://github.com/renegadedynamics/swarf/releases), open
   to the Start menu.
 - **`Swarf-win-Portable.zip`**, if you'd rather not install: unzip it anywhere and run Swarf from the folder.
 
-Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)). A link
-straight to the newest installer comes when 1.0 is released.
+Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)).
 
 ## Install
 
