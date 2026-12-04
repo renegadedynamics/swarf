@@ -446,4 +446,107 @@ public sealed class KeyPointerTests
         session.Render();
         Assert.Equal(without, gl.Draws.Count);
     }
+
+    [Fact]
+    public void A_click_by_a_key_presses_the_toolbars_button_and_turns_the_view_cube_as_a_mouses_does()
+    {
+        var pressed = new List<string>();
+        _session.ToolbarClicked += pressed.Add;
+        _session.SetToolbar([new ToolbarItem("fillet", "Fillet"), new ToolbarItem("chamfer", "Chamfer")], new Vector3(0, 0, 5));
+        var (_, buttons) = _session.ToolbarLayout()!.Value;
+        _session.ShowKeyPointer();
+        Walk(_session, buttons[1].X + buttons[1].Width / 2, buttons[1].Y + buttons[1].Height / 2);
+        Assert.True(buttons[1].Contains(_session.PointerAt!.Value.X, _session.PointerAt!.Value.Y));
+        _session.KeyClick();
+        Assert.Equal(["chamfer"], pressed);
+
+        // A face of the view cube (a region with one part only), looked along, as a click there does.
+        var (left, top, side) = ViewCube.Rect(W, 1);
+        var face = (from dy in Enumerable.Range(0, side) from dx in Enumerable.Range(0, side)
+                    let r = ViewCube.Pick(_session.Camera, left + dx, top + dy, W, 1)
+                    where r is { } v && new[] { v.X, v.Y, v.Z }.Count(c => c != 0) == 1
+                    select (X: left + dx + 0.5, Y: top + dy + 0.5)).ElementAt(side);
+        var twin = Made(new ManualTime());
+        _session.HideKeyPointer();
+        _session.PointerMove(face.X, face.Y);
+        _session.ShowKeyPointer();
+        var (x, y) = _session.PointerAt!.Value;
+        _session.KeyClick();
+        twin.PointerDown(x, y, PointerButton.Left);
+        twin.PointerUp(x, y, PointerButton.Left, Modifiers.None);
+        Assert.Equal(twin.Destination, _session.Destination);
+        Assert.NotEqual(Made(new ManualTime()).Destination, _session.Destination);
+    }
+
+    [Fact]
+    public void A_click_by_a_key_on_something_a_sketch_can_grab_is_a_drop_without_moving_and_a_click_as_the_mouses()
+    {
+        var said = new List<string>();
+        _session.DrawingPlane = new System.Numerics.Plane(new Vector3(0, 0, 1), 0);
+        _session.CanGrab = _ => true;
+        _session.PlaneDropped += (_, moved, _) => said.Add(moved ? "dragged" : "dropped");
+        _session.PlaneClicked += (_, _) => said.Add("clicked");
+        _session.ShowKeyPointer();
+        _session.KeyClick();
+        Assert.Equal(["dropped", "clicked"], said);
+    }
+
+    [Fact]
+    public void Keys_leave_a_mouses_press_under_way_alone()
+    {
+        var picks = 0;
+        _session.Picked += (_, _) => picks++;
+        _session.ShowKeyPointer();
+        var at = _session.PointerAt!.Value;
+        _session.PointerDown(at.X, at.Y, PointerButton.Right);
+        Assert.False(_session.KeyClick());
+        Assert.Equal(0, _session.MoveKeyPointer(PointerWay.Left));
+        Assert.False(_session.StartKeyBox());
+        Assert.Null(_session.JumpToNext());
+        Assert.Equal(at, _session.PointerAt);
+        _session.PointerUp(at.X, at.Y, PointerButton.Right, Modifiers.None);
+        Assert.Equal(0, picks);
+        Assert.True(_session.KeyClick());
+    }
+
+    [Fact]
+    public void Jumps_and_picks_follow_an_exploded_items_place_and_the_picks_middle_too()
+    {
+        var offsets = new Dictionary<string, Vector3> { ["box"] = new(40, 0, 0) };
+        _session.Scene = new SceneModel([SceneItem.FromShape("box", new Box(30, 20, 10)), SceneItem.FromShape("other", new Box(5, 5, 5))], offsets);
+        _session.FitAll(animate: false);
+        _session.ShowKeyPointer();
+        var items = new HashSet<string>();
+        for (var i = 0; i < 60 && _session.JumpToNext() is { } e; i++)
+        {
+            var (x, y) = _session.PointerAt!.Value;
+            Assert.Equal(e, _session.PickAt(x, y, _session.Filter).Top?.Element);
+            items.Add(e.Item);
+        }
+
+        Assert.Equal(["box", "other"], items.Order(StringComparer.Ordinal));
+
+        _session.HideKeyPointer();
+        _session.PointerLeave();
+        _session.Highlighted = new HashSet<ElementRef> { new("box", ElementKind.Vertex, 0) };
+        _session.ShowKeyPointer();
+        var corner = _session.Camera.Project(_session.Scene.Find("box")!.Points[0] + offsets["box"], W, H)!.Value;
+        Assert.Equal(corner.X, _session.PointerAt!.Value.X, 0.01);
+        Assert.Equal(corner.Y, _session.PointerAt!.Value.Y, 0.01);
+    }
+
+    [Fact]
+    public void A_smaller_view_keeps_the_pointer_inside()
+    {
+        _session.ShowKeyPointer();
+        for (var i = 0; i < 100; i++)
+        {
+            _session.MoveKeyPointer(PointerWay.Right);
+        }
+
+        _session.Resize(400, 300, 1);
+        var (x, y) = _session.PointerAt!.Value;
+        Assert.InRange(x, 0, 399);
+        Assert.InRange(y, 0, 299);
+    }
 }

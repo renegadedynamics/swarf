@@ -104,9 +104,9 @@ public sealed partial class ViewerSession
     /// </summary>
     public double MoveKeyPointer(PointerWay way)
     {
-        if (!_keyPointer || _stack is not null)
+        if (!_keyPointer || _stack is not null || _button is not null)
         {
-            return 0;
+            return 0; // the list's own keys step it; a mouse's press holds the pointer where it is
         }
 
         var run = _pointerRun is { } last && last.Way == way && Now - last.Time <= PointerRepeat.TotalMilliseconds ? last.Run + 1 : 0;
@@ -135,9 +135,9 @@ public sealed partial class ViewerSession
     /// </summary>
     public bool KeyClick(Modifiers modifiers = Modifiers.None)
     {
-        if (!_keyPointer || PointerAt is not { } at)
+        if (!_keyPointer || PointerAt is not { } at || _button is not null)
         {
-            return false;
+            return false; // a mouse's press under way is the mouse's to finish
         }
 
         if (_stack is not null)
@@ -171,7 +171,7 @@ public sealed partial class ViewerSession
     /// </summary>
     public bool StartKeyBox()
     {
-        if (!_keyPointer || _stack is not null || PointerAt is not { } at || LeftDragIs?.Invoke() == LeftDrag.Tool)
+        if (!_keyPointer || _stack is not null || _button is not null || PointerAt is not { } at || LeftDragIs?.Invoke() == LeftDrag.Tool)
         {
             return false;
         }
@@ -234,7 +234,7 @@ public sealed partial class ViewerSession
     /// </summary>
     public ElementRef? JumpToNext()
     {
-        if (!_keyPointer || _stack is not null || PointerAt is not { } at)
+        if (!_keyPointer || _stack is not null || _keyBox is not null || _button is not null || PointerAt is not { } at)
         {
             return null;
         }
@@ -321,9 +321,9 @@ public sealed partial class ViewerSession
     {
         x = Math.Clamp(x, 0, Math.Max(0, Width - 1));
         y = Math.Clamp(y, 0, Math.Max(0, Height - 1));
-        if (_keyBox is not null || _button is not null)
+        if (_keyBox is not null)
         {
-            (_hoverX, _hoverY) = (x, y);
+            (_hoverX, _hoverY) = (x, y); // a box's corner: what's under it isn't hovered, as under a dragged box
             Request();
             return;
         }
