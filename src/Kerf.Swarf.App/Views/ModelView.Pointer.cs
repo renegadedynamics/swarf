@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -30,9 +32,37 @@ public sealed partial class ModelView
     /// <summary>Whether the window's keys are a Mac's (Cmd for Ctrl), set by the window: the words name the keys so.</summary>
     public Func<bool> IsMac { get; set; } = () => Ui.CommandIsCmd;
 
-    /// <summary>Whether the palette is open, set by the window: the focus going to it, opened over the view, doesn't put the
-    /// pointer away, as the palette gives the focus back to the view when it closes (unless its command moved it).</summary>
-    public Func<bool>? PaletteOpen { get; set; }
+    /// <summary>What owns an element that isn't the view's by its parents, set by the window: the palette's own controls,
+    /// owned while it's open by what opened it (its opener), so the palette opened over the view is the view's.</summary>
+    public Func<object, object?>? OwnerOf { get; set; }
+
+    /// <summary>
+    /// Whether the focus belongs to the view (C15's one rule for the keyboard pointer): the view itself or anything it owns,
+    /// found by ownership, never by a list of names. Up through each element's logical parent (else its visual one); a
+    /// popup's or a context menu's by what it's placed on (<c>PlacementTarget</c>); the palette's by its opener
+    /// (<see cref="OwnerOf"/>). So the view's own menu, its sketch's size box and a handle's typed value, and the palette
+    /// opened over it, are the view's; the graph, the inspector and the palette opened from either are not.
+    /// </summary>
+    public bool BelongsToView(object? focused)
+    {
+        var e = focused as StyledElement;
+        for (var steps = 0; e is not null && steps < 256; steps++)
+        {
+            if (ReferenceEquals(e, this))
+            {
+                return true;
+            }
+
+            e = OwnerOf?.Invoke(e) as StyledElement ?? e switch
+            {
+                ContextMenu { PlacementTarget: { } target } => target,
+                Avalonia.Controls.Primitives.Popup { PlacementTarget: { } target } => target,
+                _ => e.Parent ?? (e as Visual)?.GetVisualParent() as StyledElement,
+            };
+        }
+
+        return false;
+    }
 
     /// <summary>Whether a focused element is the view's surface itself, where the pointer's keys act: not one of the view's
     /// own buttons (Orthographic, a sketch tool), which keep Enter and Space for themselves.</summary>
@@ -42,14 +72,52 @@ public sealed partial class ModelView
     // element getting it, the view's surface losing it), once the change has settled, so a hop through somewhere on the way
     // (the palette's box closing as Tab leaves it) is over, the pointer is put away unless the focus is on the view's surface
     // or in the palette open over it (C15: Tab is never the pointer's, so it never traps the keyboard).
+    //
+    // The one rule (C15): the pointer stays out while the focus belongs to the view (BelongsToView). A change while the window
+    // isn't active (another window, a dialog, the platform's app switcher) is no maker leaving the view: it is let be, and
+    // the rule asked again when the window is active again.
     private void PointerFocusMoved(object? sender = null, FocusChangedEventArgs? e = null) =>
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(PointerFocusChecked, Avalonia.Threading.DispatcherPriority.Background);
+
+    private void PointerWindowActivated(object? sender, EventArgs e) => PointerFocusMoved();
+
+    private void PointerFocusChecked()
+    {
+        if (!Session.KeyPointer || _focusWindow is WindowBase { IsActive: false })
         {
-            if (Session.KeyPointer && !_viewer.IsFocused && PaletteOpen?.Invoke() != true)
-            {
-                PutPointerAway();
-            }
-        }, Avalonia.Threading.DispatcherPriority.Background);
+            return;
+        }
+
+        // The focus on nothing in this window is no move by the maker to somewhere else: it is what another window taking the
+        // keyboard leaves where the platform doesn't say the window is inactive (the headless one, which never does). The next
+        // change, or the window active again, decides.
+        if (_focusWindow?.FocusManager?.GetFocusedElement() is not { } focused)
+        {
+            return;
+        }
+
+        if (!BelongsToView(focused))
+        {
+            PutPointerAway();
+        }
+        else
+        {
+            ShowStatus(); // whether its keys act here (the surface) or wait for it
+        }
+    }
+
+    /// <summary>The view's menu at the keyboard pointer while it's out (the Menu key, Shift+F10), for what's under it, as a
+    /// right-click there would open it. False with the pointer away.</summary>
+    public bool MenuAtPointer()
+    {
+        if (!Session.KeyPointer || Session.PointerAt is not { } at)
+        {
+            return false;
+        }
+
+        Menu(Session.PickAt(at.X, at.Y, ElementKinds.All), at.X, at.Y);
+        return true;
+    }
 
     // The pointer put away, and said so.
     private void PutPointerAway()
@@ -305,7 +373,10 @@ public sealed partial class ModelView
         var list = Keys.Of("view.list-under");
         var enter = EnterWithoutPointer?.Invoke() is { } means ? $"Enter clicks at the pointer; Esc, then Enter, {means}" : "Enter clicks at the pointer (Shift+Enter adds)";
         var extras = string.Join(", ", new[] { box is null ? null : $"{box} draws a box", jump is null ? null : $"{jump} jumps", list is null ? null : $"{list} lists what's under it" }.OfType<string>());
-        parts.Insert(0, $"Keyboard pointer: the arrows move it (the view turns by them again once it's away), {enter}{(extras.Length > 0 ? $", {extras}" : "")}, Esc puts it away" +
+        // Its keys act on the view's surface alone: with one of the view's own controls focused (a button in its bar, a box
+        // being typed in), which keeps the pointer out, they're said to wait for it.
+        var waiting = _focusWindow?.FocusManager?.GetFocusedElement() is { } focused && !IsSurface(focused) ? " (its keys act with the view itself focused)" : "";
+        parts.Insert(0, $"Keyboard pointer{waiting}: the arrows move it (the view turns by them again once it's away), {enter}{(extras.Length > 0 ? $", {extras}" : "")}, Esc puts it away" +
                         (PointerWords() is { } now ? $". {now}" : ""));
     }
 }

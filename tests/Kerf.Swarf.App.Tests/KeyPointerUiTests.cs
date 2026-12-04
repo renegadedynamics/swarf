@@ -497,16 +497,22 @@ public sealed class KeyPointerUiTests
         Assert.False(view.Model.Session.KeyPointer);
         Assert.Contains("Keyboard pointer away", heard);
 
-        // To one of the view's own buttons: away too, and Enter presses the button, never a click at the pointer.
+        // To one of the view's own buttons: the view's still, so the pointer stays out, but its keys act only on the surface
+        // (Enter presses the button, never a click at the pointer), and the status line says so.
         FocusView(view);
         await Press(window, view, Key.K);
         var button = view.Model.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Focusable && b.IsEffectivelyEnabled);
         button.Focus();
         await Settle(view);
-        Assert.False(view.Model.Session.KeyPointer);
+        await Settle(view);
+        Assert.True(view.Model.Session.KeyPointer);
+        Assert.Contains("its keys act with the view itself focused", Status(view), StringComparison.Ordinal);
         var picks = view.Store.State.Picked.Count;
+        var at = view.Model.Session.PointerAt;
         await Press(window, view, Key.Enter, RawInputModifiers.Control);
+        await Press(window, view, Key.Down);
         Assert.Equal(picks, view.Store.State.Picked.Count);
+        Assert.Equal(at, view.Model.Session.PointerAt);
         window.Close();
     }
 
@@ -579,6 +585,12 @@ public sealed class KeyPointerUiTests
         await Press(window, view, Key.Up);
         Assert.Equal(at, s.PointerAt);
         Assert.Equal(Mm(11), view.Store.State.Graph[extrusion.Id].Arguments.GetValueOrDefault("distance"));
+
+        // Tab: its value typed in a box at the handle, the view's own: the pointer stays out.
+        await Press(window, view, Key.Tab);
+        await Settle(view);
+        Assert.True(view.Model.HandleEntryFocused);
+        Assert.True(s.KeyPointer);
         window.Close();
     }
 
@@ -846,6 +858,105 @@ public sealed class KeyPointerUiTests
         await Settle(view);
         Assert.True(view.Model.IsSurface(Focused(view)), $"focus on {Focused(view)?.GetType().Name}");
         Assert.True(view.Model.Session.KeyPointer);
+        window.Close();
+    }
+
+    // ----- The one rule: the pointer stays out while the focus belongs to the view (its own menu, boxes, the palette over it)
+
+    [AvaloniaFact]
+    public async Task The_menu_key_opens_the_views_menu_at_the_pointer_for_what_is_under_it_and_the_pointer_stays_out()
+    {
+        var (window, view, plate) = await Plate();
+        var s = view.Model.Session;
+        await Press(window, view, Key.K);
+        var item = s.Scene.Find(plate.Id.Value)!;
+        await Walk(window, view, At(view, new Vector3(item.Bounds.Centre.X, item.Bounds.Centre.Y, item.Bounds.Max.Z)));
+        var at = s.PointerAt!.Value;
+        var under = s.PickAt(at.X, at.Y, s.Filter).Top!.Value.Element;
+        window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+        window.KeyRelease(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+        await Settle(view);
+        await Settle(view);
+        Assert.True(view.OpenMenu?.IsOpen);
+        Assert.Equal([under], Picks(view)); // what's under the pointer, picked first, as a right-click there does
+        Assert.True(s.KeyPointer);
+        view.OpenMenu!.Close();
+        await Settle(view);
+        await Settle(view);
+        Assert.True(view.Model.IsSurface(Focused(view)));
+        Assert.True(s.KeyPointer);
+        Assert.Equal(at, s.PointerAt);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_size_typed_while_drawing_with_the_pointer_keeps_it_out()
+    {
+        var (window, view) = Open();
+        var sketch = SketchNodes.Create("");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(st => SketchCommands.Enter(st, sketch.Id));
+        await Settle(view);
+        var s = view.Model.Session;
+        s.Resize(1000, 800, 1);
+        s.LookAlong(new Vector3(0, 0, -1), animate: false);
+        s.Fit(new Bounds(new(-5, -15, 0), new(35, 15, 0)), animate: false);
+        view.Store.Dispatch(st => SketchCommands.Tool(st, SketchTool.Line));
+        await Settle(view);
+        FocusView(view);
+        await Press(window, view, Key.K);
+        await Press(window, view, Key.Enter); // the line's first point
+        Assert.Single(view.Store.State.Sketching!.Clicks);
+        window.KeyPress(Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5");
+        window.KeyTextInput("5");
+        window.KeyRelease(Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5");
+        await Settle(view);
+        await Settle(view);
+        Assert.True(view.Model.EntryFocused);
+        Assert.True(s.KeyPointer);
+        await Press(window, view, Key.Enter); // the size kept: the line drawn, and the next begun from its end
+        await Settle(view);
+        Assert.Contains("line ", SketchNodes.Text(view.Store.State.Graph.Nodes[0]).Text, StringComparison.Ordinal);
+        Assert.True(s.KeyPointer);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Another_window_taking_over_and_giving_back_leaves_the_pointer_out()
+    {
+        var (window, view, plate) = await Plate();
+        var s = view.Model.Session;
+        await Press(window, view, Key.K);
+        var (window2, _, _) = await Plate(same: plate); // shown, it is the active window now
+        await Settle(view);
+        await Settle(view);
+        Assert.True(s.KeyPointer);
+        window.Activate();
+        await Settle(view);
+        await Settle(view);
+        Assert.True(s.KeyPointer);
+        Assert.True(view.Model.IsSurface(Focused(view)));
+
+        // A hop to a control outside the view still puts it away.
+        view.Graph.Focus();
+        await Settle(view);
+        await Settle(view);
+        Assert.False(s.KeyPointer);
+        window2.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task What_belongs_to_the_view_is_found_by_ownership()
+    {
+        var (window, view, _) = await Plate();
+        var m = view.Model;
+        Assert.True(m.BelongsToView(view.GetVisualDescendants().OfType<Viewer.Desktop.DesktopViewer>().Single()));
+        Assert.True(m.BelongsToView(m.GetVisualDescendants().OfType<Button>().First()));
+        Assert.False(m.BelongsToView(view.Graph));
+        Assert.False(m.BelongsToView(null));
+        var search = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "PaletteSearch");
+        Assert.False(m.BelongsToView(search)); // the palette closed: no one's opener
         window.Close();
     }
 }

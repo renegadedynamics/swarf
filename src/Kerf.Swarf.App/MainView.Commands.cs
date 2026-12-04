@@ -635,7 +635,15 @@ public sealed partial class MainView
         // leaves a key marked held, so a press longer after its last than that isn't a repeat.
         var now = _clock.GetTimestamp();
         var repeat = _held.TryGetValue(e.Key, out var last) && _clock.GetElapsedTime(last, now) < HeldRepeat;
-        _held[e.Key] = now;
+        // A key pressed with Cmd isn't kept: macOS sends no key-up for a key let go while Cmd is held.
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+        {
+            _held.Remove(e.Key);
+        }
+        else
+        {
+            _held[e.Key] = now;
+        }
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
         // What the maker's own layout prints on a figure or a punctuation key, learnt again at each press; where a label

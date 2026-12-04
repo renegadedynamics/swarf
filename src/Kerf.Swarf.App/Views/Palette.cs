@@ -120,11 +120,10 @@ public sealed class Palette : UserControl
         _search.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             // Closing after the focus has settled, so a click on a result still lands on it; the focus has gone where it
-            // went (Tab, a click elsewhere), so nothing is handed back.
+            // went (Tab, a click elsewhere), so nothing is handed back (no Done).
             if (!IsKeyboardFocusWithin)
             {
                 Close();
-                Opener = null;
             }
         });
         // Every focus change in the window, to know what had the focus last outside the palette.
@@ -472,6 +471,9 @@ public sealed class Palette : UserControl
     public bool MovedFocus { get; private set; }
 
     // Whether an element is the palette's own (its search box, its list of results).
+    /// <summary>Whether an element is the palette's own (its box, its list of results).</summary>
+    public bool Owns(object? element) => element is IInputElement input && Within(input);
+
     private bool Within(IInputElement? element) =>
         element is Visual v && (ReferenceEquals(v, _search) || ReferenceEquals(v, _results) ||
                                 v.GetVisualAncestors().Any(a => ReferenceEquals(a, _search) || ReferenceEquals(a, _results)));

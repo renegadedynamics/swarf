@@ -4284,13 +4284,16 @@ written inline in an argument.
       Onshape's Select other steps with its key.
     - **Esc's order** gains the pointer: a box by keys, then the list under the pointer, then the pointer, then (as before)
       choosing, sketch mode, the picks and focus. Tab is never the pointer's: it leaves the view, so it never traps the
-      keyboard (WCAG 2.1's 2.1.2). **The pointer goes away when the focus leaves the view's surface** (the design; the
-      directing session's ruling on piece B's review, 4 December 2026), to a control of the view's own too (Orthographic, a
-      sketch tool, which keep Enter and Space): its keys act only on the surface itself. **The palette is the one
-      exception**: the focus in the palette open over the view keeps the pointer out. The pointer follows the window's own
-      focus changes by construction (every element getting the focus, the surface losing it), each checked once the change
-      has settled, so every way out of the palette (a choice, Esc, Tab, Shift+Tab, a click elsewhere, a command that fails)
-      ends with the pointer out only if the focus is back on the surface. **The palette gives the focus back to its
+      keyboard (WCAG 2.1's 2.1.2). **The one rule** (the directing session's ruling, 4 December 2026): **the keyboard pointer stays out while the
+      focus belongs to the view (the view itself or anything it owns, by ownership: a control's parents, a popup's or a
+      menu's placement target, the palette's opener) and goes the moment the focus settles anywhere else in the active
+      window** (`ModelView.BelongsToView`; a change while the window isn't active, or to no focus at all, is let be, and the
+      rule asked again on activation). So its own menu, its sketch's size box, a handle's typed value and the palette
+      opened over it keep it out; the graph, the inspector and the palette opened from either put it away; its keys act
+      only on the surface itself, the status line saying they wait when another of the view's controls has the focus. The
+      Menu key and Shift+F10 open the view's menu at the pointer, for what's under it, as a right-click there would.
+      Every way out of the palette (a choice, Esc, Tab, Shift+Tab, a click elsewhere, a command that fails) ends with the
+      pointer out only if the focus is back with the view. **The palette gives the focus back to its
       opener** as it closes by a choice or Esc, as a dialog does (the ruling): the opener is what had the focus just
       before the palette's box got it, by any route (a key, a click, Tab), forgotten as it closes (`Palette.Opener`); a
       command that moved the focus on purpose (a box to type a name in) keeps it there (`Palette.MovedFocus`); an opener

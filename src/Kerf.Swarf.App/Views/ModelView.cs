@@ -438,10 +438,19 @@ public sealed partial class ModelView : UserControl
         {
             _focusWindow = TopLevel.GetTopLevel(this);
             _focusWindow?.AddHandler(GotFocusEvent, PointerFocusMoved, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+            if (_focusWindow is WindowBase window)
+            {
+                window.Activated += PointerWindowActivated;
+            }
         };
         DetachedFromVisualTree += (_, _) =>
         {
             _focusWindow?.RemoveHandler(GotFocusEvent, PointerFocusMoved);
+            if (_focusWindow is WindowBase window)
+            {
+                window.Activated -= PointerWindowActivated;
+            }
+
             _focusWindow = null;
         };
         Session.Failed += _ => ShowStatus();

@@ -64,7 +64,7 @@ public sealed partial class MainView : UserControl
         Model.EnterWithoutPointer = EnterWithoutPointer;
         _clock = time ?? TimeProvider.System;
         _palette = new Palette(PaletteItems, () => Preferences);
-        Model.PaletteOpen = () => _palette.IsOpen;
+        Model.OwnerOf = e => _palette.IsOpen && _palette.Owns(e) ? _palette.Opener : null;
         Model.IsMac = () => Platform == KeyPlatform.Mac;
         ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
         // The focus back where it was as the palette opened, as a dialog gives it back to its opener (the keyboard pointer's
