@@ -215,8 +215,8 @@ public static partial class BuiltIn
             // asks every time, C28) is the maker's, Millimetres included, and not warned of. A file can tell the two apart.
             Default = null,
             Optional = true,
-            Documentation = "The unit an STL's numbers are in. STL says none, so Import… asks every time; not given (a document from before " +
-                            "it asked, or an import where no one could be asked without units), it is read as millimetres and warned of. Its " +
+            Documentation = "The unit an STL's numbers are in. STL says none, so Import… asks every time; not given (an import where no one " +
+                            "could be asked, without units), it is read as millimetres and warned of. Its " +
                             "size is shown, so a part 25.4 times too small was made in inches. A 3MF says its own unit, which is used.",
         };
 

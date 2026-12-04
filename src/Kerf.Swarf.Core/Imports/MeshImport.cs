@@ -102,7 +102,7 @@ public static class MeshImport
 
     /// <summary>
     /// A mesh of an STL file's triangles, in a unit by key, or the file's error. With no unit (null: none was given, as
-    /// where no one could be asked, or a document from before every import asked), it is read in millimetres and warned
+    /// where no one could be asked), it is read in millimetres and warned
     /// of (<c>swarf.mesh-unit-assumed</c>), never guessed from its size, so the same file always reads the same way (C28).
     /// </summary>
     public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, string? unit, CancellationToken cancellationToken = default)

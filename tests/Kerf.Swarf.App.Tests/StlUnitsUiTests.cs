@@ -260,13 +260,13 @@ public sealed class StlUnitsUiTests
     }
 
     [AvaloniaFact]
-    public async Task An_older_document_opens_in_millimetres_with_its_warning_its_unit_shown_not_given_until_chosen()
+    public async Task A_document_whose_STL_unit_nobody_gave_warns_shows_Not_given_and_Millimetres_chosen_ends_the_warning()
     {
-        var node = Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("tet.stl", Tetrahedron(10)))),
-                               ("unit", new Literal(new ChoiceValue("mm"))));
-        var older = GraphFile.Write(Graph.Of(node)).Replace($"\"draft\": {GraphFile.Draft}", $"\"draft\": {GraphFile.EarlierDraft}", StringComparison.Ordinal);
+        // As the command line or an assistant leaves it without units.
+        var node = Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("tet.stl", Tetrahedron(10)))));
+        var older = GraphFile.Write(Graph.Of(node));
         var (window, view) = Open();
-        _files.ToOpen = ("old.swarf", Encoding.UTF8.GetBytes(older));
+        _files.ToOpen = ("unset.swarf", Encoding.UTF8.GetBytes(older));
         await view.OpenAsync();
         await Settle(window, view);
         var id = view.Store.State.Graph.Nodes[0].Id;

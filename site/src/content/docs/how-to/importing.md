@@ -54,8 +54,7 @@ the focus, and Esc cancels; a screen reader hears the question with its answers.
 To change it later, choose another **Unit** in the inspector (Metres too): an ordinary edit, which one undo puts back. A
 file chosen again with **Choose file…** keeps the node's unit.
 
-A mesh whose unit nobody gave (a document from before Swarf asked, or one imported from the command line or by an
-assistant without `units`) is read as millimetres, its Unit shows **Not given**, and it warns "STL has no unit; … is
+A mesh whose unit nobody gave (one imported from the command line or by an assistant without `units`) is read as millimetres, its Unit shows **Not given**, and it warns "STL has no unit; … is
 read as millimetres. Give `units` to be sure." (`swarf.mesh-unit-assumed`) until a unit is chosen, Millimetres
 included. A 3MF says its own unit, so nothing is asked.
 

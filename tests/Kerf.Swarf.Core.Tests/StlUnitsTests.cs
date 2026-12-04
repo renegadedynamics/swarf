@@ -20,7 +20,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// An STL's unit (C28; the owner's ruling of 2 December 2026): given, the mesh is read in it, Millimetres included, and not
 /// warned of; not given, it is read as millimetres with <c>swarf.mesh-unit-assumed</c> in the owner's words. The scale is
 /// Kerf's, as it reads the file, so the mesh's numbers are the file's times the unit's size; the exported code reads the
-/// same way; a draft 35 file's Millimetres, written in whether or not anyone chose it, is read as not given; and the guess
+/// same way; the file keeps Millimetres given apart from none given, and refuses another draft as D16 says; and the guess
 /// an import offers first, with why.
 /// </summary>
 public sealed class StlUnitsTests
@@ -250,25 +250,6 @@ public sealed class StlUnitsTests
     private static string? UnitOf(Graphs.Node node) => (node.Arguments.GetValueOrDefault("unit") as Literal)?.Value is ChoiceValue c ? c.Choice : null;
 
     [Fact]
-    public void A_draft_35_files_Millimetres_written_in_unchosen_is_read_as_not_given_and_any_other_unit_kept()
-    {
-        var text = GraphFile.Write(Meshes("mm", "in"));
-        Assert.Contains($"\"draft\": {GraphFile.Draft}", text, StringComparison.Ordinal);
-        var older = text.Replace($"\"draft\": {GraphFile.Draft}", $"\"draft\": {GraphFile.EarlierDraft}", StringComparison.Ordinal);
-        var read = GraphFile.Read(older);
-        Assert.Null(UnitOf(read.Nodes[0]));
-        Assert.Equal("in", UnitOf(read.Functions[0].Body[0]));
-        // And in a function's body: draft 35's Millimetres there too.
-        var inner = GraphFile.Read(GraphFile.Write(Meshes("cm", "mm")).Replace($"\"draft\": {GraphFile.Draft}", $"\"draft\": {GraphFile.EarlierDraft}", StringComparison.Ordinal));
-        Assert.Equal("cm", UnitOf(inner.Nodes[0]));
-        Assert.Null(UnitOf(inner.Functions[0].Body[0]));
-        // Written again, it is this draft's, with no unit where none was chosen.
-        var again = GraphFile.Write(read);
-        Assert.Contains($"\"draft\": {GraphFile.Draft}", again, StringComparison.Ordinal);
-        Assert.Null(UnitOf(GraphFile.Read(again).Nodes[0]));
-    }
-
-    [Fact]
     public void This_drafts_Millimetres_is_the_makers_and_is_kept()
     {
         var read = GraphFile.Read(GraphFile.Write(Meshes("mm", "mm")));
@@ -277,12 +258,31 @@ public sealed class StlUnitsTests
     }
 
     [Fact]
-    public async Task An_older_file_opens_as_it_did_in_millimetres_with_the_warning_it_had_and_no_other()
+    public void Written_and_read_none_given_stays_none_given()
     {
-        var older = GraphFile.Write(Meshes("mm", "in")).Replace($"\"draft\": {GraphFile.Draft}", $"\"draft\": {GraphFile.EarlierDraft}", StringComparison.Ordinal);
-        var graph = GraphFile.Read(older);
-        var mesh = Assert.IsType<MeshValue>((await new Evaluator { Caches = false }.Evaluate(graph, Token))[graph.Nodes[0].Id]);
-        Assert.Equal(new Vector3D(1, 2, 3), mesh.Health.Size);
-        Assert.Equal([MeshImport.UnitAssumed], mesh.Warnings.Select(w => w.Code));
+        var read = GraphFile.Read(GraphFile.Write(Meshes(null, "in")));
+        Assert.Null(UnitOf(read.Nodes[0]));
+        Assert.Equal("in", UnitOf(read.Functions[0].Body[0]));
+    }
+
+    [Fact]
+    public void A_draft_35_file_is_refused_as_another_development_builds_as_D16_says()
+    {
+        var older = GraphFile.Write(Meshes("mm", "in")).Replace($"\"draft\": {GraphFile.Draft}", "\"draft\": 35", StringComparison.Ordinal);
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(older));
+        Assert.StartsWith("This file was made by a development build of Swarf (format 4, draft 35)", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_released_format_3_file_naming_an_Import_mesh_with_no_unit_is_refused_by_format_3s_own_message()
+    {
+        // Swarf 0.1's files are format 3, which had no imports (they came with format 4). Whatever such a file names, it
+        // is refused before any node is read, with the message every format 3 file gets, never read with a unit guessed.
+        var json = """
+            { "format": "swarf", "version": 3,
+              "nodes": [ { "id": "a", "operation": "import.mesh", "version": 1, "arguments": {} } ] }
+            """;
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
+        Assert.Contains("format 3, made by an earlier Swarf", e.Message, StringComparison.Ordinal);
     }
 }

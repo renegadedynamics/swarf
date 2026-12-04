@@ -5651,9 +5651,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     of its numbers in millimetres, never of the file's numbers scaled afterwards. Choose file… keeps the node's unit.
   - **The exported C#** reads an STL through `ImportedStl(file, units: "in")`, the unit left out where the node has
     none, when the program reads millimetres and keeps `swarf.mesh-unit-assumed` in `Warned.Said` as it runs.
-  - **A document of draft 35** (before every import asked) opens as it did: its Import mesh's Millimetres, written in
-    whether or not anyone chose it, is read as not given, so it warns as it did; any other unit was chosen and is kept
-    (format-4.md, D16 and D19). Text with a byte-order mark or a
+  - **The file** is at draft 36 (format-4.md, D19), and a file of another draft is refused, as D16 says. A released
+    file (format 3, Swarf 0.1) holds no import, as imports came with format 4, and is refused by format 3's own message
+    as before. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*

@@ -1068,8 +1068,7 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   already, the last answer the next default. Where no one can be asked, an optional `units` argument, and without it
   millimetres with a warning (owner, 2 December 2026). *Built* (4 December 2026, `feat/stl-units`, draft 36): the
   question in the banner with the guess first and why, by keyboard and screen reader as every question; `--units` and
-  the `import` tool's `units`; `ImportedStl(file, units: …)` in the exported C#; a draft 35 document read as it opened
-  before (C28 has it in full).
+  the `import` tool's `units`; `ImportedStl(file, units: …)` in the exported C# (C28 has it in full).
 - **Sample models**, among them a **Gridfinity bin generator**, beside the examples Swarf ships.
 - **The website**, built on the guide's site: a landing page, downloads, an examples gallery, the Coming from… pages, the
   STEP export guides, and **What Swarf isn't (yet)**: 2D drawings, assemblies and relief from an image, each with why
