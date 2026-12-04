@@ -81,8 +81,9 @@ the maker can see at a glance what to look over:
 ### Front end 1: the command line and a skill
 
 - **`swarf`**, a command-line program, runs the assistant tools on a `.swarf` file: `swarf show model.swarf`,
-  `swarf add model.swarf "part.box" --after 3 --set length=40mm`, `swarf check`, `swarf render --row 7 --view iso
-  out.png`, `swarf ops`. Its output is plain text (or JSON with `--json`) that is easy for Claude to read.
+  `swarf add model.swarf part.box length=40mm --after 3`, `swarf check model.swarf`, `swarf render model.swarf 7 --view
+  iso --out out.png`, `swarf ops`. Its output is plain text that is easy for Claude to read. An option a command
+  doesn't take is refused, naming those it does.
 - **A Swarf skill** (`skills/swarf/`, installable in Claude Code) teaches the sheet model: rows and the row above,
   names and references, selectors and why they beat numbers, blocks, loops and functions, and the habit of checking
   and rendering after every few edits. Its list of operations comes from `swarf ops`, not from text copied into it.

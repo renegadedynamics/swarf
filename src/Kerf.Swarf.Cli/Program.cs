@@ -228,6 +228,12 @@ public static class Program
         }
     }
 
+    /// <summary>Whether a command takes an option (without its dashes); null for a command Swarf doesn't have. For the
+    /// test that runs every documented example's options through this check.</summary>
+    public static bool? Takes(string command, string option) =>
+        command is not ("ops" or "new") && !CommandNames.Contains(command) ? null
+        : Options.GetValueOrDefault(command, []).Contains(option, StringComparer.OrdinalIgnoreCase) || (option == "read-outside" && command is not ("ops" or "new"));
+
     /// <summary>The commands that open a document.</summary>
     private static readonly HashSet<string> CommandNames = new(StringComparer.Ordinal)
     {

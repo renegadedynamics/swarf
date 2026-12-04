@@ -94,6 +94,20 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task The_import_tools_words_tell_an_assistant_never_to_guess_an_STLs_units()
+    {
+        // A guessed unit looks exactly like the maker's answer, with no warning: the tool says to ask, as swarf mcp lists it.
+        await using var client = await StartSwarfMcp();
+        var import = (await client.ListToolsAsync(cancellationToken: Token)).Single(t => t.Name == "import");
+        var units = import.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("units").GetProperty("description").GetString()!;
+        foreach (var words in new[] { import.Description, units })
+        {
+            Assert.True(words.Contains("never guess", StringComparison.Ordinal) || words.Contains("never a guess", StringComparison.Ordinal), words);
+            Assert.DoesNotContain("judge", words, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public async Task The_import_tool_takes_units_for_an_STL_and_without_them_says_the_warning()
     {
         var stl = new System.Text.StringBuilder("solid t\n");
