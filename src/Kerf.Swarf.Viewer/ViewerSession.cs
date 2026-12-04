@@ -808,7 +808,8 @@ public sealed partial class ViewerSession
         }
 
         var sc = (float)Scale;
-        float rowWidth = 170 * sc, rowHeight = 24 * sc, gap = 2 * sc, pad = 4 * sc;
+        // Wider where the host gives each entry its measured words.
+        float rowWidth = (ElementWords is null ? 170 : 320) * sc, rowHeight = 24 * sc, gap = 2 * sc, pad = 4 * sc;
         var width = rowWidth + 2 * pad;
         var height = stack.Count * rowHeight + (stack.Count - 1) * gap + 2 * pad;
         var x = (float)Math.Clamp(_stackX + 16 * sc, 4 * sc, Math.Max(4 * sc, Width - width - 4 * sc));
@@ -817,8 +818,30 @@ public sealed partial class ViewerSession
         return (new PixelRect(x, y, width, height), rows);
     }
 
-    private static string Describe(Hit h) =>
-        $"{h.Element.Kind} {h.Element.Index}{(h.Visible ? "" : "  (hidden)")}";
+    private string Describe(Hit h) =>
+        $"{(ElementWords?.Invoke(h.Element) is { } words ? Capital(words) : $"{h.Element.Kind} {h.Element.Index}")}{(h.Visible ? "" : "  (hidden)")}";
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    /// <summary>A host command: an element in words ("face 3: flat, 40 × 30 mm"), for the list of what's under the pointer
+    /// (pick by keys, piece C: one source of words with the host's list and its screen reader); unset, its kind and number.</summary>
+    public Func<ElementRef, string?>? ElementWords { get; set; }
+
+    /// <summary>
+    /// Makes an element the hover, as the pointer over it would (a host's list moving among elements): highlighted and told
+    /// (<see cref="HoverChanged"/>); null lets it go. The pointer's next move finds what's under it again.
+    /// </summary>
+    public void HoverOn(ElementRef? element)
+    {
+        if (element is not { } e || _scene.Find(e.Item) is not { } item || e.Index < 0 || e.Index >= item.Count(e.Kind))
+        {
+            SetHover(PickResult.None, null);
+            return;
+        }
+
+        var hit = new Hit(e, item.BoundsOf(e.Kind, e.Index).Centre + _scene.OffsetOf(e.Item), 0, 0, true);
+        SetHover(new PickResult(hit, [hit]), null);
+    }
 
     private int? StackRowAt(double x, double y)
     {
@@ -1041,6 +1064,16 @@ public sealed partial class ViewerSession
 
         return result;
     }
+
+    /// <summary>Whether an element lies wholly beyond the section (cut away), so a click can't reach it: what a host's list
+    /// says beside it. False with no section, or where any of it is kept.</summary>
+    public bool CutAway(ElementRef e) =>
+        (_section is not null || _sectionBox is not null) && _scene.Find(e.Item) is { } item && e.Index >= 0 && e.Index < item.Count(e.Kind) &&
+        item.BoundsOf(e.Kind, e.Index).Moved(_scene.OffsetOf(e.Item)).Corners().All(p => !Kept(p));
+
+    /// <summary>What's under the pointer found again where it is (a host's list put away, which had lit an element of its
+    /// own): as after the scene or the camera changed under a still pointer.</summary>
+    public void FindHoverAgain() => RefreshHover();
 
     private bool Kept(Vector3 p) => (_section is not { } plane || plane.Keeps(p)) && (_sectionBox is not { } box || box.Planes.All(f => f.Keeps(p)));
 

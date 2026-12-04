@@ -118,6 +118,8 @@ public static class SwarfKeys
         R("K", View, "view.pointer", "Swarf's own: K for keyboard, beside the palette's Ctrl+K; none of the six programs picks by keys"),
         R("B", Pointer, "view.pointer-box", "Swarf's own: B for box"),
         R("J", Pointer, "view.pointer-jump", "Swarf's own: J for jump"),
+        // The list of faces, edges and vertices (pick by keys, piece C): the pointer's K with Shift, a list beside it.
+        R("Shift+K", View, "view.elements", "Swarf's own: the keyboard pointer's K with Shift, for the list of what it points at"),
         // The view's commands the key sets need (the roadmap's keys step 2; C15's common core, Views).
         R("Shift+1", View, "view.look-front", "Onshape, the one of the six whose view keys work in a browser"),
         R("Shift+2", View, "view.look-back", "Onshape"),
@@ -275,7 +277,7 @@ public static class SwarfKeys
         "check.model", "problems.toggle", "problems.next", "problems.previous", "problems.show",
         "view.fit", "view.expand-all", "view.collapse-all", "view.section-x", "view.section-y", "view.section-z", "view.section-box", "view.section-box-picks",
         "view.section-none", "view.grid", "view.origin", "view.bed", "view.bed-centred", "view.bed-corner", "view.bed-own", "view.back", "view.forward",
-        "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.ghost-look", "view.ghost-keep-colours", "view.focus", "view.list-under", "view.pointer", "view.pointer-box", "view.pointer-jump",
+        "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.ghost-look", "view.ghost-keep-colours", "view.focus", "view.list-under", "view.pointer", "view.pointer-box", "view.pointer-jump", "view.elements",
         "view.theme-light", "view.theme-dark", "view.theme-system",
         "view.look-front", "view.look-back", "view.look-left", "view.look-right", "view.look-top", "view.look-bottom", "view.look-isometric",
         "view.face-on", "view.fit-selection", "view.zoom-in", "view.zoom-out", "view.section-toggle", "view.choose", "view.hide-picked",

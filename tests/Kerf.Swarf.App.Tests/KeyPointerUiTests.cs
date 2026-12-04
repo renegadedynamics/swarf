@@ -403,7 +403,7 @@ public sealed class KeyPointerUiTests
         heard.Clear();
         await Press(window, view, Key.J);
         var landed = s.Hover.Top!.Value.Element;
-        Assert.Equal($"Pointer on {landed.Kind.ToString().ToLowerInvariant()} {landed.Index}", Assert.Single(heard, h => h.StartsWith("Pointer", StringComparison.Ordinal)));
+        Assert.StartsWith($"Pointer on {landed.Kind.ToString().ToLowerInvariant()} {landed.Index}: ", Assert.Single(heard, h => h.StartsWith("Pointer", StringComparison.Ordinal)), StringComparison.Ordinal);
         window.Close();
     }
 

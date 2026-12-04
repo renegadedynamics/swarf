@@ -62,7 +62,7 @@ public sealed class KeyPointerKeysTests
     }
 
     [Fact]
-    public void K_is_the_pointers_alone_and_Shift_K_is_free_everywhere_for_the_list()
+    public void K_is_the_pointers_alone_and_Shift_K_the_lists_alone_everywhere()
     {
         foreach (var set in KeySets.All)
         {
@@ -70,7 +70,8 @@ public sealed class KeyPointerKeysTests
             {
                 var table = KeyTable.For(place, set);
                 Assert.All(table.Rows.Where(r => r.Chord == K("K")), r => Assert.Equal("view.pointer", r.Command));
-                Assert.DoesNotContain(table.Rows, r => r.Chord == K("Shift+K"));
+                Assert.All(table.Rows.Where(r => r.Chord == K("Shift+K")), r => Assert.Equal("view.elements", r.Command));
+                Assert.Contains(table.Rows, r => r.Chord == K("Shift+K") && r.Command == "view.elements");
                 Assert.DoesNotContain(table.Rows, r => r.Chord == K("J") && r.Command != "view.pointer-jump");
             }
         }

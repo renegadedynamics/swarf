@@ -4369,6 +4369,43 @@ written inline in an argument.
     a press long after. `MouseByKeys` names the pointer's commands for picking, a box and the list. The sweep
     (`KeyPointerKeysTests`) over every set, head and platform, and the pointer's rows pressed on the UK, German and French
     layouts. Elements are said by kind and number ("face 3") until piece C's measured words.
+
+    *Done* (piece C, `feat/pick-by-keys-c`, 4 December 2026, *proposed* where the design left it open): **Shift+K**
+    (`view.elements`, "List the faces, edges and vertices") opens **the list of faces, edges and vertices** under the view,
+    the focus in it (`ElementsPanel`): by shape where several are shown, by **body** where a part has several (each named
+    as the bodies list names it, those hidden in the view left out), then **Faces**, **Edges** and **Vertices**, each
+    with its count, the (first body's) faces open to start with; each element a `ListRow` named by **its measured words**
+    (`Measuring.ElementWords`, C25's exact shape: "face 3: flat, 40 mm × 30 mm, facing up", "face 7: round, Ø12 mm",
+    "edge 2: line, 20 mm, along Z", "edge 4: circle, Ø12 mm", "arc, Ø12 mm, 9.42 mm long", "vertex 4: at (20, 15, 10) mm";
+    where Kerf can't measure one, its kind and why, never a number that might be wrong), ", picked" where it is; **Right**
+    opens a row (a heading's elements; a face's edges, an edge's faces and ends, a vertex's edges, from Kerf's topology,
+    `ShapeGraph`), **Left** folds it or goes to its heading, **Enter** picks the element alone and **Space** adds it or takes
+    it away, through the view's **one pick handler** (`ModelView.OnPicked`, which the mouse's click, the keyboard pointer and
+    the list all reach), so choosing a selector's edges, Model edge and the picks behave as a click; **Esc** closes it, the
+    focus back on the view. The row with the focus is **the view's hover** (`ViewerSession.HoverOn`). A box above finds by
+    kind, by **the kind of surface or curve** (flat, round, line, circle; no measuring, so quick among thousands) or by
+    number; sizes aren't searched, as every element would have to be measured. To a screen reader it is a list (`ListPeer`)
+    whose selection is the row with the focus. **Rows are made only as scrolled to** (a virtualising panel) and words worked
+    out only then, kept per shape: measured on this Mac, headless, a part of 300 bodies and 1,800 faces opened in 33 ms with
+    settling, End to its last row 22 ms, every face found at once (2,400 rows listed) in 51 ms, a screenful of rows made
+    each time. **The same words** name the
+    entries of the list under the pointer (`ViewerSession.ElementWords`) and the keyboard pointer's hover. Its kind in the
+    table of whose keys are whose is the problems list's (`AboutTheNode`, keeping the arrows, Enter, Space and Esc). The
+    script for the NVDA and VoiceOver sessions is `docs/accessibility-trial.md`. *Not done*: F and N acting on the row with
+    the focus (one-character keys act only with the view or the graph focused).
+    *Changed* (piece C's review, 4 December 2026, *proposed*): **a pick from the list is no click**: it records no click
+    point and leaves the last real one be, which Hole here uses only where the one face picked is the face clicked; a face
+    picked from the list alone goes to its centre (or asks for a click where the centre isn't on the face), as after a
+    box; the keyboard pointer's click keeps its real point. Where the filter takes away the row with the focus, the first
+    kind it allows opens with the focus on its first row, and why is said ("Only edges can be picked now"). **Only what the selection filter lets be picked is
+    listed** (and of an element's neighbours only those), the first such kind open to start with, built again when the
+    filter changes (choosing begins or ends), so Enter on a row is exactly a click. A flat face says **its holes** ("with a
+    hole", "with 2 holes"); **a mesh's elements** are said as Measure says them ("a mesh: its faces aren't measured one by
+    one"); where Kerf can't measure an element the row says "not measured: Kerf couldn't measure this face", **Kerf's own
+    reason its help**, never its name. Each element's row ends with **its place among its heading's rows** ("3 of 24"), as a
+    drawn list's places aren't told to a screen reader, numbering from 0 as Kerf does. **A peeled face, or one wholly cut
+    away by the section**, is listed (the list reaches what a click can't) and says so. Closing the list finds what's under
+    the pointer again.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
     focus; every command whose keys are all of one character is in the palette.
   - **The physical keys with three layouts**: UK, German and French written out as Windows gives them (Key, what a plain
@@ -5238,7 +5275,8 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
 - **The view** is drawn, not made of controls: it is one thing, "The view" (`ModelView.ViewName`), an image, which can
   take the focus, described (its help) by the words the bars already show (`ModelView.DescribeView`): in sketch mode
   the tool, what sketch mode says and how free the sketch is; what is picked, by kind ("2 faces and 1 edge picked",
-  `ModelView.PickedWords`); then the status line itself. **Not reachable, and known:** the model's faces, edges and
+  `ModelView.PickedWords`); then the status line itself. **Not reachable, and known** (*reached since*, pick by keys,
+  piece C: the list of faces, edges and vertices, C15): the model's faces, edges and
   vertices one by one, so picking, choosing in the view and drawing a sketch need a pointer. Making them navigable would
   take a peer of the view's own with a child for each element of the shown shape (Kerf's numbering, C17), kept in step
   with the scene, keys to move among them and pick, and words for each from the measuring (C25).

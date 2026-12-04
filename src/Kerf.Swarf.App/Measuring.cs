@@ -63,7 +63,7 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
 /// things' totals and the box round them; and with nothing picked the shape's overall size, volume and area. Every
 /// length is in the document's unit, with it.
 /// </summary>
-public static class Measuring
+public static partial class Measuring
 {
     /// <summary>How close two directions must be to count as parallel, in radians: far finer than a print shows, so a
     /// face drafted by a degree is never called parallel, coarser than Kerf's own rounding.</summary>
