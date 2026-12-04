@@ -205,8 +205,12 @@ public sealed class SketchPatternToolsTests
     public async Task The_step_of_a_row_is_never_grabbed_nor_snapped_to()
     {
         // The step line runs from the origin to (10, 0): a press there finds nothing of it.
-        var store = await Sketching("circle hole (30, 30) 3\nfix hole\npattern-line row of hole count 3 step (10, 0)");
+        var store = await Sketching("circle hole (30, 30) 3\nradius hole = 3 mm\npattern-line row of hole count 3 step (10, 0)");
         Assert.Null(SketchCommands.Grab(store.State, new Point2D(5, 0), 0.5));
-        Assert.DoesNotContain(SketchCommands.Points(SketchView.Of(store.State, store.State.Sketching!.Node)!), p => p.Reference.Contains("[step]", StringComparison.Ordinal));
+        var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
+        Assert.DoesNotContain(SketchCommands.Points(view), p => p.Reference.Contains("[step]", StringComparison.Ordinal));
+        // Nor is anything Swarf adds to hold the copies marked or listed as a constraint of the maker's.
+        Assert.DoesNotContain(view.Constraints, c => SketchDerived.IsOwn(c.Id));
+        Assert.DoesNotContain(view.Notes, n => n.Text is "Fix" or "On");
     }
 }
