@@ -2685,6 +2685,11 @@ document, undoable, and never a side effect of exporting.
   - **Embedded text is bounded as it is read:** the lines' length is counted as they are read and the document refused
     past what 32 MB could take (as text, or as base64), before any is decoded.
 
+  *Changed (4 December 2026, `feat/stl-units`, draft 36; conventions.md C28, the owner's ruling of 2 December 2026):*
+  `import.mesh`'s `unit` has no default. Every STL import asks it, so a new node holds the answer, `{"choice": "mm"}`
+  included; a node without `unit` is an STL whose unit nobody gave, read as millimetres and warned of. A file of
+  another draft is refused, as D16 says.
+
   *As built (23 November 2026, `import/reference-image-and-3mf`, draft 30; conventions.md C28, proposed):*
   - **3MF** is a kind of file `import.mesh` takes (`.3mf`), with no change to the node's form: its `unit` choice stays
     (STL's), unused for a 3MF, which says its own. A 3MF's bodies are the import's working, not the file's.
@@ -2827,7 +2832,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35; an STL's unit given only where chosen (`unit` on `import.mesh` with no default, D19's as changed on 4 December 2026) draft 36. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

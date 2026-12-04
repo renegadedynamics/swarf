@@ -82,6 +82,12 @@ public sealed partial class Inspector
         }
 
         var combo = new ComboBox { ItemsSource = items, SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Edit.{p.Name}" };
+        if (current is null && p.Optional)
+        {
+            // A choice that may be left out, and is (an STL's unit not given): the box says so, never claiming an option.
+            combo.PlaceholderText = "Not given";
+        }
+
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is ChoiceItem chosen && chosen != current)

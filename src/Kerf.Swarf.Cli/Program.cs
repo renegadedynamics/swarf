@@ -37,10 +37,11 @@ public static class Program
           swarf new FILE                       an empty graph
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
-          swarf import FILE SOURCE [--embed yes|no] [--after NODE] [--name NAME]
+          swarf import FILE SOURCE [--embed yes|no] [--after NODE] [--name NAME] [--units mm|cm|m|in] (--unit too)
                                                 STEP as solids, STL or 3MF as a mesh (with its health), SVG or DXF as a
                                                 sketch, PNG or JPEG as a reference image to draw over;
-                                                kept in the document up to 2 MB, by its path beside it beyond
+                                                kept in the document up to 2 MB, by its path beside it beyond;
+                                                an STL says no unit: without --units it is read as mm, with a warning
           swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
           swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
@@ -73,6 +74,7 @@ public static class Program
                                                 svg and dxf: a sketch, or a flat face of the node's result by number
 
         A document's files kept by path are read from inside its folder; add --read-outside yes to read those it keeps elsewhere.
+        An option a command doesn't take is refused, naming those it does.
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
         edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default.
@@ -150,6 +152,7 @@ public static class Program
 
         var command = args[0].ToLowerInvariant();
         var (positional, options) = Split(args.Skip(1));
+        Known(command, options);
         if (command == "ops")
         {
             return new AssistantTools(new FileWorkspace(Graph.Empty)).Operations(string.Join(' ', positional));
@@ -184,6 +187,61 @@ public static class Program
         return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
 
+    /// <summary>Each command's options (with --NAME VALUE), and --read-outside, which every command that opens a document
+    /// takes. A command not here takes none.</summary>
+    private static readonly Dictionary<string, string[]> Options = new(StringComparer.Ordinal)
+    {
+        ["add"] = ["after", "into", "name"],
+        ["import"] = ["embed", "after", "name", "units", "unit"],
+        ["render"] = ["out", "size", "view"],
+        ["export"] = ["out", "face", "node"],
+    };
+
+    /// <summary>
+    /// Refuses an option the command doesn't take, naming it and those it does: one ignored would do the command as
+    /// though it weren't given, with nothing said (<c>--unit in</c> read an STL in millimetres). Import's <c>--unit</c>
+    /// is another name for <c>--units</c>. A command Swarf doesn't have is left to say so itself.
+    /// </summary>
+    private static void Known(string command, Dictionary<string, string> options)
+    {
+        if (command is not ("ops" or "new") && !CommandNames.Contains(command))
+        {
+            return;
+        }
+
+        var known = Options.GetValueOrDefault(command, []).Concat(command is "ops" or "new" ? [] : ["read-outside"]).ToList();
+        if (options.Keys.FirstOrDefault(k => !known.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } unknown)
+        {
+            throw new UsageException($"swarf {command} has no option --{unknown}; " +
+                                     (known.Count == 0 ? "it takes none." : $"its options are {string.Join(", ", known.Where(k => k != "unit").Select(k => "--" + k))}.") +
+                                     " Nothing was done.");
+        }
+
+        if (options.Remove("unit", out var unit))
+        {
+            if (options.ContainsKey("units"))
+            {
+                throw new UsageException("Give --units once: --unit is another name for it. Nothing was imported.");
+            }
+
+            options["units"] = unit;
+        }
+    }
+
+    /// <summary>Whether a command takes an option (without its dashes); null for a command Swarf doesn't have. For the
+    /// test that runs every documented example's options through this check.</summary>
+    public static bool? Takes(string command, string option) =>
+        command is not ("ops" or "new") && !CommandNames.Contains(command) ? null
+        : Options.GetValueOrDefault(command, []).Contains(option, StringComparer.OrdinalIgnoreCase) || (option == "read-outside" && command is not ("ops" or "new"));
+
+    /// <summary>The commands that open a document.</summary>
+    private static readonly HashSet<string> CommandNames = new(StringComparer.Ordinal)
+    {
+        "show", "describe", "check", "print-check", "fit-check", "add", "set", "import", "remember", "name", "delete", "duplicate", "move", "parameter",
+        "suppress", "edit-in-place", "keep-as-copy", "settings", "table", "case", "function", "sketch", "sketch-add", "sketch-remove", "sketch-dimension",
+        "render", "export",
+    };
+
     private static async Task<string> Command(string command, AssistantTools tools, FileWorkspace workspace, List<string> rest, Dictionary<string, string> options) =>
         command switch
         {
@@ -196,7 +254,7 @@ public static class Program
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
             "import" => await tools.Import(Need(rest, 0, "a file to import"), Embed(options.GetValueOrDefault("embed")), options.GetValueOrDefault("after"),
-                                           options.GetValueOrDefault("name")).ConfigureAwait(false),
+                                           options.GetValueOrDefault("name"), options.GetValueOrDefault("units")).ConfigureAwait(false),
             "remember" => await tools.Remember(Need(rest, 0, "a node"), rest.Count > 1 ? rest[1] : null).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),

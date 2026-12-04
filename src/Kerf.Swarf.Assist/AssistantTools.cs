@@ -728,15 +728,25 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// SVG or DXF as a sketch, by its kind; the node after <paramref name="after"/> or at the end, named after the file, one
     /// undo step. Only that file is read, by the rules every import reads by (<see cref="ImportFiles.ReadAt"/>: an ordinary
     /// file of a kind Swarf imports, within its size), and nothing it names is followed. Kept in the document up to
-    /// <see cref="Importing.EmbedUpTo"/>, by path beyond, unless <paramref name="embed"/> says which.
+    /// <see cref="Importing.EmbedUpTo"/>, by path beyond, unless <paramref name="embed"/> says which. An STL's unit is
+    /// <paramref name="units"/> where given (mm, cm, m or in, by key or name); no one can be asked here, so without it the
+    /// mesh is read as millimetres and the reply says the warning (C28), never a guess from its size.
     /// </summary>
-    public async Task<string> Import(string path, bool? embed = null, string? after = null, string? name = null, CancellationToken cancellationToken = default)
+    public async Task<string> Import(string path, bool? embed = null, string? after = null, string? name = null, string? units = null,
+                                     CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
         var full = Path.GetFullPath(path);
         if (ImportFiles.OperationFor(full) is null)
         {
             throw new AssistException($"{full} isn't a kind of file Swarf imports ({ImportFiles.KindsSaid}); nothing was imported. (swarf.import-wrong-kind)");
+        }
+
+        // Refused before anything is read: a unit Swarf doesn't know, or one given for a file that says its own size.
+        var unit = units is null ? null : MeshImport.UnitKey(units) ?? units;
+        if (unit is not null && Importing.UnitsRefused(Path.GetFileName(full), unit) is { } wrongUnits)
+        {
+            throw new AssistException(wrongUnits);
         }
 
         var read = await Task.Run(() => ImportFiles.ReadAt(full, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -780,7 +790,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         Edit(s =>
         {
             var at = after is null ? null : (NodeId?)Addresses.Find(s.Graph, after);
-            var a = Importing.Import(s with { Selected = at ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : null), Editing = null }, Registry, file);
+            var a = Importing.Import(s with { Selected = at ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : null), Editing = null }, Registry, file, unit);
             if (ReferenceEquals(a.Graph, s.Graph) || a.Selected is not { } made || s.Graph.Find(made) is not null)
             {
                 throw new AssistException(a.Refusal ?? "Nothing was imported: Swarf couldn't add the node.");
