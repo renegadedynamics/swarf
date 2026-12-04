@@ -29,15 +29,91 @@ public static class MeshImport
         ("in", "Inches", 25.4, Unit.Inch),
     ];
 
-    /// <summary>A mesh of an STL file's triangles, in a unit by key, or the file's error.</summary>
-    public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken = default)
+    /// <summary>The warning that an STL's unit wasn't given, so it was read as millimetres (C28).</summary>
+    public const string UnitAssumed = "swarf.mesh-unit-assumed";
+
+    /// <summary>The units every STL import asks between, in the order offered (the owner's ruling of 2 December 2026):
+    /// metres stay the inspector's and the routes' alone, as no maker's printer takes a part made in them.</summary>
+    public static IReadOnlyList<string> Asked { get; } = ["mm", "in", "cm"];
+
+    /// <summary>The sizes a maker's part is likely to be, across its largest side, in millimetres: from a small part (3 mm)
+    /// to a metre. Only the guess offered first reads them; nothing is ever read in a unit nobody chose.</summary>
+    public const double LikelySmallest = 3, LikelyLargest = 1000;
+
+    /// <summary>The unit an STL import offers first, and why, in words that end a sentence.</summary>
+    public sealed record UnitGuess(string Key, string Why);
+
+    /// <summary>
+    /// The unit to offer first for an STL whose largest side, its numbers read as millimetres, is <paramref name="across"/>
+    /// (C28): the last unit chosen, where the part is a likely size in it; else the first of the others it is a likely size
+    /// in (millimetres, inches, centimetres); else the last chosen still, said as no unit making it a usual size. Only an
+    /// offer: the maker answers.
+    /// </summary>
+    /// <param name="across">The largest side of its box with its numbers taken as millimetres.</param>
+    /// <param name="last">The unit last chosen on this machine, by key; null (or one not asked) for millimetres.</param>
+    public static UnitGuess Guess(double across, string? last)
+    {
+        var first = last is not null && Asked.Contains(last) ? last : "mm";
+        double In(string key) => across * Units.First(u => u.Key == key).Millimetres;
+        static bool Likely(double mm) => mm is >= LikelySmallest and <= LikelyLargest;
+        var lastName = NameOf(first);
+        if (Likely(In(first)))
+        {
+            return new UnitGuess(first, $"About {Across(In(first))} across in {lastName}: a likely size.");
+        }
+
+        foreach (var key in Asked.Where(k => k != first))
+        {
+            if (Likely(In(key)))
+            {
+                return new UnitGuess(key, $"About {Across(In(first))} across in {lastName}, so likely {NameOf(key)} ({Across(In(key))}).");
+            }
+        }
+
+        return new UnitGuess(first, $"About {Across(In(first))} across in {lastName}, and no unit offered makes it a usual size: check it.");
+    }
+
+    /// <summary>A unit's name as a sentence has it: "inches".</summary>
+    public static string NameOf(string key) => Units.First(u => u.Key == key).Name.ToLowerInvariant();
+
+    /// <summary>A size across, rounded as a maker says it: "2 mm", "51 mm", "7.6 m".</summary>
+    private static string Across(double mm) => mm switch
+    {
+        >= 1000 => Invariant($"{mm / 1000:0.#} m"),
+        >= 10 => Invariant($"{mm:0} mm"),
+        >= 0.1 => Invariant($"{mm:0.#} mm"),
+        >= 0.0005 => Invariant($"{mm:0.###} mm"),
+        _ => "less than 0.001 mm",
+    };
+
+    /// <summary>
+    /// A unit as a caller gives it where no one can be asked (the command line's <c>--units</c>, the assistants'
+    /// <c>units</c>, the exported code's <c>units</c>): its key or its name, in any case (<c>in</c>, <c>Inches</c>); null
+    /// where it is neither, which the caller refuses, naming those there are.
+    /// </summary>
+    public static string? UnitKey(string text)
+    {
+        var given = text.Trim();
+        return Units.FirstOrDefault(u => string.Equals(u.Key, given, StringComparison.OrdinalIgnoreCase) || string.Equals(u.Name, given, StringComparison.OrdinalIgnoreCase)).Key;
+    }
+
+    /// <summary>The units a caller may give, for a refusal: "mm, cm, m or in".</summary>
+    public static string UnitKeysSaid => $"{string.Join(", ", Units.Take(Units.Count - 1).Select(u => u.Key))} or {Units[^1].Key}";
+
+    /// <summary>
+    /// A mesh of an STL file's triangles, in a unit by key, or the file's error. With no unit (null: none was given, as
+    /// where no one could be asked, or a document from before every import asked), it is read in millimetres and warned
+    /// of (<c>swarf.mesh-unit-assumed</c>), never guessed from its size, so the same file always reads the same way (C28).
+    /// </summary>
+    public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, string? unit, CancellationToken cancellationToken = default)
     {
         if (file.Name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase))
         {
             return ReadThreeMf(file, bytes, unit, cancellationToken);
         }
 
-        var u = Units.First(x => x.Key == unit);
+        var assumed = unit is null;
+        var u = Units.First(x => x.Key == (unit ?? "mm"));
         var notes = new List<Notice>();
         // Text that starts with a byte-order mark or a space before "solid" is text all the same: given to Kerf from "solid".
         var start = 0;
@@ -107,9 +183,9 @@ public static class MeshImport
             };
         }
 
-        var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
+        var said = assumed ? "millimetres, as STL says no unit and none was given (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
         var health = MeshHealth.Of(mesh, said, cancellationToken);
-        return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, unitAssumed: u.Key == "mm")] };
+        return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, unitAssumed: assumed)] };
     }
 
     /// <summary>
@@ -118,7 +194,7 @@ public static class MeshImport
     /// said by the body's name where there are several. The Unit chosen isn't used, as the file says its own, and that is said
     /// where one other than millimetres is chosen.
     /// </summary>
-    public static Value ReadThreeMf(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
+    public static Value ReadThreeMf(FileValue file, ReadOnlyMemory<byte> bytes, string? unit, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
     {
         ThreeMfModel model;
         try
@@ -131,7 +207,7 @@ public static class MeshImport
         }
 
         var notes = new List<Notice>(model.Notes);
-        if (unit != "mm")
+        if (unit is not (null or "mm"))
         {
             notes.Add(new Notice("swarf.import-3mf-unit-ignored",
                 $"A 3MF says its own unit, so the Unit chosen ({Units.First(u => u.Key == unit).Name}) isn't used; {file.Name} was read in {model.Unit}.")
@@ -372,10 +448,12 @@ public static class MeshImport
 
         if (unitAssumed)
         {
-            warnings.Add(new Notice("swarf.mesh-unit-assumed",
-                Invariant($"STL says no unit, so {name} is read as millimetres: {health.Size.X:0.###} × {health.Size.Y:0.###} × {health.Size.Z:0.###} mm."))
+            // The owner's words (C28, 2 December 2026), with the size, so a part 25.4 or 10 times wrong is plain to see.
+            warnings.Add(new Notice(UnitAssumed,
+                Invariant($"STL has no unit; {name} is read as millimetres ({health.Size.X:0.###} × {health.Size.Y:0.###} × {health.Size.Z:0.###} mm). Give `units` to be sure."))
             {
-                Try = "If that is 25.4 times too small, it was made in inches: choose Inches as its Unit in the inspector.",
+                Try = "Choose its Unit in the inspector (Millimetres too, if that is right, to say so); or give units (mm, cm, m or in) where it is " +
+                      "imported: swarf import … --units in, or the assistants' import tool's units.",
             });
         }
 

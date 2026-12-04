@@ -211,8 +211,13 @@ public static partial class BuiltIn
     private static Parameter MeshUnit() =>
         ChoiceOf("unit", "Unit", [.. MeshImport.Units.Select(u => new ChoiceOption(u.Key, u.Name))], "mm") with
         {
-            Documentation = "The unit an STL's numbers are in. STL says none: millimetres unless you know otherwise (its size is shown, so a part " +
-                            "25.4 times too small was made in inches). A 3MF says its own unit, which is used.",
+            // No default: an STL says no unit, so one not given is read as millimetres and warned of, and one given (Import…
+            // asks every time, C28) is the maker's, Millimetres included, and not warned of. A file can tell the two apart.
+            Default = null,
+            Optional = true,
+            Documentation = "The unit an STL's numbers are in. STL says none, so Import… asks every time; not given (a document from before " +
+                            "it asked, or an import where no one could be asked without units), it is read as millimetres and warned of. Its " +
+                            "size is shown, so a part 25.4 times too small was made in inches. A 3MF says its own unit, which is used.",
         };
 
     private static Operation ImportMesh() => new()
@@ -225,10 +230,15 @@ public static partial class BuiltIn
         Parameters = [FileInput("an STL file (.stl), binary or text, or a 3MF file (.3mf)"), MeshUnit()],
         Output = ValueKind.Mesh,
         Chain = Chain.None,
-        Evaluate = i => Imported(i, ImportMeshId, (file, bytes) => MeshImport.Read(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current)),
+        Evaluate = i => Imported(i, ImportMeshId, (file, bytes) =>
+            MeshImport.Read(file, bytes, i.All.Any(kv => kv.Key == "unit") ? i.Choice("unit") : null, Kerf.Cancellation.Current)),
+        // The unit as the node has it: given, written in (a driven one is a literal in each of its cases); not given, left
+        // out, so the program reads millimetres and keeps the same warning as it runs, as the node does.
         Export = e => e.Literal("file") is FileValue { Name: var name } file && name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase)
             ? ThreeMfCode(file)
-            : $"new SwarfMesh(Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit})).Value.SingleFace(), null, null)",
+            : e.Literal("unit") is ChoiceValue { Choice: var unit }
+                ? $"ImportedStl({e["file"]}, units: {Results.String(unit)})"
+                : $"ImportedStl({e["file"]})",
     };
 
     /// <summary>
@@ -569,6 +579,30 @@ public static partial class BuiltIn
 
     /// <summary>The C# helpers an import's export calls, written only where it calls one.</summary>
     public const string ImportsExportedCode = """
+
+            /// <summary>
+            /// An STL file's triangles as a mesh (Swarf's Import mesh), in the unit given: mm, cm, m or in. STL says none, so
+            /// without one it is read as millimetres, and Swarf's warning is kept, as Swarf gives it. Kerf scales the numbers
+            /// as it reads them, so the mesh's precision is worked out from the numbers in millimetres, as Swarf's are.
+            /// </summary>
+            private static SwarfMesh ImportedStl(byte[] file, string? units = null)
+            {
+                var unit = units switch
+                {
+                    null or "mm" => Unit.Millimeter,
+                    "cm" => Unit.Centimeter,
+                    "m" => Unit.Meter,
+                    "in" => Unit.Inch,
+                    _ => throw new Refused("swarf.mesh-unit-unknown", $"An STL's units are mm, cm, m or in, not \"{units}\"."),
+                };
+                var face = Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream(file), unit)).Value.SingleFace();
+                if (units is null)
+                {
+                    Warned.Add("swarf.mesh-unit-assumed", "STL has no unit; it is read as millimetres. Give `units` to be sure.");
+                }
+
+                return new SwarfMesh(face, null, null);
+            }
 
             /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP).</summary>
             private static Part ImportedStep(byte[] file) =>

@@ -143,13 +143,14 @@ public sealed class FileTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(34)]
     [InlineData(99)]
     public void Another_draft_is_refused_as_a_development_builds(int draft)
     {
         var json = $$"""{ "format": "swarf", "version": 4, "draft": {{draft}}, {{FileSettings.Json}} "nodes": [] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal(
-            $"This file was made by a development build of Swarf (format 4, draft {draft}); this build reads draft {GraphFile.Draft} only. " +
+            $"This file was made by a development build of Swarf (format 4, draft {draft}); this build reads drafts {GraphFile.EarlierDraft} and {GraphFile.Draft} only. " +
             "Open it in the build that made it.",
             e.Message);
     }

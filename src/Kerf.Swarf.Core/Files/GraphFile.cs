@@ -40,7 +40,16 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 35;
+    public const int Draft = 36;
+
+    /// <summary>
+    /// The one earlier draft this build still reads, converting it as it reads (owner, 2 December 2026: an older file opens
+    /// as it did): draft 35, before every STL import asked its unit. A new Import mesh then had Millimetres written in
+    /// whether or not anyone chose it, and was warned of as assumed either way; from draft 36 an STL's unit is given only
+    /// when it was chosen. So a draft 35 Millimetres is read as not given, which reads and warns as it did; any other unit
+    /// was chosen, and is kept. Files are always written at <see cref="Draft"/>.
+    /// </summary>
+    public const int EarlierDraft = 35;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -1015,19 +1024,37 @@ public static partial class GraphFile
             }
 
             var draft = Int(root, "draft", "the file");
-            if (draft != Draft)
+            if (draft != Draft && draft != EarlierDraft)
             {
                 throw new GraphFileException(
-                    $"This file was made by a development build of Swarf (format {Version}, draft {draft}); this build reads draft {Draft} only. " +
+                    $"This file was made by a development build of Swarf (format {Version}, draft {draft}); this build reads drafts {EarlierDraft} and {Draft} only. " +
                     "Open it in the build that made it.");
             }
 
             Fields(root, "the file", "format", "version", "draft", "settings", "tables", "nodes", "functions");
             var graph = Graph(root);
+            if (draft == EarlierDraft)
+            {
+                graph = FromEarlierDraft(graph);
+            }
+
             // What the file says, checked as a graph: by the same checks every save makes (GraphCheck).
             GraphCheck.Check(graph, registry);
             return graph;
         }
+    }
+
+    /// <summary>A graph of draft <see cref="EarlierDraft"/> as this draft has it: every Import mesh's Millimetres, written in
+    /// whether or not anyone chose it, read as not given (see <see cref="EarlierDraft"/>), in functions and blocks alike.</summary>
+    private static Graph FromEarlierDraft(Graph graph)
+    {
+        static ISchematiqList<Node> Unchosen(ISchematiqList<Node> nodes) =>
+            nodes.Select(n => (n.Operation == Operations.BuiltIn.ImportMeshId && n.Arguments.GetValueOrDefault("unit") is Literal { Value: ChoiceValue { Choice: "mm" } }
+                    ? n with { Arguments = n.Arguments.Remove("unit") }
+                    : n) with { Blocks = n.Blocks.Select(b => b with { Nodes = Unchosen(b.Nodes) }).ToSchematiqList() })
+                .ToSchematiqList();
+
+        return graph with { Nodes = Unchosen(graph.Nodes), Functions = graph.Functions.Select(f => f with { Body = Unchosen(f.Body) }).ToSchematiqList() };
     }
 
     /// <summary>The file's shape: each field where it should be, of the kind it should be, given once, and none other.
