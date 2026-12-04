@@ -224,9 +224,9 @@ public static partial class BuiltIn
                 MeshAsSolid = true,
                 Documentation = method switch
                 {
-                    "Add" => "The solid or sketch the tool is joined to.",
-                    "Subtract" => "The solid or sketch the tool is cut from.",
-                    _ => "One of the two; what they share is kept.",
+                    "Add" => "The solid or sketch the tool is joined to. A closed mesh is taken as the solid it bounds.",
+                    "Subtract" => "The solid or sketch the tool is cut from. A closed mesh is taken as the solid it bounds.",
+                    _ => "One of the two; what they share is kept. A closed mesh is taken as the solid it bounds.",
                 },
             },
             Shape("tool", "Tool") with
@@ -238,7 +238,7 @@ public static partial class BuiltIn
                     "Add" => "The shape joined to the target",
                     "Subtract" => "The shape cut from the target",
                     _ => "The other shape",
-                }) + ", of the target's kind, or a list of them (a pattern's copies, a loop's holes).",
+                }) + ", of the target's kind, or a list of them (a pattern's copies, a loop's holes). A closed mesh is taken as the solid it bounds.",
             },
         ],
         Output = ValueKind.Any,

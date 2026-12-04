@@ -306,7 +306,7 @@ public static partial class BuiltIn
         {
             OnlyWhen = new UsedWhen("result", [.. Combinations.Skip(1).Select(o => o.Key)]),
             MeshAsSolid = true,
-            Documentation = $"The solid the {made} is joined to, cut from or intersected with.",
+            Documentation = $"The solid the {made} is joined to, cut from or intersected with. A closed mesh is taken as the solid it bounds.",
         },
     ];
 
