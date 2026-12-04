@@ -4223,9 +4223,30 @@ written inline in an argument.
     The directing session's rulings (4 December 2026), *proposed* for the owner:
     - **B** (a box by keys) and **J** (jump to the next thing nearest) can be changed on the keys page; the arrows,
       Enter and Esc the pointer takes are fixed, as D6 fixes them in a list.
+    - **The pointer's keys are rows of the one table** (D1; the review of piece A, 4 December 2026), in a context of their
+      own, **the keyboard pointer**, active while it's out, ahead of sketching, the view and everywhere. **The keys sweep
+      refuses a clash with any context active at the same time** as the pointer (the view, sketching, everywhere), in
+      Swarf's own keys and in each set, so no key a maker has is hidden while the pointer is out but those listed here.
+      Each set gives a default that clashes with nothing: **as in Onshape, a box by keys is W**, as Onshape's B is
+      Parallel in a sketch (W is free in every context of the Onshape set, and none of the six programs studied binds a
+      box to a key); J and K are free in every set.
     - **The view's 15° turn waits for Esc** while the pointer is out, as the plain arrows are the pointer's; the status
-      line says so. Every other arrow chord keeps its settled meaning (Shift: 90°; Alt: roll and level; Ctrl and
-      Ctrl+Shift: pan, or the Onshape set's 5°).
+      line says so. Every other arrow chord keeps its settled meaning: Shift with them turns 90°; Alt+Left and Alt+Right
+      roll 15° and Alt+Up levels, Alt+Shift+Left and Alt+Shift+Right roll 90°, and Ctrl+Alt+Left and Ctrl+Alt+Right roll
+      where a head can't hold Alt+Left; Ctrl with them pans on Windows and Linux (the Onshape set's 5° turn); Ctrl+Shift with
+      them pans on every head and platform; and Alt+Down, Alt+Shift+Up and Down and Ctrl+Alt+Shift with any arrow say what
+      the arrows do. **While the list under the pointer is open**, its own keys (Up, Down, Home, End, Enter) are its, so
+      Home (Isometric view) waits until it closes; End is no key of the view's.
+    - **Enter, while the pointer is out** (*proposed* by the builder, the review of piece A, 4 December 2026, for the
+      directing session; not built until it is answered). Enter clicks at the pointer, and every other meaning Enter has
+      stays a key away: **Esc, then Enter**. Esc puts the pointer away first (its place in Esc's order is before
+      choosing), and Enter then keeps choosing's rule, finishes a spline, opens the one dimension selected, repeats the
+      last command or names the node, exactly as now; the status line says so whenever Enter would have meant one of
+      them ("Enter clicks at the pointer; Esc, then Enter, keeps the choice"). A spline is also finished by Enter on its
+      last point again, a click's own way. Weighed and not chosen: Enter keeping the choice where the pointer is over
+      nothing pickable (it would change meaning with a pixel's move, unseen); Space clicking (Alt+Space is the window's
+      menu on Windows and GNOME, and Ctrl+Space is fixed, so a box couldn't be toggled); a new key for keeping the choice
+      (one more to learn, and Done in choosing's bar is already a Tab away).
     - **Browsers' screen readers wait until after 1.0**: the browser head builds no accessibility tree (C26), and the only
       way is a hidden mirror of the list in the page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
 
@@ -4267,6 +4288,22 @@ written inline in an argument.
     - *Words* (glossary): **the keyboard pointer** (never "cursor mode", "crosshair mode" or "virtual mouse" where a maker
       reads it); **the list of faces, edges and vertices** (never "topology browser" or "selection view"); a pointer's
       **step**; **jump**.
+
+    *Changed* (the review of piece A, 4 December 2026, *proposed*):
+    - **A mouse's press under way** is the mouse's: the pointer won't come out, and none of its keys acts, until it is let
+      go. **The mouse ends a box by keys**, taking nothing: a move of the mouse or a press.
+    - **One rule says what a left press takes** (`LeftPressTakes`: the box of text, the level button, a section's handle,
+      a host's handle, a sketch's grab, the toolbar, the view cube, else the view), followed by the mouse's press, a box by
+      keys (which starts only where the press is the view's, as a dragged box does) and J.
+    - **J lands only where the hover is the element** and a press would be the view's, a face offering its four largest
+      triangles as seen, and works its places out afresh after any change of the camera, the view's size, the scene, the
+      filter or what's shown.
+    - **A held arrow's repeats are counted, not timed**: the host says a press is a repeat (a key-down with no key-up
+      between), so the speeding up is the same at any platform's repeat rate.
+    - **A new scale keeps the pointer over the same point of the model** (its device-independent place); a smaller view
+      keeps it inside; either way what's under it is found again, as after a box by keys. Brought out with the list under
+      the pointer open, it goes where the rule above says, the list keeping what it has stepped to.
+    - **The crosshair is drawn last**, over every other overlay (WCAG 2.1's 2.4.7).
 
     *Done* (piece A, `feat/pick-by-keys`, 4 December 2026): the session's pointer (`ViewerSession.Pointer.cs`), its
     crosshair drawn by the shared renderer (so the browser draws it too), the click and box by keys through the mouse's
