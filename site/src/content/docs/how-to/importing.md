@@ -31,6 +31,9 @@ millimetres, and the node's result says which it was ("motor.step, in inches, co
 is read as millimetres, with a warning. What isn't a solid (surfaces, curves) is left out and said, and an assembly's
 parts come in where it places them, as bodies of one result.
 
+To bring a part across from Fusion, Onshape, SOLIDWORKS or FreeCAD, export it there as STEP:
+[bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/) says how, and what stays behind.
+
 ## STL: a mesh, cut and joined as its solid
 
 An STL is triangles, and Swarf keeps it as a **mesh**: shown (the view's note says it is a mesh), moved and rotated to

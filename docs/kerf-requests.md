@@ -747,7 +747,8 @@ Kerf's codes (5, 6), and takes a failing selector step's number from Kerf (7), p
 
   It's deterministic, starts from the parts where they are (so a mechanism moves to its nearest solution, not a
   mirror image), and fast enough to drag a joint's value: a few dozen parts and joints at interactive rates.
-- **Why:** assemblies are Swarf's big feature for 0.3.0 ([assemblies.md](assemblies.md)), with Fusion-style joints
+- **Why:** assemblies come soon after Swarf's 1.0, once one part is right (owner, 4 December 2026; they were to be
+  0.3.0's big feature; [assemblies.md](assemblies.md)), with Fusion-style joints
   (owner, 19 November 2026). A chain of joints from the grounded part needs no solver: each joint places the next part
   directly, as build123d's `connect_to` does, and Swarf can do that with `Location` products alone. A **closed loop**
   can't be placed that way: a four-bar linkage, a scissor lift, a parallel gripper, a lid with two hinges and a stay,
@@ -772,7 +773,8 @@ Kerf's codes (5, 6), and takes a failing selector step's number from Kerf (7), p
   // the crank's angle at 200° can't close the loop: a failure naming the four joints.
   ```
 
-- *Raised 19 November 2026 (assemblies.md), for 0.3.0. Swarf places trees of joints itself until it comes, and refuses
+- *Raised 19 November 2026 (assemblies.md), for 0.3.0 (now soon after 1.0, owner, 4 December 2026). Swarf places
+  trees of joints itself until it comes, and refuses
   loops, naming the joints.*
 
 *Requests 15 to 26 were gathered on 21 November 2026 from the week's work (format 4's F11b and F12, the sketch tools,

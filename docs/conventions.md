@@ -4277,8 +4277,9 @@ written inline in an argument.
       last point again, through the app's own view (piece A); Enter's key and the status line's words (piece B: "Enter
       clicks at the pointer; Esc, then Enter, keeps the choice", finishes the spline, opens the dimension, repeats the last
       command or names the node, whichever Enter would do).
-    - **Browsers' screen readers wait until after 1.0**: the browser head builds no accessibility tree (C26), and the only
-      way is a hidden mirror of the list in the page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
+    - **Browsers' screen readers wait until after 1.0** (*settled*, owner, 4 December 2026; the roadmap's "Soon after
+      1.0"): the browser head builds no accessibility tree (C26), and the only way is a hidden mirror of the list in the
+      page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
 
     *Proposed* (the design, 4 December 2026), what the pieces build:
     - **One pointer, two ways to move it** (C17). The keyboard pointer is the pointer the mouse moves, its crosshair drawn
