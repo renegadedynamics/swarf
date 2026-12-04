@@ -216,6 +216,20 @@ public sealed class SketchTypedPointTests
         Assert.Empty(Warned(store.State));
     }
 
+    [Theory]
+    [InlineData(SketchTool.Slot)]
+    [InlineData(SketchTool.RoundedRectangle)]
+    public async Task A_slots_or_rounded_rectangles_first_point_on_a_drawn_point_is_still_held_by_its_dimensions(SketchTool tool)
+    {
+        // Its first point is no point of its own to join (a centre held by the slot's arc, a corner by the rectangle's sides).
+        var store = await Drawing(tool, "point o (0, 0)\nfix o\nline a (12, 7) (30, 7)");
+        await TypeXY(store, "12", "7");
+        Assert.Null(store.State.Sketching!.Clicks[0].Reference);
+        await Finish(store, tool);
+        Assert.Contains("hdistance origin ", Text(store.State));
+        Assert.Contains("vdistance origin ", Text(store.State));
+    }
+
     [Fact]
     public async Task Typed_near_a_point_but_not_on_it_is_held_by_its_dimensions_unjoined()
     {
