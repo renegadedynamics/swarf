@@ -82,7 +82,7 @@ public static class Editable
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or ArithmeticException)
         {
-            return (null, new ErrorValue(EditableDrawing.DiffersCode,
+            return (null, new ErrorValue(Core.Values.FaultCodes.EditableFailed,
                 "The drawing couldn't be made editable: Kerf failed on the way. This is a fault in Swarf, not in the file; please report it.")
             {
                 Try = "Keep it fixed to its file, and draw over it in a sketch of your own.",
@@ -104,7 +104,7 @@ public static class Editable
 
         if (answer.Made is not { } made)
         {
-            var refused = answer.Refused ?? new ErrorValue(EditableDrawing.DiffersCode, "It couldn't be made editable.");
+            var refused = answer.Refused ?? new ErrorValue(Core.Values.FaultCodes.EditableFailed, "It couldn't be made editable, and Swarf can't say why: a fault in Swarf; please report it.");
             return s with { Refusal = $"{refused.Message}{(refused.Try is { } t ? " " + t : "")} ({refused.Code}){Warnings(refused.Warnings)}" };
         }
 

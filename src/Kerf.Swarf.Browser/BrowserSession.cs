@@ -53,6 +53,8 @@ internal static partial class BrowserSession
             error: false, warning: true);
 #endif
 
+        // Report a problem's zip is downloaded, and the mail link opened by the page (C23).
+        view.ReportOutlet = new BrowserReportOutlet();
         Ui.Observe(UseRecoveryAsync(view));
         view.Store.Changed += (before, after) =>
         {
@@ -75,6 +77,47 @@ internal static partial class BrowserSession
             view.ShowMessage($"Swarf can't keep recovery copies in this browser ({e.Message}), so save your work to a file before " +
                              "closing the tab.", error: false, warning: true);
         }
+    }
+
+    [JSImport("globalThis.swarfOpenMail")]
+    private static partial bool OpenMail(string link);
+
+    /// <summary>The web app's way out for a report: the zip downloaded, as the browser downloads any file (a page has no
+    /// folder to show), and the mail link followed by the page, which hands it to the maker's mail program.</summary>
+    private sealed class BrowserReportOutlet : IReportOutlet
+    {
+        public bool Downloads => true;
+
+        public string? Keeps => null;
+
+        public Task<string> PutAsync(string name, byte[] zip)
+        {
+            try
+            {
+                Download(zip, name);
+            }
+            catch (JSException)
+            {
+                // Said as a zip that couldn't be written, with the address to write to instead.
+                throw new IOException("The browser didn't download the zip.");
+            }
+
+            return Task.FromResult(name);
+        }
+
+        public Task<bool> OpenMailAsync(Uri mail)
+        {
+            try
+            {
+                return Task.FromResult(OpenMail(mail.OriginalString));
+            }
+            catch (JSException)
+            {
+                return Task.FromResult(false);
+            }
+        }
+
+        public Task<bool> ShowAsync(string path) => Task.FromResult(false); // downloads: never asked
     }
 
     private static void Try(Action action)

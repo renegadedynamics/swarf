@@ -129,6 +129,9 @@ public sealed class ProblemsPanel : UserControl
     /// list was opened with the focus nowhere.</summary>
     public Action? Home { get; set; }
 
+    /// <summary>Report a problem… (MainView.ReportAProblem), offered on each fault's row (C23).</summary>
+    public Action? ReportProblem { get; set; }
+
     /// <summary>The problems as last read (for the count on the status line, and tests).</summary>
     public ProblemList Current => _problems;
 
@@ -516,6 +519,15 @@ public sealed class ProblemsPanel : UserControl
                 detail.Margin = new Thickness(Tokens.SpaceM, 0, 0, 0);
                 body.Children.Add(detail);
             }
+        }
+
+        if (problem.Fault && ReportProblem is { } report)
+        {
+            // A fault, Swarf's or a bug in Kerf, is reported from its row; a refusal is the model's, so never there (C23).
+            var reportButton = Ui.Button("Report a problem…", report);
+            reportButton.Name = $"ProblemReport.{index}";
+            reportButton.HorizontalAlignment = HorizontalAlignment.Left;
+            body.Children.Add(reportButton);
         }
 
         if (problem.Where.Count > 0)

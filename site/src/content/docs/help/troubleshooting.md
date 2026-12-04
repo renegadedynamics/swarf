@@ -138,8 +138,10 @@ This means something went wrong inside Swarf, not something you did. Swarf caugh
   something Swarf was doing for you in the background, such as saving or opening a file. Your model is as shown, and
   Swarf keeps a recovery copy of any unsaved changes at once.
 
-Please report it: click **Report a problem** under the message (it's in **About Swarf** in the palette too). Open **Details** under the message and
-click **Copy the details** to paste into the report, or attach Swarf's log, which the message names:
+Please report it: click **Report a problem…** under the message (it's in the palette and **About Swarf** too). It
+gathers the log, the versions and your document into a zip, shows you what it holds first, and opens a message for you
+to send ([Reporting a problem](/swarf/help/reporting-a-problem/) has the steps). Open **Details** under the message and
+click **Copy the details** to paste them in yourself if you'd rather. Swarf's log, which the message names, is:
 
 - **Windows:** `%LOCALAPPDATA%\Swarf\faults.log`
 - **macOS:** `~/Library/Application Support/Swarf/faults.log`

@@ -125,7 +125,7 @@ public static partial class GraphFile
         catch (GraphFileException e)
         {
             throw new GraphFileException(
-                $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it.");
+                $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it. ({Values.FaultCodes.UnsaveableGraph})");
         }
 
         // Written whole first, so a graph nested too deeply to save leaves the stream as it was, never half a file; then
@@ -139,7 +139,7 @@ public static partial class GraphFile
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             throw new GraphFileException(
-                $"The graph wasn't saved, as Swarf couldn't open again what it would write: {e.Message} This is a fault in Swarf; please report it.");
+                $"The graph wasn't saved, as Swarf couldn't open again what it would write: {e.Message} This is a fault in Swarf; please report it. ({Values.FaultCodes.UnsaveableGraph})");
         }
 
         stream.Write(bytes.Span);

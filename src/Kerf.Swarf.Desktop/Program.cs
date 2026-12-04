@@ -95,6 +95,10 @@ internal static class Program
         // run that ended because of one is said now.
         view.UseFaultLog(new FileFaultLog(folder));
 
+        // Report a problem's zips go beside them, in reports; the mail program and the folder are opened by the system's
+        // own programs (Finder, Explorer, xdg-open), and nothing is sent without the maker (C23).
+        view.ReportOutlet = new FileReportOutlet(folder);
+
         // The Intel Mac package on Apple silicon: it works, through Rosetta, but it's the wrong one, and said (Rosetta).
         if (Rosetta.Translated())
         {

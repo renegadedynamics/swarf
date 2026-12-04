@@ -36,6 +36,9 @@ public sealed class ChoosingBar : UserControl
     private IReadOnlySet<ElementRef>? _shownPicks;
     private object? _shownResults;
 
+    /// <summary>Report a problem… (MainView.ReportAProblem), offered where finding the rule failed.</summary>
+    public Action? ReportProblem { get; set; }
+
     public ChoosingBar(AppStore store)
     {
         _store = store;
@@ -54,6 +57,11 @@ public sealed class ChoosingBar : UserControl
         (_warning, _warningText) = Note(Icons.CircleAlert, Tokens.Warning, "ChoosingNumbered");
         (_said, _saidText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingSaid");
         (_fault, _faultText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingFault");
+        // Finding the rule failed: a fault in Swarf, reported from where it is said (C23).
+        var report = Ui.Button("Report a problem…", () => ReportProblem?.Invoke());
+        report.Name = "ChoosingFaultReport";
+        _faultText.MaxWidth = 520;
+        _fault.Children.Add(report);
         (_failing, _failingText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingFails");
         _remembered = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _remembered.Name = "ChoosingRemembered";

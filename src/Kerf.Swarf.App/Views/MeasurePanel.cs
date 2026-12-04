@@ -19,9 +19,13 @@ public sealed class MeasurePanel : UserControl
     private readonly StackPanel _panel = new() { Spacing = Tokens.SpaceXs };
     private TextBlock _copied = new();
 
-    public MeasurePanel(ViewMeasures measures)
+    private readonly Func<Action?> _report;
+
+    /// <param name="report">Report a problem…, offered beside a figure a fault kept from being measured (C23).</param>
+    public MeasurePanel(ViewMeasures measures, Func<Action?>? report = null)
     {
         _measures = measures;
+        _report = report ?? (() => null);
         Name = "Measure";
         Content = new Border
         {
@@ -54,6 +58,14 @@ public sealed class MeasurePanel : UserControl
             {
                 // Being measured is no fault: said quietly. Anything else that stops a number is a warning.
                 _panel.Children.Add(Wrapped(problem, m.Pending ? Tokens.Muted : Tokens.Warning, "Measure.problem"));
+                if (Core.Values.FaultCodes.In(problem) is not null && _report() is { } report)
+                {
+                    // Not measured for a bug in Kerf or a fault in Swarf: reported, never a refusal of the shape (C23).
+                    var button = Ui.Button("Report a problem…", report);
+                    button.Name = "Measure.report";
+                    button.HorizontalAlignment = HorizontalAlignment.Left;
+                    _panel.Children.Add(button);
+                }
             }
 
             for (var i = 0; i < m.Readings.Count; i++)
@@ -144,6 +156,14 @@ public sealed class MeasurePanel : UserControl
         if (reading.Note is { } note)
         {
             row.Children.Add(Ui.Text(note, Tokens.TextSmall, Tokens.Muted));
+        }
+
+        if (reading.Fault && _report() is { } report)
+        {
+            // Not measured for a bug in Kerf or a fault in Swarf: reported, never a refusal of the shape.
+            var button = Ui.Button("Report a problem…", report);
+            button.Name = $"{name}.report";
+            row.Children.Add(button);
         }
 
         return row;

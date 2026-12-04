@@ -1190,6 +1190,9 @@ public sealed class ChoosingUiTests
         Assert.Equal("InvalidCastException: something Swarf never expected", s.Told?.Kept?.Fault);
         Assert.Contains("Swarf couldn't find the rule for the 2 edges you picked for node 2, which is a fault in Swarf", Message(view));
         Assert.Contains("They are kept by number, so node 2 warns", Message(view));
+        // A fault in Swarf: Report a problem… is offered where it is said, in the bar and in the step's message (C23).
+        Assert.True(Find<Button>(view, "ChoosingFaultReport").IsEffectivelyVisible);
+        Assert.True(Find<Button>(view, "ToldReport").IsEffectivelyVisible);
         Assert.Contains(s.ResultOf(fillet)!.Warnings, w => w.Code == Core.Operations.BuiltIn.PickedByNumber);
         await Press(window, view, Key.Enter, PhysicalKey.Enter);
         Assert.Null(view.Store.State.Choosing);

@@ -14,18 +14,39 @@ Reports go by email to **[swarf@renegadedynamics.co.uk](mailto:swarf@renegadedyn
 
 ## Report a problem in Swarf
 
-Choose **Report a problem…** from the palette or from **About Swarf**, or click **Report a problem** under a fault's
-message. Swarf then:
+Choose **Report a problem…** from the palette (it's under **Help**, and typing "bug" finds it), from **About Swarf**,
+or under a fault: the banner's message when Swarf runs into a fault in its own code, a node's error or warning that
+says Kerf met a bug (in the inspector and in the problems list), a figure Measure couldn't take because of one, or a
+choice whose rule Swarf couldn't find. An error that says what's wrong with the model, such as a fillet larger than
+its edge, is the model's to fix, so it doesn't offer it. Swarf then:
 
-1. **Puts a zip together**: your open document, Swarf's fault log, and the versions of Swarf and Kerf and your system.
-2. **Shows you what's in it**, file by file, before anything else happens. The document holds only your graph's nodes,
-   which you can read in any text editor first.
-3. **Opens your mail program** on a message to swarf@renegadedynamics.co.uk, its subject and the versions filled in,
-   with headings for you to write under.
-4. **Opens the folder the zip is in**, so you can attach it to the message. A mail link can't attach a file for you.
+1. **Shows you what the zip will hold**, before anything is written:
+   - **your document**, as it stands, unsaved changes too, written afresh into the zip (your file isn't touched).
+     It's ticked; untick it for a design you can't share, and the message then asks for a smaller graph that shows
+     the problem. Files imported into the document go with it. If it reads files by path, such as an STL beside it,
+     the preview lists the paths, which are in the document (your home folder written as `~`), but the files aren't
+     in the zip; attach them too if you can.
+   - **Swarf's fault log**, shown in full, so you can look for anything you'd rather not send, such as a file's name.
+     Your home folder is written as `~`.
+   - **The versions**: Swarf's and its commit, Kerf's, your system, and whether it's the desktop app or the web app.
 
-Swarf sends nothing by itself: the message goes only when you send it. In the web app, the zip is downloaded to your
-browser's downloads folder instead; attach it from there.
+   **Cancel** (or Esc) stops there, and nothing is made.
+2. **Makes the zip**, in a `reports` folder beside Swarf's log, named for when it was made. It stays there until you
+   delete it.
+3. **Asks your mail program** for a message to swarf@renegadedynamics.co.uk, its subject and the versions filled in,
+   with headings for you to write under. Swarf can't tell whether one appeared, so it always offers to copy the
+   address and the whole message too.
+4. **Opens the zip's folder**, so you can attach it to the message: a mail link can't attach a file for you.
+
+Swarf sends nothing by itself: the message goes only when you send it. In the web app the button is **Download the
+zip and write the mail**: the browser is asked to download the zip to your downloads folder, to attach from there. If
+it isn't there, choose **Report a problem…** again.
+
+If a step doesn't work (there's no mail program set up, say), Swarf says so, with buttons to copy the address, the
+zip's place and the message, so you can write from anywhere.
+
+Every key works here as anywhere: the first Tab after the preview appears goes to the document's tick, then on
+through the log and the buttons, and a screen reader reads each.
 
 If your Swarf has no **Report a problem…** yet, write to the same address and attach your `.swarf` file (zipped, or
 with `.txt` added to its name) and the details below.

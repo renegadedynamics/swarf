@@ -1080,7 +1080,9 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   "Reporting a problem" page is changed to it now. The document can be unticked, the log is shown in full, and the
   entry sits in the palette, the Help menu, About Swarf and under each fault that is Swarf's or a bug in Kerf, never
   under a refusal; when GitHub is back, an issue comes first and email stays for private documents (owner, 2 December
-  2026).
+  2026). *Built* (4 December 2026, `feat/report-a-problem`, C23): the preview in the banner, the zip in Swarf's own
+  `reports` folder or downloaded, the mail link within 2,000 characters, Finder, Explorer or xdg-open for the folder,
+  each failure said with the address to copy; offered under faults by `FaultCodes`. *Not yet:* the GitHub issue route.
 - **Text ready for translation, in Swarf and in Kerf** (C31), **done last before 1.0** (owner, 2 December 2026): every
   word a maker reads in resource files, a glossary for each language keeping the vocabulary rules, codes and the file
   staying English; the app, Kerf's messages and the website before 1.0, the guide after. The first languages: German,

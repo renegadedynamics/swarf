@@ -89,7 +89,7 @@ public static partial class Commands
     public static string? HeldTwice(Graph graph) => graph.HeldTwice() is { } id
         ? $"Swarf didn't make that change: the graph holds two nodes with one id ({Tree.Label(graph, id)}), which no file can hold, " +
           "so nothing that finds a node by its id can be trusted in it. This is a fault in Swarf, not something you did; please report it, and undo " +
-          "the last change."
+          $"the last change. ({Core.Values.FaultCodes.HeldTwice})"
         : null;
 
     /// <summary>A new graph, one undo step later; the selection kept if its node survives. What the edit changed

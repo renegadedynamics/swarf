@@ -50,7 +50,7 @@ public static partial class GraphFile
                 return TooDeepToSave(deep, already);
             }
 
-            return new GraphFileException("This graph's depth was counted two ways that disagree. This is a fault in Swarf; please report it.");
+            return new GraphFileException($"This graph's depth was counted two ways that disagree. This is a fault in Swarf; please report it. ({Values.FaultCodes.UnsaveableGraph})");
         }
     }
 

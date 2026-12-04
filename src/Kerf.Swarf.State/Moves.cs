@@ -195,7 +195,7 @@ public static class Moves
             // it, Find answering with the copy that didn't move) would step for ever. Refused, saying so.
             if (next.Find(id) is not { } then || then.Index == now.Index)
             {
-                return new MoveOutcome(s, $"{Who(s.Graph, id, held)} couldn't be carried there: a step of the move didn't move it. This is a fault in Swarf; please report it.", []);
+                return new MoveOutcome(s, $"{Who(s.Graph, id, held)} couldn't be carried there: a step of the move didn't move it. This is a fault in Swarf; please report it. ({Core.Values.FaultCodes.MoveStuck})", []);
             }
 
             carried.AddRange(with.Where(c => !carried.Contains(c)));
