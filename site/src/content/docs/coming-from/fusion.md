@@ -24,14 +24,14 @@ number.
 | A feature that fails, marked on the timeline | The node shows its error in red, in plain words with what to try; the problems list under the view puts the cause first, with the nodes waiting on it folded under it ([errors and warnings](/swarf/concepts/errors-and-warnings/)) |
 | The browser (the tree of components, bodies and sketches) | The graph again, as one list of steps, with groups for parts; the bodies a result holds are listed in the sidebar, each with its eye |
 
-Two things go further than a timeline does:
+Two things Swarf does its own way:
 
 - **A node says what it works on.** A Fillet names the solid it rounds, a Cut its target and its tool. Insert a step
   early and Swarf says, by name, which later nodes now use it, with a button to put each back. Delete a step others use
   and it asks first.
-- **Edges and faces are kept as selectors**, such as "the top edges of plate", never as "edge 7". If an earlier change
-  makes a selector pick something quite different, the node warns you rather than rounding the wrong edge
-  ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
+- **Edges and faces are kept as selectors**, rules such as "the top edges of plate", each remembering what it selected
+  when you picked it. If an earlier change makes a selector pick something quite different, the node says so with a
+  warning ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
 
 ## Components, bodies and groups
 
@@ -46,8 +46,9 @@ between components. Swarf has bodies and no components:
 
 Fusion's **Join**, **Cut**, **Intersect** and **New Body** on an Extrude are Swarf's **Result** on an Extrude, a
 Revolve, a Loft, a Sweep, a Thicken and the patterns: **New solid**, **Join**, **Cut** or **Intersect**, with the
-**Target** it joins to or cuts from ([new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
-Fusion's **Combine** is Swarf's separate **Join**, **Cut** and **Intersect** nodes. There's no New Component.
+**Target** it joins to or cuts from ([new solid, join, cut and
+intersect](/swarf/concepts/new-solid-join-cut-intersect/)). Fusion's **Combine** is Swarf's separate **Join**, **Cut**
+and **Intersect** nodes. There's no New Component.
 
 ## Parameters
 
@@ -78,8 +79,8 @@ The palette finds Swarf's word when you type Fusion's: "press pull" finds **Extr
 **Model edge**, "user parameter" **Number** and "rectangular pattern" **Pattern in a line**, and the row says which word
 it matched. A few to know:
 
-- Fusion's **Hole** is Swarf's **Hole**, with screw sizes from a table, counterbores, countersinks, real threads, pockets
-  for heat-set inserts and nut traps ([holes for screws](/swarf/how-to/make-holes-for-screws/)).
+- Fusion's **Hole** is Swarf's **Hole**, with screw sizes from a table, counterbores, countersinks, real threads,
+  pockets for heat-set inserts and nut traps ([holes for screws](/swarf/how-to/make-holes-for-screws/)).
 - Fusion's **Rectangular Pattern** and **Circular Pattern** are **Pattern in a line** and **Pattern round a circle**.
 - Fusion's **Move/Copy** is **Move** (and **Rotate**); **Move in the view** gives the **triad** of arrows, squares and
   rings to drag.
@@ -100,8 +101,8 @@ Swarf makes single parts for making. Several things Fusion does, it doesn't:
 - **CAM, simulation, rendering and sculpting** (Fusion's Form): Swarf leaves these out on purpose. Export STL or 3MF
   for your slicer, or STEP for a CAM program.
 - **A design without history.** Fusion can stop capturing history; in Swarf every step is a node, always.
-- **The cloud.** Swarf's files are `.swarf` files on your own computer, with no account. There are no shared versions
-  or comments on a design.
+- **The cloud.** Swarf's files are `.swarf` files on your own computer. The desktop app needs no account; the web app
+  asks you to sign in. There are no shared versions or comments on a design.
 
 ## Keys and the mouse
 
@@ -110,16 +111,17 @@ the keys as in Fusion. You can change either later with **Keys and navigation…
 
 - **The mouse:** [Navigation as in Fusion](/swarf/reference/navigation/): Shift with a middle drag orbits, a middle drag
   pans.
-- **The keys:** [Keys as in Fusion](/swarf/reference/key-sets/fusion/) lists the few that differ from
-  [Swarf's own](/swarf/reference/shortcuts/): **F** for Fillet, **F6** to fit, and in a sketch **X** for construction
-  and **P** for Model edge. Many of Swarf's own are Fusion's already: **E** Extrude, **H** Hole, **M** Move, **L**, **R**
-  and **C** in a sketch, **D** for a dimension, **I** to measure, **S** for the palette.
+- **The keys:** [Keys as in Fusion](/swarf/reference/key-sets/fusion/) lists the few that differ from [Swarf's
+  own](/swarf/reference/shortcuts/): **F** for Fillet, **F6** to fit (on the desktop; a browser keeps F6, so there a
+  double click of the middle button fits, as in Fusion), and in a sketch **X** for construction and **P** for Model
+  edge. Many of Swarf's own are Fusion's already: **E** Extrude, **H** Hole, **M** Move, **L**, **R** and **C** in a
+  sketch, **D** for a dimension, **I** to measure, **S** for the palette.
 
 ## Bringing your parts across
 
 Export a part from Fusion as STEP and import it into Swarf: it comes in as solids you can cut, fillet and measure, but
-**its timeline doesn't come with it**. [Bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/#from-fusion)
-says how.
+**its timeline doesn't come with it**. [Bring a part across as
+STEP](/swarf/how-to/bring-a-part-across-as-step/#from-fusion) says how.
 
 Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't
 connected with them.

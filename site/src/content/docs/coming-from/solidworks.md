@@ -22,13 +22,13 @@ node shows its result beside it: a solid's volume, a sketch's area, a number.
 | Suppress | **Suppress** the node (**Ctrl+E**, **Cmd+E** on a Mac) |
 | What's Wrong, and a feature's error mark | The node's error in red, in plain words with what to try; the problems list puts the cause first, with the nodes waiting on it folded under it ([errors and warnings](/swarf/concepts/errors-and-warnings/)) |
 
-What goes further:
+Two things Swarf does its own way:
 
 - **A node says what it works on.** A Fillet names the solid it rounds, a Cut its target and its tool. Insert a step
   early and Swarf says, by name, which later nodes now use it, with a button to put each back; delete a step others
   use and it asks first.
-- **Edges and faces are kept as selectors**, such as "the top edges of plate". If an earlier change makes one pick
-  something quite different, the node warns rather than rounding the wrong edge
+- **Edges and faces are kept as selectors**, rules such as "the top edges of plate", each remembering what it selected
+  when you picked it. If an earlier change makes one pick something quite different, the node says so with a warning
   ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
 
 ## Bodies, and Boss and Cut
@@ -39,25 +39,25 @@ after its node. To keep each part's steps together, put them in a **group** (`ba
 [names and groups](/swarf/concepts/names-and-groups/)).
 
 SOLIDWORKS has a Boss-Extrude and a Cut-Extrude, a Revolved Boss and a Revolved Cut. Swarf has one **Extrude** and one
-**Revolve**, each with a **Result**: **New solid**, **Join**, **Cut** or **Intersect**, and the **Target** it joins to or
-cuts from ([new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)). Loft, Sweep, Thicken and
-the patterns have it too. SOLIDWORKS's Combine is Swarf's separate **Join**, **Cut** and **Intersect** nodes.
+**Revolve**, each with a **Result**: **New solid**, **Join**, **Cut** or **Intersect**, and the **Target** it joins to
+or cuts from ([new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)). Loft, Sweep, Thicken
+and the patterns have it too. SOLIDWORKS's Combine is Swarf's separate **Join**, **Cut** and **Intersect** nodes.
 
 ## Which way is up
 
-**Swarf is Z up**, as a 3D printer is: the ground is its XY plane. SOLIDWORKS is Y up: its Top plane, the ground, is
-its XZ plane, and its Front plane faces +Z. So Swarf's **Front view** looks along +Y, with Z up the screen, and what you'd
+**Swarf is Z up**, as a 3D printer is: the ground is its XY plane. SOLIDWORKS is Y up: its Top plane, the ground, is its
+XZ plane, and its Front plane faces +Z. So Swarf's **Front view** looks along +Y, with Z up the screen, and what you'd
 sketch on SOLIDWORKS's Top plane you sketch on Swarf's XY. A part brought across as STEP keeps its coordinates, so its
-top faces Swarf's +Y and it may come in lying on its back:
-[Rotate](/swarf/reference/operations/placing/op-rotate/) it, or, for printing, choose the face to put on the bed.
+top faces Swarf's +Y and it may come in lying on its back: [Rotate](/swarf/reference/operations/placing/op-rotate/) it,
+or, for printing, choose the face to put on the bed.
 
 ## Equations and global variables
 
 SOLIDWORKS's **global variables** and **equations** are **Number** nodes in Swarf: name one `wall`, and any argument can
 say `wall` or `wall * 2 + 1 mm`. Mark top-level numbers as **parameters of the graph** to list them in a strip above it.
-Many makers gather them in an `inputs` group at the top
-([the inputs and derived habit](/swarf/concepts/names-and-groups/#the-inputs-and-derived-habit)). A number keeps its unit:
-`2 in` stays `2 in` in a millimetre document.
+Many makers gather them in an `inputs` group at the top ([the inputs and derived
+habit](/swarf/concepts/names-and-groups/#the-inputs-and-derived-habit)). A number keeps its unit: `2 in` stays `2 in` in
+a millimetre document.
 
 ## Sketches
 
@@ -80,9 +80,9 @@ Drawing works much as in SOLIDWORKS: lines, rectangles, circles, arcs and spline
 Type SOLIDWORKS's word in the palette and it finds Swarf's, saying which word it matched: "boss" or "extrude cut" finds
 **Extrude**, "convert entities" **Model edge**, "curve driven pattern" **Pattern along a path**, "offset entities"
 **Offset**. The **Hole Wizard** is Swarf's **Hole**: screw sizes from a table (metric and imperial), counterbores,
-countersinks, real threads, pockets for heat-set inserts and nut traps ([holes for screws](/swarf/how-to/make-holes-for-screws/)).
-**Move/Copy Body** is **Move** and **Rotate**; **Move in the view** gives a **triad** of arrows, squares and rings to
-drag.
+countersinks, real threads, pockets for heat-set inserts and nut traps ([holes for
+screws](/swarf/how-to/make-holes-for-screws/)). **Move/Copy Body** is **Move** and **Rotate**; **Move in the view**
+gives a **triad** of arrows, squares and rings to drag.
 
 ## What Swarf doesn't do
 
@@ -100,7 +100,8 @@ Swarf makes single parts for making. Several things SOLIDWORKS does, it doesn't:
 - **Simulation, rendering and CAM**: Swarf leaves these out on purpose. Export STL or 3MF for your slicer, or STEP for a
   CAM program.
 
-Swarf runs on Windows, macOS and Linux, and in a browser (by invitation while it's in beta), and it's free.
+Swarf runs on Windows, macOS and Linux, and in a browser (by invitation while it's in beta), and it's free and open
+source.
 
 ## Keys and the mouse
 
@@ -119,8 +120,8 @@ and the keys as in SOLIDWORKS. **Keys and navigation…** in the palette changes
 ## Bringing your parts across
 
 Save a part from SOLIDWORKS as STEP and import it into Swarf: it comes in as solids you can cut, fillet and measure, but
-**its design tree doesn't come with it**. [Bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/#from-solidworks)
-says how.
+**its design tree doesn't come with it**. [Bring a part across as
+STEP](/swarf/how-to/bring-a-part-across-as-step/#from-solidworks) says how.
 
 Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't
 connected with them.

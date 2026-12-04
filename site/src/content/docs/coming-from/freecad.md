@@ -36,13 +36,13 @@ What a PartDesign Body does to keep one part's steps together, a **group** does 
 ## No workbenches
 
 Swarf has no workbenches and no modes to switch between. Everything is in one **palette** (**Ctrl+K**, **Cmd+K** on a
-Mac, or **Space**): type a few letters and press **Enter**. It knows FreeCAD's words and says which it matched: "pad"
-and "pocket" find **Extrude**, "groove" **Revolve**, "external geometry" **Model edge**, "datum plane" the planes,
-"polar pattern" **Pattern round a circle**.
+Mac, or **S** in the view; with Keys as in FreeCAD, **Space** hides or shows what's picked instead): type a few letters
+and press **Enter**. It knows FreeCAD's words and says which it matched: "pad" and "pocket" find **Extrude**, "groove"
+**Revolve**, "external geometry" **Model edge**, "datum plane" the planes, "polar pattern" **Pattern round a circle**.
 
-- **Pad** and **Pocket** are one **Extrude**, whose **Result** is **New solid**, **Join**, **Cut** or **Intersect**, with
-  the **Target** it joins to or cuts from. **Revolution** and **Groove** are one **Revolve** the same way
-  ([new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
+- **Pad** and **Pocket** are one **Extrude**, whose **Result** is **New solid**, **Join**, **Cut** or **Intersect**,
+  with the **Target** it joins to or cuts from. **Revolution** and **Groove** are one **Revolve** the same way ([new
+  solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
 - The Part workbench's primitives and Booleans are Swarf's **Box**, **Cylinder**, **Sphere**, **Cone**, **Torus** and
   **Wedge**, and its **Join**, **Cut** and **Intersect** nodes. They sit in the same graph as the features: there's no
   line between PartDesign and Part.
@@ -57,8 +57,8 @@ and "pocket" find **Extrude**, "groove" **Revolve**, "external geometry" **Model
 FreeCAD refers to a solid's faces and edges by number (`Face6`, `Edge7`). After a change earlier in the model, a
 number can come to mean another face: the topological naming problem, which FreeCAD 1.0 does much to ease. Swarf never
 keeps a number: it keeps a **selector**, a rule such as "the top edges of plate", and remembers what that selected when
-you picked it. If an earlier change makes it select something quite different, the node warns rather than rounding the
-wrong edge ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
+you picked it. If an earlier change makes it select something quite different, the node says so with a warning
+([picking and selectors](/swarf/concepts/picking-and-selectors/)).
 
 Swarf also says what each node works on. Insert a step early and Swarf names the later nodes that now use it, with a
 button to put each back; delete a step others use and it asks first.
@@ -67,9 +67,9 @@ button to put each back; delete a step others use and it asks first.
 
 A FreeCAD **spreadsheet** of sizes is a **group** of **Number** nodes in Swarf, often called `inputs`, at the top of the
 graph ([the inputs and derived habit](/swarf/concepts/names-and-groups/#the-inputs-and-derived-habit)). Where FreeCAD's
-expression says `Spreadsheet.wall`, Swarf's says `inputs.wall`; any argument takes a sum, such as `inputs.wall * 2 + 1 mm`.
-A number keeps its unit: `2 in` stays `2 in`. Mark top-level numbers as **parameters of the graph** to list them in a
-strip above it.
+expression says `Spreadsheet.wall`, Swarf's says `inputs.wall`; any argument takes a sum, such as `inputs.wall * 2 + 1
+mm`. A number keeps its unit: `2 in` stays `2 in`. Mark top-level numbers as **parameters of the graph** to list them in
+a strip above it.
 
 ## Sketches
 
@@ -97,10 +97,10 @@ Swarf makes single parts for making. Several things FreeCAD does, it doesn't:
   for overlaps (**Check fit**), but there are no joints and no motion. Assemblies are planned.
 - **TechDraw drawings**, with views and dimensions. Swarf exports outlines for a laser as SVG or DXF, not drawings.
 - **Sheet metal.**
-- **FEM, CAM, architecture and the other workbenches**: Swarf leaves out simulation and CAM on purpose. Export STL or 3MF
-  for your slicer, or STEP for a CAM program.
-- **Python macros.** Swarf's graph is a program of its own, with [loops, conditions and functions](/swarf/concepts/programs-in-the-graph/),
-  and it exports as C# code.
+- **FEM, CAM, architecture and the other workbenches**: Swarf leaves out simulation and CAM on purpose. Export STL or
+  3MF for your slicer, or STEP for a CAM program.
+- **Python macros.** Swarf's graph is a program of its own, with [loops, conditions and
+  functions](/swarf/concepts/programs-in-the-graph/), and it exports as C# code.
 - **Opening a `.FCStd` directly.** For now, export STEP from FreeCAD (below).
 
 ## Keys and the mouse
@@ -112,8 +112,8 @@ the keys as in FreeCAD. **Keys and navigation…** in the palette changes either
   press the left or the right to orbit, and drag with the middle to pan.
 - **The keys:** [Keys as in FreeCAD](/swarf/reference/key-sets/freecad/) gives **0** to **6** for the standard views,
   **Space** to hide or show what's picked, and in a sketch FreeCAD's constraint letters, **C**, **P**, **N**, **T** and
-  **S**. **H**, **V**, **E** and **D** (horizontal, vertical, equal and a dimension) are [Swarf's own](/swarf/reference/shortcuts/)
-  already.
+  **S**. **H**, **V**, **E** and **D** (horizontal, vertical, equal and a dimension) are [Swarf's
+  own](/swarf/reference/shortcuts/) already.
 
 ### FreeCAD's two-key sequences
 
@@ -133,8 +133,8 @@ Swarf has no two-key sequences, such as FreeCAD's **V**, **F**. Each one you'd u
 ## Bringing your parts across
 
 Export a part from FreeCAD as STEP and import it into Swarf: it comes in as solids you can cut, fillet and measure, but
-**its tree of features doesn't come with it**. [Bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/#from-freecad)
-says how.
+**its tree of features doesn't come with it**. [Bring a part across as
+STEP](/swarf/how-to/bring-a-part-across-as-step/#from-freecad) says how.
 
 Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't
 connected with them.

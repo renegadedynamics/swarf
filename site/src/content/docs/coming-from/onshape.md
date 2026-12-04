@@ -22,13 +22,14 @@ Swarf document is one graph, much as one Part Studio is one list of features.
 | Suppressing a feature | **Suppress** the node (**Ctrl+E**, **Cmd+E** on a Mac) |
 | A feature in red | The node's error in red, in plain words with what to try; the problems list puts the cause first ([errors and warnings](/swarf/concepts/errors-and-warnings/)) |
 
-What goes further:
+Two things Swarf does its own way:
 
 - **A node says what it works on.** A Fillet names the solid it rounds, a Cut its target and its tool. Insert a step
   early and Swarf says which later nodes now use it, by name, with a button to put each back; delete a step others
   use and it asks first.
-- **Edges and faces are kept as selectors**, such as "the top edges of plate". If an earlier change makes one pick
-  something quite different, the node warns you ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
+- **Edges and faces are kept as selectors**, rules such as "the top edges of plate", each remembering what it selected
+  when you picked it. If an earlier change makes one pick something quite different, the node says so with a warning
+  ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
 
 ## Parts and bodies
 
@@ -82,13 +83,13 @@ Swarf makes single parts for making. Several things Onshape does, it doesn't:
   and checked for overlaps (**Check fit**), but there are no mates and no motion. Assemblies are planned.
 - **Drawings**, with views and dimensions for a workshop. Swarf exports outlines for a laser as SVG or DXF, not
   drawings.
-- **Configurations** of one part. For now, change its numbers, or make a [function](/swarf/concepts/programs-in-the-graph/#functions)
-  with inputs and call it for each size.
+- **Configurations** of one part. For now, change its numbers, or make a
+  [function](/swarf/concepts/programs-in-the-graph/#functions) with inputs and call it for each size.
 - **Sheet metal:** no flanges, bends or flat patterns.
-- **Versions, branches and editing together.** A Swarf document is a `.swarf` file on your own computer, with no
-  account; undo, saving and your own copies are its history.
-- **FeatureScript.** Swarf's graph is a program of its own: [loops, conditions and functions](/swarf/concepts/programs-in-the-graph/),
-  and it exports as C# code.
+- **Versions, branches and editing together.** A Swarf document is a `.swarf` file on your own computer; undo, saving
+  and your own copies are its history. The desktop app needs no account; the web app asks you to sign in.
+- **FeatureScript.** Swarf's graph is a program of its own: [loops, conditions and
+  functions](/swarf/concepts/programs-in-the-graph/), and it exports as C# code.
 
 Swarf also runs in a browser, as Onshape does (by invitation while it's in beta), and your files stay on your computer
 there too.
@@ -99,19 +100,19 @@ there too.
 still right click opens the menu. The first time Swarf starts it asks which CAD program you're used to; answer
 **Onshape** and it sets the mouse and the keys as in Onshape. **Keys and navigation…** in the palette changes either.
 
-- **The mouse:** [Navigation as in Onshape, Tinkercad and Shapr3D](/swarf/reference/navigation/), which adds a pan with
-  Ctrl or Shift and the right button.
-- **The keys:** many of [Swarf's own](/swarf/reference/shortcuts/) are Onshape's already: **Shift+S** Sketch, **Shift+E**
-  Extrude, **Shift+W** Revolve, **Shift+F** Fillet, **Shift+1** to **Shift+7** for the views, **N** to look square at a
-  face, **Shift+X** for a section, and in a sketch **Q** for construction, **X** to extend, **H**, **V** and **E** for
-  horizontal, vertical and equal. [Keys as in Onshape](/swarf/reference/key-sets/onshape/) changes the rest that differ,
-  such as **Y** to hide, **[** to measure, **M** to trim and **T** for tangent in a sketch.
+- **The mouse:** [Navigation as in Onshape, Tinkercad and Shapr3D](/swarf/reference/navigation/) is the same as Swarf's
+  own, kept under Onshape's name so you can find it; a right drag with Ctrl (or Shift) pans too.
+- **The keys:** many of [Swarf's own](/swarf/reference/shortcuts/) are Onshape's already: **Shift+S** Sketch,
+  **Shift+E** Extrude, **Shift+W** Revolve, **Shift+F** Fillet, **Shift+1** to **Shift+7** for the views, **N** to look
+  square at a face, **Shift+X** for a section, and in a sketch **Q** for construction, **X** to extend, **H**, **V** and
+  **E** for horizontal, vertical and equal. [Keys as in Onshape](/swarf/reference/key-sets/onshape/) changes the rest
+  that differ, such as **Y** to hide, **[** to measure, **M** to trim and **T** for tangent in a sketch.
 
 ## Bringing your parts across
 
 Export a part from Onshape as STEP and import it into Swarf: it comes in as solids you can cut, fillet and measure, but
-**its Feature list doesn't come with it**. [Bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/#from-onshape)
-says how.
+**its Feature list doesn't come with it**. [Bring a part across as
+STEP](/swarf/how-to/bring-a-part-across-as-step/#from-onshape) says how.
 
 Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't
 connected with them.

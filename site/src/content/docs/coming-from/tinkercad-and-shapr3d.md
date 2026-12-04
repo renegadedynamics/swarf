@@ -21,7 +21,7 @@ A first part, the Tinkercad way round:
 
 | In Tinkercad | In Swarf |
 |---|---|
-| Drag a box onto the workplane | Add a **Box** from the palette (**Ctrl+K**, **Cmd+K** on a Mac, or **Space**, then type "box"). It stands on the XY plane, centred, as a part on a printer's bed |
+| Drag a box onto the workplane | Add a **Box** from the palette (**Ctrl+K**, **Cmd+K** on a Mac, then type "box"). It stands on the XY plane, centred, as a part on a printer's bed |
 | Type its size on the shape, or drag its handles | Type its sizes in the inspector, or drag its handles in the view |
 | Move it with the arrows, or drag it | **Move in the view** gives a **triad** of arrows, squares and rings to drag; or a **Move** node with exact distances |
 | A shape set to **Hole**, grouped with a solid | A **Cut** node: a **Target** (the solid) and a **Tool** (the shape to take away) |
@@ -41,7 +41,7 @@ Tinkercad's **Codeblocks** build shapes with loops and numbers; Swarf's graph ca
 
 ## Direct modelling and history: Shapr3D
 
-Shapr3D lets you push and pull a part's faces directly, and can keep a history of the steps as well. Swarf always keeps
+Shapr3D lets you push and pull a part's faces directly, and keeps a history of the steps too. Swarf always keeps
 the history: every change is a node. Pulling a face out is an **Extrude** of the faces you pick, joined to the solid;
 dragging the arrow in the view changes its distance. A fillet, a shell or a hole is a node of its own, which you can
 select later and change.
@@ -53,14 +53,14 @@ can't slide into another shape when you change a size later
 
 ## What Swarf adds for makers
 
-- **Sizes with names.** Name a number `wall`, use it everywhere, and change it once
-  ([make it parametric](/swarf/tutorials/make-it-parametric/)).
+- **Sizes with names.** Name a number `wall`, use it everywhere, and change it once ([make it
+  parametric](/swarf/tutorials/make-it-parametric/)).
 - **Holes for real screws:** counterbores, countersinks, real threads, pockets for heat-set inserts and nut traps, sized
   from a table ([holes for screws](/swarf/how-to/make-holes-for-screws/)).
-- **Checks before you print:** [will it print](/swarf/how-to/will-it-print/) (overhangs, thin walls, the bed) and
-  [do the parts fit](/swarf/how-to/check-that-parts-fit/).
-- **Exports** as 3MF or STL for your slicer, or straight into it with **Open in slicer**, and as STEP, SVG or DXF
-  ([exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/)).
+- **Checks before you print:** [will it print](/swarf/how-to/will-it-print/) (overhangs, thin walls, the bed) and [do
+  the parts fit](/swarf/how-to/check-that-parts-fit/).
+- **Exports** as 3MF or STL for your slicer, or straight into it with **Open in slicer** (on the desktop), and as STEP,
+  SVG or DXF ([exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/)).
 
 ## What Swarf doesn't do
 
@@ -70,27 +70,28 @@ can't slide into another shape when you change a size later
 - **Assemblies**, and **2D drawings** for a workshop. Parts can be placed against each other and checked for fit, but
   nothing moves. Assemblies are planned.
 - **Sculpting, rendering and simulation**: Swarf leaves these out on purpose.
-- **Tinkercad's other worlds** (circuits, bricks, classroom sharing) and **Shapr3D's Apple Pencil drawing**. Swarf runs on
-  Windows, macOS and Linux, and in a browser (by invitation while it's in beta); not on a tablet.
+- **Tinkercad's other worlds** (circuits, bricks, classroom sharing) and **Shapr3D's Apple Pencil drawing**. Swarf runs
+  on Windows, macOS and Linux, and in a browser (by invitation while it's in beta); it isn't made for a tablet.
 
 ## Keys and the mouse
 
 The first time Swarf starts it asks which CAD program you're used to; answer **Tinkercad or Shapr3D** and it sets the
 mouse [as in Onshape, Tinkercad and Shapr3D](/swarf/reference/navigation/): a right drag orbits, a middle drag (or a
-right drag with **Shift**) pans, and the wheel zooms. That's Swarf's own mouse too. There's no key
-set for either program: [Swarf's own keys](/swarf/reference/shortcuts/) already share many of Shapr3D's, such as **E**
-Extrude and **M** Move, and in a sketch **L** line, **R** rectangle, **C** circle, **A** arc, **T** trim and **O** offset.
-On a Mac it also asks whether you use a trackpad: then two fingers orbit, with **Shift** they pan, and a pinch zooms.
+right drag with **Shift**) pans, and the wheel zooms. That's Swarf's own mouse too. There's no key set for either
+program: [Swarf's own keys](/swarf/reference/shortcuts/) are much like Shapr3D's, such as **E** Extrude and **M** Move,
+and in a sketch **L** line, **R** rectangle, **C** circle, **A** arc, **T** trim and **O** offset. On a Mac it also asks
+whether you use a trackpad: then two fingers orbit, with **Shift** they pan, and a pinch zooms.
 
 ## Bringing your parts across
 
 - **From Tinkercad:** Tinkercad exports meshes. Export your design as STL and import it in Swarf with **Import…**: it
   comes in as a **mesh**, which you can see, place and measure, and **Mesh to solid** makes a sound one into a solid to
-  cut and fillet. Swarf asks the STL's unit, as an STL doesn't say it: choose the unit your design was in, millimetres unless you changed it. OBJ isn't read. See
+  cut and fillet. Swarf asks the STL's unit, as an STL doesn't say it: it's usually millimetres, and Swarf shows the
+  part's size in each unit, so check it against your part. OBJ isn't read. See
   [importing](/swarf/how-to/importing/#stl-a-mesh-not-a-solid).
 - **From Shapr3D:** export the part as STEP, where your plan allows, and import it in Swarf: it comes in as solids you
-  can cut, fillet and measure, but **its history doesn't come with it**. [Bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/)
-  says how to import one.
+  can cut, fillet and measure, but **its history doesn't come with it**. [Bring a part across as
+  STEP](/swarf/how-to/bring-a-part-across-as-step/) says how to import one.
 
 Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't
 connected with them.
