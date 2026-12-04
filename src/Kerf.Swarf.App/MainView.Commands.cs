@@ -345,7 +345,10 @@ public sealed partial class MainView
             new("Open the guide", "Help", Icons.BookOpen, () => Ui.Observe(HelpAsync()),
                 Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected node's, if a node is selected).", Command: "help.guide"),
             new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin.", Command: "help.welcome"),
-            new("About Swarf", "Help", Icons.CircleHelp, ShowAbout, Description: "Swarf's version, Kerf's, and where to report a problem.", Command: "help.about"),
+            new("About Swarf", "Help", Icons.CircleHelp, ShowAbout, Description: "Swarf's version, Kerf's, the source and the licences.", Command: "help.about"),
+            new(ReportTitle, "Help", Icons.CircleAlert, ReportAProblem,
+                Description: "Makes a zip of your document, Swarf's fault log and the versions, shows you what it holds first, then opens a message to " +
+                             "Swarf's maker in your mail program for you to attach it and send. Nothing is sent without you.", Command: "help.report"),
             new("Section across X", "View", Icons.Search, () => Model.Section(SectionAxis.X), Command: "view.section-x"),
             new("Section across Y", "View", Icons.Search, () => Model.Section(SectionAxis.Y), Command: "view.section-y"),
             new("Section across Z", "View", Icons.Search, () => Model.Section(SectionAxis.Z), Command: "view.section-z"),

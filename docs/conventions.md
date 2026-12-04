@@ -5051,6 +5051,67 @@ says the same.
   new issue in the browser with the versions and the log as text, and the email route stays for a document the maker
   would rather not make public.
 
+*Built* (4 December 2026, `feat/report-a-problem`; the choices below the rulings are *proposed*, 4 December 2026, and
+changed after the review the same day):
+
+- **One report, gathered and shown first** (`ProblemReport`, in the app, pure). The document is written afresh from the
+  graph as it stands (`GraphFile.Write`) into the zip, never read from or written to the maker's file; one never saved
+  is `untitled.swarf`, and its name in the zip carries no folder. "No document open" is a new, empty graph with no file.
+  A graph the file's checks refuse is said in the preview and the zip made without it. **Files imported into the
+  document** (D19) go with it, and the preview says so; **files kept by path** aren't in the zip, and the preview lists
+  their paths in full, as the zip's copy of the document has them: a path that *begins* in the home folder is written
+  with `~` there too (the files aren't included, so the document opens with them missing either way); a relative path
+  that passes through it (`../../Users/maker/x.stl`) is left as it is, or it would name nothing. The log is the head's (`IFaultLog.Read`):
+  `faults.old.log` then `faults.log` on the desktop; in the browser, this run's entries, which the console log now
+  keeps as well as writing. A file of the log with nothing in it is left out, so "no log" is said only where the zip has
+  none. A log that can't be read is said, and the report made without it. `versions.txt` holds Swarf's version and
+  commit, Kerf's, the head ("the desktop app", "the web app"), the system, the runtime, when, and whether the document
+  is in. **The maker's home folder is written as `~`** in the log, the versions and the document's paths: as a whole
+  folder only (before a separator, the end, or anything that can't go on a name, so `maker.old` is left), with either
+  separator or as JSON escapes it, ignoring case on Windows and macOS.
+- **The preview** is a question in the banner, shown at once (C23's messages): what the zip will hold, file by file
+  with sizes; the document's tick; the versions; and each log file whole in a read-only text box (focusable, read line by
+  line, a megabyte laid out unwrapped). The list and the versions are made again when the tick changes, so **what is
+  shown is byte for byte what is written**. It says where the zip stays (`reports` in Swarf's own folder, the home
+  folder as `~`) and that it stays: nothing deletes it. Then **Make the zip and write the mail** (in the browser,
+  **Download the zip and write the mail**) and **Cancel**. Esc cancels; the first Tab goes to the tick, then through
+  the log to the answers (C26). Nothing is written before the maker goes on; while a zip is made, that is said, and
+  a second report isn't begun.
+- **Where it goes** is the head's (`IReportOutlet`): the desktop writes `reports/swarf-report-<when>.zip` in Swarf's own
+  folder (beside the log, so nothing is written outside it unasked), under a temporary name in the same folder that is
+  then moved into place and deleted on failure, so a failed write never leaves half a zip; it asks the system to open
+  the mail link (`open`, the shell, `xdg-open`) and shows the zip with Finder (`open -R`), Explorer (`/select,`) or, on
+  Linux, its folder with `xdg-open` (`ReportLaunches`, `FileReportOutlet`). The browser asks for the zip to be
+  downloaded and follows the mail link from the page. The tests give an outlet of their own, so no program or window
+  opens.
+- **The mail link** is to swarf@renegadedynamics.co.uk, its subject "A problem in Swarf <version>" and its body the
+  zip's name (never its place), headings for the steps, what was expected and what happened, a note asking for a
+  smaller graph where the document was left out, and the versions, encoded with `%20` and CRLF. It is at most 2,000
+  characters (Windows' shell stops at 2,048): a longer body is cut at a whole character, never inside a line's end,
+  and says so, never refused.
+- **The outcome is said as what Swarf asked for**, as neither a mail program nor a browser says whether a message or a
+  download appeared ("Swarf asked your mail program to open a message …; if none appeared, copy the address and the
+  message below"), with **Copy the address** and **Copy the message** (the address, the subject and the whole body)
+  always, and **Copy the zip's place** on the desktop. A step that fails (a zip that can't be written, after which
+  nothing else is done; a mail program that can't be asked; a folder that can't be shown) is said in the error colour.
+- **Which problems offer it** (`FaultCodes`, in Core): Swarf's own codes and Kerf's report of a bug (`KerfFaults.IsBug`),
+  on an error's own code or any code Kerf gave with it, and a warning's; never a refusal, Swarf's or Kerf's, and never a
+  "not run", whose cause offers it. Swarf's own: `swarf.operation-failed`, `swarf.evaluator-failed`, `swarf.internal`,
+  `swarf.measure-fault`, `swarf.editable-differs`, and, new with this, `swarf.editable-failed` (making a drawing
+  editable met an exception, before said under `swarf.editable-differs`), `swarf.unsaveable-change`,
+  `swarf.unsaveable-graph`, `swarf.move-stuck`, `swarf.held-twice`, `swarf.rule-not-found`, `swarf.mesh-inverted` and
+  `swarf.export-curve-unknown`. **A fault said as words** (a refusal of the store's, a move's, a save's, an export's,
+  Measure's) carries its code in brackets, and the banner offers the entry under any message whose bracketed code is a
+  fault (`FaultCodes.In`), read by the code, never the words. It is offered in the inspector beside **Copy** under each
+  such error or warning and beside a figure not measured for one, on the problems list's fault rows (`Problem.Fault`),
+  in Measure beside such a figure or under a measurement a fault stopped (Measure now says a failure by whose fault it
+  is, `Measuring.CouldntMeasure`, where it put a fault in Swarf on Kerf before), under a fault Print or Check fit met,
+  under the choosing bar's and the edit's account of a rule not found, under the
+  banner's fault, and under the start-up notice of a run that ended because of one.
+- **The Help menu** is the palette's Help group, where it is listed (`help.report`): Swarf has no menu bar. About keeps a
+  button for it. **The GitHub route** has its place in `ProblemReport`'s remarks: a second way out of the same report,
+  chosen in the preview, built when GitHub is back.
+
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
 "Legible failure"; its keys accepted by the owner the same day). On D17's data (C10), in both heads; the command

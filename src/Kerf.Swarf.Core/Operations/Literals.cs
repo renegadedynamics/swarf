@@ -97,7 +97,7 @@ public static class Literals
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
-                    return new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
+                    return new ErrorValue(FaultCodes.OperationFailed, $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
                     {
                         // The exception's words are the detail, never the message (D17), as the evaluator's own catch-all has it.
                         Detail = e.Message,

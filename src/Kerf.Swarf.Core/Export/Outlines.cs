@@ -446,7 +446,7 @@ public static class Outlines
 
             default:
                 throw new ShapeExportException($"An edge is a kind of curve Swarf doesn't know how to write ({edge.GeomType}), so nothing was written.",
-                                               "swarf.export-curve-unknown")
+                                               Values.FaultCodes.CurveUnknown)
                 {
                     Try = "This is a gap in Swarf: please report it with the file.",
                 };
@@ -522,7 +522,7 @@ public static class Outlines
 
                     break;
                 default:
-                    throw new ShapeExportException($"Swarf can't write a {segment.GetType().Name} as SVG.", "swarf.export-curve-unknown");
+                    throw new ShapeExportException($"Swarf can't write a {segment.GetType().Name} as SVG.", Values.FaultCodes.CurveUnknown);
             }
 
             at = segment.End;

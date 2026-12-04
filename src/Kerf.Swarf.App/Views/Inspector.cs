@@ -33,6 +33,10 @@ public sealed partial class Inspector : UserControl
     /// <summary>Frames the view on the selected node's problem's places (ModelView.FrameProblem).</summary>
     public Action? FrameProblem { get; set; }
 
+    /// <summary>Report a problem… (MainView.ReportAProblem), offered under a fault, Swarf's own or a bug in Kerf, and never
+    /// under a refusal (C23, <see cref="FaultCodes"/>).</summary>
+    public Action? ReportProblem { get; set; }
+
     /// <summary>Shows a handle that is shown only when asked for (a Hole's Depth) in the view, its box open to type it: the
     /// node and the parameter. The view's (<see cref="ModelView.AskHandle"/>).</summary>
     public Action<NodeId, string>? AskHandle { get; set; }
@@ -128,7 +132,7 @@ public sealed partial class Inspector : UserControl
 
         if (measures is not null)
         {
-            panels.Children.Insert(0, new MeasurePanel(measures));
+            panels.Children.Insert(0, new MeasurePanel(measures, () => ReportProblem));
         }
 
         Content = new ScrollViewer
@@ -780,7 +784,7 @@ public sealed partial class Inspector : UserControl
                 // A node not run says what it waits on, by name: its input may only have not run either.
                 var message = cause is not null ? $"Not run: waits on {cause}." : e.Message;
                 Problem(message, quiet ? Tokens.Muted : Tokens.Error, "Result.error", e.Try, e.Where, e.Detail, e.DetailCountsGiven, ProblemKind.Error,
-                        () => ProblemText.Of(S, node.Id, e), cause is null || root is not { } goTo ? null : () =>
+                        () => ProblemText.Of(S, node.Id, e), fault: FaultCodes.Of(e), waiting: cause is null || root is not { } goTo ? null : () =>
                         {
                             var waiting = Selectable($"{cause} failed, and nothing after a failure runs until it's fixed.", Tokens.TextSmall, Tokens.Text);
                             waiting.Name = "Result.waiting";
@@ -876,7 +880,7 @@ public sealed partial class Inspector : UserControl
     /// under a "Kerf" label that folds them away; and a button to copy the whole of it.
     /// </summary>
     private void Problem(string message, string colour, string name, string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven,
-                         ProblemKind kind, Func<string> copy, Action? waiting = null)
+                         ProblemKind kind, Func<string> copy, bool fault, Action? waiting = null)
     {
         var text = Selectable(message, Tokens.TextBody, colour);
         text.Name = name;
@@ -952,6 +956,14 @@ public sealed partial class Inspector : UserControl
         var copyButton = SmallButton(Icons.FileText, "Copy", () => Ui.Observe(CopyAsync(copy())), $"{name}.copy");
         copyButton.TipBeyond("Copy all of it, Kerf's words and the code too, for a bug report", "Copy"); // help: what the name doesn't say
         buttons.Children.Add(copyButton);
+        if (fault && ReportProblem is { } report)
+        {
+            // A fault, Swarf's or a bug in Kerf, is reported; a refusal is the model's, fixed in the model, so never here.
+            var reportButton = SmallButton(Icons.CircleAlert, "Report a problem…", report, $"{name}.report");
+            reportButton.TipBeyond("Gather the document, Swarf's log and the versions into a zip, shown to you first, and write the mail", "Report a problem…");
+            buttons.Children.Add(reportButton);
+        }
+
         _properties.Children.Add(buttons);
     }
 
@@ -1028,7 +1040,8 @@ public sealed partial class Inspector : UserControl
         {
             // A grave warning (a check that met a bug in Kerf) is shown as an error is, its node's result kept.
             Problem(NodeText.Counted(warning.Message, warning.Count), warning.Grave ? Tokens.Error : Tokens.Warning, warning.Grave ? "Result.graveWarning" : "Result.warning",
-                    warning.Try, warning.Where, warning.Detail, false, warning.Note ? ProblemKind.Note : ProblemKind.Warning, () => ProblemText.Of(warning));
+                    warning.Try, warning.Where, warning.Detail, false, warning.Note ? ProblemKind.Note : ProblemKind.Warning, () => ProblemText.Of(warning),
+                    fault: FaultCodes.Of(warning));
             // The answers act on a List's item; a call says where its body's List is, and is answered there (its warning's
             // Try), as an answer in a body changes every call of the function.
             if (warning.Code == PartAgain.Code && PartAgain.RunOf(S.Graph, _store.Registry, node.Id) is not null)
@@ -1093,6 +1106,14 @@ public sealed partial class Inspector : UserControl
         // As the volume is: never measured on the app's thread ("working…" until it is, off it), and marked unconfirmed where
         // Kerf couldn't confirm it, its words among the warnings below.
         _properties.Children.Add(Property("Surface area", area is { } shownArea ? shownArea.Said(S.Graph.Settings.Area(shownArea.Value)) : "working…"));
+        if ((shownVolume is { Faulted: true } || area is { Faulted: true }) && ReportProblem is { } report)
+        {
+            // Not measured for a bug in Kerf or a fault in Swarf: reported, as any fault is (C23).
+            var reportButton = SmallButton(Icons.CircleAlert, "Report a problem…", report, "Property.report");
+            reportButton.HorizontalAlignment = HorizontalAlignment.Left;
+            _properties.Children.Add(reportButton);
+        }
+
         var ofVolume = KerfWarnings.Said(shownVolume?.Warnings ?? [], "measure", "volume");
         IReadOnlyList<Notice> said = [.. ofVolume, .. KerfWarnings.Said(taken.Warnings, "measure", already: ofVolume)];
         for (var i = 0; i < said.Count; i++)

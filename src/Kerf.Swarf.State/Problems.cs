@@ -38,6 +38,10 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     /// <summary>Whether it is shown as an error is: an error, or a grave warning.</summary>
     public bool Serious => Kind == ProblemKind.Error || Grave;
 
+    /// <summary>Whether it is a fault, Swarf's own or a bug in Kerf, to be reported (<see cref="Core.Values.FaultCodes"/>):
+    /// never a refusal, nor a "not run".</summary>
+    public bool Fault { get; init; }
+
     /// <summary>The nodes waiting on this failure, in reading order: not run, or failed because a node inside them did. For a
     /// warning raised to travel (<see cref="Notice.RaisedAt"/>), the nodes that carry it: made from what it was raised at.</summary>
     public IReadOnlyList<NodeId> Waiting { get; init; } = [];
@@ -169,7 +173,7 @@ public static class Problems
                 case ErrorValue e:
                     errors.Add(new Problem(node.Id, ProblemKind.Error, e.Code, e.Message)
                     {
-                        Try = e.Try, Where = e.Where, Detail = e.Detail, DetailCountsGiven = e.DetailCountsGiven,
+                        Try = e.Try, Where = e.Where, Detail = e.Detail, DetailCountsGiven = e.DetailCountsGiven, Fault = Core.Values.FaultCodes.Of(e),
                     });
                     warnings.AddRange(Warned(node.Id, e)); // what Kerf warned before it failed
                     break;
@@ -185,7 +189,7 @@ public static class Problems
         foreach (var stuck in waiting.Where(p => !listed.Contains(p.Key)).Select(p => p.Value))
         {
             orphans.AddRange(stuck.Select(id => s.ResultOf(id) is ErrorValue e
-                ? new Problem(id, ProblemKind.Error, e.Code, e.Message) { Try = e.Try, Where = e.Where, Detail = e.Detail, Orphan = e.IsNotRun }
+                ? new Problem(id, ProblemKind.Error, e.Code, e.Message) { Try = e.Try, Where = e.Where, Detail = e.Detail, Orphan = e.IsNotRun, Fault = Core.Values.FaultCodes.Of(e) }
                 : null).OfType<Problem>());
         }
 
@@ -214,6 +218,7 @@ public static class Problems
         value.Warnings.Select(w => new Problem(node, w.Note ? ProblemKind.Note : ProblemKind.Warning, w.Code, w.Message)
         {
             Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message, OwnCode = w.OwnCode ?? w.Code, Grave = w.Grave,
+            Fault = Core.Values.FaultCodes.Of(w),
             In = w.RaisedIn, Way = w.Way, Instances = w.Instances,
         });
 
@@ -245,7 +250,7 @@ public static class Problems
             var waiting = carried.Where(c => own is not null && RootOf(c) == own).Select(c => c.Node).Concat(group.Select(p => p.Node)).Distinct().ToList();
             var line = (own ?? new Problem(group.Key.Value, ProblemKind.Warning, first.OwnCode ?? first.Code, first.Own ?? first.Message)
             {
-                From = group.Key.Value, Own = first.Own, OwnCode = first.OwnCode, In = first.In, Grave = first.Grave, Way = first.Way,
+                From = group.Key.Value, Own = first.Own, OwnCode = first.OwnCode, In = first.In, Grave = first.Grave, Way = first.Way, Fault = first.Fault,
             }) with
             {
                 Instances = instances,
@@ -320,6 +325,7 @@ public static class Problems
                 items.Add(new Problem(group.Key.Node, ProblemKind.Warning, group.Key.Code, all.Count > 1 ? first.Message + count : $"{first.Message} ({Ways.Named(s.Graph, all[0])})")
                 {
                     Try = first.Try, From = group.Key.Node, Own = first.Own ?? first.Message, OwnCode = first.Code, Way = all[0], Instances = all, Grave = first.Grave,
+                    Fault = Core.Values.FaultCodes.Of(first),
                 });
             }
         }

@@ -498,7 +498,7 @@ public static class BodyMeshes
         if (mesh.Volume < 0 && exact > 0)
         {
             throw new ShapeExportException($"{called}'s mesh is inside out: its triangles face inwards, so a slicer would print its inside.",
-                                           "swarf.mesh-inverted")
+                                           Values.FaultCodes.MeshInverted)
             {
                 Try = "This is a fault in Swarf or Kerf, not in your model: please report it with the file.",
             };

@@ -2719,7 +2719,7 @@ public sealed class Evaluator
             }
             catch (Exception e)
             {
-                return new ErrorValue("swarf.operation-failed", $"{what} failed in a way Swarf doesn't expect.")
+                return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")
                 {
                     Detail = e.Message,
                     Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",

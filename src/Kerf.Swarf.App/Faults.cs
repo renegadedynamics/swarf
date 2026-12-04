@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Kerf.Swarf.State;
@@ -26,6 +27,11 @@ public interface IFaultLog
 
     /// <summary>Whether the last run ended because of a fault; the note is taken, so it's said once.</summary>
     bool TakeEnded();
+
+    /// <summary>The log as it is kept, each of its files by name with its whole text, the older first, for Report a
+    /// problem to show in full and put in its zip. Empty where nothing has been written. Throws an
+    /// <see cref="IOException"/> where it can't be read.</summary>
+    IReadOnlyList<(string Name, string Text)> Read();
 }
 
 /// <summary>The desktop's log: <c>faults.log</c> beside the preferences, kept under a megabyte by moving it to
@@ -39,6 +45,8 @@ public sealed class FileFaultLog(string folder) : IFaultLog
 
     private string Ended => System.IO.Path.Combine(folder, "faults.ended");
 
+    private string Old => System.IO.Path.Combine(folder, "faults.old.log");
+
     public string Where => $"in {Path}";
 
     public bool Write(string entry)
@@ -48,7 +56,7 @@ public sealed class FileFaultLog(string folder) : IFaultLog
             Directory.CreateDirectory(folder);
             if (File.Exists(Path) && new FileInfo(Path).Length > Limit)
             {
-                File.Move(Path, System.IO.Path.Combine(folder, "faults.old.log"), overwrite: true);
+                File.Move(Path, Old, overwrite: true);
             }
 
             File.AppendAllText(Path, entry);
@@ -90,18 +98,38 @@ public sealed class FileFaultLog(string folder) : IFaultLog
             return true; // there, but it couldn't be taken: said this time, and perhaps again
         }
     }
+
+    public IReadOnlyList<(string Name, string Text)> Read() =>
+        [.. new[] { Old, Path }.Where(File.Exists).Select(p => (System.IO.Path.GetFileName(p), File.ReadAllText(p)))];
 }
 
 /// <summary>The browser's log: its console (standard error is the console there), which the developer tools show. A
-/// page has no folder of its own to keep a file in.</summary>
+/// page has no folder of its own to keep a file in, so what this run wrote is kept too, for Report a problem to put in
+/// its zip; an earlier visit's is in no file to read.</summary>
 public sealed class ConsoleFaultLog : IFaultLog
 {
+    // This run's entries; the view writes at most a hundred faults a run (MainView.FaultsLogged), so it stays small.
+    private readonly StringBuilder _written = new();
+
     public string Where => "in the browser's console (its developer tools)";
 
     public bool Write(string entry)
     {
         Console.Error.Write(entry);
+        lock (_written)
+        {
+            _written.Append(entry);
+        }
+
         return true;
+    }
+
+    public IReadOnlyList<(string Name, string Text)> Read()
+    {
+        lock (_written)
+        {
+            return _written.Length == 0 ? [] : [("faults.log", _written.ToString())];
+        }
     }
 
     public void MarkEnded()
@@ -132,15 +160,18 @@ public static class FaultWords
                  "model is as shown" + (kept ? ": a recovery copy of your unsaved changes was kept just now." : "."),
         };
         var report = log is null
-            ? " Please report it (About Swarf, then Report a problem), with the details below: they couldn't be written to Swarf's log."
-            : $" Please report it (About Swarf, then Report a problem), with the details below, or Swarf's log, which is {log}.";
+            ? " Please report it: Report a problem, below, gathers what a report needs, but the details below couldn't be written to Swarf's log, " +
+              "so copy them into the message too."
+            : $" Please report it: Report a problem, below, gathers what a report needs (Swarf's log, which is {log}, the versions and your document) " +
+              "and shows you it first.";
         return what + report;
     }
 
     /// <summary>Said at start when the last run ended because of a fault.</summary>
     public static string Ended(string log) =>
         "Swarf closed last time because of a fault in its own code. It isn't something you did. Any unsaved changes it could keep are " +
-        $"offered as a recovery copy. Please report it (About Swarf, then Report a problem), with Swarf's log, which is {log}.";
+        $"offered as a recovery copy. Please report it: Report a problem, below, gathers what a report needs (Swarf's log, which is {log}, and the " +
+        "versions) and shows you it first.";
 
     /// <summary>A log entry: when, which Swarf on which system, what it was doing, and the exception whole.</summary>
     public static string Entry(SwarfFault fault, string? note = null) =>

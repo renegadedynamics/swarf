@@ -384,6 +384,13 @@ public sealed partial class MainView
     {
         // A key the words name by a placeholder, named as the maker's keys are now (KeyText), and again while it shows.
         var message = _names.Fill(words);
+        // A fault said as words (a refusal of the store's, an export's, a move's) carries its code: Report a problem… is
+        // offered under it, as under every fault that is Swarf's or a bug in Kerf (C23), never under a refusal.
+        if (action is null && Core.Values.FaultCodes.In(message) is not null)
+        {
+            action = (ReportTitle, "BannerReport", ReportAProblem);
+        }
+
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
         text.TextWrapping = TextWrapping.Wrap;
@@ -638,6 +645,15 @@ public sealed partial class MainView
         _told.Pane(said);
         Announcer.Say(said); // heard as the edit is made, wherever the focus is
         var panel = new StackPanel { Spacing = Tokens.SpaceS, Children = { text } };
+        if (told.Kept is not null)
+        {
+            // Finding the picks' rule failed, a fault in Swarf: reported from where it is said (C23).
+            var report = Ui.Button(ReportTitle, ReportAProblem);
+            report.Name = "ToldReport";
+            report.HorizontalAlignment = HorizontalAlignment.Left;
+            panel.Children.Add(report);
+        }
+
         // Each input an added step took over (or a swap sent back) can be put back from here (rule 4): one button a name
         // in the message, while that input is still as the message left it.
         var changes = told.Changes.Concat(told.Restored).ToList();

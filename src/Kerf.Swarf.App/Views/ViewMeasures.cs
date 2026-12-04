@@ -390,7 +390,7 @@ public sealed class ViewMeasures
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return Measurement.Cannot(TitleOf(picks, of), $"Kerf couldn't measure this: {e.Message}");
+            return Measurement.Cannot(TitleOf(picks, of), Measuring.CouldntMeasure(e, "this"));
         }
     }
 
@@ -418,7 +418,7 @@ public sealed class ViewMeasures
         {
             var why = $"Measuring failed: {e.Message}";
             Apply(r, Failure(r, why), outcome);
-            Failed?.Invoke($"{why} The measurement says so in place of its numbers.");
+            Failed?.Invoke($"{why} The measurement says so in place of its numbers. ({Core.Operations.Volumes.SwarfFault})");
         }
 
         try
@@ -428,7 +428,7 @@ public sealed class ViewMeasures
         catch (Exception e)
         {
             // Showing even the failure failed: the maker is still told, and measuring carries on.
-            Failed?.Invoke($"Measuring failed, and so did showing that it had: {e.Message}");
+            Failed?.Invoke($"Measuring failed, and so did showing that it had: {e.Message} ({Core.Operations.Volumes.SwarfFault})");
         }
     }
 
