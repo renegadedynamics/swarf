@@ -220,7 +220,7 @@ public sealed partial class MainView
         var item = s.Picked.Select(p => p.Item).FirstOrDefault();
         if (item is not null && s.Graph.Find(new NodeId(item)) is not null && s.ResultOf(new NodeId(item)) is Core.Values.MeshValue)
         {
-            return "A mesh is triangles, not a solid's faces and edges: nothing can be rounded, extruded or drilled on it. Mesh to solid makes a solid of a sound one.";
+            return "A mesh is triangles, not a solid's faces and edges: nothing can be rounded or extruded on it. Cut, join or drill it as a whole, or make a solid of it with Mesh to solid to work on its faces.";
         }
 
         return PicksPanel.Read(s).Problem ?? PickActions.HoleNeedsAFace;

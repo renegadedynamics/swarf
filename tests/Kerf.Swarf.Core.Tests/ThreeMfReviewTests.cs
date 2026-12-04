@@ -328,7 +328,10 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         }
 
         Assert.All(cases.Take(5), c => Assert.Equal(2, Assert.IsType<PartValue>(c.Expected).Part.Solids().Count));
-        Assert.All(cases.Skip(5), c => Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(c.Expected).Code));
+        // Kerf's checks (C28, request 38), each fault by its own code: an STL of two cubes face to face shares edges of four
+        // triangles; the bodies crossing themselves cross; an STL of two cubes apart is two solids, as Kerf makes it.
+        Assert.Equal(["swarf.mesh-not-manifold", "swarf.mesh-self-crossing", "swarf.mesh-self-crossing"], cases.Skip(5).Take(3).Select(c => Assert.IsType<ErrorValue>(c.Expected).Code));
+        Assert.Equal(2000, Assert.IsType<PartValue>(cases[8].Expected).Part.Volume, 6);
     }
 
     // ----- The third review: which points are one point, for the graph and the code alike
@@ -396,7 +399,9 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         }
 
         // Nothing near is welded: a copy any distance off is another point, so the box has a hole, in both.
-        Assert.All(cases.Skip(5), c => Assert.Equal("swarf.mesh-not-sound", Assert.IsType<ErrorValue>(c.Expected).Code));
+        // Two cubes as one body along an edge: four triangles at the edge, not one surface.
+        Assert.All(cases.Skip(5).Take(4), c => Assert.Equal("swarf.mesh-open", Assert.IsType<ErrorValue>(c.Expected).Code));
+        Assert.Equal("swarf.mesh-not-manifold", Assert.IsType<ErrorValue>(cases[9].Expected).Code);
     }
 
     // ----- 8 to 13. The slicers' files, part names, scales, names and words

@@ -134,13 +134,13 @@ public static partial class BuiltIn
         if (mesh.Bodies.Count == 0)
         {
             var triangles = Imports.MeshImport.Of(face);
-            return new MeshValue(triangles, face, Imports.MeshHealth.Of(triangles, mesh.Health.Unit, crossings: mesh.Health.Crossings));
+            return new MeshValue(triangles, face, Imports.MeshHealth.Of(triangles, mesh.Health.Unit, crossings: mesh.Health.Crossings)) { File = mesh.File };
         }
 
         var bodies = mesh.Bodies.Select(b => new Imports.Triangles(map(b.Mesh.Positions), b.Mesh.Corners) is var moved ? b with { Mesh = moved, Health = Imports.MeshHealth.Of(moved, b.Health.Unit, crossings: b.Health.Crossings) } : b).ToList();
         var all = Imports.Triangles.Joined([.. bodies.Select(b => b.Mesh)]);
         var health = bodies.Count == 1 ? bodies[0].Health : Imports.MeshHealth.Together([.. bodies.Select(b => b.Health)], all, mesh.Health.Unit);
-        return new MeshValue(all, face, health) { Bodies = bodies, Imported = mesh.Imported };
+        return new MeshValue(all, face, health) { Bodies = bodies, Imported = mesh.Imported, File = mesh.File };
     }
 
     private static Value SameKindOf(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
@@ -221,6 +221,7 @@ public static partial class BuiltIn
             Shape("target", "Target") with
             {
                 Verb = verb,
+                MeshAsSolid = true,
                 Documentation = method switch
                 {
                     "Add" => "The solid or sketch the tool is joined to.",
@@ -231,6 +232,7 @@ public static partial class BuiltIn
             Shape("tool", "Tool") with
             {
                 AlsoAccepts = [ValueKind.Sketch, ValueKind.List],
+                MeshAsSolid = true,
                 Documentation = (method switch
                 {
                     "Add" => "The shape joined to the target",

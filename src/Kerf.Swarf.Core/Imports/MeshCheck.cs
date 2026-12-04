@@ -1,7 +1,7 @@
 // This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
-// graph is exported as (C9), wherever the program makes a solid of a mesh: so the app and the exported code judge a mesh
-// sound by the very same code, not two copies that could drift apart: which points are one, how a placing moves them,
-// the check and the sewing. It works on plain arrays, and names Kerf's types in full, so it reads alike in both places.
+// graph is exported as (C9), wherever the program holds a 3MF's mesh: so the app and the exported code make the same
+// points one and place them by the very same code, not two copies that could drift apart. It works on plain arrays, and
+// names Kerf's types in full, so it reads alike in both places.
 
 using Kerf.Modeling;
 
@@ -11,8 +11,8 @@ namespace Kerf.Swarf.Core.Imports;
 /// Whether a mesh's triangles are sound enough to be made a solid, on plain arrays (x, y, z a node; three node numbers a
 /// triangle): its edges (open, shared by more than two, wound against their neighbours), its triangles of no area, its
 /// separate pieces, the volume it encloses by its winding, and the pairs of triangles that cross each other, found by a
-/// grid and bounded in work. <see cref="MeshHealth"/> is made of these, and the exported program's Mesh to solid refuses by
-/// them, so the two refuse the same meshes for the same reasons.
+/// grid and bounded in work. <see cref="MeshHealth"/> is made of these: a report of everything wrong at once. Whether a mesh
+/// makes a solid is Kerf's to judge, exactly (<see cref="MeshSolids"/>).
 /// </summary>
 public static class MeshCheck
 {
@@ -234,48 +234,6 @@ public static class MeshCheck
     }
 
     /// <summary>
-    /// Why a mesh can't be made a solid, in words, or null where it can: closed (every edge of two triangles), wound one
-    /// way, facing out, no triangle of no area, none crossing another (checked), and one piece: the same
-    /// rule a mesh's health judges it sound by.
-    /// </summary>
-    public static string? Unsound(double[] p, int[] t, System.Threading.CancellationToken cancellationToken)
-    {
-        var c = Count(p, t, cancellationToken);
-        var closed = c.OpenEdges == 0 && c.OverShared == 0;
-        if (!closed)
-        {
-            return c.OpenEdges > 0 ? $"not closed ({c.OpenEdges} open edges)" : $"{c.OverShared} edges shared by more than two triangles";
-        }
-
-        if (c.Flipped > 0)
-        {
-            return $"triangles wound against their neighbours along {c.Flipped} edges (flipped)";
-        }
-
-        if (c.SignedVolume < 0)
-        {
-            return "inside out (every triangle faces in)";
-        }
-
-        if (c.Degenerate > 0)
-        {
-            return $"{c.Degenerate} triangles of no area";
-        }
-
-        if (c.Pieces != 1)
-        {
-            return $"{c.Pieces} separate pieces";
-        }
-
-        return Crossings(p, t, cancellationToken) switch
-        {
-            null => "too many triangles to check whether it crosses itself",
-            > 0 and var n => $"crossing itself ({n} pairs of triangles)",
-            _ => null,
-        };
-    }
-
-    /// <summary>
     /// A mesh's triangles with its points at exactly the same place made one point: the one rule for which points are one
     /// (C28), for an STL and a 3MF, in the app and the exported program alike. Exactly the same numbers, in the precision
     /// the file gave them (an STL's floats as read, a 3MF's doubles), and nothing else: a point any distance off is another
@@ -368,29 +326,6 @@ public static class MeshCheck
         }
 
         return turned;
-    }
-
-    /// <summary>
-    /// A solid of one sound mesh's triangles (Mesh to solid): each triangle a flat face, sewn by Kerf into a shell, the
-    /// solid it closes, faces in one plane merged. Null where what Kerf makes isn't valid or doesn't enclose the volume the
-    /// triangles do (given), so a solid that isn't the mesh is never made quietly. Cancellable.
-    /// </summary>
-    public static Kerf.Topology.Shape? Sewn(double[] p, int[] t, double volume, System.Threading.CancellationToken cancellationToken)
-    {
-        var faces = new System.Collections.Generic.List<Kerf.Topology.Face>(t.Length / 3);
-        Kerf.Geometry.Point3D At(int k) => new Kerf.Geometry.Point3D(p[3 * k], p[(3 * k) + 1], p[(3 * k) + 2]);
-        for (var i = 0; i < t.Length; i += 3)
-        {
-            if (((i / 3) & 0x3FF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            faces.Add(Kerf.Topology.Face.Make(Kerf.Topology.Wire.MakePolygon(new[] { At(t[i]), At(t[i + 1]), At(t[i + 2]) })));
-        }
-
-        var solid = (Kerf.Topology.Shape)Kerf.Topology.Solid.Make(Kerf.Topology.Shell.Make(faces)).Clean();
-        return !solid.IsValid || Math.Abs(solid.Volume - volume) > 1e-6 * Math.Max(1, volume) ? null : solid;
     }
 
     private static bool SharesCorner(int[] t, int s, int u)

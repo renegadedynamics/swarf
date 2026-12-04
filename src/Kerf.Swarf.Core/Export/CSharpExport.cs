@@ -248,15 +248,21 @@ public static class CSharpExport
         }
 
         // An import's helpers (D19): only those the code calls.
-        if (Calls("ImportedStep(", "ImportedStl(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        if (Calls("ImportedStep(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
         }
 
-        // Whether a mesh is sound to be made a solid: Swarf's own check, as the node makes it (MeshCheck).
+        // A mesh's points made one, and moved and turned, as the node does them: Swarf's own code (MeshCheck).
         if (Calls("MeshCheck."))
         {
-            Nested("Kerf.Swarf.Core.Imports.MeshCheck.cs", "MeshCheck", "Whether a mesh is sound to be made a solid (C9, C28): Swarf's own check, as Swarf runs it.");
+            Nested("Kerf.Swarf.Core.Imports.MeshCheck.cs", "MeshCheck", "A mesh's points made one, moved and turned (C9, C28): Swarf's own code, as Swarf runs it.");
+        }
+
+        // A mesh taken as its solid: Kerf's conversion, said in the node's words (MeshSolids).
+        if (Calls("MeshSolids."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.MeshSolids.cs", "MeshSolids", "A mesh taken as the solid it bounds (C9, C28): Kerf's conversion, in the node's words.");
         }
 
         // Pattern along a path's rules: Swarf's own code, as Swarf runs it.
@@ -412,7 +418,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -423,7 +429,7 @@ public static class CSharpExport
         ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
-        ["Imported"] = ["ImportedStep", "ImportedStl", "MeshSolid", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Imported"] = ["ImportedStep", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "Mended", "DrawingRegions", "DrawingUnited"],
         ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
         ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane",
                       "PlaneBetween", "AxisAlong", "DirectionOf"],
@@ -1969,6 +1975,23 @@ public static class CSharpExport
                 value = ($"(({TypeOf(carried)}){Wrapped(value.Expression)})", carried);
             }
 
+            // A mesh where a solid goes, where the input takes one so, is the solid it bounds (C28), by the node's own code
+            // and words (MeshSolids): each mesh in a list too, where the program reads a mesh at all.
+            if (parameter.MeshAsSolid && !function)
+            {
+                if (value.Shape.Kind == ValueKind.Mesh)
+                {
+                    var solid = ($"MeshAsSolid({value.Expression}, {StringLiteral(MeshNode(argument, nodes))}, {StringLiteral(operation.DisplayName)})", new Shape(ValueKind.Part));
+                    return (value, solid);
+                }
+
+                if (value.Shape.Kind == ValueKind.List && _graph.EveryNode().Any(n => n.Operation == BuiltIn.ImportMeshId))
+                {
+                    var solids = ($"SolidsOf({value.Expression}, {StringLiteral(MeshNode(argument, nodes))}, {StringLiteral(operation.DisplayName)})", value.Shape);
+                    return (value, solids);
+                }
+            }
+
             if (!value.Shape.IsSelection)
             {
                 return (value, Typed(value, parameter));
@@ -1991,6 +2014,26 @@ public static class CSharpExport
                 (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
                 _ => (items, value.Shape),
             });
+        }
+
+        // A mesh's node as the graph names it where it takes the mesh as its solid ("\"bracket\"", "node 3"), or "" where
+        // it isn't a node of this block (an inline call, a function's input).
+        private static string MeshNode(Argument argument, IReadOnlyList<Node> nodes)
+        {
+            if (argument is not NodeReference reference)
+            {
+                return "";
+            }
+
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i].Id == reference.Node)
+                {
+                    return nodes[i].Name is { } name ? $"\"{name}\"" : $"node {i + 1}";
+                }
+            }
+
+            return "";
         }
 
         /// <summary>
@@ -2027,7 +2070,7 @@ public static class CSharpExport
         {
             var kind = given.Kind;
             if (kind is ValueKind.Any or ValueKind.Error || parameter.Kind == ValueKind.Any || parameter.AcceptsErrors ||
-                kind == parameter.Kind || parameter.AlsoAccepts.Contains(kind) || kind == ValueKind.Group ||
+                kind == parameter.Kind || parameter.AlsoAccepts.Contains(kind) || kind == ValueKind.Group || parameter.MeshAsSolid && kind == ValueKind.Mesh ||
                 parameter.Kind is ValueKind.Plane or ValueKind.Axis && given.IsSelection)
             {
                 return null;

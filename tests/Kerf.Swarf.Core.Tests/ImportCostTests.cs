@@ -106,7 +106,7 @@ public sealed class ImportCostTests
             {
                 said.AppendLine("  Mesh to solid: starting");
                 clock.Restart();
-                var solid = MeshImport.ToSolid(sound, Token);
+                var solid = MeshTaken.Of(sound, null, null);
                 said.AppendLine(CultureInfo.InvariantCulture, $"  Mesh to solid of {12 * n * n:N0} triangles: {clock.ElapsedMilliseconds} ms, {solid.Summary}");
             }
         }

@@ -5,10 +5,10 @@ using Kerf.Topology;
 namespace Kerf.Swarf.Core.Values;
 
 /// <summary>
-/// A mesh (an STL's triangles, docs/format-4.md D19): a surface of flat triangles with no solid inside it as far as Kerf
-/// knows, so not a solid and never shown or passed as one. It is shown, measured and placed, and its health is reported
-/// (<see cref="Imports.MeshHealth"/>); Mesh to solid makes a solid of a sound one, as an explicit step. Equality by
-/// identity, as a solid's.
+/// A mesh (an STL's triangles, docs/format-4.md D19): a surface of flat triangles, shown, measured and placed as its
+/// triangles, its health reported (<see cref="Imports.MeshHealth"/>). Where it is given to an input that takes one as a
+/// solid (a Cut's tool, a Result's target; C28, the owner's ruling of 4 December 2026) it is the solid it bounds, made by
+/// Kerf (<see cref="Imports.MeshTaken"/>); Mesh to solid makes that a node of its own. Equality by identity, as a solid's.
 /// </summary>
 /// <param name="Mesh">Its triangles, in millimetres, its nodes shared where the file's coincide.</param>
 /// <param name="Shape">Kerf's face holding the same triangles with no surface, which the view draws.</param>
@@ -21,6 +21,10 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
         Bodies.Count > 1 ? $"mesh of {Bodies.Count} bodies ({string.Join(", ", Bodies.Select(b => b.Name))}), {Health.Said}{From}" : $"mesh, {Health.Said}{From}";
 
     private string From => Imported is null ? "" : $", from {Imported}";
+
+    /// <summary>The name of the file it was read from ("bracket.stl"), so whatever takes it as its solid can name it; null
+    /// where none is known. Kept as it is moved and turned. Never part of what the value is.</summary>
+    public string? File { get; init; }
 
     /// <summary>
     /// The bodies a 3MF's build places, each named as the file names it, with its own triangles and health: a mesh of
@@ -44,7 +48,7 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
     private MeshValue(MeshValue original) : base(original)
     {
         (Mesh, Shape, Health) = (original.Mesh, original.Shape, original.Health);
-        (Bodies, Imported) = (original.Bodies, original.Imported);
+        (Bodies, Imported, File) = (original.Bodies, original.Imported, original.File);
     }
 
     // The shapes the view is given for meshes, each with its mesh, so what measures a picked face can tell one for a

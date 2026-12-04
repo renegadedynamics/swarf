@@ -1,0 +1,358 @@
+using System.Globalization;
+using System.Text;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+using static Kerf.Swarf.Core.Tests.ThreeMfImportTests;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// A closed mesh in Booleans, as the solid it bounds (C28, the owner's ruling of 4 December 2026; Kerf request 38): a
+/// Cut's tool or target, a Join's and an Intersect's inputs and a list of them, a Result's target, a pattern's and a
+/// mirror's shape, a Hole's target, Mesh to solid and a STEP file, each made by Kerf's one conversion and said in Swarf's
+/// words naming the mesh, its node and its file; and the mesh's volume as Kerf measures it.
+/// </summary>
+public sealed class MeshesInBooleansTests(ITestOutputHelper output)
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Graphs.Node Mesh(string name, byte[] bytes, string? unit = null, string? node = null)
+    {
+        var made = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, [("file", new Literal(ImportFiles.Embedded(name, bytes))), .. unit is null ? Array.Empty<(string, Argument)>() : [("unit", Choice(unit))]]);
+        return node is null ? made : made.WithName(node);
+    }
+
+    private static Graphs.Node Box(double l, double w, double h, string align = "centre") =>
+        Graphs.Node.Create("part.box", Registry.Default.Find("part.box")!.Version, ("length", Mm(l)), ("width", Mm(w)), ("height", Mm(h)), ("align", Choice(align)));
+
+    private static Graphs.Node Boolean(string id, Graphs.Node target, Argument tool) => Graphs.Node.Create(id, 1, ("target", Ref(target)), ("tool", tool));
+
+    private static async Task<IReadOnlyDictionary<NodeId, Value>> Run(params Graphs.Node[] nodes) =>
+        await new Evaluator { Caches = false }.Evaluate(Graph.Of(nodes), Token);
+
+    // A 10 mm box with a 4 mm cavity in its middle: the cavity's triangles face in, as a hollow part's STL has them.
+    private static byte[] Hollow()
+    {
+        var outer = Encoding.ASCII.GetString(ImportTests.BoxStl(10, 10, 10));
+        var inner = Encoding.ASCII.GetString(ImportTests.BoxStl(4, 4, 4, inside: true));
+        // The inner box moved to the middle: every corner's numbers 0 and 4 become 3 and 7.
+        inner = string.Join("\r\n", inner.Split("\r\n").Select(line => line.TrimStart().StartsWith("vertex", StringComparison.Ordinal)
+            ? "      vertex " + string.Join(' ', line.Trim()["vertex ".Length..].Split(' ').Select(x => (double.Parse(x, CultureInfo.InvariantCulture) + 3).ToString(CultureInfo.InvariantCulture)))
+            : line));
+        var body = inner[(inner.IndexOf('\n', StringComparison.Ordinal) + 1)..inner.IndexOf("endsolid", StringComparison.Ordinal)];
+        return Encoding.ASCII.GetBytes(outer.Replace("endsolid box", body + "endsolid box", StringComparison.Ordinal));
+    }
+
+    // ----- Cut, Join, Intersect
+
+    [Fact]
+    public async Task A_closed_STL_cut_by_a_box_is_a_solid_with_the_box_taken_away()
+    {
+        var mesh = Mesh("box.stl", ImportTests.BoxStl(), node: "bracket");
+        var box = Box(4, 4, 100);
+        var cut = Boolean("op.cut", mesh, Ref(box));
+        var results = await Run(mesh, box, cut);
+        var part = Assert.IsType<PartValue>(results[cut.Id]);
+        // The STL's box is 10 × 20 × 30 from the origin; the tool's 4 × 4 column at the origin takes a 2 × 2 corner.
+        Assert.Equal(6000 - (2 * 2 * 30), part.Part.Volume, 6);
+        Assert.IsType<MeshValue>(results[mesh.Id]); // the mesh itself is still a mesh, shown as its triangles
+
+        // And the other way about: the mesh as the tool.
+        var plate = Box(40, 40, 10, "base");
+        var holed = Boolean("op.cut", plate, Ref(mesh));
+        var after = await Run(mesh, plate, holed);
+        Assert.Equal((40 * 40 * 10) - (10 * 20 * 10), Assert.IsType<PartValue>(after[holed.Id]).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task An_open_STL_as_a_Cut_tool_is_refused_on_the_Cut_naming_the_mesh_its_node_and_its_file()
+    {
+        var mesh = Mesh("holed.stl", ImportTests.BoxStl(without: 0), node: "broken");
+        var plate = Box(40, 40, 10, "base");
+        var cut = Boolean("op.cut", plate, Ref(mesh));
+        var results = await Run(mesh, plate, cut);
+        Assert.IsType<MeshValue>(results[mesh.Id]); // a fine mesh, with its hole warned of where it is imported
+        var error = Assert.IsType<ErrorValue>(results[cut.Id]);
+        Assert.Equal("swarf.mesh-open", error.Code);
+        Assert.Equal("Cut can't take the mesh \"broken\" (holed.stl) as a solid: it isn't closed (3 open edges), so it bounds no inside.", error.Message);
+        Assert.Equal("tool", error.Input);
+        Assert.NotNull(error.Try);
+        Assert.NotNull(error.Detail); // Kerf's words below, never in place of Swarf's
+    }
+
+    [Fact]
+    public async Task An_STL_with_a_flipped_triangle_is_cut_with_it_turned_round_and_said_on_the_cut_and_beside_its_volume()
+    {
+        var mesh = Mesh("flipped.stl", ImportTests.BoxStl(flipped: 3), node: "lid");
+        var box = Box(4, 4, 100);
+        var cut = Boolean("op.cut", mesh, Ref(box));
+        var results = await Run(mesh, box, cut);
+        var part = Assert.IsType<PartValue>(results[cut.Id]);
+        Assert.Equal(6000 - 120, part.Part.Volume, 6);
+        var turned = Assert.Single(part.Warnings, w => w.Code == "swarf.mesh-flipped");
+        Assert.Equal("1 triangle of the mesh \"lid\" (flipped.stl) faced against its neighbours; Cut took it turned round.", turned.Message);
+
+        // The mesh's volume is Kerf's, with what Kerf turned round said beside it, never a bare figure (the owner, 4 December).
+        var value = Assert.IsType<MeshValue>(results[mesh.Id]);
+        Assert.Equal(6000, value.Health.Volume!.Value, 6);
+        Assert.Equal("6,000 mm³ (1 triangle turned round to face out)", value.Health.VolumeSaid);
+        Assert.Contains("6,000 mm³ (1 triangle turned round to face out)", value.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_inside_out_STL_is_taken_turned_round_and_said()
+    {
+        var mesh = Mesh("inside.stl", ImportTests.BoxStl(inside: true));
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var results = await Run(mesh, solid);
+        var part = Assert.IsType<PartValue>(results[solid.Id]);
+        Assert.Equal(6000, part.Part.Volume, 6);
+        var said = Assert.Single(part.Warnings, w => w.Code == "swarf.mesh-inside-out");
+        Assert.StartsWith("The mesh (inside.stl) was inside out", said.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hollow_STL_is_a_solid_with_its_cavity()
+    {
+        var mesh = Mesh("hollow.stl", Hollow());
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var box = Box(4, 4, 100);
+        var cut = Boolean("op.cut", mesh, Ref(box));
+        var results = await Run(mesh, solid, box, cut);
+        Assert.Equal(1000 - 64, Assert.IsType<PartValue>(results[solid.Id]).Part.Volume, 6);
+        Assert.Equal(1000 - 64, Assert.IsType<MeshValue>(results[mesh.Id]).Health.Volume!.Value, 6);
+        // The column at the origin takes a 2 × 2 × 10 corner, clear of the cavity.
+        Assert.Equal(1000 - 64 - 40, Assert.IsType<PartValue>(results[cut.Id]).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task Two_STLs_touching_face_to_face_join_into_one_solid()
+    {
+        var a = Mesh("a.stl", ImportTests.BoxStl(10, 10, 10));
+        var b = Mesh("b.stl", ImportTests.BoxStl(10, 10, 10));
+        var moved = Graphs.Node.Create("op.move", 1, ("shape", Ref(b)), ("by", new Literal(new VectorValue(10, 0, 0))));
+        var join = Boolean("op.join", a, Ref(moved));
+        var results = await Run(a, b, moved, join);
+        var part = Assert.IsType<PartValue>(results[join.Id]);
+        Assert.Equal(2000, part.Part.Volume, 6);
+        Assert.Single(part.Part.Solids());
+    }
+
+    [Fact]
+    public async Task An_STL_in_inches_is_cut_at_its_true_size()
+    {
+        var mesh = Mesh("inch.stl", ImportTests.BoxStl(1, 1, 1), unit: "in");
+        var box = Box(25.4, 25.4, 100);
+        var intersect = Boolean("op.intersect", mesh, Ref(box));
+        var results = await Run(mesh, box, intersect);
+        // The column, centred on the origin, keeps the quarter of the inch cube that lies on its side.
+        Assert.Equal(12.7 * 12.7 * 25.4, Assert.IsType<PartValue>(results[intersect.Id]).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_3MF_of_two_bodies_is_cut_and_Mesh_to_solid_names_each_solid_by_its_body()
+    {
+        var bytes = ThreeMf(Model(BoxObject(1, 10, 10, 10, "base") + BoxObject(2, 5, 5, 5, "peg"), "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 20 0 0\"/>"));
+        var mesh = Mesh("pair.3mf", bytes);
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var box = Box(2, 2, 100);
+        var cut = Boolean("op.cut", mesh, Ref(box));
+        var results = await Run(mesh, solid, box, cut);
+        var made = Assert.IsType<PartValue>(results[solid.Id]);
+        Assert.Equal(1125, made.Part.Volume, 6);
+        Assert.Equal(["base", "peg"], made.BodyNames.Order());
+        Assert.Equal(1125 - 10, Assert.IsType<PartValue>(results[cut.Id]).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_3MF_whose_cavity_is_an_object_of_its_own_facing_in_is_hollow_as_glTF_primitives_split_are()
+    {
+        // The cavity as its own object, its triangles facing in: Kerf gathers it with the body round it (its decision 3808),
+        // as it does a glTF's primitives split; Swarf gives each 3MF body to Kerf as its own, so the same rule holds.
+        var inward = BoxObject(2, 4, 4, 4, "cavity").Replace("v2=\"", "vX=\"", StringComparison.Ordinal).Replace("v3=\"", "v2=\"", StringComparison.Ordinal).Replace("vX=\"", "v3=\"", StringComparison.Ordinal);
+        var bytes = ThreeMf(Model(BoxObject(1, 10, 10, 10, "shell") + inward, "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 3 3 3\"/>"));
+        var mesh = Mesh("hollow.3mf", bytes);
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var results = await Run(mesh, solid);
+        var made = Assert.IsType<PartValue>(results[solid.Id]);
+        Assert.Equal(936, made.Part.Volume, 6);
+        Assert.Single(made.Part.Solids());
+        Assert.Equal(["shell"], made.BodyNames);
+    }
+
+    [Fact]
+    public async Task A_list_of_tools_takes_each_mesh_as_its_solid_and_names_the_item_that_bounds_none()
+    {
+        var good = Mesh("good.stl", ImportTests.BoxStl(2, 2, 100));
+        var bad = Mesh("bad.stl", ImportTests.BoxStl(without: 5));
+        var plate = Box(40, 40, 10, "base");
+        var both = Graphs.Node.Create(Flow.List, 1).WithName("pegs").WithBlocks(Block.Of("items", good, bad));
+        var cut = Boolean("op.cut", plate, Ref(both));
+        var error = Assert.IsType<ErrorValue>((await Run(plate, both, cut))[cut.Id]);
+        Assert.Equal("swarf.mesh-open", error.Code);
+        Assert.StartsWith("Cut can't take item 1 of \"pegs\" (numbered from 0), the mesh (bad.stl), as a solid", error.Message, StringComparison.Ordinal);
+
+        var one = Graphs.Node.Create(Flow.List, 1).WithName("peg").WithBlocks(Block.Of("items", good));
+        var made = await Run(plate, one, Boolean("op.cut", plate, Ref(one)) is var cutOne ? cutOne : null!);
+        Assert.Equal((40 * 40 * 10) - (2 * 2 * 10), Assert.IsType<PartValue>(made[cutOne.Id]).Part.Volume, 6);
+    }
+
+    // ----- A Result's target, a pattern, a mirror, a Hole
+
+    [Fact]
+    public async Task A_mesh_in_a_pattern_is_copied_as_its_solid()
+    {
+        var mesh = Mesh("peg.stl", ImportTests.BoxStl(5, 5, 5));
+        var row = Graphs.Node.Create("op.pattern-line", 1, ("shape", Ref(mesh)), ("count", Plain(3)), ("spacing", Mm(10)), ("result", Choice("new")));
+        var results = await Run(mesh, row);
+        var part = Assert.IsType<PartValue>(results[row.Id]);
+        Assert.Equal(3 * 125, part.Part.Volume, 6);
+        Assert.Equal(3, part.Part.Solids().Count);
+    }
+
+    [Fact]
+    public async Task A_mesh_mirrored_is_mirrored_as_its_solid()
+    {
+        var mesh = Mesh("half.stl", ImportTests.BoxStl(5, 10, 10));
+        var mirror = Graphs.Node.Create("op.mirror", 1, ("shape", Ref(mesh)), ("plane", PlaneOf("YZ")));
+        var results = await Run(mesh, mirror);
+        var part = Assert.IsType<PartValue>(results[mirror.Id]);
+        Assert.Equal(500, part.Part.Volume, 6); // a new solid, by default here: the half mirrored across X
+        Assert.Equal(-5, ((Kerf.Topology.Shape)part.Part).Bounds().Min.X, 6);
+    }
+
+    [Fact]
+    public void Inputs_that_cut_join_or_copy_take_a_mesh_and_those_that_work_on_a_solids_own_edges_do_not()
+    {
+        string[] taking = ["op.join/target", "op.join/tool", "op.cut/target", "op.cut/tool", "op.intersect/target", "op.intersect/tool", "op.extrude/target", "op.revolve/target",
+                           "op.loft/target", "op.sweep/target", "op.thicken/target", "op.mirror/shape", "op.mirror/target", "op.pattern-line/shape", "op.pattern-circle/shape",
+                           "op.pattern-path/shape", "op.pattern-line/target", "op.pattern-circle/target", "op.pattern-path/target", "op.hole/target"];
+        foreach (var path in taking)
+        {
+            var (op, name) = (path[..path.IndexOf('/', StringComparison.Ordinal)], path[(path.IndexOf('/', StringComparison.Ordinal) + 1)..]);
+            Assert.True(Registry.Default[op].Parameter(name)!.Accepts(ValueKind.Mesh), path);
+        }
+
+        Assert.DoesNotContain(Registry.Default.All.SelectMany(o => o.Parameters.Where(p => p.MeshAsSolid).Select(p => $"{o.Id}/{p.Name}")), p => !taking.Contains(p));
+        Assert.False(Registry.Default["op.scale"].Parameters.First(p => p.Kind == ValueKind.Part).Accepts(ValueKind.Mesh));
+    }
+
+    // ----- Kept once, never stale
+
+    [Fact]
+    public async Task A_mesh_taken_by_several_nodes_is_made_a_solid_once_and_a_changed_file_never_reuses_the_old_solid()
+    {
+        var mesh = Mesh("box.stl", ImportTests.BoxStl(), node: "part");
+        var (a, b) = (Box(2, 2, 100), Box(4, 4, 100));
+        var (one, two) = (Boolean("op.cut", mesh, Ref(a)), Boolean("op.cut", mesh, Ref(b)));
+        var evaluator = new Evaluator();
+        var before = MeshTaken.Made;
+        var results = await evaluator.Evaluate(Graph.Of(mesh, a, b, one, two), Token);
+        Assert.Equal(6000 - 30, Assert.IsType<PartValue>(results[one.Id]).Part.Volume, 6);
+        Assert.Equal(6000 - 120, Assert.IsType<PartValue>(results[two.Id]).Part.Volume, 6);
+        Assert.Equal(1, MeshTaken.Made - before);
+
+        // The file taken again with new content (Take the new file, a reload): its triangles are new, so is its solid.
+        var bigger = mesh.WithArgument("file", new Literal(ImportFiles.Embedded("box.stl", ImportTests.BoxStl(10, 20, 40))));
+        var again = await evaluator.Evaluate(Graph.Of(bigger, a, b, one, two), Token);
+        Assert.Equal(8000 - 40, Assert.IsType<PartValue>(again[one.Id]).Part.Volume, 6);
+    }
+
+    // ----- The merging of flat triangles: past 0.001 mm a warning, below it a note whose figures are its detail
+
+    [Theory]
+    [InlineData(0.002, false)]
+    [InlineData(0.0005, true)]
+    public async Task Faces_merged_past_a_thousandth_are_warned_and_below_it_noted(double off, bool note)
+    {
+        // A box 10 m across, its top's corner raised: Kerf's planar tolerance there is 2^-22 of 10,000 mm, about 0.0024 mm,
+        // so the corner's triangles are merged into the top, which then carries a tolerance of the corner's height.
+        var stl = Encoding.ASCII.GetString(ImportTests.BoxStl(10_000, 10_000, 10_000)).Replace("vertex 10000 10000 10000",
+            string.Create(CultureInfo.InvariantCulture, $"vertex 10000 10000 {10_000 + off}"), StringComparison.Ordinal);
+        var mesh = Mesh("big.stl", Encoding.ASCII.GetBytes(stl), node: "slab");
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var results = await Run(mesh, solid);
+        var part = Assert.IsType<PartValue>(results[solid.Id]);
+        var merged = Assert.Single(part.Warnings, w => w.Code == "swarf.mesh-faces-merged");
+        output.WriteLine($"{merged.Message} / {merged.Detail}");
+        Assert.Equal(note, merged.Note);
+        if (note)
+        {
+            Assert.Contains("within 0.001 mm", merged.Message, StringComparison.Ordinal);
+            Assert.Contains("off its plane by up to", merged.Detail ?? "", StringComparison.Ordinal); // the figures, in the detail only
+        }
+        else
+        {
+            Assert.Contains("more than Swarf's 0.001 mm", merged.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // ----- STEP
+
+    [Fact]
+    public async Task A_closed_mesh_is_written_to_STEP_as_its_solid_and_an_open_one_refuses_the_file_naming_it()
+    {
+        var mesh = Mesh("box.stl", ImportTests.BoxStl(), node: "bracket");
+        var graph = Graph.Of(mesh);
+        var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+        var file = ShapeExport.Write(graph, results, ShapeFormat.Step, mesh.Id, Token);
+        Assert.Equal(1, file.Bodies);
+        var back = Importers.ImportStep(new MemoryStream(file.Data), cancellationToken: Token);
+        Assert.Equal(6000, ((Kerf.Topology.Shape)back.Value).Volume, 6);
+
+        var open = Mesh("holed.stl", ImportTests.BoxStl(without: 0), node: "broken");
+        var openGraph = Graph.Of(open);
+        var openResults = await new Evaluator { Caches = false }.Evaluate(openGraph, Token);
+        var refused = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(openGraph, openResults, ShapeFormat.Step, open.Id, Token));
+        output.WriteLine(refused.Message);
+        Assert.Equal("swarf.mesh-open", refused.Code);
+        Assert.Contains("A STEP file can't take the mesh \"broken\" (holed.stl) as a solid", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Leave that node out of the export, or mend the mesh.", refused.Try, StringComparison.Ordinal);
+    }
+
+    // ----- The exported C#
+
+    [Fact]
+    public async Task The_exported_code_takes_a_mesh_as_its_solid_as_the_graph_does()
+    {
+        var cases = new List<(string What, Graph Graph, Value? Expected)>();
+        async Task Add(string what, params Graphs.Node[] nodes)
+        {
+            var graph = Graph.Of(nodes);
+            var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+            cases.Add((what, graph, ExportSweep.Expected(graph, results)));
+        }
+
+        var stl = Mesh("box.stl", ImportTests.BoxStl(), node: "bracket");
+        var column = Box(4, 4, 100);
+        await Add("an STL cut by a box", stl, column, Boolean("op.cut", stl, Ref(column)));
+        var plate = Box(40, 40, 10, "base");
+        await Add("a plate cut by an STL", stl, plate, Boolean("op.cut", plate, Ref(stl)));
+        var open = Mesh("holed.stl", ImportTests.BoxStl(without: 0), node: "broken");
+        await Add("an open STL as a tool", open, plate, Boolean("op.cut", plate, Ref(open)));
+        var flipped = Mesh("flipped.stl", ImportTests.BoxStl(flipped: 3));
+        await Add("a flipped STL cut", flipped, column, Boolean("op.cut", flipped, Ref(column)));
+        var pair = Mesh("pair.3mf", ThreeMf(Model(BoxObject(1, 10, 10, 10, "base") + BoxObject(2, 5, 5, 5, "peg"), "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 20 0 0\"/>")));
+        await Add("a 3MF of two bodies cut", pair, column, Boolean("op.cut", pair, Ref(column)));
+        await Add("a 3MF made a solid", pair, Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(pair))));
+        await Add("an STL in a pattern", stl, Graphs.Node.Create("op.pattern-line", 1, ("shape", Ref(stl)), ("count", Plain(3)), ("spacing", Mm(30)), ("result", Choice("new"))));
+        var moved = Graphs.Node.Create("op.move", 1, ("shape", Ref(stl)), ("by", new Literal(new VectorValue(3, 0, 0))));
+        await Add("an STL moved, then cut", stl, moved, column, Boolean("op.cut", moved, Ref(column)));
+
+        var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            output.WriteLine($"{cases[i].What}: the graph gives {(cases[i].Expected is ErrorValue e ? e.Code : cases[i].Expected?.Summary)}");
+            Assert.True(ExportSweep.Same(cases[i].Expected, built[i], out var why), $"{cases[i].What}: {why}");
+        }
+
+        Assert.Equal("swarf.mesh-open", Assert.IsType<ErrorValue>(cases[2].Expected).Code);
+    }
+}

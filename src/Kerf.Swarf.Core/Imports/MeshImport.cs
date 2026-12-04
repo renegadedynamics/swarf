@@ -9,16 +9,12 @@ namespace Kerf.Swarf.Core.Imports;
 /// <summary>
 /// An STL file as a mesh (the roadmap's "STL as a mesh to work against, with a report of its health"): read by Kerf, binary
 /// or ASCII, within limits, its coincident corners merged, in the unit the maker says (STL has none), its health worked
-/// out (<see cref="MeshHealth"/>). And the explicit step from a sound mesh to a solid (<see cref="ToSolid"/>).
+/// out (<see cref="MeshHealth"/>). Its solid is Kerf's (<see cref="MeshTaken"/>).
 /// </summary>
 public static class MeshImport
 {
     /// <summary>The most triangles imported: ten million, about 500 MB of binary STL, far past any part a maker prints.</summary>
     public const long MaxTriangles = 10_000_000;
-
-    /// <summary>The most triangles made into a solid: each is a face of the solid, and past this Kerf takes too long to sew
-    /// them and the solid is too heavy to work with (measured in the description of the pull request that added it).</summary>
-    public const int MaxToSolid = 20_000;
 
     /// <summary>The units a mesh may be read in, by key, with their size in millimetres and Kerf's unit.</summary>
     public static IReadOnlyList<(string Key, string Name, double Millimetres, Unit Unit)> Units { get; } =
@@ -202,7 +198,7 @@ public static class MeshImport
 
         var said = assumed ? "millimetres, as STL says no unit and none was given (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
         var health = MeshHealth.Of(mesh, said, cancellationToken);
-        return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, unitAssumed: assumed)] };
+        return new MeshValue(mesh, face, health) { File = file.Name, Warnings = [.. notes, .. Warnings(file.Name, health, unitAssumed: assumed)] };
     }
 
     /// <summary>
@@ -258,7 +254,7 @@ public static class MeshImport
             ? Warnings(file.Name, health, unitAssumed: false)
             : bodies.SelectMany(b => Warnings($"{file.Name}'s {b.Name}", b.Health, unitAssumed: false)).ToList();
         var imported = model.Unit == "millimetres" ? $"{file.Name}, in millimetres" : $"{file.Name}, in {model.Unit}, converted to mm";
-        return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, Warnings = [.. notes, .. warnings] };
+        return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, File = file.Name, Warnings = [.. notes, .. warnings] };
     }
 
     // Kerf's warnings on an STL it read, in Swarf's words (Kerf 0.10.0, its decisions 4802 to 4805; they travel on the
@@ -505,89 +501,4 @@ public static class MeshImport
         var (p1, t1) = MeshCheck.Weld(positions, corners);
         return new Triangles(p1, t1);
     }
-
-    /// <summary>
-    /// A solid of a sound mesh (Mesh to solid): each triangle a flat face, sewn into a shell, the solid it closes, with
-    /// faces that lie in one plane merged into one. Refused, saying which, for a mesh that isn't sound (closed, wound one way,
-    /// facing out, no triangle of no area, none crossing) or has more than <see cref="MaxToSolid"/> triangles; and checked
-    /// afterwards: a solid whose volume isn't the mesh's is refused, never shown as right.
-    /// </summary>
-    public static Value ToSolid(MeshValue mesh, CancellationToken cancellationToken = default)
-    {
-        if (mesh.Bodies.Count > 0)
-        {
-            return BodiesToSolid(mesh, cancellationToken);
-        }
-
-        var health = mesh.Health;
-        if (!health.Sound)
-        {
-            return new ErrorValue("swarf.mesh-not-sound", $"The mesh can't be made a solid: it is {string.Join("; ", health.Faults)}.")
-            {
-                Try = health.Crossings is null
-                    ? Invariant($"It has too many triangles to be checked; a mesh of at most {MaxToSolid:N0} triangles that is closed and facing out can be made a solid.")
-                    : "Repair it in a mesh program (Meshmixer, PrusaSlicer's repair, Blender's 3D-Print toolbox) and import it again.",
-            };
-        }
-
-        if (health.Triangles > MaxToSolid)
-        {
-            return new ErrorValue("swarf.mesh-too-large-for-solid", Invariant($"The mesh has {health.Triangles:N0} triangles, more than the {MaxToSolid:N0} Swarf makes a solid of."))
-            {
-                Try = $"Reduce it to fewer triangles in a mesh program (decimate), or use it as a mesh: shown, measured and placed.",
-            };
-        }
-
-        return Sewn(mesh.Mesh, health, cancellationToken) is { } made ? new PartValue(new Part([made])) : Unsewn(health);
-    }
-
-    /// <summary>A mesh of bodies (a 3MF's) made a solid of each, every one sound, named as the file names it; refused,
-    /// saying which body and why, where any isn't.</summary>
-    private static Value BodiesToSolid(MeshValue mesh, CancellationToken cancellationToken)
-    {
-        string Which(MeshBody b) => mesh.Bodies.Count == 1 ? "The mesh" : $"Its body {b.Name}";
-        foreach (var body in mesh.Bodies)
-        {
-            if (!body.Health.Sound)
-            {
-                return new ErrorValue("swarf.mesh-not-sound", $"{Which(body)} can't be made a solid: it is {string.Join("; ", body.Health.Faults)}.")
-                {
-                    Try = body.Health.Crossings is null
-                        ? Invariant($"It has too many triangles to be checked; a mesh of at most {MaxToSolid:N0} triangles that is closed and facing out can be made a solid.")
-                        : "Repair it in a mesh program (Meshmixer, PrusaSlicer's repair, Blender's 3D-Print toolbox) and import it again.",
-                };
-            }
-        }
-
-        if (mesh.Health.Triangles > MaxToSolid)
-        {
-            return new ErrorValue("swarf.mesh-too-large-for-solid", Invariant($"The mesh has {mesh.Health.Triangles:N0} triangles, more than the {MaxToSolid:N0} Swarf makes a solid of."))
-            {
-                Try = $"Reduce it to fewer triangles in a mesh program (decimate), or use it as a mesh: shown, measured and placed.",
-            };
-        }
-
-        var solids = new List<Shape>();
-        foreach (var body in mesh.Bodies)
-        {
-            if (Sewn(body.Mesh, body.Health, cancellationToken) is not { } made)
-            {
-                return Unsewn(body.Health) with { Message = $"Kerf couldn't make a sound solid of {Which(body).ToLowerInvariant().Replace("its body ", "the body ", StringComparison.Ordinal)}: what it made isn't valid, or doesn't enclose its volume." };
-            }
-
-            solids.Add(made);
-        }
-
-        return new PartValue(new Part(solids)) { BodyNames = [.. mesh.Bodies.Select(b => (string?)b.Name)] };
-    }
-
-    private static ErrorValue Unsewn(MeshHealth health) =>
-        new("swarf.mesh-solid-wrong", "Kerf couldn't make a sound solid of the mesh: what it made isn't valid, or doesn't enclose the mesh's volume.")
-        {
-            Detail = Invariant($"The mesh encloses {health.Volume ?? 0:0.###} mm³."),
-        };
-
-    // A solid of one sound mesh's triangles, by the sewing the exported program does too (MeshCheck.Sewn).
-    private static Shape? Sewn(Triangles t, MeshHealth health, CancellationToken cancellationToken) =>
-        MeshCheck.Sewn(t.Positions, t.Corners, health.Volume ?? 0, cancellationToken);
 }

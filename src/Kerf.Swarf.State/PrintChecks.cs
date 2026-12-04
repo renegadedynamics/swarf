@@ -158,12 +158,12 @@ public static class PrintChecks
 
     private static PrintReport Checking(AppState s, Printer printer, NodeId? node, bool withHidden, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        // An imported mesh is triangles, never a solid (C28): its slopes could be read from them, but not its inside from
+        // An imported mesh is triangles, a solid only where a node takes it as one (C28): its slopes could be read from them, but not its inside from
         // its outside where it isn't sound, and Swarf checks what it can measure truly. Said, with the way to a solid.
         if ((node ?? Exports.NodeFor(s, ShapeFormat.ThreeMf)) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue)
         {
             throw new PrintCheckException($"{Tree.Label(s.Graph, at)} is an imported mesh, and Swarf checks overhangs and walls on solids: they are measured from the true surface. " +
-                                          "Mesh to solid makes a sound mesh of up to 20,000 triangles one; or check it in the slicer.", "swarf.print-mesh");
+                                          "Mesh to solid makes a closed mesh one; or check it in the slicer.", "swarf.print-mesh");
         }
 
         var (id, what, whole, all) = Exports.Items(s, ShapeFormat.ThreeMf, node);
@@ -175,7 +175,7 @@ public static class PrintChecks
         if (meshItems.Count > 0 && items.Count == 0)
         {
             throw new PrintCheckException($"{what} is imported meshes only ({string.Join(", ", meshItems.Select(Named))}), and Swarf checks overhangs and walls on solids: they are measured " +
-                                          "from the true surface. Mesh to solid makes a sound mesh of up to 20,000 triangles one; or check it in the slicer.", "swarf.print-mesh");
+                                          "from the true surface. Mesh to solid makes a closed mesh one; or check it in the slicer.", "swarf.print-mesh");
         }
 
         // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.

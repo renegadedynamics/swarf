@@ -124,8 +124,26 @@ public sealed record MeshHealth
     /// none crossing another, as checked.</summary>
     public bool Sound => Closed && FlippedEdges == 0 && !InsideOut && Degenerate == 0 && Crossings == 0 && Pieces == 1;
 
-    /// <summary>The volume where it encloses one, in cubic millimetres; null where it isn't closed and wound one way.</summary>
-    public double? Volume => Closed && FlippedEdges == 0 ? Math.Abs(SignedVolume) : null;
+    /// <summary>
+    /// The volume it encloses, in cubic millimetres, as Kerf measures it (Kerf request 38, decision 3805: exact for the
+    /// triangles, checked as its solid is checked), so the figure shown and the solid a Cut takes are one; null where Kerf
+    /// finds it bounds none (<see cref="VolumeWhyNot"/> says why). C28, *proposed* 4 December 2026: Swarf's own sum is
+    /// no longer shown.
+    /// </summary>
+    public double? Volume { get; init; }
+
+    /// <summary>Kerf's bound on the rounding of <see cref="Volume"/>, in cubic millimetres (its <c>MassProperties.Error</c>).</summary>
+    public double VolumeError { get; init; }
+
+    /// <summary>What Kerf turned round to measure it, in words ("4 triangles turned round to face out"), which is said
+    /// beside the volume wherever it is shown, never a bare figure; null where nothing was.</summary>
+    public string? VolumeTurned { get; init; }
+
+    /// <summary>Why it has no volume, in words ("it isn't closed"), where <see cref="Volume"/> is null.</summary>
+    public string? VolumeWhyNot { get; init; }
+
+    /// <summary>The volume as said beside it: "6,000 mm³", "6,000 mm³ (4 triangles turned round to face out)".</summary>
+    public string? VolumeSaid => Volume is { } v ? $"{v.ToString("#,0.###", CultureInfo.InvariantCulture)} mm³" + (VolumeTurned is { } turned ? $" ({turned})" : "") : null;
 
     /// <summary>What a maker reads: the count, the size, and what is wrong or that nothing is.</summary>
     public string Said
@@ -140,9 +158,9 @@ public sealed record MeshHealth
                 $"{N(Size.X)} × {N(Size.Y)} × {N(Size.Z)} mm",
             };
             parts.AddRange(Faults);
-            if (Volume is { } volume)
+            if (VolumeSaid is { } volume)
             {
-                parts.Add($"{N(volume)} mm³");
+                parts.Add(volume);
             }
 
             return string.Join(", ", parts);
@@ -219,6 +237,10 @@ public sealed record MeshHealth
         Crossings = bodies.Any(b => b.Crossings is null) ? null : bodies.Sum(b => b.Crossings!.Value),
         SignedVolume = bodies.Sum(b => b.SignedVolume),
         Unit = unit,
+        Volume = bodies.All(b => b.Volume is not null) ? bodies.Sum(b => b.Volume!.Value) : null,
+        VolumeError = bodies.Sum(b => b.VolumeError),
+        VolumeTurned = bodies.Any(b => b.VolumeTurned is not null) ? string.Join("; ", bodies.Select(b => b.VolumeTurned).OfType<string>()) : null,
+        VolumeWhyNot = bodies.Select(b => b.VolumeWhyNot).OfType<string>().FirstOrDefault(),
     };
 
     /// <summary>Works out a mesh's health. Cancellable: the crossing check is the long part.</summary>
@@ -232,6 +254,7 @@ public sealed record MeshHealth
     {
         // The one check (MeshCheck), which the exported program's Mesh to solid runs too, on the same arrays.
         var c = MeshCheck.Count(mesh.Positions, mesh.Corners, cancellationToken);
+        var volume = Measured(mesh, cancellationToken);
         crossings ??= MeshCheck.Crossings(mesh.Positions, mesh.Corners, cancellationToken, counts is null ? null : work => counts.Comparisons += work);
         return new MeshHealth
         {
@@ -247,7 +270,62 @@ public sealed record MeshHealth
             Crossings = crossings,
             SignedVolume = c.SignedVolume,
             Unit = unit,
+            Volume = volume.Volume,
+            VolumeError = volume.Error,
+            VolumeTurned = volume.Turned,
+            VolumeWhyNot = volume.WhyNot,
         };
+    }
+
+    /// <summary>
+    /// A mesh's volume as Kerf measures it (Kerf's <c>TriangleMesh.Measure</c>): the figure and its rounding's bound, what
+    /// was turned round to measure it, or why there is none, in Swarf's words. Every caller of Kerf's measure of a mesh's
+    /// volume comes through here, so a mesh that bounds none is always said, never measured as 0.
+    /// </summary>
+    public static (double? Volume, double Error, string? Turned, string? WhyNot) Measured(Triangles mesh, CancellationToken cancellationToken = default)
+    {
+        if (mesh.TriangleCount == 0)
+        {
+            return (null, 0, null, "it has no triangles");
+        }
+
+        var made = Kerf.Meshing.TriangleMesh.Make(mesh.Positions, mesh.Corners);
+        if (!made.TryGetValue(out var triangles))
+        {
+            return (null, 0, null, "Kerf can't hold its triangles");
+        }
+
+        var measured = triangles.Measure(Kerf.Measurement.Dimension.Volume, cancellationToken);
+        static double? Count(Kerf.Diagnostic d) => d.Values.Where(v => v.Name == "count").Select(v => (double?)v.Value).FirstOrDefault();
+        if (!measured.TryGetValue(out var properties))
+        {
+            var why = measured.Diagnostics.FirstOrDefault(d => d.IsError)?.Code.Value switch
+            {
+                "mesh.open" => "it isn't closed",
+                "mesh.non-manifold" => "some edges or corners are shared by more than one surface",
+                "mesh.non-orientable" => "its triangles can't all face one way",
+                "mesh.degenerate" => "some triangles have no area",
+                "mesh.self-intersecting" => "it crosses or touches itself",
+                "mesh.nested" => "a piece lies inside another facing the same way",
+                var code => $"Kerf can't measure it ({code ?? "no reason given"})",
+            };
+            return (null, 0, null, why);
+        }
+
+        var turned = new List<string>();
+        foreach (var d in measured.Diagnostics)
+        {
+            if (d.Code.Value == "mesh.flipped")
+            {
+                turned.Add(Count(d) is { } n && n != 1 ? $"{n.ToString("#,0", CultureInfo.InvariantCulture)} triangles turned round to face out" : "1 triangle turned round to face out");
+            }
+            else if (d.Code.Value == "mesh.inside-out")
+            {
+                turned.Add(Count(d) is { } n && n != 1 ? $"{n.ToString("#,0", CultureInfo.InvariantCulture)} pieces inside out, turned round" : "inside out, turned round");
+            }
+        }
+
+        return (properties.Mass, properties.Error ?? 0, turned.Count == 0 ? null : string.Join(", ", turned), null);
     }
 
     /// <summary>The most work the crossing check does (<see cref="MeshCheck.MaxCrossingWork"/>).</summary>
