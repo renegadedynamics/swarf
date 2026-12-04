@@ -229,6 +229,22 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_Hole_drills_an_STL_as_its_solid()
+    {
+        // A maker's commonest repair (the coordinator, 4 December 2026): a hole into a printed part's STL, from its top.
+        var mesh = Mesh("box.stl", ImportTests.BoxStl(), node: "part");
+        var hole = Graphs.Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", new Literal(new VectorValue(5, 10, 30))), ("target", Ref(mesh)),
+            ("kind", Choice("plain")), ("size", Choice("custom")), ("diameter", Mm(4)));
+        var results = await Run(mesh, hole);
+        Assert.True(results[hole.Id] is PartValue, $"{results[hole.Id].Summary} {(results[hole.Id] as ErrorValue)?.Code} {(results[hole.Id] as ErrorValue)?.Detail}");
+        var part = Assert.IsType<PartValue>(results[hole.Id]);
+        output.WriteLine(part.Summary);
+        // A 4 mm hole right through the 30 mm height.
+        Assert.Equal(6000 - (Math.PI * 4 * 30), part.Part.Volume, 3);
+        Assert.Single(part.Part.Solids());
+    }
+
+    [Fact]
     public void Inputs_that_cut_join_or_copy_take_a_mesh_and_those_that_work_on_a_solids_own_edges_do_not()
     {
         string[] taking = ["op.join/target", "op.join/tool", "op.cut/target", "op.cut/tool", "op.intersect/target", "op.intersect/tool", "op.extrude/target", "op.revolve/target",

@@ -283,9 +283,9 @@ public sealed class ImportUiTests
         var meshGraph = Core.Graphs.Graph.Of(mesh);
         var meshResults = await new Core.Evaluation.Evaluator().Evaluate(meshGraph, TestContext.Current.CancellationToken);
         var meshState = Commands.WithResults(AppState.Empty with { Graph = meshGraph }, meshGraph, meshResults, evaluating: false);
-        var refused = Assert.Throws<Core.Export.ShapeExportException>(() => Exports.Write(meshState, Core.Export.ShapeFormat.Step, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.StartsWith("swarf.export-", refused.Code, StringComparison.Ordinal);
-        Assert.Contains("mesh", refused.Message, StringComparison.OrdinalIgnoreCase);
+        // A closed mesh is written to STEP as the solid it bounds (C28, 4 December 2026).
+        var step = Exports.Write(meshState, Core.Export.ShapeFormat.Step, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(1, step.Bodies);
     }
 
     [AvaloniaFact]

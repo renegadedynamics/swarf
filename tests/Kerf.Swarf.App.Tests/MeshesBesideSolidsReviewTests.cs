@@ -105,16 +105,21 @@ public sealed class MeshesBesideSolidsReviewTests
     }
 
     [Fact]
-    public async Task A_STEP_keeps_the_sketch_beside_a_mesh_and_names_the_mesh_left_out()
+    public async Task A_STEP_keeps_the_sketch_beside_a_mesh_and_writes_the_mesh_as_its_solid()
     {
+        // C28, 4 December 2026: a closed mesh is written as its solid, where it was left out.
         var withMesh = Exports.Write(await Worked(Graph.Of(List("parts", Box(), Text(), Mesh("tet", Stl(20))))), ShapeFormat.Step, cancellationToken: Token);
         var without = Exports.Write(await Worked(Graph.Of(List("parts", Box(), Text()))), ShapeFormat.Step, cancellationToken: Token);
-        Assert.Equal(without.Data.Length, withMesh.Data.Length);
-        Assert.Contains("(tet)", Assert.Single(withMesh.Warnings, w => w.Code == "swarf.export-mesh-left-out").Message, StringComparison.Ordinal);
+        Assert.True(withMesh.Data.Length > without.Data.Length);
+        Assert.Equal(2, withMesh.Bodies);
+        Assert.DoesNotContain(withMesh.Warnings, w => w.Code == "swarf.export-mesh-left-out");
 
-        // A sketch and a mesh alone: the sketch is written, as it is alone, never refused for the mesh.
+        // A sketch and a mesh alone: both written, never refused for the mesh.
         var sketch = Exports.Write(await Worked(Graph.Of(List("parts", Text(), Mesh("tet", Stl(0))))), ShapeFormat.Step, cancellationToken: Token);
-        Assert.Single(sketch.Warnings, w => w.Code == "swarf.export-mesh-left-out");
+        Assert.Equal(1, sketch.Bodies);
+        Assert.DoesNotContain(sketch.Warnings, w => w.Code == "swarf.export-mesh-left-out");
+        var back = Kerf.Modeling.Importers.ImportStep(new MemoryStream(sketch.Data), cancellationToken: Token);
+        Assert.True(back.IsSuccess);
     }
 
     [Fact]
