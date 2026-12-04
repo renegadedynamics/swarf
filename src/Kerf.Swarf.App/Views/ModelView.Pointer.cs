@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -351,7 +352,35 @@ public sealed partial class ModelView
     }
 
     // An element in words, as the status line says it (piece C's list gives each its measured words).
-    private static string ElementWords(ElementRef e) => $"{e.Kind.ToString().ToLowerInvariant()} {e.Index}";
+    private string ElementWords(ElementRef e) => WordsOf(e) ?? $"{e.Kind.ToString().ToLowerInvariant()} {e.Index}";
+
+    /// <summary>The list of faces, edges and vertices (Shift+K), under the view.</summary>
+    public ElementsPanel Elements { get; private set; } = null!;
+
+    /// <summary>What the view shows now, or null.</summary>
+    public Shown? ShownNow => _shown;
+
+    /// <summary>The view's surface takes the keyboard's focus (the list of faces, edges and vertices closing).</summary>
+    public void FocusTheView() => FocusView();
+
+    /// <summary>An element in measured words, named ("face 3: flat, 40 × 30 mm, facing up"), from the shape the view shows it
+    /// on (pick by keys, piece C: one source for the pointer, the list under it and the list of faces, edges and vertices);
+    /// null where the view doesn't know the shape.</summary>
+    public string? WordsOf(ElementRef e) =>
+        ShapeOfItem(e.Item) is { } shape ? Measuring.NamedWords(shape, e.Kind, e.Index, _store.State.Graph.Settings) : null;
+
+    /// <summary>The shape an item of the view is (the node shown, one of several shown, the model behind a sketch), or null.</summary>
+    public ModelShape? ShapeOfItem(string item) => _shown switch
+    {
+        null => null,
+        { IsWhole: false } shown when shown.Node.Value == item => shown.Shape,
+        { } shown => shown.Items.Concat(shown.Others).FirstOrDefault(i => i.Id == item)?.Shape,
+    };
+
+    // A point of an element, in the view's world: the middle of its box, where the item is drawn.
+    private System.Numerics.Vector3 ElementPoint(ElementRef e) =>
+        Session.Scene.Find(e.Item) is { } item && e.Index >= 0 && e.Index < item.Count(e.Kind)
+            ? item.BoundsOf(e.Kind, e.Index).Centre + Session.Scene.OffsetOf(e.Item) : System.Numerics.Vector3.Zero;
 
     // The status line's words for the keyboard pointer while it's out (C15): what its keys do, what Enter would mean without
     // it (Esc, then Enter, reaches it), a box's rule; the arrows' turn waiting for Esc.

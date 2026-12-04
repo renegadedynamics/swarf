@@ -404,6 +404,11 @@ public sealed partial class MainView
             {
                 Unavailable = Model.PointerUnavailable,
             },
+            // The list of faces, edges and vertices (pick by keys, piece C), a screen reader's way in to the model's elements.
+            new(Model.Elements.IsVisible ? "Close the list of faces, edges and vertices" : "List the faces, edges and vertices", "Select", Icons.Search, Model.Elements.Toggle,
+                Description: "Every face, edge and vertex of what the view shows, in measured words, as a list under the view: the arrows move along it, " +
+                             "the one with the focus lit in the view; Enter picks it, Space adds it; Right opens a face's edges or an edge's faces. Esc closes it.",
+                Command: "view.elements"),
             new("Jump the keyboard pointer to the next thing nearest", "Select", Icons.Search, Model.PointerJump,
                 Description: "Each press goes to the next face, edge or vertex outward from where the pointer was, of what the selection filter allows and can be seen.",
                 Command: "view.pointer-jump")

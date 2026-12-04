@@ -90,7 +90,7 @@ public static partial class Ui
         // reason for Delete to act on the node selected.
         new("The view's own controls in the sidebar, and the keys page: the bodies list's eyes, a key being changed", "what that control keeps, and the arrows, which move among them",
             false, InViewOnly, f => KindOf(f, banner: false).Uses(f) | KeyUse.Moving, Around: true),
-        new("The graph, the view, a row of the problems list", "nothing in the graph and the view; in the problems list, the arrows, **Enter**, **Space** and **Esc**",
+        new("The graph, the view, a row of the problems list, the list of faces, edges and vertices", "nothing in the graph and the view; in the problems list and the list of faces, edges and vertices, the arrows, **Enter**, **Space** and **Esc**",
             true, f => f is AvaloniaObject o && o.GetValue(AboutTheNodeProperty), f => ((AvaloniaObject)f!).GetValue(UsesProperty)),
         new("A box you type in: the inspector's boxes, the palette's search, the chat's box, a name, a dimension's value, a number box and its step buttons",
             "every key but **Ctrl+K**, **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** and **F1**", false,

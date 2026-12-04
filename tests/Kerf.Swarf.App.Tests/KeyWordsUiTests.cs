@@ -267,8 +267,8 @@ public sealed class KeyWordsUiTests
         view.Store.Dispatch(s => Commands.Select(s, other.Id));
         await Settle(view);
         Assert.Equal("I", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
-        Give(view, "measure.pin", "Shift+K");
-        Assert.Equal("Shift+K", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
+        Give(view, "measure.pin", "Shift+U");
+        Assert.Equal("Shift+U", AutomationProperties.GetAcceleratorKey(Named(view, c => c.Name == "Measure.pin")));
         window.Close();
     }
 
@@ -308,9 +308,9 @@ public sealed class KeyWordsUiTests
         view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.PatternLine));
         await Settle(view);
         Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (S), Shift adding", StringComparison.Ordinal) == true);
-        view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+K")!);
+        view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+U")!);
         Dispatcher.UIThread.RunJobs();
-        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+K), Shift adding", StringComparison.Ordinal) == true);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+U), Shift adding", StringComparison.Ordinal) == true);
         window.Close();
     }
 
@@ -383,9 +383,9 @@ public sealed class KeyWordsUiTests
         await Settle(view);
         view.ShowKeys();
         await Settle(view);
-        view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+K")!); // and a key changed
+        view.KeysPage!.Give("sketch.select", KeyChord.Parse("Shift+U")!); // and a key changed
         Dispatcher.UIThread.RunJobs();
-        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+K)", StringComparison.Ordinal) == true);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("with Select (Shift+U)", StringComparison.Ordinal) == true);
         Assert.DoesNotContain(heard, w => w.Contains("works on what's selected", StringComparison.Ordinal));
         window.Close();
     }
