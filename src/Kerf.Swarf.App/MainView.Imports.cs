@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Kerf.Swarf.App.Views;
@@ -11,7 +12,7 @@ namespace Kerf.Swarf.App;
 
 /// <summary>
 /// Importing (the roadmap's "Import"; D19 of docs/format-4.md): "Import…" in the palette, or a file dropped on the window,
-/// brings a STEP, STL, SVG or DXF file in at true size with nothing asked, as one edit. The file is read off the UI thread,
+/// brings a STEP, STL, SVG or DXF file in at true size as one edit, asking nothing but an STL's unit, which an STL never says. The file is read off the UI thread,
 /// and its parsing is the node's evaluation, off it too, cancelled with the run it belongs to, so the store is never held
 /// (C15). A document's files kept by path are read from beside it whenever it is opened or reloaded.
 /// </summary>
@@ -90,7 +91,7 @@ public sealed partial class MainView
 
     /// <summary>
     /// Imports a file the maker chose (Import…, or dropped on the window): the node its kind calls for, after the selected
-    /// node, kept as the maker hasn't chosen otherwise (<see cref="Importing.Brought"/>; always in the document in the
+    /// node, an STL's unit asked first (<see cref="AskUnitsAsync"/>), kept as the maker hasn't chosen otherwise (<see cref="Importing.Brought"/>; always in the document in the
     /// browser, which has no paths), and said once. On a disk the file is read again by Swarf's own rule
     /// (<see cref="ImportFiles.ReadAt(string, CancellationToken)"/>: its real target an ordinary file of its own kind, never
     /// another computer's), not taken from the dialog's bytes, so a link named <c>secret.stl</c> is never read. A file that
@@ -127,14 +128,30 @@ public sealed partial class MainView
             return;
         }
 
-        if (await Task.Run(() => Importing.Unreadable(file, Store.Registry)) is { } problem)
+        var imported = await Task.Run(() => Importing.Read(file, Store.Registry));
+        if (imported is ErrorValue problem)
         {
             ShowMessage($"{problem.Message} Nothing was imported. ({problem.Code})");
             return;
         }
 
+        // An STL says no unit, so every import asks (C28): a wrong one is a part 25.4 or 10 times wrong, which no one should
+        // find at the slicer. Swarf's guess is offered first, said with why; the answer is the next import's default.
+        string? units = null;
+        if (Importing.UnitsQuestion(file, imported, Importing.LastUnits(Preferences)) is var (question, guess))
+        {
+            units = await AskUnitsAsync(question, guess.Key);
+            if (units is null)
+            {
+                ShowMessage($"{file.Name} wasn't imported: no unit was chosen for it.", error: false);
+                return;
+            }
+
+            Importing.RememberUnits(Preferences, units);
+        }
+
         var before = Store.State.Graph;
-        Store.Dispatch(s => Importing.Import(s, Store.Registry, file));
+        Store.Dispatch(s => Importing.Import(s, Store.Registry, file, units));
         var now = Store.State;
         if (ReferenceEquals(now.Graph, before))
         {
@@ -147,6 +164,39 @@ public sealed partial class MainView
         }
 
         Model.FitWhenShown();
+    }
+
+    /// <summary>
+    /// Asks an STL's unit (C28) in the banner, as every question is asked: the question says the file, that STL says none,
+    /// and Swarf's guess with why; its answers are the units, the guess first and marked as the one to take (so the first
+    /// Tab reaches it and Enter or Space takes it), then Cancel, which Esc gives. Heard as it is shown, with its answers. The
+    /// unit's key, or null where it was cancelled, or withdrawn because the document it was for isn't open any more.
+    /// </summary>
+    private Task<string?> AskUnitsAsync(string question, string offered)
+    {
+        var answer = new TaskCompletionSource<string?>();
+        BannerMessage? asked = null;
+        void Answer(string? key)
+        {
+            Dealt(asked);
+            answer.TrySetResult(key);
+        }
+
+        var text = Ui.Text(question);
+        text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+        text.Name = "BannerText";
+        var answers = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = Tokens.SpaceS };
+        foreach (var key in MeshImport.Asked.OrderBy(k => k == offered ? 0 : 1))
+        {
+            var unit = Ui.Button(MeshImport.Units.First(u => u.Key == key).Name, () => Answer(key), accent: key == offered);
+            unit.Name = $"Units.{key}";
+            answers.Children.Add(unit);
+        }
+
+        answers.Children.Add(Ui.Button("Cancel", () => Answer(null)).Also(b => b.Name = "Units.Cancel"));
+        asked = Ask(question, new StackPanel { Spacing = Tokens.SpaceS, Children = { text, answers } }, unprompted: false, () => Answer(null),
+                    Replaced(Store.State.Document));
+        return answer.Task;
     }
 
     /// <summary>"Read it" (C28): the maker chooses a file outside the document's folder that the document names; remembered

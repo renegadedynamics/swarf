@@ -148,4 +148,91 @@ public sealed class ImportCommandTests : IDisposable
         Assert.Contains("mesh, 4 triangles, 1 × 1 × 1 mm, closed, 0.167 mm³", said, StringComparison.Ordinal);
         Assert.Contains("swarf.mesh-unit-assumed", said, StringComparison.Ordinal);
     }
+
+    // ----- An STL's unit where no one can be asked (C28, the owner's ruling of 2 December 2026)
+
+    private string Tetrahedron(string name = "tet.stl")
+    {
+        var stl = new StringBuilder("solid t\n");
+        double[][] v = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        foreach (var t in new[] { new[] { 0, 2, 1 }, new[] { 0, 1, 3 }, new[] { 0, 3, 2 }, new[] { 1, 2, 3 } })
+        {
+            stl.Append("facet normal 0 0 0\nouter loop\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\n");
+            }
+
+            stl.Append("endloop\nendfacet\n");
+        }
+
+        System.IO.File.WriteAllText(File(name), stl.Append("endsolid t\n").ToString());
+        return File(name);
+    }
+
+    private static string? UnitIn(Core.Graphs.Graph graph) =>
+        (graph.Nodes[^1].Arguments.GetValueOrDefault("unit") as Core.Graphs.Literal)?.Value is ChoiceValue c ? c.Choice : null;
+
+    [Theory]
+    [InlineData("in", "in", "25.4 × 25.4 × 25.4 mm")]
+    [InlineData("Inches", "in", "25.4 × 25.4 × 25.4 mm")]
+    [InlineData("cm", "cm", "10 × 10 × 10 mm")]
+    [InlineData("mm", "mm", "1 × 1 × 1 mm")]
+    [InlineData("m", "m", "1,000 × 1,000 × 1,000 mm")]
+    public async Task Swarf_import_with_units_reads_an_STL_in_them_keeps_them_on_the_node_and_warns_of_none(string given, string key, string size)
+    {
+        var graph = File("tet.swarf");
+        await Program.Run(["new", graph], Data);
+        var said = await Program.Run(["import", graph, Tetrahedron(), "--units", given], Data);
+        Assert.Contains(size, said, StringComparison.Ordinal);
+        Assert.DoesNotContain("swarf.mesh-unit-assumed", said, StringComparison.Ordinal);
+        Assert.Equal(key, UnitIn(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token))));
+    }
+
+    [Fact]
+    public async Task Swarf_import_without_units_reads_millimetres_and_says_the_warning_with_its_code()
+    {
+        var graph = File("tet.swarf");
+        await Program.Run(["new", graph], Data);
+        var said = await Program.Run(["import", graph, Tetrahedron()], Data);
+        Assert.Contains("WARNING STL has no unit; tet.stl is read as millimetres (1 × 1 × 1 mm). Give `units` to be sure. (swarf.mesh-unit-assumed)", said, StringComparison.Ordinal);
+        Assert.Null(UnitIn(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token))));
+        // And the warning stays on the node: check says it too.
+        Assert.Contains("swarf.mesh-unit-assumed", await Program.Run(["check", graph], Data), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("feet", "swarf.mesh-unit-unknown")]
+    [InlineData("inch", "swarf.mesh-unit-unknown")]
+    public async Task A_unit_Swarf_doesnt_know_is_refused_naming_those_it_does_and_nothing_is_imported(string given, string code)
+    {
+        var graph = File("tet.swarf");
+        await Program.Run(["new", graph], Data);
+        var before = await System.IO.File.ReadAllTextAsync(graph, Token);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", graph, Tetrahedron(), "--units", given], Data));
+        Assert.Contains(code, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("mm, cm, m or in", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing was imported", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await System.IO.File.ReadAllTextAsync(graph, Token));
+    }
+
+    [Fact]
+    public async Task Units_for_a_file_that_says_its_own_size_are_refused()
+    {
+        var graph = File("logo.swarf");
+        await Program.Run(["new", graph], Data);
+        await System.IO.File.WriteAllTextAsync(File("logo.svg"), Square, Token);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", graph, File("logo.svg"), "--units", "in"], Data));
+        Assert.Contains("swarf.import-units-not-stl", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_assistants_tool_takes_units_and_keeps_an_STL_kept_by_path_in_them()
+    {
+        var workspace = new FileWorkspace(Core.Graphs.Graph.Empty);
+        var said = await new AssistantTools(workspace).Import(Tetrahedron(), embed: false, units: "in", cancellationToken: Token);
+        Assert.Contains("25.4 × 25.4 × 25.4 mm", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("swarf.mesh-unit-assumed", said, StringComparison.Ordinal);
+        Assert.Equal("in", UnitIn(workspace.State.Graph));
+    }
 }

@@ -22,11 +22,18 @@ public static class Importing
     /// The state with a node importing a file, after the selected node (or at the end of what is being edited), named
     /// after the file, selected: one edit. Refused, saying why, for a kind of file Swarf doesn't import.
     /// </summary>
-    public static AppState Import(AppState s, Registry registry, FileValue file)
+    /// <param name="units">An STL's unit, by key (mm, cm, m, in), as the maker answered or the caller gave it; null where
+    /// none was given, and the mesh is then read as millimetres and warned of (C28). Refused for any other kind of file.</param>
+    public static AppState Import(AppState s, Registry registry, FileValue file, string? units = null)
     {
         if (ImportFiles.OperationFor(file.Name) is not { } operation)
         {
             return s with { Refusal = $"{file.Name} isn't a kind of file Swarf imports: it imports {ImportFiles.KindsSaid}. (swarf.import-wrong-kind)" };
+        }
+
+        if (units is not null && UnitsRefused(file.Name, units) is { } refused)
+        {
+            return s with { Refusal = refused };
         }
 
         var added = Commands.AddNode(s, registry, operation, settle: false);
@@ -35,8 +42,15 @@ public static class Importing
             return added;
         }
 
-        // The file set, and the node named after it, in the same step as the add: the step before is what undo returns to.
-        var graph = added.Graph.Replace(added.Graph[id].WithArgument("file", new Literal(file)));
+        // The file set, its unit if given, and the node named after it, in the same step as the add: the step before is
+        // what undo returns to.
+        var made = added.Graph[id].WithArgument("file", new Literal(file));
+        if (units is not null)
+        {
+            made = made.WithArgument("unit", new Literal(new ChoiceValue(units)));
+        }
+
+        var graph = added.Graph.Replace(made);
         var stem = Stem(file.Name);
         graph = graph[id].Name is null && !graph.NameNeighbours(id).Any(n => string.Equals(n.Name, stem, StringComparison.OrdinalIgnoreCase))
             ? graph.Replace(graph[id].WithName(stem))
@@ -50,7 +64,15 @@ public static class Importing
     /// bytes never held (C28). Slow work (a large STEP): run it off the UI thread. Its error is in Swarf's words and never
     /// quotes the file.
     /// </summary>
-    public static ErrorValue? Unreadable(FileValue file, Registry registry, CancellationToken cancellationToken = default)
+    public static ErrorValue? Unreadable(FileValue file, Registry registry, CancellationToken cancellationToken = default) =>
+        Read(file, registry, cancellationToken) as ErrorValue;
+
+    /// <summary>
+    /// A file's import worked out on its own, with every other input at its default (an STL's unit not given, so read as
+    /// millimetres): what <see cref="Unreadable"/> judges, and what an STL's question reads its size from. Slow work: run
+    /// it off the UI thread. An error is in Swarf's words and never quotes the file.
+    /// </summary>
+    public static Value Read(FileValue file, Registry registry, CancellationToken cancellationToken = default)
     {
         if (ImportFiles.OperationFor(file.Name) is not { } id || registry.Find(id) is not { } op)
         {
@@ -63,7 +85,7 @@ public static class Importing
         {
             try
             {
-                return op.Evaluate(new Inputs(inputs)) as ErrorValue;
+                return op.Evaluate(new Inputs(inputs));
             }
             catch (OperationCanceledException)
             {
@@ -75,6 +97,54 @@ public static class Importing
             }
         }
     }
+
+    // ----- An STL's unit (C28; the owner's ruling of 2 December 2026): asked on every import, where someone can be asked.
+
+    /// <summary>The preference that remembers the unit last chosen for an STL, by key: the next import's default.</summary>
+    public const string UnitsKey = "import.stl-units";
+
+    /// <summary>Whether a file's import asks its unit: an STL, which says none. A 3MF says its own.</summary>
+    public static bool AsksUnits(string fileName) => fileName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The unit last chosen for an STL on this machine, by key, or null where none has been (or the preference
+    /// holds what isn't one of those asked).</summary>
+    public static string? LastUnits(IPreferences? preferences) =>
+        preferences?.Get(UnitsKey) is { } key && MeshImport.Asked.Contains(key) ? key : null;
+
+    /// <summary>Remembers the unit just chosen for an STL, as the next import's default.</summary>
+    public static void RememberUnits(IPreferences? preferences, string key)
+    {
+        if (MeshImport.Asked.Contains(key))
+        {
+            preferences?.Set(UnitsKey, key);
+        }
+    }
+
+    /// <summary>
+    /// What an STL's import asks, and the unit offered first: its size read as millimetres (<paramref name="read"/>, the
+    /// import worked out alone, <see cref="Read"/>) and the last unit chosen give the guess, and the question says why.
+    /// Null where the file isn't an STL, or didn't read as a mesh (its error is said instead).
+    /// </summary>
+    public static (string Question, MeshImport.UnitGuess Guess)? UnitsQuestion(FileValue file, Value read, string? last)
+    {
+        if (!AsksUnits(file.Name) || read is not MeshValue mesh)
+        {
+            return null;
+        }
+
+        var size = mesh.Health.Size;
+        var guess = MeshImport.Guess(Math.Max(size.X, Math.Max(size.Y, size.Z)), last);
+        return ($"What unit is {file.Name} in? STL says none. {guess.Why}", guess);
+    }
+
+    /// <summary>Why a unit given for a file's import is refused, in words with the code; null where it is taken: a unit
+    /// Swarf knows (by its key or name), for an STL.</summary>
+    public static string? UnitsRefused(string fileName, string units) =>
+        !AsksUnits(fileName)
+            ? $"{fileName} isn't an STL: units are for an STL, which says none, and this file says its own size. Nothing was imported. (swarf.import-units-not-stl)"
+            : MeshImport.UnitKey(units) != units
+                ? $"\"{units}\" isn't a unit an STL is read in: give {MeshImport.UnitKeysSaid}. Nothing was imported. (swarf.mesh-unit-unknown)"
+                : null;
 
     /// <summary>The preference that remembers the files outside a document's folder the maker chose to read for it.</summary>
     public const string ChosenKey = "import.chosen";

@@ -1,0 +1,321 @@
+using System.Text;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+using static Kerf.Swarf.App.Tests.FocusKeysUiTests;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// An STL's unit asked on every import (C28; the owner's ruling of 2 December 2026): the question in the banner, saying the
+/// guess and why, the guess first and the last answer the next default; answered by the keyboard as by a click, heard with
+/// its answers; Cancel and Esc import nothing; the answer on the node, one undo step with the import; and the unit changed
+/// afterwards in the inspector as an ordinary edit.
+/// </summary>
+public sealed class StlUnitsUiTests
+{
+    private readonly FakeFiles _files = new();
+    private readonly MemoryPreferences _preferences = new();
+
+    private (Window Window, MainView View) Open()
+    {
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
+        view.UsePreferences(_preferences);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    /// <summary>A tetrahedron <paramref name="size"/> of the file's numbers along each axis, as text.</summary>
+    private static byte[] Tetrahedron(double size)
+    {
+        var stl = new StringBuilder("solid t\r\n");
+        double[][] v = [[0, 0, 0], [size, 0, 0], [0, size, 0], [0, 0, size]];
+        foreach (var t in new[] { new[] { 0, 2, 1 }, new[] { 0, 1, 3 }, new[] { 0, 3, 2 }, new[] { 1, 2, 3 } })
+        {
+            stl.Append("facet normal 0 0 0\r\nouter loop\r\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\r\n");
+            }
+
+            stl.Append("endloop\r\nendfacet\r\n");
+        }
+
+        return Encoding.ASCII.GetBytes(stl.Append("endsolid t\r\n").ToString());
+    }
+
+    private static byte[] Zip(params (string Name, string Text)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in entries)
+            {
+                using var w = zip.CreateEntry(name).Open();
+                w.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    private static T Find<T>(Avalonia.Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    private static List<Button> Answers(MainView view) =>
+        [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Name?.StartsWith("Units.", StringComparison.Ordinal) == true && b.IsEffectivelyVisible)];
+
+    /// <summary>Starts an import of a file and waits for its unit's question (the file is read off the UI thread first).</summary>
+    private static async Task<Task> Asked(Window window, MainView view)
+    {
+        var importing = view.ImportAsync();
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (Answers(view).Count == 0)
+        {
+            Assert.False(importing.IsCompleted, $"The import ended without asking: {Banners(view)}");
+            Assert.True(DateTime.UtcNow < deadline, "The unit was never asked.");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        window.UpdateLayout();
+        return importing;
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static string? UnitOf(Node node) => (node.Arguments.GetValueOrDefault("unit") as Literal)?.Value is ChoiceValue c ? c.Choice : null;
+
+    [AvaloniaFact]
+    public async Task Import_asks_an_STLs_unit_with_the_guess_first_said_with_why_and_the_answer_is_on_the_node_and_the_next_default()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("tet.stl", null, Tetrahedron(10));
+        var importing = await Asked(window, view);
+        Assert.Contains("What unit is tet.stl in? STL says none. About 10 mm across in millimetres: a likely size.", Banners(view), StringComparison.Ordinal);
+        // The units the owner named, the guess first and marked, then Cancel: the question is each answer's help.
+        Assert.Equal(["Units.mm", "Units.in", "Units.cm", "Units.Cancel"], Answers(view).Select(b => b.Name));
+        Assert.Equal(["Millimetres", "Inches", "Centimetres", "Cancel"], Answers(view).Select(b => b.Content as string));
+        Assert.Contains("accent", Answers(view)[0].Classes);
+        Assert.All(Answers(view), b => Assert.StartsWith("What unit is tet.stl in?", AutomationProperties.GetHelpText(b), StringComparison.Ordinal));
+        Assert.Empty(view.Store.State.Graph.Nodes); // nothing yet
+
+        Click(Find<Button>(view, "Units.in"));
+        await importing;
+        await Settle(window, view);
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.Equal("in", UnitOf(node));
+        var mesh = Assert.IsType<MeshValue>(view.Store.State.ResultOf(node.Id));
+        Assert.Equal(254, mesh.Health.Size.X, 6);
+        Assert.DoesNotContain(mesh.Warnings, w => w.Code == MeshImport.UnitAssumed);
+        Assert.Equal("in", _preferences.Get(Importing.UnitsKey));
+
+        // The next import offers inches first: the last answer, and a likely size in it.
+        _files.ToImport = ("tet2.stl", null, Tetrahedron(4));
+        importing = await Asked(window, view);
+        Assert.Contains("About 102 mm across in inches: a likely size.", Banners(view), StringComparison.Ordinal);
+        Assert.Equal("Units.in", Answers(view)[0].Name);
+        Click(Find<Button>(view, "Units.cm"));
+        await importing;
+        await Settle(window, view);
+        Assert.Equal("cm", UnitOf(view.Store.State.Graph.Nodes[^1]));
+        Assert.Equal("cm", _preferences.Get(Importing.UnitsKey));
+
+        // One undo takes the import out, unit and all; redo brings it back with its unit.
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(window, view);
+        Assert.Single(view.Store.State.Graph.Nodes);
+        view.Store.Dispatch(Commands.Redo);
+        await Settle(window, view);
+        Assert.Equal("cm", UnitOf(view.Store.State.Graph.Nodes[^1]));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_part_2_across_offers_inches_first_saying_why()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("pin.stl", null, Tetrahedron(2));
+        var importing = await Asked(window, view);
+        Assert.Contains("About 2 mm across in millimetres, so likely inches (51 mm).", Banners(view), StringComparison.Ordinal);
+        Assert.Equal("Units.in", Answers(view)[0].Name);
+        // Millimetres taken all the same: the maker's answer, said as chosen, never warned as assumed.
+        Click(Find<Button>(view, "Units.mm"));
+        await importing;
+        await Settle(window, view);
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.Equal("mm", UnitOf(node));
+        Assert.DoesNotContain(view.Store.State.ResultOf(node.Id)!.Warnings, w => w.Code == MeshImport.UnitAssumed);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task By_the_keyboard_the_first_Tab_reaches_the_guess_and_Enter_takes_it_and_the_question_is_heard_with_its_answers()
+    {
+        var (window, view) = Open();
+        var heard = new List<string>();
+        view.Announcer.Announced += (words, _) => heard.Add(words);
+        _files.ToImport = ("tet.stl", null, Tetrahedron(10));
+        var importing = await Asked(window, view);
+        Assert.Contains(heard, w => w.StartsWith("What unit is tet.stl in?", StringComparison.Ordinal) &&
+                                   w.Contains("Millimetres, or Inches, or Centimetres, or Cancel: Esc answers Cancel.", StringComparison.Ordinal));
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Units.mm", (Focused(window) as Control)?.Name);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await importing;
+        await Settle(window, view);
+        Assert.Equal("mm", UnitOf(Assert.Single(view.Store.State.Graph.Nodes)));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Cancel_and_Esc_import_nothing_and_say_so_and_the_last_answer_is_kept()
+    {
+        var (window, view) = Open();
+        _preferences.Set(Importing.UnitsKey, "cm");
+        _files.ToImport = ("tet.stl", null, Tetrahedron(10));
+        var importing = await Asked(window, view);
+        Click(Find<Button>(view, "Units.Cancel"));
+        await importing;
+        await Settle(window, view);
+        Assert.Empty(view.Store.State.Graph.Nodes);
+        Assert.Contains("tet.stl wasn't imported: no unit was chosen for it.", Banners(view), StringComparison.Ordinal);
+
+        importing = await Asked(window, view);
+        await Press(window, view, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+        await importing;
+        Assert.Empty(view.Store.State.Graph.Nodes);
+        Assert.False(view.Store.State.CanUndo);
+        Assert.Equal("cm", _preferences.Get(Importing.UnitsKey));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_3MF_says_its_own_unit_so_nothing_is_asked()
+    {
+        var (window, view) = Open();
+        var model = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" unit=\"millimeter\"><resources>" +
+                    "<object id=\"1\" type=\"model\"><mesh><vertices><vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"10\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"10\" z=\"0\"/>" +
+                    "<vertex x=\"0\" y=\"0\" z=\"10\"/></vertices><triangles><triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"1\" v3=\"3\"/>" +
+                    "<triangle v1=\"0\" v2=\"3\" v3=\"2\"/><triangle v1=\"1\" v2=\"2\" v3=\"3\"/></triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>";
+        _files.ToImport = ("tet.3mf", null, Zip(("[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+            "<Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>"),
+            ("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rel0\" Target=\"/3D/3dmodel.model\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>"),
+            ("3D/3dmodel.model", model)));
+        await view.ImportAsync();
+        await Settle(window, view);
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.Null(UnitOf(node));
+        Assert.Empty(view.Store.State.ResultOf(node.Id)!.Warnings);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Its_unit_changed_in_the_inspector_is_an_ordinary_edit_undone_and_redone()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("tet.stl", null, Tetrahedron(10));
+        var importing = await Asked(window, view);
+        Click(Find<Button>(view, "Units.mm"));
+        await importing;
+        await Settle(window, view);
+        var id = view.Store.State.Graph.Nodes[0].Id;
+        var combo = Find<ComboBox>(view, "Edit.unit");
+        combo.SelectedItem = combo.Items.Cast<object>().Single(i => i.ToString() == "Inches");
+        await Settle(window, view);
+        Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
+        Assert.Equal(254, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 6);
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(window, view);
+        Assert.Equal("mm", UnitOf(view.Store.State.Graph[id]));
+        Assert.Equal(10, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 6);
+        view.Store.Dispatch(Commands.Redo);
+        await Settle(window, view);
+        Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
+        // An edit of the node's, never the next import's default: that is the last answer to the question.
+        Assert.Equal("mm", _preferences.Get(Importing.UnitsKey));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_older_document_opens_in_millimetres_with_its_warning_its_unit_shown_not_given_until_chosen()
+    {
+        var node = Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("tet.stl", Tetrahedron(10)))),
+                               ("unit", new Literal(new ChoiceValue("mm"))));
+        var older = GraphFile.Write(Graph.Of(node)).Replace($"\"draft\": {GraphFile.Draft}", $"\"draft\": {GraphFile.EarlierDraft}", StringComparison.Ordinal);
+        var (window, view) = Open();
+        _files.ToOpen = ("old.swarf", Encoding.UTF8.GetBytes(older));
+        await view.OpenAsync();
+        await Settle(window, view);
+        var id = view.Store.State.Graph.Nodes[0].Id;
+        Assert.Null(UnitOf(view.Store.State.Graph[id]));
+        Assert.False(view.Store.State.Dirty);
+        var value = Assert.IsType<MeshValue>(view.Store.State.ResultOf(id));
+        Assert.Equal([MeshImport.UnitAssumed], value.Warnings.Select(w => w.Code));
+        view.Store.Dispatch(s => Commands.Select(s, id));
+        await Settle(window, view);
+        var combo = Find<ComboBox>(view, "Edit.unit");
+        Assert.Null(combo.SelectedItem);
+        Assert.Equal("Not given", combo.PlaceholderText);
+        // Millimetres chosen now is the maker's: the warning goes.
+        combo.SelectedItem = combo.Items.Cast<object>().Single(i => i.ToString() == "Millimetres");
+        await Settle(window, view);
+        Assert.Empty(view.Store.State.ResultOf(id)!.Warnings);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Kept_by_path_its_unit_holds_when_the_file_changes_on_disk_and_the_new_file_is_taken()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-stl-units-").FullName;
+        try
+        {
+            var stl = Path.Combine(folder, "tet.stl");
+            await File.WriteAllBytesAsync(stl, Tetrahedron(4), TestContext.Current.CancellationToken);
+            var file = ImportFiles.ByPath(stl, folder);
+            var graph = Graph.Of(Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Literal(file with { Read = null })), ("unit", new Literal(new ChoiceValue("in")))));
+            var document = Path.Combine(folder, "part.swarf");
+            await File.WriteAllTextAsync(document, GraphFile.Write(graph), TestContext.Current.CancellationToken);
+            // Changed after it was brought in: twice the size.
+            await File.WriteAllBytesAsync(stl, Tetrahedron(8), TestContext.Current.CancellationToken);
+
+            var (window, view) = Open();
+            _files.ToOpen = ("part.swarf", await File.ReadAllBytesAsync(document, TestContext.Current.CancellationToken));
+            _files.CurrentPath = document;
+            await view.OpenAsync();
+            await Settle(window, view);
+            var id = view.Store.State.Graph.Nodes[0].Id;
+            var value = Assert.IsType<MeshValue>(view.Store.State.ResultOf(id));
+            Assert.Equal(8 * 25.4, value.Health.Size.X, 6);
+            Assert.Equal(["swarf.import-file-changed"], value.Warnings.Select(w => w.Code));
+            Click(Find<Button>(view, "TakeNewFile"));
+            await Settle(window, view);
+            Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
+            Assert.Empty(view.Store.State.ResultOf(id)!.Warnings);
+            window.Close();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}
