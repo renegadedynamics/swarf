@@ -1350,7 +1350,6 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
-            value = TookMeshes(operation, values, value);
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
             // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
@@ -1665,15 +1664,11 @@ public sealed class Evaluator
                 }
 
                 // A mesh goes where a solid goes, where the input takes one so, as the solid it bounds (C28, the owner's ruling
-                // of 4 December 2026), each mesh in a list too; one that bounds none is this node's error, naming the mesh.
-                if (operation.Parameters[p].MeshAsSolid && AsSolids(values[p], sources[p], operation.DisplayName) is { } solid)
+                // of 4 December 2026), each mesh in a list too: made in the node's own work (Compute), under its cancellation
+                // and its protection, and cached by the mesh. Here it is only told the node it came from, to name it.
+                if (operation.Parameters[p].MeshAsSolid)
                 {
-                    if (solid is ErrorValue notSolid)
-                    {
-                        return ([], notSolid with { Input = operation.Parameters[p].Name });
-                    }
-
-                    values[p] = solid;
+                    values[p] = Tagged(values[p], sources[p]);
                 }
 
                 // A face goes where a plane goes as its frame, an edge or a round face where an axis goes as its axis (D10
@@ -2498,70 +2493,18 @@ public sealed class Evaluator
 
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
 
-        /// <summary>What Kerf said making the solids of the meshes this node took (turned triangles, faces merged), said as
-        /// the node's own: they were taken off its inputs with the rest, so its work is kept by what it was given alone.</summary>
-        private static Value TookMeshes(Operation operation, Value[] values, Value value)
-        {
-            if (value is ErrorValue || !operation.Parameters.Any(q => q.MeshAsSolid))
-            {
-                return value;
-            }
-
-            var said = new List<Notice>();
-            for (var p = 0; p < values.Length; p++)
-            {
-                if (!operation.Parameters[p].MeshAsSolid)
-                {
-                    continue;
-                }
-
-                foreach (var taken in values[p] is ListValue list ? list.Items : values[p] is { } one ? [one] : [])
-                {
-                    if (taken is PartValue { FromMesh: true } solid)
-                    {
-                        said.AddRange(solid.Warnings.Where(w => !said.Contains(w) && !value.Warnings.Contains(w)));
-                    }
-                }
-            }
-
-            return said.Count == 0 ? value : value with { Warnings = [.. said, .. value.Warnings] };
-        }
-
-        /// <summary>
-        /// A mesh given where a solid goes, as its solid (C28; <see cref="Parameter.MeshAsSolid"/>), or a list with each mesh
-        /// in it so; null where there is no mesh to take. A mesh that bounds no solid is an error naming it (by its node, and
-        /// its item where it is in a list), with Kerf's code said in Swarf's words.
-        /// </summary>
-        private static Value? AsSolids(Value given, string source, string op)
+        // A mesh, or a list's meshes, told the node it came from (MeshValue.TakenFrom, never part of what it is, so the
+        // cache still knows it by its triangles alone).
+        private static Value Tagged(Value given, string source)
         {
             var node = source.Length == 0 ? null : source;
-            switch (given)
+            return given switch
             {
-                case MeshValue mesh:
-                    return Imports.MeshTaken.Of(mesh, node, op);
-                case ListValue list when list.Items.Any(v => v is MeshValue):
-                    var items = new List<Value>(list.Items.Count);
-                    for (var n = 0; n < list.Items.Count; n++)
-                    {
-                        if (list.Items[n] is not MeshValue item)
-                        {
-                            items.Add(list.Items[n]);
-                            continue;
-                        }
-
-                        var solid = Imports.MeshTaken.Of(item, node is null ? $"item {n} (numbered from 0)" : $"item {n} of {node} (numbered from 0)", op);
-                        if (solid is ErrorValue)
-                        {
-                            return solid;
-                        }
-
-                        items.Add(solid);
-                    }
-
-                    return list with { Items = SchematiqList.Create(items.ToArray()) };
-                default:
-                    return null;
-            }
+                MeshValue mesh => mesh with { TakenFrom = node },
+                ListValue list when list.Items.Any(v => v is MeshValue) =>
+                    list with { Items = SchematiqList.Create(list.Items.Select(v => v is MeshValue m ? m with { TakenFrom = node } : v).ToArray()) },
+                _ => given,
+            };
         }
 
         // Where a node is among the nodes of the block being run; null where it is in another (places compare only within
@@ -2610,8 +2553,72 @@ public sealed class Evaluator
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
-        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, operation.Evaluate(inputs))), run, token,
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, WithMeshes(operation, inputs))), run, token,
             value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+    }
+
+    /// <summary>
+    /// The operation's work with each mesh given where it takes one as a solid made that solid first (C28; <see
+    /// cref="Parameter.MeshAsSolid"/>), each mesh in a list too, in the node's own work: under its cancellation, inside its
+    /// protection, so a stop or a fault lands on this node. A mesh that bounds no solid is the node's error, naming the
+    /// mesh, its node and its file; what Kerf turned round is said on the node's result.
+    /// </summary>
+    private static Value WithMeshes(Operation operation, Inputs inputs)
+    {
+        if (!operation.Parameters.Any(q => q.MeshAsSolid) || !inputs.All.Any(kv => kv.Value is MeshValue || kv.Value is ListValue l && l.Items.Any(v => v is MeshValue)))
+        {
+            return operation.Evaluate(inputs);
+        }
+
+        var given = new Dictionary<string, Value>(StringComparer.Ordinal);
+        var said = new List<Notice>();
+        foreach (var (name, value) in inputs.All)
+        {
+            given[name] = value;
+            if (operation.Parameter(name) is not { MeshAsSolid: true })
+            {
+                continue;
+            }
+
+            if (value is MeshValue mesh)
+            {
+                var solid = Imports.MeshTaken.Of(mesh, mesh.TakenFrom, operation.DisplayName);
+                if (solid is ErrorValue error)
+                {
+                    return error with { Input = name };
+                }
+
+                said.AddRange(solid.Warnings.Where(w => !said.Contains(w)));
+                given[name] = solid;
+            }
+            else if (value is ListValue list && list.Items.Any(v => v is MeshValue))
+            {
+                var items = new List<Value>(list.Items.Count);
+                for (var n = 0; n < list.Items.Count; n++)
+                {
+                    if (list.Items[n] is not MeshValue item)
+                    {
+                        items.Add(list.Items[n]);
+                        continue;
+                    }
+
+                    var at = item.TakenFrom is { } of ? $"item {n} of {of} (numbered from 0)" : $"item {n} (numbered from 0)";
+                    var solid = Imports.MeshTaken.Of(item, at, operation.DisplayName);
+                    if (solid is ErrorValue error)
+                    {
+                        return error with { Input = name };
+                    }
+
+                    said.AddRange(solid.Warnings.Where(w => !said.Contains(w)));
+                    items.Add(solid);
+                }
+
+                given[name] = list with { Items = SchematiqList.Create(items.ToArray()) };
+            }
+        }
+
+        var made = operation.Evaluate(new Inputs(given));
+        return made is ErrorValue || said.Count == 0 ? made : made with { Warnings = [.. said, .. made.Warnings.Where(w => !said.Contains(w))] };
     }
 
     // A solid with a face on an offset surface has its volume measured finely here, off the app's thread, waiting under the

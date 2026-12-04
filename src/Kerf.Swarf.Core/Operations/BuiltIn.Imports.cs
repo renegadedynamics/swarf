@@ -290,7 +290,7 @@ public static partial class BuiltIn
 
         var stl = MeshImport.Stl(mesh.Mesh);
         return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter)).Value.SingleFace(),\n        " +
-               $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }}, {Results.String(file.Name)})";
+               $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }}, {Results.String(file.Name)},\n        new[] {{ {string.Join(", ", mesh.Bodies.Select(b => Results.String(b.Name)))} }})";
     }
 
     private static Operation ImportDrawing() => new()
@@ -542,10 +542,10 @@ public static partial class BuiltIn
         /// <summary>A mesh: Kerf's face of its triangles, to show; and each body's own triangles (a 3MF's: its points'
         /// positions, and three point numbers a triangle, its points at one place made one as Swarf makes them), or null for
         /// an STL's one body, which is the face's own; and the name of its file, to say where it is taken as a solid.</summary>
-        public sealed record SwarfMesh(Face Face, double[][]? Points, int[][]? Corners, string? File = null)
+        public sealed record SwarfMesh(Face Face, double[][]? Points, int[][]? Corners, string? File = null, string[]? Names = null)
         {
             /// <summary>A 3MF's mesh, from its bodies' numbers as Swarf read them (little-endian doubles and ints).</summary>
-            public static SwarfMesh Of(Face face, byte[][] points, byte[][] corners, string? file = null)
+            public static SwarfMesh Of(Face face, byte[][] points, byte[][] corners, string? file = null, string[]? names = null)
             {
                 var p = new double[points.Length][];
                 var t = new int[corners.Length][];
@@ -566,17 +566,17 @@ public static partial class BuiltIn
                     (p[b], t[b]) = MeshCheck.Weld(xs, ns);
                 }
 
-                return new SwarfMesh(face, p, t, file);
+                return new SwarfMesh(face, p, t, file, names);
             }
 
             // Moved as Swarf's Move moves a mesh, its bodies' points by the same sums (only a Move makes a Location here).
             public static SwarfMesh operator *(Location location, SwarfMesh mesh) =>
                 mesh.Points is null ? new(location * mesh.Face, null, null, mesh.File)
                 : location.Orientation.Magnitude != 0 ? throw new Refused("swarf.mesh-placing", "A mesh's bodies are only moved by a vector here, and this placing also turns them.")
-                : new(location * mesh.Face, mesh.Points.Select(p => MeshCheck.Moved(p, location.Position.X, location.Position.Y, location.Position.Z)).ToArray(), mesh.Corners, mesh.File);
+                : new(location * mesh.Face, mesh.Points.Select(p => MeshCheck.Moved(p, location.Position.X, location.Position.Y, location.Position.Z)).ToArray(), mesh.Corners, mesh.File, mesh.Names);
 
             public SwarfMesh Rotate(Axis axis, double angle) =>
-                new(Face.Rotate(axis, angle), Points?.Select(p => MeshCheck.Turned(p, axis.Position.X, axis.Position.Y, axis.Position.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle)).ToArray(), Corners, File);
+                new(Face.Rotate(axis, angle), Points?.Select(p => MeshCheck.Turned(p, axis.Position.X, axis.Position.Y, axis.Position.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle)).ToArray(), Corners, File, Names);
         }
 
     """;
@@ -630,20 +630,29 @@ public static partial class BuiltIn
             /// The solid a mesh bounds (Swarf's Mesh to solid), by Kerf, refused or warned of as the node does, by the same code
             /// and words (MeshSolids): a 3MF's bodies each its own, from its own triangles, an STL's Kerf's face.
             /// </summary>
-            private static Part MeshSolid(SwarfMesh mesh) => MeshSolids.Solid(MeshShape(mesh), MeshWho(mesh, ""), null);
+            private static Part MeshSolid(SwarfMesh mesh) => MeshSolids.Solid(MeshShape(mesh, MeshWho(mesh, ""), null), MeshWho(mesh, ""), null);
 
             /// <summary>A mesh where a solid goes (a Cut's tool, a Result's target), as the solid it bounds, as the node
             /// takes it: <paramref name="node"/> names the mesh's node, <paramref name="op"/> what takes it.</summary>
-            private static Part MeshAsSolid(SwarfMesh mesh, string node, string op) => MeshSolids.Solid(MeshShape(mesh), MeshWho(mesh, node), op);
+            private static Part MeshAsSolid(SwarfMesh mesh, string node, string op) => MeshSolids.Solid(MeshShape(mesh, MeshWho(mesh, node), op), MeshWho(mesh, node), op);
 
             /// <summary>A list where solids go, each mesh in it taken as its solid, as the node takes it.</summary>
             private static ImmutableList<object> SolidsOf(ImmutableList<object> items, string node, string op) =>
                 items.Select((item, n) => item is SwarfMesh mesh
-                    ? (object)MeshSolids.Solid(MeshShape(mesh), MeshWho(mesh, node.Length == 0 ? $"item {n} (numbered from 0)" : $"item {n} of {node} (numbered from 0)"), op)
+                    ? (object)MeshAsSolid(mesh, node.Length == 0 ? $"item {n} (numbered from 0)" : $"item {n} of {node} (numbered from 0)", op)
                     : item).ToImmutableList();
 
+            /// <summary>A value the program can't type before it runs (a function's input), where a solid goes: a mesh as its
+            /// solid, a list with its meshes so, anything else as it is.</summary>
+            private static object SolidIfMesh(object value, string node, string op) => value switch
+            {
+                SwarfMesh mesh => MeshAsSolid(mesh, node, op),
+                ImmutableList<object> items => SolidsOf(items, node, op),
+                _ => value,
+            };
+
             // A mesh as Kerf takes it to make its solid: an STL's face, or a 3MF's bodies each a face of its own triangles.
-            private static IShape MeshShape(SwarfMesh mesh)
+            private static IShape MeshShape(SwarfMesh mesh, string who, string? op)
             {
                 if (mesh.Points is not { } points)
                 {
@@ -653,13 +662,19 @@ public static partial class BuiltIn
                 var faces = new System.Collections.Generic.List<Shape>();
                 for (var b = 0; b < points.Length; b++)
                 {
-                    var read = Kerf.Meshing.TriangleMesh.Make(points[b], mesh.Corners![b]);
-                    if (!read.TryGetValue(out var triangles))
+                    // What Kerf says of a body's triangles is said as the node says it (MeshSolids.BodyWords).
+                    var (triangles, said) = MeshSolids.Body(points[b], mesh.Corners![b]);
+                    foreach (var f in MeshSolids.BodyWords(said, who, op, mesh.Names?[b] ?? $"{b + 1}"))
                     {
-                        throw new Refused("swarf.mesh-solid-wrong", "Kerf couldn't hold the triangles of a body of the mesh.");
+                        if (f.Error)
+                        {
+                            throw new Refused(f.Code, f.Words, f.Try ?? "") { Detail = f.Detail };
+                        }
+
+                        Warned.Add(f.Code, f.Words);
                     }
 
-                    faces.Add(triangles.ToFace());
+                    faces.Add(triangles!.ToFace());
                 }
 
                 return faces.Count == 1 ? faces[0] : Compound.Make(faces);

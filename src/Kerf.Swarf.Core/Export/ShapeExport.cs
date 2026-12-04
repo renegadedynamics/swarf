@@ -481,7 +481,9 @@ public static class ShapeExport
                     var solids = made.Part.Solids().Select(x => (Shape)x).ToList();
                     for (var i = 0; i < solids.Count; i++)
                     {
-                        var name = made.BodyNames.ElementAtOrDefault(i) is { } body && mesh.Label is { } of ? BodyName(of, 0, 1, body) : mesh.Label;
+                        // A 3MF's solid by its body's name, after its node's where it has one, as the view's list names it.
+                        var body = made.BodyNames.ElementAtOrDefault(i);
+                        var name = body is null ? mesh.Label : mesh.Label is { } of ? BodyName(of, 0, 1, body) : body;
                         bodies.Add(new ExportBody(name, solids[i]));
                     }
 

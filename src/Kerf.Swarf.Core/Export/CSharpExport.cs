@@ -248,7 +248,7 @@ public static class CSharpExport
         }
 
         // An import's helpers (D19): only those the code calls.
-        if (Calls("ImportedStep(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        if (Calls("ImportedStep(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
         }
@@ -429,7 +429,7 @@ public static class CSharpExport
         ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
-        ["Imported"] = ["ImportedStep", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Imported"] = ["ImportedStep", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
         ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
         ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane",
                       "PlaneBetween", "AxisAlong", "DirectionOf"],
@@ -1976,19 +1976,27 @@ public static class CSharpExport
             }
 
             // A mesh where a solid goes, where the input takes one so, is the solid it bounds (C28), by the node's own code
-            // and words (MeshSolids): each mesh in a list too, where the program reads a mesh at all.
+            // and words (MeshSolids): each mesh in a list too, and, where the program reads a mesh at all, a value it can't
+            // type before it runs (a function's input, inside its body), taken by what it is.
             if (parameter.MeshAsSolid && !function)
             {
+                var (node, op) = (StringLiteral(MeshNode(argument, nodes)), StringLiteral(operation.DisplayName));
                 if (value.Shape.Kind == ValueKind.Mesh)
                 {
-                    var solid = ($"MeshAsSolid({value.Expression}, {StringLiteral(MeshNode(argument, nodes))}, {StringLiteral(operation.DisplayName)})", new Shape(ValueKind.Part));
+                    var solid = ($"MeshAsSolid({value.Expression}, {node}, {op})", new Shape(ValueKind.Part));
                     return (value, solid);
                 }
 
-                if (value.Shape.Kind == ValueKind.List && _graph.EveryNode().Any(n => n.Operation == BuiltIn.ImportMeshId))
+                var meshes = _graph.EveryNode().Any(n => n.Operation == BuiltIn.ImportMeshId);
+                if (value.Shape.Kind == ValueKind.List && meshes)
                 {
-                    var solids = ($"SolidsOf({value.Expression}, {StringLiteral(MeshNode(argument, nodes))}, {StringLiteral(operation.DisplayName)})", value.Shape);
-                    return (value, solids);
+                    return (value, ($"SolidsOf({value.Expression}, {node}, {op})", value.Shape));
+                }
+
+                if (value.Shape.Kind == ValueKind.Any && meshes && !value.Shape.IsSelection)
+                {
+                    var taken = ($"SolidIfMesh({value.Expression}, {node}, {op})", value.Shape);
+                    return (value, Typed(taken, parameter));
                 }
             }
 

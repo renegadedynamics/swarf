@@ -277,16 +277,108 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         var (a, b) = (Box(2, 2, 100), Box(4, 4, 100));
         var (one, two) = (Boolean("op.cut", mesh, Ref(a)), Boolean("op.cut", mesh, Ref(b)));
         var evaluator = new Evaluator();
-        var before = MeshTaken.Made;
         var results = await evaluator.Evaluate(Graph.Of(mesh, a, b, one, two), Token);
         Assert.Equal(6000 - 30, Assert.IsType<PartValue>(results[one.Id]).Part.Volume, 6);
         Assert.Equal(6000 - 120, Assert.IsType<PartValue>(results[two.Id]).Part.Volume, 6);
-        Assert.Equal(1, MeshTaken.Made - before);
+        Assert.Equal(1, MeshTaken.TimesMade(Assert.IsType<MeshValue>(results[mesh.Id]).Mesh));
 
         // The file taken again with new content (Take the new file, a reload): its triangles are new, so is its solid.
         var bigger = mesh.WithArgument("file", new Literal(ImportFiles.Embedded("box.stl", ImportTests.BoxStl(10, 20, 40))));
         var again = await evaluator.Evaluate(Graph.Of(bigger, a, b, one, two), Token);
         Assert.Equal(8000 - 40, Assert.IsType<PartValue>(again[one.Id]).Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_cut_of_a_mesh_is_worked_out_once_however_often_the_graph_is_run_and_whatever_else_is_edited()
+    {
+        // The reviewer's probe: the Cut missed the evaluator's cache every run, as the mesh's solid was a new part each time,
+        // so any edit anywhere made a long Boolean again. The same triangles now give the same part, and the cut is kept.
+        var mesh = Mesh("box.stl", ImportTests.BoxStl(), node: "part");
+        var column = Box(4, 4, 100);
+        var cut = Boolean("op.cut", mesh, Ref(column));
+        var other = Box(3, 3, 3);
+        var evaluator = new Evaluator();
+        var first = await evaluator.Evaluate(Graph.Of(mesh, column, cut, other), Token);
+        var computed = evaluator.Computations;
+        var again = await evaluator.Evaluate(Graph.Of(mesh, column, cut, other), Token);
+        Assert.Equal(computed, evaluator.Computations);
+        Assert.Same(Assert.IsType<PartValue>(first[cut.Id]).Part, Assert.IsType<PartValue>(again[cut.Id]).Part);
+
+        // An edit to a box nothing of the cut's uses: that box alone is worked out again.
+        var edited = await evaluator.Evaluate(Graph.Of(mesh, column, cut, other.WithArgument("length", Mm(5))), Token);
+        Assert.Equal(computed + 1, evaluator.Computations);
+        Assert.Same(Assert.IsType<PartValue>(first[cut.Id]).Part, Assert.IsType<PartValue>(edited[cut.Id]).Part);
+        // And its warnings are the same each time: said by the node's work, kept with it.
+        Assert.Equal(first[cut.Id].Warnings, edited[cut.Id].Warnings);
+    }
+
+    [Fact]
+    public void A_triangle_numbered_across_a_3MF_s_bodies_is_placed_in_its_own_body()
+    {
+        // Kerf numbers from 1 across the bodies; each body's first triangle, from 0, is where it starts: 12 and 12 here.
+        Assert.Equal(0, MeshTaken.BodyAt([0, 12], 1));
+        Assert.Equal(0, MeshTaken.BodyAt([0, 12], 12));
+        Assert.Equal(1, MeshTaken.BodyAt([0, 12], 13));
+        Assert.Equal(1, MeshTaken.BodyAt([0, 12], 24));
+    }
+
+    [Fact]
+    public async Task A_flipped_mesh_in_a_list_of_tools_is_said_on_the_cut()
+    {
+        var flipped = Mesh("flipped.stl", ImportTests.BoxStl(2, 2, 100, flipped: 3));
+        var plate = Box(40, 40, 10, "base");
+        var tools = Graphs.Node.Create(Flow.List, 1).WithName("pegs").WithBlocks(Block.Of("items", flipped));
+        var cut = Boolean("op.cut", plate, Ref(tools));
+        var part = Assert.IsType<PartValue>((await Run(plate, tools, cut))[cut.Id]);
+        var said = Assert.Single(part.Warnings, w => w.Code == "swarf.mesh-flipped");
+        Assert.Contains("item 0 of \"pegs\" (numbered from 0), the mesh (flipped.stl),", said.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_3MF_whose_cavity_is_a_body_of_its_own_measures_as_its_solid_and_says_it_is_hollow()
+    {
+        var inward = BoxObject(2, 4, 4, 4, "cavity").Replace("v2=\"", "vX=\"", StringComparison.Ordinal).Replace("v3=\"", "v2=\"", StringComparison.Ordinal).Replace("vX=\"", "v3=\"", StringComparison.Ordinal);
+        var mesh = Mesh("hollow.3mf", ThreeMf(Model(BoxObject(1, 10, 10, 10, "shell") + inward, "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 3 3 3\"/>")));
+        var value = Assert.IsType<MeshValue>((await Run(mesh))[mesh.Id]);
+        // The mesh's own figure, measured as Kerf makes its solid: one figure for what is shown and what a Cut takes.
+        Assert.Equal(936, value.Health.Volume!.Value, 6);
+        Assert.Null(value.Health.VolumeTurned);
+        Assert.Contains("hollow (1 cavity inside)", value.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("separate pieces", value.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.mesh-inside-out");
+
+        // A 3MF with a flipped body: what Kerf turned round is said beside the bodies' figure.
+        var flippedBody = BoxObject(1, 10, 10, 10, "lid").Replace("<triangle v1=\"0\" v2=\"2\" v3=\"1\"/>", "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>", StringComparison.Ordinal);
+        var pair = Mesh("pair.3mf", ThreeMf(Model(flippedBody + BoxObject(2, 5, 5, 5, "peg"), "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 20 0 0\"/>")));
+        var two = Assert.IsType<MeshValue>((await Run(pair))[pair.Id]);
+        Assert.Equal(1125, two.Health.Volume!.Value, 6);
+        Assert.Equal("1 triangle turned round to face out", two.Health.VolumeTurned);
+    }
+
+    [Fact]
+    public async Task A_3MF_body_s_triangle_with_two_corners_at_one_point_is_left_out_of_its_solid_and_said()
+    {
+        // Kerf leaves it out as it takes the body (exchange.triangles-dropped): said, naming the body, never dropped quietly.
+        var body = BoxObject(1, 10, 10, 10, "lid").Replace("</triangles>", "<triangle v1=\"0\" v2=\"0\" v3=\"1\"/></triangles>", StringComparison.Ordinal);
+        var mesh = Mesh("lid.3mf", ThreeMf(Model(body + BoxObject(2, 5, 5, 5, "peg"), "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 20 0 0\"/>")));
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var results = await Run(mesh, solid);
+        var made = results[solid.Id];
+        output.WriteLine(made.Summary);
+        var part = Assert.IsType<PartValue>(made);
+        Assert.Equal(1125, part.Part.Volume, 6);
+        var said = Assert.Single(part.Warnings, w => w.Code == "swarf.mesh-triangles-dropped");
+        Assert.Contains("its body lid", said.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hollow_STL_says_it_is_hollow_never_two_separate_pieces()
+    {
+        var value = Assert.IsType<MeshValue>((await Run(Mesh("hollow.stl", Hollow()) is var m ? m : null!))[m.Id]);
+        Assert.Equal(1, value.Health.Cavities);
+        Assert.Contains("hollow (1 cavity inside)", value.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("separate pieces", value.Summary, StringComparison.Ordinal);
+        Assert.True(value.Health.Sound);
     }
 
     // ----- The merging of flat triangles: past 0.001 mm a warning, below it a note whose figures are its detail
@@ -334,6 +426,12 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         var open = Mesh("holed.stl", ImportTests.BoxStl(without: 0), node: "broken");
         var openGraph = Graph.Of(open);
         var openResults = await new Evaluator { Caches = false }.Evaluate(openGraph, Token);
+        // What Kerf turned round is said with the file.
+        var flipped = Mesh("flipped.stl", ImportTests.BoxStl(flipped: 3), node: "lid");
+        var flippedGraph = Graph.Of(flipped);
+        var flippedFile = ShapeExport.Write(flippedGraph, await new Evaluator { Caches = false }.Evaluate(flippedGraph, Token), ShapeFormat.Step, flipped.Id, Token);
+        Assert.Contains(flippedFile.Warnings, w => w.Code == "swarf.mesh-flipped");
+
         var refused = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(openGraph, openResults, ShapeFormat.Step, open.Id, Token));
         output.WriteLine(refused.Message);
         Assert.Equal("swarf.mesh-open", refused.Code);
@@ -370,13 +468,33 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         var moved = Graphs.Node.Create("op.move", 1, ("shape", Ref(stl)), ("by", new Literal(new VectorValue(3, 0, 0))));
         await Add("an STL moved, then cut", stl, moved, column, Boolean("op.cut", moved, Ref(column)));
 
-        var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);
+        var words = new List<IReadOnlyList<string>>();
+        var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))], null, words: words);
         for (var i = 0; i < cases.Count; i++)
         {
             output.WriteLine($"{cases[i].What}: the graph gives {(cases[i].Expected is ErrorValue e ? e.Code : cases[i].Expected?.Summary)}");
             Assert.True(ExportSweep.Same(cases[i].Expected, built[i], out var why), $"{cases[i].What}: {why}");
         }
 
-        Assert.Equal("swarf.mesh-open", Assert.IsType<ErrorValue>(cases[2].Expected).Code);
+        // The words too, not only the codes: the code refuses and warns as the node does.
+        var open0 = Assert.IsType<ErrorValue>(cases[2].Expected);
+        Assert.Equal("swarf.mesh-open", open0.Code);
+        Assert.Equal($"{open0.Code}: {open0.Message}", Refusal(built[2])?.Message);
+        var turned = Assert.Single(cases[3].Expected!.Warnings, w => w.Code == "swarf.mesh-flipped");
+        Assert.Contains($"{turned.Code}: {turned.Message}", words[3]);
+    }
+
+    // The program's own refusal (its Refused, written into it), however it was wrapped as it was thrown.
+    private static Exception? Refusal(object? built)
+    {
+        for (var e = built as Exception; e is not null; e = e.InnerException)
+        {
+            if (e.GetType().Name == "Refused")
+            {
+                return e;
+            }
+        }
+
+        return null;
     }
 }

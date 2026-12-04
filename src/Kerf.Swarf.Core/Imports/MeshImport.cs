@@ -249,10 +249,14 @@ public static class MeshImport
             };
         }
 
-        var health = bodies.Count == 1 ? bodies[0].Health : MeshHealth.Together([.. bodies.Select(b => b.Health)], all, said);
+        var measured = bodies.Count == 1 ? default : MeshHealth.MeasuredTogether(bodies, cancellationToken);
+        var health = bodies.Count == 1 ? bodies[0].Health : MeshHealth.Together([.. bodies.Select(b => b.Health)], all, said, measured);
+        // A body facing in that Kerf takes as the cavity of the body round it (a hollow part's cavity as an object of its
+        // own) isn't inside out, so isn't warned of as such.
+        var cavities = bodies.Count > 1 && measured.Volume is not null && measured.Turned?.Contains("inside out", StringComparison.Ordinal) != true;
         var warnings = bodies.Count == 1
             ? Warnings(file.Name, health, unitAssumed: false)
-            : bodies.SelectMany(b => Warnings($"{file.Name}'s {b.Name}", b.Health, unitAssumed: false)).ToList();
+            : bodies.SelectMany(b => Warnings($"{file.Name}'s {b.Name}", b.Health, unitAssumed: false).Where(w => !(cavities && w.Code == "swarf.mesh-inside-out"))).ToList();
         var imported = model.Unit == "millimetres" ? $"{file.Name}, in millimetres" : $"{file.Name}, in {model.Unit}, converted to mm";
         return new MeshValue(all, face, health) { Bodies = bodies, Imported = imported, File = file.Name, Warnings = [.. notes, .. warnings] };
     }

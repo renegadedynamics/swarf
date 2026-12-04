@@ -139,7 +139,7 @@ public static partial class BuiltIn
 
         var bodies = mesh.Bodies.Select(b => new Imports.Triangles(map(b.Mesh.Positions), b.Mesh.Corners) is var moved ? b with { Mesh = moved, Health = Imports.MeshHealth.Of(moved, b.Health.Unit, crossings: b.Health.Crossings) } : b).ToList();
         var all = Imports.Triangles.Joined([.. bodies.Select(b => b.Mesh)]);
-        var health = bodies.Count == 1 ? bodies[0].Health : Imports.MeshHealth.Together([.. bodies.Select(b => b.Health)], all, mesh.Health.Unit);
+        var health = bodies.Count == 1 ? bodies[0].Health : Imports.MeshHealth.Together([.. bodies.Select(b => b.Health)], all, mesh.Health.Unit, Imports.MeshHealth.MeasuredTogether(bodies, Kerf.Cancellation.Current));
         return new MeshValue(all, face, health) { Bodies = bodies, Imported = mesh.Imported, File = mesh.File };
     }
 

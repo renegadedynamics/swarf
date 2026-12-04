@@ -5831,9 +5831,14 @@ node after the selected one, named after the file, one undo step. Every head imp
     side by side are separate solids and a body facing in is the cavity of the body round it (Kerf's decision 3808, the
     rule a glTF's split primitives follow; Swarf imports no glTF); Mesh to solid names each solid by the body holding its
     outermost corner, and leaves one unnamed where two bodies do.
-  - **Made once, never stale:** kept with the mesh's triangles (`MeshTaken`), which a Move, a reload or Take the new file
-    makes anew, so a changed file never reuses an old solid; two nodes taking one mesh at once wait for one conversion.
-    A conversion stopped by an edit keeps nothing.
+  - **Made once, never stale, in the node's own work:** the mesh is given to the operation as it is (the evaluator's cache
+    knowing it by its triangles), and made a solid inside the node's work, under its cancellation and its protection, so
+    a stop or a fault lands on the taking node. Kerf's solids and the one part made of them are kept with the mesh's
+    triangles (`MeshTaken`), which a Move, a reload or Take the new file makes anew, so a changed file never reuses an old
+    solid, and the same triangles always give the same part, so a cut of a mesh is worked out once however often the
+    graph is run or whatever else is edited (the review found it worked out again on every run). Two nodes taking one
+    mesh at once wait for one conversion; a conversion stopped part way keeps nothing. Kerf stops a conversion within
+    about 1.7 s and a Boolean within about 0.8 s of being asked (measured on a 100,000-triangle sphere).
   - **The words, on the node that took the mesh** (the mesh itself is a fine mesh, its faults warned of at import), naming
     the mesh's node and file, Kerf's words the detail: `mesh.open` → `swarf.mesh-open` ("Cut can't take the mesh "bracket"
     (bracket.stl) as a solid: it isn't closed (3 open edges), so it bounds no inside."), `mesh.non-manifold` →
@@ -5841,7 +5846,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     `mesh.self-intersecting` → `swarf.mesh-self-crossing` (Kerf counts touching too, so a health of "closed" may still be
     refused here; the words say "crosses or touches"), `mesh.nested` → `swarf.mesh-nested`, `mesh.limit-exceeded` →
     `swarf.mesh-too-large-for-solid` (Kerf's memory bound, about 500,000 faces, said in faces and MB), `mesh.mixed` →
-    `swarf.mesh-mixed` (no import of Swarf's makes one), `result.invalid` → `swarf.mesh-solid-wrong`; warnings
+    `swarf.mesh-mixed` (no import of Swarf's makes one), `result.invalid` → `swarf.mesh-solid-wrong`; a 3MF body's
+    triangles with two corners at one point, which Kerf leaves out as it takes the body (`exchange.triangles-dropped`),
+    `swarf.mesh-triangles-dropped`, naming the body; warnings
     `mesh.flipped` → `swarf.mesh-flipped` and `mesh.inside-out` → `swarf.mesh-inside-out` ("… Cut took them turned
     round"), `mesh.cavity-ambiguous` → `swarf.mesh-cavity-ambiguous`, and `mesh.faces-merged` → `swarf.mesh-faces-merged`
     **past 0.001 mm only** (*settled*, owner, 4 December 2026: Kerf's `MergeWarningThreshold`); below it, where a merged
@@ -5855,8 +5862,11 @@ node after the selected one, named after the file, one undo step. Every head imp
     are refused, where Swarf's check let them by; each fault is refused by its own code. Faces merge at Kerf's planar
     tolerance (2^-22 of the shell's size, at least the STL's precision), where Kerf's `Clean` after sewing merged at 1e-7,
     so a 3MF's float-rounded flat side may become fewer faces; volumes agree.
-  - **A mesh's volume is Kerf's** (`TriangleMesh.Measure`, its `MassProperties.Error` kept as `MeshHealth.VolumeError`):
-    one figure for what is shown and what a Cut takes. Where Kerf turned triangles round to measure it, that is said
+  - **A mesh's volume is Kerf's** (`TriangleMesh.Measure`): one figure for what is shown and what a Cut takes. A 3MF's
+    bodies are measured together as Kerf takes them for their solid, so a body that is the cavity of another is measured
+    as that cavity (the review found 1,064 mm³ shown for a solid of 936), and its health says **hollow (1 cavity inside)**,
+    never "2 separate pieces", as does a hollow STL's. Kerf's bound on the figure's rounding (`MassProperties.Error`) is
+    said beside it where it reaches what is shown, a thousandth of a mm³ ("± 0.002"). Where Kerf turned triangles round to measure it, that is said
     beside the figure, wherever it is shown (the inspector's summary, Measure: "6,000 mm³ (1 triangle turned round to face
     out)"), never a bare figure; where it bounds none, "not given" with why. So a closed mesh with flipped triangles now
     has a volume (*settled*, the coordinator, 4 December 2026). The health's counts (holes, flipped edges, crossings…) stay

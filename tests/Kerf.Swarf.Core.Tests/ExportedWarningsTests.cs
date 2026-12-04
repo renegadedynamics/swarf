@@ -92,6 +92,12 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
         ["Boxes.Kerfs: its warnings aren't kept: Kerf.Measurement.MeasureOperations.CheckedBoundingBox(shape, optimal)"] =
             "the box seam (C32): Kerf's one warning there, measurement.box-fallback, is what makes the box unknown (Boxed.Fallback), " +
             "and every reader that refuses it says Kerf's words (Boxed.Said); kept on the flow it would be said where the box was first asked, the box being worked out once",
+        ["MeshSolids.Body: its warnings aren't kept: global::Kerf.Meshing.TriangleMesh.Make(p, t)"] =
+            "a 3MF body's triangles as Kerf holds them: their diagnostics are given back beside the mesh, and MeshSolids.BodyWords says each " +
+            "in Swarf's words, which the program's MeshShape keeps (Warned.Add) or throws, as the node's MeshTaken does",
+        ["MeshSolids.Make: its warnings aren't kept: Solids(mesh)"] =
+            "Kerf's solids of a mesh, handed whole to Make(Result), which says every diagnostic by its code (MeshSolids.Words), the figures " +
+            "of what merging did besides; MeshSolids.Solid, the program's one taker, keeps each warning (Warned.Add) and throws the error",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };

@@ -26,6 +26,10 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
     /// where none is known. Kept as it is moved and turned. Never part of what the value is.</summary>
     public string? File { get; init; }
 
+    /// <summary>The node it was given from, as the taking node names it (<c>"bracket"</c>, <c>node 3</c>), set where it goes to
+    /// an input that takes a mesh as its solid, so a refusal names it; null elsewhere. Never part of what the value is.</summary>
+    public string? TakenFrom { get; init; }
+
     /// <summary>
     /// The bodies a 3MF's build places, each named as the file names it, with its own triangles and health: a mesh of
     /// several bodies is the bodies together (<see cref="Mesh"/>, its health theirs summed), and Mesh to solid makes a solid
@@ -48,7 +52,7 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
     private MeshValue(MeshValue original) : base(original)
     {
         (Mesh, Shape, Health) = (original.Mesh, original.Shape, original.Health);
-        (Bodies, Imported, File) = (original.Bodies, original.Imported, original.File);
+        (Bodies, Imported, File, TakenFrom) = (original.Bodies, original.Imported, original.File, original.TakenFrom);
     }
 
     // The shapes the view is given for meshes, each with its mesh, so what measures a picked face can tell one for a

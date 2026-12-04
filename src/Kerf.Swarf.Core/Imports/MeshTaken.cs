@@ -9,23 +9,34 @@ namespace Kerf.Swarf.Core.Imports;
 
 /// <summary>
 /// A mesh taken as its solid, in the graph (C28 as the owner ruled on 4 December 2026): where a mesh is given to an input
-/// that takes one as its solid (a Cut's tool, a Result's target, a pattern's shape), and by Mesh to solid. Kerf makes the
-/// solid (<see cref="MeshSolids"/>, which says what it found in Swarf's words); this keeps it for the mesh, gives a 3MF's
-/// bodies to Kerf each as its own, and names the solids by their bodies.
+/// that takes one as its solid (a Cut's tool, a Result's target, a pattern's shape), by Mesh to solid and by a STEP file.
+/// Kerf makes the solid (<see cref="MeshSolids"/>, which says what it found in Swarf's words); this keeps it for the mesh,
+/// gives a 3MF's bodies to Kerf each as its own, and names the solids by their bodies.
 /// </summary>
 public static class MeshTaken
 {
-    // Kerf's solids of a mesh, kept with its triangles: a mesh's triangles never change once made (a Move, a reload or Take
-    // the new file makes new ones), so the same triangles always make the same solid, and a mesh read again from a changed
-    // file can never be given the old one. A conversion stopped part way throws and keeps nothing.
+    // Kerf's solids of a mesh, and the part made of them, kept with its triangles: a mesh's triangles never change once
+    // made (a Move, a reload or Take the new file makes new ones), so the same triangles always give the same part (the
+    // same object, so whatever is worked out from it is found in the evaluator's cache again), and a mesh read again from a
+    // changed file can never be given the old one. A conversion stopped part way throws and keeps nothing.
     private static readonly ConditionalWeakTable<Triangles, Kept> Solids = new();
 
-    private sealed record Kept(Result<ImmutableArray<MeshSolid>>? Made, Func<int, string?>? BodyOf, IReadOnlyList<string> Names);
+    // One gate a mesh, so two nodes taking one mesh at once (evaluated side by side) make its solid once: the second
+    // waits for the first, and finds it kept; where the first was stopped, the second makes it.
+    private static readonly ConditionalWeakTable<Triangles, object> Gates = new();
 
-    /// <summary>How many times Kerf was asked for a mesh's solid, for the tests that hold it is made once.</summary>
-    public static int Made => s_made;
+    // How many times each mesh's solid was made, for the tests that hold it is made once (per mesh, so tests running side
+    // by side don't count each other's).
+    private static readonly ConditionalWeakTable<Triangles, StrongBox<int>> Counted = new();
 
-    private static int s_made;
+    private sealed record Kept(Result<ImmutableArray<MeshSolid>>? Made, Gathered? Bodies, Part? Part);
+
+    /// <summary>A 3MF's bodies given to Kerf: one face each, as one shape; where each body's triangles start in Kerf's
+    /// numbering of them all; and what Kerf said of each body's triangles (those left out, or data it can't hold).</summary>
+    internal sealed record Gathered(Shape? Shape, IReadOnlyList<int> Starts, IReadOnlyList<(string Name, IReadOnlyList<Diagnostic> Said)> Said);
+
+    /// <summary>How many times the solid of these triangles has been made.</summary>
+    public static int TimesMade(Triangles mesh) => Counted.TryGetValue(mesh, out var n) ? n.Value : 0;
 
     /// <summary>
     /// The mesh as a solid, said for what takes it: a <see cref="PartValue"/> (<see cref="PartValue.FromMesh"/>) with what
@@ -36,19 +47,26 @@ public static class MeshTaken
     public static Value Of(MeshValue mesh, string? node, string? op)
     {
         var kept = KeptOf(mesh);
-        var made = MeshSolids.Make(kept.Made, Who(mesh, node), op, kept.BodyOf);
-        if (made.Findings.FirstOrDefault(f => f.Error) is { } error)
+        var who = Who(mesh, node);
+        var said = new List<MeshSolids.Said>();
+        foreach (var (name, diagnostics) in kept.Bodies?.Said ?? [])
+        {
+            said.AddRange(MeshSolids.BodyWords(diagnostics, who, op, name));
+        }
+
+        var made = MeshSolids.Make(kept.Made, who, op, kept.Bodies is { } bodies && mesh.Bodies.Count > 1 ? t => mesh.Bodies[BodyAt(bodies.Starts, t)].Name : null, kept.Part);
+        said.AddRange(made.Findings);
+        if (said.FirstOrDefault(f => f.Error) is { } error)
         {
             return new ErrorValue(error.Code, error.Words) { Try = error.Try, Detail = error.Detail is null ? null : ErrorValue.Words(error.Detail) };
         }
 
-        var notices = made.Findings.Select(f => new Notice(f.Code, f.Words) { Try = f.Try, Detail = f.Detail is null ? null : ErrorValue.Words(f.Detail), Note = f.Note }).ToList();
         var part = made.Part!;
         return new PartValue(part)
         {
-            Warnings = notices,
+            Warnings = [.. said.Select(f => new Notice(f.Code, f.Words) { Try = f.Try, Detail = f.Detail is null ? null : ErrorValue.Words(f.Detail), Note = f.Note })],
             FromMesh = true,
-            BodyNames = kept.Names.Count == 0 ? [] : [.. part.Solids().Select(s => NameOf(s, mesh, kept.Names))],
+            BodyNames = mesh.Bodies.Count == 0 ? [] : [.. part.Solids().Select(s => NameOf(s, mesh))],
         };
     }
 
@@ -60,9 +78,57 @@ public static class MeshTaken
         return node is null ? $"the mesh{file}" : node.StartsWith("item ", StringComparison.Ordinal) ? $"{node}, the mesh{file}," : $"the mesh {node}{file}";
     }
 
-    // One gate a mesh, so two nodes taking one mesh at once (evaluated side by side) make its solid once: the second
-    // waits for the first, and finds it kept; where the first was stopped, the second makes it.
-    private static readonly ConditionalWeakTable<Triangles, object> Gates = new();
+    /// <summary>The body (by its place) that Kerf's triangle <paramref name="triangle"/> (from 1, numbered across them all)
+    /// is in, where each body's triangles start at <paramref name="starts"/> (from 0).</summary>
+    internal static int BodyAt(IReadOnlyList<int> starts, int triangle)
+    {
+        var at = 0;
+        for (var b = 0; b < starts.Count; b++)
+        {
+            // Triangle t (from 1) is the last body's whose first triangle, from 0, is less than t.
+            if (starts[b] < triangle)
+            {
+                at = b;
+            }
+        }
+
+        return at;
+    }
+
+    /// <summary>
+    /// A 3MF's bodies as Kerf takes them, to make their solid and to measure them alike (C28): each body a face of its own
+    /// triangles, as read (doubles, never rounded through an STL), so each is an object of its own to Kerf: bodies side by
+    /// side are separate solids, and a body facing in is the cavity of the body round it (Kerf's decisions 3807 to 3809).
+    /// Kerf numbers the triangles of all of them together, in order. Its shape is null where Kerf can't hold a body's data.
+    /// </summary>
+    internal static Gathered Gather(IReadOnlyList<MeshBody> bodies)
+    {
+        var faces = new List<Shape>();
+        var starts = new List<int>();
+        var said = new List<(string, IReadOnlyList<Diagnostic>)>();
+        var count = 0;
+        var whole = true;
+        foreach (var body in bodies)
+        {
+            var (triangles, diagnostics) = MeshSolids.Body(body.Mesh.Positions, body.Mesh.Corners);
+            if (diagnostics.Count > 0)
+            {
+                said.Add((body.Name, diagnostics));
+            }
+
+            if (triangles is null)
+            {
+                whole = false;
+                continue;
+            }
+
+            starts.Add(count);
+            count += triangles.TriangleCount;
+            faces.Add(triangles.ToFace());
+        }
+
+        return new Gathered(!whole || faces.Count == 0 ? null : faces.Count == 1 ? faces[0] : Compound.Make(faces), starts, said);
+    }
 
     private static Kept KeptOf(MeshValue mesh)
     {
@@ -79,56 +145,32 @@ public static class MeshTaken
 
     private static Kept Make(MeshValue mesh)
     {
-        Kept kept;
-
         Kerf.Cancellation.Current.ThrowIfCancellationRequested();
-        Interlocked.Increment(ref s_made);
+        Interlocked.Increment(ref Counted.GetValue(mesh.Mesh, _ => new StrongBox<int>()).Value);
+        Kept kept;
         if (mesh.Bodies.Count == 0)
         {
-            kept = new Kept(MeshSolids.Solids(mesh.Shape), null, []);
+            kept = Built(MeshSolids.Solids(mesh.Shape), null);
         }
         else
         {
-            // A 3MF's bodies each a face of its own triangles, as read (doubles, never rounded through an STL), so each is an
-            // object of its own to Kerf: bodies side by side are separate solids, and a body facing in is the cavity of the
-            // body round it (Kerf's decisions 3807 to 3809). Kerf numbers the triangles of all of them together, in order.
-            var faces = new List<Shape>();
-            var starts = new List<int>();
-            var count = 0;
-            foreach (var body in mesh.Bodies)
-            {
-                var read = TriangleMesh.Make(body.Mesh.Positions, body.Mesh.Corners);
-                if (!read.TryGetValue(out var triangles))
-                {
-                    // A body Kerf can't hold at all: said as the conversion's failure, with Kerf's code.
-                    kept = new Kept(Result<ImmutableArray<MeshSolid>>.Failure([.. read.Diagnostics]), null, []);
-                    Solids.AddOrUpdate(mesh.Mesh, kept);
-                    return kept;
-                }
-
-                starts.Add(count);
-                count += triangles.TriangleCount;
-                faces.Add(triangles.ToFace());
-            }
-
-            var names = mesh.Bodies.Select(b => b.Name).ToList();
-            string? BodyOf(int triangle)
-            {
-                var at = starts.FindLastIndex(s => s < triangle);
-                return names.Count > 1 && at >= 0 ? names[at] : null;
-            }
-
-            kept = new Kept(MeshSolids.Solids(faces.Count == 1 ? faces[0] : Compound.Make(faces)), BodyOf, names);
+            var bodies = Gather(mesh.Bodies);
+            // A body Kerf can't hold is said by its words (MeshSolids.BodyWords), and nothing else is made of the mesh.
+            kept = bodies.Shape is { } shape ? Built(MeshSolids.Solids(shape), bodies) : new Kept(null, bodies, null);
         }
 
         Solids.AddOrUpdate(mesh.Mesh, kept);
         return kept;
     }
 
+    // Kerf's solids and the one part made of them, for every taker of this mesh.
+    private static Kept Built(Result<ImmutableArray<MeshSolid>>? made, Gathered? bodies) =>
+        new(made, bodies, MeshSolids.Make(made, "", null).Part);
+
     // A 3MF solid's body: the one whose points hold the solid's outermost corner (a solid's corners are its mesh's points,
     // exactly, and its outermost corner is on its outer shell, never a cavity's). Where no body, or two, hold it, the solid
     // is left unnamed rather than named wrongly.
-    private static string? NameOf(Shape solid, MeshValue mesh, IReadOnlyList<string> names)
+    private static string? NameOf(Shape solid, MeshValue mesh)
     {
         var corners = solid.Vertices().Select(v => (v.X, v.Y, v.Z)).ToList();
         if (corners.Count == 0)
@@ -138,14 +180,14 @@ public static class MeshTaken
 
         var outermost = corners.Aggregate((a, b) => a.X > b.X || a.X == b.X && (a.Y > b.Y || a.Y == b.Y && a.Z > b.Z) ? a : b);
         var holding = new List<string>();
-        for (var b = 0; b < mesh.Bodies.Count; b++)
+        foreach (var body in mesh.Bodies)
         {
-            var p = mesh.Bodies[b].Mesh.Positions;
+            var p = body.Mesh.Positions;
             for (var i = 0; i < p.Length; i += 3)
             {
                 if (p[i] == outermost.X && p[i + 1] == outermost.Y && p[i + 2] == outermost.Z)
                 {
-                    holding.Add(names[b]);
+                    holding.Add(body.Name);
                     break;
                 }
             }

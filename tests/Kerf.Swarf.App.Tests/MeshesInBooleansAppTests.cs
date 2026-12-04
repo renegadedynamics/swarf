@@ -63,7 +63,6 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
         var cut = Node.Create("op.cut", 1, ("target", new NodeReference(mesh.Id)), ("tool", new NodeReference(box.Id)));
         var graph = Graph.Of(mesh, box, cut);
         var evaluator = new Evaluator();
-        var made = MeshTaken.Made;
         var s = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await evaluator.Evaluate(graph, Token), evaluating: false);
         Assert.Equal(6000 - 120, Assert.IsType<PartValue>(s.ResultOf(cut.Id)).Part.Volume, 6);
 
@@ -75,7 +74,7 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
         Assert.Equal(graph, undone.Graph);
         undone = Commands.WithResults(undone, undone.Graph, await evaluator.Evaluate(undone.Graph, Token), evaluating: false);
         Assert.Equal(6000 - 120, Assert.IsType<PartValue>(undone.ResultOf(cut.Id)).Part.Volume, 6);
-        Assert.Equal(1, MeshTaken.Made - made);
+        Assert.Equal(1, MeshTaken.TimesMade(Assert.IsType<MeshValue>(undone.ResultOf(mesh.Id)).Mesh));
     }
 
     [Fact]
@@ -91,6 +90,14 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
         Assert.Contains("1 triangle turned round to face out", volume.Note, StringComparison.Ordinal);
         // The inspector's line is the mesh's summary: the figure with the same words beside it.
         Assert.Contains("6,000 mm³ (1 triangle turned round to face out)", value.Summary, StringComparison.Ordinal);
+
+        // Among other shapes (a list's), the meshes' share says what Kerf turned round too.
+        var box = Node.Create("part.box", Registry.Default.Find("part.box")!.Version).WithName("block");
+        var list = Node.Create(Flow.List, Registry.Default.Find(Flow.List)!.Version).WithName("parts").WithBlocks(Block.Of("items", mesh.WithName("lid"), box));
+        var listGraph = Graph.Of(list);
+        var s = Commands.WithResults(AppState.Empty with { Graph = listGraph }, listGraph, await new Evaluator().Evaluate(listGraph, Token), evaluating: false);
+        var together = Assert.Single(Measuring.Overall(Shown.For(s)!.Shape, Settings.Default, "parts").Readings, r => r.Label == "Volume");
+        Assert.Contains("1 triangle turned round to face out", together.Note, StringComparison.Ordinal);
 
         var open = Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("open.stl", Encoding.ASCII.GetBytes(
             Encoding.ASCII.GetString(BoxStl(10, 20, 30)).Replace("facet normal 0 0 0\r\nouter loop\r\nvertex 0 0 0\r\nvertex 0 20 0\r\nvertex 10 20 0\r\nendloop\r\nendfacet\r\n", "", StringComparison.Ordinal))))));
@@ -166,6 +173,28 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
 
         // The app's thread: one thread running what the store posts, timing the longest it is ever kept from its next turn.
         using var queue = new BlockingCollection<Action>();
+        try
+        {
+            await Costs(queue);
+        }
+        finally
+        {
+            queue.CompleteAdding();
+        }
+    }
+
+    // How many cores this process kept busy over a while: whether Kerf's work goes on after it was asked to stop.
+    private static async Task<double> Busy(TimeSpan over)
+    {
+        using var process = Process.GetCurrentProcess();
+        var (cpu, wall) = (process.TotalProcessorTime, Stopwatch.StartNew());
+        await Task.Delay(over);
+        process.Refresh();
+        return (process.TotalProcessorTime - cpu).TotalSeconds / wall.Elapsed.TotalSeconds;
+    }
+
+    private async Task Costs(BlockingCollection<Action> queue)
+    {
         var longest = TimeSpan.Zero;
         var ui = new Thread(() =>
         {
@@ -173,7 +202,7 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
             while (!queue.IsCompleted)
             {
                 var turn = clock.Elapsed;
-                if (queue.TryTake(out var work, 10))
+                if (queue.TryTake(out var work, 10, CancellationToken.None))
                 {
                     work();
                 }
@@ -183,66 +212,97 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
             }
         }) { IsBackground = true };
         ui.Start();
-        Task OnUi(Action work)
-        {
-            var done = new TaskCompletionSource();
-            queue.Add(() =>
-            {
-                work();
-                done.SetResult();
-            }, Token);
-            return done.Task;
-        }
-
-        var store = new AppStore(a => queue.Add(a, Token)) { Strict = true };
-        var stl = Sphere(160, 320);
-        var mesh = Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("sphere.stl", stl))), ("unit", new Literal(new ChoiceValue("mm")))).WithName("sphere");
-        var box = Box(10);
-        var cut = Node.Create("op.cut", 1, ("target", new NodeReference(mesh.Id)), ("tool", new NodeReference(box.Id)));
-        var clock = Stopwatch.StartNew();
-        await OnUi(() => store.Dispatch(s => Commands.Edit(s, Graph.Of(mesh, box, cut))));
-        await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
-        var first = clock.Elapsed;
-        var result = store.State.ResultOf(cut.Id);
-        output.WriteLine($"Import, solid and cut of {stl.Length / 50:N0} triangles: {first.TotalSeconds:0.0} s; the app's thread kept at most {longest.TotalMilliseconds:0} ms; {result?.Summary}");
-
-        // An edit to the box: the mesh's solid is kept, so only the Boolean is made again.
-        longest = TimeSpan.Zero;
-        clock.Restart();
-        await OnUi(() => store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", Mm(6))));
-        await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
-        output.WriteLine($"The box edited, the cut made again: {clock.Elapsed.TotalSeconds:0.0} s; the app's thread kept at most {longest.TotalMilliseconds:0} ms");
-
-        // An edit while the cut is being made: it is stopped, and the new one made.
-        longest = TimeSpan.Zero;
-        clock.Restart();
-        await OnUi(() => store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", Mm(8))));
-        await Task.Delay(2000, Token);
-        var stopping = clock.Elapsed;
-        await OnUi(() => store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", Mm(9))));
-        await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
-        output.WriteLine($"An edit 2 s into a cut, then another: done {(clock.Elapsed - stopping).TotalSeconds:0.0} s after the second; the app's thread kept at most {longest.TotalMilliseconds:0} ms");
-        Assert.IsType<PartValue>(store.State.ResultOf(cut.Id));
-
-        // How soon a cut stops when asked: the evaluator's run cancelled 2 s into it (the mesh's solid kept, so the Boolean).
-        using var stop = new CancellationTokenSource();
-        var evaluator = new Evaluator();
-        var graph = Graph.Of(mesh, box.WithArgument("length", Mm(7)), cut);
-        await evaluator.Evaluate(Graph.Of(mesh), Token);
-        var run = evaluator.Evaluate(graph, stop.Token);
-        await Task.Delay(2000, Token);
-        clock.Restart();
-        await stop.CancelAsync();
         try
         {
-            await run;
-        }
-        catch (OperationCanceledException)
-        {
-        }
+            Task OnUi(Action work)
+            {
+                var done = new TaskCompletionSource();
+                queue.Add(() =>
+                {
+                    work();
+                    done.SetResult();
+                }, Token);
+                return done.Task;
+            }
 
-        output.WriteLine($"A cut asked to stop 2 s in: stopped {clock.Elapsed.TotalSeconds:0.0} s later");
-        queue.CompleteAdding();
-        Assert.True(longest < TimeSpan.FromSeconds(1), $"the app's thread was kept {longest.TotalMilliseconds:0} ms");
+            var store = new AppStore(a => queue.Add(a, Token)) { Strict = true };
+            var stl = Sphere(160, 320);
+            var mesh = Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("sphere.stl", stl))), ("unit", new Literal(new ChoiceValue("mm")))).WithName("sphere");
+            var box = Box(10);
+            var cut = Node.Create("op.cut", 1, ("target", new NodeReference(mesh.Id)), ("tool", new NodeReference(box.Id)));
+            var clock = Stopwatch.StartNew();
+            await OnUi(() => store.Dispatch(s => Commands.Edit(s, Graph.Of(mesh, box, cut))));
+            await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
+            var first = clock.Elapsed;
+            var result = store.State.ResultOf(cut.Id);
+            output.WriteLine($"Import, solid and cut of {stl.Length / 50:N0} triangles: {first.TotalSeconds:0.0} s; the app's thread kept at most {longest.TotalMilliseconds:0} ms; {result?.Summary}");
+
+            // An edit to the box: the mesh's solid is kept, so only the Boolean is made again.
+            longest = TimeSpan.Zero;
+            clock.Restart();
+            await OnUi(() => store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", Mm(6))));
+            await Task.Delay(3000, Token);
+            var alone = await Busy(TimeSpan.FromSeconds(2));
+            await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
+            output.WriteLine($"The box edited, the cut made again: {clock.Elapsed.TotalSeconds:0.0} s, {alone:0.0} cores busy 3 to 5 s in; the app's thread kept at most {longest.TotalMilliseconds:0} ms");
+
+            // An edit while the cut is being made: it is stopped, and the new one made.
+            longest = TimeSpan.Zero;
+            clock.Restart();
+            await OnUi(() => store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", Mm(8))));
+            await Task.Delay(2000, Token);
+            var stopping = clock.Elapsed;
+            await OnUi(() => store.Dispatch(s => Commands.SetArgument(s, box.Id, "length", Mm(9))));
+            await Task.Delay(3000, Token);
+            var both = await Busy(TimeSpan.FromSeconds(2));
+            await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
+            output.WriteLine($"An edit 2 s into a cut, then another: done {(clock.Elapsed - stopping).TotalSeconds:0.0} s after the second, {both:0.0} cores busy 3 to 5 s after it " +
+                             $"(one cut alone: {alone:0.0}); the app's thread kept at most {longest.TotalMilliseconds:0} ms");
+            Assert.IsType<PartValue>(store.State.ResultOf(cut.Id));
+
+            // How soon Kerf itself stops when asked, not only the await: an evaluator's run cancelled 1 s into the mesh's
+            // conversion, and another 4 s into the cut, the cores still busy measured each half second after.
+            foreach (var (what, wait, warm) in new[] { ("the conversion", 1000, false), ("the cut", 4000, true) })
+            {
+                using var stop = new CancellationTokenSource();
+                var evaluator = new Evaluator();
+                var graph = Graph.Of(mesh, box.WithArgument("length", Mm(7)), cut);
+                if (warm)
+                {
+                    await evaluator.Evaluate(Graph.Of(mesh, Node.Create("mesh.solid", 1, ("mesh", new NodeReference(mesh.Id)))), Token);
+                }
+                else
+                {
+                    await evaluator.Evaluate(Graph.Of(mesh), Token);
+                }
+
+                var run = evaluator.Evaluate(graph, stop.Token);
+                await Task.Delay(wait, Token);
+                await stop.CancelAsync();
+                try
+                {
+                    await run;
+                }
+                catch (OperationCanceledException)
+                {
+                }
+
+                var after = new List<string>();
+                for (var i = 0; i < 6; i++)
+                {
+                    after.Add((await Busy(TimeSpan.FromMilliseconds(500))).ToString("0.0", CultureInfo.InvariantCulture));
+                }
+
+                output.WriteLine($"{what} asked to stop: cores busy each half second after: {string.Join(", ", after)}");
+            }
+
+            Assert.True(longest < TimeSpan.FromSeconds(1), $"the app's thread was kept {longest.TotalMilliseconds:0} ms");
+        }
+        finally
+        {
+            // The thread ends before the queue it reads goes.
+            queue.CompleteAdding();
+            ui.Join();
+        }
     }
 }

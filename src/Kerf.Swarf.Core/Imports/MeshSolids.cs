@@ -53,8 +53,10 @@ public static class MeshSolids
         }
     }
 
-    /// <summary>Kerf's solids of a mesh (<see cref="Solids"/>) as the solid and what was said, in the words of what takes it.</summary>
-    public static Made Make(global::Kerf.Result<System.Collections.Immutable.ImmutableArray<global::Kerf.Meshing.MeshSolid>>? solids, string who, string? op, System.Func<int, string?>? bodyOf = null)
+    /// <summary>Kerf's solids of a mesh (<see cref="Solids"/>) as the solid and what was said, in the words of what takes it:
+    /// every diagnostic Kerf gave is said here, by its code (<see cref="Words"/>). <paramref name="kept"/>, where given, is
+    /// the part made of these solids before, given back again so the same mesh is always the same part.</summary>
+    public static Made Make(global::Kerf.Result<System.Collections.Immutable.ImmutableArray<global::Kerf.Meshing.MeshSolid>>? solids, string who, string? op, System.Func<int, string?>? bodyOf = null, Part? kept = null)
     {
         if (solids is not { } made)
         {
@@ -90,7 +92,7 @@ public static class MeshSolids
         }
 
         // Each solid its own, in Kerf's order, as a part of several bodies holds them.
-        var part = new Part(System.Linq.Enumerable.ToList(System.Linq.Enumerable.SelectMany(shapes, s => System.Linq.Enumerable.Select(s.Solids(), b => (global::Kerf.Topology.Shape)b))));
+        var part = kept ?? new Part(System.Linq.Enumerable.ToList(System.Linq.Enumerable.SelectMany(shapes, s => System.Linq.Enumerable.Select(s.Solids(), b => (global::Kerf.Topology.Shape)b))));
         return new Made(part, findings);
     }
 
@@ -113,6 +115,41 @@ public static class MeshSolids
         }
 
         return made.Part!;
+    }
+
+    /// <summary>
+    /// A body's triangles as Kerf holds them (a 3MF's body, given to Kerf as an object of its own), or null where Kerf can't
+    /// hold them; and what Kerf said of them (<c>exchange.triangles-dropped</c> for triangles with two corners at one point,
+    /// left out; or why it can't hold them), every one of which <see cref="BodyWords"/> says.
+    /// </summary>
+    public static (global::Kerf.Meshing.TriangleMesh? Mesh, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Said) Body(double[] p, int[] t)
+    {
+        var made = global::Kerf.Meshing.TriangleMesh.Make(p, t);
+        return (made.IsSuccess ? made.Value : null, made.Diagnostics);
+    }
+
+    /// <summary>What Kerf said of a body's triangles (<see cref="Body"/>), in Swarf's words: those left out (a warning), or
+    /// data Kerf can't hold (the error, with Kerf's code and words in the detail). <paramref name="body"/> names the body as
+    /// its file does.</summary>
+    public static System.Collections.Generic.IReadOnlyList<Said> BodyWords(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> diagnostics, string who, string? op, string body)
+    {
+        var said = new System.Collections.Generic.List<Said>();
+        foreach (var d in diagnostics)
+        {
+            double? count = null;
+            foreach (var v in d.Values)
+            {
+                count = v.Name == "count" ? v.Value : count;
+            }
+
+            said.Add(d.IsError
+                ? new Said("swarf.mesh-solid-wrong", $"{Cannot($"{who}, its body {body},", op)}: Kerf can't hold its triangles.", null, $"{d.Code.Value}: {d.Message}", true)
+                : new Said("swarf.mesh-triangles-dropped",
+                    Invariant($"{(count is { } n && n != 1 ? $"{n:#,0} triangles" : "A triangle")} of {who}, its body {body}, {(count is { } m && m != 1 ? "have" : "has")} two corners at one point: no area, so left out of its solid."),
+                    "Nothing is lost from the surface.", $"{d.Code.Value}: {d.Message}", false));
+        }
+
+        return said;
     }
 
     private static string Cannot(string who, string? op) => op is null ? $"{Capital(who)} can't be made a solid" : $"{op} can't take {who} as a solid";
