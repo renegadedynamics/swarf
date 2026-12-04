@@ -88,6 +88,8 @@ internal static partial class BrowserSession
     {
         public bool Downloads => true;
 
+        public string? Keeps => null;
+
         public Task<string> PutAsync(string name, byte[] zip)
         {
             try

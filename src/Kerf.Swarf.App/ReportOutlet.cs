@@ -15,6 +15,10 @@ public interface IReportOutlet
     /// <summary>Whether the zip is downloaded (the browser), not written to a folder that can be shown.</summary>
     bool Downloads { get; }
 
+    /// <summary>The folder the zips are written to and stay in (nothing deletes them), as the maker is told it; null where
+    /// they are downloaded.</summary>
+    string? Keeps { get; }
+
     /// <summary>Writes or downloads the zip; returns where it is, a whole path on the desktop, its name in the browser.
     /// Throws an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> where it can't be written.</summary>
     Task<string> PutAsync(string name, byte[] zip);
@@ -113,8 +117,9 @@ public sealed class SystemPrograms : IPrograms
 }
 
 /// <summary>The desktop's: the zip written into <c>reports</c> in Swarf's own folder, beside the preferences (C23: Swarf
-/// writes outside its own folders only when asked), the mail program and the folder opened by the system's own programs.</summary>
-public sealed class FileReportOutlet(string folder, IPrograms programs, OSPlatform platform) : IReportOutlet
+/// writes outside its own folders only when asked), the mail program and the folder opened by the system's own programs.
+/// The zips stay there: nothing deletes them, as the maker may not have sent one yet.</summary>
+public sealed class FileReportOutlet(string folder, IPrograms programs, OSPlatform platform, Func<string, byte[], Task>? write = null) : IReportOutlet
 {
     public FileReportOutlet(string folder)
         : this(folder, new SystemPrograms(), ReportLaunches.Here)
@@ -126,11 +131,37 @@ public sealed class FileReportOutlet(string folder, IPrograms programs, OSPlatfo
 
     public bool Downloads => false;
 
+    public string? Keeps => Folder;
+
+    // How the bytes reach the disk: the tests give one that fails halfway.
+    private readonly Func<string, byte[], Task> _write = write ?? ((path, bytes) => File.WriteAllBytesAsync(path, bytes));
+
+    /// <summary>Written under a temporary name in the same folder, then moved into place, so a write that fails (a full
+    /// disk) never leaves half a zip under the report's name; the temporary file is deleted.</summary>
     public async Task<string> PutAsync(string name, byte[] zip)
     {
         Directory.CreateDirectory(Folder);
         var path = Path.Combine(Folder, name);
-        await File.WriteAllBytesAsync(path, zip);
+        var writing = Path.Combine(Folder, $".{name}.{Guid.NewGuid():N}.part");
+        try
+        {
+            await _write(writing, zip);
+            File.Move(writing, path, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(writing);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Left behind with a name of its own, never the report's: the failure that matters is said by the caller.
+            }
+
+            throw;
+        }
+
         return path;
     }
 

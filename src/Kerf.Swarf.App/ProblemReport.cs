@@ -64,13 +64,15 @@ public sealed class ProblemReport
     /// <summary>Said at the end of a body cut short to fit a mail link.</summary>
     public const string CutShort = "\r\n\r\n[Cut short to fit a mail link: the zip holds everything.]";
 
-    private ProblemReport(ReportFacts facts, DateTimeOffset at, ReportFile? document, string? documentProblem, int reads, IReadOnlyList<ReportFile> log, string? logProblem)
+    private ProblemReport(ReportFacts facts, DateTimeOffset at, ReportFile? document, string? documentProblem, IReadOnlyList<string> paths, int embedded,
+                          IReadOnlyList<ReportFile> log, string? logProblem)
     {
         Facts = facts;
         At = at;
         Document = document;
         DocumentProblem = documentProblem;
-        Reads = reads;
+        Paths = paths;
+        Embedded = embedded;
         Log = log;
         LogProblem = logProblem;
     }
@@ -87,8 +89,12 @@ public sealed class ProblemReport
     /// <summary>Why the document isn't in the zip though one is open: Swarf couldn't write it as it stands.</summary>
     public string? DocumentProblem { get; }
 
-    /// <summary>How many files the document reads by path (an STL, a picture): named in it, not in the zip.</summary>
-    public int Reads { get; }
+    /// <summary>The paths of the files the document reads by path (an STL, a picture), as the zip's copy of the document
+    /// has them, the home folder as ~: they are in it, the files themselves aren't in the zip.</summary>
+    public IReadOnlyList<string> Paths { get; }
+
+    /// <summary>How many files are embedded in the document (imported into it): they go in with it.</summary>
+    public int Embedded { get; }
 
     /// <summary>Swarf's fault log, each file of it as the zip holds it (the older first), the home folder as ~.</summary>
     public IReadOnlyList<ReportFile> Log { get; }
@@ -96,18 +102,57 @@ public sealed class ProblemReport
     /// <summary>Why the log isn't in the zip: it couldn't be read.</summary>
     public string? LogProblem { get; }
 
-    /// <summary>Whether the log is empty: no fault has been written (or it couldn't be read, said apart).</summary>
-    public bool LogEmpty => Log.All(f => f.Data.Length == 0);
+    /// <summary>Whether the log is empty: no fault has been written (or it couldn't be read, said apart). A file of the log
+    /// with nothing in it isn't in <see cref="Log"/>, so isn't in the zip either.</summary>
+    public bool LogEmpty => Log.Count == 0;
 
     /// <summary>The zip's name: Swarf's, and when, to the second, so two reports never share one.</summary>
     public string ZipName => $"swarf-report-{At.UtcDateTime.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture)}.zip";
 
     /// <summary>
-    /// Gathers a report. <paramref name="write"/> writes the open document as it stands (null with none open), and its
-    /// name is <paramref name="name"/> (null for one never saved). <paramref name="log"/> reads the fault log's files.
-    /// Nothing is written anywhere.
+    /// Gathers a report of an open graph (null with none open): its files kept by path have the home folder written as ~
+    /// in the zip's copy (they aren't in the zip, so it opens with them missing either way), and their paths are said;
+    /// files embedded in it go in with it. Nothing is written anywhere.
     /// </summary>
-    public static ProblemReport Gather(ReportFacts facts, DateTimeOffset at, string? name, Func<string>? write, int reads, Func<IReadOnlyList<(string Name, string Text)>> log)
+    public static ProblemReport Gather(ReportFacts facts, DateTimeOffset at, string? name, Core.Graphs.Graph? graph, Core.Operations.Registry registry,
+                                       Func<IReadOnlyList<(string Name, string Text)>> log)
+    {
+        if (graph is null)
+        {
+            return Gather(facts, at, name, null, [], 0, log);
+        }
+
+        var kept = graph;
+        var paths = new List<string>();
+        var embedded = 0;
+        foreach (var (node, parameter, file) in Core.Imports.ImportFiles.Files(graph))
+        {
+            if (file.IsEmbedded)
+            {
+                embedded++;
+            }
+            else if (file.Path is { } path)
+            {
+                var written = Private(path, facts.Home);
+                paths.Add(written);
+                if (written != path)
+                {
+                    kept = kept.Replace(kept[node.Id].WithArgument(parameter, new Core.Graphs.Literal(file with { Path = written })));
+                }
+            }
+        }
+
+        return Gather(facts, at, name, () => Core.Files.GraphFile.Write(kept, registry), paths, embedded, log);
+    }
+
+    /// <summary>
+    /// Gathers a report. <paramref name="write"/> writes the open document as it stands (null with none open), and its
+    /// name is <paramref name="name"/> (null for one never saved); <paramref name="paths"/> are the paths in it of files
+    /// it reads, as written, and <paramref name="embedded"/> how many it holds. <paramref name="log"/> reads the fault
+    /// log's files. Nothing is written anywhere.
+    /// </summary>
+    public static ProblemReport Gather(ReportFacts facts, DateTimeOffset at, string? name, Func<string>? write, IReadOnlyList<string> paths, int embedded,
+                                       Func<IReadOnlyList<(string Name, string Text)>> log)
     {
         ReportFile? document = null;
         string? documentProblem = null;
@@ -128,14 +173,18 @@ public sealed class ProblemReport
         string? logProblem = null;
         try
         {
-            files = [.. log().Select(f => new ReportFile(f.Name, Encoding.UTF8.GetBytes(Private(f.Text, facts.Home)), "Swarf's fault log, shown below in full"))];
+            // A file of the log with nothing in it is left out, so the zip and the preview agree that there is no log.
+            files = [.. log().Where(f => f.Text.Length > 0)
+                             .Select(f => new ReportFile(f.Name, Encoding.UTF8.GetBytes(Private(f.Text, facts.Home)), "Swarf's fault log, shown below in full"))];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             logProblem = "Swarf's fault log couldn't be read, so it isn't in the zip. Write in the message what happened, as fully as you can.";
         }
 
-        return new ProblemReport(facts, at, document, documentProblem, write is null ? 0 : reads, files, logProblem);
+        return write is null || document is null
+            ? new ProblemReport(facts, at, document, documentProblem, [], 0, files, logProblem)
+            : new ProblemReport(facts, at, document, documentProblem, paths, embedded, files, logProblem);
     }
 
     /// <summary>The versions file: Swarf's version and commit, Kerf's, the head, the system, the runtime, and when.</summary>
@@ -194,7 +243,7 @@ public sealed class ProblemReport
     {
         var attach = downloaded
             ? $"Please attach the zip your browser has downloaded, {ZipName}, before you send this."
-            : $"Please attach the zip Swarf has made, {ZipName}, before you send this: Swarf has opened its folder.";
+            : $"Please attach the zip Swarf has made, {ZipName}, before you send this. It is in the reports folder in Swarf's own folder, which Swarf tried to open beside this message.";
         var lines = new List<string>
         {
             attach,
@@ -220,6 +269,11 @@ public sealed class ProblemReport
         lines.Add($"Swarf {about.Version} on Kerf {about.KerfVersion}, {Facts.Head}, {Facts.System}, {Facts.Runtime}");
         return Private(string.Join("\r\n", lines), Facts.Home);
     }
+
+    /// <summary>The whole message to copy, where the mail program didn't open or the maker writes from elsewhere: the
+    /// address, the subject and the body, never cut.</summary>
+    public string Message(bool includeDocument, bool downloaded) =>
+        $"To: {Address}\r\nSubject: {Subject}\r\n\r\n{Body(includeDocument, downloaded)}";
 
     /// <summary>
     /// The mail link: to <see cref="Address"/>, its subject and body encoded, no longer than <paramref name="limit"/>
@@ -254,9 +308,11 @@ public sealed class ProblemReport
         return new Uri(link);
     }
 
-    // The first characters of a text, never half of a pair that makes one character.
+    // The first characters of a text, never half of a pair that makes one character, nor a line's end split in two.
     private static string Start(string text, int length) =>
-        length > 0 && length < text.Length && char.IsHighSurrogate(text[length - 1]) ? text[..(length - 1)] : text[..length];
+        length > 0 && length < text.Length && (char.IsHighSurrogate(text[length - 1]) || (text[length - 1] == '\r' && text[length] == '\n'))
+            ? text[..(length - 1)]
+            : text[..length];
 
     /// <summary>The document's name in the zip: its own, without any folder, or "untitled.swarf" for one never saved.</summary>
     internal static string DocumentName(string? name)
@@ -268,18 +324,30 @@ public sealed class ProblemReport
 
     /// <summary>
     /// A text with the maker's home folder written as ~: the folder names the maker (their account's name), and isn't
-    /// needed to read a fault. Only where it is a whole folder (followed by a separator, a quote, a space or the end), so a
-    /// longer name that starts the same is left as it is. Ignoring case on Windows, whose paths do.
+    /// needed to read a fault. Found as written with either separator (C:\Users\maker, C:/Users/maker) and as JSON escapes
+    /// it (C:\\Users\\maker), wherever it is a whole folder: followed by a separator, the end, or anything that can't go
+    /// on a folder's name (a space, a quote, a bracket, punctuation and then not a name), so a longer name that starts the
+    /// same is left as it is. Ignoring case on Windows and macOS, whose disks do by default (<paramref name="ignoreCase"/>,
+    /// this system's unless given).
     /// </summary>
-    public static string Private(string text, string? home)
+    public static string Private(string text, string? home, bool? ignoreCase = null)
     {
-        if (string.IsNullOrEmpty(home) || home.Length < 2)
+        var trimmed = home?.TrimEnd('/', '\\');
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length < 2)
         {
             return text;
         }
 
-        var options = OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase | RegexOptions.CultureInvariant : RegexOptions.CultureInvariant;
-        return Regex.Replace(text, Regex.Escape(home.TrimEnd('/', '\\')) + @"(?=[/\\\s""':]|$)", "~", options | RegexOptions.Multiline);
+        // Each separator as itself, the other, or JSON's escaped backslash.
+        var pattern = string.Concat(trimmed.Select(c => c is '/' or '\\' ? @"(?:/|\\\\|\\)" : Regex.Escape(c.ToString())));
+        var options = RegexOptions.CultureInvariant | RegexOptions.Multiline;
+        if (ignoreCase ?? (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()))
+        {
+            options |= RegexOptions.IgnoreCase;
+        }
+
+        // Not followed by a character of a name, nor by a dot or hyphen that goes on into one (maker.old is another folder).
+        return Regex.Replace(text, pattern + @"(?![\p{L}\p{N}_]|[.\-][\p{L}\p{N}_])", "~", options);
     }
 
     /// <summary>A size in the maker's words, in bytes, KB or MB, the same in every culture.</summary>

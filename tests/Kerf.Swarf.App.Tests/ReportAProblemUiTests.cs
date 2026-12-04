@@ -30,6 +30,8 @@ public sealed class ReportAProblemUiTests
     {
         public bool Downloads => downloads;
 
+        public string? Keeps => downloads ? null : "/reports";
+
         public List<(string Name, byte[] Zip)> Put { get; } = [];
 
         public List<Uri> Mailed { get; } = [];
@@ -152,8 +154,8 @@ public sealed class ReportAProblemUiTests
         var document = Find<CheckBox>(view, "ReportDocument");
         Assert.True(document.IsChecked);
         Assert.Contains("box.swarf", AutomationProperties.GetName(document), StringComparison.Ordinal);
-        Assert.Equal(LogText, Find<TextBox>(view, "ReportLog").Text);
-        Assert.True(Find<TextBox>(view, "ReportLog").IsReadOnly);
+        Assert.Equal(LogText, Find<TextBox>(view, "ReportLog.faults.log").Text);
+        Assert.True(Find<TextBox>(view, "ReportLog.faults.log").IsReadOnly);
         Assert.Contains("Kerf 0.10.0-offline.14", Find<SelectableTextBlock>(view, "ReportVersions").Text, StringComparison.Ordinal);
         Assert.Empty(outlet.Put);
         Assert.Empty(outlet.Mailed);
@@ -190,9 +192,12 @@ public sealed class ReportAProblemUiTests
         var said = Banners(view);
         Assert.Contains($"The zip is /reports/{name}.", said, StringComparison.Ordinal);
         Assert.Contains("Nothing has been sent.", said, StringComparison.Ordinal);
+        // Swarf can't know a message appeared: said as what it asked for, and the address and the message are always there to copy.
+        Assert.Contains("Swarf asked your mail program to open a message", said, StringComparison.Ordinal);
+        Assert.Contains("If none appeared", said, StringComparison.Ordinal);
         Assert.True(Showing(view, "ReportCopyAddress"));
         Assert.True(Showing(view, "ReportCopyZip"));
-        Assert.False(Showing(view, "ReportCopyMessage"));
+        Assert.True(Showing(view, "ReportCopyMessage"));
         window.Close();
     }
 
@@ -235,7 +240,7 @@ public sealed class ReportAProblemUiTests
         Assert.False(Showing(view, "ReportDocument"));
         Assert.True(Showing(view, "ReportNoDocument"));
         Assert.True(Showing(view, "ReportLogEmpty"));
-        Assert.False(Showing(view, "ReportLog"));
+        Assert.False(Showing(view, "ReportLog.faults.log"));
         Click(Find<Button>(view, "ReportGo"));
         await Settle(window, view);
         Assert.Equal(["versions.txt"], Unzipped(Assert.Single(outlet.Put).Zip).Keys);
@@ -249,7 +254,7 @@ public sealed class ReportAProblemUiTests
         Assert.True(large.Length > 900_000);
         var (window, view) = await Open(new Outlet(), log: large);
         await Preview(window, view);
-        Assert.Equal(large, Find<TextBox>(view, "ReportLog").Text);
+        Assert.Equal(large, Find<TextBox>(view, "ReportLog.faults.log").Text);
         Click(Find<Button>(view, "ReportCancel"));
         await Settle(window, view);
         window.Close();
@@ -263,14 +268,15 @@ public sealed class ReportAProblemUiTests
         await Preview(window, view);
         Assert.Contains("downloads the zip", Banners(view), StringComparison.Ordinal);
         var go = Find<Button>(view, "ReportGo");
-        Assert.Equal("Download the zip and write the mail", go.Content);
+        Assert.Equal(MainView.ReportGoBrowser, go.Content);
         Click(go);
         await Settle(window, view);
 
         Assert.Single(outlet.Put);
         Assert.Empty(outlet.Shown);
         Assert.Contains("your browser has downloaded", Uri.UnescapeDataString(Assert.Single(outlet.Mailed).OriginalString), StringComparison.Ordinal);
-        Assert.Contains("is in your browser's downloads", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("Your browser was asked to download the zip", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("If it isn't in your downloads", Banners(view), StringComparison.Ordinal);
         Assert.False(Showing(view, "ReportCopyZip"));
         window.Close();
     }
@@ -301,7 +307,7 @@ public sealed class ReportAProblemUiTests
         switch (fails)
         {
             case "mail":
-                Assert.Contains("Your mail program couldn't be opened", said, StringComparison.Ordinal);
+                Assert.Contains("Your mail program couldn't be asked", said, StringComparison.Ordinal);
                 Assert.Contains("The zip is /reports/", said, StringComparison.Ordinal);
                 Assert.True(Showing(view, "ReportCopyZip"));
                 break;
@@ -334,18 +340,183 @@ public sealed class ReportAProblemUiTests
         Assert.False(Find<CheckBox>(view, "ReportDocument").IsChecked);
         // Then on through the log, which reads by keys, to the answers.
         var stops = new List<string?>();
-        for (var i = 0; i < 6 && Focused(window) is not Button { Name: "ReportCancel" }; i++)
+        for (var i = 0; i < 12 && Focused(window) is not Button { Name: "ReportCancel" }; i++)
         {
             await Press(window, view, Key.Tab, RawInputModifiers.None, PhysicalKey.Tab);
             stops.Add((Focused(window) as Control)?.Name);
         }
 
-        Assert.Contains("ReportLog", stops);
+        Assert.Contains("ReportLog.faults.log", stops);
         Assert.Contains("ReportGo", stops);
         Assert.Contains("ReportCancel", stops);
         await Press(window, view, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
         Assert.Equal("", Banners(view));
         Assert.Empty(outlet.Put);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_the_preview_shows_is_byte_for_byte_what_the_zip_holds_ticked_or_not(bool ticked)
+    {
+        var outlet = new Outlet();
+        var (window, view) = await Open(outlet, log: LogText + "at /home/maker/models/x.swarf\n");
+        await Preview(window, view);
+        // Untick and tick again where it's left ticked, so the preview has been made again on the tick both ways.
+        Find<CheckBox>(view, "ReportDocument").IsChecked = false;
+        Find<CheckBox>(view, "ReportDocument").IsChecked = ticked;
+        await Settle(window, view);
+        var versions = Find<SelectableTextBlock>(view, "ReportVersions").Text;
+        var log = Find<TextBox>(view, "ReportLog.faults.log").Text;
+        var listed = Find<SelectableTextBlock>(view, "ReportFiles").Text!;
+        Click(Find<Button>(view, "ReportGo"));
+        await Settle(window, view);
+
+        var files = Unzipped(Assert.Single(outlet.Put).Zip);
+        Assert.Equal(files["versions.txt"], versions);
+        Assert.Equal(files["faults.log"], log);
+        Assert.DoesNotContain("/home/maker", log, StringComparison.Ordinal);
+        foreach (var name in files.Keys)
+        {
+            Assert.Contains(name + " (", listed, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(ticked, files.ContainsKey("box.swarf"));
+        Assert.Equal(ticked, listed.Contains("box.swarf", StringComparison.Ordinal));
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("path")]
+    [InlineData("embedded")]
+    public async Task Files_by_path_are_said_with_their_paths_and_embedded_ones_as_going_in(string kept)
+    {
+        var (window, view) = await Open(new Outlet(), empty: true);
+        var held = Core.Imports.ImportFiles.Embedded("held.stl", System.Text.Encoding.ASCII.GetBytes("solid a\nendsolid a\n"));
+        var file = kept == "path" ? new FileValue("client.stl", held.Hash, 10) { Path = "/home/maker/Clients/acme/client.stl" } : held;
+        var node = N(Registry, "import.mesh", ("file", new Literal(file)));
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(node), "files.swarf") with { FileName = "files.swarf" });
+        await Settle(window, view);
+        await Preview(window, view);
+
+        Assert.Equal(kept == "path", Showing(view, "ReportReads"));
+        Assert.Equal(kept == "path", Showing(view, "ReportPaths"));
+        Assert.Equal(kept == "embedded", Showing(view, "ReportEmbedded"));
+        if (kept == "path")
+        {
+            Assert.Equal("~/Clients/acme/client.stl", Find<SelectableTextBlock>(view, "ReportPaths").Text);
+        }
+        else
+        {
+            Assert.Contains("goes with it", Find<SelectableTextBlock>(view, "ReportEmbedded").Text, StringComparison.Ordinal);
+        }
+
+        Click(Find<Button>(view, "ReportCancel"));
+        await Settle(window, view);
+        window.Close();
+    }
+
+    /// <summary>An outlet whose write waits until the test lets it go, to see what is said meanwhile.</summary>
+    private sealed class SlowOutlet : IReportOutlet
+    {
+        public TaskCompletionSource Go { get; } = new();
+
+        public int Puts { get; private set; }
+
+        public bool Downloads => false;
+
+        public string? Keeps => "/reports";
+
+        public async Task<string> PutAsync(string name, byte[] zip)
+        {
+            Puts++;
+            await Go.Task;
+            return $"/reports/{name}";
+        }
+
+        public Task<bool> OpenMailAsync(Uri mail) => Task.FromResult(true);
+
+        public Task<bool> ShowAsync(string path) => Task.FromResult(true);
+    }
+
+    [AvaloniaFact]
+    public async Task While_a_zip_is_made_progress_is_said_and_no_second_report_begins()
+    {
+        var outlet = new SlowOutlet();
+        var view = new MainView(new AppStore(OnUi.Post(), Registry), new FakeFiles())
+        {
+            ReportOutlet = outlet, ReportClock = () => ReportAProblemTests.At, ReportFacts = () => ReportAProblemTests.Facts(),
+        };
+        view.UsePreferences(new MemoryPreferences());
+        view.UseFaultLog(new Log(LogText));
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        await Settle(window, view);
+        await Preview(window, view);
+        Click(Find<Button>(view, "ReportGo"));
+        await Settle(window, view);
+        Assert.Contains("Making the report's zip", Banners(view), StringComparison.Ordinal);
+
+        view.ReportAProblem();
+        await Settle(window, view);
+        Assert.Contains("A report is being made already", Banners(view), StringComparison.Ordinal);
+        Assert.False(Showing(view, "ReportGo"));
+
+        outlet.Go.SetResult();
+        await Settle(window, view);
+        Assert.Contains("Nothing has been sent.", Banners(view), StringComparison.Ordinal);
+        Assert.Equal(1, outlet.Puts);
+        // Done: a report can be begun again.
+        view.ReportAProblem();
+        await Settle(window, view);
+        Assert.True(Showing(view, "ReportGo"));
+        Click(Find<Button>(view, "ReportCancel"));
+        await Settle(window, view);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("swarf.move-stuck", true)]
+    [InlineData("swarf.unsaveable-change", true)]
+    [InlineData("swarf.mesh-inverted", true)]
+    [InlineData("engine.fault", true)]
+    [InlineData("modeling.fillet-failed", false)]
+    [InlineData("swarf.editable-changed", false)]
+    public async Task A_fault_said_as_words_offers_it_by_its_code_and_a_refusal_doesnt(string code, bool offered)
+    {
+        var (window, view) = await Open(new Outlet());
+        view.ShowMessage($"Something went wrong, as a test says. ({code})");
+        await Settle(window, view);
+        Assert.Equal(offered, Showing(view, "BannerReport"));
+        if (offered)
+        {
+            Click(Find<Button>(view, "BannerReport"));
+            await Settle(window, view);
+            Assert.StartsWith("Report a problem:", Banners(view), StringComparison.Ordinal);
+            Click(Find<Button>(view, "ReportCancel"));
+            await Settle(window, view);
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("test.kerf-bug", true)]
+    [InlineData("test.throws", true)]
+    [InlineData("test.grave", true)]
+    [InlineData("test.refused", false)]
+    public async Task The_problems_list_offers_it_on_a_faults_row_and_never_on_a_refusals(string op, bool offered)
+    {
+        var (window, view) = await Open(new Outlet());
+        var node = N(Registry, op).WithName("n");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(node), "faults.swarf"));
+        await Settle(window, view);
+        var list = Problems.Of(view.Store.State);
+        Assert.Equal(offered, Assert.Single(list.Items).Fault);
+        view.Model.Problems.Toggle();
+        await Settle(window, view);
+        Assert.Equal(offered, Showing(view, "ProblemReport.0"));
         window.Close();
     }
 

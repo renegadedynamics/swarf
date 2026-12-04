@@ -32,9 +32,9 @@ public sealed class ReportAProblemTests : IDisposable
 
     private static IReadOnlyList<(string, string)> Log(params (string, string)[] files) => files;
 
-    private static ProblemReport Report(string? name = "box.swarf", string? document = "{\"format\":4}", IReadOnlyList<(string, string)>? log = null, int reads = 0,
+    private static ProblemReport Report(string? name = "box.swarf", string? document = "{\"format\":4}", IReadOnlyList<(string, string)>? log = null,
                                         string? home = "/home/maker") =>
-        ProblemReport.Gather(Facts(home), At, name, document is null ? null : () => document, reads,
+        ProblemReport.Gather(Facts(home), At, name, document is null ? null : () => document, [], 0,
                              () => log ?? [("faults.log", "2026-12-04 10:00:00Z  a fault\nat /home/maker/models/client-x/box.swarf\n")]);
 
     private static Dictionary<string, string> Unzipped(byte[] zip)
@@ -101,7 +101,7 @@ public sealed class ReportAProblemTests : IDisposable
     [Fact]
     public void A_document_the_files_checks_refuse_is_said_and_the_report_made_without_it()
     {
-        var report = ProblemReport.Gather(Facts(), At, "box.swarf", () => throw new Core.Files.GraphFileException("The graph wasn't saved, as a test asks."), 0, () => []);
+        var report = ProblemReport.Gather(Facts(), At, "box.swarf", () => throw new Core.Files.GraphFileException("The graph wasn't saved, as a test asks."), [], 0, () => []);
         Assert.Null(report.Document);
         Assert.Contains("The graph wasn't saved, as a test asks.", report.DocumentProblem, StringComparison.Ordinal);
         Assert.Contains("Document: open, but it couldn't be written", Unzipped(report.Zip(true))["versions.txt"], StringComparison.Ordinal);
@@ -123,6 +123,10 @@ public sealed class ReportAProblemTests : IDisposable
         var empty = Report(log: []);
         Assert.True(empty.LogEmpty);
         Assert.Equal(["box.swarf", "versions.txt"], Unzipped(empty.Zip(true)).Keys.Order(StringComparer.Ordinal));
+        // A log file with nothing in it is no log either: the zip and the preview agree.
+        var nothing = Report(log: Log(("faults.log", "")));
+        Assert.True(nothing.LogEmpty);
+        Assert.Equal(["box.swarf", "versions.txt"], Unzipped(nothing.Zip(true)).Keys.Order(StringComparer.Ordinal));
 
         var entry = "2026-12-04 10:00:00Z  Swarf 0.2.0, on Kerf 0.10.0\nDuring: a command\nSystem.InvalidOperationException: a test's fault\n\n";
         var older = string.Concat(Enumerable.Repeat(entry, 9000));
@@ -138,7 +142,7 @@ public sealed class ReportAProblemTests : IDisposable
     [Fact]
     public void A_log_that_cant_be_read_is_said_and_the_report_made_without_it()
     {
-        var report = ProblemReport.Gather(Facts(), At, "box.swarf", () => "{}", 0, () => throw new IOException("locked"));
+        var report = ProblemReport.Gather(Facts(), At, "box.swarf", () => "{}", [], 0, () => throw new IOException("locked"));
         Assert.Empty(report.Log);
         Assert.Contains("couldn't be read", report.LogProblem, StringComparison.Ordinal);
         Assert.DoesNotContain("locked", report.LogProblem, StringComparison.Ordinal); // no exception's words to the maker
@@ -155,6 +159,28 @@ public sealed class ReportAProblemTests : IDisposable
         Assert.Equal(@"C:\Users\maker", ProblemReport.Private(@"C:\Users\maker", null));
         Assert.Equal(@"~\AppData\Swarf\faults.log", ProblemReport.Private(@"C:\Users\maker\AppData\Swarf\faults.log", @"C:\Users\maker"));
         Assert.Equal("~/x", ProblemReport.Private("/home/maker/x", "/home/maker/")); // a home given with its separator
+    }
+
+    [Theory]
+    [InlineData("in /home/maker.", "in ~.")] // punctuation after it
+    [InlineData("(/home/maker), /home/maker; /home/maker!", "(~), ~; ~!")]
+    [InlineData("/home/maker.old/x and /home/maker-2/y", "/home/maker.old/x and /home/maker-2/y")] // other folders
+    [InlineData("/home/makerx", "/home/makerx")]
+    public void The_home_folder_is_found_before_punctuation_but_never_in_a_longer_name(string text, string expected) =>
+        Assert.Equal(expected, ProblemReport.Private(text, "/home/maker", ignoreCase: false));
+
+    [Theory]
+    [InlineData(@"C:/Users/maker/AppData/x.log", "~/AppData/x.log")] // Windows' home with forward slashes
+    [InlineData(@"{""path"":""C:\\Users\\maker\\parts\\a.stl""}", @"{""path"":""~\\parts\\a.stl""}")] // as JSON escapes it
+    [InlineData(@"c:\users\MAKER\x", @"~\x")] // case ignored where the disk ignores it
+    public void Windows_homes_are_found_with_either_separator_escaped_or_not_and_in_any_case(string text, string expected) =>
+        Assert.Equal(expected, ProblemReport.Private(text, @"C:\Users\maker", ignoreCase: true));
+
+    [Fact]
+    public void A_macs_home_in_another_case_is_found_where_case_is_ignored_and_only_there()
+    {
+        Assert.Equal("~/x", ProblemReport.Private("/users/MAKER/x", "/Users/maker", ignoreCase: true));
+        Assert.Equal("/users/MAKER/x", ProblemReport.Private("/users/MAKER/x", "/Users/maker", ignoreCase: false));
     }
 
     // ----- The mail
@@ -179,7 +205,7 @@ public sealed class ReportAProblemTests : IDisposable
         var (subject, body) = Read(mail);
         Assert.Equal("A problem in Swarf 0.2.0 (0123456)", subject);
         Assert.Contains("swarf-report-2026-12-04-101112.zip", body, StringComparison.Ordinal);
-        Assert.Contains("Swarf has opened its folder", body, StringComparison.Ordinal);
+        Assert.Contains("which Swarf tried to open", body, StringComparison.Ordinal);
         Assert.Contains("What I did, one step a line:", body, StringComparison.Ordinal);
         Assert.Contains("What I expected:", body, StringComparison.Ordinal);
         Assert.Contains("What happened instead:", body, StringComparison.Ordinal);
@@ -205,7 +231,10 @@ public sealed class ReportAProblemTests : IDisposable
         Assert.True(mail.OriginalString.Length <= limit, $"{mail.OriginalString.Length} characters, over {limit}.");
         var (_, body) = Read(mail);
         Assert.EndsWith(ProblemReport.CutShort, body, StringComparison.Ordinal);
-        Assert.StartsWith(body[..^ProblemReport.CutShort.Length], report.Body(true, false), StringComparison.Ordinal);
+        Assert.DoesNotContain("\uFFFD", body, StringComparison.Ordinal);
+        var kept = body[..^ProblemReport.CutShort.Length];
+        Assert.True(report.Body(true, false).StartsWith(kept, StringComparison.Ordinal), "The body cut short isn't the start of the body.");
+        Assert.True(kept.Length > 0);
         // As long as fits: one character more wouldn't.
         Assert.True(mail.OriginalString.Length > limit - 13, "Cut shorter than it needed to be.");
     }
@@ -215,13 +244,66 @@ public sealed class ReportAProblemTests : IDisposable
     {
         // A system name in a script of four-byte characters: each is a pair in .NET, twelve characters encoded.
         var facts = Facts() with { System = string.Concat(Enumerable.Repeat("𝕊", 300)) };
-        var report = ProblemReport.Gather(facts, At, "box.swarf", () => "{}", 0, () => []);
+        var report = ProblemReport.Gather(facts, At, "box.swarf", () => "{}", [], 0, () => []);
         for (var limit = 1500; limit < 1530; limit++)
         {
             var (_, body) = Read(report.Mail(true, false, limit));
-            Assert.False(body.Any(char.IsSurrogate) && Enumerable.Range(0, body.Length).Any(i => char.IsHighSurrogate(body[i]) && (i + 1 == body.Length || !char.IsLowSurrogate(body[i + 1]))),
-                         $"A half character at a limit of {limit}.");
+            // A lone half is encoded as the replacement character, so that is what a split would leave.
+            Assert.False(body.Contains('\uFFFD', StringComparison.Ordinal), $"A half character at a limit of {limit}.");
+            Assert.True(report.Body(true, false).StartsWith(body[..^ProblemReport.CutShort.Length], StringComparison.Ordinal), $"Not the body's start at {limit}.");
         }
+    }
+
+    [Fact]
+    public void A_cut_never_splits_a_lines_end()
+    {
+        var report = Report();
+        var full = report.Mail(true, false).OriginalString.Length;
+        for (var limit = 220; limit < full; limit++)
+        {
+            var (_, body) = Read(report.Mail(true, false, limit));
+            var kept = body[..^ProblemReport.CutShort.Length];
+            Assert.False(kept.EndsWith('\r'), $"A line's end split at a limit of {limit}.");
+        }
+    }
+
+    [Fact]
+    public void The_message_to_copy_has_the_address_the_subject_and_the_whole_body()
+    {
+        var report = Report();
+        var message = report.Message(true, false);
+        Assert.StartsWith($"To: {ProblemReport.Address}\r\nSubject: {report.Subject}\r\n\r\n", message, StringComparison.Ordinal);
+        Assert.EndsWith(report.Body(true, false), message, StringComparison.Ordinal);
+    }
+
+    // ----- Files the document reads and holds
+
+    private static Core.Graphs.Node Import(Core.Values.FileValue file) =>
+        Core.Graphs.Node.Create("import.mesh", Core.Operations.Registry.Default.Find("import.mesh")!.Version, ("file", new Core.Graphs.Literal(file)));
+
+    [Fact]
+    public void Files_kept_by_path_are_said_with_their_paths_as_written_and_embedded_ones_go_in_with_the_document()
+    {
+        var bytes = Encoding.ASCII.GetBytes("solid a\nendsolid a\n");
+        var embedded = Core.Imports.ImportFiles.Embedded("held.stl", bytes);
+        var outside = new Core.Values.FileValue("client.stl", embedded.Hash, 10) { Path = "/home/maker/Clients/acme/client.stl" };
+        var beside = new Core.Values.FileValue("motor.stl", embedded.Hash, 10) { Path = "parts/motor.stl" };
+        var graph = Core.Graphs.Graph.Of(Import(embedded), Import(outside), Import(beside));
+
+        var report = ProblemReport.Gather(Facts(), At, "box.swarf", graph, Core.Operations.Registry.Default, () => []);
+        Assert.Equal(1, report.Embedded);
+        Assert.Equal(["~/Clients/acme/client.stl", "parts/motor.stl"], report.Paths);
+        var document = Unzipped(report.Zip(true))["box.swarf"];
+        Assert.Contains("~/Clients/acme/client.stl", document, StringComparison.Ordinal);
+        Assert.DoesNotContain("/home/maker", document, StringComparison.Ordinal);
+        Assert.Contains("parts/motor.stl", document, StringComparison.Ordinal);
+        // The embedded file is in the document as it was: its bytes still match its hash, so it opens.
+        var opened = Core.Files.GraphFile.Read(Encoding.UTF8.GetBytes(document));
+        Assert.Single(Core.Imports.ImportFiles.Files(opened), f => f.File.IsEmbedded);
+
+        var none = ProblemReport.Gather(Facts(), At, "box.swarf", Core.Graphs.Graph.Of(Import(embedded)), Core.Operations.Registry.Default, () => []);
+        Assert.Empty(none.Paths);
+        Assert.Equal(1, none.Embedded);
     }
 
     // ----- Each system's programs
@@ -291,6 +373,26 @@ public sealed class ReportAProblemTests : IDisposable
         Assert.False(await new FileReportOutlet(_folder, new Programs(works: false), platform).OpenMailAsync(report.Mail(true, false)));
     }
 
+    [Fact]
+    public async Task A_zip_that_fails_halfway_leaves_nothing_behind_under_any_name()
+    {
+        // A writer that writes half the zip and then finds the disk full.
+        var outlet = new FileReportOutlet(_folder, new Programs(), OSPlatform.Linux, async (path, bytes) =>
+        {
+            await File.WriteAllBytesAsync(path, bytes[..(bytes.Length / 2)], TestContext.Current.CancellationToken);
+            throw new IOException("The test's disk is full.");
+        });
+        var report = Report();
+        await Assert.ThrowsAsync<IOException>(() => outlet.PutAsync(report.ZipName, report.Zip(true)));
+        Assert.Empty(Directory.GetFiles(outlet.Folder));
+
+        // And one that works leaves only the zip, under its own name.
+        var works = new FileReportOutlet(_folder, new Programs(), OSPlatform.Linux);
+        var where = await works.PutAsync(report.ZipName, report.Zip(true));
+        Assert.Equal([where], Directory.GetFiles(works.Folder));
+        Assert.Equal(works.Folder, works.Keeps);
+    }
+
     // ----- The log as Swarf keeps it
 
     [Fact]
@@ -334,7 +436,14 @@ public sealed class ReportAProblemTests : IDisposable
         Assert.False(FaultCodes.Of(ErrorValue.Of(new Refused("swarf.point-undecided", "Kerf couldn't place the point inside or outside."))));
         Assert.False(FaultCodes.Of(new ErrorValue("swarf.measure-failed", "Kerf couldn't measure this.")));
         Assert.False(FaultCodes.Of(new Notice("modeling.taper", "The taper is approximate.")));
-        // A "not run" is its cause's: the fault is offered there.
+        // A "not run" is its cause's: the fault is offered there, even where it carries Kerf's codes of a bug.
         Assert.False(FaultCodes.Of(ErrorValue.NotRun("shape", new ErrorValue(FaultCodes.OperationFailed, "Failed."))));
+        Assert.False(FaultCodes.Of(ErrorValue.NotRun("shape", null) with { KerfCodes = [KerfFaults.Fault] }));
+
+        // A fault said as words carries its code in brackets; a refusal's code isn't one.
+        Assert.Equal(FaultCodes.MoveStuck, FaultCodes.In($"block couldn't be carried there. This is a fault in Swarf; please report it. ({FaultCodes.MoveStuck})"));
+        Assert.Equal(KerfFaults.Fault, FaultCodes.In("Kerf met a bug (engine.fault)"));
+        Assert.Null(FaultCodes.In("The fillet is larger than the edge. (modeling.fillet-failed)"));
+        Assert.Null(FaultCodes.In("No code here (just words)."));
     }
 }
