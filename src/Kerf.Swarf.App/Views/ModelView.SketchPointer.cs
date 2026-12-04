@@ -14,9 +14,11 @@ namespace Kerf.Swarf.App.Views;
 /// </summary>
 public sealed partial class ModelView
 {
-    // The keyboard pointer's exact point on the sketch's plane, in the sketch's own XY, and the pixel it was put at: a click
-    // by Enter there is at the point, not where the pixel's line of sight lands. Of no use once the pointer is anywhere else.
-    private (Point2D Local, (double X, double Y) Pixel)? _sketchKeyAt;
+    // The keyboard pointer's exact point on the sketch's plane, in the sketch's own XY, the pixel the pointer stands at, and
+    // where the point was seen when it was put there (the same, but where the view's edge kept the pointer inside it): a
+    // click by Enter there is at the point, not where the pixel's line of sight lands. Of no use once the pointer is
+    // anywhere else, or the view has turned under it.
+    private (Point2D Local, (double X, double Y) Pixel, (double X, double Y) Seen)? _sketchKeyAt;
 
     // J's order through the sketch's points, the view it was made from, the next to try, and where the last jump landed: a
     // move any other way, or the sketch changing, starts it afresh.
@@ -29,7 +31,7 @@ public sealed partial class ModelView
     /// isn't (the mouse moved it, the view turned under it, it isn't out).</summary>
     internal Point2D? SketchKeyPoint() =>
         _sketchKeyAt is { } k && OnSketchPlane && Session.PointerAt == k.Pixel && PixelOf(k.Local) is { } now &&
-        Math.Abs(now.X - k.Pixel.X) < 0.5 && Math.Abs(now.Y - k.Pixel.Y) < 0.5
+        Math.Abs(now.X - k.Seen.X) < 0.5 && Math.Abs(now.Y - k.Seen.Y) < 0.5
             ? k.Local
             : null;
 
@@ -101,7 +103,7 @@ public sealed partial class ModelView
     }
 
     // The keyboard pointer put at an exact point of the sketch's plane; false (and it stays) where that isn't in the view.
-    private bool PlaceSketchPointer(Point2D to)
+    internal bool PlaceSketchPointer(Point2D to)
     {
         if (PixelOf(to) is not { } pixel)
         {
@@ -109,12 +111,15 @@ public sealed partial class ModelView
         }
 
         var was = _sketchKeyAt;
-        _sketchKeyAt = (to, pixel);
+        _sketchKeyAt = (to, pixel, pixel);
         if (!Session.PlacePointer(pixel.X, pixel.Y))
         {
             _sketchKeyAt = was;
             return false;
         }
+
+        // The session keeps the pointer a pixel inside the view's edge: the point is still the one put there.
+        _sketchKeyAt = (to, Session.PointerAt ?? pixel, pixel);
 
         _pointer = World(to);
         ShowPreview();
@@ -124,7 +129,7 @@ public sealed partial class ModelView
     // The camera changed under a pointer the keys put at an exact point: it follows the point, so it's still on it.
     private void SketchPointerFollowsCamera()
     {
-        if (_sketchKeyAt is not { } k || !OnSketchPlane || Session.PointerAt != k.Pixel || PixelOf(k.Local) is not { } now || now == k.Pixel)
+        if (_sketchKeyAt is not { } k || !OnSketchPlane || Session.PointerAt != k.Pixel || PixelOf(k.Local) is not { } now || now == k.Seen)
         {
             return;
         }
@@ -200,23 +205,16 @@ public sealed partial class ModelView
         }
 
         var under = m.Tool == SketchTool.Select
-            ? SketchCommands.PointAt(view, at, tolerance) is { } point ? $"on {Named(point)}: Enter selects it"
+            ? SketchCommands.PointAt(view, at, tolerance) is { } point ? $"on {SketchCommands.PointWords(point)}: Enter selects it"
             : SketchCommands.EntityAt(view, at, tolerance) is { } entity ? $"on {entity}: Enter selects it" : null
             : SketchCommands.Snap(view, at, tolerance, !AltHeld) switch
             {
                 { Relation: "midpoint", Reference: { } r } => $"at the middle of {r}: a click here joins it",
                 { Relation: "on", Reference: { } r } => $"on {r}: a click here lies on it",
                 { Relation: "origin" } => "at the origin: a click here joins it",
-                { Reference: { } r } => $"at {Named(r)}: a click here joins it",
+                { Reference: { } r } => $"at {SketchCommands.PointWords(r)}: a click here joins it",
                 _ => null,
             };
         return under is null ? words : $"{words}, {under}";
-
-        static string Named(string reference) => reference.Split('.') switch
-        {
-            [var id, "center"] => $"{id}'s centre",
-            [var id, var part] => $"{id}'s {part}",
-            _ => reference,
-        };
     }
 }

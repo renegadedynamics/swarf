@@ -4306,7 +4306,7 @@ written inline in an argument.
       each in measured words, a face folding open to its edges and an edge to its faces; the row with the focus is the
       view's hover; Enter picks it alone and Space adds or takes it away, through the view's one pick handler.
     - **The sketch pointer and typed coordinates** (piece D, C20): the pointer on the sketch's plane in millimetres, on a
-      grid whose step (1, 2 or 5 times a power of ten, at least 12 pixels) follows the zoom; Enter places the exact point
+      grid whose step (1, 2 or 5 times a power of ten, at least a key step) follows the zoom; Enter places the exact point
       through `SketchCommands.Click` with the mouse's tolerance, so the same snaps and constraints follow; a figure typed
       while a tool waits for its first point opens **X** and **Y** (Tab between, as FreeCAD's on-view parameters); a
       line's **Angle** after its Length. *Built* (piece D, 4 December 2026), *proposed* where it differs: **the grid is in
@@ -7123,12 +7123,21 @@ takes.
   (or a minus) starts its **X**, and Tab its **Y** (a polygon's **Sides** first): Enter places the point exactly there,
   inferring nothing, and the shape is added with `hdistance origin …` and `vdistance origin …` holding it, each value as
   typed (less than nothing is the distance on the side drawn: a plain −20 is written 20, a name or an expression as its
-  negative, `−(…)`), a plain 0 by `vertical origin …` or `horizontal origin …`, both by `coincident … origin`; one left
-  empty is the pointer's, unheld. Every tool that draws from a point takes it (a rounded rectangle's corner held by its
-  sides), the tangent arc not, as it starts from a curve's end. **A line's Angle** follows its Length (Tab), degrees
-  counter-clockwise from the X axis, held by `angle` from a construction line along the X axis from the line's start,
-  as long as it (`equal`), since the drawing has no axis of its own to measure an angle from (*proposed*). No new kind
-  of line: nothing in the file format changes.
+  negative, `−(…)`). **Only a plain 0 lines the point up with the origin** (`vertical origin …` or `horizontal origin
+  …`, both by `coincident … origin`); a name or an expression that comes to 0 now is held as a distance of 0, so it
+  keeps following what it names. One left empty is the pointer's, unheld. **Typed exactly onto a point already drawn**
+  (or the origin, once something holds to it), the point is joined to it with `coincident` in place of the two
+  dimensions, which would hold it twice, and the bar says so ("Joined to line1's start"); within a click's reach of one
+  but not exactly on it, the dimensions hold it where typed, unjoined (the review of piece D: two points in one place,
+  unjoined, look joined and come apart at the first drag). Every tool that draws from a point takes it (a rounded
+  rectangle's corner held by its sides, a slot's by its first centre, neither joined), the tangent arc not, as it starts
+  from a curve's end. **A line's Angle** follows its Length (Tab), degrees counter-clockwise from the X axis, held by
+  `angle x-axis line1 = …`. **The sketch's own axes** (draft 37, the directing session's ruling on the review of piece D):
+  `x-axis` and `y-axis` name them in the text form wherever a line can be named, as `origin` names its origin, F9b's
+  `{"sketch": "x"}` and `{"sketch": "y"}` in the file; the solve is given each as a fixed reference line through the
+  origin, only where something names it, as a model edge is (so Kerf is unchanged); they are never drawn, snapped to,
+  selected or grabbed (`SketchGeometry.Drawn`), and are said "the sketch's X axis" and "Y axis". *Later, not built*: a
+  click squared horizontal or vertical, and a pattern's direction, could hold to the same axes.
 - **Inference while drawing and dragging.** A click snaps, in this order, to a point within 8 pixels (joined:
   coincident), a line's or an arc's middle (`midpoint`), the sketch's own origin with no point there
   (`coincident … origin`, C20; `fix … at (0, 0)` before F11's review), or the nearest point along a line, circle or arc

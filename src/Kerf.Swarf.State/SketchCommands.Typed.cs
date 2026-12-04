@@ -11,6 +11,14 @@ public static partial class SketchCommands
     // The held kind a line's typed angle waits as until the line is shaped (Shape): an angle from the sketch's own X axis.
     private const string FromXAxis = "x-angle@0";
 
+    /// <summary>A point of the drawing in words: "line1's start", "circle1's centre", "point1".</summary>
+    public static string PointWords(string reference) => reference.Split('.') switch
+    {
+        [var id, "center"] => $"{id}'s centre",
+        [var id, var part] => $"{id}'s {part}",
+        _ => reference,
+    };
+
     /// <summary>
     /// Where a typed X and Y put a shape's first point, and what holds it (<see cref="SketchTyped"/>); or why it can't be
     /// placed. Either may be left empty, the pointer giving it, unheld; both empty is said, as nothing was typed.

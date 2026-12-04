@@ -324,6 +324,7 @@ public sealed class SketchPointerUiTests
         }
 
         var byKeys = Text(view);
+        var solvedByKeys = Solved(view);
         Assert.NotEqual("line a (0, -10) (10, -10)", byKeys); // something was drawn
         window.Close();
 
@@ -337,7 +338,37 @@ public sealed class SketchPointerUiTests
             await Settle(mouse);
         }
 
-        Assert.Equal(byKeys, Text(mouse));
+        // The same constraints, and every point solved where the mouse's is, to 1e-9.
+        static IEnumerable<string> Held(string text) => text.Split('\n').Where(l => !Core.Sketching.Drawing.Entities.Contains(l.Split(' ')[0]));
+        Assert.Equal(Held(byKeys), Held(Text(mouse)));
+        var solvedByMouse = Solved(mouse);
+        Assert.Equal(solvedByKeys.Select(p => p.Reference), solvedByMouse.Select(p => p.Reference));
+        foreach (var (k, m) in solvedByKeys.Zip(solvedByMouse))
+        {
+            Assert.Equal(m.At.X, k.At.X, 9);
+            Assert.Equal(m.At.Y, k.At.Y, 9);
+        }
+
         window2.Close();
+    }
+
+    private static List<(string Reference, Point2D At)> Solved(MainView view) =>
+        [.. SketchCommands.Points(SketchView.Of(view.Store.State, view.Store.State.Graph.Nodes[0].Id)!)];
+
+    [AvaloniaFact]
+    public async Task At_the_views_edge_the_pointer_kept_inside_it_is_still_on_its_point()
+    {
+        // NIT 2: a point seen within the last pixel of the view, where the session keeps the pointer a pixel inside.
+        var (window, view) = await Sketch(SketchTool.Line);
+        await Press(window, view, Key.K);
+        var session = view.Model.Session;
+        var edge = Assert.NotNull(session.OnPlane(session.Width - 0.4, session.Height / 2.0));
+        var local = new Point2D(edge.X, edge.Y); // the sketch is on XY
+        Assert.True(view.Model.PlaceSketchPointer(local));
+        Assert.NotEqual(view.Model.Session.PointerAt!.Value.X, session.Width - 0.4, 6); // kept inside
+        Assert.Equal(local, view.Model.SketchKeyPoint());
+        await Press(window, view, Key.Enter);
+        Assert.Equal(local, view.Store.State.Sketching!.Clicks[0].At);
+        window.Close();
     }
 }

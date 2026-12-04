@@ -169,8 +169,23 @@ public static partial class SketchCommands
                 return s with { Sketching = m with { Size = m.Size with { Problem = why } } };
             }
 
-            var placing = m with { Size = null, Said = null };
-            return Place(s with { Sketching = placing }, placing, SketchView.Of(s, m.Node), click, tolerance, snapping, typed: true);
+            // Exactly on a point already drawn: joined to it, a coincident in place of the two dimensions, which would hold
+            // it twice (as both typed 0 join the origin), and said; two points in one place, unjoined, would look joined and
+            // come apart at the first drag. Only exactly: within a click's reach but off it, the dimensions hold it there.
+            // A slot's and a rounded rectangle's first point is no point of theirs to join (Shape holds them by their sides).
+            var view = SketchView.Of(s, m.Node);
+            Words? said = null;
+            if (m.Tool is not (SketchTool.Slot or SketchTool.RoundedRectangle) && view is not null &&
+                Points(view).Where(p => p.At.X == click.At.X && p.At.Y == click.At.Y).Select(p => p.Reference).FirstOrDefault() is { } on)
+            {
+                // The origin, once something holds to it, is among the solve's points: joined as a click there joins it.
+                var origin = Core.Sketching.SketchNodes.IsOrigin(on);
+                click = origin ? new SketchClick(click.At, null) { Relation = "origin" } : new SketchClick(click.At, on);
+                said = $"Joined to {(origin ? "the origin" : PointWords(on))}, where the X and Y typed put it: held there by the join, not by two dimensions.";
+            }
+
+            var placing = m with { Size = null, Said = said is null ? null : new SketchSaid(said, Problem: false) };
+            return Place(s with { Sketching = placing }, placing, view, click, tolerance, snapping, typed: true);
         }
 
         if (m is { Tool: SketchTool.Fillet })

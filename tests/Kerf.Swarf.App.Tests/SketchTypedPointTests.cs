@@ -173,7 +173,7 @@ public sealed class SketchTypedPointTests
     [Fact]
     public async Task A_plain_nought_lines_the_point_up_with_the_origin_and_both_join_it()
     {
-        var store = await Drawing(SketchTool.Point);
+        var store = await Drawing(SketchTool.Point, "point o (5, 5)\nfix o"); // nothing drawn at the origin itself
         await TypeXY(store, "0", "8");
         Assert.Contains("vertical origin point1", Text(store.State));
         Assert.Contains("vdistance origin point1 = 8 mm", Text(store.State));
@@ -184,6 +184,53 @@ public sealed class SketchTypedPointTests
         await Click(store, 30, 30);
         Assert.Contains("coincident circle1.center origin", Text(store.State));
         Assert.Empty(Warned(store.State));
+    }
+
+    [Fact]
+    public async Task An_expression_that_comes_to_nought_is_held_as_a_distance_of_nought_not_lined_up()
+    {
+        // Only a plain 0 lines the point up with the origin: what an expression names may change, and its dimension keeps it.
+        var store = await Drawing(SketchTool.Point);
+        await TypeXY(store, "5 - 5", "8");
+        var text = Text(store.State);
+        Assert.Contains("hdistance origin point1 = 5 mm − 5 mm", text);
+        Assert.DoesNotContain("vertical", text);
+        var point = Assert.IsType<SketchPoint>(View(store.State).Solution.Entity("point1"));
+        Assert.Equal(0, point.Position.X, 9);
+        Assert.Empty(Warned(store.State));
+    }
+
+    [Fact]
+    public async Task Typed_exactly_onto_a_point_already_drawn_it_is_joined_there_and_said()
+    {
+        var store = await Drawing(SketchTool.Line, "point o (0, 0)\nfix o\nline a (12, 7) (30, 7)");
+        await TypeXY(store, "12", "7");
+        var click = store.State.Sketching!.Clicks[0];
+        Assert.Equal("a.start", click.Reference);
+        Assert.Null(click.Typed);
+        Assert.Contains("Joined to a's start", store.State.Sketching!.Said!.Text.ToString());
+        await Click(store, 20, 30);
+        var text = Text(store.State);
+        Assert.Contains("coincident a.start line1.start", text);
+        Assert.DoesNotContain("hdistance", text); // the join holds it: two dimensions as well would hold it twice
+        Assert.Empty(Warned(store.State));
+    }
+
+    [Fact]
+    public async Task Typed_near_a_point_but_not_on_it_is_held_by_its_dimensions_unjoined()
+    {
+        // Within a click's reach of a.start (the tolerance is 1), but off it: typed, so meant, and held where typed.
+        var store = await Drawing(SketchTool.Line, "point o (0, 0)\nfix o\nline a (12, 7) (30, 7)");
+        await TypeXY(store, "12.05", "7");
+        Assert.Null(store.State.Sketching!.Clicks[0].Reference);
+        Assert.Null(store.State.Sketching!.Said);
+        await Click(store, 20, 30);
+        var text = Text(store.State);
+        Assert.Contains("hdistance origin line1.start = 12.05 mm", text);
+        Assert.Contains("vdistance origin line1.start = 7 mm", text);
+        Assert.DoesNotContain("coincident a.start", text);
+        var line = Assert.IsType<SketchLine>(View(store.State).Solution.Entity("line1"));
+        Assert.Equal(12.05, line.Start.X, 9);
     }
 
     [Fact]
