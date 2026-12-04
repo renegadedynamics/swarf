@@ -28,10 +28,10 @@ public static class SketchDerived
     /// <summary>Copies in a line: <paramref name="Count"/> in all, the original the first, <paramref name="Spacing"/> apart
     /// (or, <paramref name="Whole"/>, from the first to the last), at <paramref name="Angle"/> degrees from the sketch's X,
     /// or from <paramref name="Along"/>'s direction (a line's id, start to end). A spacing of null is driven: the solve
-    /// sets it, starting from <paramref name="Step"/> (one copy's step, where the sketch last put it) or, without one, 10 mm
-    /// the pattern's way.</summary>
+    /// sets it, starting from <paramref name="Step"/> (one copy's step, signed along the pattern's way, where the sketch last
+    /// put it: one figure, so it can never disagree with the angle or the line) or, without one, 10 mm the pattern's way.</summary>
     public sealed record Line(string Id, string[] Of, double Count, double? Spacing, double Angle = 0, string? Along = null, bool Whole = false,
-        Point2D? Step = null) : Rule(Id, Of);
+        double? Step = null) : Rule(Id, Of);
 
     /// <summary>Copies turned about <paramref name="Center"/> (a point: <c>origin</c>, a point's id, or an entity's point,
     /// <c>c.center</c>): <paramref name="Count"/> in all, spread over <paramref name="Angle"/> degrees (360° or −360°: all the
@@ -91,11 +91,11 @@ public static class SketchDerived
     /// warning); copies that land on what they copy; what a rule copies that the sketch hasn't got, or can't copy (a model
     /// edge); a direction or a centre that can't be found; an offset of what isn't one chain of lines and arcs; an offset that
     /// collapses or crosses itself, or would come nearer the chain than its distance; a copy that isn't made now; and an
-    /// offset whose structure changes as the sketch solves.</summary>
+    /// offset whose structure changes as the sketch solves; and copies the solve didn't hold where their rule puts them.</summary>
     public const string Whole = "swarf.whole-number", One = "swarf.pattern-one", Same = "swarf.pattern-same", Source = "swarf.pattern-source",
                         Direction = "swarf.pattern-direction", Angle = "swarf.pattern-angle", Chain = "swarf.offset-chain",
                         Collapses = "swarf.offset-collapses", Crosses = "swarf.offset-crosses", Gone = "swarf.copy-gone",
-                        Near = "swarf.offset-too-near", Changed = "swarf.offset-changed";
+                        Near = "swarf.offset-too-near", Changed = "swarf.offset-changed", NotHeld = "swarf.copies-not-held";
 
     /// <summary>The most copies a pattern makes, the original included, as a solid's pattern takes.</summary>
     public const int Most = 1000;
@@ -137,7 +137,7 @@ public static class SketchDerived
     /// </summary>
     public static Solving Solve(ConstrainedSketch sketch, System.Collections.Generic.IReadOnlyList<Rule> rules,
         System.Func<ConstrainedSketch, ConstrainedSketch> held, System.Func<ConstrainedSketch, Kerf.Result<SketchSolution>>? solve,
-        System.Collections.Generic.IReadOnlyList<Hold> holds)
+        System.Collections.Generic.IReadOnlyList<Hold> holds, SketchSolveOptions? again = null)
     {
         var derived = Derive(rules, sketch);
         if ((derived.Refused ?? Missing(rules, derived.Shapes, holds)) is { } refused)
@@ -154,10 +154,11 @@ public static class SketchDerived
             return new Solving(last, derived.Shapes, null, derived.Said, 1) { Failed = Explained(last) };
         }
 
-        var (final, built2, trouble, solves) = Checked(solution, rules, derived);
+        var (final, built2, trouble, solves) = Checked(solution, rules, derived, again);
         if (final is not null)
         {
             Made.AddOrUpdate(final, built2!.Shapes);
+            Stepped.AddOrUpdate(final, built2.Steps);
             var result = ReferenceEquals(final, solution) ? last : Kerf.Result<SketchSolution>.Success(final, final.Issues);
             return new Solving(result, built2.Shapes, null, derived.Said, solves) { Built = built2 };
         }
@@ -167,13 +168,15 @@ public static class SketchDerived
 
     /// <summary>
     /// A solution checked against its rules: the derived geometry worked out again from where the solve put the originals
-    /// must be what the solve holds, piece for piece and hold for hold. Where only the structure changed (an offset's
-    /// corner, a piece that drops out), the sketch is built again from the answer with the structure the answer has and
-    /// solved once more, from there; the solution that agrees, with its shapes and how many solves it took (1 or 2), or
-    /// why none does.
+    /// must be what the solve holds, piece for piece, hold for hold and point for point. Where it isn't (an offset's corner
+    /// or side changed, a piece dropped out), the sketch is built again from the answer as the answer has it and solved once
+    /// more, from there, with <paramref name="options"/> (asked of another answer near, where the first solve was: request
+    /// 24); the solution that agrees, with how it is held and how many solves it took (1 or 2), or why none does: a hold to a
+    /// piece no longer made (<c>swarf.copy-gone</c>), no answer with the shape the answer has, or a shape that won't
+    /// settle (<c>swarf.offset-changed</c>).
     /// </summary>
     public static (SketchSolution? Solution, Derived? Built, Trouble? Refused, int Solves) Checked(SketchSolution solution,
-        System.Collections.Generic.IReadOnlyList<Rule> rules, Derived built)
+        System.Collections.Generic.IReadOnlyList<Rule> rules, Derived built, SketchSolveOptions? options = null)
     {
         var again = Derive(rules, solution);
         if (again.Refused is not null)
@@ -186,30 +189,35 @@ public static class SketchDerived
             return (solution, again, null, 1);
         }
 
-        // The structure (or the answer) differs: built again from where the solve put everything, and solved from there.
-        var rebuilt = Rebuilt(solution, again);
+        // It differs: built again from where the solve put everything, as the answer has it, and solved from there.
+        var (rebuilt, gone) = Rebuilt(solution, again, rules);
         if (rebuilt is null)
         {
-            return (null, null, ChangedTrouble(rules, built, again), 2);
+            return (null, null, gone, 2);
         }
 
-        var second = rebuilt.Solve();
+        var second = options is null ? rebuilt.Solve() : rebuilt.Solve(options);
         if (!second.TryGetValue(out var two))
         {
-            return (null, null, ChangedTrouble(rules, built, again), 2);
+            return (null, null, ChangedTrouble(rules, built, again, unanswered: true), 2);
         }
 
+        // <not-exported>
+        two = s_afterRebuild?.Invoke(two) ?? two;
+        // </not-exported>
         var third = Derive(rules, two);
         if (third.Refused is not null)
         {
             return (null, null, third.Refused, 2);
         }
 
-        return Agrees(third, again, two) is null ? (two, third, null, 2) : (null, null, ChangedTrouble(rules, again, third), 2);
+        return Agrees(third, again, two) is null ? (two, third, null, 2) : (null, null, ChangedTrouble(rules, again, third, unanswered: false), 2);
     }
 
     // How far a solution's derived geometry is from what its rules make from it: null where it agrees (the same shapes and
-    // holds, every point within a millionth of a millimetre, or of its size); else what differs, in words.
+    // holds, every point within a millionth of a millimetre, or of its size); else what differs, in words. An offset's
+    // signed distance isn't part of its structure: a side that flips (a loop turned the other way round) is caught by
+    // where its copies are.
     private static string? Agrees(Derived wanted, Derived built, SketchSolution solution)
     {
         if (!wanted.Ties.Select(Key).SequenceEqual(built.Ties.Select(Key)) || !wanted.Shapes.Select(s => s.Id + " " + s.Kind).SequenceEqual(built.Shapes.Select(s => s.Id + " " + s.Kind)))
@@ -226,7 +234,7 @@ public static class SketchDerived
             }
 
             var held = Of(e, shape.From);
-            if (held.Points.Length != shape.Points.Length || System.Math.Abs(held.Size - shape.Size) > Close(shape.Size) ||
+            if (held.Points.Length != shape.Points.Length || !shape.Id.EndsWith("/[step]", System.StringComparison.Ordinal) && System.Math.Abs(held.Size - shape.Size) > Close(shape.Size) ||
                 held.Points.Zip(shape.Points).Any(z => Apart(z.First, z.Second) > Close(System.Math.Max(System.Math.Abs(z.Second.X), System.Math.Abs(z.Second.Y)))))
             {
                 return shape.Id;
@@ -239,9 +247,10 @@ public static class SketchDerived
         static double Close(double size) => 1e-6 * System.Math.Max(1, System.Math.Abs(size));
     }
 
-    // Why an offset's answer couldn't be held: its structure differs between where the sketch started and where it solved
-    // to, said by what changed.
-    private static Trouble ChangedTrouble(System.Collections.Generic.IReadOnlyList<Rule> rules, Derived before, Derived after)
+    // Why an answer couldn't be held: an offset's structure differs between where the sketch started and where it solved to,
+    // said by what changed, and whether the sketch then had no answer; or, where no offset's did, a pattern's copies aren't
+    // where its rule puts them.
+    private static Trouble ChangedTrouble(System.Collections.Generic.IReadOnlyList<Rule> rules, Derived before, Derived after, bool unanswered)
     {
         foreach (var offset in rules.OfType<Offset>())
         {
@@ -250,8 +259,8 @@ public static class SketchDerived
             var now = after.Shapes.Where(s => s.Id.StartsWith(prefix, System.StringComparison.Ordinal)).Select(s => s.Id).ToList();
             var gone = was.Except(now).ToList();
             var come = now.Except(was).ToList();
-            var meets = before.Ties.Where(t => t.Id.StartsWith(offset.Id + "/", System.StringComparison.Ordinal)).Select(t => t.Id + t.Ends)
-                .SequenceEqual(after.Ties.Where(t => t.Id.StartsWith(offset.Id + "/", System.StringComparison.Ordinal)).Select(t => t.Id + t.Ends));
+            var meets = before.Ties.Where(t => t.Id.StartsWith(prefix, System.StringComparison.Ordinal)).Select(t => t.Id + t.Ends + t.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                .SequenceEqual(after.Ties.Where(t => t.Id.StartsWith(prefix, System.StringComparison.Ordinal)).Select(t => t.Id + t.Ends + t.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
             if (gone.Count == 0 && come.Count == 0 && meets)
             {
                 continue;
@@ -259,24 +268,32 @@ public static class SketchDerived
 
             var what = gone.Count > 0 ? $"{string.Join(", ", gone)} {(gone.Count == 1 ? "drops" : "drop")} out"
                 : come.Count > 0 ? $"{string.Join(", ", come)} {(come.Count == 1 ? "comes" : "come")} in"
-                : "a corner of it changes from one its curves meet smoothly at to one they meet sharply at, or back";
-            return new Trouble(Changed, $"{offset.Id}'s shape changes as the sketch solves: from where the sketch starts to where it solves to, {what}, so Swarf can't " +
-                                        $"hold one shape of it. Draw the chain nearer to where its dimensions put it, or change {offset.Id}'s distance so its corners stay as they are",
+                : "a corner of it changes between smooth and sharp, or its side turns over";
+            var then = unanswered ? $"and with that shape the sketch has no answer" : "and with that shape it changes back";
+            return new Trouble(Changed, $"{offset.Id}'s shape changes as the sketch solves: from where the sketch starts to where it solves to, {what}, {then}, so Swarf can't " +
+                                        $"hold one shape of it. Draw the chain nearer to where its dimensions put it, or change {offset.Id}'s distance or what is held to it",
                 [offset.Id]);
         }
 
-        return new Trouble(Changed, "A pattern's or an offset's copies aren't where their rule puts them once the sketch is solved, so Swarf won't show them: " +
-                                    "draw the sketch nearer to where its dimensions put it", [.. rules.Select(r => r.Id)]);
+        var patterns = rules.Where(r => r is not Offset).Select(r => r.Id).ToList();
+        return new Trouble(NotHeld, $"{string.Join(", ", patterns)}'s copies aren't where {(patterns.Count == 1 ? "its rule puts" : "their rules put")} them once the sketch is " +
+                                    "solved, so Swarf won't show them: draw the sketch nearer to where its dimensions put it", [.. patterns]);
     }
 
     /// <summary>A solution's sketch with its derived geometry taken out and added again as <paramref name="derived"/> has it,
-    /// what the maker held to it added again too: null where something held can't be (what it was held to is gone).</summary>
-    public static ConstrainedSketch? Rebuilt(SketchSolution solution, Derived derived)
+    /// what the maker held to it added again too; or, where something held can't be (the piece it was held to is no longer
+    /// made), why, naming the hold (<c>swarf.copy-gone</c>).</summary>
+    public static (ConstrainedSketch? Sketch, Trouble? Gone) Rebuilt(SketchSolution solution, Derived derived, System.Collections.Generic.IReadOnlyList<Rule> rules)
     {
         var sketch = solution.Sketch;
         var old = new System.Collections.Generic.HashSet<string>(sketch.Entities.Where(e => e.Id.Contains('/')).Select(e => e.Id), System.StringComparer.Ordinal);
         bool Names(SketchConstraint c) => c.References.Any(r => old.Contains(r.Split('.')[0]));
         var holds = sketch.Constraints.Where(c => !IsOwn(c.Id) && Names(c)).ToList();
+        if (Missing(rules, derived.Shapes, [.. holds.Select(c => new Hold(c.Id, [.. c.References]))]) is { } gone)
+        {
+            return (null, gone);
+        }
+
         foreach (var c in sketch.Constraints.Where(c => IsOwn(c.Id) || Names(c)).ToList())
         {
             sketch = sketch.Remove(c.Id);
@@ -288,19 +305,12 @@ public static class SketchDerived
         }
 
         sketch = Add(sketch, derived);
-        try
+        foreach (var c in holds)
         {
-            foreach (var c in holds)
-            {
-                sketch = Readd(sketch, c);
-            }
-        }
-        catch (System.ArgumentException)
-        {
-            return null; // what was held is no longer there to hold to
+            sketch = Readd(sketch, c);
         }
 
-        return sketch;
+        return (sketch, null);
     }
 
     /// <summary>A failed solve in Swarf's words where Kerf's issues name what holds derived geometry: a dimension or
@@ -334,25 +344,34 @@ public static class SketchDerived
 
         var others = ids.Where(i => !IsOwn(i) && Held(i) is not null).ToList();
         var theirs = others.Count == 0 ? "the sketch's other constraints" : string.Join(", ", others);
+        // Each pattern or offset said once, by the value of it that can't move, the most telling first: a ring's angle, an
+        // offset's distance, a line's spacing (and angle), else where it puts a copy. Its step's anchor at the origin, and the
+        // step itself, say nothing a maker set, so they are never the words.
         var said = new System.Collections.Generic.List<string>();
-        foreach (var id in mine)
+        foreach (var group in mine.GroupBy(RuleOf))
         {
-            var rule = RuleOf(id);
-            var c = Held(id);
-            said.Add((c?.Kind, id[(id.IndexOf(Own, System.StringComparison.Ordinal) + 2)..]) switch
-            {
-                (SketchConstraintKind.Rotated, _) => $"{rule}'s angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change)",
-                (SketchConstraintKind.Offset, _) => $"{rule}'s distance (an offset keeps the distance you set, which the solve can't change)",
-                (SketchConstraintKind.Translated, _) => $"where {rule} puts {c!.References[0]}, its step on from {c.References[1]}",
-                (_, "step]-length") => $"{rule}'s spacing ({N(c?.Value ?? 0)} mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it)",
-                (_, "step]-end") => $"{rule}'s spacing and angle (values you set; leave the spacing out, and it is driven: the solve sets it)",
-                (_, "step]-on" or "step]-angle") => $"{rule}'s angle (the way its copies run, a value you set)",
-                _ => $"how {rule} holds {id[..id.IndexOf(Own, System.StringComparison.Ordinal)]}",
-            });
+            var rule = group.Key;
+            string Part(string id) => id[(id.IndexOf(Own, System.StringComparison.Ordinal) + 2)..];
+            var kinds = group.Select(id => (Id: id, C: Held(id), Part: Part(id))).ToList();
+            string? Length(string end) => kinds.FirstOrDefault(k => k.Part == end).C is { Anchor: SketchPoint at } ? N(System.Math.Sqrt(at.Position.X * at.Position.X + at.Position.Y * at.Position.Y)) : null;
+            var words = kinds.Any(k => k.C?.Kind == SketchConstraintKind.Rotated)
+                    ? $"{rule}'s angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change)"
+                : kinds.Any(k => k.C?.Kind == SketchConstraintKind.Offset)
+                    ? $"{rule}'s distance (an offset keeps the distance you set, which the solve can't change)"
+                : kinds.FirstOrDefault(k => k.Part == "step]-length").C is { } length
+                    ? $"{rule}'s spacing ({N(length.Value ?? 0)} mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it)"
+                : Length("step]-end") is { } end
+                    ? $"{rule}'s spacing ({end} mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it)"
+                : kinds.Any(k => k.Part is "step]-on" or "step]-angle")
+                    ? $"{rule}'s angle (the way its copies run, a value you set)"
+                : kinds.FirstOrDefault(k => k.C?.Kind == SketchConstraintKind.Translated).C is { } moved
+                    ? $"where {rule} puts {moved.References[0]}"
+                : $"how {rule} holds its copies";
+            said.Add(words);
         }
 
         var code = errors.Select(i => i.Code.Value).FirstOrDefault(c => c != SketchCodes.SuspectedConflict.Value) ?? errors[0].Code.Value;
-        return new Trouble(code, $"{theirs} can't hold with {string.Join(" and ", said.Distinct())}: a copy is held where its pattern or offset puts it. Change {theirs}, " +
+        return new Trouble(code, $"{theirs} can't hold with {string.Join(" and ", said)}: a copy is held where its pattern or offset puts it. Change {theirs}, " +
                                  "or the pattern's or offset's own value", [.. ids.Select(i => IsOwn(i) ? RuleOf(i) : i).Distinct()]);
     }
 
@@ -404,6 +423,14 @@ public static class SketchDerived
     // The derived geometry each solution holds, by the solution, so what reads a solution later (its faces, its points) can
     // tell a copy from what it copies.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SketchSolution, Shape[]> Made = new();
+
+    // Each solution's line patterns' steps (their size the signed step along the pattern's way), for the snapshot.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SketchSolution, Shape[]> Stepped = new();
+
+    /// <summary>A line pattern's step in a solution, signed along its way (its angle from the sketch's X, or from the line
+    /// it runs along): what a driven spacing stores; null where the solution has none of that pattern's.</summary>
+    public static double? StepOf(SketchSolution solution, string rule) =>
+        Stepped.TryGetValue(solution, out var steps) && steps.FirstOrDefault(st => st.Id == StepOf(rule)) is { } step ? step.Size : null;
 
     /// <summary>The derived geometry a solution holds (none for a solution this didn't make).</summary>
     public static Shape[] ShapesOf(SketchSolution solution) => Made.TryGetValue(solution, out var shapes) ? shapes : [];
@@ -742,51 +769,45 @@ public static class SketchDerived
             (dx, dy) = ((shape.Points[1].X - shape.Points[0].X) / length, (shape.Points[1].Y - shape.Points[0].Y) / length);
         }
 
-        // A spacing less than nothing runs the other way: the step is held at the angle turned half round, as long as the
-        // spacing is far.
-        var angle = line.Angle;
-        double? size = line.Spacing is { } spacing ? (line.Whole ? (line.Count > 1 ? spacing / (line.Count - 1) : 0) : spacing) : null;
-        if (size < 0)
-        {
-            (angle, size) = (angle + 180, -size);
-        }
-
-        var (c, s) = (Cos(angle), Sin(angle));
+        // The pattern's way, and one copy's step signed along it: as given (Whole, a part of it); driven, where the solve has
+        // put the step (projected on the way), else where the sketch last put it, else 10 mm. One figure along the way, so
+        // the step can never point another way than the angle and the line say.
+        var (c, s) = (Cos(line.Angle), Sin(line.Angle));
         var (ux, uy) = (dx * c - dy * s, dx * s + dy * c);
-        // One copy's step: as given; driven, where the solve has put the step line, else where the sketch last put it, else
-        // 10 mm the pattern's way.
         var id = StepOf(line.Id);
-        var (vx, vy) = size is { } given ? (given * ux, given * uy)
-            : entity(id) is SketchLine solved ? (solved.End.X - solved.Start.X, solved.End.Y - solved.Start.Y)
-            : line.Step is { } stored ? (stored.X, stored.Y)
-            : (10 * ux, 10 * uy);
-        steps.Add(new Shape(id, "line", [new Point2D(0, 0), new Point2D(vx, vy)], 0, ""));
+        double? given = line.Spacing is { } spacing ? (line.Whole ? (line.Count > 1 ? spacing / (line.Count - 1) : 0) : spacing) : null;
+        var signed = given ?? (entity(id) is SketchLine solved ? (solved.End.X - solved.Start.X) * ux + (solved.End.Y - solved.Start.Y) * uy : line.Step ?? 10);
+        var (vx, vy) = (signed * ux, signed * uy);
+        steps.Add(new Shape(id, "line", [new Point2D(0, 0), new Point2D(vx, vy)], signed, ""));
         ties.Add(new Tie(id + "-at", "fix-at", [id + ".start"], 0, 0));
-        if (size is { } held && line.Along is null)
+        if (given is not null && line.Along is null)
         {
             // Spacing and angle both given, from the sketch's X: the step is a fixed vector, its end held where it is (two
             // linear equations, where a length and an angle would read the step's direction through its length, which
-            // weighs the answer's nearness to others needlessly).
+            // weighs the answer's nearness to others needlessly: request 24).
             ties.Add(new Tie(id + "-end", "fix-end", [id + ".end"], vx, 0) { At = new Point2D(vx, vy) });
         }
         else if (line.Along is null)
         {
             // A driven spacing at an angle from the sketch's X: the step's end held on a fixed line through the origin that
-            // way (one linear equation), the spacing free along it, for the same reason.
+            // way (one linear equation), the spacing free along it, either side.
             var way = WayOf(line.Id);
             steps.Add(new Shape(way, "line", [new Point2D(0, 0), new Point2D(ux, uy)], 0, ""));
             ties.Add(new Tie(id + "-on", "on", [id + ".end", way]));
         }
         else
         {
-            // Along a line the solve may turn: the step held at its angle from it, and at its length where that is given.
-            if (size is { } length)
+            // Along a line the solve may turn: the step held at its angle from it (turned half round where the step runs
+            // back along the way), and at its length where that is given.
+            if (given is not null)
             {
-                ties.Add(new Tie(id + "-length", "length", [id], length));
+                ties.Add(new Tie(id + "-length", "length", [id], System.Math.Abs(signed)));
             }
 
+            var angle = signed < 0 ? line.Angle + 180 : line.Angle;
             ties.Add(new Tie(id + "-angle", "angle", [line.Along, id], ((angle % 360) + 360) % 360));
         }
+
         return new Motion(k => p => new Point2D(p.X + k * vx, p.Y + k * vy), null, (copy, original, k) => new Tie(HeldId(copy), "translated", [copy, original, id], 0, k));
     }
 
@@ -847,7 +868,10 @@ public static class SketchDerived
 
             if (onItself)
             {
-                return (null, new Trouble(Same, rule is Line
+                return (null, new Trouble(Same, rule is Line { Spacing: null }
+                    ? $"{rule.Id}'s copy {k} lands on what it copies: its spacing is driven, and what is held to its copies drives it to nothing, so the copies would lie on top " +
+                      "of one another. Change what holds its copies, or give it a spacing"
+                    : rule is Line
                     ? $"{rule.Id}'s copy {k} lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)"
                     : $"{rule.Id}'s copy {k} lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: " +
                       "turn it about a point away from its middle, or give it an angle", [rule.Id]));
@@ -1588,6 +1612,26 @@ public static class SketchDerived
     [System.ThreadStatic]
     private static bool s_withoutTheEndRule;
 
+    /// <summary>Checks a solution with the rebuilt solve's answer given by <paramref name="after"/> (a test's stand-in for an
+    /// answer that changes shape again), so the exit no sketch is known to reach is tested: for tests only.</summary>
+    internal static (SketchSolution? Solution, Derived? Built, Trouble? Refused, int Solves) CheckedWith(SketchSolution solution, IReadOnlyList<Rule> rules,
+        Derived built, Func<SketchSolution, SketchSolution> after)
+    {
+        s_afterRebuild = after;
+        try
+        {
+            return Checked(solution, rules, built);
+        }
+        finally
+        {
+            s_afterRebuild = null;
+        }
+    }
+
+    // Set only by CheckedWith, on its thread, for the one call: never in the exported text.
+    [System.ThreadStatic]
+    private static Func<SketchSolution, SketchSolution>? s_afterRebuild;
+
     // ----- Following a drag (the app's own: exported code doesn't drag)
 
     // The rules each solution's derived geometry was made by, and how it is held, so a drag step from it can be checked.
@@ -1621,6 +1665,7 @@ public static class SketchDerived
         }
 
         Made.AddOrUpdate(solution, built!.Shapes);
+        Stepped.AddOrUpdate(solution, built.Steps);
         Keep(solution, kept.Rules, built);
         return solution;
     }

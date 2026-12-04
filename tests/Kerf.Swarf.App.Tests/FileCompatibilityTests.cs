@@ -1014,7 +1014,7 @@ public sealed class FileCompatibilityTests
                 "line bottom (0, 0) (100, 0)", "line right (100, 0) (100, 40)", "line top (100, 40) (0, 40)", "line left (0, 40) (0, 0)",
                 "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
                 "fix bottom", "vertical left", "length left = 40 mm", "vertical right", "horizontal top", "circle hole (10, 20) 3", "radius hole = 3 mm", "distance hole.center bottom = 20 mm",
-                "distance hole.center left = 10 mm", "pattern-line row of hole count 5 step (20, 0)", "distance row[4]/hole.center right = 10 mm"));
+                "distance hole.center left = 10 mm", "pattern-line row of hole count 5 step 20 mm", "distance row[4]/hole.center right = 10 mm"));
             yield return ("sketch-with-a-row-dimensioned-from-both-edges", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(4)))));
         }
 

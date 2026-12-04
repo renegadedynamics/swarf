@@ -1038,14 +1038,27 @@ public static partial class SketchNodes
         // review: a corner's two ends, rounded each on its own, came apart and the faces changed when let go).
         var joined = Joined([.. geometry.SelectMany(n => Of(n.Id) is { } e ? PointsOf(n, e) : [])]);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
-            // A pattern in a line with a driven spacing (draft 38): its step where the solve put it, so the next solve starts there.
-            IsDerived(n) && KindOf(n.Operation) == PatternLine && n.Name is { } rule && !n.Arguments.ContainsKey("spacing")
-                ? entities.GetValueOrDefault(SketchDerived.StepOf(rule)) is SketchLine step
-                    ? n.WithArgument(StepArgument, Rounded(new Point2D(step.End.X - step.Start.X, step.End.Y - step.Start.Y))) : n
+            // A pattern in a line (draft 38): with a driven spacing, its step where the solve put it, signed along its way, so
+            // the next solve starts there; with a spacing given, none.
+            IsDerived(n) && KindOf(n.Operation) == PatternLine && n.Name is { } rule
+                ? WithStep(n, n.Arguments.ContainsKey("spacing") ? null : SketchDerived.StepOf(solution, rule))
             : !IsGeometry(n) || !byNode.ContainsKey(n.Id) ? n
             // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
             : ModelEdges.Is(n) ? Stored(n, Of(n.Id))
             : Positioned(n, Of(n.Id), joined))]));
+    }
+
+    /// <summary>A line pattern with its stored step (draft 38) as given: one copy's step along its way, to the thousandth of
+    /// a millimetre, kept as it was where that is the same; none, taken out.</summary>
+    public static Node WithStep(Node pattern, double? step)
+    {
+        if (step is not { } length)
+        {
+            return pattern.Arguments.ContainsKey(StepArgument) ? pattern with { Arguments = pattern.Arguments.Remove(StepArgument) } : pattern;
+        }
+
+        return pattern.Arguments.GetValueOrDefault(StepArgument) is Literal { Value: NumberValue kept } && Math.Abs(kept.Number - length) <= 5e-4
+            ? pattern : pattern.WithArgument(StepArgument, new Literal(new NumberValue(Math.Round(length, 3) + 0.0, Dimension.Length)));
     }
 
     // Each point of an entity, where the solve put it, and as its node holds it.
@@ -1544,8 +1557,7 @@ public static partial class SketchNodes
                 _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
-            var said = warnings.Where(x => x.Ids.Contains(item.Id))
-                .Select(x => x.Code == SketchCodes.OtherAnswerNear ? ConstrainedSketches.Nearness(x, SketchDerived.ShapesOf(solution)) : ConstrainedSketches.NoticeOf(x)).ToList();
+            var said = warnings.Where(x => x.Ids.Contains(item.Id)).Select(ConstrainedSketches.NoticeOf).ToList();
             parts[item.Node] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
             if (nodes.First(n => n.Id == item.Node).Name is { } name)
             {

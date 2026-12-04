@@ -298,7 +298,7 @@ radius left = 8 mm                            # or a value written here
   when rewriting a drawing.
 - **Patterns and offsets:** `pattern-line ID of A B … count N [spacing S] [whole] [along LINE] [angle θ]` (copies in a
   line, N in all, what it copies the first, S apart (left out, driven: set by what is held to the copies; Swarf keeps
-  `step (x, y)` after it, where the step last solved, which you may leave as it is), or with `whole` S from the first to the last, at θ from the sketch's X
+  `step N mm` after it, one copy's step signed along the way the copies run, where it last solved, which you may leave as it is), or with `whole` S from the first to the last, at θ from the sketch's X
   or from LINE); `pattern-circle ID of A … count N [about POINT] [angle θ]` (turned about POINT, the origin if none, over
   θ, 360° by default: all the way round); `offset ID of A B … distance D outside|inside|left|right [round]` (a chain of
   lines and arcs, or one circle, offset D to a side, corners sharp or `round`). Each size is one word: `5`, `10 mm`, a

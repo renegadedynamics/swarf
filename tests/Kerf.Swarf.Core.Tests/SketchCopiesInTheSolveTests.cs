@@ -89,13 +89,18 @@ public sealed class SketchCopiesInTheSolveTests
     }
 
     [Fact]
-    public void A_driven_spacing_with_nothing_holding_its_copies_is_one_freedom_named_as_the_spacing()
+    public async Task A_driven_spacing_with_nothing_holding_its_copies_is_one_freedom_named_as_the_spacing()
     {
         var solving = Solving(Plate.Replace("(12, 20)", "(10, 20)", StringComparison.Ordinal) + "\ndistance hole.center left = 10 mm\npattern-line row of hole count 3");
         Assert.True(solving.Solved!.Value.TryGetValue(out var solution));
         Assert.Equal(1, solution.DegreesOfFreedom);
         var free = Assert.Single(solution.FreeEntities, f => SketchDerived.IsStep(f.Id));
         Assert.Equal("row's spacing", Explain.Sketch(free.Id).Description);
+        // Said in the maker's words: the spacing, never the step's id, nor each copy.
+        var said = Assert.IsType<SketchValue>(await Of(Sketch(Plate.Replace("(12, 20)", "(10, 20)", StringComparison.Ordinal) +
+                                                             "\ndistance hole.center left = 10 mm\npattern-line row of hole count 3"))).Warnings.Single(w => w.Code == ConstrainedSketches.NotFullyConstrained);
+        Assert.Contains("Free: row's spacing; row's copies.", said.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("[step]", said.Message, StringComparison.Ordinal);
         // It starts, and stays where nothing moves it, 10 mm the pattern's way.
         Assert.Equal(30, ((SketchCircle)solution.Entity("row[2]/hole")).Center.X, 9);
     }
@@ -103,11 +108,11 @@ public sealed class SketchCopiesInTheSolveTests
     [Fact]
     public void A_driven_spacing_starts_from_its_stored_step_and_the_snapshot_stores_where_it_solved()
     {
-        var text = Plate.Replace("(12, 20)", "(10, 20)", StringComparison.Ordinal) + "\ndistance hole.center left = 10 mm\npattern-line row of hole count 3 step (17, 0)";
+        var text = Plate.Replace("(12, 20)", "(10, 20)", StringComparison.Ordinal) + "\ndistance hole.center left = 10 mm\npattern-line row of hole count 3 step 17 mm";
         var solution = Solved(text);
         Assert.Equal(44, ((SketchCircle)solution.Entity("row[2]/hole")).Center.X, 9);
         // The text form keeps it, as entities' places are kept.
-        Assert.Contains("pattern-line row of hole count 3 step (17, 0)", SketchNodes.Text(Sketch(text)).Text, StringComparison.Ordinal);
+        Assert.Contains("pattern-line row of hole count 3 step 17 mm", SketchNodes.Text(Sketch(text)).Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -243,6 +248,118 @@ public sealed class SketchCopiesInTheSolveTests
         Assert.True(solving.Solved!.Value.TryGetValue(out _));
         Assert.Equal(1, solving.Solves);
         Assert.Contains(solving.Derived, d => d.Id == "wall/ch");
+    }
+
+
+    // ----- A driven spacing's stored step is one figure along the pattern's way (the review's ruling, draft 38)
+
+    [Theory]
+    [InlineData(0, 34, 0)]
+    [InlineData(90, 0, 34)]
+    [InlineData(180, -34, 0)]
+    public void A_driven_rows_step_runs_the_way_its_angle_says_whatever_way_it_last_ran(double angle, double x, double y)
+    {
+        // The step stored as 17 mm along the way: turned to 90° or 180°, the copies run that way from there, never along X.
+        var solution = Solved(FormattableString.Invariant($"circle hole (0, 0) 1\nfix hole\npattern-line row of hole count 3 angle {angle}° step 17 mm"));
+        var copy = ((SketchCircle)solution.Entity("row[2]/hole")).Center;
+        Assert.Equal(x, copy.X, 9);
+        Assert.Equal(y, copy.Y, 9);
+        Assert.Equal(1, solution.DegreesOfFreedom);
+    }
+
+    [Fact]
+    public void A_driven_rows_step_less_than_nothing_runs_back_along_its_way()
+    {
+        var solution = Solved("circle hole (0, 0) 1\nfix hole\npattern-line row of hole count 3 step -10 mm");
+        Assert.Equal(-20, ((SketchCircle)solution.Entity("row[2]/hole")).Center.X, 9);
+    }
+
+    [Fact]
+    public void A_step_written_as_a_point_is_refused_saying_it_is_a_length()
+    {
+        var problem = Assert.Throws<ArgumentException>(() => Sketch("circle hole (0, 0) 1\nfix hole\npattern-line row of hole count 3 step (0, 17)")).Message;
+        Assert.Contains("step needs a length", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_given_spacing_conflict_is_said_in_exact_words()
+    {
+        var error = Assert.IsType<ErrorValue>(await Of(Sketch(Plate + "\nfix hole\npattern-line row of hole count 5 spacing 20 mm\ndistance row[4]/hole.center right = 15 mm")));
+        Assert.Contains("can't hold with row's spacing (20 mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it): " +
+                        "a copy is held where its pattern or offset puts it.", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("holds row", error.Message, StringComparison.Ordinal);
+    }
+
+    // ----- Where the answer's offset isn't the one the sketch was built with (swarf.offset-changed and its neighbours)
+
+    [Fact]
+    public void A_closed_chain_whose_turning_reverses_as_it_solves_has_its_offset_built_again_on_the_inside()
+    {
+        // Drawn counter-clockwise, its third corner fixed below the first side: the loop now runs clockwise, so "inside" is
+        // the other side of each side. Only where the copies are tells (the holds are the same, each signed the other way).
+        var solving = Solving("line a (0, 0) (10, 0)\nline b (10, 0) (5, 5)\nline c (5, 5) (0, 0)\ncoincident a.end b.start\ncoincident b.end c.start\n" +
+                              "coincident c.end a.start\nfix a\nfix b.end at (5, -5)\noffset t of a b c distance 1 mm inside");
+        Assert.Null(solving.DerivedRefused);
+        Assert.True(solving.Solved!.Value.TryGetValue(out var solution));
+        Assert.Equal(2, solving.Solves);
+        Assert.Equal(-1, ((SketchLine)solution.Entity("t/a")).Start.Y, 9);
+    }
+
+    [Fact]
+    public void A_hold_on_a_piece_that_drops_out_as_the_sketch_solves_is_said_naming_the_hold()
+    {
+        var solving = Solving(Chamfered("0.71 mm") + "\npoint p (39, 19)\non p wall/ch");
+        Assert.Equal(SketchDerived.Gone, solving.DerivedRefused?.Code);
+        Assert.Contains("is held to wall/ch, which isn't made now", solving.DerivedRefused!.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_offset_with_no_answer_in_the_shape_it_solves_to_is_said_naming_what_dropped_out()
+    {
+        // A point held within wall/right's ends, 18.3 up: within them while the chamfer's piece is there (wall/right ends at
+        // 18.67), past them once it drops out (it ends at 18).
+        var solving = Solving(Chamfered("0.71 mm") + "\npoint p (38, 18.3)\nfix p\non p wall/right within");
+        Assert.Equal(SketchDerived.Changed, solving.DerivedRefused?.Code);
+        Assert.Contains("wall/ch drops out, and with that shape the sketch has no answer", solving.DerivedRefused!.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_offset_whose_shape_changes_back_after_it_is_built_again_is_said()
+    {
+        // No sketch is known to reach this: the rebuilt solve starts where every hold but the changed piece's already holds.
+        // The test's stand-in answer has the chamfer's piece back, so the shape it settles on isn't the one it was built with.
+        static (ConstrainedSketch Sketch, SketchDerived.Derived Derived) Built(string chamfer)
+        {
+            var built = SketchInput.Of(Sketch(Chamfered(chamfer))).Input!.Build(new Dictionary<string, Value>()).Sketch!;
+            var derived = SketchDerived.Derive(Rules, built);
+            return (SketchDerived.Add(built, derived), derived);
+        }
+
+        var (shrunk, drawn) = Built("0.71 mm");
+        Assert.True(shrunk.Solve().TryGetValue(out var first));
+        var (kept, _) = Built("4.243 mm");
+        Assert.True(kept.Solve().TryGetValue(out var other));
+        var (solution, _, refused, _) = SketchDerived.CheckedWith(first, Rules, drawn, _ => other);
+        Assert.Null(solution);
+        Assert.Equal(SketchDerived.Changed, refused?.Code);
+        Assert.Contains("and with that shape it changes back", refused!.Words, StringComparison.Ordinal);
+    }
+
+    private static readonly SketchDerived.Rule[] Rules = [new SketchDerived.Offset("wall", ["bottom", "right", "ch", "top", "left"], 2, "inside")];
+
+    [Fact]
+    public void An_offset_built_again_is_asked_of_another_answer_near_as_the_first_solve_was()
+    {
+        // The chamfer drops out as the sketch solves, so it is solved twice; a hole 5.000001 from a fixed line's start and 5
+        // from the line has another answer 0.006 mm away, which the second solve must still say (request 24).
+        var text = Chamfered("0.71 mm") + "\nline edge (-30, -20) (-30, 20)\nfix edge\ncircle hole (-25, -19.99) 3\nradius hole = 3 mm\n" +
+                   "distance hole.center edge.start = 5.000001 mm\ndistance hole.center edge = 5 mm";
+        var built = SketchInput.Of(Sketch(text)).Input!.Build(new Dictionary<string, Value>()).Sketch!;
+        var solved = SketchDerived.Solve(built, Rules, s => s, s => s.Solve(SketchFollow.Nearness), [], SketchFollow.Nearness);
+        Assert.Null(solved.Refused);
+        Assert.Equal(2, solved.Solves);
+        Assert.True(solved.Result.TryGetValue(out var solution));
+        Assert.Contains(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
     }
 
     [Fact]

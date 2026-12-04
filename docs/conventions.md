@@ -7564,9 +7564,11 @@ built (copies in the solve)"):*
   **spacing driven** (left out, as a dimension's value is: `pattern-line row of hole count 5`), its end held on a fixed
   line through the origin the pattern's way (`row/[way]`), one freedom, "row's spacing"; along a line, held at its angle
   from it and at its length where given. The step and the way are **never drawn, snapped to, selected or grabbed**, as the
-  sketch's own axes aren't (`SketchGeometry.Drawn`, `Hidden`). A driven spacing starts where the sketch last put it, a
-  point stored on the pattern (`step (20, 0)` in the text form, written by the snapshot's one writer), else 10 mm the
-  pattern's way. **The owner's ruling** (4 December 2026): driven spacing is in this lane, and its form frozen with the
+  sketch's own axes aren't (`SketchGeometry.Drawn`, `Hidden`). A driven spacing starts where the sketch last put it,
+  stored on the pattern as **one figure, the step signed along the pattern's way** (`step 20 mm`; *changed by the
+  review*, 4 December 2026, the directing session's ruling: a point could disagree with the angle, and a row turned from
+  0° to 90° collapsed), written by the snapshot's one writer while it is driven and when Spacing is emptied (from the
+  spacing as it was, so nothing moves), and taken away when a spacing is given; else 10 mm the pattern's way. **The owner's ruling** (4 December 2026): driven spacing is in this lane, and its form frozen with the
   format; no driven angle for now (Kerf's `Rotated` takes a value only, and a line pattern's angle stays given).
 - **A pattern round a circle**: `Rotated` about its centre by its step, a value the maker sets. A dimension that would
   need it to move is **a conflict in Swarf's words naming the ring** ("distance1 can't hold with ring's angle (a pattern
@@ -7582,8 +7584,14 @@ built (copies in the solve)"):*
   2 mm as the sketch solves, and in is 3 mm inside it …"). **`swarf.offset-changed`** (the owner's ruling: a code of its own,
   as its cause and remedy differ from a collapse): where the structure the solve's answer has differs from the one it
   started with (a chamfer dimensioned under the distance), the copies are built again from the answer and solved once
-  more; where that still doesn't agree, the sketch's error, saying which pieces drop out or come in, or that a corner
-  changed between smooth and sharp.
+  more (asked of another answer near where the first solve was, request 24); where the sketch then has no answer, or its
+  shape changes back, the sketch's error, saying which pieces drop out or come in, or that a corner changed between
+  smooth and sharp or a side turned over. The answer is checked point by point as well as piece by piece: a closed
+  chain whose turning reverses as it solves has its "inside" on the other side, which only where its copies are shows.
+  What the maker held to a piece that drops out is `swarf.copy-gone`, naming the hold; copies of a pattern the solve
+  didn't hold where its rule puts them are **`swarf.copies-not-held`** (no sketch is known to reach it; never shown as
+  right). The exit where the rebuilt answer's shape changes back is reached by no known sketch either (the rebuilt solve
+  starts where every hold but the changed piece's holds) and is tested through a seam (`SketchDerived.CheckedWith`).
 - **Grips**: a copy is dragged itself (Kerf's drag): what is free moves with it, its original where the spacing is given,
   the spacing where it is driven, and letting go stores the step (one undo step). A drag frame that changes an offset's
   structure builds it again from there (`SketchDerived.Again`); one whose answer isn't one its rules make stops where it
@@ -7604,7 +7612,12 @@ last step, or the one solve where no edge moved; never a step on the way, a drag
 another answer lies within **0.01 mm** (`SketchFollow.Nearness`, `OtherAnswerWithin = SketchFollow.Distinct`, the
 distance following can't tell two answers apart below). Where Kerf can't rule one out, `sketching.other-answer-near` is
 said in Swarf's words from its values (`ConstrainedSketches.Nearness`): how far, found by solving there or estimated,
-within the 0.01 mm, which constraints only just tell them apart, and what to do; or that Kerf can't judge it. The
+within the 0.01 mm, which constraints only just tell them apart, and what to do; or, where Kerf can't prove none is
+there, plainly that another answer **can't be ruled out**, never that one is near. What Kerf names is said in the
+maker's words (a pattern's own holds by the value they hold, "row's spacing"; its copies as "row's copies", never one by
+one); a pattern is named as concerned only where Kerf names one of its own holds, and the advice about a long row
+given only there and where Kerf estimates nothing nearer. A sketch with too much freedom says so in the same words
+("Free: hole (center.x) (and its copies in row); row's spacing"), never a step's id nor a list of copies. The
 exported code says the same (`SketchFollow` is exported as it is). **Cost**, as the evaluation, the view and an edit's
 snapshot share one follow, once per committed change: on a model-edge sketch of a slot patterned 5, 15 and 30 times (22,
 62 and 122 entities, spacing given) 0.3 → 0.4, 0.7 → 1.8 and 2.0 → 4.7 ms; with a driven spacing, 15 copies 1.0 → 8.9 ms;

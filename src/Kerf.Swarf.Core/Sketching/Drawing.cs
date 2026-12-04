@@ -852,7 +852,7 @@ public sealed partial class Drawing
             // Solved in one go with its copies in it, each held to what it copies, as the app solves it (C20, request 36): the
             // solve's warnings are the sketch's, kept by SketchDerived.Value; following's troubles thrown, as following's are.
             var solve = following ? $"s => Warned.Trying(() => SketchFollow.Solve(s, {was}))" : "null";
-            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {solve},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}))";
+            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {solve},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}{(following ? ", SketchFollow.Nearness" : "")}))";
         }
 
         // The solve's warnings kept, as the node keeps them (its solution's issues, which are the result's).
@@ -911,7 +911,7 @@ public sealed partial class Drawing
             // A spacing left out is driven (null), started from its stored step where it has one, as the app starts it.
             SketchNodes.PatternLine => $"new SketchDerived.Line({Q(w[0])}, {names}, {Size("count", "3.0")}, {Size("spacing", "null")}, {Size("angle", "0.0")}, " +
                                        $"{(along is null ? "null" : Q(along))}, {(flags.Contains("whole") ? "true" : "false")}" +
-                                       $"{(step is not null && !sizes.ContainsKey("spacing") && Point(step) is { } at ? $", new Point2D({N(at.X)}, {N(at.Y)})" : "")})",
+                                       $"{(step is not null && !sizes.ContainsKey("spacing") && Literal(step) is { } at ? $", {N(at.Number)}" : "")})",
             SketchNodes.PatternCircle => $"new SketchDerived.Circle({Q(w[0])}, {names}, {Size("count", "6.0")}, {Q(along ?? SketchNodes.Origin)}, {Size("angle", "360.0")})",
             _ => $"new SketchDerived.Offset({Q(w[0])}, {names}, {Size("distance", "2.0")}, " +
                  $"{Q(flags.FirstOrDefault(f => f is "outside" or "inside" or "left" or "right") ?? "outside")}, {(flags.Contains("round") ? "true" : "false")})",

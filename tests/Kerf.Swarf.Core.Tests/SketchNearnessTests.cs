@@ -91,11 +91,11 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_long_driven_row_on_a_model_edge_is_said_plainly_to_have_another_answer_not_ruled_out_naming_the_pattern()
+    public void A_long_row_along_a_model_edge_is_said_plainly_to_have_another_answer_not_ruled_out_naming_the_pattern()
     {
-        // A slot held from the edge, patterned 30 times along X, its spacing driven and its last copy dimensioned from the
-        // edge: Kerf can't prove it clear (C20's figures), which is said as that, never as an answer near.
-        var slot = Kerf.Swarf.Core.Tests.S.Sketch("""
+        // A slot held from the edge, patterned 20 times along it, its spacing given: its step held at an angle to the edge,
+        // which Kerf can't prove clear (C20's figures), said as that, never as an answer near, naming the pattern's spacing.
+        var slot = S.Sketch("""
             line top (-20, 5) (-10, 5)
             line bottom (-10, -5) (-20, -5)
             arc r (-10, 0) (-10, -5) (-10, 5)
@@ -116,14 +116,30 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
         var built = SketchInput.Of(slot).Input!.Build(new Dictionary<string, Kerf.Swarf.Core.Values.Value>()).Sketch!
             .Line("left", new Point2D(-30, -20), new Point2D(-30, 20)).Reference("left")
             .HorizontalDistance("hx", "left.start", "l.center", 10).VerticalDistance("vy", "left.start", "l.center", 20);
-        var rules = new SketchDerived.Rule[] { new SketchDerived.Line("row", ["top", "r", "bottom", "l"], 30, null, 0, null, false, new Point2D(25, 0)) };
-        var derived = SketchDerived.Derive(rules, built);
-        var sketch = SketchDerived.Add(built, derived).HorizontalDistance("hl", "left.start", "row[29]/l.center", 10 + 25.0 * 29);
+        var rules = new SketchDerived.Rule[] { new SketchDerived.Line("row", ["top", "r", "bottom", "l"], 20, 25, 90, "left") };
+        var sketch = SketchDerived.Add(built, SketchDerived.Derive(rules, built));
         Assert.True(sketch.Solve(SketchFollow.Nearness, TestContext.Current.CancellationToken).TryGetValue(out var solution));
         var issue = Assert.Single(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
-        var notice = ConstrainedSketches.Nearness(issue, derived.Shapes);
+        var notice = ConstrainedSketches.Nearness(issue);
         Assert.StartsWith("Another answer of the sketch can't be ruled out within the 0.01 mm", notice.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("from this one", notice.Message, StringComparison.Ordinal);
+        Assert.True(notice.Message.Contains("Kerf names row's spacing, row's copies", StringComparison.Ordinal), notice.Message);
         Assert.Contains("It concerns the pattern or offset row.", notice.Message, StringComparison.Ordinal);
+        Assert.StartsWith("A long row of copies", notice.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_answer_that_cant_be_ruled_out_naming_only_the_makers_geometry_names_no_pattern_and_gives_no_long_row_advice()
+    {
+        // The request's hole, 5.0001 from the edge's start: its other answer 0.028 away, past the 0.01 asked, so it isn't
+        // ruled out within it but nothing of a pattern is named.
+        var followed = SketchFollow.Follow(Hole(5.00005), Left);
+        Assert.True(followed.Solved.TryGetValue(out var solution));
+        if (solution.Issues.FirstOrDefault(i => i.Code == SketchCodes.OtherAnswerNear) is { } issue)
+        {
+            var notice = ConstrainedSketches.Nearness(issue);
+            Assert.DoesNotContain("It concerns", notice.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("long row", notice.Try, StringComparison.Ordinal);
+        }
     }
 }

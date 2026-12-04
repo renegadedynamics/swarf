@@ -185,7 +185,7 @@ public sealed class SketchPatternToolsTests
     [Fact]
     public async Task A_copy_of_a_row_whose_spacing_is_driven_drags_the_spacing_and_letting_go_keeps_it_in_one_undo_step()
     {
-        var store = await Sketching("circle hole (10, 10) 3\nfix hole\npattern-line row of hole count 3 step (10, 0)");
+        var store = await Sketching("circle hole (10, 10) 3\nfix hole\npattern-line row of hole count 3 step 10 mm");
         var grab = SketchCommands.Grab(store.State, new Point2D(30, 10), 0.5);
         Assert.NotNull(grab);
         var dragged = SketchCommands.DragTo(grab, new Point2D(40, 10));
@@ -195,17 +195,17 @@ public sealed class SketchPatternToolsTests
 
         store.Dispatch(s => SketchCommands.Drop(s, dragged));
         await store.Settle();
-        Assert.Contains("pattern-line row of hole count 3 step (15, 0)", Text(store.State), StringComparison.Ordinal);
+        Assert.Contains("pattern-line row of hole count 3 step 15 mm", Text(store.State), StringComparison.Ordinal);
         store.Dispatch(Commands.Undo);
         await store.Settle();
-        Assert.Contains("pattern-line row of hole count 3 step (10, 0)", Text(store.State), StringComparison.Ordinal);
+        Assert.Contains("pattern-line row of hole count 3 step 10 mm", Text(store.State), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task The_step_of_a_row_is_never_grabbed_nor_snapped_to()
     {
         // The step line runs from the origin to (10, 0): a press there finds nothing of it.
-        var store = await Sketching("circle hole (30, 30) 3\nradius hole = 3 mm\npattern-line row of hole count 3 step (10, 0)");
+        var store = await Sketching("circle hole (30, 30) 3\nradius hole = 3 mm\npattern-line row of hole count 3 step 10 mm");
         Assert.Null(SketchCommands.Grab(store.State, new Point2D(5, 0), 0.5));
         var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
         Assert.DoesNotContain(SketchCommands.Points(view), p => p.Reference.Contains("[step]", StringComparison.Ordinal));

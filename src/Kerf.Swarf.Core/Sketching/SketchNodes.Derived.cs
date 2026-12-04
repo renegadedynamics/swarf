@@ -89,10 +89,12 @@ public static partial class SketchNodes
                     Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle),
                     Documentation = "Which way the copies run, counter-clockwise from the sketch's X, or from the line they run Along.",
                 },
-                new Parameter(StepArgument, "Step", ValueKind.Vector)
+                new Parameter(StepArgument, "Step", ValueKind.Number)
                 {
-                    Documentation = "With a driven Spacing, where the sketch last put one copy's step from the next: written by Swarf with the drawing's " +
-                                    "positions at every edit, never typed, so the next solve starts there. Not needed: without it, the solve starts 10 mm the copies' way.",
+                    Dimension = Dimension.Length,
+                    Documentation = "With a driven Spacing, one copy's step from the next where the sketch last put it, signed along the way the copies run: " +
+                                    "written by Swarf with the drawing's positions (and from the spacing as it was, when Spacing is emptied), so the next solve " +
+                                    "starts there. Not needed: without it, the solve starts 10 mm the copies' way.",
                 },
             ],
             Output = ValueKind.List, Chain = Chain.None,
@@ -265,8 +267,8 @@ public static partial class SketchNodes
         }
 
         // A driven spacing's stored step (draft 38), where the next solve starts; kept only while the spacing is driven.
-        var step = kind == PatternLine && !sizes.ContainsKey("spacing") && node.Arguments.GetValueOrDefault(StepArgument) is Literal { Value: VectorValue v }
-            ? new Point2D(v.X, v.Y) : (Point2D?)null;
+        var step = kind == PatternLine && !sizes.ContainsKey("spacing") && node.Arguments.GetValueOrDefault(StepArgument) is Literal { Value: NumberValue v }
+            ? v.Number : (double?)null;
         return (new SketchInput.Item(node.Id, kind, names[node.Id]) { Of = of, References = references, Sizes = sizes, Choices = choices, Lost = lost, Step = step }, null);
     }
 
@@ -410,8 +412,7 @@ public static partial class SketchNodes
         if (item.Kind == PatternLine && item.Step is { } step)
         {
             words.Add(StepArgument);
-            static string F(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
-            words.Add($"({F(step.X)}, {F(step.Y)})");
+            words.Add($"{(Math.Round(step, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture)} mm"); // + 0.0: never "-0"
         }
 
         if (HeldBy(item.Kind) is { } held && item.References.Count > 0)
@@ -515,12 +516,19 @@ public static partial class SketchNodes
 
             if (kind == PatternLine && word == StepArgument)
             {
-                if (w >= words.Count || Drawing.Point(words[w++]) is not { } at)
+                // One copy's step along the way, a length: written as a size is, with its unit (step 20 mm).
+                var text = w < words.Count ? words[w++] : "";
+                if (w < words.Count && !text.Any(char.IsLetter) && words[w] is "mm" or "cm" or "m" or "in" or "ft")
                 {
-                    return (null, where($"step needs a point after it, one copy's step, as in: {example} step (10, 0)."));
+                    text += " " + words[w++];
                 }
 
-                arguments.Add((StepArgument, new Literal(new VectorValue(at.X, at.Y, 0))));
+                if (Drawing.Typed(text) is not var (number, unit) || unit is not null && unit.Dimension != Dimension.Length)
+                {
+                    return (null, where($"step needs a length after it, one copy's step along the way the copies run, as in: {example} step 10 mm."));
+                }
+
+                arguments.Add((StepArgument, Literal.Number(number, unit ?? read.Bare)));
                 continue;
             }
 

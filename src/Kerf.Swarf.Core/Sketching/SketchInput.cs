@@ -64,9 +64,9 @@ public sealed partial class SketchInput
         /// given to the solve by where it refers to something (as a dimension's value is).</summary>
         public IReadOnlyDictionary<string, (Literal? Typed, string? Key)> Sizes { get; init; } = new Dictionary<string, (Literal?, string?)>();
 
-        /// <summary>A pattern in a line with a driven spacing (C20, draft 38): one copy's step where the sketch last put it,
-        /// where the next solve starts from; null where none is stored.</summary>
-        public Point2D? Step { get; init; }
+        /// <summary>A pattern in a line with a driven spacing (C20, draft 38): one copy's step, signed along the pattern's
+        /// way, where the sketch last put it, where the next solve starts from; null where none is stored.</summary>
+        public double? Step { get; init; }
 
         /// <summary>For a pattern or an offset: each of its choices by key (spacing-is, side, corners).</summary>
         public IReadOnlyDictionary<string, string> Choices { get; init; } = new Dictionary<string, string>();
@@ -241,8 +241,10 @@ public sealed partial class SketchInput
         var held = Items.Where(i => !i.IsEntity && !i.IsDerived && Holds(i)).ToList();
         try
         {
+            // A sketch that follows its model edges is asked of another answer near (request 24) on whichever solve it ends
+            // on: an offset built again is solved once more, and asked the same.
             var solved = SketchDerived.Solve(sketch, [.. rules.Select(r => r.Rule)], s => Held(s, held, values), Whole,
-                [.. held.Select(h => new SketchDerived.Hold(h.Id, [.. h.References]))]);
+                [.. held.Select(h => new SketchDerived.Hold(h.Id, [.. h.References]))], Was.Count > 0 ? SketchFollow.Nearness : null);
             var at = solved.Refused is { } trouble ? Items.First(i => trouble.Geometry.Contains(i.Id) && (i.IsDerived || !i.IsEntity)).Node : (NodeId?)null;
             var said = first!.Said.Concat(solved.Said.Select(t => new Notice(t.Code, t.Words + ".") { Where = [.. t.Geometry.Select(Explain.Sketch)] })).ToList();
             var sketched = solved.Result.TryGetValue(out var final) ? final.Sketch : sketch;

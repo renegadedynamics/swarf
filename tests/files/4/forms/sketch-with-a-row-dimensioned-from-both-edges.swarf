@@ -347,10 +347,8 @@
                   "number": 5
                 },
                 "step": {
-                  "point": [
-                    20,
-                    0
-                  ]
+                  "number": 20,
+                  "unit": "mm"
                 }
               }
             },

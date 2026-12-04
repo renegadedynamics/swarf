@@ -85,6 +85,9 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "code's one taker of it (the node says its solution's issues)",
         ["SketchDerived.Solve: its warnings aren't kept: sketch.Solve()"] =
             "the sketch solved without a pattern or offset that can't be made, only to be shown: SketchDerived.Value throws the rule's refusal instead",
+        ["SketchDerived.Checked: its warnings aren't kept: rebuilt.Solve(options)"] =
+            "the second solve where an offset's structure changed, asked of another answer near as the first was (request 24): given back as the solution, " +
+            "its issues carried in Solving.Result, kept by SketchDerived.Value",
         ["SketchDerived.Checked: its warnings aren't kept: rebuilt.Solve()"] =
             "the second solve where an offset's structure changed as the sketch solved: given back as the solution, its issues carried in Solving.Result, " +
             "kept by SketchDerived.Value",

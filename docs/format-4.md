@@ -2075,12 +2075,16 @@ in the solve)", proposed; the design and its three rulings approved by the direc
 - **`geometry.pattern-line`'s `spacing` may be left out, and is then driven**, as a dimension's `value` is: the sketch's
   solve sets it (`pattern-line row of hole count 5` in the text form). Before draft 38 a spacing left out meant 10 mm;
   every kept file wrote its spacing, so none changed in meaning. The tools always write one.
-- **`geometry.pattern-line` gains `step`**, optional, a point (`{"point": [20, 0]}`): with a driven spacing, one copy's step
-  where the sketch last put it, so the next solve starts there and a driven spacing doesn't flip between solves. Written
-  by the snapshot's one writer (`SketchNodes.WithPositions`) with the drawing's positions, kept only while the spacing is
-  driven; in the text form as `step (20, 0)` (*differs from the design*, which kept it out of the text form as a model
-  edge's place is: the text form is what the C# export reads, and the export must start where the app does, as an
-  entity's points in the text form are where it was drawn). Without one the solve starts 10 mm the pattern's way.
+- **`geometry.pattern-line` gains `step`**, optional, **a length** (`{"number": 20, "unit": "mm"}`): with a driven
+  spacing, one copy's step **signed along the pattern's way** (its angle from the sketch's X, or from the line it runs
+  along) where the sketch last put it, so the next solve starts there, projected on the way, and a driven spacing
+  doesn't flip between solves. One figure, so it can never disagree with the angle or the line (*changed by the review*,
+  4 December 2026, the directing session's ruling: it was first a point, a vector that could: a row turned from 0° to
+  90° collapsed, one at 180° kept running +X, unsaid). Written by the snapshot's one writer (`SketchNodes.WithPositions`)
+  while the spacing is driven, and **when Spacing is emptied, from the spacing as it was**, so nothing moves (a row 50 mm
+  apart stores 50, one −10 mm apart −10); **taken away when a spacing is given**. In the text form as `step 20 mm`
+  (*differs from the design*, which kept it out of the text form as a model edge's place is: the text form is what the C#
+  export reads, and the export must start where the app does). Without one the solve starts 10 mm the pattern's way.
 - **Nothing derived is stored still**: a copy's place is worked out from the stored originals as the solve's start, so
   a stored copy could only disagree with it.
 - **Meaning:** a constraint or dimension held to a copy is part of the one solve, so a file that was
