@@ -38,7 +38,7 @@ public sealed partial class AssistantTools
             text.AppendLine(CultureInfo.InvariantCulture, $"State: {view.State}");
             text.AppendLine(CultureInfo.InvariantCulture, $"Entities, where the solve put them ({Graph.Settings.Length.Key}):");
             var ids = SketchText.Ids(Graph, sketch);
-            foreach (var e in view.Solution.Entities)
+            foreach (var e in Core.Sketching.SketchGeometry.Drawn(view.Solution))
             {
                 var state = view.Entities.FirstOrDefault(x => x.Id == e.Id);
                 var free = state is { Free.Count: > 0 } ? $"  free: {string.Join(", ", state.Free)}" : "";

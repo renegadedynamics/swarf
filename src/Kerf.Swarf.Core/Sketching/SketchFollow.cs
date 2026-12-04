@@ -1993,14 +1993,17 @@ public static class SketchFollow
         var r = c.References;
         var firstOurs = Ours(s, r[0]);
         var (geometry, about) = firstOurs && !Ours(s, r[1]) ? (Head(r[0]), r[1]) : !firstOurs && Ours(s, r[1]) ? (Head(r[1]), r[0]) : (Head(r[1]), r[0]);
-        var named = about == "origin" ? "the origin" : about;
+        // The sketch's origin and own axes (draft 37) in words, by their names written out: this file goes into every exported
+        // program as it is, which has no SketchNodes to name them.
+        string Said(string id) => id switch { "origin" => "the origin", "x-axis" => "the sketch's X axis", "y-axis" => "the sketch's Y axis", _ => id };
+        var named = Said(about);
         string Way(double side, bool across) => across ? (side > 0 ? "to its right" : "to its left") : (side > 0 ? "above it" : "below it");
         // Of two circles one inside the other, whether the geometry is the one inside, by which is the larger.
         bool Inside(double firstLarger) => geometry == Head(r[0]) ? firstLarger < 0 : firstLarger > 0;
         var h = c.Kind == SketchConstraintKind.HorizontalDistance;
         var words = c.Kind switch
         {
-            SketchConstraintKind.Angle => $"The angle from {r[0]} to {r[1]} now turns the other way from how it was drawn: one of them went across the other's direction " +
+            SketchConstraintKind.Angle => $"The angle from {Said(r[0])} to {Said(r[1])} now turns the other way from how it was drawn: one of them went across the other's direction " +
                                           "as the sketch followed its model edges",
             SketchConstraintKind.HorizontalDistance or SketchConstraintKind.VerticalDistance =>
                 $"{geometry} is now on the other side of {named} ({Way(geometry == Head(r[1]) ? now : -now, h)}, where it was drawn {Way(geometry == Head(r[1]) ? then : -then, h)}): " +
@@ -2013,7 +2016,7 @@ public static class SketchFollow
                     : $"{geometry} and {named} now touch with one inside the other, where they were drawn touching outside each other: one went across the other as the sketch followed its model edges",
             _ => $"{geometry} is now on the other side of {named} from where it was drawn: one went across the other as the sketch followed its model edges",
         };
-        return new Trouble(SideChanged, words, about == "origin" || Entity(s, Head(about)) is null ? [geometry] : [geometry, Head(about)]);
+        return new Trouble(SideChanged, words, about is "origin" or "x-axis" or "y-axis" || Entity(s, Head(about)) is null ? [geometry] : [geometry, Head(about)]);
     }
 
     // ----- Small things

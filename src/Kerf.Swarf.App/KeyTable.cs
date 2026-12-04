@@ -1460,7 +1460,7 @@ public sealed class KeyTable
             { Ctrl: true, Key: Key.Z or Key.Y } => $"{text} is every text box's (undo, redo), and the window's",
             { Ctrl: true, Alt: false, Key: Key.C or Key.X or Key.V or Key.A } => $"{text} is every text box's (copy, cut, paste, select all), and the node's",
             { Ctrl: true, Alt: false, Shift: false, Key: Key.Q or Key.W or Key.P } => $"{text} is the system's or the browser's (quit, close, print)",
-            { Ctrl: false, Alt: false, Shift: false, Key: Key.OemPlus or Key.OemMinus } => "+ and − step a polygon's sides and a pattern's count in sketch mode",
+            { Ctrl: false, Alt: false, Shift: false, Key: Key.OemPlus or Key.OemMinus } => "+ and − step a polygon's sides and a pattern's count in sketch mode, and − starts a point's X there",
             _ => null,
         };
         if (always is not null)

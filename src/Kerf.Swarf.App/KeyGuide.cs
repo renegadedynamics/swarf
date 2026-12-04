@@ -146,7 +146,7 @@ public static class KeyGuide
             .Append("Mac it asks the first time, and the keys page changes it.\n");
 
         text.Append("\n## Every mouse action by keys\n\nWhat the mouse does, and the keys that do it, Swarf's own (with the 3D view itself clicked, for ")
-            .Append("the arrows). Where there's no keyboard way yet, it says so.\n\n| With the mouse | By keys | On a Mac |\n| --- | --- | --- |\n");
+            .Append("the arrows). Each has a way by keys.\n\n| With the mouse | By keys | On a Mac |\n| --- | --- | --- |\n");
         foreach (var action in MouseByKeys.All)
         {
             // The desktop's keys on Windows and Linux: a browser's stand-ins (Ctrl+Alt with the arrows) are that head's.

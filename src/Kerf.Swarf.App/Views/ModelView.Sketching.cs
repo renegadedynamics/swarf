@@ -312,8 +312,9 @@ public sealed partial class ModelView
 
     /// <summary>
     /// A key while the focus is in the box being typed in: the few the box doesn't take as a text box would. Enter keeps
-    /// what's typed (a dimension's value, or the shape at its size); Esc leaves it; Tab keeps a rectangle's width for its
-    /// height; Backspace in a height left empty goes back to the width; undo and redo close the box first, then undo or
+    /// what's typed (a dimension's value, or the shape at its size); Esc leaves it; Tab keeps what's typed for the next
+    /// (a rectangle's width for its height, a point's X for its Y, a line's length for its angle); Backspace in one left
+    /// empty goes back to the one before; undo and redo close the box first, then undo or
     /// redo. False for every other key, which is the box's, or (a chord it has no use for: save, the palette) the window's.
     /// </summary>
     public bool EntryKey(KeyEventArgs e)
@@ -369,10 +370,11 @@ public sealed partial class ModelView
     }
 
     /// <summary>
-    /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (the line's
-    /// length, the rectangle's width then its height, the circle's diameter, the arc's radius), shown beside the pointer,
-    /// and the text box takes the keys from there (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is
-    /// typed (25 mm, 1 in); + and − step a polygon's sides or a pattern's count. Those are keys of one character, so they
+    /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (before the
+    /// shape's first point, its X, then Y; the line's length, then angle; the rectangle's width then its height, the
+    /// circle's diameter, the arc's radius), shown beside the pointer, and the text box takes the keys from there
+    /// (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is typed (25 mm, 1 in); a minus starts a point's
+    /// X (left of the origin); + and − step a polygon's sides or a pattern's count. Those are keys of one character, so they
     /// act only where <paramref name="characters"/> says (the model focused, the Single-letter keys switch on, D1). Where
     /// they can't (the switch off), Tab with the view focused starts a size empty (<paramref name="tab"/>), so a size can
     /// always be typed; with the switch on, Tab is as it always was, moving the focus. A modal owner, ahead of the key table: false for any other key, for the table to look it up (a tool's
@@ -583,7 +585,7 @@ public sealed partial class ModelView
             // of the shape it draws.
             Session.Entry = new EntryBox(pointer, size.Text, false)
             {
-                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, size.Text), Problem = size.Problem,
+                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, sizing), Problem = size.Problem,
                 Warning = size.Problem is null ? SketchCommands.SizeWarning(s, sizing, _surroundings.Bed ? Math.Max(_surroundings.Printer.Width, _surroundings.Printer.Depth) : null) : null,
                 Offset = new System.Numerics.Vector2(18, 22), Caret = caret, Selection = selection,
             };

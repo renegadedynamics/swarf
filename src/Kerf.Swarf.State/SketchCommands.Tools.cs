@@ -87,8 +87,8 @@ public static partial class SketchCommands
             };
         }
 
-        var (shaped, inferred, _) = Shape(s, m, [.. clicks], snapping, tolerance);
-        var edited = AddHeld(s, m.Node, Admitted(s, m.Node, shaped, inferred), m.Held);
+        var (shaped, inferred, _, held) = Shape(s, m, [.. clicks], snapping, tolerance);
+        var edited = AddHeld(s, m.Node, Admitted(s, m.Node, shaped, inferred), held);
         return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = [], Held = [] } };
     }
 

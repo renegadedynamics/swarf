@@ -495,6 +495,14 @@ public static partial class SketchNodes
             {
                 var target = words[w++];
                 var (entity, part) = target.Split('.') is [var e, var pt] ? (e, pt) : (target, null);
+                if (IsAxis(entity))
+                {
+                    // Not yet (C20): a pattern's direction or centre is a line or a point of the drawing, the sketch's own
+                    // axes only for its constraints and dimensions.
+                    return (null, where($"{entity} is the sketch's own {(entity == XAxis ? "X" : "Y")} axis, which can't be a pattern's " +
+                                        $"{(word == "along" ? "direction" : "centre")} yet: draw a construction line along it and name that."));
+                }
+
                 Argument? reference = entity == Origin && part is null ? SketchFrame.Origin
                     : entity.Contains('/', StringComparison.Ordinal) || entity.Contains('[', StringComparison.Ordinal) ? DerivedArgument(entity, part, read.Geometry)
                     : read.Geometry.TryGetValue(entity, out var id) ? part is null ? new NodeReference(id)

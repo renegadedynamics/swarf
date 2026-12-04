@@ -20,7 +20,7 @@ public static partial class SketchCommands
     {
         bool In((double X, double Y) p) => p.X >= box.X0 && p.X <= box.X1 && p.Y >= box.Y0 && p.Y <= box.Y1;
         var caught = new List<string>();
-        foreach (var entity in view.Solution.Entities)
+        foreach (var entity in Core.Sketching.SketchGeometry.Drawn(view.Solution))
         {
             IReadOnlyList<Point2D> path = entity is SketchPoint point ? [point.Position] : SketchGeometry.Path(entity);
             var screen = path.Select(onScreen).ToList();

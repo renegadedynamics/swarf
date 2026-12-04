@@ -14,7 +14,7 @@ public sealed record MouseAction(string What, IReadOnlyList<string> Commands, st
 /// WCAG 2.1's success criterion 2.1.1). A test holds that every drag a preset can name is here, that every command named
 /// is one Swarf has and has a key of Swarf's own on every head and platform, and that what has none says why. The guide
 /// prints it. Picking, a box and the list under the pointer are the keyboard pointer's (pick by keys, piece B); placing a
-/// sketch's points is the known gap left, closed by piece D.
+/// sketch's points is the sketch pointer's and typed X and Y's (piece D), so no gap is left.
 /// </summary>
 public static class MouseByKeys
 {
@@ -42,7 +42,9 @@ public static class MouseByKeys
             Way: "from the keyboard pointer: the arrows move its other corner, Enter takes it (Shift+Enter adds, Ctrl+Enter toggles)"),
         new("List what's under the pointer (a long press; Alt and the wheel)", ["view.list-under"],
             Way: "at the keyboard pointer; Up and Down step through it, Enter picks"),
-        new("Place a sketch's points (a click)", [], Gap:
-            "a size can be typed (a figure, or Tab), and the keyboard pointer clicks on the sketch's plane, but not yet at an exact point: the sketch pointer and typed X and Y come next"),
+        new("Place a sketch's points (a click)", ["view.pointer", "view.pointer-jump"],
+            Way: "the keyboard pointer on the sketch's plane: the arrows move it over a grid whose step follows the zoom, J jumps to the sketch's points, " +
+                 "Enter clicks there, snapping as a click does; or type a shape's first point (a figure or a minus starts its X, Tab goes to its Y) " +
+                 "and Enter places it there, held by two dimensions from the origin, then its size (a line's length, Tab, its angle)"),
     ];
 }

@@ -36,7 +36,9 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
 /// <c>fix TARGET [at (x, y)]</c>. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
 /// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>arc-angle ARC</c>,
-/// <c>major-radius ELLIPSE</c>, <c>minor-radius ELLIPSE</c>. A
+/// <c>major-radius ELLIPSE</c>, <c>minor-radius ELLIPSE</c>. The sketch's own frame is named by its constraints and
+/// dimensions as its geometry is: <c>origin</c>, the point (0, 0), and (draft 37) <c>x-axis</c> and <c>y-axis</c>, lines
+/// through it that never move (<c>angle x-axis line1 = 30°</c>). A
 /// dimension may say where its value's label goes, placed by hand in sketch mode: <c>label (dx, dy)</c> before any
 /// value, how far the label is from the middle of what it measures (a circle's centre), in millimetres; without it the
 /// label goes beside what it measures. A model edge (an edge of the model seen on the sketch's plane: D11 of
@@ -232,7 +234,8 @@ public sealed partial class Drawing
     // count (horizontal1, horizontal2); the same every time the drawing is read, so a message keeps naming the same one.
     private static Dictionary<Line, string> Ids(IReadOnlyList<Line> lines)
     {
-        var used = lines.Where(l => Named(l.Kind)).Select(l => l.Words[0]).Append(SketchNodes.Origin).ToHashSet(StringComparer.Ordinal);
+        var used = lines.Where(l => Named(l.Kind)).Select(l => l.Words[0]).Concat([SketchNodes.Origin, SketchNodes.XAxis, SketchNodes.YAxis])
+                        .ToHashSet(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var ids = new Dictionary<Line, string>();
         foreach (var line in lines.Where(l => !Named(l.Kind)))
@@ -424,6 +427,9 @@ public sealed partial class Drawing
 
     /// <summary>Whether a constraint or dimension holds something to the sketch's origin (D11).</summary>
     public bool UsesOrigin => Lines.Any(l => !Entities.Contains(l.Kind) && l.Words.Any(SketchNodes.IsOrigin));
+
+    /// <summary>Whether a constraint or dimension holds something to one of the sketch's own axes (draft 37).</summary>
+    public bool UsesAxis(string axis) => Lines.Any(l => !Entities.Contains(l.Kind) && l.Words.Contains(axis));
 
     /// <summary>The names of the dimension nodes the drawing uses.</summary>
     public IReadOnlyList<string> DimensionNames =>
@@ -761,6 +767,15 @@ public sealed partial class Drawing
         {
             // The sketch's origin, as the solve is given it (SketchInput.Build): a point the solve never moves.
             code.Append('\n').Append(indent).Append("    ").Append($".Point(\"{SketchNodes.Origin}\", new Point2D(0.0, 0.0)).Reference(\"{SketchNodes.Origin}\")");
+        }
+
+        // Its own axes, likewise: lines through the origin that the solve never moves.
+        foreach (var (axis, end) in new[] { (SketchNodes.XAxis, "new Point2D(1.0, 0.0)"), (SketchNodes.YAxis, "new Point2D(0.0, 1.0)") })
+        {
+            if (UsesAxis(axis))
+            {
+                code.Append('\n').Append(indent).Append("    ").Append($".Line(\"{axis}\", new Point2D(0.0, 0.0), {end}).Reference(\"{axis}\")");
+            }
         }
 
         // A pattern or an offset (C20): its rule for SketchDerived, as the app gives it; and what is held to what it makes,

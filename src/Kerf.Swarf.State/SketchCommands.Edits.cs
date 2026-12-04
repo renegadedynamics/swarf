@@ -203,7 +203,7 @@ public static partial class SketchCommands
     {
         var words = ids.Distinct(StringComparer.Ordinal)
                        .Select(id => view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is { } c ? Held(c)
-                                   : view.Solution.Entities.Any(e => e.Id == id) ? id
+                                   : Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id) ? id
                                    : null)
                        .OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return words.Count == 0 ? "" : words.Count == 1 ? words[0] : $"{string.Join("; ", words.SkipLast(1))} and {words[^1]}";

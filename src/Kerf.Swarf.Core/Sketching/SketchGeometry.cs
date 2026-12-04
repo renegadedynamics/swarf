@@ -12,6 +12,14 @@ namespace Kerf.Swarf.Core.Sketching;
 /// </summary>
 public static class SketchGeometry
 {
+    /// <summary>
+    /// A solved sketch's geometry as the maker has it: everything but the sketch's own axes (draft 37), which the solve is
+    /// given as fixed lines through the origin only so its constraints and dimensions can name them, and which are never
+    /// drawn, snapped to, selected or grabbed as lines of the drawing.
+    /// </summary>
+    public static IReadOnlyList<SketchEntity> Drawn(SketchSolution solution) =>
+        solution.Entities.Any(e => SketchNodes.IsAxis(e.Id)) ? [.. solution.Entities.Where(e => !SketchNodes.IsAxis(e.Id))] : solution.Entities;
+
     /// <summary>The word for an entity's kind, as the drawing writes it: point, line, circle, arc, ellipse, spline (an
     /// elliptical arc, which only a model edge could be, "elliptical arc").</summary>
     public static string Kind(SketchEntity entity) => entity switch
