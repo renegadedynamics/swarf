@@ -357,6 +357,13 @@ public sealed partial class MainView
                     }
                 }
 
+                // A file of another kind is refused before anything is read or asked (an .stl for an Import STEP).
+                if (Store.State.Graph.Find(id)?.Node is { } kind && ImportFiles.OperationFor(chosen.Name) != kind.Operation)
+                {
+                    ShowMessage($"{chosen.Name} isn't a kind of file this node imports; import it as a new node instead. The file wasn't changed. (swarf.import-wrong-kind)");
+                    return;
+                }
+
                 var file = Importing.Brought(chosen.Name, local, data, DocumentFolder,
                                              embed: Store.State.Graph.Find(id)?.Node is { } node && Importing.FileOf(node) is { IsEmbedded: true } ? true : null);
                 var worked = await Task.Run(() => Importing.Read(file, Store.Registry));

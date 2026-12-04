@@ -44,7 +44,7 @@ An STL's numbers have no unit: the same file is a 2 mm pin or a 2 inch bracket. 
 times wrong, which you'd rather find now than at the slicer, so **every STL import asks**:
 
 > What unit is bracket.stl in? STL says none. Its largest side is 2 mm in millimetres, 51 mm in inches or 20 mm in
-> centimetres. About 2 mm across in millimetres, so likely inches (51 mm).
+> centimetres. Likely inches.
 
 Choose **Millimetres**, **Inches** or **Centimetres**, or **Cancel** to import nothing. The question gives the part's
 size in each, so check it against the part you expect. The first answer is Swarf's guess, and the question says why: the part's size read in the unit you chose last time, and if that is an unlikely

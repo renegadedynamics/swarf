@@ -5633,8 +5633,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   sure."), never a guess from the size, so the same file always reads the same way. *Built* (4 December 2026,
   `feat/stl-units`, draft 36):
   - **The question** is the banner's, as every question is: "What unit is part.stl in? STL says none. Its largest side
-    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. About 2 mm across in millimetres, so likely inches
-    (51 mm)." Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
+    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches." Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
     hides the other. Its answers are **Millimetres**, **Inches** and **Centimetres**, the guess
     first and in the accent (the first Tab reaches it, Enter takes it), then **Cancel**, which Esc gives and which
     imports nothing, said. It is heard with its answers, each answer's help the question. The answer is kept on the

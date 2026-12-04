@@ -178,17 +178,19 @@ public sealed class StlUnitsTests
     // ----- The guess an import offers first
 
     [Theory]
-    [InlineData(2, null, "in", "About 2 mm across in millimetres, so likely inches (51 mm).")]
-    [InlineData(120, null, "mm", "About 120 mm across in millimetres: a likely size.")]
-    [InlineData(120, "in", "mm", "About 3 m across in inches, so likely millimetres (120 mm).")]
-    [InlineData(4, "in", "in", "About 102 mm across in inches: a likely size.")]
-    [InlineData(2, "cm", "cm", "About 20 mm across in centimetres: a likely size.")]
-    [InlineData(0.05, null, "mm", "About 0.05 mm across in millimetres, and no unit offered makes it a usual size: check it.")]
-    [InlineData(5000, null, "mm", "About 5 m across in millimetres, and no unit offered makes it a usual size: check it.")]
-    [InlineData(60, "m", "mm", "About 60 mm across in millimetres: a likely size.")]
-    [InlineData(3, null, "mm", "About 3 mm across in millimetres: a likely size.")]
-    [InlineData(2.99, null, "in", "About 2.99 mm across in millimetres, so likely inches (76 mm).")]
-    [InlineData(2.996, null, "in", "About 3 mm across in millimetres, so likely inches (76 mm).")]
+    [InlineData(2, null, "in", "Likely inches.")]
+    [InlineData(120, null, "mm", "Likely millimetres.")]
+    [InlineData(120, "in", "mm", "Likely millimetres.")]
+    [InlineData(4, "in", "in", "Likely inches.")]
+    [InlineData(2, "cm", "cm", "Likely centimetres.")]
+    [InlineData(0.05, null, "mm", "No unit offered makes it a usual size (3 mm to a metre): check it.")]
+    [InlineData(5000, null, "mm", "No unit offered makes it a usual size (3 mm to a metre): check it.")]
+    [InlineData(60, "m", "mm", "Likely millimetres.")]
+    [InlineData(3, null, "mm", "Likely millimetres.")]
+    [InlineData(2.99, null, "in", "Likely inches.")]
+    [InlineData(2.996, null, "mm", "Likely millimetres.")]
+    [InlineData(1000.4, null, "mm", "Likely millimetres.")]
+    [InlineData(1050, null, "mm", "No unit offered makes it a usual size (3 mm to a metre): check it.")]
     public void The_guess_is_the_last_unit_where_the_part_is_a_likely_size_in_it_else_the_first_that_makes_it_one(double across, string? last, string key, string why)
     {
         var guess = MeshImport.Guess(across, last);
@@ -200,6 +202,7 @@ public sealed class StlUnitsTests
     [InlineData(30, "30 mm in millimetres, 762 mm in inches or 300 mm in centimetres")]
     [InlineData(2, "2 mm in millimetres, 51 mm in inches or 20 mm in centimetres")]
     [InlineData(0.05, "0.05 mm in millimetres, 1.27 mm in inches or 0.5 mm in centimetres")]
+    [InlineData(2.996, "3 mm in millimetres, 76 mm in inches or 30 mm in centimetres")]
     public void Every_reading_is_said_in_every_unit_asked(double across, string said) => Assert.Equal(said, MeshImport.SizesSaid(across));
 
     [Theory]

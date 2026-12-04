@@ -40,7 +40,8 @@ public static class MeshImport
     /// to a metre. Only the guess offered first reads them; nothing is ever read in a unit nobody chose.</summary>
     public const double LikelySmallest = 3, LikelyLargest = 1000;
 
-    /// <summary>The unit an STL import offers first, and why, in words that end a sentence.</summary>
+    /// <summary>The unit an STL import offers first, and why, in words that end a sentence; the question gives the size
+    /// in every unit before it (<see cref="SizesSaid"/>), so the reason doesn't say it again.</summary>
     public sealed record UnitGuess(string Key, string Why);
 
     /// <summary>
@@ -55,22 +56,22 @@ public static class MeshImport
     {
         var first = last is not null && Asked.Contains(last) ? last : "mm";
         double In(string key) => across * Units.First(u => u.Key == key).Millimetres;
-        static bool Likely(double mm) => mm is >= LikelySmallest and <= LikelyLargest;
-        var lastName = NameOf(first);
+        // Judged on the size as the question shows it, so a part shown as 3 mm is never called unlikely at 3 mm.
+        static bool Likely(double mm) => Shown(mm) is >= LikelySmallest and <= LikelyLargest;
         if (Likely(In(first)))
         {
-            return new UnitGuess(first, $"About {Across(In(first))} across in {lastName}: a likely size.");
+            return new UnitGuess(first, $"Likely {NameOf(first)}.");
         }
 
         foreach (var key in Asked.Where(k => k != first))
         {
             if (Likely(In(key)))
             {
-                return new UnitGuess(key, $"About {Across(In(first))} across in {lastName}, so likely {NameOf(key)} ({Across(In(key))}).");
+                return new UnitGuess(key, $"Likely {NameOf(key)}.");
             }
         }
 
-        return new UnitGuess(first, $"About {Across(In(first))} across in {lastName}, and no unit offered makes it a usual size: check it.");
+        return new UnitGuess(first, "No unit offered makes it a usual size (3 mm to a metre): check it.");
     }
 
     /// <summary>The part's largest side in each unit asked, so the maker sees every reading and not only the guess's:
@@ -84,14 +85,21 @@ public static class MeshImport
     /// <summary>A unit's name as a sentence has it: "inches".</summary>
     public static string NameOf(string key) => Units.First(u => u.Key == key).Name.ToLowerInvariant();
 
-    /// <summary>A size across, rounded as a maker says it: "2 mm", "51 mm", "7.6 m".</summary>
-    private static string Across(double mm) => mm switch
+    /// <summary>A size as the question shows it, in millimetres: to a tenth of a metre from a metre, a millimetre from 10 mm,
+    /// two places from 0.1 mm, three below. The guess is judged on this, so what is shown and what is judged agree.</summary>
+    private static double Shown(double mm) => mm switch
     {
-        >= 1000 => Invariant($"{mm / 1000:0.#} m"),
-        >= 10 => Invariant($"{mm:0} mm"),
-        // Two places below 10 mm, so a size at the edge of a likely one (3 mm) is never shown as on it.
-        >= 0.1 => Invariant($"{mm:0.##} mm"),
-        >= 0.0005 => Invariant($"{mm:0.###} mm"),
+        >= 1000 => Math.Round(mm / 1000, 1, MidpointRounding.AwayFromZero) * 1000,
+        >= 10 => Math.Round(mm, MidpointRounding.AwayFromZero),
+        >= 0.1 => Math.Round(mm, 2, MidpointRounding.AwayFromZero),
+        _ => Math.Round(mm, 3, MidpointRounding.AwayFromZero),
+    };
+
+    /// <summary>A size across, rounded as a maker says it (<see cref="Shown"/>): "2 mm", "51 mm", "7.6 m".</summary>
+    private static string Across(double mm) => Shown(mm) switch
+    {
+        >= 1000 and var m => Invariant($"{m / 1000:0.#} m"),
+        >= 0.0005 and var m => Invariant($"{m:0.###} mm"),
         _ => "less than 0.001 mm",
     };
 

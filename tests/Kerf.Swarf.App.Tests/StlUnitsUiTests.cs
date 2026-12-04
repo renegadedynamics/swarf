@@ -128,7 +128,7 @@ public sealed class StlUnitsUiTests
         _files.ToImport = ("tet.stl", null, Tetrahedron(10));
         var importing = await Asked(window, view);
         Assert.Contains("What unit is tet.stl in? STL says none. Its largest side is 10 mm in millimetres, 254 mm in inches or 100 mm in centimetres. " +
-                        "About 10 mm across in millimetres: a likely size.", Banners(view), StringComparison.Ordinal);
+                        "Likely millimetres.", Banners(view), StringComparison.Ordinal);
         // The units the owner named, the guess first and marked, then Cancel: the question is each answer's help.
         Assert.Equal(["Units.mm", "Units.in", "Units.cm", "Units.Cancel"], Answers(view).Select(b => b.Name));
         Assert.Equal(["Millimetres", "Inches", "Centimetres", "Cancel"], Answers(view).Select(b => b.Content as string));
@@ -149,7 +149,7 @@ public sealed class StlUnitsUiTests
         // The next import offers inches first: the last answer, and a likely size in it.
         _files.ToImport = ("tet2.stl", null, Tetrahedron(4));
         importing = await Asked(window, view);
-        Assert.Contains("About 102 mm across in inches: a likely size.", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("Its largest side is 4 mm in millimetres, 102 mm in inches or 40 mm in centimetres. Likely inches.", Banners(view), StringComparison.Ordinal);
         Assert.Equal("Units.in", Answers(view)[0].Name);
         Click(Find<Button>(view, "Units.cm"));
         await importing;
@@ -173,7 +173,7 @@ public sealed class StlUnitsUiTests
         var (window, view) = Open();
         _files.ToImport = ("pin.stl", null, Tetrahedron(2));
         var importing = await Asked(window, view);
-        Assert.Contains("About 2 mm across in millimetres, so likely inches (51 mm).", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("Its largest side is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches.", Banners(view), StringComparison.Ordinal);
         Assert.Equal("Units.in", Answers(view)[0].Name);
         // Millimetres taken all the same: the maker's answer, said as chosen, never warned as assumed.
         Click(Find<Button>(view, "Units.mm"));
@@ -351,7 +351,7 @@ public sealed class StlUnitsUiTests
         // 100 × 100 × 2: by its largest side a likely part in millimetres; by its smallest, it would look like inches.
         _files.ToImport = ("plate.stl", null, Box(100, 100, 2));
         var importing = await Asked(window, view);
-        Assert.Contains("About 100 mm across in millimetres: a likely size.", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("Its largest side is 100 mm in millimetres, 2.5 m in inches or 1 m in centimetres. Likely millimetres.", Banners(view), StringComparison.Ordinal);
         Assert.Equal("Units.mm", Answers(view)[0].Name);
         Click(Find<Button>(view, "Units.Cancel"));
         await importing;
@@ -366,7 +366,7 @@ public sealed class StlUnitsUiTests
         _preferences.Set(Importing.UnitsKey, "in");
         _files.ToImport = ("clip.stl", null, Box(30, 20, 10));
         var importing = await Asked(window, view);
-        Assert.Contains("Its largest side is 30 mm in millimetres, 762 mm in inches or 300 mm in centimetres. About 762 mm across in inches: a likely size.",
+        Assert.Contains("Its largest side is 30 mm in millimetres, 762 mm in inches or 300 mm in centimetres. Likely inches.",
                         Banners(view), StringComparison.Ordinal);
         Assert.Equal("Units.in", Answers(view)[0].Name);
         Click(Find<Button>(view, "Units.mm"));
@@ -471,6 +471,24 @@ public sealed class StlUnitsUiTests
         await Settle(window, view);
         Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
         Assert.Contains("bigger.stl wasn't taken: no unit was chosen for it.", Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_STL_chosen_for_a_node_of_another_kind_is_refused_before_anything_is_asked_or_remembered()
+    {
+        var (window, view) = Open();
+        var drawing = Node.Create(Core.Operations.BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded("plate.svg", Encoding.UTF8.GetBytes(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect width=\"20\" height=\"10\"/></svg>")))));
+        view.Store.Dispatch(s => Commands.Edit(s, Graph.Of(drawing), drawing.Id));
+        await Settle(window, view);
+        _files.ToImport = ("tet.stl", null, Tetrahedron(2));
+        await view.ChooseFileAgainAsync(drawing.Id);
+        await Settle(window, view);
+        Assert.Empty(Answers(view));
+        Assert.Contains("(swarf.import-wrong-kind)", Banners(view), StringComparison.Ordinal);
+        Assert.Null(_preferences.Get(Importing.UnitsKey));
+        Assert.Equal("plate.svg", Importing.FileOf(view.Store.State.Graph[drawing.Id])!.Name);
         window.Close();
     }
 }
