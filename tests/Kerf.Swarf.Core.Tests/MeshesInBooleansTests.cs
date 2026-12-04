@@ -310,6 +310,10 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         Assert.Same(Assert.IsType<PartValue>(first[cut.Id]).Part, Assert.IsType<PartValue>(edited[cut.Id]).Part);
         // And its warnings are the same each time: said by the node's work, kept with it.
         Assert.Equal(first[cut.Id].Warnings, edited[cut.Id].Warnings);
+
+        // Every taker of one mesh, whatever it is, is given the one part: so whatever is worked out from it is found again.
+        var value = Assert.IsType<MeshValue>(first[mesh.Id]);
+        Assert.Same(Assert.IsType<PartValue>(MeshTaken.Of(value, "\"part\"", "Cut")).Part, Assert.IsType<PartValue>(MeshTaken.Of(value, null, "Mirror")).Part);
     }
 
     [Fact]
