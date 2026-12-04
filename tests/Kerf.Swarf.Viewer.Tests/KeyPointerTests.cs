@@ -99,21 +99,20 @@ public sealed class KeyPointerTests
         Assert.Equal(ViewerSession.PointerStep, session.MoveKeyPointer(PointerWay.Left));
         Assert.Equal((x - 2 * ViewerSession.PointerStep, y), session.PointerAt);
 
-        // Held: repeats come quicker than PointerRepeat, and the step doubles every four, up to the fastest.
+        // Held: each repeat the host says is one, the step doubling every four, up to the fastest, whatever the platform's
+        // repeat interval (no clock is read).
         var steps = new List<double>();
         for (var i = 0; i < 20; i++)
         {
-            _time.Advance(TimeSpan.FromMilliseconds(30));
-            steps.Add(session.MoveKeyPointer(PointerWay.Down));
+            steps.Add(session.MoveKeyPointer(PointerWay.Down, repeat: i > 0));
         }
 
         Assert.Equal([8, 8, 8, 8, 16, 16, 16, 16, 32, 32, 32, 32, 64, 64, 64, 64, 64, 64, 64, 64], steps);
 
-        // Let go and pressed again, or another way: slow again.
-        _time.Advance(TimeSpan.FromSeconds(1));
+        // A fresh press, or a repeat another way (a held key changed without a key-up between), is slow again.
         Assert.Equal(ViewerSession.PointerStep, session.MoveKeyPointer(PointerWay.Down));
-        _time.Advance(TimeSpan.FromMilliseconds(30));
-        Assert.Equal(ViewerSession.PointerStep, session.MoveKeyPointer(PointerWay.Up));
+        session.MoveKeyPointer(PointerWay.Down, repeat: true);
+        Assert.Equal(ViewerSession.PointerStep, session.MoveKeyPointer(PointerWay.Up, repeat: true));
     }
 
     [Fact]

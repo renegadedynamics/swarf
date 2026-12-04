@@ -1678,11 +1678,6 @@ public sealed class Renderer
             DrawNotes(s, edge);
         }
 
-        if (s.Pointer is { } pointer)
-        {
-            DrawPointer(s, pointer);
-        }
-
         if (s.Problems is { } problems)
         {
             DrawProblemLabels(s, problems);
@@ -1736,6 +1731,12 @@ public sealed class Renderer
         if (s.Entry is { } entry)
         {
             DrawEntry(s, entry);
+        }
+
+        // Last, over every other overlay, so where the keyboard's focus is in the view is never hidden (WCAG 2.1's 2.4.7).
+        if (s.Pointer is { } pointer)
+        {
+            DrawPointer(s, pointer);
         }
 
         _gl.Disable(Gl.Blend);
