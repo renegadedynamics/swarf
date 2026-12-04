@@ -4033,6 +4033,7 @@ written inline in an argument.
   | Coincident (sketching) | I | — |
   | Parallel, perpendicular (sketching) | B, Shift+L | Shift+P, Shift+N; Spline has no key |
   | Midpoint, symmetric, fix (sketching) | Shift+M, Shift+Q, Shift+J | —; clearing measurements has no key in a sketch |
+  | A box from the keyboard pointer (the pointer's own keys; pick by keys, approved by the directing session, 4 December 2026) | W | B, which is Parallel's in a sketch, where the pointer works too |
 
   **Keys as in SOLIDWORKS**
 
@@ -4209,7 +4210,8 @@ written inline in an argument.
     face, an edge or a vertex (so a box, and the list under the pointer, whose L needs a pointer), where a selector typed in
     the inspector is the keyboard's way to choose an operation's edges and faces; and **placing a sketch's points**, where
     a size can be typed but where a shape starts is a click. **"Pick by keys"** closes them (the roadmap). The guide
-    prints the list.
+    prints the list. *Closed* (piece B, 4 December 2026): picking, a box and the list under the pointer, by the keyboard
+    pointer; placing a sketch's points is the gap left, for piece D.
   - **Pick by keys** (the design approved 4 December 2026; built in pieces A to E, the roadmap's "Pick by keys"). The
     owner's rulings (owner, 4 December 2026), *settled*:
     - **K** brings out **the keyboard pointer** and **Shift+K** opens **the list of faces, edges and vertices**, in the
@@ -4248,8 +4250,9 @@ written inline in an argument.
       nothing pickable (it would change meaning with a pixel's move, unseen); Space clicking (Alt+Space is the window's
       menu on Windows and GNOME, and Ctrl+Space is fixed, so a box couldn't be toggled); a new key for keeping the choice
       (one more to learn, and Done in choosing's bar is already a Tab away). *Built*: the spline's finish by a click by a key on its
-      last point again, through the app's own view (piece A); the status line's words and Enter's key are piece B's, as
-      the app gives the pointer its keys there.
+      last point again, through the app's own view (piece A); Enter's key and the status line's words (piece B: "Enter
+      clicks at the pointer; Esc, then Enter, keeps the choice", finishes the spline, opens the dimension, repeats the last
+      command or names the node, whichever Enter would do).
     - **Browsers' screen readers wait until after 1.0**: the browser head builds no accessibility tree (C26), and the only
       way is a hidden mirror of the list in the page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
 
@@ -4278,8 +4281,11 @@ written inline in an argument.
       keyboard alike: Up and Down step it (round), Home and End go to its ends, Enter picks the entry stepped to, as
       Onshape's Select other steps with its key.
     - **Esc's order** gains the pointer: a box by keys, then the list under the pointer, then the pointer, then (as before)
-      choosing, sketch mode, the picks and focus. Tab is never the pointer's: it leaves the view, and the pointer goes with
-      the focus, so it never traps the keyboard (WCAG 2.1's 2.1.2).
+      choosing, sketch mode, the picks and focus. Tab is never the pointer's: it leaves the view, so it never traps the
+      keyboard (WCAG 2.1's 2.1.2). *Changed* (piece B, 4 December 2026, *proposed*): **the pointer stays out when the focus
+      leaves the view, and its keys act only with the 3D view itself focused** (elsewhere the arrows are the graph's, a
+      list's or a box's, as always), so its commands in the palette, which take the focus for a moment, find it still out
+      (with Single-letter keys off they are its only way in); Esc or K puts it away.
     - **The list of faces, edges and vertices** (piece C): real list rows (`ListRow`) beside the view, by node and body,
       each in measured words, a face folding open to its edges and an edge to its faces; the row with the focus is the
       view's hover; Enter picks it alone and Space adds or takes it away, through the view's one pick handler.
@@ -4311,6 +4317,20 @@ written inline in an argument.
     *Done* (piece A, `feat/pick-by-keys`, 4 December 2026): the session's pointer (`ViewerSession.Pointer.cs`), its
     crosshair drawn by the shared renderer (so the browser draws it too), the click and box by keys through the mouse's
     own, J, and the list under the pointer's steps; nothing in the app yet, so `MouseByKeys` keeps its gaps until piece B.
+
+    *Done* (piece B, `feat/pick-by-keys-b`, 4 December 2026): **K** (`view.pointer`, "Pick with the keyboard" in the palette)
+    and the pointer's own keys as rows of the **keyboard pointer** context (`KeyContext.Pointer`, `"pointer"` in the files,
+    "the keyboard pointer" on the keys page; **B** `view.pointer-box`, **J** `view.pointer-jump`, each a palette command
+    saying why not while the pointer is away); **as in Onshape, W** for the box, Swarf's own B given away to the set's
+    Parallel by the rule that a key of Swarf's own in the pointer's context gives way to a set's key in any context active
+    with it (`KeyTable.Worked`); the arrows and Enter fixed there. The window's modal owner (`ModelView.PointerKey`, ahead
+    of Enter's pending owners): the plain arrows, a held key's repeats counted by the window (a key-down with no key-up
+    between); Enter with Shift, Alt, Ctrl or Cmd as a click with them; the list under the pointer's Up, Down, Home, End and
+    Enter, for the mouse's maker too, with the 3D view focused. Esc's order as above. The status line's words, and the
+    hover moved by a key heard once where it lands (`ModelView.PointerSaid`, through the announcer), a jump never heard for
+    the places it passed over. `MouseByKeys` names the pointer's commands for picking, a box and the list. The sweep
+    (`KeyPointerKeysTests`) over every set, head and platform, and the pointer's rows pressed on the UK, German and French
+    layouts. Elements are said by kind and number ("face 3") until piece C's measured words.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
     focus; every command whose keys are all of one character is in the palette.
   - **The physical keys with three layouts**: UK, German and French written out as Windows gives them (Key, what a plain
@@ -5188,7 +5208,10 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   the palette's highlighted result is (a hover moved by the mouse is still never said), and the view's description
   gains the keyboard pointer's state and what's under it. The elements are reached by **the list of faces, edges and
   vertices** (real list rows, which a screen reader reads on every desktop platform, Linux included) rather than by
-  children of the view's own peer, which Avalonia 12.1.6 can't give the platform's focus (C15's "Pick by keys").
+  children of the view's own peer, which Avalonia 12.1.6 can't give the platform's focus (C15's "Pick by keys"). *Built* (piece B,
+  4 December 2026): what a hover moved by a key lands on is said once, politely ("Pointer on face 3", "Box from the keyboard
+  pointer: what it crosses", "face 3, 2 of 4 under the pointer"), only after the key has done its work, so a jump is never
+  heard for a place it passed over; the view's description carries the status line's words for the pointer.
 - **What each platform does with it** (read from Avalonia 12.1.6's bridges, not heard): Windows raises a live region's
   change as the announcer's name changes, and a list's and a row's selection changes; the Mac's bridge passes the
   announcer's live setting and name changes, and a selection's, to the system; Linux's passes names, values, states and

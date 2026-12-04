@@ -398,7 +398,7 @@ public sealed partial class MainView
                 Description: "A crosshair in the view that the arrows move: Enter clicks where it is (Shift+Enter adds), as the mouse's click does, " +
                              "and what's under it is named on the status line. A box starts from it, and the list of what's under it opens at it. " +
                              "Esc puts it away, and the arrows turn the view again.", Command: "view.pointer"),
-            new("Draw a box from the keyboard pointer", "Select", Icons.Search, Model.PointerBox,
+            new("Box from the keyboard pointer", "Select", Icons.Search, Model.PointerBox,
                 Description: "Its first corner where the keyboard pointer is; the arrows move the other. Enter takes what's wholly inside it (drawn left to right) " +
                              "or what it crosses (right to left), as a dragged box does; Shift+Enter adds, Ctrl+Enter toggles; Esc drops it.", Command: "view.pointer-box")
             {

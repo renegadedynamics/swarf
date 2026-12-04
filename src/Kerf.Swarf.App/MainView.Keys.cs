@@ -738,7 +738,11 @@ public sealed partial class MainView
     // choosing, then sketch mode, then a handle taken, then the picks, then several selected, then focus.
     private bool StepBack()
     {
-        if (Model.Session.StackOpen)
+        if (Model.Session.KeyBoxing && Model.PointerStepBack())
+        {
+            // A box by keys dropped first (pick by keys: Esc's order, C15).
+        }
+        else if (Model.Session.StackOpen)
         {
             Model.Session.CloseStack();
         }
