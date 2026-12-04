@@ -298,6 +298,13 @@ public static partial class Measuring
                 return Measurement.Cannot(Title(picks, of), $"{Name(p)} isn't on {of}'s shape as it is now: pick again.");
             }
 
+            // A pick Kerf can't bound even loosely (a face reaching the whole space, C32) has no length, area or distance to
+            // trust: refused, saying why, never a figure of 1e100.
+            if (Boxes.Enclosure(found) is { IsKnown: false } unknown)
+            {
+                return Measurement.Cannot(Title(picks, of), $"{Name(p)} can't be measured: {unknown.Said}");
+            }
+
             shapes.Add((found, p));
         }
 
@@ -850,9 +857,10 @@ public static partial class Measuring
 
         // Through the box seam (C32): where Kerf can't bound a pick, the box round them is said unknown, never a figure.
         var boxes = picks.Select(p => Boxes.Of(p.Shape)).ToList();
-        if (boxes.FirstOrDefault(b => !b.IsKnown) is { IsKnown: false } unknown)
+        // Found by index: a Boxed's default is an unknown box, so FirstOrDefault can't tell none from one.
+        if (boxes.FindIndex(b => !b.IsKnown) is var at && at >= 0)
         {
-            readings.Add(new Reading("The box round them", [], $"unknown: {unknown.Said}"));
+            readings.Add(new Reading("The box round them", [], $"unknown: {boxes[at].Said}"));
         }
         else if (boxes.Aggregate(BoundingBox.Empty, (b, p) => b.Union(p.Box)) is { IsEmpty: false } box)
         {

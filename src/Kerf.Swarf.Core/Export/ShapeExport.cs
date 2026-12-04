@@ -657,8 +657,9 @@ public static class ShapeExport
     private static bool SetDown(ExportTarget target) => target.Bodies.All(b => Boxes.Of(b.Solid).IsKnown);
 
     // Why a body can't be set down by its box: the first one's own words, and Kerf's where it gave them.
+    // (Not FirstOrDefault: a Boxed's default is an unknown box, so it can't tell none from one.)
     private static string NotBounded(ExportTarget target) =>
-        target.Bodies.Select(b => Boxes.Of(b.Solid)).FirstOrDefault(b => !b.IsKnown) is { IsKnown: false } unknown ? unknown.Said : Boxes.Words + ".";
+        target.Bodies.Select(b => Boxes.Of(b.Solid)).Where(b => !b.IsKnown).Select(b => b.Said).FirstOrDefault() ?? Boxes.Words + ".";
 
     private static Notice NotSetDownByBox(string what, ExportTarget target) =>
         new(Boxes.Code, $"{what} was turned for printing and set down on the bed by its mesh's lowest point alone: {NotBounded(target)}")

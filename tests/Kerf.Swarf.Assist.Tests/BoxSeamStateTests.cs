@@ -88,7 +88,7 @@ public sealed class BoxSeamStateTests
         var (s, node, _) = await WithBowl();
         var tools = new AssistantTools(new Fixed(s));
         var described = await tools.Describe(node.Name!, Token);
-        Assert.Contains($"where it lies unknown ({Boxes.Words})", described, StringComparison.Ordinal);
+        Assert.Contains($"where it lies unknown ({Boxes.Words}. Kerf: ", described, StringComparison.Ordinal);
         Assert.DoesNotContain("E+", described, StringComparison.Ordinal);
         Assert.Contains(Boxes.Words, described, StringComparison.Ordinal); // and the node's warning
 
