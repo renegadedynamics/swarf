@@ -195,7 +195,7 @@ public static class PrintFace
         // isn't turned onto the face, as where it lies on the bed then can't be known; said, never a figure 1e100 below it.
         if (Above(shape, found) is not { } above)
         {
-            return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {Boxes.Words}." };
+            return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {Boxes.Of(shape).Said}" };
         }
 
         return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = above };
@@ -445,9 +445,9 @@ public static class PrintFace
         {
             // The part's size sets how near is near (C32): where Kerf can't bound it, the face can't be confirmed by it, and
             // is in doubt, never confirmed against a tolerance of 3e98.
-            if (!Boxes.Of(shape).TryGet(out var box))
+            if (Boxes.Of(shape) is var boxed && !boxed.TryGet(out var box))
             {
-                return (default, $"The face chosen for the bed can't be confirmed: {Boxes.Words}.");
+                return (default, $"The face chosen for the bed can't be confirmed: {boxed.Said}");
             }
 
             var diagonal = box.Min.DistanceTo(box.Max);

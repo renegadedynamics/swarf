@@ -1355,7 +1355,10 @@ public static class SketchDerived
             SketchConstraintKind.Angle => v is { } a ? s.Angle(id, r[0], r[1], a) : s.Angle(id, r[0], r[1]),
             SketchConstraintKind.Sweep => v is { } w ? s.Sweep(id, r[0], w) : s.Sweep(id, r[0]),
             SketchConstraintKind.MajorRadius => v is { } m ? s.MajorRadius(id, r[0], m) : s.MajorRadius(id, r[0]),
-            _ => v is { } n ? s.MinorRadius(id, r[0], n) : s.MinorRadius(id, r[0]),
+            SketchConstraintKind.MinorRadius => v is { } n ? s.MinorRadius(id, r[0], n) : s.MinorRadius(id, r[0]),
+            // A kind Swarf doesn't add (Kerf 0.10.0-offline.19's copies, Translated, Rotated and Offset, until request 36's
+            // lane), refused by name rather than added again as another kind.
+            _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't be derived from yet."),
         };
     }
 

@@ -30,7 +30,9 @@ public sealed class BoxSeamReadersTests
         Assert.Null(Boxes.Of(bowl).Known);
         var refused = Assert.Throws<Refused>(() => Boxes.Of(bowl).Box);
         Assert.Equal(Boxes.Code, refused.Code);
-        Assert.Equal(Boxes.Words + ".", refused.Said);
+        // Swarf's words, saying what is known, and Kerf's reason after (from Kerf 0.10.0-offline.19).
+        Assert.Equal(Boxes.Of(bowl).Said, refused.Said);
+        Assert.StartsWith(Boxes.Words + ". Kerf: The box may be larger than the shape", refused.Said, StringComparison.Ordinal);
 
         // A part Kerf bounds is its box, to the bit.
         Part box = new Box(10, 20, 30);
@@ -97,15 +99,38 @@ public sealed class BoxSeamReadersTests
         Assert.True(Boxes.Loose(face).TryGet(out var loose));
         Assert.Equal(tight, loose);
         Assert.Null(Boxes.Loose(face).Fallback);
+        // Said for what it is: a box larger than the part by an amount Kerf doesn't know, with Kerf's reason.
+        Assert.Equal(Boxes.CoarseWords, boxed.Words);
+        Assert.StartsWith(Boxes.CoarseWords + ". Kerf: ", Assert.Throws<Refused>(() => boxed.Box).Said, StringComparison.Ordinal);
+        // An enclosure is had: a hole through it reaches as far as the loose box's diagonal, and the view meshes it by that
+        // box, not by its edges' extent.
+        Assert.True(Boxes.Enclosure(face).TryGet(out var enclosure));
+        Assert.Equal(loose, enclosure);
+        Assert.Equal(loose.Diagonal + 1, Holes.ThroughDepth(new Part(face)));
+        Assert.True(Boxes.ViewTolerances(face).Known);
         // A box Kerf bounds says nothing.
         Assert.Null(Boxes.Of(new Box(10, 20, 30)).Fallback);
+        Assert.Equal("", Boxes.Of(new Box(10, 20, 30)).Said);
     }
 
     [Fact]
     public void A_hole_through_a_part_Kerf_cant_bound_is_refused_never_3e100_long()
     {
+        // Not even an enclosure: the bowl's loose box is the whole space too.
         var refused = Assert.Throws<Refused>(() => Holes.ThroughDepth(Bowl()));
         Assert.Equal(Boxes.Code, refused.Code);
+        Assert.False(Boxes.Enclosure(Bowl()).IsKnown);
+    }
+
+    [Fact]
+    public void Kerfs_box_fallback_on_a_result_is_said_in_Swarfs_words()
+    {
+        var fallback = Boxes.Of(Bowl()).Fallback;
+        Assert.NotNull(fallback);
+        var said = Assert.Single(KerfWarnings.Said([fallback], "measure", "part"));
+        Assert.Equal("measurement.box-fallback", said.Code);
+        Assert.StartsWith("Kerf couldn't bound a face of the part closely", said.Message, StringComparison.Ordinal);
+        Assert.Equal(fallback.Message, said.Detail);
     }
 
     [Fact]

@@ -2318,15 +2318,16 @@ public sealed class FileCompatibilityTests
         return results;
     }
 
-    private static double[] Bounds(ModelShape shape)
+    // Read as Swarf reads it, through the box seam (C32): a box Kerf can't give, or gives only coarser than asked, is
+    // recorded as unknown, never as Kerf's ±1e100 or its coarser figure.
+    private static object Bounds(ModelShape shape)
     {
         if (shape.Faces().Count == 0 && shape.Edges().Count == 0)
         {
-            return []; // an empty shape has no bounds
+            return Array.Empty<double>(); // an empty shape has no bounds
         }
 
-        var b = shape.Bounds();
-        return [b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z];
+        return Boxes.Of(shape).TryGet(out var b) ? new[] { b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z } : "unknown";
     }
 
     private static string Write(Dictionary<string, Dictionary<string, JsonElement>> results) =>
@@ -2349,6 +2350,7 @@ public sealed class FileCompatibilityTests
             var same = key switch
             {
                 "volume" or "area" or "number" => Close(a.GetDouble(), b.GetDouble(), absolute: 0),
+                "bounds" when a.ValueKind != JsonValueKind.Array || b.ValueKind != JsonValueKind.Array => a.GetRawText() == b.GetRawText(), // unknown
                 "bounds" or "vector" or "pixels" or "size" => a.GetArrayLength() == b.GetArrayLength() &&
                                         a.EnumerateArray().Zip(b.EnumerateArray()).All(p => Close(p.First.GetDouble(), p.Second.GetDouble(), absolute: 1e-6)),
                 "warnings" or "bodies" => a.EnumerateArray().Select(w => w.GetString()).SequenceEqual(b.EnumerateArray().Select(w => w.GetString())), // by code, in order

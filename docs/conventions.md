@@ -481,7 +481,14 @@ no size, and says nothing (Swarf's request 66).
   and carries Kerf's words as its detail (and any face Kerf names as where): Kerf's warning gives way to it, not it to
   Kerf's, as Swarf's words say what is unknown and what to do, and Kerf's what fell back. The node's warning still reads
   the loose box alone, so a part whose tight box alone fell back is said by each reader that needs the size, not on its
-  node. Request 66's second half (Kerf's own meshing defaults from such a box) is unanswered: the seam's own stay.
+  node: every refusal and every "unknown" gives that box's own words and Kerf's reason (`Boxed.Said`). The words say
+  what is known: "its box isn't finite" (`Boxes.Words`), or "only by a box larger than it" (`Boxes.CoarseWords`).
+  **An enclosure is not a size:** a reader that needs only a box holding the part (a through hole's reach, how far a
+  search goes, a viewing fineness) takes `Boxes.Enclosure` (Kerf's loose box), so it works where only the tight box
+  fell back, and refuses only where even that isn't finite. **A part whose loose box isn't finite has no figure to
+  trust:** its volume and area are never confirmed, said "not confirmed: Kerf can't bound this part"
+  (`Volumes.Figure.Unbounded`), wherever they are shown or decided by. Request 66's second half (Kerf's own meshing
+  defaults from such a box) is unanswered: the seam's own stay.
 
 ## The sheet
 

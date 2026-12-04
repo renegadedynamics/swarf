@@ -61,7 +61,9 @@ public sealed class BoxSeamStateTests
         var wayUp = PrintFace.Of(put, node.Id, bowl);
         Assert.False(wayUp.Turned);
         // Refused by the first reader of the part's box on the way (confirming the face by how the part lies from it).
-        Assert.EndsWith($": {Boxes.Words}.", wayUp.Doubt, StringComparison.Ordinal);
+        // In Swarf's words, saying what is known, and Kerf's reason after (Kerf 0.10.0-offline.19 gives one).
+        Assert.EndsWith($": {Boxes.Of(bowl).Said}", wayUp.Doubt, StringComparison.Ordinal);
+        Assert.Contains($"{Boxes.Words}. Kerf: The box may be larger than the shape", wayUp.Doubt, StringComparison.Ordinal);
         var text = PrintChecks.Text(PrintChecks.Run(put, Printer.Default, cancellationToken: Token), id => id.Value);
         Assert.DoesNotContain("E+", text, StringComparison.Ordinal); // no 1E+100 mm below it, no figure of the box
         Assert.Contains(Boxes.Words, text, StringComparison.Ordinal);
@@ -119,7 +121,7 @@ public sealed class BoxSeamStateTests
         var both = Commands.WithResults(s with { Graph = graph }, graph, results, evaluating: false);
         var placed = Commands.AddPlacement(both, Registry.Default, new PlacedPick(other.Id, Kerf.Swarf.Core.Selection.SelectorSteps.Numbered([0]), null),
                                            new PlacedPick(node.Id, rules[0], null, 0), "against");
-        Assert.Equal($"Bowl can't be placed by a face: {Boxes.Words}.", placed.Refusal);
+        Assert.StartsWith($"Bowl can't be placed by a face: {Boxes.Words}. Kerf: ", placed.Refusal, StringComparison.Ordinal);
         Assert.Same(graph, placed.Graph);
     }
 

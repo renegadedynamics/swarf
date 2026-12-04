@@ -111,6 +111,18 @@ public sealed class ShapingTests
         Assert.IsType<PartValue>(outwards);
         var said = Assert.Single(outwards.Warnings, w => w.Code == Boxes.Code);
         Assert.Null(said.Detail);
+        Assert.Equal(Boxes.Words + ".", said.Message);
+        // Its volume and area are no figures to trust: never confirmed, and said so, wherever they are shown.
+        var part = ((PartValue)outwards).Part;
+        foreach (var figure in new[] { Volumes.Of(part), Volumes.AreaOf(part) })
+        {
+            Assert.True(figure.Unbounded);
+            Assert.False(figure.Confirmed);
+            Assert.EndsWith($" (not confirmed: {Boxes.Unconfirmed})", figure.Said("a figure"), StringComparison.Ordinal);
+        }
+
+        // A part Kerf bounds is measured as ever.
+        Assert.False(Volumes.Of(new Box(10, 10, 10)).Unbounded);
         Assert.Equal("modeling.thicken-failed", Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 2, "in"))).Code);
     }
 

@@ -113,10 +113,14 @@ mesh (request 38, decisions 3800 to 3809). Swarf compiled unchanged, with no war
   request 66's first half, and the seam reads it (C32, amended): Kerf's box is read as a result, a box Kerf says fell
   back is unknown whether it is the whole space or, for the tight box, the face's loose one, and the node's
   `swarf.box-unknown` carries Kerf's words as its detail. Read through `Bounds()`, Kerf's warning would have landed on
-  whichever node or surface first asked for a part's box (they are kept), and on none after. Swarf's words now say "a
-  damaged face, or one Kerf can't work out everywhere".*
+  whichever node or surface first asked for a part's box (they are kept), and on none after. Swarf's words now say what
+  is known: "its box isn't finite", or, where only the tight box fell back, "only by a box larger than it", with Kerf's
+  reason wherever a box is refused or said unknown (the inspector, Measure, placing, the bed's face, exports). A reader
+  that needs only an enclosure (a through hole's reach, how far a nut trap's or a thread's search goes) takes the loose
+  box (`Boxes.Enclosure`), so it works where only the tight box fell back. Kerf's `measurement.box-fallback` has Swarf's
+  words where it comes on a result. The kept files record a box as the seam reads it, "unknown" where it is.*
 - *Valid parts' boxes hold, and grow by no more than the edges' tolerance: written again from this build, the kept files'
-  only moves are boxes, by a last bit (about 1e-15), or by 1e-7 on seven sides of filleted and shelled parts and the
+  only moves are boxes, by a last bit (about 1e-15), or by 1e-7 on ten sides of filleted and shelled parts and the
   imported filleted plate, where the tight box now cuts a side back to the face's edges only where that is proved. No
   volume, area, count, error or warning moved. Shapes Swarf makes, probed on offline.18 and offline.19 (the turned bowl
   and a turned spline, a quarter turn, a sphere, a torus, a filleted box, a sphere cut by a box, a cone, and each of
@@ -125,7 +129,9 @@ mesh (request 38, decisions 3800 to 3809). Swarf compiled unchanged, with no war
 - *One part now says what it didn't: a cone that comes to a point, its side thickened outwards, is a "solid" whose faces
   reach the whole space (3.7e102 mm³), on both versions, with no word from Kerf (request 68). On offline.18 its loose
   box was finite, so its node said nothing and its volume was shown; its loose box is now the whole space, so the node
-  warns `swarf.box-unknown`, as Kerf's geometry reaches infinity and Kerf says nothing.*
+  warns `swarf.box-unknown`, as Kerf's geometry reaches infinity and Kerf says nothing, and its volume and area are
+  shown "not confirmed: Kerf can't bound this part" (as every part's whose loose box isn't finite) wherever they are
+  shown: the inspector, Measure and the assistants.*
 - *Meshes: Kerf measures a mesh-only face by its triangles (a closed STL's volume 6000 where it was 0, its centre where it
   threw, an open one's volume and centre throw `mesh.open`, its box the triangles' exactly where it was 1e-7 larger).
   Swarf already measured meshes by its own triangles (the inspector, Measure, the print checks, Check fit, exports), so

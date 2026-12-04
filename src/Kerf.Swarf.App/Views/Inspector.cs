@@ -813,7 +813,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
-                _properties.Children.Add(Property("Size", Boxes.Of(k).Known is not { } b ? $"unknown: {Boxes.Words}"
+                _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {boxed.Said}"
                                                       : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
@@ -1103,9 +1103,11 @@ public sealed partial class Inspector : UserControl
             _properties.Children.Add(warned);
         }
 
-        // A box Kerf can't bound (a damaged face's, the whole space) is no size: said, never shown as a figure.
+        // A box Kerf can't bound (the whole space, or a tight box that fell back to a coarser one) is no size: said, with
+        // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part
+        // whose tight box alone fell back is said here.
         _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Max.X - size.Min.X, size.Max.Y - size.Min.Y, size.Max.Z - size.Min.Z)
-                                                  : "unknown")); // the node's warning says why
+                                                  : $"unknown: {b.Said}"));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;

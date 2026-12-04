@@ -29,7 +29,6 @@ public sealed class BoxSeamTests
     private static readonly Dictionary<(string File, string Name), (int Count, string Why)> Allowed = new()
     {
         [("Boxes.cs", "checked")] = (1, "the seam itself: a shape's box as Kerf's result, which says where it fell back, for a shape's box and its edges' for a viewing fineness where the shape's is unknown"),
-        [("Boxes.cs", "kernel")] = (1, "the seam itself: a shape of nothing but triangles boxed by them, as Kerf.Modeling's Bounds() does"),
         [("Boxes.cs", "picture")] = (1, "the seam's picture options, Kerf's own where the shape's loose box is known"),
         [("SketchFaces.cs", "defaults")] = (1, "exported code, a sketch's flat face's triangles for a point inside it: a flat face Kerf always bounds, and the seam's mesh isn't in the exported code"),
     };
