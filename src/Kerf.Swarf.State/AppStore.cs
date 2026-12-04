@@ -1174,7 +1174,7 @@ public sealed class AppStore
         return said ?? results;
     }
 
-    private const string EvaluatorFailed = "swarf.evaluator-failed";
+    private const string EvaluatorFailed = Core.Values.FaultCodes.EvaluatorFailed;
 
     /// <summary>What a function's body says previewed with a call the graph's run doesn't reach (C14).</summary>
     public const string CallNotReached = "swarf.call-not-reached";
