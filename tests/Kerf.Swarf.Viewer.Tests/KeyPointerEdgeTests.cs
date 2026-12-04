@@ -690,4 +690,42 @@ public sealed class KeyPointerEdgeTests
         Assert.Equal(3, clicks);
         Assert.Equal(0, doubles);
     }
+
+    [Fact]
+    public void A_jump_changes_the_hover_once_for_where_it_lands_never_for_the_places_it_passes_over()
+    {
+        var s = Made();
+        s.SetToolbar([new ToolbarItem("fillet", "Fillet"), new ToolbarItem("chamfer", "Chamfer")], new Vector3(0, 0, 5));
+        s.ShowKeyPointer();
+        var changes = 0;
+        s.HoverChanged += _ => changes++;
+        for (var i = 0; i < 20 && s.JumpToNext() is not null; i++)
+        {
+            Assert.InRange(changes, 0, 1);
+            changes = 0;
+        }
+    }
+
+    [Fact]
+    public void A_box_by_keys_ended_with_the_platforms_menu_click_takes_nothing_and_stays()
+    {
+        var s = Made();
+        var boxes = 0;
+        s.BoxPicked += (_, _) => boxes++;
+        s.PointerMove(60, 60);
+        s.ShowKeyPointer();
+        Assert.True(s.StartKeyBox());
+        for (var i = 0; i < 20; i++)
+        {
+            s.MoveKeyPointer(PointerWay.Right);
+            s.MoveKeyPointer(PointerWay.Down);
+        }
+
+        Assert.False(s.EndKeyBox(Modifiers.Menu));
+        Assert.False(s.KeyClick(Modifiers.Menu));
+        Assert.Equal(0, boxes);
+        Assert.True(s.KeyBoxing);
+        Assert.True(s.EndKeyBox());
+        Assert.Equal(1, boxes);
+    }
 }

@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
@@ -20,6 +21,9 @@ namespace Kerf.Swarf.App;
 public sealed partial class MainView : UserControl
 {
     private readonly Palette _palette;
+
+    // The window's clock: the view's, a test's own where it gives one, for telling a held key's repeat from a fresh press.
+    private readonly TimeProvider _clock;
     private readonly GraphPanel _graph;
     private readonly Inspector _inspector;
 
@@ -56,9 +60,27 @@ public sealed partial class MainView : UserControl
         Model = new ModelView(store, time);
         _names = new KeyNames(() => _keys, _labels);
         Model.Keys = _names;
+        // What Enter would do were the keyboard pointer not out, for its status line's "Esc, then Enter, …" (C15).
+        Model.EnterWithoutPointer = EnterWithoutPointer;
+        _clock = time ?? TimeProvider.System;
         _palette = new Palette(PaletteItems, () => Preferences);
+        Model.OwnerOf = e => _palette.IsOpen && _palette.Owns(e) ? _palette.Opener : null;
+        Model.IsMac = () => Platform == KeyPlatform.Mac;
         ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
-        _palette.Done += () => _graph!.Focus();
+        // The focus back where it was as the palette opened, as a dialog gives it back to its opener (the keyboard pointer's
+        // view among them), unless the command chosen moved it on purpose; the graph where the opener has gone.
+        _palette.Done += () =>
+        {
+            if (!_palette.MovedFocus)
+            {
+                // The opener gone, hidden or disabled meanwhile, or refusing the focus: the graph, as before.
+                if (!(_palette.Opener is Visual { IsEffectivelyVisible: true } opener && TopLevel.GetTopLevel(opener) is not null &&
+                      opener is InputElement { Focusable: true, IsEffectivelyEnabled: true } input && input.Focus()))
+                {
+                    _graph!.Focus();
+                }
+            }
+        };
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>
         {
@@ -394,6 +416,7 @@ public sealed partial class MainView : UserControl
 
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {
+        _held.Remove(e.Key);
         Model.KeyHeld(e, down: false);
         DragKeys(e, down: false);
     });

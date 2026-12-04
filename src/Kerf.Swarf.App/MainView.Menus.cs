@@ -424,6 +424,12 @@ public sealed partial class MainView
     private bool MenuForFocus()
     {
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        // With the keyboard pointer out, the menu is what's under it, at it, as a right-click there would open it.
+        if (focused is Visual p && Model.IsViewer(p) && Model.MenuAtPointer())
+        {
+            return true;
+        }
+
         if (focused is Visual v && Model.IsViewer(v))
         {
             var kind = Store.State.Sketching is not null ? ViewMenuKind.Sketch : PicksPanel.Read(Store.State).Picks is not null || PicksPanel.ReadPair(Store.State).Pair is not null ? ViewMenuKind.Picks

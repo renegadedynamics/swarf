@@ -77,6 +77,19 @@ public sealed partial class MainView
         : s.Sketching is { Clicks.Count: > 0 } ? "Finish the shape being drawn, or drop it with Esc, first: Repeat waits until nothing is pending."
         : null;
 
+    // What Enter does where the keyboard pointer isn't out, in Enter's own order (C15's owners of Enter, D7), in words after
+    // "Esc, then Enter": keeps the choice, finishes the spline, opens the dimension, repeats the last command, names the node.
+    private string? EnterWithoutPointer()
+    {
+        var s = Store.State;
+        return s.Choosing is not null ? "keeps the choice"
+            : SketchCommands.DrawingSpline(s) ? "finishes the spline (so does Enter on its last point again)"
+            : s.Sketching is not null && Model.DimensionSelected ? "opens the dimension"
+            : s.Sketching is null && _lastMade is { } last && RepeatUnavailable(s) is null ? $"repeats {last.Title}"
+            : s.Sketching is null && s.SelectedNode is not null ? "names the node"
+            : null;
+    }
+
     // Starts the last command that made or edited again, afresh on the selection there is now, asking what it always asks;
     // where it can't be done now, its own reason is said.
     private void Repeat()

@@ -109,6 +109,7 @@ public static class KeyGuide
     {
         KeyContext.View => "The view",
         KeyContext.Sketching => "Sketch mode",
+        KeyContext.Pointer => "The keyboard pointer",
         _ => "Everywhere",
     };
 

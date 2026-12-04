@@ -527,7 +527,7 @@ public sealed class KeysPage : UserControl
 
         var table = _table().WithSet(set);
         var parts = new List<string>();
-        foreach (var context in new[] { KeyContext.Everywhere, KeyContext.View, KeyContext.Sketching })
+        foreach (var context in new[] { KeyContext.Everywhere, KeyContext.View, KeyContext.Sketching, KeyContext.Pointer })
         {
             var rows = set.Rows.Where(r => r.Context == context).ToList();
             if (rows.Count > 0)
@@ -746,6 +746,7 @@ public sealed class KeysPage : UserControl
             var words = hidden.By.Context switch
             {
                 KeyContext.Sketching => $"In sketch mode {hiding} is {by}'s, {table.KeySet.Said}; outside sketch mode it stays this command's.",
+                KeyContext.Pointer => $"While the keyboard pointer is out {hiding} is {by}'s, {table.KeySet.Said}; otherwise it stays this command's.",
                 _ when KeyTable.OnlyInTheView(hidden.By.Chord) => $"With the 3D view focused {hiding} is {by}'s, {table.KeySet.Said}; elsewhere it stays this command's.",
                 _ => $"With the view or the graph focused {hiding} is {by}'s, {table.KeySet.Said}; elsewhere it stays this command's.",
             };
