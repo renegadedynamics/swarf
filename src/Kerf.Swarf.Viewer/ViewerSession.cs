@@ -653,7 +653,7 @@ public sealed partial class ViewerSession
             }
 
             _move = null;
-            Camera.SetOrthographic(value, _pivotSet ? _pivot : _scene.Bounds.IsEmpty ? Vector3.Zero : _scene.Bounds.Centre);
+            Camera.SetOrthographic(value, Anchor);
             CameraChanged?.Invoke();
             RefreshHover();
             Request();
@@ -853,7 +853,7 @@ public sealed partial class ViewerSession
         if (_section is { } plane)
         {
             var n = Vector3.Normalize(plane.Normal);
-            var centre = _scene.Bounds.Centre;
+            var centre = _scene.Bounds.IsEmpty ? Vector3.Zero : _scene.Bounds.Centre;
             handles.Add(At(centre + n * (plane.Offset - Vector3.Dot(n, centre)), n));
         }
 
@@ -928,9 +928,9 @@ public sealed partial class ViewerSession
         {
             // A box's face may go a little beyond the scene (where it starts), but not past the face opposite.
             var face = index - (_section is null ? 0 : 1);
-            var slack = 0.05f * MathF.Max(_scene.Bounds.Diagonal, 1e-3f);
+            var slack = 0.05f * MathF.Max(SceneSize, 1e-3f);
             var offset = Math.Clamp(box.Planes[face].Offset + moved, depths.Min() - slack, depths.Max() + slack);
-            _sectionBox = box.WithFace(face, offset, gap: 1e-3f * MathF.Max(_scene.Bounds.Diagonal, 1));
+            _sectionBox = box.WithFace(face, offset, gap: 1e-3f * MathF.Max(SceneSize, 1));
             SectionBoxChanged?.Invoke(_sectionBox.Value);
         }
 
@@ -1228,7 +1228,7 @@ public sealed partial class ViewerSession
         }
 
         Finish();
-        var reach = _scene.Bounds.Diagonal + 1;
+        var reach = SceneSize + 1;
         Ray ray;
         if (at is { } point)
         {
@@ -1430,6 +1430,14 @@ public sealed partial class ViewerSession
 
     // What the keys turn and pan about: the scene's centre, or the pivot where nothing is drawn.
     private Vector3 Middle => _scene.Bounds.IsEmpty ? (_pivotSet ? _pivot : Vector3.Zero) : _scene.Bounds.Centre;
+
+    // What the wheel and the trackpad turn, pan and zoom about: the pivot once one is set, else the scene's centre, or the
+    // origin where nothing is drawn. An empty scene's bounds run from +infinity to -infinity, so their centre is NaN, and a
+    // camera turned about NaN draws nothing, not even the grid and the origin a new document opens with.
+    private Vector3 Anchor => _pivotSet ? _pivot : _scene.Bounds.IsEmpty ? Vector3.Zero : _scene.Bounds.Centre;
+
+    // The scene's diagonal, 0 where nothing is drawn (an empty scene's is infinite, which would stop zooming in at all).
+    private float SceneSize => _scene.Bounds.IsEmpty ? 0 : _scene.Bounds.Diagonal;
 
     // A move under way finished at once, so a step by a key is from where the view was going.
     private void Finish()
@@ -2076,7 +2084,7 @@ public sealed partial class ViewerSession
             case DragAction.Zoom:
                 // A wheel's step for every ScrollStep pixels dragged, so a drag up and back down again ends where it began.
                 var steps = -dy / (ScrollStep * Scale);
-                Camera.Zoom(_pivot, (float)(1 - Math.Pow(0.85, steps)), MathF.Max(_scene.Bounds.Diagonal * 1e-4f, 1e-5f));
+                Camera.Zoom(_pivot, (float)(1 - Math.Pow(0.85, steps)), MathF.Max(SceneSize * 1e-4f, 1e-5f));
                 break;
         }
     }
@@ -2418,10 +2426,10 @@ public sealed partial class ViewerSession
         var (atX, atY) = Navigation.ZoomToPointer ? (x, y) : (Width / 2.0, Height / 2.0);
         var ray = Camera.RayThrough(atX, atY, Width, Height, _scene.Bounds);
         var hit = PickAt(atX, atY, ElementKinds.Faces).Top;
-        var depth = MathF.Max(Vector3.Dot((_pivotSet ? _pivot : _scene.Bounds.Centre) - Camera.Eye, Camera.Forward), 1e-3f);
+        var depth = MathF.Max(Vector3.Dot(Anchor - Camera.Eye, Camera.Forward), 1e-3f);
         var target = hit?.Point ?? ray.At(depth / MathF.Max(Vector3.Dot(ray.Direction, Camera.Forward), 1e-3f));
         // No nearer than a ten-thousandth of the scene's size: close enough to see anything, far enough to stay precise.
-        Camera.Zoom(target, fraction, MathF.Max(_scene.Bounds.Diagonal * 1e-4f, 1e-5f));
+        Camera.Zoom(target, fraction, MathF.Max(SceneSize * 1e-4f, 1e-5f));
         CameraChanged?.Invoke();
         if (hover)
         {
@@ -2457,14 +2465,14 @@ public sealed partial class ViewerSession
         {
             var perPixel = (float)(0.008 * ScrollStep);
             var (lx, ly) = Camera.Level(dx, dy);
-            Camera.Orbit(_pivotSet ? _pivot : _scene.Bounds.Centre, -(float)lx * perPixel, -(float)ly * perPixel);
+            Camera.Orbit(Anchor, -(float)lx * perPixel, -(float)ly * perPixel);
             CameraChanged?.Invoke();
             UpdateHover(x, y);
             Request();
             return;
         }
 
-        var at = hit?.Point ?? (_pivotSet ? _pivot : _scene.Bounds.Centre);
+        var at = hit?.Point ?? Anchor;
         var depth = MathF.Max(Vector3.Dot(at - Camera.Eye, Camera.Forward), 1e-3f);
         Camera.Pan(dx * ScrollStep * Scale, dy * ScrollStep * Scale, depth, Height);
         CameraChanged?.Invoke();
