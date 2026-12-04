@@ -489,13 +489,17 @@ public static class Explain
              ", so what was chosen by that distance (a selector's nearest step, say) may not be what is nearest.",
              "Look over the result where curved faces come close; moving a part a little (0.01 mm will do) may let Kerf prove it.")),
         // A figure the app was to show that work off its thread failed to measure (Volumes.Failure, under the one fault
-        // rule): a bug in Kerf, Kerf's refusal, or a fault in Swarf's own code, each said as what it is.
+        // rule): a bug in Kerf, Kerf's refusal, a fault in Swarf's own code, or a fault whose this build can't tell, each said
+        // as what it is.
         new(["measure"], [KerfFaults.Fault], c =>
             ($"Kerf couldn't measure this {c.Noun}: it met a fault of its own, a bug in Kerf, not a problem with your model.", Report)),
         new(["measure"], [Operations.Volumes.KerfFailed], c => ($"Kerf couldn't measure this {c.Noun}; its words below say why.", null)),
         new(["measure"], [Operations.Volumes.SwarfFault], c =>
             ($"Swarf couldn't measure this {c.Noun}: a fault in Swarf's own code, not in Kerf or your model.",
              "This is a fault in Swarf: please report it, with the file.")),
+        new(["measure"], [Operations.Volumes.UnknownFault], c =>
+            ($"Swarf couldn't measure this {c.Noun}: a fault in Swarf's code or Kerf's, and this build can't tell which. It isn't a problem with your model.",
+             "This is a fault: please report it, with the file.")),
         // A figure Kerf couldn't confirm to the precision asked, shown unconfirmed (Volumes.Confirmable): Kerf's error made a
         // warning, carrying what was asked, what Kerf did confirm the figure to (0: nothing, its fixed rule's figure) and
         // whether it is a volume or an area. Without those it is Kerf's own warning, said plainly.

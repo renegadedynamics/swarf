@@ -993,6 +993,7 @@ public static partial class Measuring
     {
         Core.FaultOf.KerfBug => $"Kerf couldn't measure {what}: it met a fault of its own, a bug in Kerf, not a problem with your model. ({Core.KerfFaults.Fault})",
         Core.FaultOf.Swarf => $"Swarf couldn't measure {what}: a fault in Swarf's own code, not in Kerf or your model. ({Core.Operations.Volumes.SwarfFault})",
+        Core.FaultOf.Unknown => $"Swarf couldn't measure {what}: a fault in Swarf's code or Kerf's, and this build can't tell which. It isn't a problem with your model. ({Core.Operations.Volumes.UnknownFault})",
         _ => $"Kerf couldn't measure {what}: {e.Message}",
     };
 }

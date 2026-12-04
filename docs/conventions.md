@@ -1852,6 +1852,21 @@ the fault's words dropped (the review of `kerf/offline-14`).
   bug of Kerf's kind a bug in Kerf wherever it was thrown, so an index out of range in Swarf's own code there was said as
   Kerf's bug; now it goes to the safety net, never said as Kerf's, nor as a size or a shape. The volumes' and areas'
   failures off the app's thread (C10's volumes, above) are sorted by the same answer.
+- **Where the frames can't say, whose fault it is can't be told** (*Changed*, *proposed*, 4 December 2026,
+  `fix/trimmed-browser-publish`). The frames were read with `StackFrame.GetMethod`, which trimming may break: the
+  trimmed web app's publish refused it (IL2026), and a method it couldn't name was passed over, so an exception with
+  none left was Swarf's. Worse, the web app as it ships (compiled ahead of time) keeps no frame of the method that threw,
+  only of the one that caught, which is Swarf's: a bug in Kerf there was put on Swarf (`tools/trim-check` shows it). So:
+  what Kerf marks is told by the exception alone, in every build (its refusals carry their failure,
+  `Diagnostic.IsKernelFailure`, and its argument errors are of its own types, `IsKernelArgumentError`); the frames are
+  read by `DiagnosticMethodInfo`, which trimming keeps working; and a fifth answer, **whose fault can't be told**
+  (`FaultOf.Unknown`), is given where the build drops the frames that threw (found once, by throwing from a method that
+  can't be inlined and looking for its frame), where a frame before Kerf's or Swarf's can't be named, or where a thrown
+  exception kept no frames. It is never guessed as either: a search lets it go on as thrown, to the safety net ("… a
+  fault in Swarf or Kerf"); a measure off the app's thread says "not measured: a fault in Swarf or Kerf"
+  (`swarf.measure-fault-unknown`, a fault, so Report a problem… is offered); Measure says "a fault in Swarf's code or
+  Kerf's, and this build can't tell which". Every other build answers as before. Told everywhere only when Kerf marks
+  its bugs too (a request to Kerf: a bug caught at its public boundary and thrown marked), so Swarf needn't read frames.
 - **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
   `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
   given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first

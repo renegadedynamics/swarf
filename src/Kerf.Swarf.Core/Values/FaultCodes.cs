@@ -45,7 +45,7 @@ public static class FaultCodes
     // Kerf's that isn't a bug (Volumes.KerfFailed, a refusal) is not among them.
     private static readonly string[] Swarfs =
     [
-        OperationFailed, EvaluatorFailed, Internal, Operations.Volumes.SwarfFault, Imports.EditableDrawing.DiffersCode, EditableFailed, UnsaveableChange,
+        OperationFailed, EvaluatorFailed, Internal, Operations.Volumes.SwarfFault, Operations.Volumes.UnknownFault, Imports.EditableDrawing.DiffersCode, EditableFailed, UnsaveableChange,
         UnsaveableGraph, MoveStuck, HeldTwice, RuleNotFound, MeshInverted, CurveUnknown,
     ];
 
