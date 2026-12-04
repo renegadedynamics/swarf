@@ -397,20 +397,24 @@ you make it, and **Esc** leaves nothing behind.
 
 Each becomes a node of its own in the sketch, so its **count, spacing, angle and distance stay values**: change them in
 the inspector, type a sum, or take them from a Number or a table, and the copies come and go. The copies are worked out
-from what they copy every time the sketch is solved, so they follow it when you edit or drag it, and a press on a copy
-drags its original. They're real geometry: they cut the plate, make faces to extrude, cross what they cross (which is
-said), and can be held to and dimensioned from (copy 2 of `hole` is `row[2]/hole`), but a copy can't drive what it
-copies. **That is a limit for now:** a copy follows its original one way, so you can hold other geometry to a copy, but
-not hold a copy to anything that moves its own original. You can't yet place a row by dimensioning its last copy from the
-plate's far edge while its first hole is dimensioned from the near one, nor make a hole symmetric or tangent to its own
-copy: that's refused, saying so and what to do instead (hold the original itself, change the spacing or count, or draw
-that one by hand). A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4
+from what they copy every time the sketch is solved, so they follow it when you edit or drag it. They're real geometry:
+they cut the plate, make faces to extrude, cross what they cross (which is said), and take part in the sketch's solve,
+each held to what it copies (copy 2 of `hole` is `row[2]/hole`). So you can hold and dimension a copy as any geometry,
+and it works both ways: drag a copy and its original moves with it; dimension a copy from an edge and the original
+moves to suit. To place a row by dimensioning its last copy from the plate's far edge while its first hole is
+dimensioned from the near one, clear **Spacing** in the inspector (or leave `spacing` out of the drawing): the spacing
+is then **driven**, set by the solve as a dimension without a value is, and dragging a copy changes it. A pattern round
+a circle's angle and an offset's distance are values you set: a dimension that would need one of them to change is a
+conflict that names the pattern or the offset, and says which value can't move. A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4
 is an error that says which copies there are. An offset inside past a corner smaller than its distance (a small chamfer,
 a fillet) drops that corner, its neighbours meeting, as a wall thicker than a box's corner radius should; one that would
 collapse altogether or cross itself is refused, saying how far would work. With round corners, a notch smaller than the
 distance is rounded past in the same way. An open chain's offset keeps both its ends: if one end piece would have
 nothing left, it's refused, saying how far would work. Every offset is measured against the whole chain before it's
-shown, and one that would come nearer than its distance anywhere is refused. A name with `/` or a bracket is refused,
+shown, and one that would come nearer than its distance anywhere is refused. If the sketch's own dimensions change the
+offset's shape as it solves (a chamfer dimensioned smaller than the offset's distance, so that piece drops out), the
+offset is worked out again from there; if it still can't settle on one shape, that's said, naming the pieces. An arc
+offset inside by more than the radius it solves to would pass its centre, and that's said, naming the copy. A name with `/` or a bracket is refused,
 saying why, whether you type it in the name box or an assistant asks for it, because those name a pattern's copies.
 
 ### What sketch mode hasn't got

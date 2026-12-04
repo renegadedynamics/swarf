@@ -2063,11 +2063,32 @@ three more `geometry.…` operations, adding to the format and changing nothing 
 - **A reference to a copy** is a path from the pattern: `{"path": {"root": {"node": "row"}, "steps": [2, "hole", "center"]}}`
   for `row[2]/hole.center`; to an offset's curve, `{"path": {"root": {"node": "wall"}, "steps": ["bottom"]}}`.
 - Nothing derived is stored: the snapshot (D12) writes only drawn geometry's positions, and the solve's cache key holds the
-  pattern's node and the values its sizes take.
+  pattern's node and the values its sizes take. (*Changed*, draft 38: a driven spacing's step is stored; below.)
 - **Names** in a sketch may no longer hold `/`, `[` or `]` (they name copies), and no node anywhere `/` or `]` (a rename
   is refused, saying why). A file from an earlier draft with a sketch entity named so (`p/1`, `a[1]`) opens with that
   sketch in error, its message naming the rule and saying to rename it: a tightening before the freeze, as old files
   needn't load.
+
+*As built (copies in the solve, `feat/sketch-copies-in-the-solve`, **draft 38**, 4 December 2026; C20's "as built (copies
+in the solve)", proposed; the design and its three rulings approved by the directing session the same day):*
+
+- **`geometry.pattern-line`'s `spacing` may be left out, and is then driven**, as a dimension's `value` is: the sketch's
+  solve sets it (`pattern-line row of hole count 5` in the text form). Before draft 38 a spacing left out meant 10 mm;
+  every kept file wrote its spacing, so none changed in meaning. The tools always write one.
+- **`geometry.pattern-line` gains `step`**, optional, a point (`{"point": [20, 0]}`): with a driven spacing, one copy's step
+  where the sketch last put it, so the next solve starts there and a driven spacing doesn't flip between solves. Written
+  by the snapshot's one writer (`SketchNodes.WithPositions`) with the drawing's positions, kept only while the spacing is
+  driven; in the text form as `step (20, 0)` (*differs from the design*, which kept it out of the text form as a model
+  edge's place is: the text form is what the C# export reads, and the export must start where the app does, as an
+  entity's points in the text form are where it was drawn). Without one the solve starts 10 mm the pattern's way.
+- **Nothing derived is stored still**: a copy's place is worked out from the stored originals as the solve's start, so
+  a stored copy could only disagree with it.
+- **Meaning:** a constraint or dimension held to a copy is part of the one solve, so a file that was
+  `swarf.copy-held-to-its-source` solves (the kept `problems/copy-held-to-its-own-source` is now
+  `forms/sketch-with-a-copy-held-to-its-source`). New kept files: `forms/sketch-with-a-row-dimensioned-from-both-edges`
+  (a driven spacing, its step stored), `problems/pattern-angle-held-by-a-copy` and `problems/offset-past-its-centre`.
+- **No migration** (D16): a draft 37 file is refused, as every other draft is; the kept files were written again with
+  only the draft changed, their results the same.
 
 *As built (a sketch's Faces from, `import/drawing-made-editable`, draft 32 after the nut traps' 31, 23 November 2026;
 C20's "as built (Faces from)", proposed):* **`sketch.drawn` gains `faces`**, the import's word and argument (D19's "Faces

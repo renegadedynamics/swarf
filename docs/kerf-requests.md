@@ -873,8 +873,10 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 ### 24. How close the nearest other answer of a sketch is
 
 *Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12807 to 12810): `SketchSolveOptions.OtherAnswerWithin`,
-opt-in, and the warning `sketching.other-answer-near`. Swarf's side isn't built yet: Swarf solves with it off, so
-nothing changes until a lane turns it on.
+opt-in, and the warning `sketching.other-answer-near`. *Swarf's side built* (4 December 2026, the owner's ruling: only
+for sketches that follow model edges; C20's "as built (another answer near)"): asked within 0.01 mm of the answer
+following ends on, never of a step or a drag frame, and said in Swarf's words. *Open:* long driven rows and rows along a
+line in such a sketch are warned that another answer can't be ruled out (figures in C20), put to the directing session.
 
 *Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, so a sketch whose other answer lies close is said,
 never quietly either. A Kerf lane from here (C5).
@@ -1076,8 +1078,9 @@ is the history.
 ### 36. An entity held as a moved, turned or offset image of another, in the solve
 
 *Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12801 to 12806): `Translated`, `Rotated` and `Offset`, with
-`SketchOffsetEnds`. Swarf's side isn't built yet: its pattern and offset copies are still made outside the solve
-(`SketchDerived`), and a sketch can't hold the new kinds.
+`SketchOffsetEnds`. *Swarf's side built* (4 December 2026, `feat/sketch-copies-in-the-solve`, draft 38; C20's "as built
+(copies in the solve)"): every pattern's and offset's copy is an entity held by these in one solve, a line pattern's
+spacing may be driven, and `swarf.copy-held-to-its-source` and `swarf.copies-not-settled` are retired.
 
 *Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, and Swarf's pattern and offset copies take part
 in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf's side.
