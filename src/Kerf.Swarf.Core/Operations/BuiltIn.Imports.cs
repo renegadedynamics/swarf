@@ -344,7 +344,7 @@ public static partial class BuiltIn
     {
         Id = MeshSolidId, DisplayName = "Mesh to solid", Category = ImportCategory, Icon = "box", NameStem = "solid",
         Documentation = "The solid a closed mesh bounds, as a node of its own: each piece a solid, a piece facing in the cavity of the one round it, " +
-                        "triangles in one plane merged into a face. Kerf checks the triangles exactly; a mesh with holes, crossing itself or " +
+                        "triangles in one plane made one face. Kerf checks the triangles exactly; a mesh with holes, crossing itself or " +
                         "otherwise bounding no solid is refused, saying why, and triangles facing the wrong way are turned round and said. A mesh " +
                         "is taken as its solid wherever it is cut, joined or copied anyway: this is for when you want the solid itself. The solid " +
                         "is exact to the mesh, so its curved surfaces stay facets.",
