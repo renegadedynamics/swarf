@@ -119,7 +119,7 @@ public sealed class StlUnitsUiTests
         var node = Assert.Single(view.Store.State.Graph.Nodes);
         Assert.Equal("in", UnitOf(node));
         var mesh = Assert.IsType<MeshValue>(view.Store.State.ResultOf(node.Id));
-        Assert.Equal(254, mesh.Health.Size.X, 6);
+        Assert.Equal(254, mesh.Health.Size.X, 1e-4);
         Assert.DoesNotContain(mesh.Warnings, w => w.Code == MeshImport.UnitAssumed);
         Assert.Equal("in", _preferences.Get(Importing.UnitsKey));
 
@@ -246,11 +246,11 @@ public sealed class StlUnitsUiTests
         combo.SelectedItem = combo.Items.Cast<object>().Single(i => i.ToString() == "Inches");
         await Settle(window, view);
         Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
-        Assert.Equal(254, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 6);
+        Assert.Equal(254, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 1e-4);
         view.Store.Dispatch(Commands.Undo);
         await Settle(window, view);
         Assert.Equal("mm", UnitOf(view.Store.State.Graph[id]));
-        Assert.Equal(10, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 6);
+        Assert.Equal(10, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 1e-4);
         view.Store.Dispatch(Commands.Redo);
         await Settle(window, view);
         Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
@@ -308,7 +308,7 @@ public sealed class StlUnitsUiTests
             await Settle(window, view);
             var id = view.Store.State.Graph.Nodes[0].Id;
             var value = Assert.IsType<MeshValue>(view.Store.State.ResultOf(id));
-            Assert.Equal(8 * 25.4, value.Health.Size.X, 6);
+            Assert.Equal(8 * 25.4, value.Health.Size.X, 1e-4); // held in single precision, as every mesh shown is
             Assert.Equal(["swarf.import-file-changed"], value.Warnings.Select(w => w.Code));
             Click(Find<Button>(view, "TakeNewFile"));
             await Settle(window, view);
