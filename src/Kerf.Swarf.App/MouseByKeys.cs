@@ -35,8 +35,9 @@ public static class MouseByKeys
         new("Move a node (a drag in the graph)", ["node.move-up", "node.move-down", "node.move-in", "node.move-out"]),
         new("Draw in a sketch (a double click on its lines or its row)", ["sketch.draw"], Way: "Draw in the view, in the palette"),
         new("Change a size by its handle (a drag)", [], Way: "Change … in the view in the palette, then the arrows, or Tab to type it"),
-        new("Pick a face, an edge or a vertex (a click; Shift to add)", ["view.pointer", "view.pointer-jump"],
-            Way: "the keyboard pointer: the arrows move it (or a jump to the next thing nearest), Enter clicks where it is, Shift+Enter adds"),
+        new("Pick a face, an edge or a vertex (a click; Shift to add)", ["view.pointer", "view.pointer-jump", "view.elements"],
+            Way: "the keyboard pointer: the arrows move it (or a jump to the next thing nearest), Enter clicks where it is, Shift+Enter adds; " +
+                 "or the list of faces, edges and vertices: Enter picks the one with the focus, Space adds it"),
         new("Pick by a box (a left drag)", ["view.pointer-box"], Drag: DragAction.Box,
             Way: "from the keyboard pointer: the arrows move its other corner, Enter takes it (Shift+Enter adds, Ctrl+Enter toggles)"),
         new("List what's under the pointer (a long press; Alt and the wheel)", ["view.list-under"],

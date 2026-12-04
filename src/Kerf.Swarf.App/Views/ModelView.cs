@@ -415,8 +415,10 @@ public sealed partial class ModelView : UserControl
         Print = new PrintPanel(store, this, () => _preferences);
         // Check fit beside them: the same place, for whether the parts fit together.
         Fit = new FitPanel(store, this, () => _preferences);
-        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto") };
-        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Problems), (4, Print), (5, Fit), (6, bar) })
+        // The list of faces, edges and vertices (pick by keys): under the view, before the problems, where Tab reaches it next.
+        Elements = new ElementsPanel(this, store);
+        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto,Auto") };
+        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Elements), (4, Problems), (5, Print), (6, Fit), (7, bar) })
         {
             Grid.SetRow(child, row);
             dock.Children.Add(child);
@@ -459,59 +461,7 @@ public sealed partial class ModelView : UserControl
         // plane, PlaneClicked, while one is drawn); choosing for a selector's (Choose: each click adds or takes away, and
         // what isn't on the selector's shape is refused, saying why); otherwise it picks, and what's picked is measured
         // (ViewMeasures). Sketch mode and choosing never overlap: each ends the other on entering.
-        Session.Picked += (pick, modifiers) =>
-        {
-            // Sketch mode's Model edge (F11b): an edge of the model behind the sketch, or a face for each edge round its
-            // outside. Through the sketch's own faces, which lie on the face it is drawn on and may be nearer the eye: the
-            // nearest hit on the model behind is taken, an edge before a face; and a click on nothing of it says what to click.
-            if (_store.State.Sketching is { Tool: SketchTool.ModelEdge })
-            {
-                ShownItem? Behind(Hit h) => _shown?.Others.FirstOrDefault(o => o.Id == h.Element.Item && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal));
-                var hits = (pick.Top is { } top ? [top, .. pick.Stack] : pick.Stack).Where(h => Behind(h) is not null).ToList();
-                var chosen = pick.Top is { } first && Behind(first) is not null ? first
-                    : hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Edge && h.Value.Offset <= 1) ?? hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Face);
-                if (chosen is { } hit && Behind(hit) is { Node: { } of } item)
-                {
-                    _store.Dispatch(s => SketchCommands.PickModelEdge(s, of, item.Shape, hit.Element.Kind, hit.Element.Index));
-                }
-                else
-                {
-                    _store.Dispatch(SketchCommands.MissedModelEdge);
-                }
-
-                return;
-            }
-
-            if (_store.State.Choosing is not null)
-            {
-                // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
-                // before the graph's evaluation has given the selector its shape (a click straight after adding the node).
-                // Hovering finds only the kind wanted, so a click on the other kind (the middle of a face, while edges
-                // are chosen) finds nothing: looked at again for any kind, so the bar says what to click instead.
-                var element = pick.Top?.Element ??
-                              (Session.LastClickAt is { } at ? Session.PickAt(at.X, at.Y, ElementKinds.Edges | ElementKinds.Faces).Top?.Element : null);
-                var on = element is { } clicked ? ShapeClicked(clicked) : null;
-                _store.Dispatch(s => Choose.Click(s, element, on, _store.Search));
-                return;
-            }
-
-            // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
-            // click selects the node it came from instead, where it can be picked on.
-            if (_shown is { IsWhole: true } whole)
-            {
-                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item) is { } item)
-                {
-                    // A shape no node stands behind (a loop's or a call's list) has no node to select: said, never a click
-                    // that seems to be ignored.
-                    _store.Dispatch(s => item.Node is { } node ? Commands.Select(s, node) : s with { Refusal = Unrowed(s, whole.Node) });
-                }
-
-                return;
-            }
-
-            Clicked(pick);
-            _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
-        };
+        Session.Picked += OnPicked;
         // The status line says the roll as it changes, and only then (an orbit changes the camera every frame).
         Session.CameraChanged += () =>
         {
@@ -697,6 +647,8 @@ public sealed partial class ModelView : UserControl
             }
         };
         Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
+        // The list under the pointer says each entry in measured words, as the list of faces, edges and vertices does.
+        Session.ElementWords = WordsOf;
         // The selected node's handles (ModelView.Handles): pressed, dragged, let go.
         HandleEvents();
         store.Changed += (before, after) =>
@@ -754,6 +706,70 @@ public sealed partial class ModelView : UserControl
         _store.Dispatch(st => SketchCommands.EnterAt(st, of, at, tolerance));
         return true;
     }
+
+    /// <summary>
+    /// What a pick does, however it came (a click, a box's single pick, the list under the pointer, a click by a key, the
+    /// list of faces, edges and vertices): the one handler, so every way in reaches the same state.
+    /// </summary>
+    private void OnPicked(PickResult pick, Modifiers modifiers)
+    {
+        // Sketch mode's Model edge (F11b): an edge of the model behind the sketch, or a face for each edge round its
+        // outside. Through the sketch's own faces, which lie on the face it is drawn on and may be nearer the eye: the
+        // nearest hit on the model behind is taken, an edge before a face; and a click on nothing of it says what to click.
+        if (_store.State.Sketching is { Tool: SketchTool.ModelEdge })
+        {
+            ShownItem? Behind(Hit h) => _shown?.Others.FirstOrDefault(o => o.Id == h.Element.Item && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal));
+            var hits = (pick.Top is { } top ? [top, .. pick.Stack] : pick.Stack).Where(h => Behind(h) is not null).ToList();
+            var chosen = pick.Top is { } first && Behind(first) is not null ? first
+                : hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Edge && h.Value.Offset <= 1) ?? hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Face);
+            if (chosen is { } hit && Behind(hit) is { Node: { } of } item)
+            {
+                _store.Dispatch(s => SketchCommands.PickModelEdge(s, of, item.Shape, hit.Element.Kind, hit.Element.Index));
+            }
+            else
+            {
+                _store.Dispatch(SketchCommands.MissedModelEdge);
+            }
+
+            return;
+        }
+
+        if (_store.State.Choosing is not null)
+        {
+            // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
+            // before the graph's evaluation has given the selector its shape (a click straight after adding the node).
+            // Hovering finds only the kind wanted, so a click on the other kind (the middle of a face, while edges
+            // are chosen) finds nothing: looked at again for any kind, so the bar says what to click instead.
+            var element = pick.Top?.Element ??
+                          (Session.LastClickAt is { } at ? Session.PickAt(at.X, at.Y, ElementKinds.Edges | ElementKinds.Faces).Top?.Element : null);
+            var on = element is { } clicked ? ShapeClicked(clicked) : null;
+            _store.Dispatch(s => Choose.Click(s, element, on, _store.Search));
+            return;
+        }
+
+        // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
+        // click selects the node it came from instead, where it can be picked on.
+        if (_shown is { IsWhole: true } whole)
+        {
+            if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item) is { } item)
+            {
+                // A shape no node stands behind (a loop's or a call's list) has no node to select: said, never a click
+                // that seems to be ignored.
+                _store.Dispatch(s => item.Node is { } node ? Commands.Select(s, node) : s with { Refusal = Unrowed(s, whole.Node) });
+            }
+
+            return;
+        }
+
+        Clicked(pick);
+        _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+    }
+
+    /// <summary>Picks one element as a click on it would (Enter in the list of faces, edges and vertices), or adds it to the
+    /// picks or takes it away as a Shift+click would (<paramref name="adding"/>: Space there), through the view's one pick
+    /// handler: choosing, Model edge, several shapes shown and the picks all as a click.</summary>
+    public void PickElement(ElementRef element, bool adding) =>
+        OnPicked(new PickResult(new Hit(element, ElementPoint(element), 0, 0, true), []), adding ? Modifiers.Shift : Modifiers.None);
 
     // The shape shown that an element picked in the view is on: the one shown, where the element is that node's (C17);
     // null for anything else (a shape shown among others), which a choice then reads from what the graph gives.
@@ -1690,8 +1706,14 @@ public sealed partial class ModelView : UserControl
                        shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape)) &&
                        shown.Context.Count == _shown.Context.Count &&
                        shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
+        var shownChanged = !ReferenceEquals(_shown, shown);
         _shown = shown;
         _tool = tool;
+        if (shownChanged)
+        {
+            Elements.Refresh(); // the list of faces, edges and vertices follows what's shown
+        }
+
         _handleCommitted &= shown is null;
         if (shown is null && _store.State.Sketching is null && _handleCommitted)
         {

@@ -133,6 +133,24 @@ public static partial class Measuring
         }
     }
 
+    /// <summary>An element's kind of surface or curve in one word, needing no measuring (what the list's search finds by):
+    /// a face "flat", "round", "cone"; an edge "line", "circle", "spline"; a vertex "vertex".</summary>
+    public static string SurfaceWord(ModelShape shape, ElementKind kind, int index)
+    {
+        var all = CacheOf(shape).Of(kind);
+        if (index < 0 || index >= all.Count)
+        {
+            return "";
+        }
+
+        return all[index] switch
+        {
+            var s when s.TryAs<Face>(out var face) => face.GeomType switch { GeomType.Plane => "flat", GeomType.Cylinder => "round", var t => Plain(t) },
+            var s when s.TryAs<Edge>(out var edge) => edge.GeomType switch { GeomType.Line => "line", GeomType.Circle => "circle", var t => Plain(t) },
+            _ => "vertex",
+        };
+    }
+
     // A kind of surface or curve without its article: "spline", "cone".
     private static string Plain(GeomType type) => Words(type) is var w && w.StartsWith("a ", StringComparison.Ordinal) ? w[2..] : w.StartsWith("an ", StringComparison.Ordinal) ? w[3..] : w;
 
