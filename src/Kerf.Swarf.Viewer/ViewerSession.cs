@@ -483,6 +483,13 @@ public sealed partial class ViewerSession
     private void PlaneClick(Vector3 point, double x, double y, Modifiers modifiers)
     {
         PlaneClicked?.Invoke(point, modifiers);
+        if (_keyClicking)
+        {
+            // A click by a key is never half of a double-click (the keyboard pointer).
+            _lastPlaneClick = null;
+            return;
+        }
+
         if (modifiers == Modifiers.None && _lastPlaneClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
             Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
         {
@@ -1313,7 +1320,10 @@ public sealed partial class ViewerSession
 
         Finish();
         Run();
-        ZoomAt(Width / 2.0, Height / 2.0, (float)(1 - Math.Pow(0.85, Math.Clamp(steps, -5, 5))), hover: false);
+        // About the keyboard pointer while it's out, as the wheel zooms about the mouse's; else about the middle.
+        var (x, y) = _keyPointer && PointerAt is { } at ? at : (Width / 2.0, Height / 2.0);
+        ZoomAt(x, y, (float)(1 - Math.Pow(0.85, Math.Clamp(steps, -5, 5))), hover: false);
+        KeptPointer();
     }
 
     /// <summary>
@@ -1341,6 +1351,7 @@ public sealed partial class ViewerSession
 
         Run();
         Go(after, animate: false);
+        KeptPointer();
     }
 
     /// <summary>
@@ -1362,6 +1373,7 @@ public sealed partial class ViewerSession
 
         Run();
         Go(after, animate: false);
+        KeptPointer();
     }
 
     /// <summary>Level the view: the roll taken away and nothing else (the angle, the zoom and the pivot kept), moved there
@@ -1412,6 +1424,7 @@ public sealed partial class ViewerSession
         var depth = MathF.Max(Vector3.Dot(Middle - Camera.Eye, Camera.Forward), 1e-3f);
         Camera.Pan(dx * Scale, dy * Scale, depth, Height);
         CameraChanged?.Invoke();
+        KeptPointer();
         Request();
     }
 
@@ -1571,7 +1584,22 @@ public sealed partial class ViewerSession
         (width, height) = (Math.Max(1, width), Math.Max(1, height));
         if ((width, height, scale) != (Width, Height, Scale))
         {
+            var ratio = Scale > 0 ? scale / Scale : 1;
             (Width, Height, Scale) = (width, height, scale);
+            if (_keyPointer && PointerAt is { } at)
+            {
+                // The keyboard pointer keeps its device-independent place: at a new scale its pixels are scaled with the
+                // view's, so it stays over the same point of the model (the camera's picture is the same in
+                // device-independent pixels); a view made smaller keeps it inside. What's under it is found again.
+                (_hoverX, _hoverY) = (Math.Clamp(at.X * ratio, 0, width - 1), Math.Clamp(at.Y * ratio, 0, height - 1));
+                if (_keyBox is { } corner)
+                {
+                    _keyBox = (Math.Clamp(corner.X * ratio, 0, width - 1), Math.Clamp(corner.Y * ratio, 0, height - 1));
+                }
+
+                KeptPointer();
+            }
+
             Request();
         }
     }
@@ -1654,7 +1682,8 @@ public sealed partial class ViewerSession
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
-                Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
+                Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : KeyBoxFrame(), Handles = handles,
+                Pointer = _keyPointer && PointerAt is { } pointer ? new PointerFrame((float)pointer.X, (float)pointer.Y) : null,
                 Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
@@ -1718,6 +1747,12 @@ public sealed partial class ViewerSession
     public void PointerDown(double x, double y, PointerButton button, Modifiers modifiers = Modifiers.None)
     {
         PointerKeys = modifiers;
+        if (!_keyClicking)
+        {
+            _mouseAt = (x, y);
+        }
+
+        DropKeyBox(); // a mouse's press ends a box being drawn by keys, taking nothing (a click by a key ends it first)
         if (button == PointerButton.Left && _button is null && EntryAt(x, y) is { } caret)
         {
             // Held as a press on nothing of the toolbar's, so the move and the release after it do nothing either.
@@ -1759,7 +1794,12 @@ public sealed partial class ViewerSession
             return;
         }
 
-        if (LevelButtonAt(x, y))
+        // What the press takes, by the one rule a box and a jump by keys ask too (LeftPressTakes). The second press of a
+        // double-click is the double-click's, even where the toolbar has appeared under it since the first (it shows beside
+        // what that click picked or selected): it never presses a button the maker hadn't seen.
+        var second = button == PointerButton.Left && SecondOfDouble(x, y, modifiers);
+        var takes = button == PointerButton.Left ? LeftPressTakes(x, y, second) : LevelButtonAt(x, y) ? PressTaker.Level : PressTaker.View;
+        if (takes == PressTaker.Level)
         {
             // The level button is on top of everything under it (a handle, a sketch's grab, the model): a left press is
             // for it, levelled when let go over it, as a toolbar's button is clicked; any other press does nothing there,
@@ -1768,7 +1808,7 @@ public sealed partial class ViewerSession
             return;
         }
 
-        if (button == PointerButton.Left && HandleAt(x, y) is { } handle)
+        if (takes == PressTaker.Handle && HandleAt(x, y) is { } handle)
         {
             (_button, _handleDown, _handleIndex, _lastX, _lastY) = (button, true, handle, x, y);
             Request();
@@ -1777,23 +1817,19 @@ public sealed partial class ViewerSession
 
         // A handle of the host's (Grips): a left press on its shape takes it, not the camera or a pick; the toolbar,
         // drawn over it, keeps its own buttons.
-        if (ToolbarButtonAt(x, y) is null && PressGrip(x, y, button, modifiers))
+        if (takes == PressTaker.Grip && PressGrip(x, y, button, modifiers))
         {
             return;
         }
 
-        // The second press of a double-click is the double-click's, even where the toolbar has appeared under it since the
-        // first (it shows beside what that click picked or selected): it never presses a button the maker hadn't seen.
-        var second = button == PointerButton.Left && SecondOfDouble(x, y, modifiers);
-        if (button == PointerButton.Left && _drawingPlane is not null && CanGrab is { } canGrab && (second || ToolbarButtonAt(x, y) is null) &&
-            OnPlane(x, y) is { } grabbed && canGrab(grabbed))
+        if (takes == PressTaker.Grab)
         {
             // Sketch mode: a press on something that can be dragged drags it, not the camera.
             (_button, _grabbing, _grabMoved, _downX, _downY) = (button, true, false, x, y);
             return;
         }
 
-        if (button == PointerButton.Left && !second && ToolbarButtonAt(x, y) is { } onToolbar)
+        if (takes == PressTaker.Toolbar && ToolbarButtonAt(x, y) is { } onToolbar)
         {
             // A press on the toolbar is for the toolbar: no orbit, no pick.
             _button = button;
@@ -1834,9 +1870,77 @@ public sealed partial class ViewerSession
         }
     }
 
+    /// <summary>What a left press takes before the model and empty space do, in the order a press asks.</summary>
+    internal enum PressTaker
+    {
+        View,
+        Entry,
+        Level,
+        Handle,
+        Grip,
+        Grab,
+        Toolbar,
+        Cube,
+    }
+
+    // What a left press at a pixel takes, in the order PointerDown asks: the box of text drawn in the view, the level
+    // button, a section's handle, a host's handle (not under the toolbar's buttons), a sketch's grab (the second press of a
+    // double-click's even over the toolbar), the toolbar, the view cube, else the view itself (the model or empty space).
+    // The one rule: the keyboard pointer asks it too, so a jump never lands where a press would be something else's, and a
+    // box by keys never starts where a dragged one wouldn't.
+    private PressTaker LeftPressTakes(double x, double y, bool second)
+    {
+        if (EntryAt(x, y) is not null)
+        {
+            return PressTaker.Entry;
+        }
+
+        if (LevelButtonAt(x, y))
+        {
+            return PressTaker.Level;
+        }
+
+        if (HandleAt(x, y) is not null)
+        {
+            return PressTaker.Handle;
+        }
+
+        var onToolbar = ToolbarButtonAt(x, y);
+        if (onToolbar is null && GripAt(x, y) is { } grip && _grips.Any(g => g.Id == grip))
+        {
+            return PressTaker.Grip;
+        }
+
+        if (_drawingPlane is not null && CanGrab is { } canGrab && (second || onToolbar is null) && OnPlane(x, y) is { } grabbed && canGrab(grabbed))
+        {
+            return PressTaker.Grab;
+        }
+
+        if (!second && onToolbar is not null)
+        {
+            return PressTaker.Toolbar;
+        }
+
+        return ViewCube.Pick(Camera, x, y, Width, Scale) is not null ? PressTaker.Cube : PressTaker.View;
+    }
+
     public void PointerMove(double x, double y, Modifiers modifiers = Modifiers.None)
     {
         PointerKeys = modifiers;
+        if (!_movingByKeys)
+        {
+            // A move to where the mouse already was isn't one (Windows sends them as a window is activated or the cursor
+            // changes): while the keyboard pointer is out it would take the pointer back and end a box by keys.
+            if (_keyPointer && _mouseAt == (x, y))
+            {
+                return;
+            }
+
+            // The mouse moved: it is over the view, and a box being drawn by keys gives way to it (the keyboard pointer).
+            (_mouseAt, _mouseOut) = ((x, y), false);
+            DropKeyBox();
+        }
+
         if (_toolbarDown is not null)
         {
             return;
@@ -2132,7 +2236,7 @@ public sealed partial class ViewerSession
                     PlaneClick(point, x, y, modifiers);
                 }
             }
-            else if (DoubleClickFaces && modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
+            else if (DoubleClickFaces && !_keyClicking && modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
                      Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
             {
                 // A double-click: the first click picked; the second is the host's if it takes it (what's under it, of
@@ -2145,7 +2249,7 @@ public sealed partial class ViewerSession
             }
             else
             {
-                _lastClick = modifiers == Modifiers.None ? (Now, x, y) : null;
+                _lastClick = modifiers == Modifiers.None && !_keyClicking ? (Now, x, y) : null;
                 LastClickAt = (x, y);
                 Picked?.Invoke(PickAt(x, y, Filter), modifiers);
             }
@@ -2170,6 +2274,11 @@ public sealed partial class ViewerSession
     // are on) or on the drawing plane, and near it, as the release will judge it.
     private bool SecondOfDouble(double x, double y, Modifiers modifiers)
     {
+        if (_keyClicking)
+        {
+            return false; // a click by a key is never half of a double-click (the keyboard pointer)
+        }
+
         bool Near((double Time, double X, double Y)? last) =>
             last is { } l && Now - l.Time <= DoubleClick.TotalMilliseconds && Math.Max(Math.Abs(x - l.X), Math.Abs(y - l.Y)) <= 2 * ClickSlop * Scale;
         return modifiers == Modifiers.None && ((DoubleClickFaces && Near(_lastClick)) || (_drawingPlane is not null && Near(_lastPlaneClick)));
@@ -2204,6 +2313,12 @@ public sealed partial class ViewerSession
     /// <summary>The pointer left the viewer.</summary>
     public void PointerLeave()
     {
+        (_mouseOut, _mouseAt) = (true, null);
+        if (_keyPointer)
+        {
+            return; // the keyboard pointer is still where it was, and so is what's under it
+        }
+
         if (_button is null)
         {
             SetHover(PickResult.None, null);
@@ -2447,6 +2562,7 @@ public sealed partial class ViewerSession
         }
 
         var cube = onToolbar is null ? ViewCube.Pick(Camera, x, y, Width, Scale) : null;
+        // Nothing of the model is hovered under the toolbar, the level button or the cube (HoverHiddenAt says the same).
         var picked = cube is null && onToolbar is null && !onLevel ? PickAt(x, y, Filter) : PickResult.None;
         // A ghost is never picked, but where nothing that can be is under the pointer, the host is told which ghost is,
         // so it can say how to select what it is part of (C17).
@@ -2459,6 +2575,11 @@ public sealed partial class ViewerSession
             Request();
         }
     }
+
+    // Whether what's drawn over the model hides it from the pointer at a pixel, so nothing of it is hovered there: the
+    // toolbar (its bar too), the level button, the view cube. UpdateHover's rule, asked without hovering.
+    private bool HoverHiddenAt(double x, double y) =>
+        ToolbarButtonAt(x, y) is not null || LevelButtonAt(x, y) || ViewCube.Pick(Camera, x, y, Width, Scale) is not null;
 
     // After the scene or the camera changes under a still cursor.
     private void RefreshHover()

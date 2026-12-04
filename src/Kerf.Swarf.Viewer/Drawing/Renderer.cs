@@ -120,6 +120,9 @@ public sealed record StackFrame(IReadOnlyList<string> Labels, PixelRect Panel, P
 /// right) or what it crosses.</summary>
 public sealed record BoxFrame(PixelRect Rect, bool Inside);
 
+/// <summary>The keyboard pointer (pick by keys): where its crosshair is drawn, in pixels.</summary>
+public sealed record PointerFrame(float X, float Y);
+
 /// <summary>A section plane's handle: where it is on screen, the world points of its shaft, and whether it is held.</summary>
 public sealed record HandleFrame(PixelRect Rect, Vector3 From, Vector3 To, bool Active);
 
@@ -158,6 +161,8 @@ public sealed record FrameState(
     public ToolbarFrame? Toolbar { get; init; }
     public StackFrame? Stack { get; init; }
     public BoxFrame? Box { get; init; }
+    /// <summary>The keyboard pointer's crosshair, while it's out.</summary>
+    public PointerFrame? Pointer { get; init; }
     /// <summary>The section's handles: one for a plane, one on each face of a box.</summary>
     public IReadOnlyList<HandleFrame> Handles { get; init; } = [];
 
@@ -1610,10 +1615,27 @@ public sealed class Renderer
 
     // ----- The viewer's own overlays, in pixels (C17)
 
+    // The keyboard pointer: a crosshair of four arms round a gap, so what's under it shows, each arm a line in the accent
+    // colour over a wider one in the cube's face colour, so it's seen on a light face and a dark one alike.
+    private void DrawPointer(FrameState s, PointerFrame p)
+    {
+        var px = (float)s.Scale;
+        float gap = 4 * px, arm = 10 * px, thin = MathF.Max(1, MathF.Round(px)), wide = thin + 2 * px;
+        foreach (var (colour, width) in new[] { (s.Colours.CubeFace, wide), (s.Colours.Accent, thin) })
+        {
+            var half = width / 2;
+            var grow = (width - thin) / 2;
+            OverlayRect(s, new PixelRect(p.X - gap - arm - grow, p.Y - half, arm + 2 * grow, width), colour, 0);
+            OverlayRect(s, new PixelRect(p.X + gap - grow, p.Y - half, arm + 2 * grow, width), colour, 0);
+            OverlayRect(s, new PixelRect(p.X - half, p.Y - gap - arm - grow, width, arm + 2 * grow), colour, 0);
+            OverlayRect(s, new PixelRect(p.X - half, p.Y + gap - grow, width, arm + 2 * grow), colour, 0);
+        }
+    }
+
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null && s.Level is null)
+            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null && s.Level is null && s.Pointer is null)
         {
             return;
         }
@@ -1709,6 +1731,12 @@ public sealed class Renderer
         if (s.Entry is { } entry)
         {
             DrawEntry(s, entry);
+        }
+
+        // Last, over every other overlay, so where the keyboard's focus is in the view is never hidden (WCAG 2.1's 2.4.7).
+        if (s.Pointer is { } pointer)
+        {
+            DrawPointer(s, pointer);
         }
 
         _gl.Disable(Gl.Blend);
