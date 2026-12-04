@@ -1857,16 +1857,24 @@ the fault's words dropped (the review of `kerf/offline-14`).
   trimmed web app's publish refused it (IL2026), and a method it couldn't name was passed over, so an exception with
   none left was Swarf's. Worse, the web app as it ships (compiled ahead of time) keeps no frame of the method that threw,
   only of the one that caught, which is Swarf's: a bug in Kerf there was put on Swarf (`tools/trim-check` shows it). So:
-  what Kerf marks is told by the exception alone, in every build (its refusals carry their failure,
-  `Diagnostic.IsKernelFailure`, and its argument errors are of its own types, `IsKernelArgumentError`); the frames are
-  read by `DiagnosticMethodInfo`, which trimming keeps working; and a fifth answer, **whose fault can't be told**
+  what Kerf marks is told by the exception alone, in every build: its refusals carry their failure
+  (`Diagnostic.IsKernelFailure`) and its argument errors are of its own types (`IsKernelArgumentError`), and either is
+  **Kerf's refusal** of a value, whatever its kind (a colour's component out of range is never Kerf's bug). The frames
+  are read by `DiagnosticMethodInfo`, which trimming keeps working. And a fourth answer, **whose fault can't be told**
   (`FaultOf.Unknown`), is given where the build drops the frames that threw (found once, by throwing from a method that
-  can't be inlined and looking for its frame), where a frame before Kerf's or Swarf's can't be named, or where a thrown
-  exception kept no frames. It is never guessed as either: a search lets it go on as thrown, to the safety net ("… a
-  fault in Swarf or Kerf"); a measure off the app's thread says "not measured: a fault in Swarf or Kerf"
-  (`swarf.measure-fault-unknown`, a fault, so Report a problem… is offered); Measure says "a fault in Swarf's code or
-  Kerf's, and this build can't tell which". Every other build answers as before. Told everywhere only when Kerf marks
-  its bugs too (a request to Kerf: a bug caught at its public boundary and thrown marked), so Swarf needn't read frames.
+  can't be inlined and looking for its frame; there even an exception never thrown can't be told), where a frame before
+  Kerf's or Swarf's can't be named, or where a thrown exception kept no frames. It may be a fault in Swarf or Kerf, or
+  Kerf refusing what it was asked (Kerf.Modeling throws many plain `ArgumentException`s and
+  `InvalidOperationException`s of its own, unmarked), so it is never guessed as any of them: a search lets it go on as
+  thrown, to the safety net ("… failed in a way Swarf doesn't expect", "likely a fault in Swarf or Kerf"); a measure off
+  the app's thread says "not measured: a fault or Kerf's refusal", and its notice "Swarf can't tell whether this is a
+  fault in Swarf or Kerf, or Kerf refusing it", what was thrown as the detail (`swarf.measure-fault-unknown`, offered
+  Report a problem… in case, C23); Measure says the same with what was thrown. Every build that keeps its frames
+  answers as before. **A hole no build can see:** a small method of Kerf's that the runtime inlines into Swarf's caller
+  (CoreCLR's tiered compiler inlines across assemblies, and guarded devirtualisation too) leaves no frame of its own, so
+  what it throws, unmarked, reads as Swarf's; Swarf's own lambdas handed to Kerf are the other side of the same hole. It
+  is recorded, not closed: only Kerf marking its bugs and its plain refusals closes it, and then Swarf reads no frames
+  (a request to Kerf, from this change).
 - **A fault ends the work.** Every Kerf result a search or judgement reads goes through `KerfFaults.Check` (the questions
   `Checks.Ask` asks, a Boolean or an offset; a taper's build in `FeatureDepth.Judge`; a trial, through `KerfFaults.Unbuilt`,
   given its diagnostics and never its result), and an exception caught as a size or a shape that can't be made is first
@@ -5115,7 +5123,8 @@ changed after the review the same day):
   `swarf.measure-fault`, `swarf.editable-differs`, and, new with this, `swarf.editable-failed` (making a drawing
   editable met an exception, before said under `swarf.editable-differs`), `swarf.unsaveable-change`,
   `swarf.unsaveable-graph`, `swarf.move-stuck`, `swarf.held-twice`, `swarf.rule-not-found`, `swarf.mesh-inverted` and
-  `swarf.export-curve-unknown`. **A fault said as words** (a refusal of the store's, a move's, a save's, an export's,
+  `swarf.export-curve-unknown`. Neither Swarf's nor Kerf's, and offered too, in case: `swarf.measure-fault-unknown`, a
+  measure that failed where Swarf can't tell whose fault it is, or whether it is one (C10; 4 December 2026, *proposed*). **A fault said as words** (a refusal of the store's, a move's, a save's, an export's,
   Measure's) carries its code in brackets, and the banner offers the entry under any message whose bracketed code is a
   fault (`FaultCodes.In`), read by the code, never the words. It is offered in the inspector beside **Copy** under each
   such error or warning and beside a figure not measured for one, on the problems list's fault rows (`Problem.Fault`),

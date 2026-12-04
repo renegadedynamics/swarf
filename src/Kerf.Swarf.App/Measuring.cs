@@ -987,13 +987,15 @@ public static partial class Measuring
     /// <summary>
     /// Why a measure failed, by whose fault it is (KerfFaults.Whose, C10): Kerf's refusal in its words; a bug in Kerf, or a
     /// fault in Swarf's own code, said as what it is with its code in brackets, so Report a problem… is offered under it
-    /// (C23), and never put on the other.
+    /// (C23), and never put on the other; where this build can't tell which of the three, said so, with what was thrown,
+    /// and its code, as it may be a fault.
     /// </summary>
     internal static string CouldntMeasure(Exception e, string what) => Core.KerfFaults.Whose(e) switch
     {
         Core.FaultOf.KerfBug => $"Kerf couldn't measure {what}: it met a fault of its own, a bug in Kerf, not a problem with your model. ({Core.KerfFaults.Fault})",
         Core.FaultOf.Swarf => $"Swarf couldn't measure {what}: a fault in Swarf's own code, not in Kerf or your model. ({Core.Operations.Volumes.SwarfFault})",
-        Core.FaultOf.Unknown => $"Swarf couldn't measure {what}: a fault in Swarf's code or Kerf's, and this build can't tell which. It isn't a problem with your model. ({Core.Operations.Volumes.UnknownFault})",
-        _ => $"Kerf couldn't measure {what}: {e.Message}",
+        Core.FaultOf.Unknown => $"Swarf couldn't measure {what}. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: {e.Message} ({Core.Operations.Volumes.UnknownFault})",
+        Core.FaultOf.KerfRefused => $"Kerf couldn't measure {what}: {e.Message}",
+        var other => throw new ArgumentOutOfRangeException(nameof(e), other, "An answer to whose fault it is that Measure doesn't know."),
     };
 }

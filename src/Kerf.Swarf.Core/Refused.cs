@@ -87,8 +87,9 @@ public static class KerfFaults
     /// <c>engine.fault</c>, or an exception of a kind Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a
     /// bad cast, an index or argument out of range, a division by zero) thrown inside Kerf.</item>
     /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), a refusal Kerf marks as
-    /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>), or any other exception thrown inside
-    /// Kerf: a refusal of what it was asked, which a search may read as a size or a shape.</item>
+    /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>: a value refused, whatever its kind, even
+    /// an argument out of range), or any other exception thrown inside Kerf: a refusal of what it was asked, which a search
+    /// may read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a
@@ -100,6 +101,8 @@ public static class KerfFaults
     /// exception rethrown across a task keeps its first frames. With every frame read and none of either (an exception
     /// never thrown, or thrown in .NET's code alone), it is Swarf's: putting it on Kerf would need evidence there isn't. A
     /// frame that can't be read is never passed over, and a build that drops frames is never read: either may hide Kerf's.
+    /// One hole no build can see: a small method of Kerf's the runtime has inlined into Swarf's caller leaves no frame of
+    /// its own, so what it throws, unmarked, reads as Swarf's (C10; a reason for the request that Kerf mark its bugs).
     /// </summary>
     public static FaultOf Whose(System.Exception e)
     {
@@ -113,10 +116,11 @@ public static class KerfFaults
             return Holds(m.Diagnostics) ? FaultOf.KerfBug : FaultOf.KerfRefused;
         }
 
-        // Kerf's refusals carry their failure, and its argument errors are of its own types: told without the frames.
+        // Kerf's refusals carry their failure, and its argument errors are of its own types: told without the frames, and
+        // each a refusal of a value, never a bug, whatever its kind (an argument out of range among them).
         if (global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e))
         {
-            return global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused;
+            return FaultOf.KerfRefused;
         }
 
         return ThrownIn(e) switch
@@ -149,16 +153,17 @@ public static class KerfFaults
     // (its kind sorts a bug from a refusal), or FaultOf.Unknown where the frames can't say.
     private static FaultOf ThrownIn(System.Exception e)
     {
+        // A build that drops the frames that threw can't tell a thrown exception from one never thrown: nothing is read.
+        if (!KeepsFrames)
+        {
+            return FaultOf.Unknown;
+        }
+
         var frames = new System.Diagnostics.StackTrace(e).GetFrames();
         if (frames.Length == 0)
         {
             // Never thrown, it was made by whoever holds it; thrown with no frame kept, where isn't known.
             return string.IsNullOrEmpty(e.StackTrace) ? FaultOf.Swarf : FaultOf.Unknown;
-        }
-
-        if (!KeepsFrames)
-        {
-            return FaultOf.Unknown;
         }
 
         foreach (var frame in frames)
@@ -196,7 +201,7 @@ public static class KerfFaults
         get
         {
             // <not-exported>
-            if (FramesRead.Value == Frames.Dropped)
+            if (FramesDropped.Value)
             {
                 return false;
             }
@@ -236,40 +241,38 @@ public static class KerfFaults
     // can't name is false, never passed over, as it may be Kerf's.
     private static bool Read(System.Diagnostics.StackFrame frame, out string? type)
     {
-        // <not-exported>
-        if (FramesRead.Value == Frames.Unreadable)
-        {
-            type = null;
-            return false;
-        }
-
-        // </not-exported>
-        var method = System.Diagnostics.DiagnosticMethodInfo.Create(frame);
+        var method =
+            // <not-exported>
+            FrameReader.Value is { } reader ? reader(frame) :
+            // </not-exported>
+            System.Diagnostics.DiagnosticMethodInfo.Create(frame);
         type = method?.DeclaringTypeName;
         return method is not null;
     }
 
     // <not-exported>
-    // For tests only: the frames read as a build that can't name a frame's method, or that drops the frames that threw,
-    // would read them, so a test shows what such a build says (FaultOfTests; tools/trim-check runs the real builds).
-    internal enum Frames
+    // For tests only: the frames read by another reader in place of DiagnosticMethodInfo.Create (one that can't name some
+    // frames, as a trimmed build may not), or dropped, as the web app compiled ahead of time drops the frames that threw,
+    // so a test shows what such a build says (FaultOfTests; tools/trim-check runs the real builds).
+    private static readonly System.Threading.AsyncLocal<System.Func<System.Diagnostics.StackFrame, System.Diagnostics.DiagnosticMethodInfo?>?> FrameReader = new();
+
+    private static readonly System.Threading.AsyncLocal<bool> FramesDropped = new();
+
+    internal static System.IDisposable ReadingFrames(System.Func<System.Diagnostics.StackFrame, System.Diagnostics.DiagnosticMethodInfo?> reader)
     {
-        Kept,
-        Unreadable,
-        Dropped,
+        FrameReader.Value = reader;
+        return new Restored(() => FrameReader.Value = null);
     }
 
-    private static readonly System.Threading.AsyncLocal<Frames> FramesRead = new();
-
-    internal static System.IDisposable ReadingFrames(Frames frames)
+    internal static System.IDisposable DroppingFrames()
     {
-        FramesRead.Value = frames;
-        return new Restored();
+        FramesDropped.Value = true;
+        return new Restored(() => FramesDropped.Value = false);
     }
 
-    private sealed class Restored : System.IDisposable
+    private sealed class Restored(System.Action restore) : System.IDisposable
     {
-        public void Dispose() => FramesRead.Value = Frames.Kept;
+        public void Dispose() => restore();
     }
 
     // </not-exported>
@@ -290,9 +293,10 @@ public enum FaultOf
     /// <summary>A fault in Swarf's own code.</summary>
     Swarf,
 
-    /// <summary>A fault whose it is can't be told: thrown where this build can't read the frames that would say (a trimmed
-    /// build that kept no name for a frame's method, or no frames at all). Said as a fault in Swarf or Kerf, never guessed
-    /// as either, and never read as Kerf's refusal.</summary>
+    /// <summary>Whose it is can't be told: thrown where this build can't read the frames that would say (the web app
+    /// compiled ahead of time, which keeps no frame of the method that threw, only of the one that caught; a trimmed build
+    /// that kept no name for a frame's method; or no frames at all). It may be a fault in Swarf or in Kerf, or Kerf
+    /// refusing what it was asked: never guessed as any, and never read as a size or a shape.</summary>
     Unknown,
 }
 
