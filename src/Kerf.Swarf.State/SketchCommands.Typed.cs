@@ -8,8 +8,7 @@ public static partial class SketchCommands
 {
     // ----- A shape's first point typed as an X and a Y, and a line's angle (pick by keys, piece D; C15, C20)
 
-    // The held kind a line's typed angle waits as until the line is shaped: an angle from a construction line along the
-    // sketch's X axis, made with the line (Shape), as the drawing has no axis of its own to measure an angle from.
+    // The held kind a line's typed angle waits as until the line is shaped (Shape): an angle from the sketch's own X axis.
     private const string FromXAxis = "x-angle@0";
 
     /// <summary>

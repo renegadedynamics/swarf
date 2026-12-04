@@ -316,6 +316,24 @@ public sealed record SketchFrame(string Part) : Argument
         HorizontalName => "the sketch's horizontal",
         _ => "the sketch's origin",
     };
+
+    /// <summary>As a sketch's own constraints and dimensions name it, in the sketch's text form (draft 37): <c>origin</c>,
+    /// <c>x-axis</c>, <c>y-axis</c>.</summary>
+    public string InSketch => Part switch
+    {
+        VerticalName => "y-axis",
+        HorizontalName => "x-axis",
+        _ => OriginName,
+    };
+
+    /// <summary>In the words a sketch's own constraints and dimensions are said in: "the sketch's X axis", "the sketch's Y
+    /// axis", "the sketch's origin".</summary>
+    public string InSketchWords => Part switch
+    {
+        VerticalName => "the sketch's Y axis",
+        HorizontalName => "the sketch's X axis",
+        _ => "the sketch's origin",
+    };
 }
 
 /// <summary>

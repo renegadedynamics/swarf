@@ -296,6 +296,13 @@ internal static class GraphCheck
                                                  $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
                 }
 
+                // Its own axes have theirs too (draft 37): the text form names them x-axis and y-axis.
+                if (inSketch && SketchNodes.IsGeometry(node) && node.Name is { } named && SketchNodes.IsAxis(named))
+                {
+                    throw new GraphFileException($"{where}: \"{named}\" is the sketch's own {(named == SketchNodes.XAxis ? "X" : "Y")} axis, a line through its origin: " +
+                                                 $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
+                }
+
                 // A model edge (F11b) has one spelling of "no edge chosen yet", as every selector has: its "of" is there, and is a
                 // selector, whose rule may be unset. A bare node, or nothing, would be two more ways of saying the same.
                 if (inSketch && ModelEdges.Is(node) && node.Arguments.GetValueOrDefault(ModelEdges.Of) is not Selector)
@@ -589,12 +596,13 @@ internal static class GraphCheck
                     break;
                 case SketchFrame { IsAxis: true } axis:
                     // The sketch's own vertical or horizontal (D10) is an axis of the sketch a node takes, so only an axis of
-                    // an operation that takes a sketch can name one (a Revolve's): anywhere else there is no sketch to take
-                    // it from, and it is refused, never read as some other axis.
-                    if (parameter?.SketchAxesOf is null)
+                    // an operation that takes a sketch can name one (a Revolve's), or (draft 37) a constraint or dimension in
+                    // the sketch itself, as a line fixed through its origin (angle x-axis line1): anywhere else there is no
+                    // sketch to take it from, and it is refused, never read as some other axis.
+                    if (parameter?.SketchAxesOf is null && !(inSketch && _constraint))
                     {
                         throw new GraphFileException($"{where}: it names {axis.Words}, which only an axis of an operation that takes a sketch " +
-                                                     "(a Revolve's Axis) can: there is no sketch here to take it from.");
+                                                     "(a Revolve's Axis), or a constraint or dimension in the sketch, can: there is no sketch here to take it from.");
                     }
 
                     break;

@@ -255,7 +255,7 @@ public sealed class SketchTypedPointTests
     }
 
     [Fact]
-    public async Task A_lines_angle_after_its_length_is_held_by_an_angle_from_the_X_axis()
+    public async Task A_lines_angle_after_its_length_is_held_by_an_angle_from_the_sketchs_X_axis()
     {
         var store = await Drawing(SketchTool.Line);
         await Click(store, 10, 10);
@@ -271,14 +271,46 @@ public sealed class SketchTypedPointTests
 
         var text = Text(store.State);
         Assert.Contains("length line1 = 30 mm", text);
-        Assert.Contains("angle line2 line1 = -60°", text);
+        Assert.Contains("angle x-axis line1 = -60°", text);
+        Assert.DoesNotContain("construction", text); // nothing drawn to measure it from
         var line = Assert.IsType<SketchLine>(View(store.State).Solution.Entity("line1"));
-        // To the solver's own closeness for an angle (its residual in radians, times the length).
+        // To the solver's own closeness for an angle at a slant (its residual in radians, times the length).
         Assert.Equal(10 + 30 * Math.Cos(-Math.PI / 3), line.End.X, 3);
         Assert.Equal(10 + 30 * Math.Sin(-Math.PI / 3), line.End.Y, 3);
         Assert.Empty(Warned(store.State));
-        // Its start is the click's, free: the angle and length leave nothing else of it free.
-        Assert.Equal(2, View(store.State).Solution.DegreesOfFreedom);
+        // The sketch's axis is no line of the drawing's: not drawn, nothing to grab or select; the graph's row and the
+        // inspector name it in words.
+        Assert.DoesNotContain(View(store.State).Entities, e => e.Id is "x-axis" or "y-axis");
+        var angle = SketchNodes.NodesOf(store.State.Graph.Nodes[0]).Single(n => n.Operation == "dimension.angle");
+        Assert.Equal("the sketch's X axis", NodeText.Argument(store.State.Graph, Kerf.Swarf.Core.Operations.Registry.Default, angle.Id, angle.Arguments["a"]));
+        Assert.Equal("x-axis", NodeText.Argument(store.State.Graph, Kerf.Swarf.Core.Operations.Registry.Default, angle.Id, angle.Arguments["a"], nameBefore: true));
+    }
+
+    [Theory]
+    [InlineData("0", 1, 0)]
+    [InlineData("90", 0, 1)]
+    [InlineData("180", -1, 0)]
+    [InlineData("270", 0, -1)]
+    [InlineData("-90", 0, -1)]
+    public async Task A_lines_angle_square_to_the_axes_solves_exactly_and_holds_two_freedoms(string angle, int dx, int dy)
+    {
+        var clicked = await Drawing(SketchTool.Line);
+        await Click(clicked, 10, 10);
+        await Click(clicked, 30, 25);
+        var free = View(clicked.State).Solution.DegreesOfFreedom;
+
+        var store = await Drawing(SketchTool.Line);
+        await Click(store, 10, 10);
+        Type(store, "20");
+        store.Dispatch(SketchCommands.SizeTab);
+        Type(store, angle);
+        await Enter(store, 30, 25);
+        Assert.Contains($"angle x-axis line1 = {angle}°", Text(store.State));
+        var line = Assert.IsType<SketchLine>(View(store.State).Solution.Entity("line1"));
+        Assert.Equal(10 + 20 * dx, line.End.X, 9);
+        Assert.Equal(10 + 20 * dy, line.End.Y, 9);
+        Assert.Empty(Warned(store.State));
+        Assert.Equal(free - 2, View(store.State).Solution.DegreesOfFreedom);
     }
 
     [Fact]

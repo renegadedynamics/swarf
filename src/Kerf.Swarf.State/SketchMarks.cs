@@ -198,7 +198,7 @@ public sealed record SketchView(
         var referred = drawing.Lines.Where(l => l.Kind == ModelEdges.Kind).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
         static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
-        var points = solution.Entities.SelectMany(e => e switch
+        var points = Core.Sketching.SketchGeometry.Drawn(solution).SelectMany(e => e switch
         {
             SketchLine l => [l.Start, l.End],
             SketchCircle c => [new Point2D(c.Center.X - c.Radius, c.Center.Y - c.Radius), new Point2D(c.Center.X + c.Radius, c.Center.Y + c.Radius)],
@@ -220,7 +220,7 @@ public sealed record SketchView(
             : free.ContainsKey(from.GetValueOrDefault(entity) ?? entity) ? SketchMark.Free
             : SketchMark.Fixed;
 
-        foreach (var entity in solution.Entities)
+        foreach (var entity in Core.Sketching.SketchGeometry.Drawn(solution))
         {
             var kind = KindOf(entity.Id);
             switch (entity)
@@ -273,10 +273,10 @@ public sealed record SketchView(
         // its entity isn't selected. A selection left over from an edit that took the entity away is skipped.
         // A selected entity has the same squares at its points (its grips), so it's told from the rest by them as well as by
         // its colour and weight.
-        var grips = solution.Entities.Where(e => selected.Contains(e.Id)).SelectMany(e => SketchGeometry.Points(e).Select(p => p.Reference));
+        var grips = Core.Sketching.SketchGeometry.Drawn(solution).Where(e => selected.Contains(e.Id)).SelectMany(e => SketchGeometry.Points(e).Select(p => p.Reference));
         // Only a point the solution has (its entity there, and of a kind with that point: an arc that was a circle has no
         // start), as asking Kerf for any other throws.
-        var known = solution.Entities.Where(e => e is not SketchPoint).SelectMany(e => SketchGeometry.Points(e).Select(p => p.Reference)).ToHashSet(StringComparer.Ordinal);
+        var known = Core.Sketching.SketchGeometry.Drawn(solution).Where(e => e is not SketchPoint).SelectMany(e => SketchGeometry.Points(e).Select(p => p.Reference)).ToHashSet(StringComparer.Ordinal);
         foreach (var reference in selected.Where(known.Contains).Concat(grips).Distinct(StringComparer.Ordinal))
         {
             var q = V(solution.Position(reference));
@@ -499,7 +499,7 @@ public sealed record SketchView(
             return pairs.Count == 0 ? Beside(a) : pairs.MinBy(x => Vector3.Distance(x.p, x.q)) is var (p1, q1) ? (p1 + q1) / 2 + new Vector3(gap, gap, 0) * 0.5f : Beside(a);
         }
 
-        var entities = solution.Entities.Select(e => new SketchEntityState(e.Id, e switch
+        var entities = Core.Sketching.SketchGeometry.Drawn(solution).Select(e => new SketchEntityState(e.Id, e switch
         {
             _ when referred.Contains(e.Id) => ModelEdges.Kind,
             _ => SketchGeometry.Kind(e),

@@ -14,7 +14,7 @@ public static partial class SketchCommands
     {
         var view = SketchView.Of(s, m.Node);
         var entities = view is null ? [] : m.Selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal)
-                                               .Where(id => view.Solution.Entities.Any(e => e.Id == id)).ToList();
+                                               .Where(id => Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id)).ToList();
         if (entities.Count == 0)
         {
             return s with
@@ -88,7 +88,7 @@ public static partial class SketchCommands
 
         // Only what the sketch has now (sketch mode keeps its choice true of the sketch, Kept; this is the last guard, as
         // asking Kerf for an entity it hasn't got throws).
-        var copies = m.Chosen.Where(id => id != axis && view.Solution.Entities.Any(e => e.Id == id)).ToList();
+        var copies = m.Chosen.Where(id => id != axis && Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id)).ToList();
         if (copies.Count == 0)
         {
             return Refuse(s, m, $"{axis} is the only thing selected, and a line can't be mirrored about itself: select what to mirror as well.");
@@ -102,7 +102,7 @@ public static partial class SketchCommands
         foreach (var id in copies)
         {
             var construction = view.Drawing.IsConstruction(id) ? " construction" : "";
-            switch (view.Solution.Entities.First(e => e.Id == id))
+            switch (Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == id))
             {
                 case SketchPoint p:
                 {

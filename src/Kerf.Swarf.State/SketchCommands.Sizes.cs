@@ -307,8 +307,7 @@ public static partial class SketchCommands
         var d = length > 1e-12 ? new Point2D(dx / length, dy / length) : new Point2D(1, 0);
         if (m.Tool == SketchTool.Line && read.Count > 1)
         {
-            // Its angle typed: that way, whichever side the pointer is; held by an angle from a construction line along
-            // the X axis (Shape), as the drawing has no axis to measure from.
+            // Its angle typed: that way, whichever side the pointer is; held by an angle from the sketch's X axis (Shape).
             var radians = read[1].Millimetres * Math.PI / 180;
             d = new Point2D(Math.Cos(radians), Math.Sin(radians));
             return (new Point2D(from.X + d.X * read[0].Millimetres, from.Y + d.Y * read[0].Millimetres),
@@ -433,7 +432,7 @@ public static partial class SketchCommands
     private static double Extent(SketchView? view)
     {
         // The box round each entity, a circle's and an ellipse's round its curve.
-        var points = view is null ? [] : view.Solution.Entities.Select(SketchGeometry.Box).SelectMany(b => new[] { b.Min, b.Max }).ToList();
+        var points = view is null ? [] : Core.Sketching.SketchGeometry.Drawn(view.Solution).Select(SketchGeometry.Box).SelectMany(b => new[] { b.Min, b.Max }).ToList();
 
         return points.Count < 2 ? 0 : Math.Max(points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y));
     }

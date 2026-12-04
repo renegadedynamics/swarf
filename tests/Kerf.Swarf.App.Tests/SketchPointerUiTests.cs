@@ -271,7 +271,7 @@ public sealed class SketchPointerUiTests
         Assert.Contains("hdistance origin line1.start = 4 mm", text);
         Assert.Contains("vdistance origin line1.start = 2.5 mm", text);
         Assert.Contains("length line1 = 10 mm", text);
-        Assert.Contains("angle line2 line1 = 90°", text);
+        Assert.Contains("angle x-axis line1 = 90°", text);
         var line = Assert.IsType<Kerf.Sketching.SketchLine>(SketchView.Of(view.Store.State, view.Store.State.Graph.Nodes[0].Id)!.Solution.Entity("line1"));
         Assert.Equal(-4, line.End.X, 3);
         Assert.Equal(12.5, line.End.Y, 3);

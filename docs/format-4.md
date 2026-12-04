@@ -1488,7 +1488,14 @@ nothing more of the format than this.
   now, so nothing that walks references counts it, D2 rule 3 leaves it alone, and a copy or a paste carries it as it
   is. That form is refused, saying what it is now. **The form allows the sketch's own X and Y axes,** `{"sketch": "x"}`
   and `{"sketch": "y"}`: *built by F9b* (D10's as built), as an axis of an operation that takes a sketch, and refused
-  inside a sketch, where nothing takes an axis. In the
+  inside a sketch, where nothing takes an axis. *Changed* (draft 37, 4 December 2026; pick by keys, piece D, the
+  directing session's ruling): **a sketch's own constraints and dimensions may name its axes** wherever a line can be
+  named, as they name its origin, the text form writing them `x-axis` and `y-axis` (`angle x-axis line1 = 30°`, how a
+  line's typed angle is held), and the words "the sketch's X axis" and "Y axis". The solve is given each as Kerf's
+  reference geometry, a fixed line from the origin along X or Y, only where something names it, as a model edge is
+  given, so Kerf is unchanged; it is never drawn, snapped to, selected or grabbed as a line of the drawing
+  (`SketchGeometry.Drawn`). Nothing in a sketch may be called `x-axis` or `y-axis`. Additive: a draft 36 file means the
+  same, nothing to migrate. In the
   text form and the tools it is the name `origin`, which nothing in a sketch may be called (the text form, a rename
   in the graph or the tools, and the reader refuse it). The solve is given it as Kerf's reference geometry, a fixed
   point, only where something holds to it. The starters, a click on the origin in sketch mode and a point let go on
@@ -2832,7 +2839,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35; an STL's unit given only where chosen (`unit` on `import.mesh` with no default, D19's as changed on 4 December 2026) draft 36. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35; an STL's unit given only where chosen (`unit` on `import.mesh` with no default, D19's as changed on 4 December 2026) draft 36; a sketch's own axes named by its constraints and dimensions (`{"sketch": "x"}` and `{"sketch": "y"}` there, D11's as built, pick by keys piece D) draft 37. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

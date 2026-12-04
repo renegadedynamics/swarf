@@ -318,7 +318,7 @@ public static partial class SketchCommands
             return new SketchClick(nearest.At, nearest.Reference);
         }
 
-        var middle = view.Solution.Entities.Where(e => Other(e.Id)).Select(e => (e.Id, At: Core.Sketching.SketchGeometry.Middle(e)))
+        var middle = Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => Other(e.Id)).Select(e => (e.Id, At: Core.Sketching.SketchGeometry.Middle(e)))
             .Where(x => x.At is { } p && Distance(p, at) <= tolerance).OrderBy(x => Distance(x.At!.Value, at)).FirstOrDefault();
         if (middle.At is { } mid)
         {
@@ -333,7 +333,7 @@ public static partial class SketchCommands
         // Along a line, a circle, an arc, an ellipse or a spline: on it, at the nearest point of it, and never a construction
         // helper's... it's as good a thing to lie on as any, so construction counts too. A box round each first, so a sketch
         // of many curves isn't searched point by point for one far from the pointer.
-        var on = view.Solution.Entities.Where(e => Other(e.Id) && e is not SketchPoint && InBox(Core.Sketching.SketchGeometry.Box(e), at, tolerance))
+        var on = Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => Other(e.Id) && e is not SketchPoint && InBox(Core.Sketching.SketchGeometry.Box(e), at, tolerance))
                      .Select(e => (e.Id, At: Core.Sketching.SketchGeometry.Nearest(e, at))).Where(x => x.At is { } p && Distance(p, at) <= tolerance)
                      .OrderBy(x => Distance(x.At!.Value, at)).FirstOrDefault();
         return on.At is { } point ? new SketchClick(point, on.Id) { Relation = "on" } : new SketchClick(at, null);
@@ -354,7 +354,7 @@ public static partial class SketchCommands
     /// <summary>Every point of the solved sketch that can be joined, by its reference: each entity's, as Kerf names them
     /// (<see cref="Core.Sketching.SketchGeometry.Points"/>): a spline's control points and an ellipse's centre and major axis's end among
     /// them.</summary>
-    public static IEnumerable<(string Reference, Point2D At)> Points(SketchView view) => view.Solution.Entities.SelectMany(Core.Sketching.SketchGeometry.Points);
+    public static IEnumerable<(string Reference, Point2D At)> Points(SketchView view) => Core.Sketching.SketchGeometry.Drawn(view.Solution).SelectMany(Core.Sketching.SketchGeometry.Points);
 
     /// <summary>The point nearest a point, within the tolerance (bottom.end, hole.center, point1), or null.</summary>
     public static string? PointAt(SketchView view, Point2D at, double tolerance) =>
@@ -363,7 +363,7 @@ public static partial class SketchCommands
 
     /// <summary>The entity under a point, within the tolerance: the nearest line, circle, arc or point.</summary>
     public static string? EntityAt(SketchView view, Point2D at, double tolerance) =>
-        view.Solution.Entities.Where(e => InBox(Core.Sketching.SketchGeometry.Box(e), at, tolerance))
+        Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => InBox(Core.Sketching.SketchGeometry.Box(e), at, tolerance))
             .Select(e => (e.Id, Distance: Core.Sketching.SketchGeometry.DistanceTo(e, at)))
             .Where(x => x.Distance <= tolerance).OrderBy(x => x.Distance).Select(x => x.Id).FirstOrDefault();
 
@@ -752,13 +752,9 @@ public static partial class SketchCommands
                 Join(b, $"{id}.end");
                 if (m.Held.FirstOrDefault(h => h.Kind == FromXAxis) is { Value: { } angle })
                 {
-                    // Its angle typed: measured from a construction line along the X axis from its start, as long as it
-                    // (so nothing about it is left free), counter-clockwise; nothing else inferred of its direction.
-                    var axis = Id("line");
-                    var length = Distance(a.At, b.At);
-                    lines.Add($"line {axis} {P(a.At)} {P(new Point2D(a.At.X + length, a.At.Y))} construction");
-                    lines.AddRange([$"horizontal {axis}", $"coincident {axis}.start {id}.start", $"equal {axis} {id}"]);
-                    held.Add(($"angle {axis} {id}", angle));
+                    // Its angle typed: from the sketch's own X axis, counter-clockwise (draft 37); nothing else inferred of
+                    // its direction.
+                    held.Add(($"angle {Core.Sketching.SketchNodes.XAxis} {id}", angle));
                 }
                 else if (snapping && Aligned(SketchView.Of(s, m.Node), a, b.At, tolerance) is { } aligned)
                 {
@@ -836,7 +832,7 @@ public static partial class SketchCommands
     public static (Point2D At, Point2D Direction)? Leaving(SketchView view, string? reference)
     {
         if (reference?.Split('.') is not [var id, var end and ("start" or "end")] ||
-            view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { } entity)
+            Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) is not { } entity)
         {
             return null;
         }
