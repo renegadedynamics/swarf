@@ -24,7 +24,7 @@ public sealed class BoxSeamReadersTests
     public void The_seam_gives_a_damaged_parts_box_as_unknown_and_its_figure_refuses()
     {
         var bowl = Bowl();
-        Assert.True(bowl.Shape.Bounds().IsInfinite); // Kerf's own box: the whole space, unsaid
+        Assert.True(bowl.Shape.Bounds().IsInfinite); // Kerf's own box: the whole space
         Assert.False(Boxes.Of(bowl).IsKnown);
         Assert.False(Boxes.Loose(bowl).IsKnown);
         Assert.Null(Boxes.Of(bowl).Known);
@@ -47,8 +47,58 @@ public sealed class BoxSeamReadersTests
         Assert.Equal(Boxes.Code, warning.Code);
         Assert.Equal(Boxes.Words + ".", warning.Message);
         Assert.Equal(Boxes.TryThis, warning.Try);
+        // Kerf says why from 0.10.0-offline.19 (Swarf's request 66): its words are the detail. It counts the faces (its value
+        // "faces") but names none, so there is no place to give; one it named would be where.
+        Assert.StartsWith("The box may be larger than the shape", warning.Detail, StringComparison.Ordinal);
+        Assert.Contains("a face with an edge it can't read", warning.Detail, StringComparison.Ordinal);
         Assert.Single(Evaluator.Bounded(said).Warnings);
         Assert.Empty(Evaluator.Bounded(new PartValue(new Box(10, 10, 10))).Warnings);
+    }
+
+    [Fact]
+    public void The_seam_raises_nothing_of_its_own_so_Kerfs_word_is_said_once_on_the_node()
+    {
+        // Kerf's Bounds() raises measurement.box-fallback into whatever capture is open; a part's box is worked out once and
+        // kept, so read that way it would land on whichever node or surface asked first. The seam reads it as a result.
+        var bowl = Bowl();
+        using (var raised = Kerf.Modeling.Warnings.Capture())
+        {
+            _ = bowl.Shape.Bounds();
+            Assert.Equal("measurement.box-fallback", Assert.Single(raised.Diagnostics).Code.Value);
+        }
+
+        using (var raised = Kerf.Modeling.Warnings.Capture())
+        {
+            Assert.False(Boxes.Of(bowl).IsKnown);
+            Assert.False(Boxes.Loose(bowl).IsKnown);
+            Assert.False(Boxes.ViewTolerances(bowl).Known);
+            Assert.Empty(raised.Diagnostics);
+        }
+
+        Assert.Equal(Kerf.Measurement.MeasureOperations.BoxFallback, Boxes.Of(bowl).Fallback?.Code);
+    }
+
+    [Fact]
+    public void A_tight_box_Kerf_held_only_by_the_loose_one_is_unknown_and_the_loose_one_known()
+    {
+        // Kerf's own case (its BoxFallbackTests): an offset of a turned line, across the apex, where its normal isn't
+        // defined. Kerf's tight box is the loose one, finite and holding the face, but larger than it by an amount nobody
+        // knows, and said: no size, so unknown; the loose box was asked for as loose, and is known.
+        var surface = new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, -1)),
+                                                              new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 1);
+        var face = (Shape)Kerf.Construction.ShapeFactory.FromSurface(surface, (new Interval(-0.5, 0.5), new Interval(-0.5877, 0.4123)), checkResult: false).Value;
+        var (tight, fallback) = Boxes.Kerfs(face, optimal: true);
+        Assert.False(tight.IsInfinite);
+        Assert.NotNull(fallback);
+        var boxed = Boxes.Of(face);
+        Assert.False(boxed.IsKnown);
+        Assert.Equal(Kerf.Measurement.MeasureOperations.BoxFallback, boxed.Fallback?.Code);
+        Assert.Equal(Boxes.Code, Assert.Throws<Refused>(() => boxed.Box).Code);
+        Assert.True(Boxes.Loose(face).TryGet(out var loose));
+        Assert.Equal(tight, loose);
+        Assert.Null(Boxes.Loose(face).Fallback);
+        // A box Kerf bounds says nothing.
+        Assert.Null(Boxes.Of(new Box(10, 20, 30)).Fallback);
     }
 
     [Fact]

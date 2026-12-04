@@ -2731,13 +2731,29 @@ public sealed class Evaluator
     }
 
     // A part Kerf can't bound (a damaged face, C32) is said on its node's value, so every head that shows the node says it,
-    // whichever of its readers needs the box: Kerf says nothing of such a box until Swarf's request 66 is answered, when
-    // this gives way to Kerf's own warning. The loose box is enough to tell (Kerf gives the whole space in both), and the
-    // seam keeps it for the part's other readers.
-    internal static Value Bounded(Value value) =>
-        value is PartValue part && !Boxes.Loose(part.Part).IsKnown && value.Warnings.All(w => w.Code != Boxes.Code)
-            ? value with { Warnings = [.. value.Warnings, new Notice(Boxes.Code, Boxes.Words + ".") { Try = Boxes.TryThis }] }
-            : value;
+    // whichever of its readers needs the box. Where Kerf says why (its measurement.box-fallback, from 0.10.0-offline.19,
+    // Swarf's request 66), its words are the detail, and any faces it names are where: the seam reads that warning as a
+    // result, so it reaches no scope by itself, and is said here, once, on the node whose part it is. The loose box is
+    // enough to tell (Kerf gives the whole space in both), and the seam keeps it for the part's other readers.
+    internal static Value Bounded(Value value)
+    {
+        if (value is not PartValue part || value.Warnings.Any(w => w.Code == Boxes.Code) || Boxes.Loose(part.Part) is not { IsKnown: false } loose)
+        {
+            return value;
+        }
+
+        return value with
+        {
+            Warnings =
+            [
+                .. value.Warnings,
+                new Notice(Boxes.Code, Boxes.Words + ".")
+                {
+                    Try = Boxes.TryThis, Detail = loose.Fallback?.Message, Where = loose.Fallback is { } said ? Place.Of(said.Shapes) : [],
+                },
+            ],
+        };
+    }
 
     /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot
     /// it gives. Never a node's value.</summary>
