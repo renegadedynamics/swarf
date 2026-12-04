@@ -219,6 +219,24 @@ public sealed class SketchCopiesInTheSolveTests
     }
 
     [Fact]
+    public void A_drag_that_shrinks_a_chamfer_past_the_offsets_distance_builds_the_offset_again_with_the_chamfer_dropped()
+    {
+        // The chamfer's length free: its start dragged up the right side to 0.4 below the corner, so its legs are 0.4.
+        var text = Chamfered("4.243 mm").Replace("length ch = 4.243 mm", "", StringComparison.Ordinal);
+        var solving = Solving(text);
+        Assert.True(solving.Solved!.Value.TryGetValue(out var start));
+        Assert.Contains(start.Entities, e => e.Id == "wall/ch");
+        var step = start.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("ch.start", new Point2D(40, 19.6))] }, TestContext.Current.CancellationToken);
+        Assert.True(step.TryGetValue(out var dragged));
+        var again = SketchDerived.Again(dragged, start);
+        Assert.NotNull(again);
+        Assert.DoesNotContain(again.Entities, e => e.Id == "wall/ch");
+        var right = (SketchLine)again.Entity("wall/right");
+        Assert.Equal(38, right.End.X, 6);
+        Assert.Equal(18, right.End.Y, 6);
+    }
+
+    [Fact]
     public void An_offset_whose_chamfer_stays_as_drawn_is_one_solve()
     {
         var solving = Solving(Chamfered("4.243 mm"));
