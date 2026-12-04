@@ -40,6 +40,8 @@ export default defineConfig({
         { label: 'Tutorials', items: [{ autogenerate: { directory: 'tutorials' } }] },
         { label: 'How-to guides', items: [{ autogenerate: { directory: 'how-to' } }] },
         { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
+        // What is the same and what differs for a maker used to another program, in ideas and in keys (the glossary in docs/conventions.md).
+        { label: 'Coming from…', items: [{ autogenerate: { directory: 'coming-from' } }] },
         { label: 'Swarf with Claude', items: [{ autogenerate: { directory: 'claude' } }] },
         { label: 'Reference', items: reference },
         { label: 'Help', items: [{ autogenerate: { directory: 'help' } }] },

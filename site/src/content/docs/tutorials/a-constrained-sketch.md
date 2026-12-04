@@ -18,7 +18,7 @@ twenty minutes.
    `height`. (A plain **Sketch** starts empty, for drawing your own from the start.)
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
    it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**
-   (T), **Point** (P), **Polygon** (G), **Slot** (O), **Rounded rectangle** (U), **Construction**, and **Finish**.
+   (Shift+A), **Point** (P), **Polygon** (G), **Slot**, **Rounded rectangle** (U), **Construction** (Q), and **Finish**.
    **Esc** steps back, and leaves sketch mode at the last; [keyboard shortcuts](/swarf/reference/shortcuts/#sketch-mode)
    has sketch mode's other keys.
 

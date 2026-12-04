@@ -1055,9 +1055,16 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   FreeCAD, and Tinkercad and Shapr3D (one page) first; Blender and Plasticity before 1.0 if time allows, otherwise just
   after (owner, 2 December 2026): its ideas and Swarf's (a timeline and the graph, a component and
   a body, a sketch's constraints and a count of what is free) as well as its keys. The key pages are keys step 5's; these
-  hold both.
+  hold both. *Written* (4 December 2026, `docs/coming-from`): the guide's **Coming from…** group
+  (`site/src/content/docs/coming-from/`), a page each for Fusion, Onshape, SOLIDWORKS and FreeCAD and one for Tinkercad and
+  Shapr3D, each linking to its key set and navigation preset rather than repeating them; the FreeCAD page maps its common
+  two-key sequences to Swarf's keys (C15, D4). Other programs' menus are named only where their own help confirms them.
+  *Not yet:* Blender and Plasticity; the link to What Swarf isn't (yet), a TODO in each page's source until the website
+  has it.
 - **STEP export guides** for Fusion, Onshape, SOLIDWORKS and FreeCAD: how to bring a part across as STEP, saying plainly
-  that its history doesn't come with it.
+  that its history doesn't come with it. *Written* (4 December 2026, `docs/coming-from`): one how-to page,
+  **Bring a part across as STEP** (`how-to/bring-a-part-across-as-step.md`), a section for each program and one for
+  importing in Swarf, linked from Importing and from each Coming from… page.
 - **FreeCAD documents opened directly** (conventions.md C28): a `.FCStd` as its final shapes, imported solids with no
   history, kept and read by C28's file rules. Beside it, **the spike `spike/freecad-history`** (its write-up in
   `docs/spikes/`, not merged): Sketcher sketches, Pad, Pocket, Revolve, Fillet, Chamfer, Part's primitives and
