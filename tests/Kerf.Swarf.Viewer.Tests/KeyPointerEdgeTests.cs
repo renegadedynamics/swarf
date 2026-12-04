@@ -690,4 +690,19 @@ public sealed class KeyPointerEdgeTests
         Assert.Equal(3, clicks);
         Assert.Equal(0, doubles);
     }
+
+    [Fact]
+    public void A_jump_changes_the_hover_once_for_where_it_lands_never_for_the_places_it_passes_over()
+    {
+        var s = Made();
+        s.SetToolbar([new ToolbarItem("fillet", "Fillet"), new ToolbarItem("chamfer", "Chamfer")], new Vector3(0, 0, 5));
+        s.ShowKeyPointer();
+        var changes = 0;
+        s.HoverChanged += _ => changes++;
+        for (var i = 0; i < 20 && s.JumpToNext() is not null; i++)
+        {
+            Assert.InRange(changes, 0, 1);
+            changes = 0;
+        }
+    }
 }

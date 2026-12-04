@@ -56,10 +56,9 @@ public sealed class MouseByKeysTests
             }
         }
 
-        // The gaps are the known ones, for the owner: picking, and placing a sketch's points (roadmap and C15).
-        Assert.Equal(["Pick a face, an edge or a vertex (a click; Shift to add)", "Pick by a box (a left drag)",
-                      "List what's under the pointer (a long press; Alt and the wheel)", "Place a sketch's points (a click)"],
-                     MouseByKeys.All.Where(a => a.Gap is not null).Select(a => a.What));
+        // The gap left is the known one, for the owner: placing a sketch's points (pick by keys, piece D). Picking, a box and
+        // the list under the pointer are the keyboard pointer's (piece B).
+        Assert.Equal(["Place a sketch's points (a click)"], MouseByKeys.All.Where(a => a.Gap is not null).Select(a => a.What));
     }
 
     [Fact]

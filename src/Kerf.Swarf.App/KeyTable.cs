@@ -13,7 +13,9 @@ namespace Kerf.Swarf.App;
 /// Where a key is looked up (C15's keys and navigation, D1). A press is looked up in the most particular context that
 /// applies first: sketching (sketch mode is on), then the view (the model has the focus: the view, or the graph), then
 /// everywhere; a key in a narrower context shadows the same key everywhere. A text box's context is asked only while a
-/// box is typed in, where it keeps every other key.
+/// box is typed in, where it keeps every other key. The keyboard pointer's context is the narrowest of all, asked only while
+/// the pointer is out and the 3D view itself has the focus (pick by keys, C15), ahead of sketching, the view and
+/// everywhere, so the sweep refuses a key of its own that any of those has.
 /// </summary>
 public enum KeyContext
 {
@@ -21,6 +23,7 @@ public enum KeyContext
     View,
     Sketching,
     TextBox,
+    Pointer,
 }
 
 /// <summary>Which head Swarf runs in: what each lets a key be given to (D6).</summary>
@@ -278,6 +281,7 @@ public sealed class KeyTable
     // How narrow a context is: a narrower one's key is looked up first and hides a wider one's.
     private static int Narrowness(KeyContext context) => context switch
     {
+        KeyContext.Pointer => 3,
         KeyContext.Sketching => 2,
         KeyContext.View => 1,
         _ => 0,
@@ -346,6 +350,13 @@ public sealed class KeyTable
         var given = left.Where(r => r.Source == KeySource.SwarfsOwn && !IsFixed(r))
                         .SelectMany(r => left.Where(t => t.Source == KeySource.Set && t.Chord == r.Chord && t.Context == r.Context && t.Command != r.Command)
                                              .Select(t => new KeyGiven(r, t)).Take(1)).ToList();
+        // The keyboard pointer's context is active with sketching, the view and everywhere at once (pick by keys), so a key
+        // of Swarf's own there gives way to a set's key in any of those (Onshape's B, Parallel in a sketch), the set giving
+        // the pointer's command a key of its own instead (W), never hiding what the maker's program has.
+        given.AddRange(left.Where(r => r.Source == KeySource.SwarfsOwn && r.Context == KeyContext.Pointer && !IsFixed(r) && given.All(g => g.Lost != r))
+                           .SelectMany(r => left.Where(t => t.Source == KeySource.Set && t.Chord == r.Chord && t.Command != r.Command &&
+                                                            t.Context is KeyContext.Everywhere or KeyContext.View or KeyContext.Sketching)
+                                                .Select(t => new KeyGiven(r, t)).Take(1)));
         IReadOnlyList<KeyRow> rows = [.. left.Except(given.Select(g => g.Lost)), .. mine];
 
         // What a key of the set's in a narrower context hides of a wider one's in force, said under the hidden command.
@@ -374,7 +385,7 @@ public sealed class KeyTable
 
         foreach (var context in lookup.Contexts)
         {
-            if (context is KeyContext.View or KeyContext.Sketching && OnlyInTheView(chord) && !lookup.ViewFocused)
+            if (context is KeyContext.View or KeyContext.Sketching or KeyContext.Pointer && OnlyInTheView(chord) && !lookup.ViewFocused)
             {
                 continue;
             }
@@ -435,12 +446,17 @@ public sealed class KeyTable
         return keys.Length > 0 ? keys : null;
     }
 
-    /// <summary>The contexts a press is looked up in, most particular first: sketching while sketch mode is on; the view
-    /// while the model has the focus; then everywhere. The one rule the window's handler (<see cref="MainView.Lookup"/>)
-    /// and words about a mode both use.</summary>
-    public static KeyLookup Where(bool sketching, bool modelFocused, bool backspaceDeletes = false, bool viewFocused = false)
+    /// <summary>The contexts a press is looked up in, most particular first: the keyboard pointer's while it is out and the
+    /// 3D view itself has the focus; sketching while sketch mode is on; the view while the model has the focus; then
+    /// everywhere. The one rule the window's handler (<see cref="MainView.Lookup"/>) and words about a mode both use.</summary>
+    public static KeyLookup Where(bool sketching, bool modelFocused, bool backspaceDeletes = false, bool viewFocused = false, bool pointer = false)
     {
         List<KeyContext> contexts = [];
+        if (pointer && viewFocused)
+        {
+            contexts.Add(KeyContext.Pointer);
+        }
+
         if (sketching)
         {
             contexts.Add(KeyContext.Sketching);
@@ -533,6 +549,8 @@ public sealed class KeyTable
             var theirs = title(other.Command);
             return (context, other.Context) switch
             {
+                (KeyContext.Pointer, _) => $"While the keyboard pointer is out {key} is {mine}'s; otherwise it stays {theirs}'s ({Said(other.Context)}).",
+                (_, KeyContext.Pointer) => $"While the keyboard pointer is out {key} stays {theirs}'s (its keys come first); otherwise it is {mine}'s.",
                 (KeyContext.View, KeyContext.Sketching) => $"In sketch mode {key} stays {theirs}'s (sketching's keys come first); in the view outside sketch mode it is {mine}'s.",
                 (KeyContext.Sketching, _) => $"In sketch mode {key} is {mine}'s; outside sketch mode it stays {theirs}'s ({Said(other.Context)}).",
                 (KeyContext.View, KeyContext.Everywhere) when OnlyInTheView(chord) => $"With the view focused {key} is {mine}'s; in the graph and everywhere else it stays {theirs}'s.",
@@ -551,6 +569,7 @@ public sealed class KeyTable
         KeyContext.View => "the view",
         KeyContext.Sketching => "sketch mode",
         KeyContext.TextBox => "a text box",
+        KeyContext.Pointer => "the keyboard pointer",
         _ => "everywhere",
     };
 
@@ -1232,7 +1251,7 @@ public sealed class KeyTable
                     return $"“{written}” isn't a key Swarf knows";
                 }
 
-                if (chord.SingleCharacter && context is not (KeyContext.View or KeyContext.Sketching))
+                if (chord.SingleCharacter && context is not (KeyContext.View or KeyContext.Sketching or KeyContext.Pointer))
                 {
                     return $"{chord.Text} is one character, which acts only in the view or a sketch, and it's given {Said(context)}";
                 }
@@ -1353,6 +1372,7 @@ public sealed class KeyTable
         KeyContext.View => "view",
         KeyContext.Sketching => "sketching",
         KeyContext.TextBox => "text-box",
+        KeyContext.Pointer => "pointer",
         _ => "everywhere",
     };
 
@@ -1363,6 +1383,7 @@ public sealed class KeyTable
         "view" => KeyContext.View,
         "sketching" => KeyContext.Sketching,
         "text-box" => KeyContext.TextBox,
+        "pointer" => KeyContext.Pointer,
         _ => null,
     };
 
@@ -1410,7 +1431,7 @@ public sealed class KeyTable
     /// </summary>
     public static string? Fixed(KeyChord chord, KeyContext context, KeyHead head, KeyPlatform platform)
     {
-        var view = context is KeyContext.View or KeyContext.Sketching;
+        var view = context is KeyContext.View or KeyContext.Sketching or KeyContext.Pointer;
         var mac = platform == KeyPlatform.Mac;
         var browser = head is KeyHead.Browser or KeyHead.VsCodeViewer;
         var text = mac ? chord.Text.Replace("Ctrl+", "Cmd+", StringComparison.Ordinal).Replace("Alt+", "Option+", StringComparison.Ordinal) : chord.Text;
@@ -1530,6 +1551,13 @@ public sealed class KeyTable
         if (chord is { Key: Key.Space, Ctrl: false, Alt: false } && !view)
         {
             return "Space presses what's focused or opens the palette: outside the view it can't be given to a command";
+        }
+
+        // The keyboard pointer's own: the arrows move it and Enter clicks at it, with any keys held, fixed as D6 fixes them in a
+        // list (pick by keys, C15).
+        if (context == KeyContext.Pointer && chord.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter)
+        {
+            return "The arrows move the keyboard pointer and Enter clicks at it: they can't be given to a command there";
         }
 
         if (chord.Key is Key.Home or Key.End or Key.PageUp or Key.PageDown && !view)

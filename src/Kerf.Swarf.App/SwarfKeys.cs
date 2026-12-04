@@ -24,7 +24,7 @@ public static class SwarfKeys
     private static IEnumerable<KeyRow> Held(string key, KeyContext context, string command, string why, bool whereBackspaceDeletes = false, string[]? held = null) =>
         (held ?? ["Shift+", "Alt+", "Alt+Shift+"]).Select(h => R(h + key, context, command, why, whereBackspaceDeletes, quiet: true));
 
-    private const KeyContext Everywhere = KeyContext.Everywhere, View = KeyContext.View, Sketching = KeyContext.Sketching;
+    private const KeyContext Everywhere = KeyContext.Everywhere, View = KeyContext.View, Sketching = KeyContext.Sketching, Pointer = KeyContext.Pointer;
 
     /// <summary>Swarf's own rows, in the order each command's keys are shown.</summary>
     public static IReadOnlyList<KeyRow> Rows { get; } =
@@ -113,6 +113,11 @@ public static class SwarfKeys
         R("I", View, "measure.pin", "Fusion. Onshape's [ and Tinkercad's R each have one program too; Fusion's breaks the tie"),
         R("Shift+M", View, "measure.clear", "Swarf's own"),
         R("L", View, "view.list-under", "Swarf's own"),
+        // The keyboard pointer (pick by keys, C15): K brings it out, in the view and in sketch mode; its own keys are a
+        // context of their own, asked only while it's out, so the sweep refuses any of them another context active then has.
+        R("K", View, "view.pointer", "Swarf's own: K for keyboard, beside the palette's Ctrl+K; none of the six programs picks by keys"),
+        R("B", Pointer, "view.pointer-box", "Swarf's own: B for box"),
+        R("J", Pointer, "view.pointer-jump", "Swarf's own: J for jump"),
         // The view's commands the key sets need (the roadmap's keys step 2; C15's common core, Views).
         R("Shift+1", View, "view.look-front", "Onshape, the one of the six whose view keys work in a browser"),
         R("Shift+2", View, "view.look-back", "Onshape"),
@@ -270,7 +275,7 @@ public static class SwarfKeys
         "check.model", "problems.toggle", "problems.next", "problems.previous", "problems.show",
         "view.fit", "view.expand-all", "view.collapse-all", "view.section-x", "view.section-y", "view.section-z", "view.section-box", "view.section-box-picks",
         "view.section-none", "view.grid", "view.origin", "view.bed", "view.bed-centred", "view.bed-corner", "view.bed-own", "view.back", "view.forward",
-        "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.ghost-look", "view.ghost-keep-colours", "view.focus", "view.list-under",
+        "view.orthographic", "view.hidden-edges", "view.peel", "view.isolate", "view.show-all", "view.model-behind", "view.ghost-look", "view.ghost-keep-colours", "view.focus", "view.list-under", "view.pointer", "view.pointer-box", "view.pointer-jump",
         "view.theme-light", "view.theme-dark", "view.theme-system",
         "view.look-front", "view.look-back", "view.look-left", "view.look-right", "view.look-top", "view.look-bottom", "view.look-isometric",
         "view.face-on", "view.fit-selection", "view.zoom-in", "view.zoom-out", "view.section-toggle", "view.choose", "view.hide-picked",

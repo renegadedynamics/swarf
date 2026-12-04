@@ -393,6 +393,23 @@ public sealed partial class MainView
             .. Model.Measures.Pinned.Select(p => new PaletteItem($"Unpin measurement {p.Number} ({(p.Measured.Problem is null ? p.Measured.Headline : p.State == PinState.Working ? "being measured" : "gone")})", "Measure",
                                                                  Icons.X, () => Model.Measures.Unpin(p.Number))),
             new("List everything under the cursor", "Select", Icons.Search, Model.Session.OpenStack, Command: "view.list-under"),
+            // The keyboard pointer (pick by keys, C15): the mouse's pointer moved by keys, to pick, box and list by.
+            new(Model.Session.KeyPointer ? "Put the keyboard pointer away" : "Pick with the keyboard: bring out the keyboard pointer", "Select", Icons.Search, Model.TogglePointer,
+                Description: "A crosshair in the view that the arrows move: Enter clicks where it is (Shift+Enter adds), as the mouse's click does, " +
+                             "and what's under it is named on the status line. A box starts from it, and the list of what's under it opens at it. " +
+                             "Esc puts it away, and the arrows turn the view again.", Command: "view.pointer"),
+            new("Draw a box from the keyboard pointer", "Select", Icons.Search, Model.PointerBox,
+                Description: "Its first corner where the keyboard pointer is; the arrows move the other. Enter takes what's wholly inside it (drawn left to right) " +
+                             "or what it crosses (right to left), as a dragged box does; Shift+Enter adds, Ctrl+Enter toggles; Esc drops it.", Command: "view.pointer-box")
+            {
+                Unavailable = Model.PointerUnavailable,
+            },
+            new("Jump the keyboard pointer to the next thing nearest", "Select", Icons.Search, Model.PointerJump,
+                Description: "Each press goes to the next face, edge or vertex outward from where the pointer was, of what the selection filter allows and can be seen.",
+                Command: "view.pointer-jump")
+            {
+                Unavailable = Model.PointerUnavailable,
+            },
             new("Select similar", "Select", Icons.Search, () =>
             {
                 if (PicksPanel.Read(Store.State).Picks is { } picks)
@@ -611,6 +628,9 @@ public sealed partial class MainView
     private void Keyed(KeyEventArgs e)
     {
         _pressed = e.KeySymbol; // what this press types, for the palette it may open (Echo)
+        // A key pressed again with no release between is the key held (its repeat), as every platform sends it: the keyboard
+        // pointer speeds up on it, whatever the platform's repeat rate.
+        var repeat = !_held.Add(e.Key);
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
         // What the maker's own layout prints on a figure or a punctuation key, learnt again at each press; where a label
@@ -644,6 +664,14 @@ public sealed partial class MainView
 
         var sketching = Store.State.Sketching is not null;
         var lookup = Lookup(focused);
+        // The keyboard pointer and the list under it, ahead of Enter's pending owners: while the pointer is out Enter clicks
+        // at it, and Esc, then Enter, reaches what Enter would otherwise do (C15).
+        if (Model.PointerKey(e, lookup.ViewFocused, repeat))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && PendingEnter() ||
             sketching && Model.SketchKey(e, characters: lookup.ModelFocused && _keys.SingleLetters, tab: lookup.ViewFocused && !_keys.SingleLetters) || !sketching && Model.HandleKey(e))
         {
@@ -672,6 +700,9 @@ public sealed partial class MainView
 
     // Whether the one-time words on where a key of one character acts have been said this run.
     private bool _saidWhereLettersAct;
+
+    // The keys down now (pressed and not let go), to tell a held key's repeat from a fresh press.
+    private readonly HashSet<Key> _held = [];
 
     /// <summary>Enter's owners while something is pending (D7), ahead of any key given Enter: choosing keeps the rule
     /// shown; in sketch mode a spline being drawn is finished, else the one dimension selected opened to type over.</summary>

@@ -56,6 +56,8 @@ public sealed partial class MainView : UserControl
         Model = new ModelView(store, time);
         _names = new KeyNames(() => _keys, _labels);
         Model.Keys = _names;
+        // What Enter would do were the keyboard pointer not out, for its status line's "Esc, then Enter, …" (C15).
+        Model.EnterWithoutPointer = EnterWithoutPointer;
         _palette = new Palette(PaletteItems, () => Preferences);
         ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
         _palette.Done += () => _graph!.Focus();
@@ -390,10 +392,16 @@ public sealed partial class MainView : UserControl
 
     // Coming back to this window, the keys and the mouse as another Swarf window kept them meanwhile are taken up (C15). A
     // browser's tab has no such event, so there they are taken up as the keys page opens and as a change of keys is kept.
-    private void OnActivated(object? sender, EventArgs e) => Ui.Run(TakeUpKeys);
+    private void OnActivated(object? sender, EventArgs e) => Ui.Run(() =>
+    {
+        // A key let go in another window is never seen: none is held as this one comes back.
+        _held.Clear();
+        TakeUpKeys();
+    });
 
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {
+        _held.Remove(e.Key);
         Model.KeyHeld(e, down: false);
         DragKeys(e, down: false);
     });

@@ -621,7 +621,7 @@ public sealed partial class MainView
         // The 3D view itself, not the graph, nor nothing focused: where D6's keys of a list given in the view act (the arrows
         // turn it, Enter repeats); the graph keeps them, as it does while nothing has the focus, as they always did.
         var view = focused is Visual v && (v == Model || v.GetVisualAncestors().Any(a => a == Model)) && model;
-        return KeyTable.Where(Store.State.Sketching is not null, model, BackspaceDeletesNode, view);
+        return KeyTable.Where(Store.State.Sketching is not null, model, BackspaceDeletesNode, view, Model.Session.KeyPointer);
     }
 
     /// <summary>The command the last key pressed was looked up to (for tests: each row of each set pressed is seen to
@@ -741,6 +741,11 @@ public sealed partial class MainView
         if (Model.Session.StackOpen)
         {
             Model.Session.CloseStack();
+        }
+        else if (Model.PointerStepBack())
+        {
+            // A box by keys dropped, else the keyboard pointer put away (pick by keys): before choosing, so Esc, then Enter,
+            // keeps the choice.
         }
         else if (Store.State.Choosing is not null)
         {

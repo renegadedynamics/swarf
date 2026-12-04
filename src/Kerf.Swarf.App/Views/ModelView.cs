@@ -431,6 +431,7 @@ public sealed partial class ModelView : UserControl
         Session.EntryPressed += EntryPressed;
         Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
+        Session.KeyPointerChanged += ShowStatus;
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
         // Who a click on the model belongs to, in this order: sketch mode's (the viewer sends it as a click on the drawing
@@ -2448,6 +2449,7 @@ public sealed partial class ModelView : UserControl
                       (Keys.Of("measure.clear") is { } clears ? $" ({clears} clears)" : ""));
         }
 
+        PointerStatus(parts);
         if (_surroundings.Problem is { } kept)
         {
             parts.Insert(0, kept);
