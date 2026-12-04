@@ -238,7 +238,7 @@ public sealed record MeshHealth
     /// crossings where any is; its size the box round them all.
     /// </summary>
     public static MeshHealth Together(IReadOnlyList<MeshHealth> bodies, Triangles all, string unit,
-                                      (double? Volume, double Error, string? Turned, string? WhyNot) measured) => new()
+                                      (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) measured) => new()
     {
         Triangles = bodies.Sum(b => b.Triangles),
         Nodes = bodies.Sum(b => b.Nodes),
@@ -258,7 +258,7 @@ public sealed record MeshHealth
         VolumeError = measured.Error,
         VolumeTurned = measured.Turned,
         VolumeWhyNot = measured.WhyNot,
-        Cavities = bodies.Sum(b => b.Cavities) + (measured.Volume is null || measured.Turned?.Contains("inside out", StringComparison.Ordinal) == true ? 0 : bodies.Count(b => b.InsideOut)),
+        Cavities = bodies.Sum(b => b.Cavities) + (measured.Volume is null || measured.InsideOut ? 0 : bodies.Count(b => b.InsideOut)),
     };
 
     /// <summary>Works out a mesh's health. Cancellable: the crossing check is the long part.</summary>
@@ -293,7 +293,7 @@ public sealed record MeshHealth
             VolumeTurned = volume.Turned,
             VolumeWhyNot = volume.WhyNot,
             // Pieces facing in, where Kerf found the whole bounds a solid without turning a piece round: its cavities.
-            Cavities = volume.Volume is null || volume.Turned?.Contains("inside out", StringComparison.Ordinal) == true || c.Pieces < 2 ? 0 : InwardPieces(mesh),
+            Cavities = volume.Volume is null || volume.InsideOut || c.Pieces < 2 ? 0 : InwardPieces(mesh),
         };
     }
 
@@ -302,46 +302,48 @@ public sealed record MeshHealth
     /// was turned round to measure it, or why there is none, in Swarf's words. Every caller of Kerf's measure of a mesh's
     /// volume comes through here, so a mesh that bounds none is always said, never measured as 0.
     /// </summary>
-    public static (double? Volume, double Error, string? Turned, string? WhyNot) Measured(Triangles mesh, CancellationToken cancellationToken = default)
+    public static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) Measured(Triangles mesh, CancellationToken cancellationToken = default)
     {
         if (mesh.TriangleCount == 0)
         {
-            return (null, 0, null, "it has no triangles");
+            return (null, 0, null, "it has no triangles", false);
         }
 
         // The triangles Kerf leaves out (two corners at one point) have no area, so no volume: what is measured is the rest.
         var made = Kerf.Meshing.TriangleMesh.Make(mesh.Positions, mesh.Corners);
-        return made.TryGetValue(out var triangles) ? Measured([triangles], cancellationToken) : (null, 0, null, "Kerf can't hold its triangles");
+        return made.TryGetValue(out var triangles) ? Measured([triangles], cancellationToken) : (null, 0, null, "Kerf can't hold its triangles", false);
     }
 
     /// <summary>
     /// A 3MF's bodies measured together, as Kerf takes them to make their solid (<see cref="MeshTaken.Gather"/>: each an
     /// object of its own, a body facing in the cavity of the body round it), so the volume shown is the volume a Cut takes.
     /// </summary>
-    public static (double? Volume, double Error, string? Turned, string? WhyNot) MeasuredTogether(IReadOnlyList<Values.MeshBody> bodies, CancellationToken cancellationToken = default)
+    public static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) MeasuredTogether(IReadOnlyList<Values.MeshBody> bodies, CancellationToken cancellationToken = default)
     {
         if (MeshTaken.Gather(bodies).Shape is not { } shape)
         {
-            return (null, 0, null, "Kerf can't hold its triangles");
+            return (null, 0, null, "Kerf can't hold its triangles", false);
         }
 
         var parts = Kerf.Meshing.MeshParts.Of(shape);
-        return parts.Problem is not null ? (null, 0, null, "it mixes triangles and surfaces") : Measured(parts.Meshes, cancellationToken);
+        return parts.Problem is not null ? (null, 0, null, "it mixes triangles and surfaces", false) : Measured(parts.Meshes, cancellationToken);
     }
 
     // The volume Kerf's meshes enclose, summed, in Swarf's words where there is none.
-    private static (double? Volume, double Error, string? Turned, string? WhyNot) Measured(IReadOnlyList<Kerf.Meshing.TriangleMesh> meshes, CancellationToken cancellationToken)
+    private static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) Measured(IReadOnlyList<Kerf.Meshing.TriangleMesh> meshes, CancellationToken cancellationToken)
     {
         double volume = 0, error = 0;
+        var insideOut = false;
         var turned = new List<string>();
         foreach (var triangles in meshes)
         {
-            var (one, bound, turning, why) = Measured(triangles, cancellationToken);
+            var (one, bound, turning, why, turnedOut) = Measured(triangles, cancellationToken);
             if (one is not { } v)
             {
-                return (null, 0, null, why);
+                return (null, 0, null, why, false);
             }
 
+            insideOut |= turnedOut;
             (volume, error) = (volume + v, error + bound);
             if (turning is not null)
             {
@@ -349,10 +351,10 @@ public sealed record MeshHealth
             }
         }
 
-        return (volume, error, turned.Count == 0 ? null : string.Join(", ", turned), null);
+        return (volume, error, turned.Count == 0 ? null : string.Join(", ", turned), null, insideOut);
     }
 
-    private static (double? Volume, double Error, string? Turned, string? WhyNot) Measured(Kerf.Meshing.TriangleMesh triangles, CancellationToken cancellationToken)
+    private static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) Measured(Kerf.Meshing.TriangleMesh triangles, CancellationToken cancellationToken)
     {
         var measured = triangles.Measure(Kerf.Measurement.Dimension.Volume, cancellationToken);
         static double? Count(Kerf.Diagnostic d) => d.Values.Where(v => v.Name == "count").Select(v => (double?)v.Value).FirstOrDefault();
@@ -368,7 +370,7 @@ public sealed record MeshHealth
                 "mesh.nested" => "a piece lies inside another facing the same way",
                 var code => $"Kerf can't measure it ({code ?? "no reason given"})",
             };
-            return (null, 0, null, why);
+            return (null, 0, null, why, false);
         }
 
         var turned = new List<string>();
@@ -384,7 +386,9 @@ public sealed record MeshHealth
             }
         }
 
-        return (properties.Mass, properties.Error ?? 0, turned.Count == 0 ? null : string.Join(", ", turned), null);
+        // Whether Kerf turned a whole piece round, by its code: a piece facing in that Kerf took as a cavity wasn't.
+        var insideOut = measured.Diagnostics.Any(d => d.Code.Value == "mesh.inside-out");
+        return (properties.Mass, properties.Error ?? 0, turned.Count == 0 ? null : string.Join(", ", turned), null, insideOut);
     }
 
     // How many of a mesh's pieces (triangles joined by edges) enclose a negative volume by their winding: face in.

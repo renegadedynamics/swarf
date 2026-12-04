@@ -1350,6 +1350,7 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
+            value = MeshNodesNamed(operation, values, value);
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
             // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
@@ -2582,7 +2583,7 @@ public sealed class Evaluator
 
             if (value is MeshValue mesh)
             {
-                var solid = Imports.MeshTaken.Of(mesh, mesh.TakenFrom, operation.DisplayName);
+                var solid = Imports.MeshTaken.Of(mesh, MeshNodeMark(name), operation.DisplayName);
                 if (solid is ErrorValue error)
                 {
                     return error with { Input = name };
@@ -2602,7 +2603,7 @@ public sealed class Evaluator
                         continue;
                     }
 
-                    var at = item.TakenFrom is { } of ? $"item {n} of {of} (numbered from 0)" : $"item {n} (numbered from 0)";
+                    var at = $"item {n} of {MeshNodeMark(name)} (numbered from 0)";
                     var solid = Imports.MeshTaken.Of(item, at, operation.DisplayName);
                     if (solid is ErrorValue error)
                     {
@@ -2619,6 +2620,62 @@ public sealed class Evaluator
 
         var made = operation.Evaluate(new Inputs(given));
         return made is ErrorValue || said.Count == 0 ? made : made with { Warnings = [.. said, .. made.Warnings.Where(w => !said.Contains(w))] };
+    }
+
+    /// <summary>
+    /// Where the words of a mesh taken as a solid name its node: a mark for the input (never the node's name), as what is
+    /// worked out is cached by the mesh's triangles, which a rename or a second import of the same file leaves the same,
+    /// so a name read in the work would be another node's or an old one (the review of 4 December 2026). The node's name
+    /// is put in after, outside the cache (<see cref="MeshNodesNamed"/>).
+    /// </summary>
+    internal static string MeshNodeMark(string input) => $"\u0001{input}\u0002";
+
+    /// <summary>The node each mesh taken as a solid came from, put into the words where its mark is (<see cref="MeshNodeMark"/>):
+    /// its name, or where it has none (an inline call's), the words without it.</summary>
+    internal static Value MeshNodesNamed(Operation operation, Value?[] values, Value value)
+    {
+        string Named(string text)
+        {
+            if (!text.Contains('\u0001', StringComparison.Ordinal))
+            {
+                return text;
+            }
+
+            for (var p = 0; p < values.Length; p++)
+            {
+                var mark = MeshNodeMark(operation.Parameters[p].Name);
+                if (!text.Contains(mark, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var node = values[p] switch
+                {
+                    MeshValue mesh => mesh.TakenFrom,
+                    ListValue list => list.Items.OfType<MeshValue>().Select(m => m.TakenFrom).FirstOrDefault(),
+                    _ => null,
+                };
+                text = node is null
+                    ? text.Replace($" of {mark}", "", StringComparison.Ordinal).Replace($" {mark}", "", StringComparison.Ordinal).Replace(mark, "", StringComparison.Ordinal)
+                    : text.Replace(mark, node, StringComparison.Ordinal);
+            }
+
+            return text;
+        }
+
+        Notice Said(Notice w) => w.Message.Contains('\u0001', StringComparison.Ordinal) || w.Detail?.Contains('\u0001', StringComparison.Ordinal) == true
+            ? w with { Message = Named(w.Message), Detail = w.Detail is null ? null : Named(w.Detail) }
+            : w;
+
+        if (!operation.Parameters.Any(q => q.MeshAsSolid))
+        {
+            return value;
+        }
+
+        var said = value.Warnings.Any(w => w.Message.Contains('\u0001', StringComparison.Ordinal)) ? value with { Warnings = [.. value.Warnings.Select(Said)] } : value;
+        return said is ErrorValue error && error.Message.Contains('\u0001', StringComparison.Ordinal)
+            ? error with { Message = Named(error.Message), Try = error.Try is null ? null : Named(error.Try), Detail = error.Detail is null ? null : Named(error.Detail) }
+            : said;
     }
 
     // A solid with a face on an offset surface has its volume measured finely here, off the app's thread, waiting under the

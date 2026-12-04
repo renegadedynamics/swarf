@@ -385,6 +385,141 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         Assert.True(value.Health.Sound);
     }
 
+    // ----- Named by the node it came from as the graph is now, never by what the cache remembers
+
+    [Fact]
+    public async Task A_refusal_a_warning_and_a_list_item_name_the_mesh_node_as_it_is_now_after_a_rename_and_for_each_of_two_imports()
+    {
+        // The re-review's probe: the cached work named the node it first met, so a rename, or a second import of the same
+        // file with its own Cut, said the first node's name. The cut itself is never worked out again for a rename.
+        var open = ImportTests.BoxStl(without: 0);
+        var flipped = ImportTests.BoxStl(2, 2, 100, flipped: 3);
+        var plate = Box(40, 40, 10, "base");
+        var broken = Mesh("holed.stl", open, node: "broken");
+        var turned = Mesh("flipped.stl", flipped, node: "peg");
+        var pegs = Graphs.Node.Create(Flow.List, 1).WithName("pegs").WithBlocks(Block.Of("items", Mesh("flipped.stl", flipped, node: "inner")));
+        var (refuse, warn, listed) = (Boolean("op.cut", plate, Ref(broken)), Boolean("op.cut", plate, Ref(turned)), Boolean("op.cut", plate, Ref(pegs)));
+        var evaluator = new Evaluator();
+        async Task<IReadOnlyDictionary<NodeId, Value>> Of(params Graphs.Node[] nodes) => await evaluator.Evaluate(Graph.Of(nodes), Token);
+
+        var before = await Of(plate, broken, turned, pegs, refuse, warn, listed);
+        Assert.StartsWith("Cut can't take the mesh \"broken\" (holed.stl)", Assert.IsType<ErrorValue>(before[refuse.Id]).Message, StringComparison.Ordinal);
+        Assert.StartsWith("1 triangle of the mesh \"peg\" (flipped.stl)", Assert.Single(before[warn.Id].Warnings, w => w.Code == "swarf.mesh-flipped").Message, StringComparison.Ordinal);
+        Assert.StartsWith("1 triangle of item 0 of \"pegs\" (numbered from 0)", Assert.Single(before[listed.Id].Warnings, w => w.Code == "swarf.mesh-flipped").Message, StringComparison.Ordinal);
+        var computed = evaluator.Computations;
+
+        // Renamed: the same triangles, so nothing is worked out again, and the words name each node as it is now.
+        var after = await Of(plate, broken.WithName("lid"), turned.WithName("pin"), pegs.WithName("studs"), refuse, warn, listed);
+        Assert.Equal(computed, evaluator.Computations);
+        Assert.StartsWith("Cut can't take the mesh \"lid\" (holed.stl)", Assert.IsType<ErrorValue>(after[refuse.Id]).Message, StringComparison.Ordinal);
+        Assert.StartsWith("1 triangle of the mesh \"pin\" (flipped.stl)", Assert.Single(after[warn.Id].Warnings, w => w.Code == "swarf.mesh-flipped").Message, StringComparison.Ordinal);
+        Assert.StartsWith("1 triangle of item 0 of \"studs\" (numbered from 0)", Assert.Single(after[listed.Id].Warnings, w => w.Code == "swarf.mesh-flipped").Message, StringComparison.Ordinal);
+
+        // Two imports of one file, each with its own Cut: each names its own node.
+        var other = Mesh("holed.stl", open, node: "other");
+        var second = Boolean("op.cut", plate, Ref(other));
+        var both = await Of(plate, broken, other, refuse, second);
+        Assert.Contains("the mesh \"broken\"", Assert.IsType<ErrorValue>(both[refuse.Id]).Message, StringComparison.Ordinal);
+        Assert.Contains("the mesh \"other\"", Assert.IsType<ErrorValue>(both[second.Id]).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(both.Values.SelectMany(v => v.Warnings.Select(w => w.Message).Append(v.Summary)), t => t.Contains('\u0001', StringComparison.Ordinal));
+    }
+
+    // A UV sphere of about 2 × rings × segments triangles, 20 mm across, as binary STL: slow enough to make a solid of to
+    // be caught making it.
+    private static byte[] Sphere(int rings, int segments)
+    {
+        var p = new List<(double X, double Y, double Z)> { (0, 0, 20) };
+        for (var i = 1; i < rings; i++)
+        {
+            for (var j = 0; j < segments; j++)
+            {
+                var (th, ph) = (Math.PI * i / rings, 2 * Math.PI * j / segments);
+                p.Add((20 * Math.Sin(th) * Math.Cos(ph), 20 * Math.Sin(th) * Math.Sin(ph), 20 * Math.Cos(th)));
+            }
+        }
+
+        p.Add((0, 0, -20));
+        int V(int i, int j) => 1 + ((i - 1) * segments) + (j % segments);
+        var t = new List<(int, int, int)>();
+        for (var j = 0; j < segments; j++)
+        {
+            t.Add((0, V(1, j), V(1, j + 1)));
+            t.Add((p.Count - 1, V(rings - 1, j + 1), V(rings - 1, j)));
+        }
+
+        for (var i = 1; i < rings - 1; i++)
+        {
+            for (var j = 0; j < segments; j++)
+            {
+                t.Add((V(i, j), V(i + 1, j), V(i + 1, j + 1)));
+                t.Add((V(i, j), V(i + 1, j + 1), V(i, j + 1)));
+            }
+        }
+
+        using var stream = new MemoryStream();
+        using var w = new BinaryWriter(stream);
+        w.Write(new byte[80]);
+        w.Write((uint)t.Count);
+        foreach (var (a, b, c) in t)
+        {
+            w.Write(0f);
+            w.Write(0f);
+            w.Write(0f);
+            foreach (var k in new[] { a, b, c })
+            {
+                w.Write((float)p[k].X);
+                w.Write((float)p[k].Y);
+                w.Write((float)p[k].Z);
+            }
+
+            w.Write((ushort)0);
+        }
+
+        w.Flush();
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public async Task A_node_waiting_for_another_to_make_the_same_mesh_s_solid_stops_when_asked()
+    {
+        var mesh = Mesh("sphere.stl", Sphere(100, 250));
+        var value = Assert.IsType<MeshValue>((await Run(mesh))[mesh.Id]);
+        using var making = new CancellationTokenSource();
+        var first = Task.Run(() =>
+        {
+            using (Kerf.Cancellation.Use(making.Token))
+            {
+                return MeshTaken.Of(value, null, "Cut");
+            }
+        }, Token);
+        await Task.Delay(300, Token); // the first holds the mesh's gate, making its solid (about a second or more)
+
+        using var waiting = new CancellationTokenSource(200);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var second = Task.Run(() =>
+        {
+            using (Kerf.Cancellation.Use(waiting.Token))
+            {
+                return MeshTaken.Of(value, null, "Join");
+            }
+        }, Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
+        var stopped = clock.Elapsed;
+        Assert.False(first.IsCompleted, "the first finished before the second was stopped, so this proves nothing: make the mesh larger");
+        output.WriteLine($"stopped {stopped.TotalMilliseconds:0} ms after it began waiting");
+        Assert.True(stopped < TimeSpan.FromSeconds(1), $"{stopped.TotalMilliseconds:0} ms");
+        await making.CancelAsync();
+        try
+        {
+            await first;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.Equal(1, MeshTaken.TimesMade(value.Mesh)); // the waiting node never made it a second time
+    }
+
     // ----- The merging of flat triangles: past 0.001 mm a warning, below it a note whose figures are its detail
 
     [Theory]

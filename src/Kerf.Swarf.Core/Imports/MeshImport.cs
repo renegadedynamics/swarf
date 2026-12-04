@@ -253,7 +253,7 @@ public static class MeshImport
         var health = bodies.Count == 1 ? bodies[0].Health : MeshHealth.Together([.. bodies.Select(b => b.Health)], all, said, measured);
         // A body facing in that Kerf takes as the cavity of the body round it (a hollow part's cavity as an object of its
         // own) isn't inside out, so isn't warned of as such.
-        var cavities = bodies.Count > 1 && measured.Volume is not null && measured.Turned?.Contains("inside out", StringComparison.Ordinal) != true;
+        var cavities = bodies.Count > 1 && measured.Volume is not null && !measured.InsideOut;
         var warnings = bodies.Count == 1
             ? Warnings(file.Name, health, unitAssumed: false)
             : bodies.SelectMany(b => Warnings($"{file.Name}'s {b.Name}", b.Health, unitAssumed: false).Where(w => !(cavities && w.Code == "swarf.mesh-inside-out"))).ToList();

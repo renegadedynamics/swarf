@@ -5836,8 +5836,12 @@ node after the selected one, named after the file, one undo step. Every head imp
     a stop or a fault lands on the taking node. Kerf's solids and the one part made of them are kept with the mesh's
     triangles (`MeshTaken`), which a Move, a reload or Take the new file makes anew, so a changed file never reuses an old
     solid, and the same triangles always give the same part, so a cut of a mesh is worked out once however often the
-    graph is run or whatever else is edited (the review found it worked out again on every run). Two nodes taking one
-    mesh at once wait for one conversion; a conversion stopped part way keeps nothing. Kerf stops a conversion within
+    graph is run or whatever else is edited (the review found it worked out again on every run). **What is cached names
+    no node:** the work's words carry a mark for each input, and the taking node puts in the name of the node each mesh
+    came from after, outside the cache, as it is now, so a rename or a second import of the same file never says another
+    node's or an old name, and a rename never works the cut out again (the re-review, 4 December 2026). Two nodes taking
+    one mesh at once wait for one conversion, the wait stopped by the waiting node's own cancellation; a conversion
+    stopped part way keeps nothing. Kerf stops a conversion within
     about 1.7 s and a Boolean within about 0.8 s of being asked (measured on a 100,000-triangle sphere).
   - **The words, on the node that took the mesh** (the mesh itself is a fine mesh, its faults warned of at import), naming
     the mesh's node and file, Kerf's words the detail: `mesh.open` → `swarf.mesh-open` ("Cut can't take the mesh "bracket"

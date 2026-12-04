@@ -22,8 +22,9 @@ public static class MeshTaken
     private static readonly ConditionalWeakTable<Triangles, Kept> Solids = new();
 
     // One gate a mesh, so two nodes taking one mesh at once (evaluated side by side) make its solid once: the second
-    // waits for the first, and finds it kept; where the first was stopped, the second makes it.
-    private static readonly ConditionalWeakTable<Triangles, object> Gates = new();
+    // waits for the first, and finds it kept; where the first was stopped, the second makes it. The wait is stopped by the
+    // waiting node's own cancellation (the token in force), so a node stopped while another makes the solid stops at once.
+    private static readonly ConditionalWeakTable<Triangles, SemaphoreSlim> Gates = new();
 
     // How many times each mesh's solid was made, for the tests that hold it is made once (per mesh, so tests running side
     // by side don't count each other's).
@@ -137,9 +138,15 @@ public static class MeshTaken
             return kept;
         }
 
-        lock (Gates.GetValue(mesh.Mesh, _ => new object()))
+        var gate = Gates.GetValue(mesh.Mesh, _ => new SemaphoreSlim(1, 1));
+        gate.Wait(Kerf.Cancellation.Current);
+        try
         {
             return Solids.TryGetValue(mesh.Mesh, out var made) ? made : Make(mesh);
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 
