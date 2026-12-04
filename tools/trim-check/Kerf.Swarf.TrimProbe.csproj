@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!--
+    The trim probe (tools/trim-check/check.sh): Swarf's whose-fault classification (KerfFaults.Whose, C10) run as the web
+    app runs it, published trimmed for the browser with the browser head's settings (the same SDK, so full trimming, Mono)
+    and run under Node. No test project can run trimmed (xUnit finds its tests by reflection, and dotnet test never
+    trims), so this is how a test sees what a trimmed build says. Not in the solution: it needs the wasm-tools workload
+    and Node, and is checked by the script, as the release checklist says.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-browser</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- The JavaScript interop generator writes unsafe code, as in the browser head. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kerf.Swarf.Core\Kerf.Swarf.Core.csproj" />
+  </ItemGroup>
+</Project>
