@@ -46,9 +46,10 @@ publish() {
   dotnet publish "$root/$project" -c Release -nodeReuse:false -o "$out/$name" \
     -p:RunAOTCompilation=$aot -p:WasmEnableThreads=$threads >"$log" 2>&1
   local code=$?
-  # ILLink's and the AOT compiler's codes, as warnings or as the errors warnings-as-errors makes them.
+  # ILLink's and the AOT compiler's codes ("Trim analysis error IL2026", "AOT analysis warning IL3050"), as warnings
+  # or as the errors warnings-as-errors makes them.
   local trims
-  trims=$(grep -E ': (warning|error) IL[23][0-9]{3}' "$log" | sort -u)
+  trims=$(grep -E '(warning|error) IL[23][0-9]{3}' "$log" | sort -u)
   if [ $code -ne 0 ] || [ -n "$trims" ]; then
     echo "FAILED: $project (exit $code); its log: $log"
     [ -n "$trims" ] && echo "$trims"
