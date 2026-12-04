@@ -162,7 +162,7 @@ public static class Keys
             "or an edge to pick it, **Shift**+click to add or remove one; a long press lists everything under the pointer. Double-click a " +
             "surface to look straight at it; double-click a sketch's lines to draw in it, what you double-clicked selected. A double click of " +
             "the middle button fits everything, and a mouse's back and forward buttons do what **[** and **]** do. Every mouse action has a way " +
-            "in by keys, or says why not yet: [the mouse by keys](/swarf/reference/navigation/#every-mouse-action-by-keys). " +
+            "in by keys: [the mouse by keys](/swarf/reference/navigation/#every-mouse-action-by-keys). " +
             "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
         new("A handle in the view",
             "Once you've clicked or dragged one of the selected step's handles in the view (an Extrude's arrow, a Fillet's, a " +
@@ -182,11 +182,11 @@ public static class Keys
             "**K** brings it out where the mouse is (else at what's picked, else in the middle) and puts it away.",
             [
                 P("Pick with the keyboard: bring out the keyboard pointer", "Bring the keyboard pointer out, or put it away."),
-                H("Left or Right", "Move the pointer a step (8 pixels, so finer as you zoom in); held, it speeds up. While it's out the plain arrows are its, so the view turns by them again once it's away; with **Shift**, **Alt**, **Ctrl** or **Ctrl+Shift** they still turn, roll and pan the view."),
+                H("Left or Right", "Move the pointer a step (8 pixels, so finer as you zoom in); held, it speeds up. In sketch mode it moves over a grid on the sketch's plane instead, to the next line that way, a round step in the document's unit (1, 2 or 5 of a power of ten) that follows the zoom, so it stands at exact points. While it's out the plain arrows are its, so the view turns by them again once it's away; with **Shift**, **Alt**, **Ctrl** or **Ctrl+Shift** they still turn, roll and pan the view."),
                 H("Up or Down", "Move the pointer up or down a step. With the list of what's under the pointer open: the entry above or below, round from the last to the first."),
-                H("Enter", "Click where the pointer is, as the mouse's click there: it picks, chooses, presses the toolbar beside the picks or turns the view cube. **Shift+Enter** clicks with Shift (adds or takes away), **Alt+Enter** with Alt (in a sketch, nothing inferred). With a box drawn: take it (**Shift+Enter** adds, **Ctrl+Enter** toggles). With the list open: pick the entry stepped to. While the pointer is out, **Esc** then **Enter** does what Enter does without it (keeps a choice, finishes a spline, opens a dimension, repeats, names the node)."),
+                H("Enter", "Click where the pointer is, as the mouse's click there: it picks, chooses, presses the toolbar beside the picks or turns the view cube; in a sketch it places a point at the grid's exact point, snapping and joining as a click does. **Shift+Enter** clicks with Shift (adds or takes away), **Alt+Enter** with Alt (in a sketch, nothing inferred). With a box drawn: take it (**Shift+Enter** adds, **Ctrl+Enter** toggles). With the list open: pick the entry stepped to. While the pointer is out, **Esc** then **Enter** does what Enter does without it (keeps a choice, finishes a spline, opens a dimension, repeats, names the node)."),
                 P("Box from the keyboard pointer", "Start a box with its first corner at the pointer; the arrows move the other. Left to right, it takes what's wholly inside; right to left, what it crosses, as a dragged box does."),
-                P("Jump the keyboard pointer to the next thing nearest", "Jump to the next face, edge or vertex outward from where the pointer was, of what can be seen and the selection filter allows."),
+                P("Jump the keyboard pointer to the next thing nearest", "Jump to the next face, edge or vertex outward from where the pointer was, of what can be seen and the selection filter allows. In sketch mode: to the sketch's next point (an end, a centre, a point, the origin), where **Enter** joins it."),
                 H("Home or End", "With the list of what's under the pointer open (**L**): its first or last entry."),
                 H("Esc", "Drop a box being drawn, then close the list under the pointer, then put the pointer away; the picks stay."),
             ],
@@ -242,7 +242,7 @@ public static class Keys
                 H("Shift+O", "Constrain what's selected concentric."),
                 H("I", "Pin the measurement, as in the view (**Shift+M** clears them)."),
                 H("Shift+G", "Show or hide the rest of the model, ghosted behind the sketch, as **G** does outside sketch mode (in sketch mode **G** is the Polygon tool)."),
-                H("+ or −", "With the Polygon tool, before its centre is placed: one side more, or one fewer."),
+                H("+ or −", "With the Polygon tool, before its centre is placed: one side more, or one fewer. With any other drawing tool, before its first point: **−** starts the point's X, left of the origin."),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
                 H("Enter", "With the Spline tool: finish the spline with the control points clicked so far (a double-click, or a click on the last point again, does the same)."),
                 H("Enter", "With one dimension selected: type over its value, in its box where it's drawn (double-clicking the value does the same)."),
@@ -250,13 +250,13 @@ public static class Keys
                 H("Esc", "In a dimension's box: leave it as it was. A click anywhere but the box does the same; a click in the box puts the caret there."),
                 H("Left or Right or Home or End or Shift or Delete or Backspace or Ctrl+A or Ctrl+V", "In a dimension's box, or a size being typed: as in any text box, move along it, select with Shift, delete either way, select all, paste.", mac: "Left or Right or Home or End or Shift or Delete or fn+Delete or Cmd+A or Cmd+V"),
                 H("Ctrl+Z or Ctrl+Y", "In a dimension's box, or a size being typed: close it, keeping nothing, then undo or redo.", mac: "Cmd+Z or Cmd+Shift+Z"),
-                H("0 to 9", "While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius; a three-point arc's radius once its ends are placed; a polygon's diameter once its centre is), beside the pointer. With a fillet's corner chosen, its radius. With the Polygon tool before its centre is placed, how many sides. Once you've started, letters are part of it (25 mm, 1 in), not tools."),
-                H("Tab", "While a rectangle's width is typed (from a corner or its centre): keep it, and type its height."),
+                H("0 to 9", "Before a drawing tool's first point: type where it goes, its X (then **Tab**, its Y); **Enter** places it exactly there, held by two dimensions from the origin (a plain 0 by lining up with it). While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius; a three-point arc's radius once its ends are placed; a polygon's diameter once its centre is), beside the pointer. With a fillet's corner chosen, its radius. With the Polygon tool before its centre is placed, how many sides (then **Tab**, its centre's X and Y). Once you've started, letters are part of it (25 mm, 1 in), not tools."),
+                H("Tab", "While a rectangle's width is typed (from a corner or its centre): keep it, and type its height. While a point's X is typed: keep it (left empty, the pointer gives it), and type its Y. While a line's length is typed: keep it, and type its angle, in degrees counter-clockwise from the X axis, held by an angle dimension."),
                 H("Tab", "With **Single-letter keys** off (on the keys page), where a figure can't start a size: with the view focused while a shape that takes a size is drawn (a line's length, a polygon's sides), open its box, empty, to type it. With them on, **Tab** moves the focus, as anywhere. To move on from the view with them off, **Shift+Tab** goes back to the control before it, or **Esc** drops the tool, after which **Tab** moves on again."),
                 H("Shift+Tab", "In a size's box or a dimension's: leave it, keeping nothing typed, the view focused again (**Esc** leaves it too)."),
                 H("Enter", "While a size is typed: place the shape at that size, towards the pointer, with the dimension that holds it."),
                 H("Esc", "While a size is typed: let go of the size; again, of the shape."),
-                H("Backspace", "While a rectangle's height is typed and empty: back to its width.", mac: "Delete"),
+                H("Backspace", "While a rectangle's height, a point's Y or a line's angle is typed and empty: back to the one before.", mac: "Delete"),
                 H("Alt", "Held while drawing or dragging: infer nothing, so the point goes exactly where you click.", mac: "Option"),
                 H("Esc", "Step back: dismiss why something wasn't done; forget the clicks so far; then go back to Select; then let go of the selection; then leave sketch mode. A passing note in the bar goes with whichever comes next."),
             ],
@@ -453,7 +453,7 @@ public static class Keys
         "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
         "ModelView.Sketching.cs" => ["Sketch mode"],
         "ModelView.Handles.cs" => ["A handle in the view"],
-        "ModelView.Pointer.cs" => ["The keyboard pointer"],
+        "ModelView.Pointer.cs" or "ModelView.SketchPointer.cs" => ["The keyboard pointer"],
         "ElementsPanel.cs" => ["The list of faces, edges and vertices"],
         "KeysPage.cs" => ["On the keys page"],
         _ => null,

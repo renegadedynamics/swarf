@@ -71,6 +71,17 @@ Each step takes a minute or two. Do them in order; the later steps build on the 
 10. **The palette and the menu.**
     - Press Ctrl+K and type "fit": expect each result read as you move through them with Up and Down. Press Esc.
     - Press Shift+F10 in the view: expect the menu, each entry read with its key. Press Esc.
+11. **Draw in a sketch without the mouse.** (Added for piece D, 4 December 2026.)
+    - Add a sketch from the palette (Ctrl+K, "Sketch", Enter), then choose "Draw in the view" in the palette: expect sketch
+      mode said.
+    - Press L for the Line tool. Type 10, press Tab, type 5, press Enter: expect the line's first point placed at X 10,
+      Y 5, said beside the pointer, and the box closed.
+    - Type 20, press Tab, type 30, press Enter: expect a line 20 mm long at 30° drawn, and the line under the view saying
+      what holds it.
+    - Press K, then Right a few times: expect "Pointer at X …, Y …" each time, the figures going up by the grid's step.
+    - Press J: expect "Pointer at X …, Y …, at line1's end: a click here joins it". Press Enter: expect the next line to
+      start there.
+    - Press Esc twice: expect the pointer put away, then the line chain ended.
 
 ## What to send back
 
