@@ -75,7 +75,7 @@ one has used it with VoiceOver, Narrator or Orca on a real window.
 Among the things on the way, but not in Swarf yet:
 
 - **A signed installer for Windows**, so that Windows doesn't warn the first time
-  ([download](/swarf/download/#before-10)). Swarf's macOS releases are already signed and notarised.
+  ([download](/swarf/download/#before-10)). Swarf's macOS releases are signed and notarised.
 - **The promise about files:** from 1.0, every later Swarf opens every file. Until then, a file saved by a preview may
   not open in every later version.
 - **The public web app**, open to everyone. Until then it's by invitation ([the web app](/swarf/download/web-app/)).
