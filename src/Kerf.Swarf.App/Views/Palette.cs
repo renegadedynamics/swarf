@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
@@ -176,6 +177,13 @@ public sealed class Palette : UserControl
     /// is the character of the key that opened it, if a key did, which isn't typed into the search when it follows.</summary>
     public void Show(string? text = null, string? echo = null)
     {
+        // What had the focus as it opened, to have it back when it closes (as a dialog gives it back to its opener), unless
+        // what was chosen moved the focus itself. A follow-up choice keeps the first opener.
+        if (TopLevel.GetTopLevel(_search)?.FocusManager?.GetFocusedElement() is var focused && !Within(focused))
+        {
+            Opener = focused;
+        }
+
         _search.Focus();
         if (text is not null)
         {
@@ -401,6 +409,7 @@ public sealed class Palette : UserControl
                 e.Handled = true;
                 break;
             case Key.Escape:
+                MovedFocus = false;
                 Close();
                 Done?.Invoke();
                 e.Handled = true;
@@ -421,13 +430,28 @@ public sealed class Palette : UserControl
         // Under the app's last line of defence: a fault in a command is said, and the palette closes. One that can't be
         // done now says why, as it would from a menu or a key.
         Ui.Run(() => item.Invoke(Say));
+        // A command that took the focus somewhere of its own (a box to type in, the view) keeps it there; otherwise the focus
+        // goes back to what had it (Done).
+        MovedFocus = !Within(TopLevel.GetTopLevel(_search)?.FocusManager?.GetFocusedElement());
         Close();
         Done?.Invoke();
     }
 
+    /// <summary>What had the focus when the palette opened (not the palette itself), or null.</summary>
+    public IInputElement? Opener { get; private set; }
+
+    /// <summary>Whether the command chosen last moved the focus itself, out of the palette; false after Escape.</summary>
+    public bool MovedFocus { get; private set; }
+
+    // Whether an element is the palette's own (its search box, its list of results).
+    private bool Within(IInputElement? element) =>
+        element is Visual v && (ReferenceEquals(v, _search) || ReferenceEquals(v, _results) ||
+                                v.GetVisualAncestors().Any(a => ReferenceEquals(a, _search) || ReferenceEquals(a, _results)));
+
     /// <summary>Says why a command chosen can't be done now (the main view's banner); nothing by default.</summary>
     public Action<string> Say { get; set; } = _ => { };
 
-    /// <summary>The palette closed, by a choice or Escape: the main view moves the focus back to the graph.</summary>
+    /// <summary>The palette closed, by a choice or Escape: the main view gives the focus back to what had it as it opened
+    /// (<see cref="Opener"/>), or to the graph, unless the command chosen moved it (<see cref="MovedFocus"/>).</summary>
     public event Action? Done;
 }

@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
@@ -20,6 +21,9 @@ namespace Kerf.Swarf.App;
 public sealed partial class MainView : UserControl
 {
     private readonly Palette _palette;
+
+    // The window's clock: the view's, a test's own where it gives one, for telling a held key's repeat from a fresh press.
+    private readonly TimeProvider _clock;
     private readonly GraphPanel _graph;
     private readonly Inspector _inspector;
 
@@ -58,9 +62,28 @@ public sealed partial class MainView : UserControl
         Model.Keys = _names;
         // What Enter would do were the keyboard pointer not out, for its status line's "Esc, then Enter, …" (C15).
         Model.EnterWithoutPointer = EnterWithoutPointer;
+        _clock = time ?? TimeProvider.System;
         _palette = new Palette(PaletteItems, () => Preferences);
+        Model.PaletteOpen = () => _palette.IsOpen;
         ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
-        _palette.Done += () => _graph!.Focus();
+        // The focus back where it was as the palette opened, as a dialog gives it back to its opener (the keyboard pointer's
+        // view among them), unless the command chosen moved it on purpose; the graph where the opener has gone.
+        _palette.Done += () =>
+        {
+            if (!_palette.MovedFocus)
+            {
+                if (_palette.Opener is Visual { IsEffectivelyVisible: true } opener && TopLevel.GetTopLevel(opener) is not null && opener is InputElement { Focusable: true } input)
+                {
+                    input.Focus();
+                }
+                else
+                {
+                    _graph!.Focus();
+                }
+            }
+
+            Model.PointerFocusChecked();
+        };
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>
         {
@@ -392,12 +415,7 @@ public sealed partial class MainView : UserControl
 
     // Coming back to this window, the keys and the mouse as another Swarf window kept them meanwhile are taken up (C15). A
     // browser's tab has no such event, so there they are taken up as the keys page opens and as a change of keys is kept.
-    private void OnActivated(object? sender, EventArgs e) => Ui.Run(() =>
-    {
-        // A key let go in another window is never seen: none is held as this one comes back.
-        _held.Clear();
-        TakeUpKeys();
-    });
+    private void OnActivated(object? sender, EventArgs e) => Ui.Run(TakeUpKeys);
 
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>
     {

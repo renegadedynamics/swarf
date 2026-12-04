@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
@@ -25,9 +26,21 @@ public sealed class KeyPointerUiTests
 {
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
-    private static (Window Window, MainView View) Open(string? keys = null, bool letters = true)
+    // A clock that moves only when the test moves it: a double-click's timing, and a held key's, are the test's.
+    private sealed class StillTime : TimeProvider
     {
-        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+    }
+
+    private static (Window Window, MainView View) Open(string? keys = null, bool letters = true, TimeProvider? time = null, KeyPlatform? platform = null)
+    {
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles(), time) { Platform = platform ?? KeyPlatform.Windows };
         var kept = new MemoryPreferences();
         kept.Set("welcome-seen", "yes");
         if (keys is not null)
@@ -64,9 +77,10 @@ public sealed class KeyPointerUiTests
 
     // A plate, 40 by 20 by 5, selected and shown in a view of a real size, the 3D view focused.
     // The twin is opened on the same node, so the two windows' picks name the same item.
-    private static async Task<(Window Window, MainView View, Node Plate)> Plate(string? keys = null, bool letters = true, Node? same = null)
+    private static async Task<(Window Window, MainView View, Node Plate)> Plate(string? keys = null, bool letters = true, Node? same = null,
+        TimeProvider? time = null, KeyPlatform? platform = null)
     {
-        var (window, view) = Open(keys, letters);
+        var (window, view) = Open(keys, letters, time, platform);
         var plate = same ?? Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
         await view.OpenExampleAsync(Graph.Of(plate), "Example");
         view.Store.Dispatch(s => Commands.Select(s, plate.Id));
@@ -187,40 +201,49 @@ public sealed class KeyPointerUiTests
     [AvaloniaFact]
     public async Task Enter_and_Shift_Enter_pick_what_the_mouses_click_and_Shift_click_pick_at_the_same_pixels()
     {
+        // Every key first, in the window with the pointer, each pick's state kept; then the twin, by the mouse at the same
+        // pixels, each click checked against what its key did. (A click in the twin takes the keyboard's focus to it, which
+        // would put the pointer away, so the twin goes second.)
         var (window, view, plate) = await Plate();
-        var (window2, twin, _) = await Plate(same: plate);
+        var clock = new StillTime();
+        var (window2, twin, _) = await Plate(same: plate, time: clock);
         FocusView(view); // the twin's window, shown second, took the focus
         await Settle(view);
         await Press(window, view, Key.K);
         var item = view.Model.Session.Scene.Find(plate.Id.Value)!;
-        var top = At(view, new Vector3(item.Bounds.Centre.X, item.Bounds.Centre.Y, item.Bounds.Max.Z));
-        await Walk(window, view, top);
+        await Walk(window, view, At(view, new Vector3(item.Bounds.Centre.X, item.Bounds.Centre.Y, item.Bounds.Max.Z)));
         var face = view.Model.Session.PointerAt!.Value;
+        var byKeys = new List<ElementRef[]>();
         await Press(window, view, Key.Enter);
-        await Click(twin, face);
-        FocusView(view); // the twin's click took the keyboard's focus to its own view
-        Assert.Single(Picks(view));
-        Assert.Equal(Picks(twin), Picks(view));
+        byKeys.Add([.. Picks(view)]);
 
         // An edge added with Shift+Enter, as with Shift and a click.
-        var edge = At(view, new Vector3(item.Bounds.Centre.X, item.Bounds.Min.Y, item.Bounds.Max.Z));
-        await Walk(window, view, edge);
-        await Press(window, view, Key.J); // onto the nearest thing, an edge or a vertex there
+        await Walk(window, view, At(view, new Vector3(item.Bounds.Centre.X, item.Bounds.Min.Y, item.Bounds.Max.Z)));
+        await Press(window, view, Key.J); // onto the nearest thing there
         var there = view.Model.Session.PointerAt!.Value;
         await Press(window, view, Key.Enter, RawInputModifiers.Shift);
-        await Click(twin, there, Modifiers.Shift);
-        FocusView(view);
-        Assert.Equal(2, Picks(view).Count());
-        Assert.Equal(Picks(twin), Picks(view));
+        byKeys.Add([.. Picks(view)]);
 
-        // Two quick Enters are two clicks: the second takes the pick away, as a second click does, and never faces it.
+        // Two quick Enters are two clicks, never a double-click: the view never turns to face what's under the pointer.
         var pose = view.Model.Session.Destination;
         await Press(window, view, Key.Enter);
+        byKeys.Add([.. Picks(view)]);
         await Press(window, view, Key.Enter);
-        await Click(twin, there);
-        await Click(twin, there);
-        Assert.Equal(Picks(twin), Picks(view));
+        byKeys.Add([.. Picks(view)]);
         Assert.Equal(pose, view.Model.Session.Destination);
+        Assert.Single(byKeys[0]);
+        Assert.Equal(2, byKeys[1].Length);
+
+        // The mouse, a second apart on the twin's own clock, so no two clicks are a double-click either.
+        var byMouse = new List<ElementRef[]>();
+        foreach (var (at, keys) in new[] { (face, Modifiers.None), (there, Modifiers.Shift), (there, Modifiers.None), (there, Modifiers.None) })
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await Click(twin, at, keys);
+            byMouse.Add([.. Picks(twin)]);
+        }
+
+        Assert.Equal(byMouse, byKeys);
         window.Close();
         window2.Close();
     }
@@ -371,7 +394,7 @@ public sealed class KeyPointerUiTests
         Assert.DoesNotContain(heard, h => h.StartsWith("Pointer", StringComparison.Ordinal));
 
         await Press(window, view, Key.K);
-        Assert.Contains(heard, h => h.StartsWith("Pointer on face", StringComparison.Ordinal));
+        Assert.Contains(heard, h => h.StartsWith("Keyboard pointer out, on face", StringComparison.Ordinal));
         var count = heard.Count;
         await Press(window, view, Key.Right); // still on the same face: nothing new
         Assert.Equal(count, heard.Count);
@@ -384,59 +407,295 @@ public sealed class KeyPointerUiTests
         window.Close();
     }
 
+    // The palette opened by a key, a search typed, Enter: the way a maker reaches a command.
+    private static async Task Palette(Window window, MainView view, string search)
+    {
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
+        window.KeyRelease(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
+        await Settle(view);
+        Assert.True(view.GetVisualDescendants().OfType<Palette>().Single().IsOpen);
+        window.KeyTextInput(search);
+        await Settle(view);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+    }
+
+    private static IInputElement? Focused(MainView view) => TopLevel.GetTopLevel(view)?.FocusManager?.GetFocusedElement();
+
     [AvaloniaFact]
-    public async Task With_single_letter_keys_off_K_B_and_J_do_nothing_and_the_palette_still_reaches_them()
+    public async Task With_single_letter_keys_off_the_real_palette_brings_the_pointer_out_with_its_keys_alive_and_boxes_and_jumps()
     {
         var (window, view, _) = await Plate(letters: false);
-        Assert.False(view.Keys.SingleLetters);
+        var s = view.Model.Session;
         await Press(window, view, Key.K);
-        Assert.False(view.Model.Session.KeyPointer);
-        view.PaletteCommands().Single(i => i.CommandId == "view.pointer").Run();
-        await Settle(view);
-        Assert.True(view.Model.Session.KeyPointer);
+        Assert.False(s.KeyPointer); // one character, off
+
+        await Palette(window, view, "Pick with the keyboard");
+        Assert.True(s.KeyPointer);
+        Assert.True(view.Model.IsSurface(Focused(view)), $"focus on {Focused(view)?.GetType().Name}");
+        var at = s.PointerAt;
+        await Press(window, view, Key.Down);
+        Assert.NotEqual(at, s.PointerAt); // the arrows move it, as the status line says
+
+        // The box and the jump by the palette, opened over the view: the pointer stays out, and its keys still act.
         await Press(window, view, Key.B);
-        Assert.False(view.Model.Session.KeyBoxing);
-        view.PaletteCommands().Single(i => i.CommandId == "view.pointer-box").Run();
-        await Settle(view);
-        Assert.True(view.Model.Session.KeyBoxing);
+        Assert.False(s.KeyBoxing);
+        await Palette(window, view, "Box from the keyboard pointer");
+        Assert.True(s.KeyPointer);
+        Assert.True(s.KeyBoxing);
+        at = s.PointerAt;
+        await Press(window, view, Key.Left);
+        Assert.NotEqual(at, s.PointerAt);
         await Press(window, view, Key.Escape);
-        var at = view.Model.Session.PointerAt;
-        await Press(window, view, Key.J);
-        Assert.Equal(at, view.Model.Session.PointerAt);
-        view.PaletteCommands().Single(i => i.CommandId == "view.pointer-jump").Run();
+        Assert.False(s.KeyBoxing);
+        at = s.PointerAt;
+        await Palette(window, view, "Jump the keyboard pointer");
+        Assert.True(s.KeyPointer);
+        Assert.NotEqual(at, s.PointerAt);
+        Assert.True(view.Model.IsSurface(Focused(view)));
+
+        // The palette closed by Escape gives the focus back to the view it was opened over, the pointer still out.
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
         await Settle(view);
-        Assert.NotEqual(at, view.Model.Session.PointerAt);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.True(view.Model.IsSurface(Focused(view)));
+        Assert.True(s.KeyPointer);
         window.Close();
     }
 
     [AvaloniaFact]
-    public async Task The_pointers_commands_say_why_not_while_it_is_away_and_its_keys_act_only_with_the_view_focused()
+    public async Task A_palette_command_gives_the_focus_back_to_where_it_was_unless_it_moved_it_itself()
     {
         var (window, view, _) = await Plate();
-        Assert.NotNull(view.PaletteCommands().Single(i => i.CommandId == "view.pointer-box").Unavailable);
-        Assert.NotNull(view.PaletteCommands().Single(i => i.CommandId == "view.pointer-jump").Unavailable);
-        await Press(window, view, Key.K);
-        Assert.Null(view.PaletteCommands().Single(i => i.CommandId == "view.pointer-box").Unavailable);
-
-        // The graph focused: its arrows are its own again (they select nodes), and the pointer stays where it was.
-        var at = view.Model.Session.PointerAt;
         view.Graph.Focus();
-        await Press(window, view, Key.Up);
-        Assert.Equal(at, view.Model.Session.PointerAt);
-        Assert.True(view.Model.Session.KeyPointer);
+        await Settle(view);
+        await Palette(window, view, "Fit the model in the view");
+        Assert.Same(view.Graph, Focused(view)); // back to the graph it was opened from
+
+        FocusView(view);
+        await Palette(window, view, "Fit the model in the view");
+        Assert.True(view.Model.IsSurface(Focused(view))); // back to the view, which it was opened over
         window.Close();
     }
 
     [AvaloniaFact]
-    public async Task As_in_Onshape_the_box_is_W_and_B_stays_Parallel_in_a_sketch()
+    public async Task The_pointer_goes_away_as_the_focus_leaves_the_views_surface_and_its_commands_say_why_not_then()
     {
-        var (window, view, _) = await Plate("onshape");
+        var (window, view, _) = await Plate();
+        var heard = new List<string>();
+        view.Announcer.Announced += (words, _) => heard.Add(words);
+        Assert.NotNull(view.PaletteCommands().Single(i => i.CommandId == "view.pointer-box").Unavailable);
+        await Press(window, view, Key.K);
+        Assert.Contains(heard, h => h.StartsWith("Keyboard pointer out, on ", StringComparison.Ordinal));
+        Assert.Null(view.PaletteCommands().Single(i => i.CommandId == "view.pointer-box").Unavailable);
+
+        // To the graph: away, said, and the graph's arrows its own.
+        view.Graph.Focus();
+        await Settle(view);
+        Assert.False(view.Model.Session.KeyPointer);
+        Assert.Contains("Keyboard pointer away", heard);
+
+        // To one of the view's own buttons: away too, and Enter presses the button, never a click at the pointer.
+        FocusView(view);
+        await Press(window, view, Key.K);
+        var button = view.Model.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Focusable && b.IsEffectivelyEnabled);
+        button.Focus();
+        await Settle(view);
+        Assert.False(view.Model.Session.KeyPointer);
+        var picks = view.Store.State.Picked.Count;
+        await Press(window, view, Key.Enter, RawInputModifiers.Control);
+        Assert.Equal(picks, view.Store.State.Picked.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task With_the_list_open_and_nothing_stepped_to_Enter_is_the_lists_and_never_repeats()
+    {
+        var (window, view, _) = await Plate();
+        var s = view.Model.Session;
+        s.PointerMove(500, 400);
+        s.Wheel(500, 400, 1, Modifiers.Alt);
+        await Settle(view);
+        Assert.True(s.StackOpen);
+        s.PointerMove(5, 5); // the mouse off the list's rows: nothing stepped to
+        await Settle(view);
+        Assert.Null(s.StackStepped);
+        FocusView(view);
+        view.LastKeyCommand = null;
+        await Press(window, view, Key.Enter);
+        Assert.Null(view.LastKeyCommand);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Over_the_toolbar_the_words_say_what_Enter_would_press_never_nothing()
+    {
+        var (window, view, plate) = await Plate();
+        var heard = new List<string>();
+        view.Announcer.Announced += (words, _) => heard.Add(words);
+        await Press(window, view, Key.K);
+        await Press(window, view, Key.Enter); // a face picked: its toolbar shows beside it
+        var bar = view.Model.Session.ToolbarLayout();
+        Assert.NotNull(bar);
+        var first = bar!.Value.Buttons[0];
+        await Walk(window, view, new Vector2(first.X + first.Width / 2, first.Y + first.Height / 2));
+        var (x, y) = view.Model.Session.PointerAt!.Value;
+        if (view.Model.Session.ToolbarItemAt(x, y) is { } item)
+        {
+            Assert.Contains(heard, h => h.StartsWith($"Pointer on {item.Label}", StringComparison.Ordinal));
+            Assert.Contains($"Pointer on {item.Label}", Status(view), StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Fail($"The walk ended off the toolbar's first button, at {x}, {y}.");
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task With_a_handle_taken_its_arrows_are_its_own_and_never_the_pointers()
+    {
+        var (window, view) = Open();
+        var sketch = Core.Sketching.SketchNodes.Create(Starters.Rectangle(40, 20)).WithName("outline");
+        var extrusion = Node.Create("op.extrude", 1, ("profile", new NodeReference(sketch.Id)), ("distance", Mm(10))).WithName("extrusion1");
+        await view.OpenExampleAsync(Graph.Of(sketch, extrusion), "Example");
+        view.Store.Dispatch(st => Commands.Select(st, extrusion.Id));
+        view.Store.Dispatch(st => Commands.View(st, v => v with { Orthographic = true }));
+        await Settle(view);
+        var s = view.Model.Session;
+        s.Resize(1000, 800, 1);
+        s.Camera.Pose = new CameraPose(new Vector3(0, -200, 5), MathF.PI / 2, 0, 50);
+        var grip = Assert.Single(s.Grips);
+        var tip = s.Camera.Project(grip.Tip, s.Width, s.Height)!.Value;
+        s.PointerMove(tip.X, tip.Y - 20); // on the arrow's head
+        FocusView(view);
+        await Press(window, view, Key.K);
+        await Press(window, view, Key.Enter); // a click on the handle takes it
+        Assert.NotNull(view.Model.ActiveHandle);
+        var at = s.PointerAt;
+        await Press(window, view, Key.Up);
+        Assert.Equal(at, s.PointerAt);
+        Assert.Equal(Mm(11), view.Store.State.Graph[extrusion.Id].Arguments.GetValueOrDefault("distance"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task On_a_Mac_Cmd_Enter_toggles_a_boxs_catch_as_Cmd_with_a_drag_and_Ctrl_Enter_opens_the_menu_as_Ctrl_click()
+    {
+        var (window, view, plate) = await Plate(platform: KeyPlatform.Mac);
+        var (window2, twin, _) = await Plate(same: plate, platform: KeyPlatform.Mac);
+        var item = view.Model.Session.Scene.Find(plate.Id.Value)!;
+        var top = new ElementRef(item.Id, ElementKind.Face, Enumerable.Range(0, item.FaceCount).First(f => item.BoundsOf(ElementKind.Face, f).Min.Z > item.Bounds.Max.Z - 1e-4f));
+        foreach (var v in new[] { view, twin })
+        {
+            v.Store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef> { top }));
+        }
+
+        FocusView(view);
+        await Settle(view);
+        view.Model.Session.PointerMove(60, 60);
+        await Press(window, view, Key.K);
+        var from = view.Model.Session.PointerAt!.Value;
+        await Press(window, view, Key.B);
+        await Walk(window, view, new Vector2(900, 700));
+        var to = view.Model.Session.PointerAt!.Value;
+        await Press(window, view, Key.Enter, RawInputModifiers.Meta);
+        var byKeys = Picks(view).ToList();
+        Assert.DoesNotContain(top, byKeys); // toggled out
+
+        // Ctrl+Enter: the menu, as a Ctrl+click is on a Mac; nothing picked. (Before the twin's mouse, whose click takes the
+        // keyboard's focus to its own window, putting this pointer away.)
+        var menus = 0;
+        view.Model.Session.MenuRequested += (_, _, _) => menus++;
+        await Press(window, view, Key.Enter, RawInputModifiers.Control);
+        Assert.Equal(1, menus);
+        Assert.Equal(byKeys, Picks(view));
+
+        var t = twin.Model.Session;
+        t.PointerMove(from.X, from.Y, Modifiers.Control);
+        t.PointerDown(from.X, from.Y, PointerButton.Left, Modifiers.Control);
+        t.PointerMove(to.X, to.Y, Modifiers.Control);
+        t.PointerUp(to.X, to.Y, PointerButton.Left, Modifiers.Control);
+        await Settle(twin);
+        Assert.Equal(Picks(twin), byKeys);
+        window.Close();
+        window2.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Esc_drops_a_box_before_it_closes_the_list_under_the_pointer()
+    {
+        var (window, view, _) = await Plate();
+        var s = view.Model.Session;
+        s.PointerMove(60, 60);
+        await Press(window, view, Key.K);
+        await Press(window, view, Key.B);
+        await Walk(window, view, new Vector2(500, 400));
+        await Press(window, view, Key.L);
+        Assert.True(s.KeyBoxing);
+        Assert.True(s.StackOpen);
+        await Press(window, view, Key.Escape);
+        Assert.False(s.KeyBoxing);
+        Assert.True(s.StackOpen);
+        await Press(window, view, Key.Escape);
+        Assert.False(s.StackOpen);
+        Assert.True(s.KeyPointer);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_held_speeds_up_but_one_pressed_long_after_its_last_is_a_fresh_press_whatever_key_ups_were_missed()
+    {
+        var clock = new StillTime();
+        var (window, view, _) = await Plate(time: clock);
+        await Press(window, view, Key.K);
+        var s = view.Model.Session;
+        double Step()
+        {
+            var before = s.PointerAt!.Value.X;
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null); // never let go
+            Dispatcher.UIThread.RunJobs();
+            return s.PointerAt!.Value.X - before;
+        }
+
+        var steps = new List<double>();
+        for (var i = 0; i < 6; i++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(30));
+            steps.Add(Step());
+        }
+
+        Assert.Equal([8, 8, 8, 8, 16, 16], steps);
+        // Its key-up never seen (let go in another window, say): a press a second later is a fresh one.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(8, Step());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task As_in_Onshape_in_a_sketch_the_box_is_W_and_B_stays_Parallel()
+    {
+        var (window, view) = Open("onshape");
+        var sketch = Core.Sketching.SketchNodes.Create(Starters.Rectangle(40, 20)).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(st => SketchCommands.Enter(Commands.Select(st, sketch.Id), sketch.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Model.Session.PointerMove(30, 30);
+        FocusView(view);
         Assert.Equal("onshape", view.Keys.KeySet.Name);
         Assert.DoesNotContain(view.Keys.Of("view.pointer-box"), r => r.Chord.Text == "B");
         await Press(window, view, Key.K);
+        Assert.True(view.Model.Session.KeyPointer);
+        view.LastKeyCommand = null;
         await Press(window, view, Key.B);
+        Assert.Equal("sketch.relation-parallel", view.LastKeyCommand);
         Assert.False(view.Model.Session.KeyBoxing);
         await Press(window, view, Key.W);
+        Assert.Equal("view.pointer-box", view.LastKeyCommand);
         Assert.True(view.Model.Session.KeyBoxing);
         window.Close();
     }

@@ -432,6 +432,7 @@ public sealed partial class ModelView : UserControl
         Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
         Session.KeyPointerChanged += ShowStatus;
+        _viewer.LostFocus += (_, _) => PointerFocusLost();
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
         // Who a click on the model belongs to, in this order: sketch mode's (the viewer sends it as a click on the drawing

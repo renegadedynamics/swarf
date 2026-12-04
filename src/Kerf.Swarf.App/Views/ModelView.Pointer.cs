@@ -22,6 +22,36 @@ public sealed partial class ModelView
     /// change: said politely by the window's announcer (C26: a hover moved by a key is said; one moved by the mouse never).</summary>
     public event Action<string>? PointerSaid;
 
+    /// <summary>Whether the palette is open, set by the window: the focus going to it, opened over the view, doesn't put the
+    /// pointer away, as the palette gives the focus back to the view when it closes (unless its command moved it).</summary>
+    public Func<bool>? PaletteOpen { get; set; }
+
+    /// <summary>Whether a focused element is the view's surface itself, where the pointer's keys act: not one of the view's
+    /// own buttons (Orthographic, a sketch tool), which keep Enter and Space for themselves.</summary>
+    public bool IsSurface(object? focused) => ReferenceEquals(focused, _viewer);
+
+    // The focus leaving the view's surface puts the pointer away (C15: Tab is never the pointer's, so it never traps the
+    // keyboard), but not when it goes to the palette opened over the view: once the move has settled, so the palette is open.
+    private void PointerFocusLost() => Avalonia.Threading.Dispatcher.UIThread.Post(PointerFocusChecked, Avalonia.Threading.DispatcherPriority.Background);
+
+    /// <summary>Puts the pointer away if the focus is neither on the view's surface nor in the palette: asked as the focus
+    /// leaves the view, and as the palette closes (its command may have moved the focus elsewhere).</summary>
+    public void PointerFocusChecked()
+    {
+        if (Session.KeyPointer && !_viewer.IsFocused && PaletteOpen?.Invoke() != true)
+        {
+            PutPointerAway();
+        }
+    }
+
+    // The pointer put away, and said so.
+    private void PutPointerAway()
+    {
+        Session.HideKeyPointer();
+        _pointerSaid = null;
+        PointerSaid?.Invoke("Keyboard pointer away");
+    }
+
     /// <summary>What Enter would do now were the pointer not out ("keeps the choice", "repeats Fillet"), set by the window,
     /// which knows the last command; null where it would do nothing. The status line names it after "Esc, then Enter".</summary>
     public Func<string?>? EnterWithoutPointer { get; set; }
@@ -32,8 +62,7 @@ public sealed partial class ModelView
     {
         if (Session.KeyPointer)
         {
-            Session.HideKeyPointer();
-            _pointerSaid = null;
+            PutPointerAway();
             return;
         }
 
@@ -44,7 +73,9 @@ public sealed partial class ModelView
             return;
         }
 
-        SayPointer();
+        _pointerSaid = PointerWords();
+        var where = _pointerSaid is { } words && words.StartsWith("Pointer ", StringComparison.Ordinal) ? words["Pointer ".Length..] : _pointerSaid;
+        PointerSaid?.Invoke(where is null ? "Keyboard pointer out" : $"Keyboard pointer out, {where}");
     }
 
     /// <summary>Why the pointer's own commands (a box, a jump) can't be done now, or null.</summary>
@@ -101,9 +132,9 @@ public sealed partial class ModelView
     /// clicks at it, with Shift, Alt and Ctrl (Cmd) as held with a click. Only with the 3D view itself focused, and never while
     /// a handle is taken (its arrows are its own). True where the key was taken.
     /// </summary>
-    public bool PointerKey(KeyEventArgs e, bool viewFocused, bool repeat)
+    public bool PointerKey(KeyEventArgs e, bool surfaceFocused, bool repeat, bool mac)
     {
-        if (!viewFocused || HasActiveHandle)
+        if (!surfaceFocused || HasActiveHandle)
         {
             return false;
         }
@@ -111,6 +142,8 @@ public sealed partial class ModelView
         var keys = e.KeyModifiers;
         if (Session.StackOpen)
         {
+            // The list's keys are its own while it's open, whatever they find to do: Enter with nothing stepped to picks
+            // nothing, and never repeats the last command or turns the view.
             var plain = keys == KeyModifiers.None;
             var taken = e.Key switch
             {
@@ -118,7 +151,7 @@ public sealed partial class ModelView
                 Key.Down when plain => Session.StepStack(1),
                 Key.Home when plain => Session.StackTo(0),
                 Key.End when plain => Session.StackTo(int.MaxValue),
-                Key.Enter => Session.ChooseStacked(Clicked(keys)),
+                Key.Enter => Session.ChooseStacked(Clicked(keys, mac)),
                 _ => false,
             };
             if (taken)
@@ -126,7 +159,7 @@ public sealed partial class ModelView
                 SayPointer();
             }
 
-            return taken || e.Key is Key.Up or Key.Down or Key.Home or Key.End && plain;
+            return plain && e.Key is Key.Up or Key.Down or Key.Home or Key.End || e.Key == Key.Enter;
         }
 
         if (!Session.KeyPointer)
@@ -144,7 +177,7 @@ public sealed partial class ModelView
         if (e.Key == Key.Enter)
         {
             var wasBoxing = Session.KeyBoxing;
-            if (!Session.KeyClick(Clicked(keys)) && wasBoxing)
+            if (!Session.KeyClick(Clicked(keys, mac)) && wasBoxing)
             {
                 ShowNote("Move the pointer to make the box larger first: a box no bigger than a click takes nothing.");
             }
@@ -156,12 +189,14 @@ public sealed partial class ModelView
         return false;
     }
 
-    // The keys held with Enter as the mouse's click would hold them: Shift adds, Alt infers nothing in a sketch, Ctrl (Cmd on
-    // a Mac) toggles a box's catch.
-    private static Modifiers Clicked(KeyModifiers keys) =>
+    // The keys held with Enter as the mouse's click would hold them (the desktop's viewer reads a click's keys so): Shift adds,
+    // Alt infers nothing in a sketch, Ctrl toggles a box's catch; on a Mac Cmd is that Ctrl, and Ctrl with the click is the
+    // platform's right-click, the menu.
+    internal static Modifiers Clicked(KeyModifiers keys, bool mac) =>
         (keys.HasFlag(KeyModifiers.Shift) ? Modifiers.Shift : Modifiers.None) |
         (keys.HasFlag(KeyModifiers.Alt) ? Modifiers.Alt : Modifiers.None) |
-        (keys.HasFlag(KeyModifiers.Control) || keys.HasFlag(KeyModifiers.Meta) ? Modifiers.Control : Modifiers.None);
+        (mac ? (keys.HasFlag(KeyModifiers.Meta) ? Modifiers.Control : Modifiers.None) | (keys.HasFlag(KeyModifiers.Control) ? Modifiers.Menu : Modifiers.None)
+             : keys.HasFlag(KeyModifiers.Control) ? Modifiers.Control : Modifiers.None);
 
     /// <summary>Esc's step for the pointer (C15's Esc, after the list under the pointer): a box by keys dropped, else the
     /// pointer put away. False where neither is out.</summary>
@@ -175,8 +210,7 @@ public sealed partial class ModelView
 
         if (Session.KeyPointer)
         {
-            Session.HideKeyPointer();
-            _pointerSaid = null;
+            PutPointerAway();
             return true;
         }
 
@@ -213,9 +247,23 @@ public sealed partial class ModelView
             return inside ? "Box from the keyboard pointer: what's wholly inside" : "Box from the keyboard pointer: what it crosses";
         }
 
-        return Session.Hover.Top is { } h ? $"Pointer on {ElementWords(h.Element)}"
-            : Session.CubeHover is not null ? "Pointer on the view cube"
-            : "Pointer on nothing";
+        if (Session.Hover.Top is { } h)
+        {
+            return $"Pointer on {ElementWords(h.Element)}";
+        }
+
+        // Where nothing of the model is hovered, what a click by Enter would press there, never "nothing" over a button.
+        var (x, y) = Session.PointerAt ?? (0, 0);
+        return Session.PressTakes(x, y) switch
+        {
+            ViewerSession.PressTaker.Toolbar => Session.ToolbarItemAt(x, y) is { } item ? $"Pointer on {item.Label}, beside the picks: Enter presses it" : "Pointer on the toolbar beside the picks",
+            ViewerSession.PressTaker.Level => "Pointer on the level button: Enter levels the view",
+            ViewerSession.PressTaker.Handle => "Pointer on the section's handle: drag it with the mouse, or set the section in the view's bar",
+            ViewerSession.PressTaker.Grip => "Pointer on a handle: Enter takes it, then the arrows change its value",
+            ViewerSession.PressTaker.Entry => "Pointer on the box being typed in",
+            ViewerSession.PressTaker.Cube => "Pointer on the view cube: Enter looks along the face under it",
+            _ => "Pointer on nothing",
+        };
     }
 
     // An element in words, as the status line says it (piece C's list gives each its measured words).
@@ -241,6 +289,7 @@ public sealed partial class ModelView
         var list = Keys.Of("view.list-under");
         var enter = EnterWithoutPointer?.Invoke() is { } means ? $"Enter clicks at the pointer; Esc, then Enter, {means}" : "Enter clicks at the pointer (Shift+Enter adds)";
         var extras = string.Join(", ", new[] { box is null ? null : $"{box} draws a box", jump is null ? null : $"{jump} jumps", list is null ? null : $"{list} lists what's under it" }.OfType<string>());
-        parts.Insert(0, $"Keyboard pointer: the arrows move it (the view turns by them again once it's away), {enter}{(extras.Length > 0 ? $", {extras}" : "")}, Esc puts it away");
+        parts.Insert(0, $"Keyboard pointer: the arrows move it (the view turns by them again once it's away), {enter}{(extras.Length > 0 ? $", {extras}" : "")}, Esc puts it away" +
+                        (PointerWords() is { } now ? $". {now}" : ""));
     }
 }

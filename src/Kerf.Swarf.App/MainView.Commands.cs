@@ -628,9 +628,12 @@ public sealed partial class MainView
     private void Keyed(KeyEventArgs e)
     {
         _pressed = e.KeySymbol; // what this press types, for the palette it may open (Echo)
-        // A key pressed again with no release between is the key held (its repeat), as every platform sends it: the keyboard
-        // pointer speeds up on it, whatever the platform's repeat rate.
-        var repeat = !_held.Add(e.Key);
+        // A key pressed again with no release between, soon after, is the key held (its repeat), as every platform sends it:
+        // the keyboard pointer speeds up on it, whatever the platform's repeat rate. A key-up the window never saw (let go in
+        // another window) leaves a key marked held, so a press long after the last isn't a repeat.
+        var now = _clock.GetTimestamp();
+        var repeat = _held.TryGetValue(e.Key, out var last) && _clock.GetElapsedTime(last, now) < HeldRepeat;
+        _held[e.Key] = now;
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
         // What the maker's own layout prints on a figure or a punctuation key, learnt again at each press; where a label
@@ -666,7 +669,7 @@ public sealed partial class MainView
         var lookup = Lookup(focused);
         // The keyboard pointer and the list under it, ahead of Enter's pending owners: while the pointer is out Enter clicks
         // at it, and Esc, then Enter, reaches what Enter would otherwise do (C15).
-        if (Model.PointerKey(e, lookup.ViewFocused, repeat))
+        if (Model.PointerKey(e, Model.IsSurface(focused), repeat, Platform == KeyPlatform.Mac))
         {
             e.Handled = true;
             return;
@@ -701,8 +704,10 @@ public sealed partial class MainView
     // Whether the one-time words on where a key of one character acts have been said this run.
     private bool _saidWhereLettersAct;
 
-    // The keys down now (pressed and not let go), to tell a held key's repeat from a fresh press.
-    private readonly HashSet<Key> _held = [];
+    // The keys down now (pressed and not let go), each with when it was last pressed, to tell a held key's repeat from a fresh
+    // press; and the longest gap between a held key's repeats (every platform repeats faster, after a first delay under it).
+    private readonly Dictionary<Key, long> _held = [];
+    internal static readonly TimeSpan HeldRepeat = TimeSpan.FromMilliseconds(700);
 
     /// <summary>Enter's owners while something is pending (D7), ahead of any key given Enter: choosing keeps the rule
     /// shown; in sketch mode a spline being drawn is finished, else the one dimension selected opened to type over.</summary>

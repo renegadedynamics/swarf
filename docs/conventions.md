@@ -4230,7 +4230,9 @@ written inline in an argument.
       refuses a clash with any context active at the same time** as the pointer (the view, sketching, everywhere), in
       Swarf's own keys and in each set, so no key a maker has is hidden while the pointer is out but those listed here.
       Each set gives a default that clashes with nothing: **as in Onshape, a box by keys is W** (approved by the directing
-      session, 4 December 2026), as Onshape's B is
+      session, 4 December 2026). A key of the maker's own in the view or sketching that the pointer's has (their own B,
+      say) is **hidden while the pointer is out**, its own command's again once it's away: the keys page says so beside
+      it, where it is given, as Onshape's B is
       Parallel in a sketch (W is free in every context of the Onshape set, and none of the six programs studied binds a
       box to a key); J and K are free in every set.
     - **The view's 15° turn waits for Esc** while the pointer is out, as the plain arrows are the pointer's; the status
@@ -4282,10 +4284,15 @@ written inline in an argument.
       Onshape's Select other steps with its key.
     - **Esc's order** gains the pointer: a box by keys, then the list under the pointer, then the pointer, then (as before)
       choosing, sketch mode, the picks and focus. Tab is never the pointer's: it leaves the view, so it never traps the
-      keyboard (WCAG 2.1's 2.1.2). *Changed* (piece B, 4 December 2026, *proposed*): **the pointer stays out when the focus
-      leaves the view, and its keys act only with the 3D view itself focused** (elsewhere the arrows are the graph's, a
-      list's or a box's, as always), so its commands in the palette, which take the focus for a moment, find it still out
-      (with Single-letter keys off they are its only way in); Esc or K puts it away.
+      keyboard (WCAG 2.1's 2.1.2). **The pointer goes away when the focus leaves the view's surface** (the design; the
+      directing session's ruling on piece B's review, 4 December 2026), to a control of the view's own too (Orthographic, a
+      sketch tool, which keep Enter and Space): its keys act only on the surface itself. **The palette is the one
+      exception**: opened over the view, it gives the focus back to what had it when it opened, as a dialog gives it back
+      to its opener (the ruling: `Palette.Opener`; unless the command chosen moved the focus on purpose,
+      `Palette.MovedFocus`, which then keeps it; else the graph, as before), so the pointer's commands chosen there (Box
+      from the keyboard pointer, the jump: with Single-letter keys off, their only way in) find it still out; if the
+      command leaves the focus elsewhere, the pointer goes then. Every palette command now gives the focus back to its
+      opener rather than always to the graph.
     - **The list of faces, edges and vertices** (piece C): real list rows (`ListRow`) beside the view, by node and body,
       each in measured words, a face folding open to its edges and an edge to its faces; the row with the focus is the
       view's hover; Enter picks it alone and Space adds or takes it away, through the view's one pick handler.
@@ -4328,7 +4335,14 @@ written inline in an argument.
     between); Enter with Shift, Alt, Ctrl or Cmd as a click with them; the list under the pointer's Up, Down, Home, End and
     Enter, for the mouse's maker too, with the 3D view focused. Esc's order as above. The status line's words, and the
     hover moved by a key heard once where it lands (`ModelView.PointerSaid`, through the announcer), a jump never heard for
-    the places it passed over. `MouseByKeys` names the pointer's commands for picking, a box and the list. The sweep
+    the places it passed over. *Changed* (piece B's review, 4 December 2026, *proposed*): the pointer's keys act only with
+    the view's **surface** focused (`ModelView.IsSurface`); **while the list under the pointer is open, Enter is the
+    list's**, picking the entry stepped to or nothing, never repeating; Enter's keys are a click's on the desktop's own
+    terms, so **on a Mac Cmd+Enter toggles a box's catch and Ctrl+Enter opens the menu**, as Cmd+click and Ctrl+click do;
+    the pointer's coming out and going away are said ("Keyboard pointer out, on face 5", "Keyboard pointer away"); over
+    the toolbar, the level button, a handle, the box of text or the view cube the words say what Enter would press there,
+    never "nothing"; a held key's repeat is a press of a key not let go **within 0.7 s** of its last, so a key-up the
+    window never saw (let go in another window) doesn't speed the next press. `MouseByKeys` names the pointer's commands for picking, a box and the list. The sweep
     (`KeyPointerKeysTests`) over every set, head and platform, and the pointer's rows pressed on the UK, German and French
     layouts. Elements are said by kind and number ("face 3") until piece C's measured words.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
