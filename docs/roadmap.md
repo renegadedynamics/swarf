@@ -1129,7 +1129,10 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
 A first project guided in the app, on a real part (the tour grows out of it: "Switching, annoyances and reviewers",
 above); one pass over the vocabulary, tested on newcomers; the format
 fixed, with the promise that every later Swarf opens every file from 1.0 on; signed and notarised installers, a
-Linux package and the public web app (the certificates and the tags are the owner's).
+Linux package and the public web app (the certificates and the tags are the owner's). Before each tag, the trimmed
+browser builds are published and the trim probe run (`tools/trim-check/check.sh --aot`, and with `--threads`): a trim
+warning, or whose fault an exception is answered wrongly in the trimmed build, stops the release
+([release-0.2.0.md](release-0.2.0.md), "Before the tag").
 
 ### Soon after 1.0
 
