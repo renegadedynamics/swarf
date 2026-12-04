@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 35,
+  "draft": 36,
   "settings": {
     "units": {
       "length": "mm"
@@ -21,11 +21,7 @@
     {
       "id": "64vnpiy5b9",
       "operation": "import.mesh",
-      "arguments": {
-        "unit": {
-          "choice": "mm"
-        }
-      }
+      "arguments": {}
     }
   ]
 }

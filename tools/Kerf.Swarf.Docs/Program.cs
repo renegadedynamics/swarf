@@ -284,6 +284,7 @@ public static class Reference
         return p switch
         {
             { Default: { } value } => p.Shown(value),
+            { Optional: true, NotGiven: { } said } => said,
             // One of the sketch's own axes (D10): a Revolve's Axis, which follows its sketch onto any plane.
             { DefaultFrame: { } frame } => $"{frame.Words} (its plane's {(frame.Part == Core.Graphs.SketchFrame.VerticalName ? "Y" : "X")}, through its origin)",
             // An Edges or a Faces node holds its own selector, never another node's selection.

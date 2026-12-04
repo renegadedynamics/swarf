@@ -42,6 +42,14 @@ public sealed class OperationTests
                 }
 
                 Assert.True(p.Choices is { Count: > 0 } || p.Table is not null, $"{op.Id}'s {p.Name} has no choices");
+                if (p.Default is null)
+                {
+                    // Only a choice that may be left out, saying what that means (an STL's Unit: not given, millimetres,
+                    // warned), has no default.
+                    Assert.True(p.Optional && p.NotGiven is not null, $"{op.Id}'s {p.Name} has no default, and isn't optional with what not given means");
+                    continue;
+                }
+
                 if (p.Table is { } table)
                 {
                     Assert.NotNull(Kerf.Swarf.Core.Graphs.TableLibrary.Swarf.Row(table, ((ChoiceValue)p.Default!).Choice));
