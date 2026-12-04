@@ -43,9 +43,9 @@ public static class ReportLaunches
 {
     /// <summary>The system's own way to open a mail link: its default mail program.</summary>
     public static Launch Mail(OSPlatform platform, Uri mail) =>
-        platform == OSPlatform.Windows ? new Launch(mail.AbsoluteUri, [], ExitCounts: false, Shell: true)
-        : platform == OSPlatform.OSX ? new Launch("open", [mail.AbsoluteUri], ExitCounts: true)
-        : new Launch("xdg-open", [mail.AbsoluteUri], ExitCounts: true);
+        platform == OSPlatform.Windows ? new Launch(mail.OriginalString, [], ExitCounts: false, Shell: true)
+        : platform == OSPlatform.OSX ? new Launch("open", [mail.OriginalString], ExitCounts: true)
+        : new Launch("xdg-open", [mail.OriginalString], ExitCounts: true);
 
     /// <summary>The system's file manager on the zip's folder: Finder and Explorer with the zip selected, and on Linux
     /// the folder, opened by whatever opens folders (xdg-open can't select a file).</summary>

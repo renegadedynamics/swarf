@@ -107,7 +107,7 @@ internal static partial class BrowserSession
         {
             try
             {
-                return Task.FromResult(OpenMail(mail.AbsoluteUri));
+                return Task.FromResult(OpenMail(mail.OriginalString));
             }
             catch (JSException)
             {

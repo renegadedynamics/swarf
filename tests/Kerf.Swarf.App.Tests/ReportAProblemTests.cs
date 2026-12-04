@@ -249,14 +249,14 @@ public sealed class ReportAProblemTests : IDisposable
     {
         var mail = Report().Mail(true, false);
         var mac = ReportLaunches.Mail(OSPlatform.OSX, mail);
-        Assert.Equal(("open", mail.AbsoluteUri), (mac.File, Assert.Single(mac.Arguments)));
+        Assert.Equal(("open", mail.OriginalString), (mac.File, Assert.Single(mac.Arguments)));
         var windows = ReportLaunches.Mail(OSPlatform.Windows, mail);
         Assert.True(windows.Shell);
-        Assert.Equal(mail.AbsoluteUri, windows.File);
+        Assert.Equal(mail.OriginalString, windows.File);
         var linux = ReportLaunches.Mail(OSPlatform.Linux, mail);
-        Assert.Equal(("xdg-open", mail.AbsoluteUri), (linux.File, Assert.Single(linux.Arguments)));
+        Assert.Equal(("xdg-open", mail.OriginalString), (linux.File, Assert.Single(linux.Arguments)));
         // The link a program is given is the one made, no longer: the shell's limit holds.
-        Assert.True(mail.AbsoluteUri.Length <= ProblemReport.MailLimit);
+        Assert.True(mail.OriginalString.Length <= ProblemReport.MailLimit);
     }
 
     internal sealed class Programs(bool works = true) : IPrograms
