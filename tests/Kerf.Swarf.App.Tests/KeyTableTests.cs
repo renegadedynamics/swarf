@@ -407,7 +407,7 @@ public sealed class KeyTableTests
     }
 
     // A good change beside the one that can't be read: it applies.
-    private const string Good = """{"command":"view.peel","context":"view","keys":[["Shift+K"]]}""";
+    private const string Good = """{"command":"view.peel","context":"view","keys":[["Shift+U"]]}""";
 
     [Theory]
     [InlineData("""{"command":"view.fit","keys":[["F"]]}""", "not a command, a context and its keys")]
@@ -422,7 +422,7 @@ public sealed class KeyTableTests
         var kept = $$"""{"format":1,"changes":[{{Good}},{{entry}}]}""";
         var (table, problems, unread) = Read(kept);
         Assert.Null(unread);
-        Assert.Equal("Shift+K", table.Shown("view.peel"));
+        Assert.Equal("Shift+U", table.Shown("view.peel"));
         Assert.Contains(why, Assert.Single(table.Unread).Why, StringComparison.Ordinal);
         Assert.Contains(why, Assert.Single(problems), StringComparison.Ordinal);
 
@@ -430,7 +430,7 @@ public sealed class KeyTableTests
         var preferences = new MemoryPreferences();
         table.Write(preferences);
         Assert.Contains(entry, preferences.Get(KeyTable.Preference), StringComparison.Ordinal);
-        Assert.Contains("Shift+K", preferences.Get(KeyTable.Preference), StringComparison.Ordinal);
+        Assert.Contains("Shift+U", preferences.Get(KeyTable.Preference), StringComparison.Ordinal);
         Assert.Empty(table.ForgetUnread().Unread);
     }
 
@@ -454,7 +454,7 @@ public sealed class KeyTableTests
 
         // A key fixed everywhere is set aside the same way, never the whole of the maker's keys.
         var (z, said, _) = Read("""{"format":1,"changes":[{"command":"view.fit","context":"view","keys":[["Ctrl+Z"]]}""" + "," + Good + "]}");
-        Assert.Equal("Shift+K", z.Shown("view.peel"));
+        Assert.Equal("Shift+U", z.Shown("view.peel"));
         Assert.Contains("Ctrl+Z is every text box's", Assert.Single(z.Aside).Why, StringComparison.Ordinal);
         Assert.Single(said);
     }

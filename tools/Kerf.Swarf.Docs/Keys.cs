@@ -192,6 +192,22 @@ public static class Keys
             ],
             "What's under the pointer is named on the status line, and a screen reader hears it each time a key moves it (never as " +
             "the mouse passes). As in Onshape, the box is **W**, as Onshape's **B** makes two lines parallel in a sketch."),
+        new("The list of faces, edges and vertices",
+            "**Shift+K** opens it under the view, with the focus in it: every face, edge and vertex of what the view shows, in measured " +
+            "words, faces first. It is how a screen reader reaches the model's elements: a list, each row named, placed and selected.",
+            [
+                P("List the faces, edges and vertices", "Open the list, or close it."),
+                H("Up or Down", "The row above or below: the view lights what it stands for."),
+                H("Home or End", "The first or last row."),
+                H("PageUp or PageDown", "Ten rows up or down."),
+                H("Right", "Open a row: a heading's elements, a face's edges, an edge's faces and ends, a vertex's edges. Open already: into it."),
+                H("Left", "Fold a row, or go to the heading it's under."),
+                H("Enter", "Pick the element alone, as a click on it does; on a heading, open or fold it."),
+                H("Space", "Add the element to the picks, or take it away, as Shift+click does."),
+                H("Esc", "Close the list, the focus back on the view."),
+            ],
+            "The box above the list finds by kind (face, edge, vertex), by the kind of surface or curve (flat, round, line, circle) or by " +
+            "number; **Down** goes from it into the list."),
         new("Choosing edges or faces",
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
             "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
@@ -438,6 +454,7 @@ public static class Keys
         "ModelView.Sketching.cs" => ["Sketch mode"],
         "ModelView.Handles.cs" => ["A handle in the view"],
         "ModelView.Pointer.cs" => ["The keyboard pointer"],
+        "ElementsPanel.cs" => ["The list of faces, edges and vertices"],
         "KeysPage.cs" => ["On the keys page"],
         _ => null,
     };
