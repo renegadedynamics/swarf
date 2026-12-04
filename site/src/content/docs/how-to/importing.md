@@ -43,16 +43,18 @@ and its volume where it is closed.
 An STL's numbers have no unit: the same file is a 2 mm pin or a 2 inch bracket. A wrong guess is a part 25.4 or 10
 times wrong, which you'd rather find now than at the slicer, so **every STL import asks**:
 
-> What unit is bracket.stl in? STL says none. About 2 mm across in millimetres, so likely inches (51 mm).
+> What unit is bracket.stl in? STL says none. Its largest side is 2 mm in millimetres, 51 mm in inches or 20 mm in
+> centimetres. About 2 mm across in millimetres, so likely inches (51 mm).
 
-Choose **Millimetres**, **Inches** or **Centimetres**, or **Cancel** to import nothing. The first answer is Swarf's
-guess, and the question says why: the part's size read in the unit you chose last time, and if that is an unlikely
+Choose **Millimetres**, **Inches** or **Centimetres**, or **Cancel** to import nothing. The question gives the part's
+size in each, so check it against the part you expect. The first answer is Swarf's guess, and the question says why: the part's size read in the unit you chose last time, and if that is an unlikely
 size for a part (smaller than 3 mm or larger than a metre), the first unit that makes it a likely one. Your answer is
 the next import's first choice. From the keyboard, Tab goes to the answers (the guess first), Enter takes the one with
 the focus, and Esc cancels; a screen reader hears the question with its answers.
 
-To change it later, choose another **Unit** in the inspector (Metres too): an ordinary edit, which one undo puts back. A
-file chosen again with **Choose file…** keeps the node's unit.
+To change it later, choose another **Unit** in the inspector (Metres too): an ordinary edit, which one undo puts back. An
+STL chosen again with **Choose file…** is asked its unit too, the node's own offered first, as the new file may be in
+another.
 
 A mesh whose unit nobody gave (one imported from the command line or by an assistant without `units`) is read as millimetres, its Unit shows **Not given**, and it warns "STL has no unit; … is
 read as millimetres. Give `units` to be sure." (`swarf.mesh-unit-assumed`) until a unit is chosen, Millimetres

@@ -5632,12 +5632,16 @@ node after the selected one, named after the file, one undo step. Every head imp
   millimetres with a warning** (`swarf.mesh-unit-assumed`: "STL has no unit; read as millimetres. Give `units` to be
   sure."), never a guess from the size, so the same file always reads the same way. *Built* (4 December 2026,
   `feat/stl-units`, draft 36):
-  - **The question** is the banner's, as every question is: "What unit is part.stl in? STL says none. About 2 mm across
-    in millimetres, so likely inches (51 mm)." Its answers are **Millimetres**, **Inches** and **Centimetres**, the guess
+  - **The question** is the banner's, as every question is: "What unit is part.stl in? STL says none. Its largest side
+    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. About 2 mm across in millimetres, so likely inches
+    (51 mm)." Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
+    hides the other. Its answers are **Millimetres**, **Inches** and **Centimetres**, the guess
     first and in the accent (the first Tab reaches it, Enter takes it), then **Cancel**, which Esc gives and which
     imports nothing, said. It is heard with its answers, each answer's help the question. The answer is kept on the
-    machine (`import.stl-units`) as the next import's default; a unit changed later in the inspector is the node's
-    edit, not an answer.
+    machine (`import.stl-units`, read as kept at the moment of asking) as the next import's default; a unit changed later
+    in the inspector is the node's edit, not an answer. An STL chosen again (Choose file…) is asked too, the node's own
+    unit offered first, its answer and the file one edit. A document replaced while its file is read or the question
+    waits is never given the import: the question is withdrawn, said.
   - **The guess** (`MeshImport.Guess`, *proposed*): the part's largest side with its numbers read as millimetres; the
     last answer where the part is a likely size in it (3 mm to a metre across), else the first of millimetres, inches
     and centimetres that makes it one, else the last answer, said as no unit making it a usual size. Only an offer.
@@ -5648,9 +5652,12 @@ node after the selected one, named after the file, one undo step. Every head imp
     given for a file other than an STL is refused (`swarf.import-units-not-stl`), nothing imported either way.
   - **The scale is Kerf's, as it reads the file** (`Importers.ImportStl` with the unit): Kerf refuses a placement with
     a scale, and a mesh's precision (a later Kerf's mesh Booleans take a floor from the coordinates read) is then that
-    of its numbers in millimetres, never of the file's numbers scaled afterwards. Choose file… keeps the node's unit.
+    of its numbers in millimetres, never of the file's numbers scaled afterwards.
   - **The exported C#** reads an STL through `ImportedStl(file, units: "in")`, the unit left out where the node has
-    none, when the program reads millimetres and keeps `swarf.mesh-unit-assumed` in `Warned.Said` as it runs.
+    none (`ImportedStl(file, name: "part.stl")`), when the program reads millimetres and keeps `swarf.mesh-unit-assumed`
+    in `Warned.Said` as it runs, with the file's name and size, as the node's. **An assistant never guesses `units`**: a
+    unit given is the maker's and nothing warns of it, so the tool, the skill and assistants.md say to ask. The command
+    line refuses an option a command doesn't take, naming those it does (`--unit` is import's other name for `--units`).
   - **The file** is at draft 36 (format-4.md, D19), and a file of another draft is refused, as D16 says. A released
     file (format 3, Swarf 0.1) holds no import, as imports came with format 4, and is refused by format 3's own message
     as before. Text with a byte-order mark or a
