@@ -526,6 +526,71 @@ public sealed class ExportCaseCheckTests
     }
 
     [Fact]
+    public void A_call_that_fails_in_its_arguments_leaves_no_call_being_made()
+    {
+        // Call's finally (the approval's S1 a): an argument that throws, caught, leaves nothing for a maker's own call after
+        // it to enter, so that call is outside, never taken for the call that failed.
+        var (edges, shape, expect) = Plate();
+        var cases = new Instance.Cases("edges") { ["c1"] = expect };
+        Assert.Throws<InvalidOperationException>(() => Instance.Call<int>("c1", "c", () => throw new InvalidOperationException("an argument failed")));
+        Assert.StartsWith("Outside", Assert.Single(Warnings(() => { using var entered = Instance.Entered(); Instance.Checked(edges, shape, cases); })).Said,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_makers_own_call_inside_an_entered_body_is_outside_not_the_call_again()
+    {
+        // Entered takes the call being made (the approval's S1 b): inside the body it entered, a maker's own call of a
+        // leading function enters nothing, so it is outside, never "as c calls it as c calls it".
+        var (edges, shape, expect) = Plate();
+        var cases = new Instance.Cases("edges") { ["c1"] = expect, ["c1/c1"] = expect };
+        var said = Warnings(() => Instance.Call("c1", "c", () =>
+        {
+            using var entered = Instance.Entered();
+            Instance.Checked(edges, shape, cases); // the call's own: its case, nothing said
+            using var own = Instance.Entered();     // the maker's call, made with no Instance.Call
+            return Instance.Checked(edges, shape, cases);
+        }));
+        Assert.StartsWith("Outside", Assert.Single(said).Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_remembered_selection_that_comes_to_select_nothing_fails_as_in_Swarf()
+    {
+        // The approval's S2: remembered through Filled (its circles, on a cylinder), then the cylinder made a box, so its
+        // rule selects nothing: Swarf fails it, swarf.selects-nothing, and so does the code, in Expectation.Checked.
+        var post = Node("part.cylinder", ("diameter", Mm(20)), ("height", Mm(10))).Named("post");
+        var rounded = Node("op.fillet", ("edges", Select(BuiltIn.SelectEdges, Ref(post), ".Where(GeomType.Circle)")), ("radius", Mm(1))).Named("rounded");
+        var graph = await Filled(Graph.Of(post, rounded));
+        Assert.NotNull(SelectorPlace.In(graph.Find(rounded.Id)!.Node).Single().Selector.Expect);
+        var squared = graph.Replace(Box(20, 20, 10).Named("post") with { Id = post.Id });
+        var results = await new Evaluator().Evaluate(squared, Token);
+        Assert.Equal("swarf.selects-nothing", Assert.IsType<ErrorValue>(results[rounded.Id]).Code);
+        var program = CSharpExport.Export(squared, results: results);
+        Assert.Contains("Selections.Expectation.Checked(", program, StringComparison.Ordinal);
+        var built = ExportSweep.Build([program], new List<IReadOnlyList<string>>());
+        Assert.Equal("swarf.selects-nothing", ExportSweep.CodeOf(Assert.IsAssignableFrom<Exception>(built[0])));
+    }
+
+    [Fact]
+    public async Task An_input_named_as_Instances_lines_are_never_shadowed()
+    {
+        // The approval's N1: inputs named "this call" and "again pass" take those names; Instance's lines take others, and
+        // the program compiles and agrees.
+        var loop = Node(Flow.Repeat, ("count", Plain(2)), ("from", new Input("this call"))).Named("again");
+        var eased = Node("op.chamfer", ("edges", Select(BuiltIn.SelectEdges, Ref(loop), ".GroupBy(Axis.Z).Last()")), ("length", new Input("again pass"))).Named("eased");
+        loop = loop.WithBlocks(Block.Of("body", eased));
+        var function = new Function("fn.ease", "Ease", SchematiqList.Create(new FunctionInput("this call", ValueKind.Part), new FunctionInput("again pass", ValueKind.Number, Dimension.Length)),
+            SchematiqList.Create(loop));
+        var block = Box(40, 30, 20).Named("block");
+        var graph = await Filled(Graph.Of(block, Graphs.Node.Create("fn.ease", 1, ("this call", Ref(block)), ("again pass", Mm(0.5))).Named("each"))
+            with { Functions = SchematiqList.Create(function) });
+        var program = await Agreeing(graph, 0);
+        Assert.Contains("using var thisCall2 = Instance.Entered();", program, StringComparison.Ordinal);
+        Assert.Contains("using var againPass2 = Instance.Pass(", program, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_instance_beyond_a_full_table_says_it_cant_be_checked_as_Swarf_does()
     {
         var (edges, shape, expect) = Plate();

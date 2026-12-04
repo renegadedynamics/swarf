@@ -789,6 +789,7 @@ public static class CSharpExport
 
         public string Build()
         {
+            _inputNames = new HashSet<string>(StringComparer.Ordinal); // Build's parameters are nodes, named already
             var signature = new List<string>();
             var checks = new List<string>();
             foreach (var p in _graph.Nodes.Where(r => r.IsParameter && !_offs.ContainsKey(r.Id))) // a suppressed one is left out
@@ -898,6 +899,8 @@ public static class CSharpExport
             // A selection given to a function arrives with its shape (D4): the input is the tuple, and so is a selection
             // the function gives back.
             var inputs = function.Inputs.ToDictionary(i => i.Name, i => (Identifier(i.Name, "input"), InputShape(i.Kind)), StringComparer.Ordinal);
+            // Its inputs' names, which no name the export makes up in its body may take (Instance's lines: the review's N1).
+            _inputNames = new HashSet<string>(inputs.Values.Select(v => v.Item1), StringComparer.Ordinal);
             var body = new StringBuilder();
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), inputs, $"In {function.Name}, node");
             var last = Carry(Nodes(function.Body, context, body, "        "), $"In {function.Name}");
@@ -931,7 +934,7 @@ public static class CSharpExport
             // out where the caller is, as Swarf works them out.
             if (Leading(function.Id))
             {
-                var entered = _taken.Contains("thisCall") ? Unique("thisCall", numberFirst: false) : "thisCall";
+                var entered = Fresh("thisCall", keep: false);
                 s.Append("        using var ").Append(entered).AppendLine(" = Instance.Entered();");
             }
 
@@ -1651,6 +1654,28 @@ public static class CSharpExport
             s.AppendLine(";").Append(body);
         }
 
+        // The names of the inputs of the function being written (none in Build's), which a made-up name mustn't take.
+        private IReadOnlySet<string> _inputNames = new HashSet<string>(StringComparer.Ordinal);
+
+        // A name the export makes up for a line of its own (Instance's), taken by no node and no input of the method it is
+        // in: numbered from 2 where it would be. Kept from later nodes too where asked; a function's thisCall isn't, so each
+        // function's reads the same.
+        private string Fresh(string stem, bool keep)
+        {
+            var name = stem;
+            for (var n = 2; _taken.Contains(name) || _inputNames.Contains(name); n++)
+            {
+                name = stem + n.ToString(CultureInfo.InvariantCulture);
+            }
+
+            if (keep)
+            {
+                _taken.Add(name);
+            }
+
+            return name;
+        }
+
         // The notes on the selections of the statement about to be written, each a comment above it.
         private void Notes(StringBuilder s, string indent)
         {
@@ -1671,7 +1696,7 @@ public static class CSharpExport
         // The line that opens a loop's pass as an instance of its own (C14), where its blocks check selections.
         private string PassLine(Node loop, string pass, string inner) =>
             Leads([.. loop.Blocks.SelectMany(b => b.Nodes)])
-                ? $"{inner}using var {Unique(Identifier($"{InstanceName(loop.Id)} pass", "pass"), numberFirst: false)} = Instance.Pass({StringLiteral(loop.Id.Value)}, {StringLiteral(InstanceName(loop.Id))}, {pass});{Environment.NewLine}"
+                ? $"{inner}using var {Fresh(Identifier($"{InstanceName(loop.Id)} pass", "pass"), keep: true)} = Instance.Pass({StringLiteral(loop.Id.Value)}, {StringLiteral(InstanceName(loop.Id))}, {pass});{Environment.NewLine}"
                 : "";
 
         private static IReadOnlyDictionary<NodeId, (string?, Shape)> With(IReadOnlyDictionary<NodeId, (string? Expression, Shape Shape)> map, NodeId key, (string?, Shape) value) =>
