@@ -564,4 +564,130 @@ public sealed class KeyPointerEdgeTests
         Assert.Equal([accent.X, accent.Y, accent.Z], last);
         Assert.Equal(4, gl.DrawColours.TakeLast(4).Count(c => c is { } v && v.SequenceEqual(new[] { accent.X, accent.Y, accent.Z })));
     }
+
+    // ----- The final round's checks
+
+    [Fact]
+    public void A_mouse_move_to_where_the_mouse_already_was_leaves_the_pointer_and_its_box_alone()
+    {
+        var s = Made();
+        var boxes = 0;
+        s.BoxPicked += (_, _) => boxes++;
+        s.PointerMove(100, 100);
+        s.ShowKeyPointer();
+        Assert.True(s.StartKeyBox());
+        for (var i = 0; i < 10; i++)
+        {
+            s.MoveKeyPointer(PointerWay.Right);
+        }
+
+        var at = s.PointerAt;
+        s.PointerMove(100, 100); // Windows re-sends the mouse's place as the window is activated: not a move
+        s.PointerMove(100, 100);
+        Assert.Equal(at, s.PointerAt);
+        Assert.True(s.KeyBoxing);
+
+        // A real move of the mouse takes the pointer and ends the box, taking nothing.
+        s.PointerMove(101, 100);
+        Assert.Equal((101.0, 100.0), s.PointerAt);
+        Assert.False(s.KeyBoxing);
+        Assert.Equal(0, boxes);
+
+        // Its own press counts as where it is, so a move to that place after keys moved the pointer is no move either.
+        s.PointerDown(101, 100, PointerButton.Right);
+        s.PointerUp(101, 100, PointerButton.Right, Modifiers.None);
+        s.MoveKeyPointer(PointerWay.Down);
+        var moved = s.PointerAt;
+        s.PointerMove(101, 100);
+        Assert.Equal(moved, s.PointerAt);
+    }
+
+    public static TheoryData<string> OverAVertex => ["grip", "entry"];
+
+    [Theory]
+    [MemberData(nameof(OverAVertex))]
+    public void J_refuses_a_vertex_a_press_on_would_be_something_elses(string overlay)
+    {
+        var s = Made();
+        s.Filter = ElementKinds.Vertices;
+        var box = s.Scene.Find("box")!;
+        bool Covered(Vector2 p) => overlay == "grip" ? s.GripAt(p.X, p.Y) is not null : s.EntryAt(p.X, p.Y) is not null;
+
+        // An overlay put where it covers a vertex's pixel: tried at points round each vertex until one does.
+        ElementRef? covered = null;
+        for (var v = 0; v < box.VertexCount && covered is null; v++)
+        {
+            var corner = box.Points[v];
+            if (s.PickAt(At(s, corner).X, At(s, corner).Y, ElementKinds.Vertices).Top?.Element.Index != v)
+            {
+                continue; // hidden behind the box
+            }
+
+            for (var dx = -20f; dx <= 20f && covered is null; dx += 1f)
+            {
+                for (var dy = -20f; dy <= 20f && covered is null; dy += 1f)
+                {
+                    var place = corner + new Vector3(dx, dy, 0);
+                    if (overlay == "grip")
+                    {
+                        s.Grips = [new GripMark("a", GripShape.Arrow, place, Vector3.UnitX, 10)];
+                    }
+                    else
+                    {
+                        s.Entry = new EntryBox(place, "12.5", false);
+                    }
+
+                    if (Covered(At(s, corner)))
+                    {
+                        covered = new ElementRef("box", ElementKind.Vertex, v);
+                    }
+                }
+            }
+        }
+
+        Assert.NotNull(covered);
+        // The mouse there would hover the vertex (a handle and the box of text don't hide the model from hovering), so
+        // only the press's rule turns J away.
+        var pixel = At(s, box.Points[covered.Value.Index]);
+        Assert.Equal(covered, s.PickAt(pixel.X, pixel.Y, s.Filter).Top?.Element);
+        s.ShowKeyPointer();
+        var reached = new List<ElementRef>();
+        for (var i = 0; i < 20 && s.JumpToNext() is { } e; i++)
+        {
+            reached.Add(e);
+        }
+
+        Assert.NotEmpty(reached);
+        Assert.DoesNotContain(covered.Value, reached);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_mouse_click_a_key_click_and_a_mouse_click_50_ms_apart_on_the_plane_are_three_clicks_never_a_double(bool grab)
+    {
+        var s = Made();
+        var clicks = 0;
+        var doubles = 0;
+        s.DrawingPlane = new System.Numerics.Plane(new Vector3(0, 0, 1), 0);
+        if (grab)
+        {
+            s.CanGrab = _ => true;
+        }
+
+        s.PlaneClicked += (_, _) => clicks++;
+        s.PlaneDoubleClicked += _ => doubles++;
+        s.PointerMove(300, 300);
+        s.PointerDown(300, 300, PointerButton.Left);
+        s.PointerUp(300, 300, PointerButton.Left, Modifiers.None);
+        _time.Advance(TimeSpan.FromMilliseconds(50));
+        s.ShowKeyPointer();
+        Assert.True(s.KeyClick());
+        _time.Advance(TimeSpan.FromMilliseconds(50));
+        s.PointerMove(301, 300);
+        s.PointerDown(301, 300, PointerButton.Left);
+        s.PointerUp(301, 300, PointerButton.Left, Modifiers.None);
+        Assert.Equal(3, clicks);
+        Assert.Equal(0, doubles);
+    }
 }

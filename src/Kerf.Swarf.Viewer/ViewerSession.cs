@@ -1747,6 +1747,11 @@ public sealed partial class ViewerSession
     public void PointerDown(double x, double y, PointerButton button, Modifiers modifiers = Modifiers.None)
     {
         PointerKeys = modifiers;
+        if (!_keyClicking)
+        {
+            _mouseAt = (x, y);
+        }
+
         DropKeyBox(); // a mouse's press ends a box being drawn by keys, taking nothing (a click by a key ends it first)
         if (button == PointerButton.Left && _button is null && EntryAt(x, y) is { } caret)
         {
@@ -1924,8 +1929,15 @@ public sealed partial class ViewerSession
         PointerKeys = modifiers;
         if (!_movingByKeys)
         {
+            // A move to where the mouse already was isn't one (Windows sends them as a window is activated or the cursor
+            // changes): while the keyboard pointer is out it would take the pointer back and end a box by keys.
+            if (_keyPointer && _mouseAt == (x, y))
+            {
+                return;
+            }
+
             // The mouse moved: it is over the view, and a box being drawn by keys gives way to it (the keyboard pointer).
-            _mouseOut = false;
+            (_mouseAt, _mouseOut) = ((x, y), false);
             DropKeyBox();
         }
 
@@ -2301,7 +2313,7 @@ public sealed partial class ViewerSession
     /// <summary>The pointer left the viewer.</summary>
     public void PointerLeave()
     {
-        _mouseOut = true;
+        (_mouseOut, _mouseAt) = (true, null);
         if (_keyPointer)
         {
             return; // the keyboard pointer is still where it was, and so is what's under it

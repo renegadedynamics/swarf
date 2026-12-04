@@ -32,6 +32,9 @@ public sealed partial class ViewerSession
     private bool _keyPointer;
     private bool _mouseOut = true;
 
+    // Where the mouse itself last was over the view (a move or a press of its own), or null since it left.
+    private (double X, double Y)? _mouseAt;
+
     // Moving the pointer by keys, through the mouse's own move: not the mouse coming over the view.
     private bool _movingByKeys;
 
