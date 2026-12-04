@@ -4379,6 +4379,17 @@ written inline in an argument.
     table of whose keys are whose is the problems list's (`AboutTheNode`, keeping the arrows, Enter, Space and Esc). The
     script for the NVDA and VoiceOver sessions is `docs/accessibility-trial.md`. *Not done*: F and N acting on the row with
     the focus (one-character keys act only with the view or the graph focused).
+    *Changed* (piece C's review, 4 December 2026, *proposed*): **a pick from the list is no click**, so where a click on the
+    face was is forgotten (Hole here then goes to the face's centre, or asks for a click where the centre isn't on the face),
+    as after a box; the keyboard pointer's click keeps its real point. **Only what the selection filter lets be picked is
+    listed** (and of an element's neighbours only those), the first such kind open to start with, built again when the
+    filter changes (choosing begins or ends), so Enter on a row is exactly a click. A flat face says **its holes** ("with a
+    hole", "with 2 holes"); **a mesh's elements** are said as Measure says them ("a mesh: its faces aren't measured one by
+    one"); where Kerf can't measure an element the row says "not measured: Kerf couldn't measure this face", **Kerf's own
+    reason its help**, never its name. Each element's row ends with **its place among its heading's rows** ("3 of 24"), as a
+    drawn list's places aren't told to a screen reader, numbering from 0 as Kerf does. **A peeled face, or one wholly cut
+    away by the section**, is listed (the list reaches what a click can't) and says so. Closing the list finds what's under
+    the pointer again.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
     focus; every command whose keys are all of one character is in the palette.
   - **The physical keys with three layouts**: UK, German and French written out as Windows gives them (Key, what a plain
