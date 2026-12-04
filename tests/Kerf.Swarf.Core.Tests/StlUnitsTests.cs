@@ -243,7 +243,7 @@ public sealed class StlUnitsTests
         var body = Mesh(inFunction, "inner");
         return Graph.Of(Mesh(first, "outer")) with
         {
-            Functions = SchematiqList.Create([new Function("f1", "f", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create([body]))]),
+            Functions = SchematiqList.Create([new Function("fn.f", "f", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create([body]))]),
         };
     }
 
