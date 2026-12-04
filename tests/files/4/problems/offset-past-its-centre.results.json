@@ -1,7 +1,7 @@
 {
   "1": {
     "kind": "error",
-    "code": "swarf.copy-held-to-its-source",
+    "code": "sketching.degenerate",
     "cause": "1",
     "warnings": []
   }

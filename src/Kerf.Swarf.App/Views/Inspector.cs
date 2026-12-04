@@ -657,6 +657,17 @@ public sealed partial class Inspector : UserControl
                 return;
             }
 
+            // Emptied where left out means driven (a line pattern's spacing, C20): taken out, so the sketch's solve sets it.
+            if (p.EmptyIsDriven && string.IsNullOrWhiteSpace(box.Text))
+            {
+                if (current is not null)
+                {
+                    _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, null, _store.Registry));
+                }
+
+                return;
+            }
+
             // Read as sketch mode reads a dimension typed in the view (Typing): one path for both.
             var parsed = Typing.Read(S.Graph, node, p, box.Text ?? "");
             if (parsed.Argument is not { } typed)

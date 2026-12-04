@@ -60,13 +60,10 @@ public static partial class SketchCommands
         }
 
         var (dx, dy) = (to.X - grab.At.X, to.Y - grab.At.Y);
-        // A pattern's copy or an offset's curve grabbed drags what it stands for (C20): a copy can't be pulled away from its
-        // place, so the pointer's move is the original's, turned back where the copy was turned.
-        var rules = SketchDerived.RulesOf(grab.Solution);
-        // Each target from where the grab began (its first solution), as a drag's always is.
-        var drags = grab.Points.Select((p, i) => SketchDerived.Original(p, rules) is var (source, back) && grab.First.Entities.Any(e => e.Id == source.Split('.')[0] && !e.IsReference)
-            ? new SketchDrag(source, Moved(grab.First.Position(source), back(dx, dy)))
-            : new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy)))
+        // Each target from where the grab began (its first solution), as a drag's always is. A pattern's copy or an offset's
+        // curve is dragged itself (C20, request 36): it is in the solve, held to what it copies, so what is free moves with it
+        // (its original, or a driven spacing).
+        var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy)))
             .GroupBy(d => d.Point, StringComparer.Ordinal).Select(g => g.First()).ToList();
         var solved = grab.Last.Solve(new SketchSolveOptions { Drag = [.. drags] });
         if (!solved.TryGetValue(out var solution))
@@ -74,12 +71,8 @@ public static partial class SketchCommands
             return grab;
         }
 
-        // Its copies and offsets made again from where the step left what they copy, so they follow the drag.
-        return rules.Length == 0 ? grab with { Last = solution.Sketch, Solution = solution }
-            : SketchDerived.Again(solution, rules) is { } again ? grab with { Last = again.Sketch, Solution = again }
-            : grab;
-
-        static Point2D Moved(Point2D at, (double X, double Y) by) => new(at.X + by.X, at.Y + by.Y);
+        // Checked against its patterns' and offsets' rules, an offset built again where the step changed its corners.
+        return SketchDerived.Again(solution, grab.Solution) is { } again ? grab with { Last = again.Sketch, Solution = again } : grab;
     }
 
     /// <summary>

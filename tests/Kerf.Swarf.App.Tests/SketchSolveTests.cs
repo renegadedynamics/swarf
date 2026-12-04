@@ -397,6 +397,12 @@ public sealed partial class SketchSolveTests
     // as its error naming those suspected alone (the review: one named only by the warning had named five unmet others);
     // and "angles" retried from the drawing, as K4's solve does where an angle was drawn far from holding, so more steps
     // are counted.)
+    // (4 December 2026, a sketch's copies in the solve, Kerf request 36, draft 38: the kept file of a copy held to its own
+    // source moved from problems to forms, as it now solves, recorded again from the nodes and checked by hand: the hole's x
+    // still free (one freedom, the distance to its copy always true, said to repeat); and three kept files added: a row of
+    // five holes of radius 3 dimensioned from both edges of a 100 × 40 plate, its spacing driven, solved to 20 (the plate's
+    // 4000 mm² in six faces); a ring's copy held where the ring's angle would have to move, a conflict naming the ring; and a
+    // circle's offset past its centre as it solves, said naming the copy.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

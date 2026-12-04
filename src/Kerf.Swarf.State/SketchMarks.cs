@@ -326,6 +326,14 @@ public sealed record SketchView(
         var states = new List<SketchConstraintState>();
         foreach (var c in solution.Sketch.Constraints)
         {
+            // What Swarf adds to hold a pattern's or an offset's copies (C20, request 36: a copy's Translated, Rotated or
+            // Offset, a step's place, an offset's joins) is the pattern's or the offset's, never a constraint of the maker's:
+            // no mark and no row, as the copies show it.
+            if (SketchDerived.IsOwn(c.Id) || c.IsImage)
+            {
+                continue;
+            }
+
             var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Named(l.Kind) && Id(drawing, l) == c.Id);
             // Selected (from the graph: a constraint is a node), else how it stands.
             var kind = selected.Contains(c.Id) ? SketchMark.Selected

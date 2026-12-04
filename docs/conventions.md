@@ -7519,31 +7519,13 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   `Commands.Rename` alone refuses such a name by changing nothing, without words; the graph's name box and the
   assistants' rename tool ask `Commands.CheckName` first and refuse it with words, so neither a maker nor an assistant is
   refused silently.
-- **Derived, never stored**: Kerf.Sketching 0.9.0 has no constraint that holds an entity as a moved, turned or offset image
-  of another (Kerf request 36), so `SketchDerived` (one file, written as it is into exported C#, as `SketchFollow` is)
-  solves the sketch without its copies, works each copy and offset curve out from where that solve put what it copies, and
-  solves once more with them as Kerf's reference geometry (fixed, counting no freedom, as a model edge is) and whatever is
-  held to them. So what is held to a copy (a line tangent to copy 3, a point on the offset) follows it and stays true; **a
-  copy can't be dragged from its place: a press on it drags what it stands for** (turned back for a pattern round a
-  circle), and the copies, and what is held to them, follow every step of a drag (`SketchDerived.Again`). Nothing derived is
-  written in the snapshot, so a count changed leaves nothing remembered of the old copies, and **a count changed solves the
-  rest of the sketch no more**: the first solve is of the sketch built without its copies, kept by what it was given.
-  *Changed after the review* (22 November 2026, *proposed*): the rounds that solved again until the copies settled
-  (`swarf.copies-not-settled`) are gone: they settled only where the copies were already right, and where a copy was
-  held to what moves its own original they counted freedoms wrongly with nothing said.
-- **One way, honestly** (*proposed*, after the review, 22 November 2026): a constraint or dimension may hold a copy (or an
-  offset's curve) only to geometry that can't move what that copy follows. Checked before the second solve
-  (`SketchDerived.OneWay`): over the geometry still free after the first solve (what is fully placed, the origin and model
-  edges tie nothing), a hold to a copy of P is refused, `swarf.copy-held-to-its-source`, where it names one of P's sources
-  (or what steers P: a line it runs along, a point it turns about), where it ties the copy to nothing free of its own while
-  P's sources are free, or where what it ties is joined by the sketch's constraints to P's free sources, the copies of
-  other patterns standing for their own sources. The words say which constraint, which copy, that a copy follows its
-  original and Swarf can't yet solve the two together, and what to do (hold the original itself; change the spacing,
-  count, angle or distance; or draw that one by hand), never "conflicting". **The limit, plainly**: you can't yet place a
-  row by dimensioning its last copy to the plate's far edge while the first hole is dimensioned from the same plate, nor
-  hold a hole symmetric or tangent to its own copy; that is Kerf request 36, and the file needn't change when it comes.
-  With the rule, what the sketch says is free is exactly what is: tested by hand on a dozen sketches and by dragging every
-  entity of every kept sketch with a pattern or an offset, and the soak's, copies made again at each drag.
+- **Derived, never stored** (*superseded by request 36*, 4 December 2026, below): Kerf.Sketching 0.9.0 had no constraint
+  that holds an entity as a moved, turned or offset image of another, so `SketchDerived` solved the sketch without its
+  copies, worked each copy out from where that solve put what it copies, and solved once more with them as fixed
+  reference geometry; a hold that tied a copy back to what moves its own original was refused,
+  `swarf.copy-held-to-its-source` (`OneWay`), the rounds that solved again until the copies settled
+  (`swarf.copies-not-settled`) having gone after the first review. Both codes are retired: see "as built (copies in the
+  solve)" below.
 - **A copy is real geometry downstream**: in the faces and paths where what it stands for is (`SketchInput.ProfileWith`),
   construction where that is, seen by the crossings' warning, drawn in the view in the style of what it stands for, picked,
   selected and measured; the C# export writes the same two-stage solve.
@@ -7566,8 +7548,8 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   `swarf.offset-too-near`, never given, so no way of making one can quietly come out wrong.
 - **Loud**: a count not a whole number from 1 to 1000 (`swarf.whole-number`); a count of 1 warns (`swarf.pattern-one`);
   copies landing on what they copy, every point within a thousandth of a millimetre (the precision a drawing is stored to),
-  a spacing or angle of 0 or a turn about its own centre (`swarf.pattern-same`); an angle beyond ±360° (`swarf.pattern-angle`); a
-  constraint holding a copy to what moves its own original (`swarf.copy-held-to-its-source`, above); a source
+  a spacing or angle of 0 or a turn about its own centre (`swarf.pattern-same`); an angle beyond ±360° (`swarf.pattern-angle`); (until
+  request 36, a constraint holding a copy to what moves its own original, `swarf.copy-held-to-its-source`, retired); a source
   missing, given twice, or a model edge (`swarf.pattern-source`); a line to run along or a point to turn about not found
   (`swarf.pattern-direction`); an offset of what isn't one chain of lines and arcs, a branch, a gap, the wrong side's word
   (`swarf.offset-chain`); an offset that collapses, crosses itself or would come nearer the chain than its distance
@@ -7586,7 +7568,94 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   Count and Distance) or set in the bar's second row with Round corners; a preview first; Esc leaves nothing; one undo step;
   a refusal said in the bar.
 - **Not built**: a pattern's or an offset's sizes shown as dimensions in the view and typed over there (they are changed in
-  the inspector); copies taking part in the solve (Kerf request 36); an offset of an ellipse or a spline.
+  the inspector); an offset of an ellipse or a spline. *(Copies taking part in the solve: built, the next entry.)*
+
+*As built (copies in the solve, Kerf request 36, 4 December 2026; proposed, for the directing session to settle; the
+design approved by the directing session the same day, with its three rulings; draft 38, `docs/format-4.md` D11's "as
+built (copies in the solve)"):*
+
+- **One solve, each copy an entity held to what it copies** (Kerf 0.10.0-offline.19's `Translated`, `Rotated` and
+  `Offset`, each taking exactly the copy's freedoms, so a copy adds none). `SketchDerived` still works out what a rule makes
+  (its copies, an offset's pieces and how they meet, where each starts), but adds them to the sketch with the constraints
+  that hold them before the solve (`SketchDerived.Add`), and **checks the answer** by working them out again from where the
+  solve put the originals (`Checked`): the same pieces and holds, every point within a millionth of a millimetre. So
+  what is held to a copy can move its original, a dimension on a copy can set a driven spacing, and what the sketch says
+  is free is what is: the request's sketches are tests (a hole 10 from its own copy: one freedom, the distance said to
+  repeat; copy 2 on a fixed line: the hole placed at x = 5). The ids of what Swarf adds hold `/[`, which no maker's name
+  can (`row[2]/hole/[held]`, `row/[step]`, `wall/a/[meets]`): never a mark, a row or a constraint of the maker's
+  (`SketchMarks` skips them), said in words by what they hold (`Explain.Sketch`: "row's spacing", "row[2]/hole held where
+  row puts it").
+- **A pattern in a line** has a **step**, `row/[step]`, a line from the origin by one copy's step, each copy
+  `Translated(row[k]/x, x, row/[step], k)`, a copy of a copy from its own source. Held so it adds nothing, and so the
+  check of another answer near (request 24, below) isn't misled by its own rows: spacing and angle given, its end fixed;
+  **spacing driven** (left out, as a dimension's value is: `pattern-line row of hole count 5`), its end held on a fixed
+  line through the origin the pattern's way (`row/[way]`), one freedom, "row's spacing"; along a line, held at its angle
+  from it and at its length where given. The step and the way are **never drawn, snapped to, selected or grabbed**, as the
+  sketch's own axes aren't (`SketchGeometry.Drawn`, `Hidden`). A driven spacing starts where the sketch last put it,
+  stored on the pattern as **one figure, the step signed along the pattern's way** (`step 20 mm`; *changed by the
+  review*, 4 December 2026, the directing session's ruling: a point could disagree with the angle, and a row turned from
+  0° to 90° collapsed), written by the snapshot's one writer while it is driven and when Spacing is emptied (from the
+  spacing as it was, so nothing moves), and taken away when a spacing is given; else 10 mm the pattern's way. **The owner's ruling** (4 December 2026): driven spacing is in this lane, and its form frozen with the
+  format; no driven angle for now (Kerf's `Rotated` takes a value only, and a line pattern's angle stays given).
+- **A pattern round a circle**: `Rotated` about its centre by its step, a value the maker sets. A dimension that would
+  need it to move is **a conflict in Swarf's words naming the ring** ("distance1 can't hold with ring's angle (a pattern
+  round a circle turns its copies by an angle you set, which the solve can't change) …"), never a quiet non-move (the
+  owner's ruling); likewise a given spacing ("… leave it out, and it is driven") and an offset's distance
+  (`SketchDerived.Explained`, on the sketch and on every node it names, Kerf's words the detail).
+- **An offset**: each piece of the chain's copy `Offset` by the distance, signed to the side as the piece itself runs; its
+  structure from today's working out: where two copies meet smoothly their ends are Kerf's `Moved` ends and need nothing
+  more; at a corner the offset carries on or cuts, the ends `Meets` and joined (`Coincident`); a rounded corner's arc
+  joined at both ends and held by a tangency (or, joined to a free end, by its centre, and its radius where both are);
+  a piece that drops out has no copy, its neighbours meeting. **An offset past its arc's or circle's centre** as the sketch
+  solves is Kerf's `sketching.degenerate`, said naming the copy ("in/c would pass through c's centre: c's radius comes to
+  2 mm as the sketch solves, and in is 3 mm inside it …"). **`swarf.offset-changed`** (the owner's ruling: a code of its own,
+  as its cause and remedy differ from a collapse): where the structure the solve's answer has differs from the one it
+  started with (a chamfer dimensioned under the distance), the copies are built again from the answer and solved once
+  more (asked of another answer near where the first solve was, request 24); where the sketch then has no answer, or its
+  shape changes back, the sketch's error, saying which pieces drop out or come in, or that a corner changed between
+  smooth and sharp or a side turned over. The answer is checked point by point as well as piece by piece: a closed
+  chain whose turning reverses as it solves has its "inside" on the other side, which only where its copies are shows.
+  What the maker held to a piece that drops out is `swarf.copy-gone`, naming the hold; copies of a pattern the solve
+  didn't hold where its rule puts them are **`swarf.copies-not-held`**; it and the exit where the rebuilt answer's shape
+  changes back are reached by no sketch found, and are tested through a seam (`SketchDerived.CheckedWith`), so neither
+  can quietly stop being said. A driven spacing whose stored step is less than a thousandth of a millimetre starts 10 mm
+  the pattern's way, as one with none does: a step of nothing is no start, and nothing yet holds the copies there.
+- **Grips**: a copy is dragged itself (Kerf's drag): what is free moves with it, its original where the spacing is given,
+  the spacing where it is driven, and letting go stores the step (one undo step). A drag frame that changes an offset's
+  structure builds it again from there (`SketchDerived.Again`); one whose answer isn't one its rules make stops where it
+  could go.
+- **Following and export**: copies are built before following, so `SketchFollow` follows the whole sketch, copies
+  included (its rebuild handles the three kinds). The C# export writes the same one solve: the sketch, its rules (a driven
+  spacing `null`, its stored step), what is held to copies, and `SketchDerived.Solve`, which builds, solves, checks and
+  builds again as the app does.
+- **Cost**: copies are unknowns now, so a count changed solves the whole sketch (the first solve no longer kept for it):
+  `SketchPatternCostTests`' 100 copies and 50-sided offset stay under its bounds.
+- **Retired**: `swarf.copy-held-to-its-source` (`OneWay`), `swarf.copies-not-settled`'s last mentions, the two-stage
+  solve, a press on a copy redirected to its original (`SketchDerived.Original`), and the kept file
+  `problems/copy-held-to-its-own-source` (now `forms/sketch-with-a-copy-held-to-its-source`, as it solves).
+
+*As built (another answer near, Kerf request 24, 4 December 2026; proposed; the owner's ruling of the same day: only for
+sketches that follow model edges):* a sketch that follows its model edges is asked, on the answer following ends on (the
+last step, or the one solve where no edge moved; never a step on the way, a drag frame or a tool's preview), whether
+another answer lies within **0.01 mm** (`SketchFollow.Nearness`, `OtherAnswerWithin = SketchFollow.Distinct`, the
+distance following can't tell two answers apart below). Where Kerf can't rule one out, `sketching.other-answer-near` is
+said in Swarf's words from its values (`ConstrainedSketches.Nearness`): how far, found by solving there or estimated,
+within the 0.01 mm, which constraints only just tell them apart, and what to do; or, where Kerf can't prove none is
+there, plainly that another answer **can't be ruled out**, never that one is near. What Kerf names is said in the
+maker's words (a pattern's own holds by the value they hold, "row's spacing"; its copies as "row's copies", never one by
+one); a pattern is named as concerned only where Kerf names one of its own holds, and the advice about a long row
+given only there and where Kerf estimates nothing nearer. A sketch with too much freedom says so in the same words
+("Free: hole (center.x) (and its copies in row); row's spacing"), never a step's id nor a list of copies. The
+exported code says the same (`SketchFollow` is exported as it is). **Cost**, as the evaluation, the view and an edit's
+snapshot share one follow, once per committed change: on a model-edge sketch of a slot patterned 5, 15 and 30 times (22,
+62 and 122 entities, spacing given) 0.3 → 0.4, 0.7 → 1.8 and 2.0 → 4.7 ms; with a driven spacing, 15 copies 1.0 → 8.9 ms;
+run along a line, 15 copies 1.2 → 9.5 ms. **Long driven rows (30 copies, 123 entities) and rows along a line (20 copies,
+82 entities, and more) are warned that another answer can't be ruled out**, Kerf's proof not reaching them: *decided*
+(the directing session, 4 December 2026, option (a)) that this is kept, said plainly as "another answer of the sketch
+can't be ruled out", never as one near, naming the pattern it concerns (by Kerf's ids, or the copies that stand for what
+it names), with what Kerf can prove (fewer copies, a spacing and way given). A tighter proof for `Angle` and `Length` rows
+is *requested* of Kerf, request 69 (option (b)). Holding a line pattern's step by fixed points where its spacing and
+angle are given, rather than by a length and an angle, is what keeps the everyday row silent.
 
 *As built (a sketch's Faces from, 23 November 2026, *proposed*; draft 32, `docs/format-4.md` D11's "as built (a
 sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand alike):*

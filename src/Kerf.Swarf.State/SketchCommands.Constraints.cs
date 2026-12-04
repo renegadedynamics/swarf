@@ -422,6 +422,8 @@ public static partial class SketchCommands
             (SketchConstraintKind.On, 2) => $"{r[0]} on {r[1]}",
             (SketchConstraintKind.Midpoint, 2) => $"{r[0]} at the middle of {r[1]}",
             (SketchConstraintKind.Symmetric, 3) => $"{r[0]} and {r[1]} about {r[2]}",
+            // A pattern's or an offset's copy held to what it copies (request 36): made by its node, never taken away alone.
+            (SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset, _) => $"{r[0]}, a copy of {r[1]}",
             _ => string.Join(" and ", r),
         };
         return $"{Named(c)}: {what}";
@@ -650,6 +652,8 @@ public static partial class SketchCommands
         SketchConstraintKind.HorizontalDistance => "hdistance",
         SketchConstraintKind.VerticalDistance => "vdistance",
         SketchConstraintKind.Sweep => "arc-angle",
+        // A copy's hold is its pattern's or offset's (request 36), not a word of a drawing.
+        SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset => "copy",
         _ => kind.ToString().ToLowerInvariant(),
     };
 

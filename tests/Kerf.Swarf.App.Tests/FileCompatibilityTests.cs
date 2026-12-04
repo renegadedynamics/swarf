@@ -999,6 +999,26 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // A hole on a fixed line, its x free, held 10 from its own first copy, 10 apart: always true, so a freedom left and
+            // the distance said to repeat (C20, request 36, draft 38; it was refused, copies following one way, before).
+            var sketch = Core.Sketching.SketchNodes.Create(
+                "line base (-50, 0) (100, 0)\nfix base\ncircle hole (5, 0) 2\nradius hole = 2 mm\non hole.center base\npattern-line row of hole count 2 spacing 10 mm\n" +
+                "distance hole.center row[1]/hole.center = 10 mm");
+            yield return ("sketch-with-a-copy-held-to-its-source", Graph.Of(sketch));
+        }
+
+        {
+            // A plate 100 × 40 with a row of five holes of radius 3, the first 10 from the left, the last 10 from the right, its
+            // spacing driven (draft 38): 20, set by the solve; the plate less five holes, extruded 4 (4000 − 45π) · 4 mm³ and the discs.
+            var sketch = Core.Sketching.SketchNodes.Create(string.Join('\n',
+                "line bottom (0, 0) (100, 0)", "line right (100, 0) (100, 40)", "line top (100, 40) (0, 40)", "line left (0, 40) (0, 0)",
+                "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
+                "fix bottom", "vertical left", "length left = 40 mm", "vertical right", "horizontal top", "circle hole (10, 20) 3", "radius hole = 3 mm", "distance hole.center bottom = 20 mm",
+                "distance hole.center left = 10 mm", "pattern-line row of hole count 5 step 20 mm", "distance row[4]/hole.center right = 10 mm"));
+            yield return ("sketch-with-a-row-dimensioned-from-both-edges", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(4)))));
+        }
+
+        {
             // A disc of radius 30 with six holes of radius 2 round its centre, 20 out, every face extruded 5.
             var sketch = Core.Sketching.SketchNodes.Create(string.Join('\n',
                 "circle rim (0, 0) 30", "coincident rim.center origin", "radius rim = 30 mm", "circle hole (20, 0) 2", "fix hole",
@@ -1893,10 +1913,12 @@ public sealed class FileCompatibilityTests
             "line bottom (0, 0) (40, 0)", "line right (40, 0) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
             "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
             "fix bottom", "fix top", "fix left", "offset wall of bottom right top left distance 12 mm inside"))));
-        // A hole on a fixed line, its x free, held to its own first copy: refused, as copies follow one way (C20, after the review).
-        yield return ("copy-held-to-its-own-source", Graph.Of(Core.Sketching.SketchNodes.Create(
-            "line base (-50, 0) (100, 0)\nfix base\ncircle hole (5, 0) 2\nradius hole = 2 mm\non hole.center base\npattern-line row of hole count 2 spacing 10 mm\n" +
-            "distance hole.center row[1]/hole.center = 10 mm")));
+        // A copy in the solve (C20, request 36, draft 38): a ring's copy dimensioned where the ring's angle, a value the maker
+        // sets, would have to move: a conflict in Swarf's words, naming the ring.
+        yield return ("pattern-angle-held-by-a-copy", Graph.Of(Core.Sketching.SketchNodes.Create(
+            "circle hole (10, 0) 1\nfix hole\npattern-circle ring of hole count 4\ndistance ring[1]/hole.center hole.center = 20 mm")));
+        // An offset of a circle drawn wide enough, dimensioned smaller than its distance: past its centre as it solves.
+        yield return ("offset-past-its-centre", Graph.Of(Core.Sketching.SketchNodes.Create("circle c (0, 0) 5\nfix c.center\nradius c = 2 mm\noffset in of c distance 3 mm inside")));
         yield return ("offset-of-an-ellipse", Graph.Of(Core.Sketching.SketchNodes.Create("ellipse oval (0, 0) (10, 0) 5\nfix oval\noffset wall of oval distance 1 mm outside")));
         yield return ("pattern-turned-about-its-own-centre", Graph.Of(Core.Sketching.SketchNodes.Create("circle hole (10, 10) 3\nfix hole\npattern-circle ring of hole count 4 about hole.center")));
 

@@ -964,8 +964,27 @@ public static class Explain
         // The sketch's own axes (draft 37), in words: no line of the drawing's, so never named by their ids.
         Sketching.SketchNodes.XAxis => "the sketch's X axis",
         Sketching.SketchNodes.YAxis => "the sketch's Y axis",
+        // What Swarf adds to hold a pattern's or an offset's copies (C20, request 36), never the maker's: said by what it holds.
+        _ when Sketching.SketchDerived.IsOwn(name) => Own(name),
         _ => name,
     }) { Kind = "sketch" };
+
+    // A step line, a copy's hold or an offset's join, in words: by the pattern or offset it belongs to.
+    private static string Own(string id)
+    {
+        var at = id.IndexOf(Sketching.SketchDerived.Own, StringComparison.Ordinal);
+        var (whole, what) = (id[..at], id[(at + 2)..].TrimEnd(']'));
+        var rule = whole.Split('/')[0].Split('[')[0];
+        return what switch
+        {
+            "step" or "step]-length" or "step]-end" or "step]-on" => $"{rule}'s spacing",
+            "way" => $"{rule}'s way",
+            "step]-angle" => $"{rule}'s angle",
+            "step]-at" => $"{rule}'s step",
+            "held" => $"{whole} held where {rule} puts it",
+            _ => $"how {rule} joins {whole}",
+        };
+    }
 
     private static string Words(GeomType type) => type switch
     {
