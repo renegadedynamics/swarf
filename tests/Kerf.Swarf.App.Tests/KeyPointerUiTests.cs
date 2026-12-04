@@ -833,4 +833,19 @@ public sealed class KeyPointerUiTests
         Assert.Contains("opens the menu on a Mac", Status(view), StringComparison.Ordinal);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task A_command_that_moves_the_focus_itself_keeps_it_there_rather_than_the_palettes_opener()
+    {
+        // Opened from the graph, Pick with the keyboard takes the focus to the view at once (synchronously): it stays there,
+        // never handed back to the graph, so the pointer stays out.
+        var (window, view, _) = await Plate();
+        view.Graph.Focus();
+        await Settle(view);
+        await Palette(window, view, "Pick with the keyboard");
+        await Settle(view);
+        Assert.True(view.Model.IsSurface(Focused(view)), $"focus on {Focused(view)?.GetType().Name}");
+        Assert.True(view.Model.Session.KeyPointer);
+        window.Close();
+    }
 }
