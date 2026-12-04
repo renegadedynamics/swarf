@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Makers rarely start from nothing: a motor's STEP from a supplier, a broken part's STL from a model site, a logo as SVG,
-a laser file as DXF. Swarf brings each in at its true size, with nothing asked.
+a laser file as DXF. Swarf brings each in at its true size, asking nothing but an STL's unit, which an STL never says.
 
 ## Import a file
 
@@ -38,8 +38,26 @@ stand where you need it, measured, but never cut or joined, which Kerf can't do 
 how many triangles, its size, whether it is closed, its holes, triangles facing the wrong way or crossing each other,
 and its volume where it is closed.
 
-STL says no unit, so a mesh is read as millimetres and its size is shown: a part 25.4 times too small was made in
-inches. Choose **Inches** as its **Unit** in the inspector.
+### Its unit, asked every time
+
+An STL's numbers have no unit: the same file is a 2 mm pin or a 2 inch bracket. A wrong guess is a part 25.4 or 10
+times wrong, which you'd rather find now than at the slicer, so **every STL import asks**:
+
+> What unit is bracket.stl in? STL says none. About 2 mm across in millimetres, so likely inches (51 mm).
+
+Choose **Millimetres**, **Inches** or **Centimetres**, or **Cancel** to import nothing. The first answer is Swarf's
+guess, and the question says why: the part's size read in the unit you chose last time, and if that is an unlikely
+size for a part (smaller than 3 mm or larger than a metre), the first unit that makes it a likely one. Your answer is
+the next import's first choice. From the keyboard, Tab goes to the answers (the guess first), Enter takes the one with
+the focus, and Esc cancels; a screen reader hears the question with its answers.
+
+To change it later, choose another **Unit** in the inspector (Metres too): an ordinary edit, which one undo puts back. A
+file chosen again with **Choose file…** keeps the node's unit.
+
+A mesh whose unit nobody gave (a document from before Swarf asked, or one imported from the command line or by an
+assistant without `units`) is read as millimetres, its Unit shows **Not given**, and it warns "STL has no unit; … is
+read as millimetres. Give `units` to be sure." (`swarf.mesh-unit-assumed`) until a unit is chosen, Millimetres
+included. A 3MF says its own unit, so nothing is asked.
 
 To model on a mesh, add **Mesh to solid** after it: a sound mesh (closed, facing out, not crossing itself) of at most
 20,000 triangles becomes a solid of flat faces. Anything else is refused, saying what is wrong; repair it in a mesh
@@ -158,7 +176,10 @@ kept.
 ## From Claude or the command line
 
 `swarf import part.swarf motor.step` imports the same way, as the assistants' `import` tool does; add `--embed yes` or
-`--embed no` to choose how the file is kept. A file from outside the document's folder is kept in the document unless
+`--embed no` to choose how the file is kept. No one can be asked an STL's unit there, so give it: `swarf import
+part.swarf bracket.stl --units in` (`mm`, `cm`, `m` or `in`; the tool's `units`). Without it, the mesh is read as
+millimetres with the warning above, never guessed from its size, so the same file always reads the same way. The
+exported C# does the same: `ImportedStl(file, units: "in")`, or without `units` millimetres, keeping the warning. A file from outside the document's folder is kept in the document unless
 you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
 only with `--read-outside yes`.
 
