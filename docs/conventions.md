@@ -4227,7 +4227,8 @@ written inline in an argument.
       own, **the keyboard pointer**, active while it's out, ahead of sketching, the view and everywhere. **The keys sweep
       refuses a clash with any context active at the same time** as the pointer (the view, sketching, everywhere), in
       Swarf's own keys and in each set, so no key a maker has is hidden while the pointer is out but those listed here.
-      Each set gives a default that clashes with nothing: **as in Onshape, a box by keys is W**, as Onshape's B is
+      Each set gives a default that clashes with nothing: **as in Onshape, a box by keys is W** (approved by the directing
+      session, 4 December 2026), as Onshape's B is
       Parallel in a sketch (W is free in every context of the Onshape set, and none of the six programs studied binds a
       box to a key); J and K are free in every set.
     - **The view's 15° turn waits for Esc** while the pointer is out, as the plain arrows are the pointer's; the status
@@ -4237,8 +4238,8 @@ written inline in an argument.
       them pans on every head and platform; and Alt+Down, Alt+Shift+Up and Down and Ctrl+Alt+Shift with any arrow say what
       the arrows do. **While the list under the pointer is open**, its own keys (Up, Down, Home, End, Enter) are its, so
       Home (Isometric view) waits until it closes; End is no key of the view's.
-    - **Enter, while the pointer is out** (*proposed* by the builder, the review of piece A, 4 December 2026, for the
-      directing session; not built until it is answered). Enter clicks at the pointer, and every other meaning Enter has
+    - **Enter, while the pointer is out** (*proposed* by the builder, the review of piece A, 4 December 2026; approved
+      by the directing session the same day, *proposed* for the owner, with the reasons below). Enter clicks at the pointer, and every other meaning Enter has
       stays a key away: **Esc, then Enter**. Esc puts the pointer away first (its place in Esc's order is before
       choosing), and Enter then keeps choosing's rule, finishes a spline, opens the one dimension selected, repeats the
       last command or names the node, exactly as now; the status line says so whenever Enter would have meant one of
@@ -4246,7 +4247,9 @@ written inline in an argument.
       last point again, a click's own way. Weighed and not chosen: Enter keeping the choice where the pointer is over
       nothing pickable (it would change meaning with a pixel's move, unseen); Space clicking (Alt+Space is the window's
       menu on Windows and GNOME, and Ctrl+Space is fixed, so a box couldn't be toggled); a new key for keeping the choice
-      (one more to learn, and Done in choosing's bar is already a Tab away).
+      (one more to learn, and Done in choosing's bar is already a Tab away). *Built*: the spline's finish by a click by a key on its
+      last point again, through the app's own view (piece A); the status line's words and Enter's key are piece B's, as
+      the app gives the pointer its keys there.
     - **Browsers' screen readers wait until after 1.0**: the browser head builds no accessibility tree (C26), and the only
       way is a hidden mirror of the list in the page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
 
