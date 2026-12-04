@@ -80,11 +80,17 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     // says it, and why; each must still be found, so none outlives its reason.
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
     {
-        ["SketchDerived.FirstSolve: a trial gives back what may hold a Kerf result or a shape (Kerf.Result<Kerf.Sketching.SketchSolution>): Warned.Trying(() => sketch.Solve())"] =
-            "a derived sketch's first solve, tried as the node's is: SketchDerived.Solve gives it back only where it failed (a failure's warnings are its " +
-            "error's), and else solves the sketch again, the last solve's warnings the sketch's (SketchDerived.Value)",
-        ["SketchDerived.Solve: its warnings aren't kept: held(stage).Solve()"] =
-            "the last solve, carried out in Solving.Result and kept by SketchDerived.Value, the exported code's one taker of it (the node says its solution's issues)",
+        ["SketchDerived.Solve: its warnings aren't kept: built.Solve()"] =
+            "a sketch with patterns or offsets solved in one go (request 36): carried out in Solving.Result and kept by SketchDerived.Value, the exported " +
+            "code's one taker of it (the node says its solution's issues)",
+        ["SketchDerived.Solve: its warnings aren't kept: sketch.Solve()"] =
+            "the sketch solved without a pattern or offset that can't be made, only to be shown: SketchDerived.Value throws the rule's refusal instead",
+        ["SketchDerived.Checked: its warnings aren't kept: rebuilt.Solve(options)"] =
+            "the second solve where an offset's structure changed, asked of another answer near as the first was (request 24): given back as the solution, " +
+            "its issues carried in Solving.Result, kept by SketchDerived.Value",
+        ["SketchDerived.Checked: its warnings aren't kept: rebuilt.Solve()"] =
+            "the second solve where an offset's structure changed as the sketch solved: given back as the solution, its issues carried in Solving.Result, " +
+            "kept by SketchDerived.Value",
         ["SketchFollow.Follow: its warnings aren't kept: sketch.Solve()"] =
             "following's solve of the sketch as it is: given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve, else a step superseded",
         ["SketchFollow.Follow: its warnings aren't kept: Placed(sketch, null, paths, 0, _ => null).Solve()"] =
@@ -98,6 +104,11 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
         ["MeshSolids.Make: its warnings aren't kept: Solids(mesh)"] =
             "Kerf's solids of a mesh, handed whole to Make(Result), which says every diagnostic by its code (MeshSolids.Words), the figures " +
             "of what merging did besides; MeshSolids.Solid, the program's one taker, keeps each warning (Warned.Add) and throws the error",
+        ["SketchFollow.Follow: its warnings aren't kept: sketch.Solve(Nearness)"] =
+            "following's solve of a sketch whose model edges didn't move, asked whether another answer lies near (request 24): given back in Followed.Solved, " +
+            "kept by SketchFollow.Solve",
+        ["SketchFollow.Follow: its warnings aren't kept: trial.Solve(Nearness)"] =
+            "following's last step, asked whether another answer lies near (request 24): given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };

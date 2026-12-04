@@ -849,12 +849,10 @@ public sealed partial class Drawing
         var following = was is not null && Lines.Any(l => l.Kind == ModelEdges.Kind);
         if (rules.Count > 0)
         {
-            // Solved without its derived geometry, then with it worked out from that solve, as the app solves it (C20).
-            // The first solve is a stage the sketch is solved again from (SketchDerived.FirstSolve, tried): the last solve's warnings
-            // are the sketch's, kept by SketchDerived.Value.
-            // Following's first solve is a stage too, as the node's is (its troubles still thrown, as following's are).
-            var first = following ? $"s => Warned.Trying(() => SketchFollow.Solve(s, {was}))" : "SketchDerived.FirstSolve";
-            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {first},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}))";
+            // Solved in one go with its copies in it, each held to what it copies, as the app solves it (C20, request 36): the
+            // solve's warnings are the sketch's, kept by SketchDerived.Value; following's troubles thrown, as following's are.
+            var solve = following ? $"s => Warned.Trying(() => SketchFollow.Solve(s, {was}))" : "null";
+            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {solve},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}{(following ? ", SketchFollow.Nearness" : "")}))";
         }
 
         // The solve's warnings kept, as the node keeps them (its solution's issues, which are the result's).
@@ -881,7 +879,7 @@ public sealed partial class Drawing
         var keywords = new HashSet<string>(StringComparer.Ordinal) { "count", "spacing", "angle", "distance" };
         var of = w.Skip(2).TakeWhile(x => !keywords.Contains(x)).ToList();
         var sizes = new Dictionary<string, string>(StringComparer.Ordinal);
-        string? along = null;
+        string? along = null, step = null;
         var flags = new HashSet<string>(StringComparer.Ordinal);
         for (var k = 2 + of.Count; k < w.Count; k++)
         {
@@ -895,6 +893,10 @@ public sealed partial class Drawing
             {
                 along = w[++k];
             }
+            else if (w[k] == SketchNodes.StepArgument && k + 1 < w.Count)
+            {
+                step = w[++k];
+            }
             else
             {
                 flags.Add(w[k]);
@@ -906,8 +908,10 @@ public sealed partial class Drawing
         string Size(string name, string fallback) => sizes.TryGetValue(name, out var v) ? v : fallback;
         return line.Kind switch
         {
-            SketchNodes.PatternLine => $"new SketchDerived.Line({Q(w[0])}, {names}, {Size("count", "3.0")}, {Size("spacing", "10.0")}, {Size("angle", "0.0")}, " +
-                                       $"{(along is null ? "null" : Q(along))}, {(flags.Contains("whole") ? "true" : "false")})",
+            // A spacing left out is driven (null), started from its stored step where it has one, as the app starts it.
+            SketchNodes.PatternLine => $"new SketchDerived.Line({Q(w[0])}, {names}, {Size("count", "3.0")}, {Size("spacing", "null")}, {Size("angle", "0.0")}, " +
+                                       $"{(along is null ? "null" : Q(along))}, {(flags.Contains("whole") ? "true" : "false")}" +
+                                       $"{(step is not null && !sizes.ContainsKey("spacing") && Literal(step) is { } at ? $", {N(at.Number)}" : "")})",
             SketchNodes.PatternCircle => $"new SketchDerived.Circle({Q(w[0])}, {names}, {Size("count", "6.0")}, {Q(along ?? SketchNodes.Origin)}, {Size("angle", "360.0")})",
             _ => $"new SketchDerived.Offset({Q(w[0])}, {names}, {Size("distance", "2.0")}, " +
                  $"{Q(flags.FirstOrDefault(f => f is "outside" or "inside" or "left" or "right") ?? "outside")}, {(flags.Contains("round") ? "true" : "false")})",

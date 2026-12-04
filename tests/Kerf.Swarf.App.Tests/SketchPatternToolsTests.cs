@@ -11,7 +11,8 @@ namespace Kerf.Swarf.App.Tests;
 /// <summary>
 /// Sketch mode's Pattern in a line, Pattern round a circle and Offset (C20, 22 November 2026): chosen with something
 /// selected, placed by one click, previewed first, one undo step, Esc leaving nothing behind; the copies follow a drag of
-/// what they copy, and a press on a copy drags its original.
+/// what they copy, and a copy grabbed is dragged itself, in the solve (request 36): what is free moves with it, its original,
+/// or a driven spacing.
 /// </summary>
 public sealed class SketchPatternToolsTests
 {
@@ -169,7 +170,7 @@ public sealed class SketchPatternToolsTests
     }
 
     [Fact]
-    public async Task A_press_on_a_copy_drags_its_original_and_the_copies_follow()
+    public async Task A_copy_grabbed_is_dragged_itself_its_original_following_where_the_spacing_is_given()
     {
         var store = await Sketching("circle hole (10, 10) 3\nradius hole = 3 mm\npattern-line row of hole count 3 spacing 10 mm");
         var grab = SketchCommands.Grab(store.State, new Point2D(30, 10), 0.5);
@@ -179,5 +180,37 @@ public sealed class SketchPatternToolsTests
         Assert.Equal(15, hole.Center.Y, 6);
         var copy = Assert.IsType<Kerf.Sketching.SketchCircle>(dragged.Solution.Entity("row[2]/hole"));
         Assert.Equal((30, 15), (Math.Round(copy.Center.X, 6), Math.Round(copy.Center.Y, 6)));
+    }
+
+    [Fact]
+    public async Task A_copy_of_a_row_whose_spacing_is_driven_drags_the_spacing_and_letting_go_keeps_it_in_one_undo_step()
+    {
+        var store = await Sketching("circle hole (10, 10) 3\nfix hole\npattern-line row of hole count 3 step 10 mm");
+        var grab = SketchCommands.Grab(store.State, new Point2D(30, 10), 0.5);
+        Assert.NotNull(grab);
+        var dragged = SketchCommands.DragTo(grab, new Point2D(40, 10));
+        Assert.Equal(10, Assert.IsType<Kerf.Sketching.SketchCircle>(dragged.Solution.Entity("hole")).Center.X, 6);
+        Assert.Equal(40, Assert.IsType<Kerf.Sketching.SketchCircle>(dragged.Solution.Entity("row[2]/hole")).Center.X, 6);
+        Assert.Equal(25, Assert.IsType<Kerf.Sketching.SketchCircle>(dragged.Solution.Entity("row[1]/hole")).Center.X, 6);
+
+        store.Dispatch(s => SketchCommands.Drop(s, dragged));
+        await store.Settle();
+        Assert.Contains("pattern-line row of hole count 3 step 15 mm", Text(store.State), StringComparison.Ordinal);
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        Assert.Contains("pattern-line row of hole count 3 step 10 mm", Text(store.State), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_step_of_a_row_is_never_grabbed_nor_snapped_to()
+    {
+        // The step line runs from the origin to (10, 0): a press there finds nothing of it.
+        var store = await Sketching("circle hole (30, 30) 3\nradius hole = 3 mm\npattern-line row of hole count 3 step 10 mm");
+        Assert.Null(SketchCommands.Grab(store.State, new Point2D(5, 0), 0.5));
+        var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
+        Assert.DoesNotContain(SketchCommands.Points(view), p => p.Reference.Contains("[step]", StringComparison.Ordinal));
+        // Nor is anything Swarf adds to hold the copies marked or listed as a constraint of the maker's.
+        Assert.DoesNotContain(view.Constraints, c => SketchDerived.IsOwn(c.Id));
+        Assert.DoesNotContain(view.Notes, n => n.Text is "Fix" or "On");
     }
 }

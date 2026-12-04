@@ -1038,10 +1038,27 @@ public static partial class SketchNodes
         // review: a corner's two ends, rounded each on its own, came apart and the faces changed when let go).
         var joined = Joined([.. geometry.SelectMany(n => Of(n.Id) is { } e ? PointsOf(n, e) : [])]);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
-            !IsGeometry(n) || !byNode.ContainsKey(n.Id) ? n
+            // A pattern in a line (draft 38): with a driven spacing, its step where the solve put it, signed along its way, so
+            // the next solve starts there; with a spacing given, none.
+            IsDerived(n) && KindOf(n.Operation) == PatternLine && n.Name is { } rule
+                ? WithStep(n, n.Arguments.ContainsKey("spacing") ? null : SketchDerived.StepOf(solution, rule))
+            : !IsGeometry(n) || !byNode.ContainsKey(n.Id) ? n
             // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
             : ModelEdges.Is(n) ? Stored(n, Of(n.Id))
             : Positioned(n, Of(n.Id), joined))]));
+    }
+
+    /// <summary>A line pattern with its stored step (draft 38) as given: one copy's step along its way, to the thousandth of
+    /// a millimetre, kept as it was where that is the same; none, taken out.</summary>
+    public static Node WithStep(Node pattern, double? step)
+    {
+        if (step is not { } length)
+        {
+            return pattern.Arguments.ContainsKey(StepArgument) ? pattern with { Arguments = pattern.Arguments.Remove(StepArgument) } : pattern;
+        }
+
+        return pattern.Arguments.GetValueOrDefault(StepArgument) is Literal { Value: NumberValue kept } && Math.Abs(kept.Number - length) <= 5e-4
+            ? pattern : pattern.WithArgument(StepArgument, new Literal(new NumberValue(Math.Round(length, 3) + 0.0, Dimension.Length)));
     }
 
     // Each point of an entity, where the solve put it, and as its node holds it.
@@ -1216,6 +1233,12 @@ public static partial class SketchNodes
         var cleared = edge with { Arguments = ModelEdges.StoredArguments.Aggregate(edge.Arguments, (a, name) => a.Remove(name)) };
         return now is null ? cleared : now.Arguments().Aggregate(cleared, (n, a) => n.WithArgument(a.Name, a.Value));
     }
+
+    // A failed solve's words where it names a copy's hold (SketchDerived.Explained), as a node's error.
+    private static ErrorValue Said(SketchDerived.Trouble trouble) => new(trouble.Code, trouble.Words + ".")
+    {
+        Where = [.. trouble.Geometry.Select(Explain.Sketch)], KerfCodes = [trouble.Code],
+    };
 
     // ----- The solve, and each node's result
 
@@ -1495,8 +1518,18 @@ public static partial class SketchNodes
         var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         Dictionary<string, SketchEntity>? solved = null;
         var named = new Dictionary<string, Value>(StringComparer.Ordinal);
+        // Where the failure names what holds a pattern's or an offset's copies (request 36), Swarf's words, on every node
+        // they name, the pattern or offset among them.
+        var copies = outcome.Failed ? SketchDerived.Explained(solution) : null;
         foreach (var item in input.Items)
         {
+            if (copies is not null && copies.Geometry.Contains(item.Id))
+            {
+                // Kerf's words kept as the detail (D17): the error that names this node, else the solve's first.
+                parts[item.Node] = Said(copies) with { Cause = item.Node, Detail = (errors.FirstOrDefault(x => x.Ids.Contains(item.Id)) ?? errors.FirstOrDefault())?.Message };
+                continue;
+            }
+
             var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id)) ?? (suspected is { } s && s.Ids.Contains(item.Id) ? errors.FirstOrDefault()?.WithIds(s.Ids) : null);
             if (item.Kind == ModelEdges.Kind)
             {

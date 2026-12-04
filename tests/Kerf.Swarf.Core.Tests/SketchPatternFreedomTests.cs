@@ -67,7 +67,6 @@ public sealed class SketchPatternFreedomTests
         Assert.Null(solving.DerivedRefused);
         Assert.True(solving.Solved!.Value.TryGetValue(out var solution));
         var free = solution.FreeEntities.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        var rules = SketchDerived.RulesOf(solution);
         foreach (var entity in solution.Entities.Where(e => !e.IsReference))
         {
             // Each of its points dragged in turn: a free entity moves for one of them at least; one that isn't, for none, and
@@ -77,7 +76,7 @@ public sealed class SketchPatternFreedomTests
             {
                 var step = solution.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag(point, new Point2D(at.X + 0.37, at.Y + 0.21))] }, TestContext.Current.CancellationToken);
                 Assert.True(step.TryGetValue(out var dragged), $"{point}: the drag didn't solve");
-                var again = SketchDerived.Again(dragged, rules) ?? dragged;
+                var again = SketchDerived.Again(dragged, solution) ?? dragged;
                 var moved = solution.Entities.Where(e => Moved(e, again.Entity(e.Id))).Select(e => e.Id).ToList();
                 movedAtAll |= moved.Contains(entity.Id);
                 Assert.True(free.Contains(entity.Id) || moved.Count == 0,

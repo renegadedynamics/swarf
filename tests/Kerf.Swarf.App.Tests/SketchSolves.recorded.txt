@@ -1601,16 +1601,6 @@ left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
 - constraint.fix: True
 wall geometry.offset: {bottom={end=(38, 2, 0), length=36 Length, start=(2, 1.9999999999999964, 0)}, left={end=(2, 1.9999999999999964, 0), length=16.000000000000004 Length, start=(2, 18, 0)}, right={end=(38, 18, 0), length=16 Length, start=(38, 2, 0)}, top={end=(2, 18, 0), length=36 Length, start=(38, 18, 0)}}
 results for 11 nodes
-== kept 4/problems/copy-held-to-its-own-source.swarf: sketch 1
-sketch: error swarf.copy-held-to-its-source "The distance of hole.center: distance1 holds row[1]/hole, and it names hole as well, which row[1]/hole follows: a copy follows its original, made by row, and Swarf can't yet solve the two together (copies are worked out once the rest is solved). Hold hole itself instead; or change row's spacing, count, angle or distance; or draw that one by hand." try "" detail "" cause  where []
-base geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
-- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
-hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
-- dimension.radius: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
-- constraint.on: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
-row geometry.pattern-line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
-- dimension.distance: error swarf.copy-held-to-its-source "distance1 holds row[1]/hole, and it names hole as well, which row[1]/hole follows: a copy follows its original, made by row, and Swarf can't yet solve the two together (copies are worked out once the rest is solved). Hold hole itself instead; or change row's spacing, count, angle or distance; or draw that one by hand." try "" detail "" cause #6 where []
-results for 7 nodes
 == kept 4/forms/mirror-about-a-sketchs-plane.swarf: sketch 1
 sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
 bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
@@ -1707,3 +1697,49 @@ circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
 - constraint.coincident: True
 diameter dimension.diameter: 10 Length
 results for 3 nodes
+== kept 4/forms/sketch-with-a-copy-held-to-its-source.swarf: sketch 1
+sketch: sketch 4 faces, 7 edges, area 25.13274122871836, "sketch, 4 faces, 25.1327 mm², 1 open curve" parts [base={end=(100, 0, 0), length=150 Length, start=(-50, 0, 0)}, hole={center=(5, 0, 0), free="center.x", radius=2 Length}, row=ListValue a list of 2] warnings [sketching.redundant "A constraint repeats what others already fix: row[1]/hole held where row puts it, distance1, row's step and row's spacing." try "Remove it, or make the dimension driven." detail "'row[1]/hole/[held]' is partly redundant (1 of its 3 equations): it follows from 'distance1', 'row/[step]-at' and 'row/[step]-end'. The sketch is solved; remove 'row[1]/hole/[held]' or make it a driven dimension." where [sketch row[1]/hole held where row puts it, sketch distance1, sketch row's step, sketch row's spacing] ×1; swarf.sketch-free "Not fully constrained: 1 degree of freedom left. Free: hole (center.x) (and its copies in row)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch hole] ×1; swarf.sketch-curves-cross "Curves of the sketch cross where they aren't joined: base crosses hole at (3 mm, 0 mm); base crosses hole at (7 mm, 0 mm); base crosses row[1]/hole at (13 mm, 0 mm); base crosses row[1]/hole at (17 mm, 0 mm). Its faces are the areas the curves enclose between the crossings: 4 faces." try "If those are the areas you want, leave it as it is. If not: move the curves apart (drag them, or change a dimension); make a helper line Construction (select it and choose Construction); or trim away the piece you don't want (Trim, X, in sketch mode)." detail "" where [sketch base, sketch hole, sketch row[1]/hole] ×1]
+base geometry.line: {end=(100, 0, 0), length=150 Length, start=(-50, 0, 0)}
+- constraint.fix: True
+hole geometry.circle: {center=(5, 0, 0), free="center.x", radius=2 Length}
+- dimension.radius: 2 Length
+- constraint.on: True
+row geometry.pattern-line: ListValue a list of 2
+- dimension.distance: 10 Length warnings [sketching.redundant "A constraint repeats what others already fix: row[1]/hole held where row puts it, distance1, row's step and row's spacing." try "Remove it, or make the dimension driven." detail "'row[1]/hole/[held]' is partly redundant (1 of its 3 equations): it follows from 'distance1', 'row/[step]-at' and 'row/[step]-end'. The sketch is solved; remove 'row[1]/hole/[held]' or make it a driven dimension." where [sketch row[1]/hole held where row puts it, sketch distance1, sketch row's step, sketch row's spacing] ×1]
+results for 7 nodes
+== kept 4/forms/sketch-with-a-row-dimensioned-from-both-edges.swarf: sketch 1
+sketch: sketch 6 faces, 9 edges, area 4000, "sketch, 6 faces, 4000 mm²" parts [bottom={end=(100, 0, 0), length=100 Length, start=(0, 0, 0)}, hole={center=(10, 20, 0), radius=3 Length}, left={end=(0, 0, 0), length=40 Length, start=(0, 40, 0)}, right={end=(100, 40, 0), length=40 Length, start=(100, 0, 0)}, row=ListValue a list of 5, top={end=(0, 40, 0), length=100 Length, start=(100, 40, 0)}]
+bottom geometry.line: {end=(100, 0, 0), length=100 Length, start=(0, 0, 0)}
+right geometry.line: {end=(100, 40, 0), length=40 Length, start=(100, 0, 0)}
+top geometry.line: {end=(0, 40, 0), length=100 Length, start=(100, 40, 0)}
+left geometry.line: {end=(0, 0, 0), length=40 Length, start=(0, 40, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.fix: True
+- constraint.vertical: True
+- dimension.length: 40 Length
+- constraint.vertical: True
+- constraint.horizontal: True
+hole geometry.circle: {center=(10, 20, 0), radius=3 Length}
+- dimension.radius: 3 Length
+- dimension.distance: 20 Length
+- dimension.distance: 10 Length
+row geometry.pattern-line: ListValue a list of 5
+- dimension.distance: 10 Length
+results for 19 nodes
+== kept 4/problems/offset-past-its-centre.swarf: sketch 1
+sketch: error sketching.degenerate "in/c would pass through c's centre: c's radius comes to 2 mm as the sketch solves, and in is 3 mm inside it. Make in's distance less than c's radius, or c larger." try "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger." detail "An offset reaches its original's centre: 'in/c/[held]' offsets 'c' by 3 mm towards its centre, but its radius is 2 mm, so its copy 'in/c' would pass through the centre. Make the offset less than the radius, or offset the other way." cause  where [sketch in, sketch in/c, sketch c]
+c geometry.circle: error sketching.degenerate "in/c would pass through c's centre: c's radius comes to 2 mm as the sketch solves, and in is 3 mm inside it. Make in's distance less than c's radius, or c larger." try "" detail "An offset reaches its original's centre: 'in/c/[held]' offsets 'c' by 3 mm towards its centre, but its radius is 2 mm, so its copy 'in/c' would pass through the centre. Make the offset less than the radius, or offset the other way." cause #0 where [sketch in, sketch in/c, sketch c]
+- constraint.fix: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+- dimension.radius: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+in geometry.offset: error sketching.degenerate "in/c would pass through c's centre: c's radius comes to 2 mm as the sketch solves, and in is 3 mm inside it. Make in's distance less than c's radius, or c larger." try "" detail "An offset reaches its original's centre: 'in/c/[held]' offsets 'c' by 3 mm towards its centre, but its radius is 2 mm, so its copy 'in/c' would pass through the centre. Make the offset less than the radius, or offset the other way." cause #3 where [sketch in, sketch in/c, sketch c]
+results for 4 nodes
+== kept 4/problems/pattern-angle-held-by-a-copy.swarf: sketch 1
+sketch: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve." detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause  where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+hole geometry.circle: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+- constraint.fix: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #1 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+ring geometry.pattern-circle: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #2 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+- dimension.distance: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #3 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+results for 4 nodes

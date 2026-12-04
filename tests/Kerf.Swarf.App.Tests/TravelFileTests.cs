@@ -35,16 +35,18 @@ public sealed class TravelFileTests
     // example holds an Import mesh, and every code figure is as it was. Again with the draft alone, 36 to 37
     // (feat/pick-by-keys-d, a sketch's own axes): no example names one. Five code figures moved on 4 December 2026
     // (kerf/offline-19), the programs carrying the box seam, which reads Kerf's box as a result and says what is known
-    // (C32, amended); the files are as they were. Text only.
+    // (C32, amended); the files are as they were. Text only. The file figures moved again with the draft alone, 37 to 38
+    // (feat/sketch-copies-in-the-solve, a line pattern's driven spacing): no example holds a pattern in a sketch, and every
+    // code figure is as it was.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("1EE4DA354D797ED4", "D14034C1C5146E7E"),
-        ["constrained-link"] = ("DE95E595214C0D8F", "6D91571227FF63A6"),
+        ["bracket"] = ("A3A49B98D7794223", "D14034C1C5146E7E"),
+        ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
         ["enclosure, the box 30 → 40 tall"] = ("", "AE0282738092852A"),
         ["flange, the bolt holes suppressed"] = ("", "425EDB2087F96C05"),
-        ["hole-plate"] = ("AF542F78E9A2B7D7", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("174A4F5385B29F9D", "EC8C909298452E5B"),
-        ["spacer"] = ("C8F2B392079DD58C", "B4C7B420BB7579D8"),
+        ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
+        ["sketched-link"] = ("D3937B4EF70F8760", "EC8C909298452E5B"),
+        ["spacer"] = ("B54A31BB2B5FC7A3", "B4C7B420BB7579D8"),
     };
 
     [Fact]

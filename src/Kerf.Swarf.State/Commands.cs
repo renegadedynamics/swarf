@@ -1195,9 +1195,21 @@ public static partial class Commands
                 return s with { Refusal = refused };
             }
 
-            var (sketch, problem) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n => argument is null
-                ? n with { Arguments = n.Arguments.Remove(parameter) }
-                : n.WithArgument(parameter, argument)));
+            // A line pattern's spacing (C20, draft 38): emptied, it is driven, and its step is stored from the spacing as it
+            // is now, so nothing moves; given, the stored step goes, as nothing starts from it.
+            double? step = null;
+            if (parameter == "spacing" && Core.Sketching.SketchNodes.KindOf(node.Operation) == Core.Sketching.SketchNodes.PatternLine && argument is null &&
+                node.Name is { } rule && SketchView.Of(s, owner.Id)?.Solution is { } now)
+            {
+                step = Core.Sketching.SketchDerived.StepOf(now, rule);
+            }
+
+            var (sketch, problem) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n =>
+            {
+                var changed = argument is null ? n with { Arguments = n.Arguments.Remove(parameter) } : n.WithArgument(parameter, argument);
+                return parameter == "spacing" && Core.Sketching.SketchNodes.KindOf(n.Operation) == Core.Sketching.SketchNodes.PatternLine
+                    ? Core.Sketching.SketchNodes.WithStep(changed, argument is null ? step : null) : changed;
+            }));
             return sketch is null ? s with { Refusal = problem } : Edit(s, s.Graph.Replace(sketch));
         }
 

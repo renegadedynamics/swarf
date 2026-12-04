@@ -296,17 +296,19 @@ radius left = 8 mm                            # or a value written here
   sizes are the same on any plane; inside it, everything is in its own XY.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
-- **Patterns and offsets:** `pattern-line ID of A B … count N spacing S [whole] [along LINE] [angle θ]` (copies in a
-  line, N in all, what it copies the first, S apart, or with `whole` S from the first to the last, at θ from the sketch's X
+- **Patterns and offsets:** `pattern-line ID of A B … count N [spacing S] [whole] [along LINE] [angle θ]` (copies in a
+  line, N in all, what it copies the first, S apart (left out, driven: set by what is held to the copies; Swarf keeps
+  `step N mm` after it, one copy's step signed along the way the copies run, where it last solved, which you may leave as it is), or with `whole` S from the first to the last, at θ from the sketch's X
   or from LINE); `pattern-circle ID of A … count N [about POINT] [angle θ]` (turned about POINT, the origin if none, over
   θ, 360° by default: all the way round); `offset ID of A B … distance D outside|inside|left|right [round]` (a chain of
   lines and arcs, or one circle, offset D to a side, corners sharp or `round`). Each size is one word: `5`, `10 mm`, a
   name it can see (`pitch`, `inputs.pitch`), or a sum in brackets, `(pitch * 2)`. The copies are worked out from what they
   copy whenever the sketch is solved, so they follow it and the count stays a value: copy 2 of `hole` is `row[2]/hole`
   (its centre `row[2]/hole.center`), an offset's curve `wall/bottom`; hold to them and dimension from them as to any
-  geometry, one way only: hold other geometry to a copy, never a copy to what moves its own original (a hole dimensioned
-  to its own copy, its last copy dimensioned to the plate's far edge while the first is dimensioned from the near one):
-  that is refused, `swarf.copy-held-to-its-source`; hold the original itself, or change the spacing or count. From after the sketch: `outline.row[2].hole.center`. A pattern can copy
+  geometry, in both directions: a copy is held to what it copies in the sketch's one solve, so a dimension on a copy moves
+  its original, or sets the spacing where the spacing is left out (driven: `pattern-line row of hole count 5`, its
+  last copy dimensioned from the plate's far edge, the first from the near one). A ring's angle and an offset's distance
+  are values you set: a dimension that would need them to move is a conflict naming the pattern. From after the sketch: `outline.row[2].hole.center`. A pattern can copy
   a pattern (a grid); a model edge can't be copied. A constraint held to a copy the count no longer makes is an error
   (`swarf.copy-gone`); an offset that collapses or crosses itself is refused with the largest distance that works.
 - **Model edges:** so a hole dimensioned from a plate's edge stays that far from it when the plate grows. A model edge
