@@ -1059,8 +1059,7 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   (`site/src/content/docs/coming-from/`), a page each for Fusion, Onshape, SOLIDWORKS and FreeCAD and one for Tinkercad and
   Shapr3D, each linking to its key set and navigation preset rather than repeating them; the FreeCAD page maps its common
   two-key sequences to Swarf's keys (C15, D4). Other programs' menus are named only where their own help confirms them.
-  *Not yet:* Blender and Plasticity; the link to What Swarf isn't (yet), a TODO in each page's source until the website
-  has it.
+  *Not yet:* Blender and Plasticity. Each page links to What Swarf isn't (yet) since `docs/website` (4 December 2026).
 - **STEP export guides** for Fusion, Onshape, SOLIDWORKS and FreeCAD: how to bring a part across as STEP, saying plainly
   that its history doesn't come with it. *Written* (4 December 2026, `docs/coming-from`): one how-to page,
   **Bring a part across as STEP** (`how-to/bring-a-part-across-as-step.md`), a section for each program and one for
@@ -1081,6 +1080,16 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
 - **The website**, built on the guide's site: a landing page, downloads, an examples gallery, the Coming from… pages, the
   STEP export guides, and **What Swarf isn't (yet)**: 2D drawings, assemblies and relief from an image, each with why
   and when. Built now, published when GitHub returns (the web app's publishing is under Later; the guide's under phase 4).
+  *Built* (4 December 2026, `docs/website`), on the guide's site and published with it: the landing page (the site's
+  index: what Swarf is and who it's for in vision.md's words, three pictures and how they're made, links to downloads,
+  the guide and the Coming from… pages); **Download** (`download/`: an overview with the command line, and a page each
+  for Windows, macOS, Linux and the web app, linking to Installing Swarf rather than repeating it, with no link to a
+  file that may not exist and no signing claimed); **Examples** (`about/examples`: the five examples Swarf ships, each
+  pictured by the guide's own scenes); and **What Swarf isn't (yet)** (`about/what-swarf-isnt-yet`: 2D drawings,
+  assemblies, relief from an image and a screen reader in the browser, each with why and when, then what is planned
+  before 1.0, after it, and not at all). Every picture is the guide's: a scene photographed by `npm run screens` in
+  headless Chrome, so none is committed. *Not yet:* the Gridfinity bin and other sample models for the gallery; the
+  pages' translation (C31, before 1.0).
 - **Report a problem** (C23): one entry builds a zip (the document, the fault log, the versions), shows what it holds,
   opens the mail program on a message to swarf@renegadedynamics.co.uk with its subject and body filled in, and opens the
   zip's folder to attach by hand; the browser downloads the zip. Nothing is sent without the maker. The guide's
