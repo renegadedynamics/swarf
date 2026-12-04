@@ -31,12 +31,20 @@ millimetres, and the node's result says which it was ("motor.step, in inches, co
 is read as millimetres, with a warning. What isn't a solid (surfaces, curves) is left out and said, and an assembly's
 parts come in where it places them, as bodies of one result.
 
-## STL: a mesh, not a solid
+## STL: a mesh, cut and joined as its solid
 
 An STL is triangles, and Swarf keeps it as a **mesh**: shown (the view's note says it is a mesh), moved and rotated to
-stand where you need it, measured, but never cut or joined, which Kerf can't do with a mesh. Its result is its health:
-how many triangles, its size, whether it is closed, its holes, triangles facing the wrong way or crossing each other,
-and its volume where it is closed.
+stand where you need it, and measured. Its result is its health: how many triangles, its size, whether it is closed, its
+holes, triangles facing the wrong way or crossing each other, and its volume where it encloses one.
+
+A closed mesh is **cut, joined and intersected as the solid it bounds**: give it to a **Cut** as its target or its tool,
+to a **Join** or an **Intersect**, as the **Target** of an Extrude, a Revolve or any feature with a Result, to a **Hole**
+to drill it, or to a **Mirror** or a pattern to copy it. Kerf checks its triangles exactly and makes the solid, merging
+triangles that lie in one plane into a face; the solid is made once, however many nodes take the mesh. A mesh that
+bounds no solid is refused on the node that took it, naming the mesh and its file and saying why: "Cut can't take the
+mesh "bracket" (bracket.stl) as a solid: it isn't closed (3 open edges), so it bounds no inside." Triangles facing the
+wrong way are turned round, and said. A large mesh takes a while (a 100,000-triangle STL cut by a box, about half a
+minute): Swarf works on it in the background, and you can go on editing, which stops the work and starts it again.
 
 ### Its unit, asked every time
 
@@ -60,14 +68,15 @@ A mesh whose unit nobody gave (one imported from the command line or by an assis
 read as millimetres. Give `units` to be sure." (`swarf.mesh-unit-assumed`) until a unit is chosen, Millimetres
 included. A 3MF says its own unit, so nothing is asked.
 
-To model on a mesh, add **Mesh to solid** after it: a sound mesh (closed, facing out, not crossing itself) of at most
-20,000 triangles becomes a solid of flat faces. Anything else is refused, saying what is wrong; repair it in a mesh
-program first.
+To have the solid as a node of its own (to fillet its edges, say), add **Mesh to solid** after the mesh: each closed
+piece becomes a solid of flat faces, a piece facing in the cavity of the one round it. A mesh that bounds no solid is
+refused, saying what is wrong; repair it in a mesh program first. **Export as STEP** writes a mesh as its solid, and
+refuses the file, naming the mesh, where one bounds none.
 
 ## 3MF: meshes, each named
 
 A 3MF (what slicers and model sites share) comes in as a mesh too, on the same terms as an STL: shown, placed and
-measured, its health reported, and **Mesh to solid** for a sound one. What differs is what the file says for itself:
+measured, its health reported, cut and joined as its solid, and **Mesh to solid** for the solid itself. What differs is what the file says for itself:
 
 - **Each part on its build plate is a body**, named as the file names it ("lid", "base"), else after the file and a
   number ("bracket 2"). The health is each body's own, so a hole in the lid is said as the lid's. **Mesh to solid** makes

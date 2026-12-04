@@ -139,7 +139,8 @@ mesh (request 38, decisions 3800 to 3809). Swarf compiled unchanged, with no war
   its area is the triangles' on both. Swarf never asks Kerf for a mesh's volume or centre, never gives one to a Boolean
   (a mesh is refused by its kind first, C28) and never writes one to STEP or BREP (refused, `swarf.export-not-a-solid`),
   so none of Kerf's new `mesh.*` failures can reach a maker unsaid. Mesh to solid is still Swarf's own (20,000 triangles
-  at most).*
+  at most). (Superseded the same day by request 38's Swarf side, below: Swarf now asks Kerf for a mesh's solid and
+  volume, and says every `mesh.*` code.)*
 - *Sketches: `IsDimension` and Swarf's every switch over `SketchConstraintKind` mean what they meant, as Swarf makes none
   of the three new kinds; a sketch holding one (none can be written yet) is refused by name where it would follow its
   model's edges, as any kind it doesn't know is.*
@@ -1128,8 +1129,12 @@ in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf
 ### 38. Booleans and measuring with a mesh
 
 *Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 3800 to 3809): a closed mesh takes part in Booleans as its
-solid, checked exactly, `Operations.MeshToSolid` and `MakeMeshSolids`, and a mesh measured by its triangles. Swarf's
-side isn't built yet: a mesh is still triangles, never a solid (C28), and Mesh to solid is still Swarf's own.
+solid, checked exactly, `Operations.MeshToSolid` and `MakeMeshSolids`, and a mesh measured by its triangles. *Taken 4
+December 2026* (`feat/meshes-in-booleans`, C28 as the owner ruled that day): a closed mesh is a Cut's, Join's or
+Intersect's input, a Result's target, a pattern's or mirror's shape and a Hole's target as its solid, made by
+`MakeMeshSolids` where it is given and kept for its triangles; every `mesh.*` code is said in Swarf's words naming the
+mesh, its node and its file; Mesh to solid, STEP export and the exported C# use the same conversion, and Swarf's own
+sewing and 20,000-triangle limit are gone; a mesh's volume is Kerf's measure, what it turned round said beside it.
 
 *Before 1.0* (owner, 3 December 2026): an STL is cut, joined and measured as a solid is, not only a reference to
 work against. Built as a Kerf lane from here (C5).
