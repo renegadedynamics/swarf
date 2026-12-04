@@ -131,15 +131,40 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
     [Fact]
     public void An_answer_that_cant_be_ruled_out_naming_only_the_makers_geometry_names_no_pattern_and_gives_no_long_row_advice()
     {
-        // The request's hole, 5.0001 from the edge's start: its other answer 0.028 away, past the 0.01 asked, so it isn't
-        // ruled out within it but nothing of a pattern is named.
-        var followed = SketchFollow.Follow(Hole(5.00005), Left);
-        Assert.True(followed.Solved.TryGetValue(out var solution));
-        if (solution.Issues.FirstOrDefault(i => i.Code == SketchCodes.OtherAnswerNear) is { } issue)
-        {
-            var notice = ConstrainedSketches.Nearness(issue);
-            Assert.DoesNotContain("It concerns", notice.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("long row", notice.Try, StringComparison.Ordinal);
-        }
+        // The same slot in a driven row of 30 along X, its last copy dimensioned from the edge: Kerf names only the slot's own
+        // arc (C20's figures), so no pattern is named for copying it, and the advice is the general one.
+        var built = Slot();
+        var rules = new SketchDerived.Rule[] { new SketchDerived.Line("row", ["top", "r", "bottom", "l"], 30, null, 0, null, false, 25) };
+        var sketch = SketchDerived.Add(built, SketchDerived.Derive(rules, built)).HorizontalDistance("hl", "left.start", "row[29]/l.center", 10 + 25.0 * 29);
+        Assert.True(sketch.Solve(SketchFollow.Nearness, TestContext.Current.CancellationToken).TryGetValue(out var solution));
+        var issue = Assert.Single(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.DoesNotContain(issue.Ids, SketchDerived.IsOwn);
+        var notice = ConstrainedSketches.Nearness(issue);
+        Assert.StartsWith("Another answer of the sketch can't be ruled out", notice.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("It concerns", notice.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("long row", notice.Try, StringComparison.Ordinal);
     }
+
+    // A slot of two lines and two arcs, fully dimensioned from a model edge "left" from (−30, −20) to (−30, 20).
+    private static ConstrainedSketch Slot() =>
+        SketchInput.Of(S.Sketch("""
+            line top (-20, 5) (-10, 5)
+            line bottom (-10, -5) (-20, -5)
+            arc r (-10, 0) (-10, -5) (-10, 5)
+            arc l (-20, 0) (-20, 5) (-20, -5)
+            coincident top.end r.end
+            coincident r.start bottom.start
+            coincident bottom.end l.end
+            coincident l.start top.start
+            tangent top r
+            tangent r bottom
+            tangent bottom l
+            tangent l top
+            radius r = 5 mm
+            radius l = 5 mm
+            length top = 10 mm
+            horizontal top
+            """)).Input!.Build(new Dictionary<string, Kerf.Swarf.Core.Values.Value>()).Sketch!
+            .Line("left", new Point2D(-30, -20), new Point2D(-30, 20)).Reference("left")
+            .HorizontalDistance("hx", "left.start", "l.center", 10).VerticalDistance("vy", "left.start", "l.center", 20);
 }
