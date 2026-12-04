@@ -776,7 +776,10 @@ public static class SketchDerived
         var (ux, uy) = (dx * c - dy * s, dx * s + dy * c);
         var id = StepOf(line.Id);
         double? given = line.Spacing is { } spacing ? (line.Whole ? (line.Count > 1 ? spacing / (line.Count - 1) : 0) : spacing) : null;
-        var signed = given ?? (entity(id) is SketchLine solved ? (solved.End.X - solved.Start.X) * ux + (solved.End.Y - solved.Start.Y) * uy : line.Step ?? 10);
+        // A stored step of nothing is no start (the copies would lie on what they copy before anything holds them): it
+        // starts as with none.
+        var stored = line.Step is { } kept && System.Math.Abs(kept) >= OnItself ? kept : 10;
+        var signed = given ?? (entity(id) is SketchLine solved ? (solved.End.X - solved.Start.X) * ux + (solved.End.Y - solved.Start.Y) * uy : stored);
         var (vx, vy) = (signed * ux, signed * uy);
         steps.Add(new Shape(id, "line", [new Point2D(0, 0), new Point2D(vx, vy)], signed, ""));
         ties.Add(new Tie(id + "-at", "fix-at", [id + ".start"], 0, 0));

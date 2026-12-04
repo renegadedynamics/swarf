@@ -7589,9 +7589,10 @@ built (copies in the solve)"):*
   smooth and sharp or a side turned over. The answer is checked point by point as well as piece by piece: a closed
   chain whose turning reverses as it solves has its "inside" on the other side, which only where its copies are shows.
   What the maker held to a piece that drops out is `swarf.copy-gone`, naming the hold; copies of a pattern the solve
-  didn't hold where its rule puts them are **`swarf.copies-not-held`** (no sketch is known to reach it; never shown as
-  right). The exit where the rebuilt answer's shape changes back is reached by no known sketch either (the rebuilt solve
-  starts where every hold but the changed piece's holds) and is tested through a seam (`SketchDerived.CheckedWith`).
+  didn't hold where its rule puts them are **`swarf.copies-not-held`**; it and the exit where the rebuilt answer's shape
+  changes back are reached by no sketch found, and are tested through a seam (`SketchDerived.CheckedWith`), so neither
+  can quietly stop being said. A driven spacing whose stored step is less than a thousandth of a millimetre starts 10 mm
+  the pattern's way, as one with none does: a step of nothing is no start, and nothing yet holds the copies there.
 - **Grips**: a copy is dragged itself (Kerf's drag): what is free moves with it, its original where the spacing is given,
   the spacing where it is driven, and letting go stores the step (one undo step). A drag frame that changes an offset's
   structure builds it again from there (`SketchDerived.Again`); one whose answer isn't one its rules make stops where it

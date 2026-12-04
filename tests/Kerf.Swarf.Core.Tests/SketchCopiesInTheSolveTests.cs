@@ -326,8 +326,7 @@ public sealed class SketchCopiesInTheSolveTests
     [Fact]
     public void An_offset_whose_shape_changes_back_after_it_is_built_again_is_said()
     {
-        // No sketch is known to reach this: the rebuilt solve starts where every hold but the changed piece's already holds.
-        // The test's stand-in answer has the chamfer's piece back, so the shape it settles on isn't the one it was built with.
+        // No sketch found reaches this, so it is reached through a seam. The test's stand-in answer has the chamfer's piece back, so the shape it settles on isn't the one it was built with.
         static (ConstrainedSketch Sketch, SketchDerived.Derived Derived) Built(string chamfer)
         {
             var built = SketchInput.Of(Sketch(Chamfered(chamfer))).Input!.Build(new Dictionary<string, Value>()).Sketch!;
@@ -343,6 +342,40 @@ public sealed class SketchCopiesInTheSolveTests
         Assert.Null(solution);
         Assert.Equal(SketchDerived.Changed, refused?.Code);
         Assert.Contains("and with that shape it changes back", refused!.Words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_patterns_copies_the_solve_didnt_hold_where_its_rule_puts_them_are_said()
+    {
+        // No sketch found reaches this either, so through the seam: the row built as a count of 4 where its rule says 3 (so
+        // it is built again), and the rebuilt answer standing in as a row 20 apart where its rule says 10.
+        static (ConstrainedSketch Sketch, SketchDerived.Derived Derived) Row(SketchDerived.Rule rule)
+        {
+            var built = SketchInput.Of(Sketch("circle hole (0, 0) 1\nfix hole")).Input!.Build(new Dictionary<string, Value>()).Sketch!;
+            var derived = SketchDerived.Derive([rule], built);
+            return (SketchDerived.Add(built, derived), derived);
+        }
+
+        var rule = new SketchDerived.Line("row", ["hole"], 3, 10);
+        var (sketch, _) = Row(rule);
+        var (_, four) = Row(rule with { Count = 4 });
+        var (wide, _) = Row(rule with { Spacing = 20 });
+        Assert.True(sketch.Solve().TryGetValue(out var first));
+        Assert.True(wide.Solve().TryGetValue(out var other));
+        var (solution, _, refused, _) = SketchDerived.CheckedWith(first, [rule], four, _ => other);
+        Assert.Null(solution);
+        Assert.Equal(SketchDerived.NotHeld, refused?.Code);
+        Assert.StartsWith("row's copies aren't where its rule puts them", refused!.Words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_driven_rows_stored_step_of_nothing_starts_10_mm_the_patterns_way()
+    {
+        // A step of 0 typed or kept is no start (the copies would lie on what they copy before anything holds them): the
+        // solve starts as with none, and the spacing stays free.
+        var solution = Solved("circle hole (0, 0) 1\nfix hole\npattern-line row of hole count 3 angle 90° step 0 mm");
+        Assert.Equal(20, ((SketchCircle)solution.Entity("row[2]/hole")).Center.Y, 9);
+        Assert.Equal(1, solution.DegreesOfFreedom);
     }
 
     private static readonly SketchDerived.Rule[] Rules = [new SketchDerived.Offset("wall", ["bottom", "right", "ch", "top", "left"], 2, "inside")];
