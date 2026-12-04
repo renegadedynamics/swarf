@@ -1858,8 +1858,10 @@ the fault's words dropped (the review of `kerf/offline-14`).
   none left was Swarf's. Worse, the web app as it ships (compiled ahead of time) keeps no frame of the method that threw,
   only of the one that caught, which is Swarf's: a bug in Kerf there was put on Swarf (`tools/trim-check` shows it). So:
   what Kerf marks is told by the exception alone, in every build: its refusals carry their failure
-  (`Diagnostic.IsKernelFailure`) and its argument errors are of its own types (`IsKernelArgumentError`), and either is
-  **Kerf's refusal** of a value, whatever its kind (a colour's component out of range is never Kerf's bug). The frames
+  (`Diagnostic.IsKernelFailure`) and its argument errors are of its own types (`IsKernelArgumentError`), and which of
+  them is a bug is Kerf's own verdict (`IsKernelBug`, as its `FromException` says `engine.fault`): an argument error of
+  a bug's kind (a colour's component out of range; an index past a sequence's end in an internal check) is **Kerf's
+  bug**, never a size that doesn't fit, and the rest **Kerf's refusal**. The frames
   are read by `DiagnosticMethodInfo`, which trimming keeps working. And a fourth answer, **whose fault can't be told**
   (`FaultOf.Unknown`), is given where the build drops the frames that threw (found once, by throwing from a method that
   can't be inlined and looking for its frame; there even an exception never thrown can't be told), where a frame before

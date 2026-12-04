@@ -499,7 +499,7 @@ public static class Explain
              "This is a fault in Swarf: please report it, with the file.")),
         new(["measure"], [Operations.Volumes.UnknownFault], c =>
             ($"Swarf couldn't measure this {c.Noun}. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: the words below say what happened.",
-             "If it isn't Kerf refusing what was asked, please report it, with the file.")),
+             "Please report it, with the file, unless the words below say what Kerf refused.")),
         // A figure Kerf couldn't confirm to the precision asked, shown unconfirmed (Volumes.Confirmable): Kerf's error made a
         // warning, carrying what was asked, what Kerf did confirm the figure to (0: nothing, its fixed rule's figure) and
         // whether it is a volume or an area. Without those it is Kerf's own warning, said plainly.

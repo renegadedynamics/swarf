@@ -99,11 +99,11 @@ public sealed class FaultOfTests
             Assert.Equal(FaultOf.Unknown, KerfFaults.Whose(across));
 
             // What Kerf marks needs no frames: its fault already met, its own refusal of an argument (a direction of no
-            // length, carrying its failure), and its argument error alone (a colour's component out of range: of a bug's
-            // kind, yet Kerf's refusal of a value, never its bug).
+            // length, carrying its failure), and its argument error alone (a colour's component out of range), which is of
+            // a bug's kind, so Kerf's own verdict (IsKernelBug, FromException's engine.fault) makes it Kerf's bug.
             Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(new KerfFaulted("a trial", [], asked: false)));
             Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0))));
-            Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(Caught(() => _ = new Kerf.Color(2, 0, 0))));
+            Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(() => _ = new Kerf.Color(2, 0, 0))));
 
             // Never thrown, it was made by whoever holds it: Swarf, where the frames are kept; where they are dropped, a
             // thrown exception looks the same, so it can't be told either.
@@ -114,7 +114,7 @@ public sealed class FaultOfTests
         Assert.Equal(FaultOf.Swarf, KerfFaults.Whose(Caught(() => throw new NullReferenceException("Swarf's own."))));
         Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(Kerf.Testing.Inside.Thrower.Null)));
         Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0))));
-        Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(Caught(() => _ = new Kerf.Color(2, 0, 0))));
+        Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(() => _ = new Kerf.Color(2, 0, 0))));
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class FaultOfTests
                          notice.Message);
             Assert.DoesNotContain("your model", notice.Message, StringComparison.Ordinal);
             Assert.Contains("Refused inside Kerf.", notice.Detail, StringComparison.Ordinal);
-            Assert.Equal("If it isn't Kerf refusing what was asked, please report it, with the file.", notice.Try);
+            Assert.Equal("Please report it, with the file, unless the words below say what Kerf refused.", notice.Try);
         }
     }
 

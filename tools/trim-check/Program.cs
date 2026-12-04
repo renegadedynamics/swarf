@@ -22,10 +22,10 @@ public static class Program
             ("a refusal thrown inside Kerf", () => Caught(Kerf.Testing.Inside.Thrower.Refusal), byFrames(FaultOf.KerfRefused)),
             ("a bug in Kerf rethrown across a task", () => Across(Kerf.Testing.Inside.Thrower.Null), byFrames(FaultOf.KerfBug)),
             ("Swarf's fault rethrown across a task", () => Across(() => throw new NullReferenceException("Swarf's own.")), byFrames(FaultOf.Swarf)),
-            // Kerf marks its refusals, so they are told in every build.
+            // Kerf marks its own exceptions, so they are told in every build, a bug or a refusal by Kerf's own verdict.
             ("Kerf's own code refusing a direction of no length", () => Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
             ("Kerf's refusal rethrown across a task", () => Across(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
-            ("Kerf's argument error alone, a colour's component out of range", () => Caught(() => _ = new Kerf.Color(2, 0, 0)), FaultOf.KerfRefused),
+            ("Kerf's argument error alone, of a bug's kind (a colour out of range)", () => Caught(() => _ = new Kerf.Color(2, 0, 0)), FaultOf.KerfBug),
             ("Kerf's measure it couldn't confirm", () => Caught(ThrowUnconfirmed), FaultOf.KerfRefused),
             ("a fault in Kerf already met", () => Task.FromResult<Exception>(new KerfFaulted("a trial", [], asked: false)), FaultOf.KerfBug),
         };

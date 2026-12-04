@@ -17,7 +17,7 @@
 # can fail at start-up), so it deletes theirs: run it alone in its worktree, with no other build of these projects there
 # (other worktrees are untouched). It keeps the machine's limits (the offline protocol): each publish waits until fewer
 # than two dotnet builds or test runs are going and the load is under 10, the managed heap is capped, MSBuild's worker
-# nodes exit with each publish, and the build server is shut down at the end. Needs the wasm-tools workload and Node.
+# nodes exit with each publish, and no compiler server is started (so none is left, and none of another lane's stopped). Needs the wasm-tools workload and Node.
 # Writes under $TMPDIR (or /tmp). Exits non-zero on any failure.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -45,7 +45,6 @@ slot() {
     n=$((n + 1))
   done
 }
-trap 'dotnet build-server shutdown >/dev/null 2>&1' EXIT
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/swarf-trim-check.XXXXXX")
 failed=0
@@ -62,7 +61,7 @@ publish() {
   slot
   # Trimmed whatever the project says, so a project that turned trimming off can't pass unchecked.
   dotnet publish "$root/$project" -c Release -nodeReuse:false -o "$out/$name" \
-    -p:PublishTrimmed=true -p:RunAOTCompilation=$aot -p:WasmEnableThreads=$threads >"$log" 2>&1
+    -p:PublishTrimmed=true -p:UseSharedCompilation=false -p:RunAOTCompilation=$aot -p:WasmEnableThreads=$threads >"$log" 2>&1
   local code=$?
   # And that ILLink ran: its notice is in every trimmed publish's log.
   if [ $code -eq 0 ] && ! grep -q 'Optimizing assemblies for size' "$log"; then

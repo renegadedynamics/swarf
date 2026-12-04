@@ -87,9 +87,9 @@ public static class KerfFaults
     /// <c>engine.fault</c>, or an exception of a kind Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a
     /// bad cast, an index or argument out of range, a division by zero) thrown inside Kerf.</item>
     /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), a refusal Kerf marks as
-    /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>: a value refused, whatever its kind, even
-    /// an argument out of range), or any other exception thrown inside Kerf: a refusal of what it was asked, which a search
-    /// may read as a size or a shape.</item>
+    /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>) and not of a bug's kind by Kerf's own
+    /// verdict, or any other exception thrown inside Kerf: a refusal of what it was asked, which a search may read as a
+    /// size or a shape.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a
@@ -116,11 +116,12 @@ public static class KerfFaults
             return Holds(m.Diagnostics) ? FaultOf.KerfBug : FaultOf.KerfRefused;
         }
 
-        // Kerf's refusals carry their failure, and its argument errors are of its own types: told without the frames, and
-        // each a refusal of a value, never a bug, whatever its kind (an argument out of range among them).
+        // Kerf's refusals carry their failure, and its argument errors are of its own types: told without the frames. Which
+        // is a bug is Kerf's own verdict (IsKernelBug, as its FromException says it): an argument error of a bug's kind, an
+        // index out of range in an internal check, is a fault, never a size that doesn't fit.
         if (global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e))
         {
-            return FaultOf.KerfRefused;
+            return global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused;
         }
 
         return ThrownIn(e) switch
