@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "sketching.degenerate",
+    "cause": "1",
+    "warnings": []
+  }
+}

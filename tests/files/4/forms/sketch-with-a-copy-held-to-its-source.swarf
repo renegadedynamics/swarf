@@ -1,0 +1,164 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 38,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "cef947nupd",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "zdwmf4qbys",
+              "name": "base",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    -50,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    100,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "grnshnurrp",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "zdwmf4qbys"
+                }
+              }
+            },
+            {
+              "id": "6m6h3e9t2c",
+              "name": "hole",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    5,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 2,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "yt9wvyr7qz",
+              "operation": "dimension.radius",
+              "arguments": {
+                "curve": {
+                  "node": "6m6h3e9t2c"
+                },
+                "value": {
+                  "number": 2,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "zkt93pd7xr",
+              "operation": "constraint.on",
+              "arguments": {
+                "point": {
+                  "path": {
+                    "root": {
+                      "node": "6m6h3e9t2c"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "curve": {
+                  "node": "zdwmf4qbys"
+                }
+              }
+            },
+            {
+              "id": "4fefgzd42g",
+              "name": "row",
+              "operation": "geometry.pattern-line",
+              "arguments": {
+                "geometry": {
+                  "list": [
+                    {
+                      "node": "6m6h3e9t2c"
+                    }
+                  ]
+                },
+                "count": {
+                  "number": 2
+                },
+                "spacing": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "jbdbq5xqkh",
+              "operation": "dimension.distance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "6m6h3e9t2c"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "4fefgzd42g"
+                    },
+                    "steps": [
+                      1,
+                      "hole",
+                      "center"
+                    ]
+                  }
+                },
+                "value": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
