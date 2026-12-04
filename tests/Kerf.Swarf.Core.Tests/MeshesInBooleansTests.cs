@@ -169,6 +169,14 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         Assert.Equal(1125, made.Part.Volume, 6);
         Assert.Equal(["base", "peg"], made.BodyNames.Order());
         Assert.Equal(1125 - 10, Assert.IsType<PartValue>(results[cut.Id]).Part.Volume, 6);
+
+        // Bodies that overlap are each an object of its own to Kerf, so each is a solid and their volumes sum, as solids in
+        // a part do (Kerf's decision 3807); taken as one object, their crossing triangles would refuse it.
+        var overlapping = Mesh("overlap.3mf", ThreeMf(Model(BoxObject(1, 10, 10, 10, "a") + BoxObject(2, 10, 10, 10, "b"), "<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 5 5 5\"/>")));
+        var both = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(overlapping)));
+        var two = Assert.IsType<PartValue>((await Run(overlapping, both))[both.Id]);
+        Assert.Equal(2, two.Part.Solids().Count);
+        Assert.Equal(["a", "b"], two.BodyNames.Order());
     }
 
     [Fact]
