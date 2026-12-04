@@ -268,11 +268,13 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
         await Settle(view);
 
         // Opened, timed for the record (never asserted: a test may not hang on the clock), and the rows made counted, which
-        // is what virtualising promises: a screenful, however many there are.
+        // is what virtualising promises: a screenful, however many there are. A part of several bodies is listed body by
+        // body, the first open to start with.
         var watch = Stopwatch.StartNew();
         await Press(window, view, Key.K, RawInputModifiers.Shift);
-        output.WriteLine($"Shift+K to the list shown, 1,800 faces: {watch.ElapsedMilliseconds} ms (with settling)");
-        Assert.Contains(Panel(view).Entries, e => e.Label == "Faces (1800)");
+        output.WriteLine($"Shift+K to the list shown, 300 bodies: {watch.ElapsedMilliseconds} ms (with settling)");
+        Assert.Equal(300, Panel(view).Entries.Count(e => e.Kind == ElementsPanel.EntryKind.Body));
+        Assert.Equal(6, Panel(view).Entries.Count(e => e.Kind == ElementsPanel.EntryKind.Element)); // the first body's faces
         Assert.InRange(Panel(view).RowsMade, 1, 60);
         watch.Restart();
         await Press(window, view, Key.End);
@@ -280,12 +282,13 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
         Assert.Equal(Panel(view).Entries.Count - 1, Panel(view).Current);
         Assert.InRange(Panel(view).RowsMade, 1, 60);
 
-        // Every edge opened too: 3,600 more rows listed, still a screenful made.
-        await MoveTo(window, view, e => e.Label?.StartsWith("Edges", StringComparison.Ordinal) == true, Key.Up);
-
+        // Every face found at once: 1,800 rows listed, still a screenful made.
+        var filter = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ElementsFilter");
         watch.Restart();
-        await Press(window, view, Key.Enter);
-        output.WriteLine($"The edges opened, 3,600: {watch.ElapsedMilliseconds} ms; rows listed {Panel(view).Entries.Count}");
+        filter.Text = "face";
+        await Settle(view);
+        output.WriteLine($"Every face found, 1,800: {watch.ElapsedMilliseconds} ms; rows listed {Panel(view).Entries.Count}");
+        Assert.Equal(1800, Panel(view).Entries.Count(e => e.Kind == ElementsPanel.EntryKind.Element));
         Assert.InRange(Panel(view).RowsMade, 1, 60);
         window.Close();
     }

@@ -29,6 +29,9 @@ public sealed class ElementsPanel : UserControl
         /// <summary>A shape shown among several: its name, folding its kinds.</summary>
         Item,
 
+        /// <summary>One body of a part of several: its name, folding its kinds.</summary>
+        Body,
+
         /// <summary>Faces, Edges or Vertices of one shape, with how many, folding them.</summary>
         Kind,
 
@@ -120,7 +123,12 @@ public sealed class ElementsPanel : UserControl
         }
 
         IsVisible = true;
-        _open.Add("kind:faces"); // the faces open to start with: most picks are faces
+        // To start with, the faces open (most picks are faces), of the first body where a part has several.
+        foreach (var (id, _, _) in Items())
+        {
+            _open.UnionWith([$"kind:faces:{id}:-1", $"body:{id}:0", $"kind:faces:{id}:0"]);
+        }
+
         Refresh();
         _current = Math.Max(0, _entries.ToList().FindIndex(e => e.Kind == EntryKind.Element));
         ShowCurrent();
@@ -186,6 +194,7 @@ public sealed class ElementsPanel : UserControl
         var find = _filter.Text?.Trim().ToLowerInvariant() ?? "";
         var rows = new List<Entry>();
         var items = Items();
+        var bodies = Bodies.Of(_store.State, _view.ShownNow);
         foreach (var (id, label, shape) in items)
         {
             var depth = 0;
@@ -202,38 +211,93 @@ public sealed class ElementsPanel : UserControl
                 depth = 1;
             }
 
-            foreach (var (kind, plural) in new[] { (ElementKind.Face, "faces"), (ElementKind.Edge, "edges"), (ElementKind.Vertex, "vertices") })
+            // A part of several bodies: each body a heading of its own, those hidden in the view left out (they can't be
+            // picked); else the kinds straight under the shape.
+            var map = BodyMap.Of(shape);
+            if (map.Count > 1)
             {
-                var count = Measuring.Count(shape, kind);
-                var kindKey = $"kind:{plural}{(items.Count > 1 ? ":" + id : "")}";
-                var open = _open.Contains(kindKey) || find.Length > 0;
-                var matches = Enumerable.Range(0, count).Where(i => find.Length == 0 || Matches(shape, kind, i, find)).ToList();
-                if (find.Length > 0 && matches.Count == 0)
+                for (var b = 0; b < map.Count; b++)
                 {
-                    continue;
-                }
-
-                rows.Add(new Entry(kindKey, EntryKind.Kind, depth, $"{char.ToUpperInvariant(plural[0])}{plural[1..]} ({(find.Length > 0 ? $"{matches.Count} of {count}" : count)})", null, open));
-                if (!open)
-                {
-                    continue;
-                }
-
-                foreach (var i in matches)
-                {
-                    var element = new ElementRef(id, kind, i);
-                    var elementKey = $"el:{element}";
-                    var neighbours = _open.Contains(elementKey);
-                    rows.Add(new Entry(elementKey, EntryKind.Element, depth + 1, "", element, neighbours));
-                    if (neighbours)
+                    var body = bodies.Bodies.FirstOrDefault(x => x.Item == id && x.Index == b);
+                    if (body is { Hidden: true })
                     {
-                        rows.AddRange(Measuring.Neighbours(shape, id, kind, i).Select(n => new Entry($"{elementKey}>{n}", EntryKind.Neighbour, depth + 2, "", n, null)));
+                        continue;
+                    }
+
+                    var bodyKey = $"body:{id}:{b}";
+                    var bodyOpen = _open.Contains(bodyKey) || find.Length > 0;
+                    var at = rows.Count;
+                    rows.Add(new Entry(bodyKey, EntryKind.Body, depth, body?.Name ?? $"Body {b + 1} of {map.Count}", null, bodyOpen));
+                    if (bodyOpen)
+                    {
+                        Kinds(rows, id, shape, b, depth + 1, find);
+                    }
+
+                    if (find.Length > 0 && rows.Count == at + 1)
+                    {
+                        rows.RemoveAt(at); // nothing in it found
                     }
                 }
+            }
+            else
+            {
+                Kinds(rows, id, shape, -1, depth, find);
             }
         }
 
         return rows;
+    }
+
+    // The kinds of one shape (or one body of it, <paramref name="body"/> ≥ 0) as headings, with their elements and an open
+    // element's neighbours.
+    private void Kinds(List<Entry> rows, string id, ModelShape shape, int body, int depth, string find)
+    {
+        foreach (var (kind, plural) in new[] { (ElementKind.Face, "faces"), (ElementKind.Edge, "edges"), (ElementKind.Vertex, "vertices") })
+        {
+            var all = OfBody(shape, kind, body);
+            var kindKey = $"kind:{plural}:{id}:{body}";
+            var open = _open.Contains(kindKey) || find.Length > 0;
+            var matches = find.Length == 0 ? all : all.Where(i => Matches(shape, kind, i, find)).ToList();
+            if (find.Length > 0 && matches.Count == 0)
+            {
+                continue;
+            }
+
+            rows.Add(new Entry(kindKey, EntryKind.Kind, depth, $"{char.ToUpperInvariant(plural[0])}{plural[1..]} ({(find.Length > 0 ? $"{matches.Count} of {all.Count}" : all.Count)})", null, open));
+            if (!open)
+            {
+                continue;
+            }
+
+            foreach (var i in matches)
+            {
+                var element = new ElementRef(id, kind, i);
+                var elementKey = $"el:{element}";
+                var neighbours = _open.Contains(elementKey);
+                rows.Add(new Entry(elementKey, EntryKind.Element, depth + 1, "", element, neighbours));
+                if (neighbours)
+                {
+                    rows.AddRange(Measuring.Neighbours(shape, id, kind, i).Select(n => new Entry($"{elementKey}>{n}", EntryKind.Neighbour, depth + 2, "", n, null)));
+                }
+            }
+        }
+    }
+
+    // The elements of a kind, of one body (or all, body −1), by number: worked out once for each shape.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, Dictionary<(ElementKind, int), IReadOnlyList<int>>> ByBody = new();
+
+    private static IReadOnlyList<int> OfBody(ModelShape shape, ElementKind kind, int body)
+    {
+        var known = ByBody.GetValue(shape, _ => []);
+        if (!known.TryGetValue((kind, body), out var list))
+        {
+            var count = Measuring.Count(shape, kind);
+            var map = body >= 0 ? BodyMap.Of(shape) : null;
+            list = [.. Enumerable.Range(0, count).Where(i => map is null || map.Of(kind, i) == body)];
+            known[(kind, body)] = list;
+        }
+
+        return list;
     }
 
     // Whether an element is one the filter names: by its kind ("face"), its number, or the kind of its surface or curve
