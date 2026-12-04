@@ -7608,9 +7608,13 @@ within the 0.01 mm, which constraints only just tell them apart, and what to do;
 exported code says the same (`SketchFollow` is exported as it is). **Cost**, as the evaluation, the view and an edit's
 snapshot share one follow, once per committed change: on a model-edge sketch of a slot patterned 5, 15 and 30 times (22,
 62 and 122 entities, spacing given) 0.3 → 0.4, 0.7 → 1.8 and 2.0 → 4.7 ms; with a driven spacing, 15 copies 1.0 → 8.9 ms;
-run along a line, 15 copies 1.2 → 9.5 ms. *Open:* long driven rows (30 copies, 123 entities) and rows along a line (20
-copies, 82 entities, and more) are warned that another answer "can't be ruled out", Kerf's proof not reaching them; put
-to the directing session with the figures, the check not loosened.
+run along a line, 15 copies 1.2 → 9.5 ms. **Long driven rows (30 copies, 123 entities) and rows along a line (20 copies,
+82 entities, and more) are warned that another answer can't be ruled out**, Kerf's proof not reaching them: *decided*
+(the directing session, 4 December 2026, option (a)) that this is kept, said plainly as "another answer of the sketch
+can't be ruled out", never as one near, naming the pattern it concerns (by Kerf's ids, or the copies that stand for what
+it names), with what Kerf can prove (fewer copies, a spacing and way given). A tighter proof for `Angle` and `Length` rows
+is *requested* of Kerf, request 69 (option (b)). Holding a line pattern's step by fixed points where its spacing and
+angle are given, rather than by a length and an angle, is what keeps the everyday row silent.
 
 *As built (a sketch's Faces from, 23 November 2026, *proposed*; draft 32, `docs/format-4.md` D11's "as built (a
 sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand alike):*

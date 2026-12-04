@@ -105,7 +105,7 @@ public static class ConstrainedSketches
         }
 
         var warnings = new List<Notice>(said);
-        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
+        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(i => i.Code == SketchCodes.OtherAnswerNear ? Nearness(i, SketchDerived.ShapesOf(solution)) : NoticeOf(i)));
         if (!solution.IsFullyConstrained)
         {
             warnings.Add(Free(solution));
@@ -288,29 +288,47 @@ public static class ConstrainedSketches
 
     /// <summary>
     /// Another answer near (Kerf request 24, asked of a sketch that follows its model edges, <see cref="SketchFollow.Nearness"/>)
-    /// in Swarf's words, from its values: how far it is asked, how far the other answer is and whether it was found by
-    /// solving there or only estimated, or that it can't be judged; what tells the two apart, by the constraints it names.
+    /// in Swarf's words, from its values. Where another answer is found or estimated within the distance, how far, and
+    /// which constraints only just tell the two apart; where Kerf can only say it can't prove none is there (a long row of
+    /// copies, or one run along a line, is beyond its proof: C20), plainly that another answer can't be ruled out, never
+    /// that one is near. Either way the patterns and offsets it concerns are named, by what Kerf names or what their
+    /// copies stand for (<paramref name="shapes"/>, the solution's derived geometry).
     /// </summary>
-    public static Notice Nearness(Kerf.Diagnostic issue)
+    public static Notice Nearness(Kerf.Diagnostic issue, IReadOnlyList<SketchDerived.Shape>? shapes = null)
     {
         static string Mm(double x) => $"{x.ToString(x < 0.01 ? "0.######" : "0.###", System.Globalization.CultureInfo.InvariantCulture)} mm";
+        static string RuleOf(string id) => id.Split('/')[0].Split('[')[0];
         var within = issue.TryGetValue(SketchValues.Within, out var w) ? w : SketchFollow.Distinct;
         var apart = issue.TryGetValue(SketchValues.Apart, out var a) ? a : (double?)null;
         var found = issue.TryGetValue(SketchValues.Found, out var f) && f == 1;
         var named = issue.Ids.Where(i => !SketchDerived.IsOwn(i)).ToList();
         var which = named.Count == 0 ? "the sketch's constraints" : string.Join(", ", named);
+        // The patterns and offsets concerned: what Kerf names of theirs (a step, a copy's hold, a copy), and those whose copies
+        // stand for what it names of the maker's.
+        var patterns = issue.Ids.Where(i => i.Contains('/', StringComparison.Ordinal)).Select(RuleOf)
+            .Concat((shapes ?? []).Where(sh => issue.Ids.Contains(sh.From)).Select(sh => RuleOf(sh.Id)))
+            .Distinct(StringComparer.Ordinal).ToList();
+        var concerns = patterns.Count == 0 ? "" : $" It concerns {(patterns.Count == 1 ? "the pattern or offset" : "the patterns or offsets")} {string.Join(", ", patterns)}.";
         var limit = $"the {Mm(within)} Swarf can tell apart when it follows the model's edges";
-        var words = apart switch
+        if (apart is { } d && d <= within)
         {
-            { } d when d <= within && found => $"Another answer of the sketch lies {Mm(d)} from this one (found by solving there), within {limit}",
-            { } d when d <= within => $"Another answer of the sketch lies about {Mm(d)} from this one, by Kerf's estimate, within {limit}",
-            { } d => $"Kerf can't rule out another answer of the sketch within {limit}: the nearest it {(found ? "found" : "estimates")} is {Mm(d)} away, and there may be nearer",
-            null => $"Kerf can't judge whether another answer of the sketch lies within {limit}",
-        };
-        return new Notice(issue.Code.Value, $"{words}. {which} only just tell{(named.Count == 1 ? "s" : "")} them apart, so a change to the model could land the sketch on the " +
-                                            "other with nothing else said.")
+            var how = found ? $"lies {Mm(d)} from this one (found by solving there)" : $"lies about {Mm(d)} from this one, by Kerf's estimate";
+            return new Notice(issue.Code.Value, $"Another answer of the sketch {how}, within {limit}: {which} only just tell{(named.Count == 1 ? "s" : "")} them apart, " +
+                                                $"so a change to the model could land the sketch on the other with nothing else said.{concerns}")
+            {
+                Try = "Move the geometry those hold further apart, or dimension the position directly.",
+                Detail = issue.Message,
+                Where = [.. issue.Ids.Select(Explain.Sketch)],
+            };
+        }
+
+        var nearest = apart is { } far ? $" (the nearest Kerf {(found ? "found" : "estimates")} is {Mm(far)} away)" : "";
+        return new Notice(issue.Code.Value, $"Another answer of the sketch can't be ruled out within {limit}: Kerf can't prove that none lies that near{nearest}, " +
+                                            $"so a change to the model might land the sketch on another with nothing else said.{concerns} Kerf named {which}.")
         {
-            Try = "Move the geometry those hold further apart, or dimension the position directly.",
+            Try = patterns.Count > 0
+                ? "A long row of copies, or one run along a line, is more than Kerf can prove clear: fewer copies, or a spacing and way given rather than driven, can be."
+                : "Dimension the geometry Kerf names more directly.",
             Detail = issue.Message,
             Where = [.. issue.Ids.Select(Explain.Sketch)],
         };

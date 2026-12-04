@@ -1544,7 +1544,8 @@ public static partial class SketchNodes
                 _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
-            var said = warnings.Where(x => x.Ids.Contains(item.Id)).Select(ConstrainedSketches.NoticeOf).ToList();
+            var said = warnings.Where(x => x.Ids.Contains(item.Id))
+                .Select(x => x.Code == SketchCodes.OtherAnswerNear ? ConstrainedSketches.Nearness(x, SketchDerived.ShapesOf(solution)) : ConstrainedSketches.NoticeOf(x)).ToList();
             parts[item.Node] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
             if (nodes.First(n => n.Id == item.Node).Name is { } name)
             {
