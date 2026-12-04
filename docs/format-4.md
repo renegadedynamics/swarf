@@ -2737,7 +2737,7 @@ document, undoable, and never a side effect of exporting.
   nothing on (off with nothing, or a reference image).
 - **Functions live in their file.** A shared library needs imports, which can be added.
 - **The tools' selector text** keeps Kerf's spelling, which is also the export's.
-- **Assemblies** (0.3.0) add operations and values; nothing here needs to change for them.
+- **Assemblies** (soon after 1.0) add operations and values; nothing here needs to change for them.
 
 ## Worked cases
 
