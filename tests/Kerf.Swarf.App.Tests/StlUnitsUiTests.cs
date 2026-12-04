@@ -199,6 +199,9 @@ public sealed class StlUnitsUiTests
 
         importing = await Asked(window, view);
         await Press(window, view, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+        // Answered by Esc: the import ends (never awaited blind, so a question Esc left waiting fails here, not hangs).
+        Assert.True(importing.IsCompleted, "Esc didn't answer the question.");
+        Assert.Empty(Answers(view));
         await importing;
         Assert.Empty(view.Store.State.Graph.Nodes);
         Assert.False(view.Store.State.CanUndo);
