@@ -1,0 +1,200 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 35,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "shcjm92ycd",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "wxfdgxm6bi",
+      "name": "again",
+      "operation": "flow.repeat",
+      "arguments": {
+        "count": {
+          "number": 2
+        },
+        "from": {
+          "node": "shcjm92ycd"
+        }
+      },
+      "blocks": [
+        {
+          "name": "body",
+          "nodes": [
+            {
+              "id": "6xhcukx7f3",
+              "name": "each",
+              "operation": "fn.ease",
+              "arguments": {
+                "edges": {
+                  "select": "edges",
+                  "of": {
+                    "node": "wxfdgxm6bi"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": "unset",
+                  "cases": {
+                    "wxfdgxm6bi#0": {
+                      "count": 4,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5]},
+                      "elements": [
+                        {"type": "line", "at": [-15, 0, 10], "size": [0, 20, 0], "measure": 20, "facing": [[-1, 0, 0], [0, 0, 1]]},
+                        {"type": "line", "at": [15, 0, 10], "size": [0, 20, 0], "measure": 20, "facing": [[0, 0, 1], [1, 0, 0]]},
+                        {"type": "line", "at": [0, -10, 10], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]},
+                        {"type": "line", "at": [0, 10, 10], "size": [30, 0, 0], "measure": 30, "facing": [[0, 0, 1], [0, 1, 0]]}
+                      ]
+                    },
+                    "wxfdgxm6bi#1": {
+                      "count": 4,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 6.5]},
+                      "elements": [
+                        {"type": "line", "at": [-14.5, 0, 10], "size": [0, 19, 0], "measure": 19, "facing": [[-0.7071, 0, 0.7071], [0, 0, 1]]},
+                        {"type": "line", "at": [0, -9.5, 10], "size": [29, 0, 0], "measure": 29, "facing": [[0, -0.7071, 0.7071], [0, 0, 1]]},
+                        {"type": "line", "at": [0, 9.5, 10], "size": [29, 0, 0], "measure": 29, "facing": [[0, 0, 1], [0, 0.7071, 0.7071]]},
+                        {"type": "line", "at": [14.5, 0, 10], "size": [0, 19, 0], "measure": 19, "facing": [[0, 0, 1], [0.7071, 0, 0.7071]]}
+                      ]
+                    }
+                  }
+                },
+                "shape": {
+                  "node": "wxfdgxm6bi"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "id": "fn.ease",
+      "name": "Ease",
+      "inputs": [
+        {
+          "name": "shape",
+          "kind": "part"
+        },
+        {
+          "name": "edges",
+          "kind": "edges"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "qkqs4ce9d6",
+          "operation": "op.fillet",
+          "arguments": {
+            "edges": {
+              "select": "edges",
+              "of": {
+                "input": "shape"
+              },
+              "steps": [
+                {
+                  "step": "parallel",
+                  "to": {
+                    "axis": "Z"
+                  }
+                }
+              ],
+              "expect": "unset",
+              "cases": {
+                "wxfdgxm6bi#0/6xhcukx7f3": {
+                  "count": 4,
+                  "types": [
+                    "line"
+                  ],
+                  "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5]},
+                  "elements": [
+                    {"type": "line", "at": [-15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                    {"type": "line", "at": [-15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                    {"type": "line", "at": [15, -10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
+                    {"type": "line", "at": [15, 10, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
+                  ]
+                },
+                "wxfdgxm6bi#1/6xhcukx7f3": {
+                  "count": 4,
+                  "types": [
+                    "line"
+                  ],
+                  "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 6.5]},
+                  "elements": [
+                    {"type": "line", "at": [-15, -10, 4.75], "size": [0, 0, 9.5], "measure": 9.5, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                    {"type": "line", "at": [-15, 10, 4.75], "size": [0, 0, 9.5], "measure": 9.5, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                    {"type": "line", "at": [15, -10, 4.75], "size": [0, 0, 9.5], "measure": 9.5, "facing": [[0, -1, 0], [1, 0, 0]]},
+                    {"type": "line", "at": [15, 10, 4.75], "size": [0, 0, 9.5], "measure": 9.5, "facing": [[0, 1, 0], [1, 0, 0]]}
+                  ]
+                }
+              }
+            },
+            "radius": {
+              "number": 1,
+              "unit": "mm"
+            }
+          }
+        },
+        {
+          "id": "g95pbm9vte",
+          "operation": "op.chamfer",
+          "arguments": {
+            "edges": {
+              "input": "edges"
+            },
+            "length": {
+              "number": 0.5,
+              "unit": "mm"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

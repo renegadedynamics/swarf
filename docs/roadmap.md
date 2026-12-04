@@ -480,9 +480,6 @@ and a 3MF's bodies hidden one by one. Phase 4 but for the packages, which wait t
   to do (hide or suppress the one as it was, or draw it outside the List), never quietly. The owner has ruled (24
   November 2026) that every node of a List stays an item: such a List is now also warned of for as long as it holds the
   part twice (`swarf.part-again`, C8), and Edit it in place answers it wherever the part can leave the List.
-- Exported C# checks a selection against what it remembered only outside a function's body and a loop's (C9, 23
-  November 2026): there the app checks each call and each pass against its own case (C14), which the code can't tell
-  apart; its header says so, and says too where a selection remembers nothing.
 - Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
   to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
   axis and a selector Kerf can't follow throw Kerf's words where the app says `swarf.drawing` and `swarf.bad-selector`;

@@ -20,7 +20,7 @@ public sealed class CaseMap : IEquatable<CaseMap>
 {
     /// <summary>The most cases one selector holds: an instance beyond it can't be checked, and says so
     /// (<c>swarf.selection-cases-full</c>), which travels.</summary>
-    public const int Most = 8192;
+    public const int Most = Instance.Most;
 
     public static CaseMap Empty { get; } = new(ImmutableSortedDictionary.Create<string, CaseEntry>(WayOrder.Instance));
 
@@ -140,30 +140,8 @@ public sealed class CaseMap : IEquatable<CaseMap>
                 return x is null ? -1 : 1;
             }
 
-            var (a, b) = (x.Split('/'), y.Split('/'));
-            for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
-            {
-                var c = Segment(a[i], b[i]);
-                if (c != 0)
-                {
-                    return c;
-                }
-            }
-
-            return a.Length.CompareTo(b.Length);
-        }
-
-        private static int Segment(string a, string b)
-        {
-            var (ha, hb) = (a.IndexOf('#', StringComparison.Ordinal), b.IndexOf('#', StringComparison.Ordinal));
-            if (ha >= 0 && hb >= 0 && string.CompareOrdinal(a, 0, b, 0, Math.Max(ha, hb)) == 0 && ha == hb &&
-                int.TryParse(a.AsSpan(ha + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pa) &&
-                int.TryParse(b.AsSpan(hb + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var pb))
-            {
-                return pa.CompareTo(pb);
-            }
-
-            return string.CompareOrdinal(a, b);
+            // Swarf's own order, which the exported code carries too (Instance).
+            return global::Kerf.Swarf.Core.Selection.Instance.Compare(x, y);
         }
     }
 }

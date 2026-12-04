@@ -507,10 +507,9 @@ public static partial class BuiltIn
 
             if (value.Count == 0)
             {
-                return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.")
-                {
-                    Try = $"Check the steps against the solid as it is now (the shape above may have changed), or pick the {what} again in the view.",
-                };
+                // In the words the exported code refuses it in (one copy).
+                var nothing = NothingSelected.Of(what);
+                return new ErrorValue(nothing.Code, nothing.Said) { Try = nothing.Try };
             }
 
             if (steps.Numbers is not { } numbers)
@@ -554,7 +553,7 @@ public static partial class BuiltIn
         Notice? warning = null;
         if (expect is null)
         {
-            warning = new Notice(NotRemembered, $"What these {what} were when the selector was made isn't recorded, so it can't warn if they change.")
+            warning = new Notice(NotRemembered, Selection.Instance.NotRememberedWords(what))
             {
                 Try = "Check the selection, then remember it.",
             };
@@ -591,12 +590,12 @@ public static partial class BuiltIn
 
     /// <summary>The warning on a selector that doesn't hold what it selected when made (<c>"expect": "unset"</c>, D6),
     /// until that is remembered.</summary>
-    public const string NotRemembered = "swarf.selection-not-remembered";
+    public const string NotRemembered = Selection.Instance.NotRemembered;
 
     /// <summary>The warning on a selector inside a loop or a function at an instance beyond the most cases it keeps
     /// (<see cref="Selection.CaseMap.Most"/>): nothing is remembered there, so it can't be checked. It travels, carried as
     /// <see cref="MadeFromUncheckedSelection"/> (C14, C24).</summary>
-    public const string CasesFull = "swarf.selection-cases-full";
+    public const string CasesFull = Selection.Instance.CasesFull;
 
     /// <summary>The code a selection that can't be checked is carried under on each step made from its step.</summary>
     public const string MadeFromUncheckedSelection = "swarf.made-from-unchecked-selection";

@@ -110,11 +110,17 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     /// <summary>
     /// A selection checked against what its selector selected when made (D6), as the node checks it: where it now differs,
-    /// the node's warning, its code and words, is kept (<see cref="Warned"/>), and the selection is given back as it is.
-    /// What the exported code calls where it selects (C9).
+    /// the node's warning, its code and words, is kept (<see cref="Warned"/>), and the selection is given back as it is. One of
+    /// nothing is refused, as the node refuses it (<see cref="NothingSelected"/>). What the exported code calls where it
+    /// selects (C9).
     /// </summary>
     public static ShapeList<T> Checked<T>(ShapeList<T> selection, ModelShape shape, Expectation then, string what) where T : IShape
     {
+        if (selection.Count == 0)
+        {
+            throw NothingSelected.Of(what);
+        }
+
         if (then.Differences(Of(selection, shape), what) is { } difference)
         {
             Warned.Add(SelectionChanged, difference);
@@ -1361,5 +1367,18 @@ public sealed record Element(string Type, double[] At, double[] Size, double Mea
         Facing.Count == other.Facing.Count && Facing.Zip(other.Facing).All(p => p.First.SequenceEqual(p.Second));
 
     public override int GetHashCode() => HashCode.Combine(Type, At.Length > 0 ? At[0] : 0, Measure);
+}
+
+/// <summary>A selection of nothing, refused as Swarf refuses it (C14): the node's error, and the exported code's, in the same
+/// words.</summary>
+public static class NothingSelected
+{
+    /// <summary>Its code.</summary>
+    public const string Code = "swarf.selects-nothing";
+
+    /// <summary>The refusal of a selection of nothing: "edges" or "faces".</summary>
+    public static Refused Of(string what) =>
+        new(Code, $"These {what} are none: the selector selects nothing.",
+            $"Check the steps against the solid as it is now (the shape above may have changed), or pick the {what} again in the view.");
 }
 // </exported>

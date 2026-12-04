@@ -269,6 +269,59 @@ public sealed class PerCaseStateTests
         SavedAndReopened(store.State);
     }
 
+    // What Swarf and the exported program say of the selections, each instance's warning as "code: words" (the program's
+    // words name the instance first, as Swarf names it), sorted: the C# export checks each call and pass (C9, C14).
+    private static async Task<(List<string> Swarf, List<string> Code)> SaidBoth(Graph graph)
+    {
+        string[] codes = [BuiltIn.SelectionChanged, BuiltIn.NotRemembered, BuiltIn.CasesFull];
+        var told = new System.Collections.Concurrent.ConcurrentBag<Core.Evaluation.SelectorResult>();
+        var results = await new Core.Evaluation.Evaluator().Evaluate(graph, TestContext.Current.CancellationToken, onSelection: told.Add);
+        var swarf = told.SelectMany(r => r.Value.Warnings.Where(w => codes.Contains(w.Code)).Select(w => $"{w.Code}: " +
+            (r.Place.Way is null || w.Code == BuiltIn.CasesFull ? w.Message : $"{char.ToUpperInvariant(Ways.Named(graph, r.Place.Way)[0])}{Ways.Named(graph, r.Place.Way)[1..]}: {w.Message}")))
+            .Order(StringComparer.Ordinal).ToList();
+        var words = new List<IReadOnlyList<string>>();
+        var built = Core.Tests.ExportSweep.Build([Core.Export.CSharpExport.Export(graph, results: results)], new List<IReadOnlyList<string>>(), words: words);
+        Assert.False(built[0] is Exception, built[0]?.ToString());
+        return (swarf, [.. words[0].Where(w => codes.Any(c => w.StartsWith(c + ": ", StringComparison.Ordinal))).Order(StringComparer.Ordinal)]);
+    }
+
+    [Fact]
+    public async Task A_duplicated_call_and_loop_are_each_checked_against_their_own_cases_in_the_exported_code()
+    {
+        var plate = Box("plate");
+        var block = Box("block", 40, 30, 20);
+        var body = N("op.fillet", ("edges", Uprights(new Input("shape"))), ("radius", Mm(1))).WithName("round");
+        var function = new Function("fn.r0und", "Round", [new FunctionInput("shape", ValueKind.Part)], [body]);
+        var call = N("fn.r0und", ("shape", Ref(plate))).WithName("called");
+        var loop = N(Flow.Repeat, ("count", Plain(2)), ("from", Ref(block))).WithName("again");
+        var eased = N("op.chamfer", ("edges", new Selector(Selects.Edges, Ref(loop), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null)), ("length", Mm(0.5))).WithName("eased");
+        loop = loop.WithBlocks(Block.Of("body", eased));
+        var store = await Opened(Graph.Of(plate, call, block, loop) with { Functions = [function] });
+        store.Dispatch(s => Commands.Duplicate(s, Registry.Default, call.Id));
+        await store.Settle();
+        store.Dispatch(s => Commands.Duplicate(s, Registry.Default, loop.Id));
+        await store.Settle();
+        var graph = store.State.Graph;
+        var copy = graph.Nodes.Single(n => n.Operation == call.Operation && n.Id != call.Id);
+        var loopCopy = graph.Nodes.Single(n => n.Operation == Flow.Repeat && n.Id != loop.Id);
+        Assert.Equal(2, SelectorOf(graph, "round").Cases.Count);
+        var both = await SaidBoth(graph);
+        Assert.Equal(both.Swarf, both.Code);
+        Assert.Empty(both.Code);
+
+        // The copies' cases made unlike what they select: Swarf warns of the copies alone, and so does the code, by their ids.
+        Kerf.Modeling.Part cube = new Kerf.Modeling.Box(10, 10, 10);
+        var other = new CaseEntry(Expectation.Of(cube.Edges(), cube));
+        var bodyNode = graph.Find(body.Id)!.Node;
+        graph = graph.Replace(SelectorPlace.With(bodyNode, "edges", s => s.WithCases(s.Cases.With(copy.Id.Value, other))));
+        var easedCopy = loopCopy.Block("body")!.Nodes.Single();
+        graph = graph.Replace(SelectorPlace.With(graph.Find(easedCopy.Id)!.Node, "edges", s => s.WithCases(s.Cases.With($"{loopCopy.Id.Value}#1", other))));
+        var changed = await SaidBoth(graph);
+        Assert.Equal(changed.Swarf, changed.Code);
+        Assert.Equal(2, changed.Code.Count);
+        Assert.All(changed.Code, c => Assert.StartsWith(BuiltIn.SelectionChanged, c, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Cut_and_paste_in_the_same_document_moves_a_calls_case()
     {

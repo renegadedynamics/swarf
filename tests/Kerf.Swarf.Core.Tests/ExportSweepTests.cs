@@ -122,6 +122,15 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         Assert.True(counts["bracket.swarf"].Model <= 205 + 10, $"The bracket's model is {counts["bracket.swarf"].Model} lines.");
     }
 
+    // The async-local values a program holds that are no test's: Instance's way and the call being made (C14), and what Warned
+    // keeps (C9), each with the flow of the work.
+    private static readonly string[] Flowing =
+    [
+        "System.Threading.AsyncLocal<(string Way, string Named)?> Current = new();",
+        "System.Threading.AsyncLocal<(string Call, string Name)?> Calling = new();",
+        "System.Threading.AsyncLocal<System.Collections.Generic.List<Warning>?> Current = new();",
+    ];
+
     private async Task NoPlumbing()
     {
         string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "withoutTheEndRule", "dynamic"];
@@ -145,6 +154,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
                 }
 
                 read++;
+                code = Flowing.Aggregate(code, (c, f) => c.Replace(f, "", StringComparison.Ordinal));
                 found.AddRange(plumbing.Where(w => code.Contains(w, StringComparison.Ordinal)).Select(w => $"{file}: {w}"));
             }
         }
@@ -220,10 +230,11 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
             // The warnings (C9's rule): every one Swarf gave is in the header, and the code keeps none Swarf didn't give.
             var unsaid = warned.Where(w => !code.Contains($"({w})", StringComparison.Ordinal)).ToList();
             var invented = kept[i].Where(w => !warned.Contains(w)).Distinct().ToList();
-            // A selection checked against what it remembered (D6): where the graph says it changed, so does the code, unless
-            // its header says it can't check that selection (a function's body, a loop's).
-            var notKept = warned.Contains(Operations.BuiltIn.SelectionChanged) && code.Contains("Selections.Expectation.Checked(", StringComparison.Ordinal) &&
-                            !code.Contains("It doesn't check a selection made in", StringComparison.Ordinal) && !kept[i].Contains(Operations.BuiltIn.SelectionChanged);
+            // A selection checked against what it remembered (D6), in a function's or a loop's body against its case for each
+            // call and pass (C14): where the graph says it changed, so does the code.
+            var notKept = warned.Contains(Operations.BuiltIn.SelectionChanged) &&
+                          (code.Contains("Selections.Expectation.Checked(", StringComparison.Ordinal) || code.Contains("Instance.Checked(", StringComparison.Ordinal)) &&
+                          !kept[i].Contains(Operations.BuiltIn.SelectionChanged);
             rows.Add(!ExportSweep.Same(expected, built[i], out var why, warned, node) ? new Row(file, Outcome.Fault, why)
                 : unsaid.Count > 0 ? new Row(file, Outcome.Fault, $"the header doesn't say Swarf's warnings {string.Join(", ", unsaid)}")
                 : invented.Count > 0 ? new Row(file, Outcome.Fault, $"the code keeps warnings Swarf didn't give: {string.Join(", ", invented)}")
