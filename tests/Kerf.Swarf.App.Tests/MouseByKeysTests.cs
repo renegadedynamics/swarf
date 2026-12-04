@@ -56,9 +56,9 @@ public sealed class MouseByKeysTests
             }
         }
 
-        // The gap left is the known one, for the owner: placing a sketch's points (pick by keys, piece D). Picking, a box and
-        // the list under the pointer are the keyboard pointer's (piece B).
-        Assert.Equal(["Place a sketch's points (a click)"], MouseByKeys.All.Where(a => a.Gap is not null).Select(a => a.What));
+        // No gap is left (WCAG 2.1's 2.1.1): picking, a box and the list under the pointer are the keyboard pointer's (pick by
+        // keys, piece B); placing a sketch's points the sketch pointer's and typed X and Y's (piece D).
+        Assert.Empty(MouseByKeys.All.Where(a => a.Gap is not null).Select(a => a.What));
     }
 
     [Fact]

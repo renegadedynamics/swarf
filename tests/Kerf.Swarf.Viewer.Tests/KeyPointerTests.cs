@@ -491,6 +491,42 @@ public sealed class KeyPointerTests
     }
 
     [Fact]
+    public void J_lands_where_a_sketch_can_grab_as_Enter_there_is_a_click_there()
+    {
+        // NIT 2 of piece A's review: a grab is no other taker of the press, so a jump doesn't pass it over.
+        _session.DrawingPlane = new System.Numerics.Plane(new Vector3(0, 0, 1), 0);
+        _session.CanGrab = _ => true;
+        var clicked = 0;
+        _session.PlaneClicked += (_, _) => clicked++;
+        _session.ShowKeyPointer();
+        Assert.NotNull(_session.JumpToNext());
+        Assert.Equal(ViewerSession.PressTaker.Grab, _session.PressTakes(_session.PointerAt!.Value.X, _session.PointerAt!.Value.Y));
+        Assert.True(_session.KeyClick());
+        Assert.Equal(1, clicked);
+    }
+
+    [Fact]
+    public void A_host_places_the_pointer_exactly_inside_the_view_and_Enter_there_says_its_the_keys()
+    {
+        var keys = new List<bool>();
+        _session.DrawingPlane = new System.Numerics.Plane(new Vector3(0, 0, 1), 0);
+        _session.PlaneClicked += (_, _) => keys.Add(_session.KeyClicking);
+        Assert.False(_session.PlacePointer(100.25, 200.5)); // not out: nothing moves
+        _session.ShowKeyPointer();
+        Assert.True(_session.PlacePointer(100.25, 200.5));
+        Assert.Equal((100.25, 200.5), _session.PointerAt);
+        Assert.False(_session.PlacePointer(W + 5, 10)); // outside the view: it stays
+        Assert.False(_session.PlacePointer(double.NaN, 10));
+        Assert.Equal((100.25, 200.5), _session.PointerAt);
+
+        _session.KeyClick();
+        _session.PointerMove(300, 300);
+        _session.PointerDown(300, 300, PointerButton.Left);
+        _session.PointerUp(300, 300, PointerButton.Left, Modifiers.None);
+        Assert.Equal([true, false], keys);
+    }
+
+    [Fact]
     public void Keys_leave_a_mouses_press_under_way_alone()
     {
         var picks = 0;

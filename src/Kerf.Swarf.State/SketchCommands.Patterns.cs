@@ -21,7 +21,7 @@ public static partial class SketchCommands
     {
         var view = SketchView.Of(s, m.Node);
         var entities = view is null ? [] : m.Selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal)
-                                               .Where(id => view.Solution.Entities.Any(e => e.Id == id && (!e.IsReference || id.Contains('/', StringComparison.Ordinal)))).ToList();
+                                               .Where(id => Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id && (!e.IsReference || id.Contains('/', StringComparison.Ordinal)))).ToList();
         if (entities.Count == 0)
         {
             return s with
@@ -53,7 +53,7 @@ public static partial class SketchCommands
     // What the click would make: its line of the text form, and its rule, to preview and to add.
     private static (string Line, SketchDerived.Rule Rule)? Placed(AppState s, SketchMode m, SketchView view, Point2D at, double tolerance)
     {
-        var chosen = m.Chosen.Where(id => view.Solution.Entities.Any(e => e.Id == id)).ToList();
+        var chosen = m.Chosen.Where(id => Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id)).ToList();
         if (chosen.Count == 0)
         {
             return null;

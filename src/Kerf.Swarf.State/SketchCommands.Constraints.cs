@@ -234,8 +234,8 @@ public static partial class SketchCommands
     /// within the solver's tolerance; held so or not (<see cref="Dimension"/> holds them so if nothing does).
     /// </summary>
     private static string? Unfit(SketchView view, SketchRelation r, IReadOnlyList<string> ordered) =>
-        r.Id == "distance" && ordered is [var a, var b] && view.Solution.Entities.FirstOrDefault(e => e.Id == a) is SketchLine l1 &&
-        view.Solution.Entities.FirstOrDefault(e => e.Id == b) is SketchLine l2 && !Parallel(l1, l2)
+        r.Id == "distance" && ordered is [var a, var b] && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == a) is SketchLine l1 &&
+        Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == b) is SketchLine l2 && !Parallel(l1, l2)
             ? $"Distance between two lines is the gap between parallel lines, and {a} and {b} aren't parallel. Make them parallel first " +
               "(select both and choose Parallel), or select an end of one line and the other line for the distance from that end."
             : r.Id == "tangent" && ordered is [var p, var q] && p.Contains('.', StringComparison.Ordinal) && !TangentEnds(view, p, q)
@@ -248,7 +248,7 @@ public static partial class SketchCommands
     private static bool TangentEnds(SketchView view, string p, string q)
     {
         Kerf.Sketching.SketchEntity? End(string reference) =>
-            reference.Split('.') is [var id, "start" or "end"] && view.Solution.Entities.FirstOrDefault(e => e.Id == id) is { } e && e is SketchLine or SketchArc or SketchSpline ? e : null;
+            reference.Split('.') is [var id, "start" or "end"] && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) is { } e && e is SketchLine or SketchArc or SketchSpline ? e : null;
         return End(p) is { } a && End(q) is { } b && a.Id != b.Id && (a is SketchSpline || b is SketchSpline);
     }
 
@@ -281,7 +281,7 @@ public static partial class SketchCommands
     // for where it is, which throws.
     private static string KindOf(SketchView view, string id) =>
         id.Contains('.', StringComparison.Ordinal) ? (Points(view).Any(p => p.Reference == id) ? "point" : "other")
-        : view.Solution.Entities.FirstOrDefault(e => e.Id == id) switch
+        : Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) switch
         {
             null => view.Solution.Sketch.Constraints.Any(c => c.Id == id) ? "constraint" : "other",
             var e => SketchGeometry.Kind(e),

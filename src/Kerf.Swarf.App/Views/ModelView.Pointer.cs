@@ -190,6 +190,18 @@ public sealed partial class ModelView
         {
             ShowNote(why);
         }
+        else if (SketchJump() is { } jumped)
+        {
+            if (jumped)
+            {
+                SayPointer();
+            }
+            else
+            {
+                ShowNote(Session.KeyBoxing ? "Take or drop the box first (Enter or Esc): a jump would move its corner."
+                                           : "Nothing in the sketch to jump to: it has no points in the view, and the pointer is on its origin.");
+            }
+        }
         else if (Session.JumpToNext() is null)
         {
             ShowNote(Session.KeyBoxing ? "Take or drop the box first (Enter or Esc): a jump would move its corner."
@@ -245,7 +257,13 @@ public sealed partial class ModelView
 
         if (keys == KeyModifiers.None && e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
-            Session.MoveKeyPointer(e.Key switch { Key.Left => PointerWay.Left, Key.Right => PointerWay.Right, Key.Up => PointerWay.Up, _ => PointerWay.Down }, repeat);
+            // On a sketch's plane, over its grid (piece D); anywhere else, the session's step on the screen.
+            var way = e.Key switch { Key.Left => PointerWay.Left, Key.Right => PointerWay.Right, Key.Up => PointerWay.Up, _ => PointerWay.Down };
+            if (!SketchPointerMove(way))
+            {
+                Session.MoveKeyPointer(way, repeat);
+            }
+
             SayPointer();
             return true;
         }
@@ -332,6 +350,11 @@ public sealed partial class ModelView
             return inside ? "Box from the keyboard pointer: what's wholly inside" : "Box from the keyboard pointer: what it crosses";
         }
 
+        if (SketchPointerWords() is { } sketch)
+        {
+            return sketch;
+        }
+
         if (Session.Hover.Top is { } h)
         {
             return $"Pointer on {ElementWords(h.Element)}";
@@ -405,7 +428,10 @@ public sealed partial class ModelView
         // Its keys act on the view's surface alone: with one of the view's own controls focused (a button in its bar, a box
         // being typed in), which keeps the pointer out, they're said to wait for it.
         var waiting = _focusWindow?.FocusManager?.GetFocusedElement() is { } focused && !IsSurface(focused) ? " (its keys act with the view itself focused)" : "";
-        parts.Insert(0, $"Keyboard pointer{waiting}: the arrows move it (the view turns by them again once it's away), {enter}{(extras.Length > 0 ? $", {extras}" : "")}, Esc puts it away" +
+        var arrows = SketchGridStep() is { } step
+            ? $"the arrows move it on the sketch's grid, {_store.State.Graph.Settings.ShowLength(step)} a step (zoom for finer or coarser)"
+            : "the arrows move it";
+        parts.Insert(0, $"Keyboard pointer{waiting}: {arrows} (the view turns by them again once it's away), {enter}{(extras.Length > 0 ? $", {extras}" : "")}, Esc puts it away" +
                         (PointerWords() is { } now ? $". {now}" : ""));
     }
 }

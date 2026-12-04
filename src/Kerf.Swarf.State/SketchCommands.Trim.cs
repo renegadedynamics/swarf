@@ -165,7 +165,7 @@ public static partial class SketchCommands
         var scale = x is SketchLine l ? Math.Max(l.Length, Near) : Round(x)!.Value.Radius;
         // Every curve cuts it: an ellipse or a spline too, where it crosses (SketchGeometry), so a piece is never taken
         // away past one that crosses it unseen.
-        foreach (var y in view.Solution.Entities.Where(e => e.Id != x.Id && e is not SketchPoint))
+        foreach (var y in Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => e.Id != x.Id && e is not SketchPoint))
         {
             foreach (var p in Meet(x, y))
             {
@@ -266,7 +266,7 @@ public static partial class SketchCommands
     // moving that start along the line changes what it measures).
     private static bool MeasuredFromStart(SketchView view, IReadOnlyDictionary<NodeId, string> kerf, Node n, NodeId self, SketchEntity x) =>
         Kind(n) == "distance" && n.Arguments.TryGetValue("a", out var a) && IsEntity(a, self) && n.Arguments.TryGetValue("b", out var b) &&
-        b is NodeReference r && kerf.TryGetValue(r.Node, out var other) && view.Solution.Entities.FirstOrDefault(e => e.Id == other) is SketchLine o &&
+        b is NodeReference r && kerf.TryGetValue(r.Node, out var other) && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == other) is SketchLine o &&
         x is SketchLine l && !Parallel(l, o);
 
     // ----- Trim
@@ -300,7 +300,7 @@ public static partial class SketchCommands
 
     // Whether anything crosses an ellipse or a spline, or ends on it, away from its own ends.
     private static bool CutAnywhere(SketchView view, SketchEntity x) =>
-        view.Solution.Entities.Where(e => e.Id != x.Id && e is not SketchPoint).SelectMany(e => SketchGeometry.Crossing(x, e))
+        Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => e.Id != x.Id && e is not SketchPoint).SelectMany(e => SketchGeometry.Crossing(x, e))
             .Any(p => SketchGeometry.Ends(x) is not var (start, end) || Distance(p, start) > Near * 10 && Distance(p, end) > Near * 10);
 
     /// <summary>Why Trim can't take a piece of an ellipse or a spline that something crosses: what's left of an ellipse would
@@ -482,7 +482,7 @@ public static partial class SketchCommands
             };
             bool TangentAtFarEnd(Node n) => Kind(n) == "tangent" &&
                 n.Arguments.Values.FirstOrDefault(a => a is NodeReference r && r.Node != self) is NodeReference other &&
-                kerf.TryGetValue(other.Node, out var otherId) && view.Solution.Entities.FirstOrDefault(e => e.Id == otherId) is { } curve &&
+                kerf.TryGetValue(other.Node, out var otherId) && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == otherId) is { } curve &&
                 EndsAt(curve, far) && !EndsAt(curve, near);
 
             var moving = new HashSet<NodeId>();
@@ -573,7 +573,7 @@ public static partial class SketchCommands
         var bestBy = double.MaxValue;
         // Every curve stops it: an ellipse or a spline too, where the way on crosses it, so an extension never runs on
         // through one unseen.
-        foreach (var y in view.Solution.Entities.Where(e => e.Id != x.Id && e is not SketchPoint))
+        foreach (var y in Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => e.Id != x.Id && e is not SketchPoint))
         {
             // The whole line (or circle) of this one, met within the other's extent, beyond this end.
             IEnumerable<Point2D> meets = x switch

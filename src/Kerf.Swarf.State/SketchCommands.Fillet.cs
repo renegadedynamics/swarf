@@ -35,7 +35,7 @@ public static partial class SketchCommands
     // The corner of two lines, or why they make none: parallel, crossing, or one of no length.
     private static (FilletCorner? Corner, string? Why) CornerOf(SketchView view, string a, string b)
     {
-        if (view.Solution.Entities.FirstOrDefault(e => e.Id == a) is not SketchLine la || view.Solution.Entities.FirstOrDefault(e => e.Id == b) is not SketchLine lb)
+        if (Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == a) is not SketchLine la || Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == b) is not SketchLine lb)
         {
             return (null, "Fillet rounds a corner of two lines.");
         }
@@ -102,13 +102,13 @@ public static partial class SketchCommands
                                                   (p.Reference.EndsWith(".start", StringComparison.Ordinal) || p.Reference.EndsWith(".end", StringComparison.Ordinal)))
                                       .Select(p => p.Reference.Split('.')[0]).Distinct(StringComparer.Ordinal)
                                       // A model edge (F11b) is the model's: never a side to round.
-                                      .Where(id => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { IsReference: true }).ToList();
+                                      .Where(id => Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) is not { IsReference: true }).ToList();
             // What ends here that's drawn, not construction: a construction line ending at a corner (one a fillet added,
             // the line as it was; a centreline) is a helper, not a side to round. Only where nothing else ends here are
             // construction lines the corner (a construction fillet).
             var drawn = meeting.Where(id => !view.Drawing.IsConstruction(id)).ToList();
             var counted = drawn.Count > 0 ? drawn : meeting;
-            if (counted.Count != 2 || counted.Any(id => view.Solution.Entities.First(e => e.Id == id) is not SketchLine))
+            if (counted.Count != 2 || counted.Any(id => Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == id) is not SketchLine))
             {
                 return Refuse(s, m, $"Fillet rounds a corner where two lines end, and {Ending(view, counted)}. Click a corner where two lines meet, or click each of the two lines to round.");
             }
@@ -142,7 +142,7 @@ public static partial class SketchCommands
             _ => $"{n} {many}",
         };
         // Each kind that ends here, lines first, then arcs, then splines (and any other kind with ends), counted.
-        string KindOf(string id) => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is { } e ? Core.Sketching.SketchGeometry.Kind(e) : "line";
+        string KindOf(string id) => Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) is { } e ? Core.Sketching.SketchGeometry.Kind(e) : "line";
         var kinds = ids.GroupBy(KindOf).OrderBy(g => g.Key switch { "line" => 0, "arc" => 1, "spline" => 2, _ => 3 }).ThenBy(g => g.Key, StringComparer.Ordinal)
                        .Select(g => Count(g.Count(), g.Key, g.Key + "s")).ToList();
 
@@ -154,10 +154,10 @@ public static partial class SketchCommands
     // corner.
     private static string? Rounding(SketchView view, FilletCorner k)
     {
-        var (la, lb) = ((SketchLine)view.Solution.Entities.First(e => e.Id == k.A), (SketchLine)view.Solution.Entities.First(e => e.Id == k.B));
+        var (la, lb) = ((SketchLine)Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == k.A), (SketchLine)Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == k.B));
         var (p, q) = (End(la, k.AEnd), End(lb, k.BEnd));
         bool Same(Point2D u, Point2D v) => Distance(u, v) <= ConstrainedSketch.Tolerance * 10;
-        return view.Solution.Entities.OfType<SketchArc>().FirstOrDefault(r => Same(r.Start, p) && Same(r.End, q) || Same(r.Start, q) && Same(r.End, p))?.Id;
+        return Core.Sketching.SketchGeometry.Drawn(view.Solution).OfType<SketchArc>().FirstOrDefault(r => Same(r.Start, p) && Same(r.End, q) || Same(r.Start, q) && Same(r.End, p))?.Id;
     }
 
     // A corner already rounded by a fillet, where a click is: on the arc itself, or where its two lines would meet. The arc
@@ -165,9 +165,9 @@ public static partial class SketchCommands
     private static (string Arc, string A, string B)? RoundedAt(SketchView view, Point2D at, double tolerance)
     {
         bool Same(Point2D u, Point2D v) => Distance(u, v) <= ConstrainedSketch.Tolerance * 10;
-        var lines = view.Solution.Entities.OfType<SketchLine>().Where(l => !view.Drawing.IsConstruction(l.Id)).ToList();
+        var lines = Core.Sketching.SketchGeometry.Drawn(view.Solution).OfType<SketchLine>().Where(l => !view.Drawing.IsConstruction(l.Id)).ToList();
         var under = EntityAt(view, at, tolerance);
-        foreach (var arc in view.Solution.Entities.OfType<SketchArc>())
+        foreach (var arc in Core.Sketching.SketchGeometry.Drawn(view.Solution).OfType<SketchArc>())
         {
             var (a, b) = (lines.FirstOrDefault(l => Same(l.Start, arc.Start) || Same(l.End, arc.Start)), lines.FirstOrDefault(l => Same(l.Start, arc.End) || Same(l.End, arc.End)));
             if (a is null || b is null || a.Id == b.Id || CornerOf(view, a.Id, b.Id).Corner is not { } k || Rounding(view, k) != arc.Id)
@@ -305,8 +305,8 @@ public static partial class SketchCommands
         };
 
         // The line as it was, as construction, when anything meant all of it; its corner end where the lines meet.
-        var la = (SketchLine)view.Solution.Entities.First(e => e.Id == k.A);
-        var lb = (SketchLine)view.Solution.Entities.First(e => e.Id == k.B);
+        var la = (SketchLine)Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == k.A);
+        var lb = (SketchLine)Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == k.B);
         string? WholeLine(SketchLine l, string end, bool needed)
         {
             if (!needed)

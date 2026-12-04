@@ -465,6 +465,7 @@ public sealed partial class ModelView : UserControl
         // The status line says the roll as it changes, and only then (an orbit changes the camera every frame).
         Session.CameraChanged += () =>
         {
+            SketchPointerFollowsCamera();
             if ((Session.Rolled ? Session.RollDegrees : (int?)null) != _shownRoll)
             {
                 ShowStatus();
@@ -521,10 +522,12 @@ public sealed partial class ModelView : UserControl
             }
 
             // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection. A click on a
-            // dimension's value selects the dimension.
+            // dimension's value selects the dimension. Enter with the keyboard pointer at a point of the grid, or one J
+            // jumped to, clicks at that point exactly (piece D), the rest as the mouse's click.
             var tolerance = Session.WorldPerPixel(point) * 8;
             var dimension = DimensionAt(point);
-            _store.Dispatch(st => SketchCommands.Click(st, Local(point), tolerance, !modifiers.HasFlag(Modifiers.Alt),
+            var at = Session.KeyClicking && SketchKeyPoint() is { } exact ? exact : Local(point);
+            _store.Dispatch(st => SketchCommands.Click(st, at, tolerance, !modifiers.HasFlag(Modifiers.Alt),
                                                        modifiers.HasFlag(Modifiers.Shift), dimension));
         };
         // A double-click on a sketch's lines, where the view shows the sketch (selected, or the nearest above, or among

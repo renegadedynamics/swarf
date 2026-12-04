@@ -946,7 +946,13 @@ public static class Explain
     }
 
     /// <summary>A sketch's entity or constraint, by the name the sketch gives it.</summary>
-    public static Place Sketch(string name) => new(name) { Kind = "sketch" };
+    public static Place Sketch(string name) => new(name switch
+    {
+        // The sketch's own axes (draft 37), in words: no line of the drawing's, so never named by their ids.
+        Sketching.SketchNodes.XAxis => "the sketch's X axis",
+        Sketching.SketchNodes.YAxis => "the sketch's Y axis",
+        _ => name,
+    }) { Kind = "sketch" };
 
     private static string Words(GeomType type) => type switch
     {

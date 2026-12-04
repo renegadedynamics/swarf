@@ -3340,7 +3340,7 @@ written inline in an argument.
   centre rectangle, Shift+A a three-point arc); E fillet, I mirror (I's isolate has nothing to do in a sketch, as A's
   show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
   typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
-  polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
+  polygon's sides before its centre is placed; − starts a point's X before a drawing tool's first point (piece D). M is still the measure tool's in sketch mode.
   *Changed* (*settled*, owner, 1 December 2026, the keys and navigation entry below): the table stays one table, but as
   rows of `KeyTable` in the sketching context, so every letter can be changed; and the letters of Swarf's own keys are
   chosen by what other programs commonly use, this first-letter rule now the fallback where none of them binds a tool.
@@ -4211,7 +4211,8 @@ written inline in an argument.
     the inspector is the keyboard's way to choose an operation's edges and faces; and **placing a sketch's points**, where
     a size can be typed but where a shape starts is a click. **"Pick by keys"** closes them (the roadmap). The guide
     prints the list. *Closed* (piece B, 4 December 2026): picking, a box and the list under the pointer, by the keyboard
-    pointer; placing a sketch's points is the gap left, for piece D.
+    pointer. *Closed* (piece D, 4 December 2026): placing a sketch's points, by the sketch pointer and typed X and Y; no
+    gap is left, and a test holds the list of gaps empty.
   - **Pick by keys** (the design approved 4 December 2026; built in pieces A to E, the roadmap's "Pick by keys"). The
     owner's rulings (owner, 4 December 2026), *settled*:
     - **K** brings out **the keyboard pointer** and **Shift+K** opens **the list of faces, edges and vertices**, in the
@@ -4305,10 +4306,22 @@ written inline in an argument.
       each in measured words, a face folding open to its edges and an edge to its faces; the row with the focus is the
       view's hover; Enter picks it alone and Space adds or takes it away, through the view's one pick handler.
     - **The sketch pointer and typed coordinates** (piece D, C20): the pointer on the sketch's plane in millimetres, on a
-      grid whose step (1, 2 or 5 times a power of ten, at least 12 pixels) follows the zoom; Enter places the exact point
+      grid whose step (1, 2 or 5 times a power of ten, at least a key step) follows the zoom; Enter places the exact point
       through `SketchCommands.Click` with the mouse's tolerance, so the same snaps and constraints follow; a figure typed
       while a tool waits for its first point opens **X** and **Y** (Tab between, as FreeCAD's on-view parameters); a
-      line's **Angle** after its Length.
+      line's **Angle** after its Length. *Built* (piece D, 4 December 2026), *proposed* where it differs: **the grid is in
+      the document's unit** (1, 2 or 5 of a power of ten of it, so tenths of an inch in an inch document) and its step **at
+      least a key step** (8 device-independent pixels, the pointer's own step, not 12); an arrow goes to **the next line of
+      the grid that way**, along the sketch's axis that looks most that way as it's seen, and from where the mouse left the
+      pointer puts the other coordinate on the grid too; from a point J reached, the other coordinate is kept, so a row
+      through a point can be followed. Zooming changes the step, and a turn or a zoom moves the pointer with its point
+      (`ModelView.SketchPointer`, the session's `PlacePointer`). **Enter is the mouse's click** (`KeyClick`), the
+      sketch's click taking the exact point where the keys put the pointer (`KeyClicking`), so a grab, a dimension's
+      label and a model edge's pick all behave as a click's. **J in a sketch goes to its points** (each end, centre and
+      point, and the origin) nearest first, where Enter joins them; with Model edge, J is the model's, as before; and **a
+      sketch's grab is no other taker of a press** for the session's J (NIT 2 of piece A's review: Enter there clicks).
+      The status line names the step, and the pointer's words say where it is ("Pointer at X 12 mm, Y −5 mm") and what a
+      click there joins. Typed X and Y and the Angle as C20 says.
     - *Words* (glossary): **the keyboard pointer** (never "cursor mode", "crosshair mode" or "virtual mouse" where a maker
       reads it); **the list of faces, edges and vertices** (never "topology browser" or "selection view"); a pointer's
       **step**; **jump**.
@@ -7106,6 +7119,28 @@ takes.
   true; never taken for the same point clicked twice, however small. Esc lets go of the size, then the shape; what can't
   be read, or nothing or less, is said beside the pointer, and a size bigger than the printer's bed (when it's shown),
   else a hundred times what's drawn (or a metre), is warned of there, the maker free to go on.
+  *Added* (pick by keys, piece D, 4 December 2026; the owner's ruling in C15): **before a shape's first point**, a figure
+  (or a minus) starts its **X**, and Tab its **Y** (a polygon's **Sides** first): Enter places the point exactly there,
+  inferring nothing, and the shape is added with `hdistance origin …` and `vdistance origin …` holding it, each value as
+  typed (less than nothing is the distance on the side drawn: a plain −20 is written 20, a name or an expression as its
+  negative, `−(…)`). **Only a plain 0 lines the point up with the origin** (`vertical origin …` or `horizontal origin
+  …`, both by `coincident … origin`); a name or an expression that comes to 0 now is held as a distance of 0, so it
+  keeps following what it names. One left empty is the pointer's, unheld. **Typed onto a point already drawn** (or the
+  origin, once something holds to it), to within **a millionth of a millimetre** (`SketchCommands.Joined`), the point is
+  joined to it with `coincident` in place of the two dimensions, which would hold it twice, and the bar says so ("Joined
+  to line1's start"); within a click's reach of one but further off, the dimensions hold it where typed, unjoined, and
+  the bar says that too ("Near line1's end, not joined"). The closeness is the solver's, not exact equality: a point
+  solved on a slant is never exactly what's typed (10 cos 30° solves to 8.660254037844387, its Y to 4.999999999999999).
+  It's safe as the drawing stores thousandths, so no two points it could tell apart are a millionth apart; two points in
+  one place, unjoined, look joined and come apart at the first drag (the reviews of piece D). Every tool that draws from a point takes it (a rounded
+  rectangle's corner held by its sides, a slot's by its first centre, neither joined), the tangent arc not, as it starts
+  from a curve's end. **A line's Angle** follows its Length (Tab), degrees counter-clockwise from the X axis, held by
+  `angle x-axis line1 = …`. **The sketch's own axes** (draft 37, the directing session's ruling on the review of piece D):
+  `x-axis` and `y-axis` name them in the text form wherever a line can be named, as `origin` names its origin, F9b's
+  `{"sketch": "x"}` and `{"sketch": "y"}` in the file; the solve is given each as a fixed reference line through the
+  origin, only where something names it, as a model edge is (so Kerf is unchanged); they are never drawn, snapped to,
+  selected or grabbed (`SketchGeometry.Drawn`), and are said "the sketch's X axis" and "Y axis". *Later, not built*: a
+  click squared horizontal or vertical, and a pattern's direction, could hold to the same axes.
 - **Inference while drawing and dragging.** A click snaps, in this order, to a point within 8 pixels (joined:
   coincident), a line's or an arc's middle (`midpoint`), the sketch's own origin with no point there
   (`coincident … origin`, C20; `fix … at (0, 0)` before F11's review), or the nearest point along a line, circle or arc

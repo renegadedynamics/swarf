@@ -485,6 +485,9 @@ public static class NodeText
         Input i => $"input {i.Name}",
         // The sketch's own origin, as its text form names it (D11); its own axes as the tools read them back, or in the
         // inspector's words on the graph's row (D10).
+        // Named by a sketch's own constraint or dimension (draft 37, no axis of an operation): x-axis, "the sketch's X axis".
+        SketchFrame { IsAxis: true } f when parameter?.SketchAxesOf is null && from is { } inside && graph.Find(inside)?.Node is { } owner && Core.Sketching.SketchNodes.InSketchOnly(owner.Operation) =>
+            nameBefore ? f.InSketch : f.InSketchWords,
         SketchFrame { IsAxis: true } f => nameBefore ? f.Text : f.Words,
         SketchFrame f => f.Part,
         // What it used was deleted (D2): the row says so, with what it was, where a value would be.

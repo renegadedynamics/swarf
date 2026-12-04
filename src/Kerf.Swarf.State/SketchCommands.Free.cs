@@ -28,7 +28,7 @@ public static partial class SketchCommands
 
         // Nothing drawn but points held where they are (the origin's, say): nothing for a newcomer to constrain yet, so not
         // "fully constrained", which would read as done.
-        if (n == 0 && !view.Solution.Entities.Any(e => e is not SketchPoint))
+        if (n == 0 && !Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e is not SketchPoint))
         {
             return new("Nothing drawn yet", "Nothing drawn yet: draw with Line, Rectangle, Circle or another tool, then hold it with constraints and dimensions.", false, 0);
         }

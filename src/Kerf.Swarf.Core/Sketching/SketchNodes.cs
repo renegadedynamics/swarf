@@ -286,6 +286,21 @@ public static partial class SketchNodes
     /// <summary>Whether a reference in the text form is to the sketch's origin.</summary>
     public static bool IsOrigin(string reference) => reference == Origin;
 
+    /// <summary>
+    /// The names of a sketch's own axes in the text form (draft 37; C20): its X axis and its Y axis, lines through its
+    /// origin that the solve never moves, named by its constraints and dimensions wherever a line can be
+    /// (<c>angle x-axis line1 = 30°</c>), as the origin is a point. In the file, <see cref="SketchFrame.Horizontal"/> and
+    /// <see cref="SketchFrame.Vertical"/> (<c>{"sketch": "x"}</c>, <c>{"sketch": "y"}</c>, F9b's), no node's id. Never drawn as
+    /// lines a maker can grab.
+    /// </summary>
+    public const string XAxis = "x-axis", YAxis = "y-axis";
+
+    /// <summary>Whether a reference in the text form is to one of the sketch's own axes.</summary>
+    public static bool IsAxis(string reference) => reference is XAxis or YAxis;
+
+    /// <summary>Whether a reference in the text form is to a part of the sketch's own frame: its origin or an axis.</summary>
+    public static bool IsFrame(string reference) => IsOrigin(reference) || IsAxis(reference);
+
     /// <summary>What each of a sketch's geometry nodes is called in the text form.</summary>
     public static Dictionary<NodeId, string> Names(Node sketch) => NodesOf(sketch).Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
 
@@ -298,7 +313,7 @@ public static partial class SketchNodes
     private static string Exactly(Argument argument) => argument switch
     {
         NodeReference r => $"@{r.Node.Value}",
-        SketchFrame f => f.Part,
+        SketchFrame f => f.InSketch,
         PathReference p => Exactly(p.Root) + string.Concat(p.Steps.Select(s => s.ToString())),
         Call c => $"{c.Operation}/{c.Version}({string.Join(", ", c.Arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}: {Exactly(a.Value)}"))})",
         Literal { Value: NumberValue } n => Typed(n),
@@ -544,7 +559,7 @@ public static partial class SketchNodes
     private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names, IReadOnlyList<Node>? nodes = null) => argument switch
     {
         NodeReference r when names.TryGetValue(r.Node, out var name) => name,
-        SketchFrame f => f.Part,
+        SketchFrame f => f.InSketch,
         // Into a pattern or an offset (C20): a copy, or an offset's curve, by the id its geometry has (row[2]/hole.center).
         PathReference p when nodes is not null && DerivedReference(p, names, nodes) is { } derived => derived,
         PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) &&
@@ -690,6 +705,11 @@ public static partial class SketchNodes
                 return (null, $"Something in the sketch is called {Origin}, which is the sketch's own origin, the point (0, 0) on its plane: rename it first.");
             }
 
+            if (IsAxis(name))
+            {
+                return (null, $"Something in the sketch is called {name}, which is the sketch's own axis, a line through its origin: rename it first.");
+            }
+
             if (!geometry.TryAdd(name, id))
             {
                 return (null, $"Two of the sketch's points, lines, circles, arcs, ellipses or splines are called {name}: rename one first.");
@@ -762,6 +782,12 @@ public static partial class SketchNodes
             {
                 return (null, Where($"{Origin} is the sketch's own origin, the point (0, 0) on its plane: give the {kind} another name, and hold it " +
                                     $"to the origin with coincident, as in: coincident c.center {Origin}."));
+            }
+
+            if (IsAxis(name))
+            {
+                return (null, Where($"{name} is the sketch's own axis, a line through its origin: give the {kind} another name, and hold it " +
+                                    $"to the axis with a constraint, as in: angle {name} line1 = 30°."));
             }
 
             // Unique among everything in the sketch, ignoring case, as the graph's names are (C7): never beside a Circle1, or
@@ -879,6 +905,18 @@ public static partial class SketchNodes
                         }
 
                         arguments.Add((parameter, SketchFrame.Origin));
+                        break;
+                    }
+
+                    if (IsAxis(entity))
+                    {
+                        // One of the sketch's own axes (draft 37): a line, an argument of its own, as the origin is.
+                        if (part is not null)
+                        {
+                            return (null, Where($"{entity} is the sketch's own axis, a line without end: it has no {part}. Write {entity} alone."));
+                        }
+
+                        arguments.Add((parameter, entity == XAxis ? SketchFrame.Horizontal : SketchFrame.Vertical));
                         break;
                     }
 

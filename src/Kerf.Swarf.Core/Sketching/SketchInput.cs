@@ -484,7 +484,8 @@ public sealed partial class SketchInput
     {
         // The origin's id is the origin's, whether or not anything holds to it, so no constraint is ever given it. A pattern
         // or an offset is named by its id, as an entity is.
-        var used = items.Where(i => i.IsEntity || i.IsDerived).Select(i => i.Id).Append(SketchNodes.Origin).ToHashSet(StringComparer.Ordinal);
+        var used = items.Where(i => i.IsEntity || i.IsDerived).Select(i => i.Id).Concat([SketchNodes.Origin, SketchNodes.XAxis, SketchNodes.YAxis])
+                        .ToHashSet(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var k = 0; k < items.Count; k++)
         {
@@ -518,6 +519,9 @@ public sealed partial class SketchInput
 
     /// <summary>Whether anything in the sketch holds something to its origin.</summary>
     public bool UsesOrigin => Items.Any(i => i.References.Any(SketchNodes.IsOrigin));
+
+    /// <summary>Whether anything in the sketch holds something to one of its own axes (draft 37).</summary>
+    public bool UsesAxis(string axis) => Items.Any(i => i.References.Contains(axis));
 
     /// <summary>The item for a node, if it's one of the sketch's geometry, constraints or dimensions.</summary>
     public Item? Of(NodeId node) => Items.FirstOrDefault(i => i.Node == node);
@@ -564,6 +568,17 @@ public sealed partial class SketchInput
         if (UsesOrigin)
         {
             sketch = sketch.Point(SketchNodes.Origin, new Point2D(0, 0)).Reference(SketchNodes.Origin);
+        }
+
+        // Its own axes (draft 37), likewise: lines through the origin along X and Y that the solve never moves, as a model
+        // edge is, given only to a sketch that holds something to one. Kerf takes them as they are, a line made reference
+        // geometry; an angle is measured along each from the origin outward.
+        foreach (var (axis, end) in new[] { (SketchNodes.XAxis, new Point2D(1, 0)), (SketchNodes.YAxis, new Point2D(0, 1)) })
+        {
+            if (UsesAxis(axis))
+            {
+                sketch = sketch.Line(axis, new Point2D(0, 0), end).Reference(axis);
+            }
         }
 
         foreach (var item in Items)
@@ -618,6 +633,11 @@ public sealed partial class SketchInput
         }
 
         // The sketch's own origin has the name (D11): a point of the maker's called origin would be two things by one name.
+        if (item.IsEntity && SketchNodes.IsAxis(item.Id))
+        {
+            return $"\"{item.Id}\" is the sketch's own axis, a line through its origin, which every sketch has: a {item.Kind} can't be called that. Rename it.";
+        }
+
         if (item.IsEntity && item.Id == SketchNodes.Origin)
         {
             return $"\"{SketchNodes.Origin}\" is the sketch's own origin, the point (0, 0) on its plane, which every sketch has: a {item.Kind} " +
