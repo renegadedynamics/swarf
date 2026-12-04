@@ -94,6 +94,18 @@ public sealed class PrintPanel : UserControl
     /// <summary>Why the last run gave no report, said: cancelled, nothing to check, the part couldn't be meshed.</summary>
     public string? Said { get; private set; }
 
+    /// <summary>Report a problem… (MainView.ReportAProblem), offered under a fault the check met (C23).</summary>
+    public Action? ReportProblem { get; set; }
+
+    /// <summary>The check refused or met a fault, said with its code: shown in place of a report, and heard. A fault's code
+    /// offers Report a problem… under it.</summary>
+    internal void Failed(string said)
+    {
+        (Said, Report) = (said, null);
+        Heard?.Invoke(Said);
+        Show();
+    }
+
     /// <summary>Raised when a run ends with what is to be heard: "Print checks: 1 overhang and 1 thin wall".</summary>
     public event Action<string>? Heard;
 
@@ -157,13 +169,11 @@ public sealed class PrintPanel : UserControl
         }
         catch (ShapeExportException e)
         {
-            (Said, Report) = ($"{e.Said} ({e.Code})", null);
-            Heard?.Invoke(Said);
+            Failed($"{e.Said} ({e.Code})");
         }
         catch (PrintCheckException e)
         {
-            (Said, Report) = ($"{e.Message} ({e.Code})", null);
-            Heard?.Invoke(Said);
+            Failed($"{e.Message} ({e.Code})");
         }
         finally
         {
@@ -187,6 +197,14 @@ public sealed class PrintPanel : UserControl
         if (Said is { } said)
         {
             _body.Children.Add(Wrapped(said, Tokens.Warning));
+            // A fault said as words carries its code: reported from here, as every fault is, never a refusal (C23).
+            if (Core.Values.FaultCodes.In(said) is not null && ReportProblem is { } reportIt)
+            {
+                var button = Ui.Button("Report a problem…", reportIt);
+                button.Name = "PrintReport";
+                button.HorizontalAlignment = HorizontalAlignment.Left;
+                _body.Children.Add(button);
+            }
         }
 
         if (report is null)

@@ -5038,8 +5038,9 @@ changed after the review the same day):
   is `untitled.swarf`, and its name in the zip carries no folder. "No document open" is a new, empty graph with no file.
   A graph the file's checks refuse is said in the preview and the zip made without it. **Files imported into the
   document** (D19) go with it, and the preview says so; **files kept by path** aren't in the zip, and the preview lists
-  their paths in full, as the zip's copy of the document has them: with the home folder written as `~` there too (the
-  files aren't included, so the document opens with them missing either way). The log is the head's (`IFaultLog.Read`):
+  their paths in full, as the zip's copy of the document has them: a path that *begins* in the home folder is written
+  with `~` there too (the files aren't included, so the document opens with them missing either way); a relative path
+  that passes through it (`../../Users/maker/x.stl`) is left as it is, or it would name nothing. The log is the head's (`IFaultLog.Read`):
   `faults.old.log` then `faults.log` on the desktop; in the browser, this run's entries, which the console log now
   keeps as well as writing. A file of the log with nothing in it is left out, so "no log" is said only where the zip has
   none. A log that can't be read is said, and the report made without it. `versions.txt` holds Swarf's version and
@@ -5082,7 +5083,9 @@ changed after the review the same day):
   Measure's) carries its code in brackets, and the banner offers the entry under any message whose bracketed code is a
   fault (`FaultCodes.In`), read by the code, never the words. It is offered in the inspector beside **Copy** under each
   such error or warning and beside a figure not measured for one, on the problems list's fault rows (`Problem.Fault`),
-  in Measure beside such a figure, under the choosing bar's and the edit's account of a rule not found, under the
+  in Measure beside such a figure or under a measurement a fault stopped (Measure now says a failure by whose fault it
+  is, `Measuring.CouldntMeasure`, where it put a fault in Swarf on Kerf before), under a fault Print or Check fit met,
+  under the choosing bar's and the edit's account of a rule not found, under the
   banner's fault, and under the start-up notice of a run that ended because of one.
 - **The Help menu** is the palette's Help group, where it is listed (`help.report`): Swarf has no menu bar. About keeps a
   button for it. **The GitHub route** has its place in `ProblemReport`'s remarks: a second way out of the same report,

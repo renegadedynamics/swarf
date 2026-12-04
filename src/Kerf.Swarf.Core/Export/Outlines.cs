@@ -522,7 +522,7 @@ public static class Outlines
 
                     break;
                 default:
-                    throw new ShapeExportException($"Swarf can't write a {segment.GetType().Name} as SVG.", "swarf.export-curve-unknown");
+                    throw new ShapeExportException($"Swarf can't write a {segment.GetType().Name} as SVG.", Values.FaultCodes.CurveUnknown);
             }
 
             at = segment.End;

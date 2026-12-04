@@ -319,7 +319,7 @@ public static partial class Measuring
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
         {
             // Kerf couldn't measure it: said, rather than a number that might be wrong.
-            return Measurement.Cannot(Title(picks, of), $"Kerf couldn't measure this: {e.Message}");
+            return Measurement.Cannot(Title(picks, of), CouldntMeasure(e, "this"));
         }
     }
 
@@ -951,7 +951,8 @@ public static partial class Measuring
 
             // As a volume is (Volumes): marked unconfirmed where Kerf couldn't confirm it, its words among the warnings.
             var area = Core.Operations.Volumes.AreaOf(shape);
-            if (area.Value > 0)
+            // A figure not measured is said, as not measured and why, never left out (a fault offers Report a problem…).
+            if (area.Value > 0 || area.Failed)
             {
                 readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null) { Fault = area.Faulted });
             }
@@ -969,7 +970,19 @@ public static partial class Measuring
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            return Measurement.Cannot($"Size of {of}", $"Kerf couldn't measure {of}: {e.Message}");
+            return Measurement.Cannot($"Size of {of}", CouldntMeasure(e, of));
         }
     }
+
+    /// <summary>
+    /// Why a measure failed, by whose fault it is (KerfFaults.Whose, C10): Kerf's refusal in its words; a bug in Kerf, or a
+    /// fault in Swarf's own code, said as what it is with its code in brackets, so Report a problem… is offered under it
+    /// (C23), and never put on the other.
+    /// </summary>
+    internal static string CouldntMeasure(Exception e, string what) => Core.KerfFaults.Whose(e) switch
+    {
+        Core.FaultOf.KerfBug => $"Kerf couldn't measure {what}: it met a fault of its own, a bug in Kerf, not a problem with your model. ({Core.KerfFaults.Fault})",
+        Core.FaultOf.Swarf => $"Swarf couldn't measure {what}: a fault in Swarf's own code, not in Kerf or your model. ({Core.Operations.Volumes.SwarfFault})",
+        _ => $"Kerf couldn't measure {what}: {e.Message}",
+    };
 }

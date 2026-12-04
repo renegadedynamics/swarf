@@ -5,9 +5,12 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Kerf.Modeling;
 using Kerf.Swarf.Core;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Scene;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
@@ -170,6 +173,13 @@ public sealed class ReportAProblemUiTests
         window.Close();
     }
 
+    // Whether the banner's words are in the error colour: their foreground is the theme's error brush.
+    private static bool InErrorColour(MainView view)
+    {
+        var text = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible);
+        return view.TryFindResource(Kerf.Swarf.Theme.Tokens.Error, view.ActualThemeVariant, out var error) && Equals(text.Foreground, error);
+    }
+
     [AvaloniaFact]
     public async Task Going_on_makes_the_zip_opens_the_mail_and_the_folder_and_says_nothing_was_sent()
     {
@@ -198,6 +208,7 @@ public sealed class ReportAProblemUiTests
         Assert.True(Showing(view, "ReportCopyAddress"));
         Assert.True(Showing(view, "ReportCopyZip"));
         Assert.True(Showing(view, "ReportCopyMessage"));
+        Assert.False(InErrorColour(view), "All went as asked, yet it was said in the error colour.");
         window.Close();
     }
 
@@ -313,6 +324,7 @@ public sealed class ReportAProblemUiTests
                 break;
             case "folder":
                 Assert.Contains("Its folder couldn't be opened", said, StringComparison.Ordinal);
+                Assert.True(InErrorColour(view), "The folder's failure wasn't said in the error colour.");
                 Assert.True(Showing(view, "ReportCopyZip"));
                 break;
             case "write":
@@ -517,6 +529,76 @@ public sealed class ReportAProblemUiTests
         view.Model.Problems.Toggle();
         await Settle(window, view);
         Assert.Equal(offered, Showing(view, "ProblemReport.0"));
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("print", "swarf.mesh-inverted", true)]
+    [InlineData("print", "swarf.print-no-bodies", false)]
+    [InlineData("fit", "swarf.mesh-inverted", true)]
+    [InlineData("fit", "swarf.fit-one-body", false)]
+    public async Task Print_and_Fit_offer_it_under_a_fault_they_met_and_never_under_a_refusal(string panel, string code, bool offered)
+    {
+        var (window, view) = await Open(new Outlet());
+        Control shown;
+        if (panel == "print")
+        {
+            view.Model.Print.Failed($"The checks stopped, as a test says. ({code})");
+            shown = view.Model.Print;
+        }
+        else
+        {
+            view.Model.Fit.Failed($"Check fit stopped, as a test says. ({code})");
+            shown = view.Model.Fit;
+        }
+
+        await Settle(window, view);
+        var name = panel == "print" ? "PrintReport" : "FitReport";
+        var report = shown.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Name == name);
+        Assert.Equal(offered, report is not null);
+        if (report is not null)
+        {
+            Click(report);
+            await Settle(window, view);
+            Assert.StartsWith("Report a problem:", Banners(view), StringComparison.Ordinal);
+            Click(Find<Button>(view, "ReportCancel"));
+            await Settle(window, view);
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("swarf")]
+    [InlineData("kerf")]
+    public async Task A_figure_not_measured_for_a_fault_offers_it_in_the_inspector_and_in_Measure(string whose)
+    {
+        var (window, view) = await Open(new Outlet());
+        var box = Tree.AllNodes(view.Store.State.Graph).Single(n => n.Name == "block");
+        Part apart = new Kerf.Modeling.Box(12, 34, 56);
+        // The area's measure stood in for: a fault in Swarf's own code, or a bug thrown inside Kerf.
+        Volumes.AreaStandIns.Add(apart, whose == "swarf" ? () => throw new InvalidOperationException("A test's fault.") : () =>
+        {
+            Kerf.Testing.Inside.Thrower.Null();
+            return 0;
+        });
+        view.Store.Dispatch(s => Commands.WithResults(s, s.Graph, new Dictionary<NodeId, Value>(s.Results) { [box.Id] = new PartValue(apart) }, evaluating: false));
+        view.Store.Dispatch(s => Commands.Select(s, box.Id));
+        // Nothing picked: Measure measures the node's shape whole, its area among its figures.
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef>()));
+        bool Shows(string name) => view.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name && c.IsEffectivelyVisible);
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (!(Shows("Property.report") && view.GetVisualDescendants().OfType<Control>().Any(c => c.Name is { } n && n.StartsWith("Measure.", StringComparison.Ordinal) && n.EndsWith(".report", StringComparison.Ordinal))))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "Report a problem… wasn't offered beside the figure not measured, in the inspector and Measure, within a minute: " +
+                $"inspector {Shows("Property.report")}, area \"{view.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "Property.Surface area")?.Text}\", " +
+                $"measure {view.Model.Measures.Current?.Title ?? "none"} ({view.Model.Measures.Current?.Problem}): {string.Join("; ", view.Model.Measures.Current?.Readings.Select(r => $"{r.Label} {string.Join(" ", r.Figures.Select(f => f.Text))} fault={r.Fault}") ?? [])}");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        var said = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "Property.Surface area").Text;
+        Assert.Equal(whose == "swarf" ? "not measured: a fault in Swarf" : "not measured: a bug in Kerf", said);
         window.Close();
     }
 

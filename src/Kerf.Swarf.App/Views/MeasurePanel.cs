@@ -58,6 +58,14 @@ public sealed class MeasurePanel : UserControl
             {
                 // Being measured is no fault: said quietly. Anything else that stops a number is a warning.
                 _panel.Children.Add(Wrapped(problem, m.Pending ? Tokens.Muted : Tokens.Warning, "Measure.problem"));
+                if (Core.Values.FaultCodes.In(problem) is not null && _report() is { } report)
+                {
+                    // Not measured for a bug in Kerf or a fault in Swarf: reported, never a refusal of the shape (C23).
+                    var button = Ui.Button("Report a problem…", report);
+                    button.Name = "Measure.report";
+                    button.HorizontalAlignment = HorizontalAlignment.Left;
+                    _panel.Children.Add(button);
+                }
             }
 
             for (var i = 0; i < m.Readings.Count; i++)

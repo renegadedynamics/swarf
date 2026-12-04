@@ -109,7 +109,7 @@ public sealed partial class MainView
                 // The paths are in the document, which a path can name a client or a project in: shown as the zip's copy has them.
                 body.Children.Add(Said(
                     $"It reads {(report.Paths.Count == 1 ? "1 file" : $"{report.Paths.Count} files")} by path, and these paths are in it, as written in the zip " +
-                    "(your home folder as ~). The files themselves aren't in the zip: attach them too if you can share them.", "ReportReads", Tokens.Warning));
+                    "(paths that begin in your home folder are written with ~). The files themselves aren't in the zip: attach them too if you can share them.", "ReportReads", Tokens.Warning));
                 body.Children.Add(Said(string.Join("\n", report.Paths), "ReportPaths"));
             }
         }
@@ -222,6 +222,13 @@ public sealed partial class MainView
         finally
         {
             _reporting = false;
+            // Whatever ended it (a fault the net says, out of the outlet), the progress isn't left saying it's still at work.
+            if (_bannerShown is { Text: making } progress)
+            {
+                Dealt(progress);
+            }
+
+            _bannerWaiting.RemoveAll(m => m.Text == making);
         }
     }
 

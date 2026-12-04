@@ -281,6 +281,20 @@ public sealed class ReportAProblemTests : IDisposable
     private static Core.Graphs.Node Import(Core.Values.FileValue file) =>
         Core.Graphs.Node.Create("import.mesh", Core.Operations.Registry.Default.Find("import.mesh")!.Version, ("file", new Core.Graphs.Literal(file)));
 
+    [Theory]
+    [InlineData("/Users/maker/x.stl", "~/x.stl")] // begins in the home folder
+    [InlineData("../../Users/maker/x.stl", "../../Users/maker/x.stl")] // passes through it from /private/tmp: kept, or it would name nothing
+    [InlineData("parts/x.stl", "parts/x.stl")]
+    [InlineData("/Volumes/Work/Users/maker/x.stl", "/Volumes/Work/Users/maker/x.stl")]
+    public void Only_a_path_that_begins_in_the_home_folder_has_it_written_as_a_tilde(string path, string written)
+    {
+        var held = Core.Imports.ImportFiles.Embedded("held.stl", Encoding.ASCII.GetBytes("solid a\nendsolid a\n"));
+        var file = new Core.Values.FileValue("x.stl", held.Hash, 10) { Path = path };
+        var report = ProblemReport.Gather(Facts("/Users/maker"), At, "box.swarf", Core.Graphs.Graph.Of(Import(file)), Core.Operations.Registry.Default, () => []);
+        Assert.Equal([written], report.Paths);
+        Assert.Contains($"\"{written}\"", Unzipped(report.Zip(true))["box.swarf"], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Files_kept_by_path_are_said_with_their_paths_as_written_and_embedded_ones_go_in_with_the_document()
     {

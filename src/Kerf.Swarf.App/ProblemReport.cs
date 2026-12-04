@@ -90,7 +90,7 @@ public sealed class ProblemReport
     public string? DocumentProblem { get; }
 
     /// <summary>The paths of the files the document reads by path (an STL, a picture), as the zip's copy of the document
-    /// has them, the home folder as ~: they are in it, the files themselves aren't in the zip.</summary>
+    /// has them, those that begin in the home folder with ~ for it: they are in it, the files themselves aren't in the zip.</summary>
     public IReadOnlyList<string> Paths { get; }
 
     /// <summary>How many files are embedded in the document (imported into it): they go in with it.</summary>
@@ -133,7 +133,7 @@ public sealed class ProblemReport
             }
             else if (file.Path is { } path)
             {
-                var written = Private(path, facts.Home);
+                var written = Private(path, facts.Home, atStart: true);
                 paths.Add(written);
                 if (written != path)
                 {
@@ -330,7 +330,9 @@ public sealed class ProblemReport
     /// same is left as it is. Ignoring case on Windows and macOS, whose disks do by default (<paramref name="ignoreCase"/>,
     /// this system's unless given).
     /// </summary>
-    public static string Private(string text, string? home, bool? ignoreCase = null)
+    /// <param name="atStart">Only where the text begins with it: a path of a document's, where a relative path that passes
+    /// through the home folder (<c>../../Users/maker/x.stl</c>) must stay as it is, or it would name nothing.</param>
+    public static string Private(string text, string? home, bool? ignoreCase = null, bool atStart = false)
     {
         var trimmed = home?.TrimEnd('/', '\\');
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length < 2)
@@ -347,7 +349,7 @@ public sealed class ProblemReport
         }
 
         // Not followed by a character of a name, nor by a dot or hyphen that goes on into one (maker.old is another folder).
-        return Regex.Replace(text, pattern + @"(?![\p{L}\p{N}_]|[.\-][\p{L}\p{N}_])", "~", options);
+        return Regex.Replace(text, (atStart ? @"\A" : "") + pattern + @"(?![\p{L}\p{N}_]|[.\-][\p{L}\p{N}_])", "~", options);
     }
 
     /// <summary>A size in the maker's words, in bytes, KB or MB, the same in every culture.</summary>

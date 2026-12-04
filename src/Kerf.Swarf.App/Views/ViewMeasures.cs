@@ -390,7 +390,7 @@ public sealed class ViewMeasures
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return Measurement.Cannot(TitleOf(picks, of), $"Kerf couldn't measure this: {e.Message}");
+            return Measurement.Cannot(TitleOf(picks, of), Measuring.CouldntMeasure(e, "this"));
         }
     }
 
