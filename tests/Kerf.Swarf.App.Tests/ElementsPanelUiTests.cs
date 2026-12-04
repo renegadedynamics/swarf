@@ -210,12 +210,10 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
         view.PaletteCommands().Single(i => i.Id == "op.fillet").Run();
         await Settle(view);
         Assert.NotNull(view.Store.State.Choosing);
-        var item = view.Model.Session.Scene.Items.Single(i => !i.Id.EndsWith("/model", StringComparison.Ordinal));
         await Press(window, view, Key.K, RawInputModifiers.Shift);
         Assert.True(Panel(view).IsVisible);
-        await MoveTo(window, view, e => e.Label?.StartsWith("Edges", StringComparison.Ordinal) == true);
-
-        await Press(window, view, Key.Right);
+        // Choosing edges, only edges can be picked: only edges are listed, open, the focus on the first.
+        Assert.DoesNotContain(Panel(view).Entries, e => e.Element is { Kind: not ElementKind.Edge });
         await Press(window, view, Key.Down);
         var edge = CurrentEntry(view).Element!.Value;
         Assert.Equal(ElementKind.Edge, edge.Kind);
@@ -336,6 +334,159 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
         await Settle(view);
         Assert.Equal(2, Panel(view).Entries.Count(e => e.Kind == ElementsPanel.EntryKind.Body));
         Assert.DoesNotContain(Panel(view).Entries, e => e.Label == bodies.Bodies[1].Name);
+        window.Close();
+    }
+
+    // ----- The review of piece C
+
+    // Hole here as offered for what's picked, with where the click on the face was if there was one.
+    private static PickAction HoleHere(MainView view)
+    {
+        var picks = PicksPanel.Read(view.Store.State).Picks!;
+        return PickActions.For(view.Store, picks, () => PicksPanel.Simplest(view.Store, picks), view.Model.ClickedAt(picks)).Single(a => a.Id == "hole");
+    }
+
+    // The top face of what's shown, picked from the list by keys.
+    private static async Task<ElementRef> TopFromTheList(Window window, MainView view, string item)
+    {
+        var scene = view.Model.Session.Scene.Find(item)!;
+        var top = new ElementRef(item, ElementKind.Face, Enumerable.Range(0, scene.FaceCount).First(f => scene.BoundsOf(ElementKind.Face, f).Min.Z > scene.Bounds.Max.Z - 1e-4f));
+        FocusView(view);
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        await MoveTo(window, view, e => e.Element == top);
+        await Press(window, view, Key.Enter);
+        Assert.Equal([top], view.Store.State.Picked);
+        return top;
+    }
+
+    [AvaloniaFact]
+    public async Task A_pick_from_the_list_is_no_click_so_Hole_here_never_drills_where_you_clicked()
+    {
+        var (window, view, plate) = await Plate();
+        var item = view.Model.Session.Scene.Find(plate.Id.Value)!;
+        var top = new ElementRef(item.Id, ElementKind.Face, Enumerable.Range(0, item.FaceCount).First(f => item.BoundsOf(ElementKind.Face, f).Min.Z > item.Bounds.Max.Z - 1e-4f));
+
+        // A click on the top face first, off its middle: where it was is kept, for Hole here.
+        var s = view.Model.Session;
+        var at = s.Camera.Project(item.BoundsOf(ElementKind.Face, top.Index).Centre + new System.Numerics.Vector3(5, 3, 0), s.Width, s.Height)!.Value;
+        s.PointerMove(at.X, at.Y);
+        s.PointerDown(at.X, at.Y, Viewer.PointerButton.Left);
+        s.PointerUp(at.X, at.Y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        await Settle(view);
+        Assert.NotNull(view.Model.ClickedAt(PicksPanel.Read(view.Store.State).Picks!));
+        Assert.EndsWith("where you clicked", HoleHere(view).Label, StringComparison.Ordinal);
+
+        // The same face picked from the list: no click, so none kept; Hole here goes to the face's centre.
+        await TopFromTheList(window, view, item.Id);
+        Assert.Null(view.Model.ClickedAt(PicksPanel.Read(view.Store.State).Picks!));
+        Assert.Equal("Hole here, at the face's centre", HoleHere(view).Label);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("holed")]
+    [InlineData("L")]
+    public async Task On_a_face_whose_centre_isnt_on_it_a_pick_from_the_list_offers_no_hole_where_you_clicked(string shape)
+    {
+        // A plate with a hole through its middle, or an L (a plate with a quarter cut away): the top face's centre is in the
+        // hole, or off the face. A click would say where; a pick from the list can't, so Hole here asks for a click.
+        var (window, view) = Open();
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+        var centred = ("align", (Argument)new Literal(new ChoiceValue(Core.Operations.BuiltIn.Centre)));
+        var tool = shape == "holed"
+            ? Node.Create("part.cylinder", 1, ("diameter", Mm(16)), ("height", Mm(40)), centred).WithName("tool")
+            : Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(15)), ("height", Mm(40)), centred).WithName("tool");
+        // The L's quarter: the tool moved onto the plate's +X +Y corner.
+        var placed = Node.Create("op.move", 1, ("shape", new NodeReference(tool.Id)), ("by", new Literal(new VectorValue(shape == "holed" ? 0 : 10, shape == "holed" ? 0 : 7.5, 0))))
+                         .WithName("placed");
+        var cut = Node.Create("op.cut", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(placed.Id))).WithName("cut");
+        await view.OpenExampleAsync(Graph.Of(plate, tool, placed, cut), "Example");
+        view.Store.Dispatch(st => Commands.Select(st, cut.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        await TopFromTheList(window, view, cut.Id.Value);
+        Assert.Null(view.Model.ClickedAt(PicksPanel.Read(view.Store.State).Picks!));
+        var hole = HoleHere(view);
+        Assert.DoesNotContain("where you clicked", hole.Label, StringComparison.Ordinal);
+        if (shape == "holed")
+        {
+            Assert.Contains("Click the face where the hole goes", hole.Unavailable ?? "", StringComparison.Ordinal);
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Only_what_the_selection_filter_lets_be_picked_is_listed_so_Enter_is_exactly_a_click()
+    {
+        var (window, view, _) = await Plate();
+        view.Store.Dispatch(st => Commands.View(st, v => v with { Filter = ElementKinds.Edges }));
+        await Settle(view);
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        Assert.DoesNotContain(Panel(view).Entries, e => e.Element is { Kind: not ElementKind.Edge });
+        Assert.Contains(Panel(view).Entries, e => e.Label == "Edges (12)" && e.Open == true); // the first kind allowed, open
+        Assert.Equal(ElementKind.Edge, CurrentEntry(view).Element!.Value.Kind);
+        await Press(window, view, Key.Right); // an edge's neighbours: only edges are picked, so no faces or ends
+        Assert.DoesNotContain(Panel(view).Entries, e => e.Element is { Kind: not ElementKind.Edge });
+
+        // The filter changed with the list open: built again.
+        view.Store.Dispatch(st => Commands.View(st, v => v with { Filter = ElementKinds.All }));
+        await Settle(view);
+        Assert.Contains(Panel(view).Entries, e => e.Label?.StartsWith("Faces", StringComparison.Ordinal) == true);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Closed_with_the_keyboard_pointer_out_what_is_under_it_is_the_hover_again()
+    {
+        var (window, view, _) = await Plate();
+        await Press(window, view, Key.K);
+        var under = view.Model.Session.Hover.Top?.Element;
+        Assert.NotNull(under);
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        await Press(window, view, Key.Down);
+        await Press(window, view, Key.Escape);
+        Assert.Equal(under, view.Model.Session.Hover.Top?.Element);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Each_row_says_its_place_among_its_headings_rows_and_a_peeled_or_cut_away_face_says_so()
+    {
+        var (window, view, plate) = await Plate();
+        var item = view.Model.Session.Scene.Find(plate.Id.Value)!;
+        var top = new ElementRef(item.Id, ElementKind.Face, Enumerable.Range(0, item.FaceCount).First(f => item.BoundsOf(ElementKind.Face, f).Min.Z > item.Bounds.Max.Z - 1e-4f));
+        view.Model.Session.Peeled = new HashSet<ElementRef> { top };
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        string Name(ElementRef e) => Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<ListRow>().Single(r => r.Key as string == $"el:{e}"))!;
+        Assert.EndsWith($", {top.Index + 1} of 6", Name(top), StringComparison.Ordinal);
+        Assert.Contains(", peeled", Name(top), StringComparison.Ordinal);
+
+        // A section keeping only what's below Z = 0: the top face is wholly cut away, and said so.
+        view.Model.Session.Peeled = new HashSet<ElementRef>();
+        view.Model.Session.Section = new Viewer.SectionPlane(System.Numerics.Vector3.UnitZ, 0);
+        Panel(view).Refresh();
+        Assert.Contains(", cut away by the section", Name(top), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Each_move_is_told_to_assistive_technology_as_a_change_of_the_lists_selection()
+    {
+        var (window, view, _) = await Plate();
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        var peer = ControlAutomationPeer.CreatePeerForElement(Panel(view).List);
+        var told = 0;
+        peer.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Avalonia.Automation.SelectionPatternIdentifiers.SelectionProperty)
+            {
+                told++;
+            }
+        };
+        await Press(window, view, Key.Down);
+        await Press(window, view, Key.Down);
+        Assert.Equal(2, told);
         window.Close();
     }
 }

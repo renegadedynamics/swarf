@@ -20,7 +20,7 @@ public static partial class Measuring
         public readonly Lazy<IReadOnlyList<Shape>> Edges = new(() => [.. shape.Edges().Select(e => e.AsShape())]);
         public readonly Lazy<IReadOnlyList<Shape>> Vertices = new(() => [.. shape.Vertices().Select(v => v.AsShape())]);
         public readonly Lazy<ShapeGraph?> Graph = new(() => shape.IsEmpty ? null : ShapeGraph.Build(shape.AsShape()));
-        public readonly Dictionary<(ElementKind, int, string), string> Words = [];
+        public readonly Dictionary<(ElementKind, int, string), (string Words, string? Why)> Words = [];
         private readonly Dictionary<ElementKind, Dictionary<Shape, int>> _index = [];
 
         public IReadOnlyList<Shape> Of(ElementKind kind) => kind switch
@@ -60,7 +60,13 @@ public static partial class Measuring
     /// facing up", "round, Ø6 mm", "line, 40 mm", "circle, Ø6 mm", "at (40, 20, 10) mm". Worked out once for the shape and
     /// kept; where Kerf can't measure it, the kind alone and why, never a number that might be wrong.
     /// </summary>
-    public static string ElementWords(ModelShape shape, ElementKind kind, int index, Settings settings)
+    public static string ElementWords(ModelShape shape, ElementKind kind, int index, Settings settings) => Said(shape, kind, index, settings).Words;
+
+    /// <summary>Why an element isn't measured, in Kerf's own words, where it isn't (for the row's help, never its name); else
+    /// null.</summary>
+    public static string? ElementWhyNot(ModelShape shape, ElementKind kind, int index, Settings settings) => Said(shape, kind, index, settings).Why;
+
+    private static (string Words, string? Why) Said(ModelShape shape, ElementKind kind, int index, Settings settings)
     {
         var cache = CacheOf(shape);
         var key = (kind, index, settings.Length.Key);
@@ -69,7 +75,9 @@ public static partial class Measuring
             return said;
         }
 
-        said = Describe(cache, kind, index, settings);
+        said = Core.Values.MeshValue.IsMesh(shape)
+            ? ("a mesh: its faces aren't measured one by one", null) // as Measure says it: a mesh's triangles have no surface
+            : Describe(cache, kind, index, settings);
         cache.Words[key] = said;
         return said;
     }
@@ -86,12 +94,12 @@ public static partial class Measuring
         _ => "vertex",
     };
 
-    private static string Describe(ElementCache cache, ElementKind kind, int index, Settings settings)
+    private static (string Words, string? Why) Describe(ElementCache cache, ElementKind kind, int index, Settings settings)
     {
         var all = cache.Of(kind);
         if (index < 0 || index >= all.Count)
         {
-            return "not on the shape as it is now";
+            return ("not on the shape as it is now", null);
         }
 
         string L(double mm) => Length(settings, mm);
@@ -100,36 +108,40 @@ public static partial class Measuring
             switch (Classify(all[index], kind, index))
             {
                 case Corner c:
-                    return $"at {Point(c.At, settings)}";
+                    return ($"at {Point(c.At, settings)}", null);
                 case Straight s:
-                    return $"line, {L(s.Direction.Length)}{Along(s.Direction)}";
+                    return ($"line, {L(s.Direction.Length)}{Along(s.Direction)}", null);
                 case Round { IsFace: false } r:
                 {
                     var length = r.Shape.As<Edge>().Length;
                     var whole = Math.Abs(length / r.Radius - 2 * Math.PI) < 1e-6;
-                    return whole ? $"circle, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}"
-                        : $"arc, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}, {L(length)} long";
+                    return (whole ? $"circle, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}"
+                        : $"arc, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}, {L(length)} long", null);
                 }
 
                 case Round r:
-                    return $"round, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}";
+                    return ($"round, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}", null);
                 case Flat f:
                 {
+                    // Its outline's sides where it's four at right angles, else its area; and its holes, as Measure's title
+                    // says them.
                     var face = f.Shape.As<Face>();
                     var size = Outline(face, settings) is { Label: "Size" } outline ? string.Join(" × ", outline.Figures.Select(x => x.Text)) : Area(settings, face.Area);
-                    return $"flat, {size}{Facing(f.Normal)}";
+                    var holes = face.InnerWires().Count;
+                    return ($"flat, {size}{(holes == 0 ? "" : holes == 1 ? ", with a hole" : $", with {holes} holes")}{Facing(f.Normal)}", null);
                 }
 
                 default:
-                    return all[index].TryAs<Edge>(out var edge) ? $"{Plain(edge.GeomType)}, {L(edge.Length)} long"
+                    return (all[index].TryAs<Edge>(out var edge) ? $"{Plain(edge.GeomType)}, {L(edge.Length)} long"
                         : all[index].TryAs<Face>(out var other) ? $"{Plain(other.GeomType)}, {Area(settings, other.Area)}"
-                        : "not measured";
+                        : "not measured", null);
             }
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            // Said as Kerf couldn't measure it: never a number that might be wrong.
-            return $"not measured ({e.Message})";
+            // Said as Kerf couldn't measure it: never a number that might be wrong, and never an exception's text read out;
+            // Kerf's own reason is the row's help, for whoever asks.
+            return ($"not measured: Kerf couldn't measure this {KindName(kind)}", e.Message);
         }
     }
 

@@ -54,7 +54,10 @@ Each step takes a minute or two. Do them in order; the later steps build on the 
    - Press Enter: expect the picks said.
    - Press Esc: expect "Keyboard pointer away".
 8. **The list of faces, edges and vertices.**
-   - Press Shift+K: expect the list named "The faces, edges and vertices", its first face read, and its position.
+   - Press Shift+K: expect the list named "The faces, edges and vertices" and its first face read. Each row ends with its
+     place among its heading's rows, such as "face 0: flat, 40 mm × 30 mm, facing up, 1 of 6". Swarf puts it in the row's
+     name, as a list Swarf draws itself isn't told its rows' places. Faces, edges and vertices are numbered from 0, as Kerf
+     numbers them, so face 0 is the first of 6.
    - Press Down: expect each row read once.
    - Press Right on a face: expect it read as expanded, then press Down: expect its edges read.
    - Press Enter: expect "1 … picked".
@@ -63,7 +66,8 @@ Each step takes a minute or two. Do them in order; the later steps build on the 
 9. **Choose a Fillet's edges without the mouse.**
    - Add a Fillet from the palette (Ctrl+K, "Fillet", Enter): expect the question to choose its edges.
    - Press Shift+K, go to Edges, press Right, then Enter on an edge: expect it chosen.
-   - Press Esc to close the list, then Esc and Enter: expect the rule kept and the fillet's result said.
+   - Press Esc to close the list. The keyboard pointer is away now, so press only Enter: expect the rule kept and the
+     fillet's result said.
 10. **The palette and the menu.**
     - Press Ctrl+K and type "fit": expect each result read as you move through them with Up and Down. Press Esc.
     - Press Shift+F10 in the view: expect the menu, each entry read with its key. Press Esc.

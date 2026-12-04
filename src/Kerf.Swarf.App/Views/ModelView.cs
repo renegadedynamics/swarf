@@ -461,7 +461,7 @@ public sealed partial class ModelView : UserControl
         // plane, PlaneClicked, while one is drawn); choosing for a selector's (Choose: each click adds or takes away, and
         // what isn't on the selector's shape is refused, saying why); otherwise it picks, and what's picked is measured
         // (ViewMeasures). Sketch mode and choosing never overlap: each ends the other on entering.
-        Session.Picked += OnPicked;
+        Session.Picked += (pick, modifiers) => OnPicked(pick, modifiers);
         // The status line says the roll as it changes, and only then (an orbit changes the camera every frame).
         Session.CameraChanged += () =>
         {
@@ -711,7 +711,7 @@ public sealed partial class ModelView : UserControl
     /// What a pick does, however it came (a click, a box's single pick, the list under the pointer, a click by a key, the
     /// list of faces, edges and vertices): the one handler, so every way in reaches the same state.
     /// </summary>
-    private void OnPicked(PickResult pick, Modifiers modifiers)
+    private void OnPicked(PickResult pick, Modifiers modifiers, bool byClick = true)
     {
         // Sketch mode's Model edge (F11b): an edge of the model behind the sketch, or a face for each edge round its
         // outside. Through the sketch's own faces, which lie on the face it is drawn on and may be nearer the eye: the
@@ -761,7 +761,17 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        Clicked(pick);
+        // Where on the face the click was, for Hole here; a pick made some other way (the list of faces, edges and vertices)
+        // was no click, so where it was is forgotten, as after a box (Hole here then goes to the face's centre).
+        if (byClick)
+        {
+            Clicked(pick);
+        }
+        else
+        {
+            _clicked = null;
+        }
+
         _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
     }
 
@@ -769,7 +779,7 @@ public sealed partial class ModelView : UserControl
     /// picks or takes it away as a Shift+click would (<paramref name="adding"/>: Space there), through the view's one pick
     /// handler: choosing, Model edge, several shapes shown and the picks all as a click.</summary>
     public void PickElement(ElementRef element, bool adding) =>
-        OnPicked(new PickResult(new Hit(element, ElementPoint(element), 0, 0, true), []), adding ? Modifiers.Shift : Modifiers.None);
+        OnPicked(new PickResult(new Hit(element, ElementPoint(element), 0, 0, true), []), adding ? Modifiers.Shift : Modifiers.None, byClick: false);
 
     // The shape shown that an element picked in the view is on: the one shown, where the element is that node's (C17);
     // null for anything else (a shape shown among others), which a choice then reads from what the graph gives.
@@ -1481,6 +1491,12 @@ public sealed partial class ModelView : UserControl
         // light up under the pointer when edges are wanted. The maker's own filter is kept for afterwards.
         var choosing = _store.State.Choosing;
         Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
+        // The list of faces, edges and vertices lists only what can be picked now: built again when that changes.
+        if (Elements is { IsVisible: true } list && list.BuiltFor != Session.Filter)
+        {
+            list.Refresh();
+        }
+
         _filter.IsEnabled = choosing is null;
         // Disabled, it says why (C26); enabled, its tooltip is its help.
         AutomationProperties.SetHelpText(_filter, choosing is null ? "What hovering and picking find (the selection filter)"

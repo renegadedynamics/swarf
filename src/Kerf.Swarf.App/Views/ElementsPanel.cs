@@ -134,10 +134,12 @@ public sealed class ElementsPanel : UserControl
         }
 
         IsVisible = true;
-        // To start with, the faces open (most picks are faces), of the first body where a part has several.
+        // To start with, the first kind the selection filter lets be picked open (the faces, as most picks are faces, unless
+        // only edges or vertices are picked now), of the first body where a part has several.
+        var first = Plural(Kinds().FirstOrDefault());
         foreach (var (id, _, _) in Items())
         {
-            _open.UnionWith([$"kind:faces:{id}:-1", $"body:{id}:0", $"kind:faces:{id}:0"]);
+            _open.UnionWith([$"kind:{first}:{id}:-1", $"body:{id}:0", $"kind:{first}:{id}:0"]);
         }
 
         Refresh();
@@ -154,9 +156,22 @@ public sealed class ElementsPanel : UserControl
     public void Close()
     {
         IsVisible = false;
+        // The element the list lit let go, and what's under the pointer (the mouse's, or the keyboard pointer's) found again.
         _view.Session.HoverOn(null);
+        _view.Session.FindHoverAgain();
         _view.FocusTheView();
     }
+
+    /// <summary>The selection filter the list was built for: built again when it changes (choosing begins or ends).</summary>
+    public ElementKinds BuiltFor { get; private set; } = ElementKinds.All;
+
+    // The kinds the selection filter lets be picked now, in the list's order: only those are listed, so Enter on a row is
+    // exactly a click on it.
+    private IEnumerable<ElementKind> Kinds() =>
+        new[] { (ElementKind.Face, ElementKinds.Faces), (ElementKind.Edge, ElementKinds.Edges), (ElementKind.Vertex, ElementKinds.Vertices) }
+            .Where(k => _view.Session.Filter.HasFlag(k.Item2)).Select(k => k.Item1);
+
+    private static string Plural(ElementKind kind) => kind switch { ElementKind.Face => "faces", ElementKind.Edge => "edges", _ => "vertices" };
 
     /// <summary>The view showed something else: the list built again for it, keeping the row the focus was on where that
     /// still is, by what it stands for.</summary>
@@ -168,7 +183,9 @@ public sealed class ElementsPanel : UserControl
         }
 
         var key = Current >= 0 && Current < _entries.Count ? _entries[Current].Key : null;
+        BuiltFor = _view.Session.Filter;
         _entries = Build();
+        _places = Places(_entries);
         _items.ItemsSource = _entries;
         var again = key is null ? -1 : _entries.ToList().FindIndex(e => e.Key == key);
         _current = Math.Clamp(again >= 0 ? again : _current, 0, Math.Max(0, _entries.Count - 1));
@@ -263,7 +280,7 @@ public sealed class ElementsPanel : UserControl
     // element's neighbours.
     private void Kinds(List<Entry> rows, string id, ModelShape shape, int body, int depth, string find)
     {
-        foreach (var (kind, plural) in new[] { (ElementKind.Face, "faces"), (ElementKind.Edge, "edges"), (ElementKind.Vertex, "vertices") })
+        foreach (var (kind, plural) in Kinds().Select(k => (k, Plural(k))))
         {
             var all = OfBody(shape, kind, body);
             var kindKey = $"kind:{plural}:{id}:{body}";
@@ -288,7 +305,10 @@ public sealed class ElementsPanel : UserControl
                 rows.Add(new Entry(elementKey, EntryKind.Element, depth + 1, "", element, neighbours));
                 if (neighbours)
                 {
-                    rows.AddRange(Measuring.Neighbours(shape, id, kind, i).Select(n => new Entry($"{elementKey}>{n}", EntryKind.Neighbour, depth + 2, "", n, null)));
+                    // Only those the filter lets be picked, as Enter on one picks it.
+                    var allowed = Kinds().ToHashSet();
+                    rows.AddRange(Measuring.Neighbours(shape, id, kind, i).Where(n => allowed.Contains(n.Kind))
+                                           .Select(n => new Entry($"{elementKey}>{n}", EntryKind.Neighbour, depth + 2, "", n, null)));
                 }
             }
         }
@@ -359,6 +379,9 @@ public sealed class ElementsPanel : UserControl
         var words = Words(entry);
         ((TextBlock)row.Child!).Text = (entry.Open is { } open ? open ? "▾ " : "▸ " : "") + words;
         row.Words(words);
+        // Kerf's own reason, where an element isn't measured: the row's help, for whoever asks, never its name.
+        Avalonia.Automation.AutomationProperties.SetHelpText(row, entry.Element is { } el && _view.ShapeOfItem(el.Item) is { } shape
+            ? Measuring.ElementWhyNot(shape, el.Kind, el.Index, _store.State.Graph.Settings) : null);
         row.Choose = () => Go(entry);
         row.Invoke = () => Act(entry, adding: false);
         row.Fold = entry.Open is null ? null : () => FoldAt(entry, !(entry.Open ?? false));
@@ -367,7 +390,9 @@ public sealed class ElementsPanel : UserControl
         row.Token(Border.BackgroundProperty, selected ? Tokens.Hover : Tokens.Surface);
     }
 
-    // A row in words: an element's measured words, said picked where it is; a neighbour's the same; a heading's label.
+    // A row in words: an element's measured words; whether it's picked, peeled or cut away by the section (a click can't
+    // reach those, but the list can, so it says so: nothing is picked unseen); and its place among its heading's rows
+    // ("3 of 24"), as a screen reader isn't told a drawn list's places. A heading's label.
     private string Words(Entry entry)
     {
         if (entry.Element is not { } e)
@@ -376,7 +401,52 @@ public sealed class ElementsPanel : UserControl
         }
 
         var words = _view.WordsOf(e) ?? $"{Measuring.KindName(e.Kind)} {e.Index}";
-        return _store.State.Picked.Contains(e) ? $"{words}, picked" : words;
+        var session = _view.Session;
+        var notes = new[]
+        {
+            _store.State.Picked.Contains(e) ? "picked" : null,
+            e.Kind == ElementKind.Face && session.Peeled.Contains(e) ? "peeled" : null,
+            session.CutAway(e) ? "cut away by the section" : null,
+        }.OfType<string>();
+        var place = _places.TryGetValue(entry.Key, out var at) ? $", {at.Place} of {at.Of}" : "";
+        return string.Join(", ", [words, .. notes]) + place;
+    }
+
+    // Each element's and neighbour's place among the rows of its heading (or its element), by key: counted once a build.
+    private Dictionary<string, (int Place, int Of)> _places = [];
+
+    private static Dictionary<string, (int Place, int Of)> Places(IReadOnlyList<Entry> rows)
+    {
+        var places = new Dictionary<string, (int, int)>();
+        var i = 0;
+        while (i < rows.Count)
+        {
+            if (rows[i].Element is null || places.ContainsKey(rows[i].Key))
+            {
+                i++;
+                continue;
+            }
+
+            // The run of rows at this depth under the same row above: from here to the first row shallower than it.
+            var depth = rows[i].Depth;
+            var siblings = new List<int>();
+            for (var j = i; j < rows.Count && rows[j].Depth >= depth; j++)
+            {
+                if (rows[j].Depth == depth && rows[j].Element is not null)
+                {
+                    siblings.Add(j);
+                }
+            }
+
+            foreach (var (j, n) in siblings.Select((j, n) => (j, n)))
+            {
+                places[rows[j].Key] = (n + 1, siblings.Count);
+            }
+
+            i++;
+        }
+
+        return places;
     }
 
     // ----- Moving, folding and picking

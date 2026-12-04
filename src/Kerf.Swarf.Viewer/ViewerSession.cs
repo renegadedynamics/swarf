@@ -1065,6 +1065,16 @@ public sealed partial class ViewerSession
         return result;
     }
 
+    /// <summary>Whether an element lies wholly beyond the section (cut away), so a click can't reach it: what a host's list
+    /// says beside it. False with no section, or where any of it is kept.</summary>
+    public bool CutAway(ElementRef e) =>
+        (_section is not null || _sectionBox is not null) && _scene.Find(e.Item) is { } item && e.Index >= 0 && e.Index < item.Count(e.Kind) &&
+        item.BoundsOf(e.Kind, e.Index).Moved(_scene.OffsetOf(e.Item)).Corners().All(p => !Kept(p));
+
+    /// <summary>What's under the pointer found again where it is (a host's list put away, which had lit an element of its
+    /// own): as after the scene or the camera changed under a still pointer.</summary>
+    public void FindHoverAgain() => RefreshHover();
+
     private bool Kept(Vector3 p) => (_section is not { } plane || plane.Keeps(p)) && (_sectionBox is not { } box || box.Planes.All(f => f.Keeps(p)));
 
     private static bool SegmentMeetsBox(Vector2 a, Vector2 b, PixelRect r)

@@ -83,9 +83,41 @@ public sealed class ElementWordsTests
         var rim = Index(drilled.Edges(), e => e.GeomType == GeomType.Circle);
         Assert.Equal("circle, Ø12 mm", Measuring.ElementWords(drilled, ElementKind.Edge, rim, Mm));
         Assert.StartsWith("circle, Ø0.47", Measuring.ElementWords(drilled, ElementKind.Edge, rim, Inch), StringComparison.Ordinal);
-        // The top face, with its hole: its outline isn't four sides, so its area.
+        // The top face, with the hole through it: its outline's four sides, and its hole, as Measure's title says it.
         var top = Index(drilled.Faces(), f => f.Center().Z > 9.9);
-        Assert.StartsWith("flat, ", Measuring.ElementWords(drilled, ElementKind.Face, top, Mm), StringComparison.Ordinal);
-        Assert.EndsWith(", facing up", Measuring.ElementWords(drilled, ElementKind.Face, top, Mm), StringComparison.Ordinal);
+        Assert.Equal("flat, 40 mm × 30 mm, with a hole, facing up", Measuring.ElementWords(drilled, ElementKind.Face, top, Mm));
+        Part twice = new Box(40, 30, 20) - new Cylinder(3, 40).Moved(new Location(new Vector3D(-10, 0, 0))) - new Cylinder(3, 40).Moved(new Location(new Vector3D(10, 0, 0)));
+        var both = Index(twice.Faces(), f => f.Center().Z > 9.9);
+        Assert.Equal("flat, 40 mm × 30 mm, with 2 holes, facing up", Measuring.ElementWords(twice, ElementKind.Face, both, Mm));
+    }
+
+    [Fact]
+    public void Each_way_a_flat_face_faces_is_said_by_its_axis()
+    {
+        string Facing(Func<Point3D, bool> which) => Measuring.ElementWords(Block, ElementKind.Face, Index(Block.Faces(), f => which(f.Center())), Mm);
+        Assert.EndsWith("facing up", Facing(p => p.Z > 9.9), StringComparison.Ordinal);
+        Assert.EndsWith("facing down", Facing(p => p.Z < -9.9), StringComparison.Ordinal);
+        Assert.EndsWith("facing +X", Facing(p => p.X > 19.9), StringComparison.Ordinal);
+        Assert.EndsWith("facing \u2212X", Facing(p => p.X < -19.9), StringComparison.Ordinal);
+        Assert.EndsWith("facing +Y", Facing(p => p.Y > 14.9), StringComparison.Ordinal);
+        Assert.EndsWith("facing \u2212Y", Facing(p => p.Y < -14.9), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Part_of_a_circle_is_said_an_arc_with_its_length()
+    {
+        // Half a cylinder: its round edges are half circles, Ø12 mm, π × 6 long.
+        Part half = new Cylinder(6, 10) - new Box(20, 20, 20).Moved(new Location(new Vector3D(10, 0, 0)));
+        var arc = Index(half.Edges(), e => e.GeomType == GeomType.Circle);
+        Assert.Equal("arc, \u00d812 mm, 18.8496 mm long", Measuring.ElementWords(half, ElementKind.Edge, arc, Mm));
+    }
+
+    [Fact]
+    public void A_meshs_elements_are_said_as_Measure_says_them_never_with_an_exceptions_text()
+    {
+        var triangles = new Kerf.Swarf.Core.Imports.Triangles([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2]);
+        var mesh = new MeshValue(triangles, Block.Faces()[0], Kerf.Swarf.Core.Imports.MeshHealth.Of(triangles, "mm", TestContext.Current.CancellationToken));
+        Assert.Equal("a mesh: its faces aren't measured one by one", Measuring.ElementWords(mesh.Shown, ElementKind.Face, 0, Mm));
+        Assert.Null(Measuring.ElementWhyNot(mesh.Shown, ElementKind.Face, 0, Mm));
     }
 }
