@@ -53,6 +53,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// node's From, D3 of docs/format-4.md), and nothing says it is missing.</summary>
     public bool Optional { get; init; }
 
+    /// <summary>For one that is <see cref="Optional"/>: what leaving it out means, in words that stand where a default is
+    /// shown (the guide's reference): "not given: millimetres, warned". Null where nothing more is said.</summary>
+    public string? NotGiven { get; init; }
+
     /// <summary>Whether it takes several things by reference, in order (<see cref="Graphs.ArgumentList"/>): a sketch's pattern's
     /// or offset's geometry (C20). Only such a parameter may be given a list.</summary>
     public bool TakesSeveral { get; init; }

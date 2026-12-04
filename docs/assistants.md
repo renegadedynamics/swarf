@@ -58,7 +58,7 @@ and undoable:
   large; the largest that fits is 1.8 mm"). An assistant is told what's wrong; it never guesses from silence.
 - **Seeing:** a picture of a row's result, drawn by Kerf's own renderer (no window needed), from a named view
   (isometric, top, front, right) with any selection marked; and measurements (volume, area, size, counts).
-- **Files:** open, save, export (C#, STL, 3MF, STEP, SVG, DXF) and import (STEP, STL, SVG, DXF: the `import` tool, `swarf import`), only at paths the caller gives; an import reads only the file named, an ordinary file of a kind Swarf imports (C28); an STL's unit is the `units` argument (`--units`), read as millimetres with a warning where it isn't given.
+- **Files:** open, save, export (C#, STL, 3MF, STEP, SVG, DXF) and import (STEP, STL, SVG, DXF: the `import` tool, `swarf import`), only at paths the caller gives; an import reads only the file named, an ordinary file of a kind Swarf imports (C28); an STL's unit is the `units` argument (`--units`), the maker's answer: an assistant asks and never guesses, as a unit given is warned of by nothing. Without it the mesh is read as millimetres and warned.
 
 Names are how an assistant refers to rows, as a maker does (C7). Where a row has none, its label ("row 6, body 2")
 works too.

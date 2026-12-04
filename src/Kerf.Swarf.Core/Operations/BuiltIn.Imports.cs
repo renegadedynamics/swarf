@@ -215,9 +215,11 @@ public static partial class BuiltIn
             // asks every time, C28) is the maker's, Millimetres included, and not warned of. A file can tell the two apart.
             Default = null,
             Optional = true,
+            NotGiven = "not given: millimetres, warned",
             Documentation = "The unit an STL's numbers are in. STL says none, so Import… asks every time; not given (an import where no one " +
-                            "could be asked, without units), it is read as millimetres and warned of. Its " +
-                            "size is shown, so a part 25.4 times too small was made in inches. A 3MF says its own unit, which is used.",
+                            "could be asked, without units), it is read as millimetres and warned of. A unit given is taken as the maker's " +
+                            "and nothing warns of it, so whoever gives one asks the maker and never guesses it from the part's size. A 3MF " +
+                            "says its own unit, which is used.",
         };
 
     private static Operation ImportMesh() => new()
@@ -238,7 +240,7 @@ public static partial class BuiltIn
             ? ThreeMfCode(file)
             : e.Literal("unit") is ChoiceValue { Choice: var unit }
                 ? $"ImportedStl({e["file"]}, units: {Results.String(unit)})"
-                : $"ImportedStl({e["file"]})",
+                : $"ImportedStl({e["file"]}, name: {Results.String((e.Literal("file") as FileValue)?.Name ?? "the STL")})",
     };
 
     /// <summary>
@@ -582,10 +584,11 @@ public static partial class BuiltIn
 
             /// <summary>
             /// An STL file's triangles as a mesh (Swarf's Import mesh), in the unit given: mm, cm, m or in. STL says none, so
-            /// without one it is read as millimetres, and Swarf's warning is kept, as Swarf gives it. Kerf scales the numbers
-            /// as it reads them, so the mesh's precision is worked out from the numbers in millimetres, as Swarf's are.
+            /// without one it is read as millimetres, and Swarf's warning is kept in Swarf's words, with the file's name and
+            /// its size as read. Kerf scales the numbers as it reads them, so the mesh's precision is worked out from the
+            /// numbers in millimetres, as Swarf's are.
             /// </summary>
-            private static SwarfMesh ImportedStl(byte[] file, string? units = null)
+            private static SwarfMesh ImportedStl(byte[] file, string? units = null, string name = "the STL")
             {
                 var unit = units switch
                 {
@@ -598,7 +601,20 @@ public static partial class BuiltIn
                 var face = Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream(file), unit)).Value.SingleFace();
                 if (units is null)
                 {
-                    Warned.Add("swarf.mesh-unit-assumed", "STL has no unit; it is read as millimetres. Give `units` to be sure.");
+                    // Its size as Swarf says it: the extent of the triangles shown, each axis's.
+                    var shown = Kerf.Swarf.Core.Export.SolidMesh.Triangulated((Kerf.Topology.Shape)face);
+                    var (lo, hi) = (new[] { double.MaxValue, double.MaxValue, double.MaxValue }, new[] { double.MinValue, double.MinValue, double.MinValue });
+                    foreach (var f in shown.Faces)
+                    {
+                        var p = f.Positions.ToArray();
+                        for (var i = 0; i < p.Length; i++)
+                        {
+                            (lo[i % 3], hi[i % 3]) = (Math.Min(lo[i % 3], p[i]), Math.Max(hi[i % 3], p[i]));
+                        }
+                    }
+
+                    Warned.Add("swarf.mesh-unit-assumed", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"STL has no unit; {name} is read as millimetres ({hi[0] - lo[0]:0.###} × {hi[1] - lo[1]:0.###} × {hi[2] - lo[2]:0.###} mm). Give `units` to be sure."));
                 }
 
                 return new SwarfMesh(face, null, null);
