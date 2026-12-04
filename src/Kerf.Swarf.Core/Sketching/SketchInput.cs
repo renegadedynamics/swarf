@@ -204,7 +204,7 @@ public sealed partial class SketchInput
 
         /// <summary>A failed solve in Swarf's words, where Kerf names what holds a copy (<see cref="SketchDerived.Explained"/>):
         /// the sketch's error in place of Kerf's own words, which stay as its detail.</summary>
-        public Notice? Failed { get; init; }
+        public SketchDerived.Trouble? Failed { get; init; }
     }
 
     /// <summary>
@@ -258,7 +258,7 @@ public sealed partial class SketchInput
             {
                 Solves = first.Solves + solved.Solves - 1, Unfinished = first.Unfinished, Derived = solved.Shapes,
                 DerivedRefused = solved.Refused is { } t2 ? new Refusal(at!.Value, t2.Words + ".") { Code = t2.Code } : null,
-                Failed = solved.Failed is { } f ? new Notice(f.Code, f.Words + ".") { Where = [.. f.Geometry.Select(Explain.Sketch)] } : null,
+                Failed = solved.Failed,
             };
         }
         catch (HeldGone gone)

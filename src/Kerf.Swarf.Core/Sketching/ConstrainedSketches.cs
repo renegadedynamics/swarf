@@ -92,9 +92,9 @@ public static class ConstrainedSketches
             // the pattern's can't move and what to do; Kerf's stay as the detail.
             if (followed.Failed is { } words)
             {
-                failed = new ErrorValue(words.Code, words.Message)
+                failed = new ErrorValue(words.Code, words.Words + ".")
                 {
-                    Detail = failed.Detail ?? failed.Message, Where = words.Where, KerfCodes = [words.Code],
+                    Detail = failed.Detail ?? failed.Message, Where = [.. words.Geometry.Select(Explain.Sketch)], KerfCodes = [words.Code],
                     Try = words.Code == SketchCodes.Degenerate.Value
                         ? "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger."
                         : "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve.",
