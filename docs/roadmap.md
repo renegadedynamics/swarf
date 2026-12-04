@@ -141,7 +141,7 @@ filters, box selection (Shift and drag: left to right wholly inside, right to le
 in its colour, section planes across X, Y or Z with filled, hatched caps and a handle to drag, hidden edges dashed,
 and peeling, isolating and showing all (H, I, A). Hidden edges come from the GPU's depth test, not Kerf's hidden-line
 removal, so they keep up while orbiting; Kerf's can come for drawings. Section boxes, focus and exploded views came on 19 November 2026 (picking-and-seeing.md), for the bodies of a list or
-group shown together. Not yet: exploding the solids within one result, which waits for assemblies (0.3.0): one item
+group shown together. Not yet: exploding the solids within one result, which waits for assemblies (soon after 1.0): one item
 for each solid would break C17's "an index picked is Kerf's index", which selectors depend on.*
 
 - The list of everything under the cursor, selection filters and box selection.
@@ -898,7 +898,7 @@ Beside it, in the lanes it leaves free:
   its summary, out of date after an edit. Pairs are judged first by their boxes grown by the least gap; at most 100
   exact intersections and 500 distances a run, the rest said by name; a pair Kerf fails on is said, never clear; a mesh
   is checked on its triangles and said so. `swarf fit-check` and the assistants' `fit_check` say the same, and read
-  only. *Not yet:* whether parts can be put together (a path in), joints and motion (assemblies, 0.3.0), a guide picture.
+  only. *Not yet:* whether parts can be put together (a path in), joints and motion (assemblies, soon after 1.0), a guide picture.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
   operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
   conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
@@ -1059,8 +1059,7 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   (`site/src/content/docs/coming-from/`), a page each for Fusion, Onshape, SOLIDWORKS and FreeCAD and one for Tinkercad and
   Shapr3D, each linking to its key set and navigation preset rather than repeating them; the FreeCAD page maps its common
   two-key sequences to Swarf's keys (C15, D4). Other programs' menus are named only where their own help confirms them.
-  *Not yet:* Blender and Plasticity; the link to What Swarf isn't (yet), a TODO in each page's source until the website
-  has it.
+  *Not yet:* Blender and Plasticity. Each page links to What Swarf isn't (yet) since `docs/website` (4 December 2026).
 - **STEP export guides** for Fusion, Onshape, SOLIDWORKS and FreeCAD: how to bring a part across as STEP, saying plainly
   that its history doesn't come with it. *Written* (4 December 2026, `docs/coming-from`): one how-to page,
   **Bring a part across as STEP** (`how-to/bring-a-part-across-as-step.md`), a section for each program and one for
@@ -1080,7 +1079,19 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
 - **Sample models**, among them a **Gridfinity bin generator**, beside the examples Swarf ships.
 - **The website**, built on the guide's site: a landing page, downloads, an examples gallery, the Coming from… pages, the
   STEP export guides, and **What Swarf isn't (yet)**: 2D drawings, assemblies and relief from an image, each with why
-  and when. Built now, published when GitHub returns (the web app's publishing is under Later; the guide's under phase 4).
+  and when. Built now, published with the first full release after GitHub returns, as `guide.yml` publishes only on a
+  release tag (the web app's publishing is under Later; the guide's under phase 4).
+  *Built* (4 December 2026, `docs/website`), on the guide's site and published with it: the landing page (the site's
+  index: what Swarf is and who it's for in vision.md's words, three pictures and how they're made, links to downloads,
+  the guide and the Coming from… pages); **Download** (`download/`: an overview with the command line, and a page each
+  for Windows, macOS, Linux and the web app, linking to Installing Swarf rather than repeating it, with no link to a
+  file that may not exist; macOS releases signed and notarised, a release candidate perhaps not, Windows unsigned until
+  1.0); **Examples** (`about/examples`: the five examples Swarf ships, each
+  pictured by the guide's own scenes); and **What Swarf isn't (yet)** (`about/what-swarf-isnt-yet`: 2D drawings,
+  assemblies, relief from an image and a screen reader in the browser, each with why and when, then what is planned
+  before 1.0, after it, and not at all). Every picture is the guide's: a scene photographed by `npm run screens` in
+  headless Chrome, so none is committed. *Not yet:* the Gridfinity bin and other sample models for the gallery; the
+  pages' translation (C31, before 1.0).
 - **Report a problem** (C23): one entry builds a zip (the document, the fault log, the versions), shows what it holds,
   opens the mail program on a message to swarf@renegadedynamics.co.uk with its subject and body filled in, and opens the
   zip's folder to attach by hand; the browser downloads the zip. Nothing is sent without the maker. The guide's
@@ -1136,7 +1147,11 @@ Linux package and the public web app (the certificates and the tags are the owne
 A printer's fit profile; parameters as a customiser, then a page to share one; deeper selectors and their repair;
 text on curved faces; splitting with connectors; a shared library of functions; variable fillets and per-face shells;
 variants; colour by body in 3MF; checks an assistant can assert; curated hardware; laser basics. Assemblies
-([assemblies.md](assemblies.md)) follow once one part is right.
+([assemblies.md](assemblies.md)) follow once one part is right. 2D drawings (a part's views, dimensions and tolerances
+for a workshop). Screen readers in the browser (C15's Pick by keys entry). The last three *settled*, owner, 4 December
+2026: assemblies soon after 1.0, once one part is right; drawings and the browser's screen readers after 1.0, listed
+here rather than under Later, as the owner's "after 1.0" puts them in the next step of work, not an open one. Sheet
+metal is in no list: neither planned nor ruled out.
 
 **Relief from an image** (owner, 1 December 2026, E2: approved as proposed, *not before 1.0*). A picture made into a
 relief on a flat face or a sketch's plane: a base thickness, a relief depth, dark is high or light is high, a
@@ -1198,5 +1213,5 @@ part. Each is closed where the table says.
   (still being worked out, failed, or a sketch as a mesh) says why. STEP takes a sketch's faces too.
 - A 3D mouse on Windows and macOS, once the owner has read the spike's write-up and the vendor's terms (on Linux it
   comes before 1.0, in keys 3).
-- Assemblies: the big feature for 0.3.0, planned in [assemblies.md](assemblies.md), with a 3D joint solver asked of
-  Kerf (request 13).
+- Assemblies: soon after 1.0, once one part is right (*settled*, owner, 4 December 2026; they had been 0.3.0's big
+  feature), planned in [assemblies.md](assemblies.md), with a 3D joint solver asked of Kerf (request 13).

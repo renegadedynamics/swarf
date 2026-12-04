@@ -112,7 +112,7 @@ Recommendations for the owner:
 - Picks sent back to the program, or turned into selector code in the editor: a later step, once makers use it.
 - Live re-running on save (`dotnet watch` already does this for a file-based program).
 - Colours and transparency set from code; measuring. Both are small once the rest is in.
-- Assemblies (0.3.0): a scene could carry each part's placement later, for an assembly shown from code.
+- Assemblies (soon after 1.0): a scene could carry each part's placement later, for an assembly shown from code.
 
 ## The order of work
 

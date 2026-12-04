@@ -75,7 +75,7 @@ and nut traps ([holes for screws](/swarf/how-to/make-holes-for-screws/)). Onshap
 
 ## What Swarf doesn't do
 
-<!-- TODO: link "What Swarf isn't (yet)" here once the website's page exists. -->
+[What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
 Swarf makes single parts for making. Several things Onshape does, it doesn't:
 

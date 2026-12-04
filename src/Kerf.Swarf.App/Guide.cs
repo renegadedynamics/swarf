@@ -11,6 +11,11 @@ public static class Guide
     /// <summary>The published guide, on GitHub Pages; the desktop app serves its own copy under the same path.</summary>
     public const string Site = "https://renegadedynamics.github.io/swarf/";
 
+    /// <summary>Where the guide starts for someone already in Swarf, relative to the guide: the window. The site's
+    /// front page is the website's landing page, written for someone who hasn't got Swarf yet (owner, 4 December
+    /// 2026), so F1, Read the guide and About's button open this instead.</summary>
+    public const string Start = "start/the-window/";
+
     /// <summary>An operation's reference page, relative to the guide: reference/operations/features/op-fillet/.</summary>
     public static string OperationPage(Operation op) => $"reference/operations/{Slug(op.Category)}/{Slug(op.Id)}/";
 

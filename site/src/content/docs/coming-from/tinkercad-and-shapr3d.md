@@ -64,7 +64,7 @@ can't slide into another shape when you change a size later
 
 ## What Swarf doesn't do
 
-<!-- TODO: link "What Swarf isn't (yet)" here once the website's page exists. -->
+[What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
 - **Dropping shapes and dragging them** as Tinkercad starts a part. Swarf starts from the palette and from sketches.
 - **Assemblies**, and **2D drawings** for a workshop. Parts can be placed against each other and checked for fit, but
