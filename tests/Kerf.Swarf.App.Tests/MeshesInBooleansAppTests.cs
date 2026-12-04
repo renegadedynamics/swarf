@@ -9,6 +9,7 @@ using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Tests;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -19,6 +20,7 @@ namespace Kerf.Swarf.App.Tests;
 /// turned round beside it, never a bare figure; and, asked for with <c>SWARF_MESH_COST=1</c>, what a 100,000-triangle STL
 /// cut by a box costs through the store, the app's thread kept free.
 /// </summary>
+[RunsLong(90, "asked for with SWARF_MESH_COST=1 only: a 100,000-triangle STL imported, made a solid and cut three times through the store")]
 public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -221,6 +223,25 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
         await store.Idle.WaitAsync(TimeSpan.FromMinutes(5), Token);
         output.WriteLine($"An edit 2 s into a cut, then another: done {(clock.Elapsed - stopping).TotalSeconds:0.0} s after the second; the app's thread kept at most {longest.TotalMilliseconds:0} ms");
         Assert.IsType<PartValue>(store.State.ResultOf(cut.Id));
+
+        // How soon a cut stops when asked: the evaluator's run cancelled 2 s into it (the mesh's solid kept, so the Boolean).
+        using var stop = new CancellationTokenSource();
+        var evaluator = new Evaluator();
+        var graph = Graph.Of(mesh, box.WithArgument("length", Mm(7)), cut);
+        await evaluator.Evaluate(Graph.Of(mesh), Token);
+        var run = evaluator.Evaluate(graph, stop.Token);
+        await Task.Delay(2000, Token);
+        clock.Restart();
+        await stop.CancelAsync();
+        try
+        {
+            await run;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        output.WriteLine($"A cut asked to stop 2 s in: stopped {clock.Elapsed.TotalSeconds:0.0} s later");
         queue.CompleteAdding();
         Assert.True(longest < TimeSpan.FromSeconds(1), $"the app's thread was kept {longest.TotalMilliseconds:0} ms");
     }

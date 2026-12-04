@@ -127,7 +127,8 @@ public sealed class MeshesBesideSolidsTests
             Encoding.ASCII.GetString(Tetrahedron()).Replace("facet normal 0 0 0\r\nouter loop\r\nvertex 0 0 0\r\nvertex 0 10 0\r\nvertex 10 0 0\r\nendloop\r\nendfacet\r\n", "", StringComparison.Ordinal)))))).WithName("lid");
         var box = Node.Create("part.box", Registry.Default.Find("part.box")!.Version).WithName("block");
         var mixed = Graph.Of(Node.Create(Flow.List, Registry.Default.Find(Flow.List)!.Version).WithName("parts").WithBlocks(Block.Of("items", open, box)));
-        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(Commands.Select(await Worked(mixed), mixed.Nodes[0].Id), ShapeFormat.Step, cancellationToken: Token));
+        var worked = Commands.Select(await Worked(mixed), mixed.Nodes[0].Id);
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(worked, ShapeFormat.Step, cancellationToken: Token));
         Assert.Equal("swarf.mesh-open", refused.Code);
         Assert.Contains("A STEP file can't take the mesh \"lid\" (open.stl) as a solid: it isn't closed", refused.Message, StringComparison.Ordinal);
         Assert.StartsWith("Leave that node out of the export, or mend the mesh.", refused.Try, StringComparison.Ordinal);

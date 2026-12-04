@@ -490,10 +490,17 @@ public static class ShapeExport
             }
         }
 
+        if (target.Shape is Part whole)
+        {
+            // The whole shape (its sketches too, where a list holds some) with the meshes' solids beside it; or, where bodies
+            // were left out or are turned, the bodies alone, as without a mesh.
+            List<ExportBody> all = [.. target.Bodies, .. bodies];
+            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Shape = new Part([whole.Shape, .. bodies.Select(b => b.Solid)]) }, format, settings, progress, cancellationToken);
+        }
+
         if (target.Shape is not Sketch)
         {
-            var all = target.Shape is Part ? [.. target.Bodies, .. bodies] : bodies;
-            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Partial = true, Shape = new Part(all.Select(b => b.Solid)) }, format, settings, progress, cancellationToken);
+            return Write(target with { Meshes = [], Notes = notes, Bodies = bodies, Partial = true, Shape = new Part(bodies.Select(b => b.Solid)) }, format, settings, progress, cancellationToken);
         }
 
         // Sketches beside the meshes: both written, as a list of solids and sketches is.
