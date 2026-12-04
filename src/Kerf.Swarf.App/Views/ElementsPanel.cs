@@ -93,7 +93,18 @@ public sealed class ElementsPanel : UserControl
         this.Pane("The list of faces, edges and vertices", AutomationLandmarkType.Region);
         store.Changed += (before, after) =>
         {
-            if (IsVisible && (!ReferenceEquals(before.Picked, after.Picked) || !ReferenceEquals(before.Graph.Settings, after.Graph.Settings)))
+            if (!IsVisible)
+            {
+                return;
+            }
+
+            // A body hidden or shown again: what can be picked changed, so the list is built again; the picks or the unit:
+            // only the rows' words.
+            if (!ReferenceEquals(before.View.HiddenBodies, after.View.HiddenBodies))
+            {
+                Refresh();
+            }
+            else if (!ReferenceEquals(before.Picked, after.Picked) || !ReferenceEquals(before.Graph.Settings, after.Graph.Settings))
             {
                 RefreshRows();
             }

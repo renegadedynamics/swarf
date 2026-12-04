@@ -292,4 +292,50 @@ public sealed class ElementsPanelUiTests(ITestOutputHelper output)
         Assert.InRange(Panel(view).RowsMade, 1, 60);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task With_nothing_shown_the_list_says_so_and_Esc_still_closes_it()
+    {
+        var (window, view) = Open();
+        FocusView(view);
+        await Settle(view);
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        Assert.True(Panel(view).IsVisible);
+        Assert.Empty(Panel(view).Entries);
+        Assert.Equal(-1, Panel(view).Current);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Nothing shown to pick");
+        Panel(view).List.Focus();
+        await Press(window, view, Key.Escape);
+        Assert.False(Panel(view).IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Another_node_shown_builds_the_list_again_and_a_hidden_body_is_left_out()
+    {
+        var (window, view) = Open();
+        var box = Node.Create("part.box", 1, ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4))).WithName("cube");
+        var row = Node.Create("op.pattern-line", 1, ("shape", new NodeReference(box.Id)), ("count", new Literal(new NumberValue(3, Dimension.None))),
+                              ("spacing", Mm(6))).WithName("row");
+        await view.OpenExampleAsync(Graph.Of(box, row), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, box.Id));
+        await Settle(view);
+        FocusView(view);
+        await Press(window, view, Key.K, RawInputModifiers.Shift);
+        Assert.DoesNotContain(Panel(view).Entries, e => e.Kind == ElementsPanel.EntryKind.Body); // one body: no headings for it
+
+        // The pattern shown: three bodies, each a heading.
+        view.Store.Dispatch(s => Commands.Select(s, row.Id));
+        await Settle(view);
+        Assert.Equal(3, Panel(view).Entries.Count(e => e.Kind == ElementsPanel.EntryKind.Body));
+        Assert.All(Panel(view).Entries.Where(e => e.Element is not null), e => Assert.Equal(row.Id.Value, e.Element!.Value.Item));
+
+        // The middle body hidden in the view: it can't be picked, so it isn't listed.
+        var bodies = Bodies.Of(view.Store.State, Shown.For(view.Store.State));
+        view.Store.Dispatch(s => Commands.View(s, v => v with { HiddenBodies = [bodies.Bodies[1].Key] }));
+        await Settle(view);
+        Assert.Equal(2, Panel(view).Entries.Count(e => e.Kind == ElementsPanel.EntryKind.Body));
+        Assert.DoesNotContain(Panel(view).Entries, e => e.Label == bodies.Bodies[1].Name);
+        window.Close();
+    }
 }
