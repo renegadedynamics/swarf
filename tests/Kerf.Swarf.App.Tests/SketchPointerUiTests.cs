@@ -120,6 +120,10 @@ public sealed class SketchPointerUiTests
     public async Task The_arrows_move_over_the_grid_and_Enter_clicks_at_its_exact_point()
     {
         var (window, view) = await Sketch(SketchTool.Line);
+        // The mouse leaves the pointer off the grid: K brings it out there, and the first arrow puts it on the grid.
+        var off = view.Model.Session.Camera.Project(new Vector3(3.37f, 1.21f, 0), view.Model.Session.Width, view.Model.Session.Height)!.Value;
+        view.Model.Session.PointerMove(off.X, off.Y);
+        await Settle(view);
         await Press(window, view, Key.K);
         var step = Assert.NotNull(view.Model.SketchGridStep());
         // A round step of the document's unit, about a key step of the screen at this zoom.
@@ -194,6 +198,8 @@ public sealed class SketchPointerUiTests
     public async Task J_goes_to_the_sketchs_points_and_Enter_there_joins_one_as_the_mouses_click_does()
     {
         var (window, view) = await Sketch(SketchTool.Line);
+        var heard = new List<string>();
+        view.Announcer.Announced += (words, _) => heard.Add(words);
         await Press(window, view, Key.K);
         var seen = new List<Point2D>();
         for (var i = 0; i < 3; i++)
@@ -201,6 +207,10 @@ public sealed class SketchPointerUiTests
             await Press(window, view, Key.J);
             seen.Add(view.Model.SketchKeyPoint()!.Value);
         }
+
+        // Each said with what a click there joins.
+        Assert.Contains(heard, h => h.Contains("at a's end: a click here joins it", StringComparison.Ordinal));
+        Assert.Contains(heard, h => h.Contains("at the origin: a click here joins it", StringComparison.Ordinal));
 
         // The line's ends and the origin, each once, in the order nearest first.
         Assert.Equal(3, seen.Distinct().Count());
