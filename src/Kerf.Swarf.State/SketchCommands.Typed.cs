@@ -11,6 +11,11 @@ public static partial class SketchCommands
     // The held kind a line's typed angle waits as until the line is shaped (Shape): an angle from the sketch's own X axis.
     private const string FromXAxis = "x-angle@0";
 
+    /// <summary>How close a typed point must be to a point already drawn to be joined to it, in millimetres: a millionth,
+    /// well past the solver's closeness for a point it solved on a slant (8.660254037844387 for 10 cos 30°) and a thousandth
+    /// of the drawing's last place (it stores thousandths), so no two points it could tell apart are ever joined.</summary>
+    public const double Joined = 1e-6;
+
     /// <summary>A point of the drawing in words: "line1's start", "circle1's centre", "point1".</summary>
     public static string PointWords(string reference) => reference.Split('.') switch
     {

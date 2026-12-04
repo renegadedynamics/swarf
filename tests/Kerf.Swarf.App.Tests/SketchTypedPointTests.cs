@@ -216,6 +216,25 @@ public sealed class SketchTypedPointTests
         Assert.Empty(Warned(store.State));
     }
 
+    [Fact]
+    public async Task Typed_onto_a_point_the_solver_placed_on_a_slant_it_is_joined_within_its_closeness()
+    {
+        // The review's case: r.end solves to (8.660254037844387, 4.999999999999999), never exactly 5.
+        var store = await Drawing(SketchTool.Line, "line r (0, 0) (8.66, 5)\ncoincident r.start origin\nlength r = 10 mm\nangle x-axis r = 30°");
+        var end = Assert.IsType<SketchLine>(View(store.State).Solution.Entity("r")).End;
+        Assert.NotEqual(5, end.Y);
+        Assert.Equal(5, end.Y, 9);
+        await TypeXY(store, "8.660254037844387", "5");
+        Assert.Equal("r.end", store.State.Sketching!.Clicks[0].Reference);
+        Assert.StartsWith("Joined to r's end", store.State.Sketching!.Said!.Text.ToString());
+
+        // A hundred-thousandth off it is beyond the solver's closeness: held where typed, and said not to be joined.
+        var off = await Drawing(SketchTool.Line, "line r (0, 0) (8.66, 5)\ncoincident r.start origin\nlength r = 10 mm\nangle x-axis r = 30°");
+        await TypeXY(off, "8.66026", "5");
+        Assert.Null(off.State.Sketching!.Clicks[0].Reference);
+        Assert.StartsWith("Near r's end, not joined", off.State.Sketching!.Said!.Text.ToString());
+    }
+
     [Theory]
     [InlineData(SketchTool.Slot)]
     [InlineData(SketchTool.RoundedRectangle)]
@@ -237,7 +256,7 @@ public sealed class SketchTypedPointTests
         var store = await Drawing(SketchTool.Line, "point o (0, 0)\nfix o\nline a (12, 7) (30, 7)");
         await TypeXY(store, "12.05", "7");
         Assert.Null(store.State.Sketching!.Clicks[0].Reference);
-        Assert.Null(store.State.Sketching!.Said);
+        Assert.StartsWith("Near a's start, not joined: 0.05 mm from it", store.State.Sketching!.Said!.Text.ToString());
         await Click(store, 20, 30);
         var text = Text(store.State);
         Assert.Contains("hdistance origin line1.start = 12.05 mm", text);

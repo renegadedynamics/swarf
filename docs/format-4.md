@@ -1494,8 +1494,9 @@ nothing more of the format than this.
   line's typed angle is held), and the words "the sketch's X axis" and "Y axis". The solve is given each as Kerf's
   reference geometry, a fixed line from the origin along X or Y, only where something names it, as a model edge is
   given, so Kerf is unchanged; it is never drawn, snapped to, selected or grabbed as a line of the drawing
-  (`SketchGeometry.Drawn`). Nothing in a sketch may be called `x-axis` or `y-axis`. Additive: a draft 36 file means the
-  same, nothing to migrate. In the
+  (`SketchGeometry.Drawn`). Nothing in a sketch may be called `x-axis` or `y-axis`. Additive in meaning: a draft 36 file
+  would mean the same read as draft 37, so nothing needs migrating, but as D16 says it is read only by a build of its own
+  draft, and a draft 37 build refuses it. In the
   text form and the tools it is the name `origin`, which nothing in a sketch may be called (the text form, a rename
   in the graph or the tools, and the reader refuse it). The solve is given it as Kerf's reference geometry, a fixed
   point, only where something holds to it. The starters, a click on the origin in sketch mode and a point let go on

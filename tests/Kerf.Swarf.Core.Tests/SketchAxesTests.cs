@@ -95,6 +95,25 @@ public sealed class SketchAxesTests
         Assert.Contains("\"y-axis\" is the sketch's own Y axis", Assert.Throws<GraphFileException>(() => GraphFile.Write(Graph.Of(renamed))).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("point hole (5, 5)\nfix hole\npattern-line row of hole count 3 spacing 10 mm along x-axis", "can't be a pattern's direction yet")]
+    [InlineData("point hole (5, 5)\nfix hole\npattern-circle ring of hole count 6 about y-axis", "can't be a pattern's centre yet")]
+    public void A_pattern_says_the_sketchs_axes_cant_be_its_direction_yet(string text, string said)
+    {
+        var problem = SketchNodes.WithText(Node(Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes)), text).Problem;
+        Assert.Contains(said, problem, StringComparison.Ordinal);
+        Assert.Contains("the sketch's own", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_warning_names_an_axis_in_words()
+    {
+        // Held symmetric about the Y axis, the line drawn wholly to one side flips across it: said so, in words.
+        var value = await Solved(Sketch("line l (1, 1) (5, 3)\nsymmetric l.start l.end about y-axis"));
+        Assert.Contains(value.Warnings, w => w.ToString()!.Contains("the sketch's Y axis", StringComparison.Ordinal));
+        Assert.DoesNotContain(value.Warnings, w => w.ToString()!.Contains("y-axis", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Outside_a_sketch_the_axis_is_still_only_an_operations()
     {

@@ -169,19 +169,28 @@ public static partial class SketchCommands
                 return s with { Sketching = m with { Size = m.Size with { Problem = why } } };
             }
 
-            // Exactly on a point already drawn: joined to it, a coincident in place of the two dimensions, which would hold
-            // it twice (as both typed 0 join the origin), and said; two points in one place, unjoined, would look joined and
-            // come apart at the first drag. Only exactly: within a click's reach but off it, the dimensions hold it there.
-            // A slot's and a rounded rectangle's first point is no point of theirs to join (Shape holds them by their sides).
+            // On a point already drawn, to within Joined (a millionth of a millimetre, the solver's own closeness and a
+            // thousandth of the drawing's last place): joined to it, a coincident in place of the two dimensions, which
+            // would hold it twice (as both typed 0 join the origin), and said; two points in one place, unjoined, would look
+            // joined and come apart at the first drag. Further off but within a click's reach, the dimensions hold it where
+            // typed, and the bar says it wasn't joined, so a near miss is never taken for a join. A slot's and a rounded
+            // rectangle's first point is no point of theirs to join (Shape holds them by their sides).
             var view = SketchView.Of(s, m.Node);
             Words? said = null;
-            if (m.Tool is not (SketchTool.Slot or SketchTool.RoundedRectangle) && view is not null &&
-                Points(view).Where(p => p.At.X == click.At.X && p.At.Y == click.At.Y).Select(p => p.Reference).FirstOrDefault() is { } on)
+            var nearest = view is null ? null
+                : Points(view).Select(p => (p.Reference, Off: Distance(p.At, click.At))).OrderBy(p => p.Off).ThenBy(p => p.Reference, StringComparer.Ordinal)
+                    .Cast<(string Reference, double Off)?>().FirstOrDefault();
+            static string Named(string reference) => Core.Sketching.SketchNodes.IsOrigin(reference) ? "the origin" : PointWords(reference);
+            if (m.Tool is not (SketchTool.Slot or SketchTool.RoundedRectangle) && nearest is { } on && on.Off <= Joined)
             {
                 // The origin, once something holds to it, is among the solve's points: joined as a click there joins it.
-                var origin = Core.Sketching.SketchNodes.IsOrigin(on);
-                click = origin ? new SketchClick(click.At, null) { Relation = "origin" } : new SketchClick(click.At, on);
-                said = $"Joined to {(origin ? "the origin" : PointWords(on))}, where the X and Y typed put it: held there by the join, not by two dimensions.";
+                var origin = Core.Sketching.SketchNodes.IsOrigin(on.Reference);
+                click = origin ? new SketchClick(click.At, null) { Relation = "origin" } : new SketchClick(click.At, on.Reference);
+                said = $"Joined to {Named(on.Reference)}, where the X and Y typed put it: held there by the join, not by two dimensions.";
+            }
+            else if (nearest is { } near && near.Off <= tolerance)
+            {
+                said = $"Near {Named(near.Reference)}, not joined: {s.Graph.Settings.ShowLength(near.Off)} from it, held where typed by two dimensions.";
             }
 
             var placing = m with { Size = null, Said = said is null ? null : new SketchSaid(said, Problem: false) };

@@ -7125,11 +7125,14 @@ takes.
   typed (less than nothing is the distance on the side drawn: a plain −20 is written 20, a name or an expression as its
   negative, `−(…)`). **Only a plain 0 lines the point up with the origin** (`vertical origin …` or `horizontal origin
   …`, both by `coincident … origin`); a name or an expression that comes to 0 now is held as a distance of 0, so it
-  keeps following what it names. One left empty is the pointer's, unheld. **Typed exactly onto a point already drawn**
-  (or the origin, once something holds to it), the point is joined to it with `coincident` in place of the two
-  dimensions, which would hold it twice, and the bar says so ("Joined to line1's start"); within a click's reach of one
-  but not exactly on it, the dimensions hold it where typed, unjoined (the review of piece D: two points in one place,
-  unjoined, look joined and come apart at the first drag). Every tool that draws from a point takes it (a rounded
+  keeps following what it names. One left empty is the pointer's, unheld. **Typed onto a point already drawn** (or the
+  origin, once something holds to it), to within **a millionth of a millimetre** (`SketchCommands.Joined`), the point is
+  joined to it with `coincident` in place of the two dimensions, which would hold it twice, and the bar says so ("Joined
+  to line1's start"); within a click's reach of one but further off, the dimensions hold it where typed, unjoined, and
+  the bar says that too ("Near line1's end, not joined"). The closeness is the solver's, not exact equality: a point
+  solved on a slant is never exactly what's typed (10 cos 30° solves to 8.660254037844387, its Y to 4.999999999999999).
+  It's safe as the drawing stores thousandths, so no two points it could tell apart are a millionth apart; two points in
+  one place, unjoined, look joined and come apart at the first drag (the reviews of piece D). Every tool that draws from a point takes it (a rounded
   rectangle's corner held by its sides, a slot's by its first centre, neither joined), the tangent arc not, as it starts
   from a curve's end. **A line's Angle** follows its Length (Tab), degrees counter-clockwise from the X axis, held by
   `angle x-axis line1 = …`. **The sketch's own axes** (draft 37, the directing session's ruling on the review of piece D):
