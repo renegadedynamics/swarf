@@ -243,6 +243,10 @@ internal static class GraphCheck
         private string? _sketch;
         private bool _constraint;
 
+        // Whether it is one of the sketch's constraints or dimensions, not its geometry: the only nodes that name its own
+        // axes (draft 37), as lines.
+        private bool _holds;
+
         // The ids of the nodes of the sketch's block being checked.
         private IReadOnlySet<string> _inSketch = new HashSet<string>(StringComparer.Ordinal);
 
@@ -314,6 +318,7 @@ internal static class GraphCheck
 
                 (_visible, _outside, _loops) = (above, scope, scope.Loops);
                 _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
+                _holds = _constraint && !operation.Id.StartsWith(SketchNodes.GeometryPrefix, StringComparison.Ordinal);
                 Arguments(operation, node.Arguments, where, inSketch, inputs);
                 _visible = null;
                 var inside = new Scope(scope, above, node.Id.Value,
@@ -599,7 +604,7 @@ internal static class GraphCheck
                     // an operation that takes a sketch can name one (a Revolve's), or (draft 37) a constraint or dimension in
                     // the sketch itself, as a line fixed through its origin (angle x-axis line1): anywhere else there is no
                     // sketch to take it from, and it is refused, never read as some other axis.
-                    if (parameter?.SketchAxesOf is null && !(inSketch && _constraint))
+                    if (parameter?.SketchAxesOf is null && !(inSketch && _holds))
                     {
                         throw new GraphFileException($"{where}: it names {axis.Words}, which only an axis of an operation that takes a sketch " +
                                                      "(a Revolve's Axis), or a constraint or dimension in the sketch, can: there is no sketch here to take it from.");

@@ -94,7 +94,8 @@ public sealed class SketchAxisTests
 
         // Written as any graph is, and refused as the file is read: the check runs on every read.
         var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(GraphFile.Write(graph)));
-        Assert.Contains("which only an axis of an operation that takes a sketch (a Revolve's Axis) can: there is no sketch here to take it from.", refused.Message,
+        Assert.Contains("which only an axis of an operation that takes a sketch (a Revolve's Axis), or a constraint or dimension in the sketch, can: " +
+                        "there is no sketch here to take it from.", refused.Message,
             StringComparison.Ordinal);
     }
 
@@ -118,13 +119,19 @@ public sealed class SketchAxisTests
     }
 
     [Fact]
-    public void Inside_a_sketch_it_is_refused_too()
+    public void Inside_a_sketch_a_constraint_may_name_it_but_its_geometry_never()
     {
-        // A sketch's geometry may hold to its origin, never to its axes: nothing in a sketch takes an axis.
+        // Draft 37: a sketch's constraints and dimensions may name its own axes (x-axis, y-axis), as they name its origin
+        // (SketchAxesTests); its geometry takes no axis, so a point drawn at one is refused.
         var sketch = Sketching.SketchNodes.Create("point p (1, 2)\ncoincident p origin");
         var json = GraphFile.Write(Linked(sketch)).Replace("\"sketch\": \"origin\"", "\"sketch\": \"y\"", StringComparison.Ordinal);
         Assert.Contains("\"sketch\": \"y\"", json, StringComparison.Ordinal);
-        Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
+        GraphFile.Read(json);
+
+        var drawn = GraphFile.Write(Linked(Sketching.SketchNodes.Create("point p (1, 2)\nfix p")));
+        var at = System.Text.RegularExpressions.Regex.Match(drawn, "\"at\": (\\{[^}]*\\}|\\[[^\\]]*\\])").Groups[1].Value;
+        Assert.NotEmpty(at);
+        Assert.Throws<GraphFileException>(() => GraphFile.Read(drawn.Replace(at, "{\"sketch\": \"y\"}", StringComparison.Ordinal)));
     }
 
     [Fact]
