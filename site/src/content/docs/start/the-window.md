@@ -56,6 +56,11 @@ view, as in the program you know: [the presets](/swarf/reference/navigation/) li
 first time Swarf starts it asks which CAD program you're used to and chooses both from the answer, and on a Mac whether
 you use a trackpad or a mouse; **Ask me later** asks again next time.
 
+Used to another program? Its **Coming from…** page says what is the same and what differs, in ideas as well as keys:
+[Fusion](/swarf/coming-from/fusion/), [Onshape](/swarf/coming-from/onshape/),
+[SOLIDWORKS](/swarf/coming-from/solidworks/), [FreeCAD](/swarf/coming-from/freecad/), and
+[Tinkercad or Shapr3D](/swarf/coming-from/tinkercad-and-shapr3d/).
+
 In every one a left drag draws a box to pick, a still right click opens the menu, and a drag decides what it does as it
 starts, by the buttons and the keys held then, and keeps doing it until you let go. Dragging up zooms in. A preset with
 no right drag does nothing with one. Over the preset you choose whether the wheel zooms the other way, towards the
