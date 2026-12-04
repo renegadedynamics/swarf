@@ -107,7 +107,7 @@ public static partial class Measuring
         // said, never a figure of 1e100, with Kerf's reason as the row's help where it gave one.
         if (Boxes.Enclosure(all[index]) is { IsKnown: false } unknown)
         {
-            return ($"not measured: {Boxes.Unconfirmed}", unknown.Fallback?.Message);
+            return ($"not measured: Kerf can't bound this {KindName(kind)}", unknown.Fallback?.Message);
         }
 
         try

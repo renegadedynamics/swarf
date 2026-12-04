@@ -28,7 +28,8 @@ public sealed partial class ModelView : UserControl
     private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
 
     // The solids Kerf can't bound (ViewTolerances), meshed by their edges' extent, so the status line says so while one is shown.
-    private static readonly ConditionalWeakTable<ModelShape, object> Unbounded = new();
+    // Each with what the status line says of it (ViewTolerances.Said): no box finite, or only a coarser one.
+    private static readonly ConditionalWeakTable<ModelShape, string> Unbounded = new();
 
     /// <summary>A solid's mesh for the view, off the UI thread, once: at Kerf's own tolerances where Kerf can bound it, and
     /// by its edges' extent where it can't (a damaged face), which is remembered to be said.</summary>
@@ -37,7 +38,7 @@ public sealed partial class ModelView : UserControl
         var (tolerances, bounded) = ViewTolerances.For(p);
         if (!bounded)
         {
-            Unbounded.AddOrUpdate(p, p);
+            Unbounded.AddOrUpdate(p, ViewTolerances.Said(p));
         }
 
         return p.Triangulate(tolerances);
@@ -45,6 +46,24 @@ public sealed partial class ModelView : UserControl
 
     // Whether a solid shown now is one Kerf can't bound: said on the status line, in the warning's colour.
     private bool _unboundedShown;
+
+    // What the status line says of the first shape shown that Kerf can't bound exactly, while _unboundedShown.
+    private string _unboundedSaid = ViewTolerances.Unbounded;
+
+    // Whether any of these is a shape Kerf can't bound exactly, remembering what is said of the first.
+    private bool AnyUnbounded(IEnumerable<ModelShape> shapes)
+    {
+        foreach (var shape in shapes)
+        {
+            if (Unbounded.TryGetValue(shape, out var said))
+            {
+                _unboundedSaid = said;
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private readonly AppStore _store;
     private readonly TextBlock _status;
@@ -2257,8 +2276,8 @@ public sealed partial class ModelView : UserControl
 
             _item = item;
             _itemShape = shown.Shape;
-            _unboundedShown = Unbounded.TryGetValue(shown.Shape, out _) || tool is { } solid && Unbounded.TryGetValue(solid.Part, out _) ||
-                              shown.Others.Any(o => Unbounded.TryGetValue(o.Shape, out _)) || shown.Context.Any(c => Unbounded.TryGetValue(c.Shape, out _));
+            _unboundedShown = AnyUnbounded([shown.Shape, .. tool is { } solid ? [solid.Part] : Array.Empty<ModelShape>(),
+                                            .. shown.Others.Select(o => o.Shape), .. shown.Context.Select(c => c.Shape)]);
             // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
             Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
@@ -2339,7 +2358,7 @@ public sealed partial class ModelView : UserControl
         }
 
         _item = null;
-        _unboundedShown = shown.Items.Any(i => Unbounded.TryGetValue(i.Shape, out _)) || shown.Context.Any(c => Unbounded.TryGetValue(c.Shape, out _));
+        _unboundedShown = AnyUnbounded([.. shown.Items.Select(i => i.Shape), .. shown.Context.Select(c => c.Shape)]);
         // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
         Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);
@@ -2420,7 +2439,7 @@ public sealed partial class ModelView : UserControl
 
         if (_unboundedShown)
         {
-            parts.Add($"{ViewTolerances.Unbounded[..1].ToUpperInvariant()}{ViewTolerances.Unbounded[1..]}");
+            parts.Add($"{_unboundedSaid[..1].ToUpperInvariant()}{_unboundedSaid[1..]}");
         }
 
         if (_meshFailure is { } m)

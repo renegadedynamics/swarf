@@ -15,6 +15,14 @@ public static class ViewTolerances
     /// <summary>The words a caller says where a shape can't be bounded: the seam's (<see cref="Boxes.Words"/>), and how it is drawn.</summary>
     public const string Unbounded = Boxes.Words + "; it is drawn by its edges' extent";
 
+    /// <summary>The words a caller says where Kerf bounds a shape only by a box larger than it (its tight box fell back,
+    /// C32): it is drawn as finely as that box allows, and its size isn't known exactly.</summary>
+    public const string Coarse = Boxes.CoarseWords + "; it is drawn as finely as that larger box allows";
+
+    /// <summary>What a caller says of a shape <see cref="For"/> calls not bounded: <see cref="Coarse"/> where a box larger
+    /// than it is had, else <see cref="Unbounded"/>.</summary>
+    public static string Said(IShape shape) => Boxes.Enclosure(shape).IsKnown ? Coarse : Unbounded;
+
     /// <summary>Whether a box bounds anything: neither Kerf's whole space nor open on any side.</summary>
     public static bool IsBounded(BoundingBox box) => Boxes.IsBounded(box);
 

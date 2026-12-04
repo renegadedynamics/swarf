@@ -179,8 +179,8 @@ static partial class Boxes
     private const double Sizeless = 1e-3;
 
     /// <summary>
-    /// The tolerances to mesh a shape at for viewing (the view, Show, the pictures' fineness), and whether a box holding it
-    /// is known. Kerf's own (<see cref="MeshTolerances.For"/>), to the bit, wherever the tight box is; where only a coarser
+    /// The tolerances to mesh a shape at for viewing (the view, Show, the pictures' fineness), and whether its tight box is
+    /// known (false, to be said, wherever its size isn't, even where it is meshed by a coarser box). Kerf's own (<see cref="MeshTolerances.For"/>), to the bit, wherever the tight box is; where only a coarser
     /// one is (<see cref="Enclosure"/>), a thousandth of that; where neither is, a thousandth of its edges' extent, which bounds where its faces meet but not the faces themselves (a face may bulge past it): a fineness
     /// for drawing, never a size. Throws where the edges' extent is unknown or has no size, as no fineness would then be
     /// sensible, and a mesh at a guessed one (a micron on a face of unknown size) could run for ever.
@@ -199,10 +199,11 @@ static partial class Boxes
         }
 
         // A tight box that fell back to a coarser one: a thousandth of that enclosure is a fineness to draw at, as any box
-        // that holds the shape is (Kerf's own is a thousandth of its tight box).
+        // that holds the shape is (Kerf's own is a thousandth of its tight box). Not known all the same: its size isn't, so
+        // the view and Show still mark it (ViewTolerances.Said).
         if (Enclosure(shape).TryGet(out var enclosure))
         {
-            return (Fineness(enclosure.Diagonal), true);
+            return (Fineness(enclosure.Diagonal), false);
         }
 
         var edges = s.AllEdges().Aggregate(BoundingBox.Empty, (b, e) => b.Union(Kerfs((Shape)e, optimal: true).Box));

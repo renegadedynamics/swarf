@@ -102,12 +102,14 @@ public sealed class BoxSeamReadersTests
         // Said for what it is: a box larger than the part by an amount Kerf doesn't know, with Kerf's reason.
         Assert.Equal(Boxes.CoarseWords, boxed.Words);
         Assert.StartsWith(Boxes.CoarseWords + ". Kerf: ", Assert.Throws<Refused>(() => boxed.Box).Said, StringComparison.Ordinal);
-        // An enclosure is had: a hole through it reaches as far as the loose box's diagonal, and the view meshes it by that
-        // box, not by its edges' extent.
+        // An enclosure is had: a hole through it reaches as far as the loose box's diagonal, and the view meshes it a
+        // thousandth of that box, not by its edges' extent; but marks it all the same, as its size isn't known.
         Assert.True(Boxes.Enclosure(face).TryGet(out var enclosure));
         Assert.Equal(loose, enclosure);
         Assert.Equal(loose.Diagonal + 1, Holes.ThroughDepth(new Part(face)));
-        Assert.True(Boxes.ViewTolerances(face).Known);
+        var (view, known) = Boxes.ViewTolerances(face);
+        Assert.False(known);
+        Assert.Equal(loose.Diagonal * 0.1 / 100, view.Linear, 12);
         // A box Kerf bounds says nothing.
         Assert.Null(Boxes.Of(new Box(10, 20, 30)).Fallback);
         Assert.Equal("", Boxes.Of(new Box(10, 20, 30)).Said);
