@@ -483,6 +483,13 @@ public sealed partial class ViewerSession
     private void PlaneClick(Vector3 point, double x, double y, Modifiers modifiers)
     {
         PlaneClicked?.Invoke(point, modifiers);
+        if (_keyClicking)
+        {
+            // A click by a key is never half of a double-click (the keyboard pointer).
+            _lastPlaneClick = null;
+            return;
+        }
+
         if (modifiers == Modifiers.None && _lastPlaneClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
             Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
         {
@@ -1313,7 +1320,10 @@ public sealed partial class ViewerSession
 
         Finish();
         Run();
-        ZoomAt(Width / 2.0, Height / 2.0, (float)(1 - Math.Pow(0.85, Math.Clamp(steps, -5, 5))), hover: false);
+        // About the keyboard pointer while it's out, as the wheel zooms about the mouse's; else about the middle.
+        var (x, y) = _keyPointer && PointerAt is { } at ? at : (Width / 2.0, Height / 2.0);
+        ZoomAt(x, y, (float)(1 - Math.Pow(0.85, Math.Clamp(steps, -5, 5))), hover: false);
+        KeptPointer();
     }
 
     /// <summary>
@@ -1341,6 +1351,7 @@ public sealed partial class ViewerSession
 
         Run();
         Go(after, animate: false);
+        KeptPointer();
     }
 
     /// <summary>
@@ -1362,6 +1373,7 @@ public sealed partial class ViewerSession
 
         Run();
         Go(after, animate: false);
+        KeptPointer();
     }
 
     /// <summary>Level the view: the roll taken away and nothing else (the angle, the zoom and the pivot kept), moved there
@@ -1412,6 +1424,7 @@ public sealed partial class ViewerSession
         var depth = MathF.Max(Vector3.Dot(Middle - Camera.Eye, Camera.Forward), 1e-3f);
         Camera.Pan(dx * Scale, dy * Scale, depth, Height);
         CameraChanged?.Invoke();
+        KeptPointer();
         Request();
     }
 
@@ -1572,6 +1585,12 @@ public sealed partial class ViewerSession
         if ((width, height, scale) != (Width, Height, Scale))
         {
             (Width, Height, Scale) = (width, height, scale);
+            if (_keyPointer && PointerAt is { } at)
+            {
+                // The keyboard pointer stays in the view as it shrinks.
+                (_hoverX, _hoverY) = (Math.Clamp(at.X, 0, width - 1), Math.Clamp(at.Y, 0, height - 1));
+            }
+
             Request();
         }
     }
@@ -1654,7 +1673,8 @@ public sealed partial class ViewerSession
             _renderer.Draw(new FrameState(_scene, Camera, Width, Height, Scale, _highlighted, Hover.Top?.Element, _hidden,
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
-                Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
+                Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : KeyBoxFrame(), Handles = handles,
+                Pointer = _keyPointer && PointerAt is { } pointer ? new PointerFrame((float)pointer.X, (float)pointer.Y) : null,
                 Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
@@ -1837,6 +1857,7 @@ public sealed partial class ViewerSession
     public void PointerMove(double x, double y, Modifiers modifiers = Modifiers.None)
     {
         PointerKeys = modifiers;
+        _mouseOut = false;
         if (_toolbarDown is not null)
         {
             return;
@@ -2132,7 +2153,7 @@ public sealed partial class ViewerSession
                     PlaneClick(point, x, y, modifiers);
                 }
             }
-            else if (DoubleClickFaces && modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
+            else if (DoubleClickFaces && !_keyClicking && modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
                      Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
             {
                 // A double-click: the first click picked; the second is the host's if it takes it (what's under it, of
@@ -2145,7 +2166,7 @@ public sealed partial class ViewerSession
             }
             else
             {
-                _lastClick = modifiers == Modifiers.None ? (Now, x, y) : null;
+                _lastClick = modifiers == Modifiers.None && !_keyClicking ? (Now, x, y) : null;
                 LastClickAt = (x, y);
                 Picked?.Invoke(PickAt(x, y, Filter), modifiers);
             }
@@ -2170,6 +2191,11 @@ public sealed partial class ViewerSession
     // are on) or on the drawing plane, and near it, as the release will judge it.
     private bool SecondOfDouble(double x, double y, Modifiers modifiers)
     {
+        if (_keyClicking)
+        {
+            return false; // a click by a key is never half of a double-click (the keyboard pointer)
+        }
+
         bool Near((double Time, double X, double Y)? last) =>
             last is { } l && Now - l.Time <= DoubleClick.TotalMilliseconds && Math.Max(Math.Abs(x - l.X), Math.Abs(y - l.Y)) <= 2 * ClickSlop * Scale;
         return modifiers == Modifiers.None && ((DoubleClickFaces && Near(_lastClick)) || (_drawingPlane is not null && Near(_lastPlaneClick)));
@@ -2204,6 +2230,12 @@ public sealed partial class ViewerSession
     /// <summary>The pointer left the viewer.</summary>
     public void PointerLeave()
     {
+        _mouseOut = true;
+        if (_keyPointer)
+        {
+            return; // the keyboard pointer is still where it was, and so is what's under it
+        }
+
         if (_button is null)
         {
             SetHover(PickResult.None, null);

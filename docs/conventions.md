@@ -4210,6 +4210,67 @@ written inline in an argument.
     the inspector is the keyboard's way to choose an operation's edges and faces; and **placing a sketch's points**, where
     a size can be typed but where a shape starts is a click. **"Pick by keys"** closes them (the roadmap). The guide
     prints the list.
+  - **Pick by keys** (the design approved 4 December 2026; built in pieces A to E, the roadmap's "Pick by keys"). The
+    owner's rulings (owner, 4 December 2026), *settled*:
+    - **K** brings out **the keyboard pointer** and **Shift+K** opens **the list of faces, edges and vertices**, in the
+      view's context (so in sketch mode too), each also a palette command, as single letters are.
+    - **A typed X and Y is held by two dimensions from the origin**, as a typed size is (what's typed stays true); a point
+      placed by the pointer and Enter is free, as a click's is.
+    - **The VS Code viewer's piece** (E) goes into 1.0 if pieces A to D land by the release run, otherwise just after,
+      and the guide says so.
+    - **One session each with NVDA and VoiceOver before 1.0**, from a short script of what to try (piece C writes it).
+
+    The directing session's rulings (4 December 2026), *proposed* for the owner:
+    - **B** (a box by keys) and **J** (jump to the next thing nearest) can be changed on the keys page; the arrows,
+      Enter and Esc the pointer takes are fixed, as D6 fixes them in a list.
+    - **The view's 15° turn waits for Esc** while the pointer is out, as the plain arrows are the pointer's; the status
+      line says so. Every other arrow chord keeps its settled meaning (Shift: 90°; Alt: roll and level; Ctrl and
+      Ctrl+Shift: pan, or the Onshape set's 5°).
+    - **Browsers' screen readers wait until after 1.0**: the browser head builds no accessibility tree (C26), and the only
+      way is a hidden mirror of the list in the page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
+
+    *Proposed* (the design, 4 December 2026), what the pieces build:
+    - **One pointer, two ways to move it** (C17). The keyboard pointer is the pointer the mouse moves, its crosshair drawn
+      while it's out (`ViewerSession.KeyPointer`, `PointerAt`): hover, the list under it, a click's point and a box read one
+      place. It comes out where the mouse is over the view, else at the middle of the picks as seen, else at the view's
+      middle. **The plain arrows move it** by 8 device-independent pixels a press, so its step on the model follows the
+      zoom (Inkscape's Alt with the arrows), a held arrow doubling every four repeats up to 64 (Mouse Keys). A turn, a pan,
+      a roll or a zoom by keys keeps it at its pixel and finds what's under it again; **zooming by keys is about the
+      pointer while it's out**, as the wheel zooms about the mouse's.
+    - **A click by a key is the mouse's click** (`KeyClick`): the session's own press and release at the pointer, so it
+      picks, chooses, presses the toolbar, turns the view cube or clicks the drawing plane exactly as a click; it is
+      never half of a double-click and never a drag. **Enter** clicks, **Shift+Enter** with Shift, **Alt+Enter** with Alt
+      (in a sketch, placed with nothing inferred); with the pointer out, Repeat (D7) is the view's menu's first entry, not
+      Enter.
+    - **A box by keys** (B, `StartKeyBox`, `EndKeyBox`): its first corner where the pointer was, its second the pointer;
+      the mouse's direction rule (right of the first, what's wholly inside; left, what it crosses); the keys held as it's
+      taken (Enter, Shift+Enter, Ctrl+Enter) say what it does to the picks, as the keys held as a drag began do; a box no
+      bigger than a click's slop takes nothing and is kept, so a stray Enter never clears the picks; refused where a left
+      drag is a tool's (a sketch's drawing tool).
+    - **J** jumps to the next thing nearest the pointer (`JumpToNext`): the visible faces, edges and vertices the filter
+      allows, nearest first on screen from where the jumps began, each checked to be what's under the pointer there; a
+      move by any other way starts the order afresh.
+    - **The list of what's under the pointer has keys** (`StepStack`, `StackTo`, `ChooseStacked`), for the mouse and the
+      keyboard alike: Up and Down step it (round), Home and End go to its ends, Enter picks the entry stepped to, as
+      Onshape's Select other steps with its key.
+    - **Esc's order** gains the pointer: a box by keys, then the list under the pointer, then the pointer, then (as before)
+      choosing, sketch mode, the picks and focus. Tab is never the pointer's: it leaves the view, and the pointer goes with
+      the focus, so it never traps the keyboard (WCAG 2.1's 2.1.2).
+    - **The list of faces, edges and vertices** (piece C): real list rows (`ListRow`) beside the view, by node and body,
+      each in measured words, a face folding open to its edges and an edge to its faces; the row with the focus is the
+      view's hover; Enter picks it alone and Space adds or takes it away, through the view's one pick handler.
+    - **The sketch pointer and typed coordinates** (piece D, C20): the pointer on the sketch's plane in millimetres, on a
+      grid whose step (1, 2 or 5 times a power of ten, at least 12 pixels) follows the zoom; Enter places the exact point
+      through `SketchCommands.Click` with the mouse's tolerance, so the same snaps and constraints follow; a figure typed
+      while a tool waits for its first point opens **X** and **Y** (Tab between, as FreeCAD's on-view parameters); a
+      line's **Angle** after its Length.
+    - *Words* (glossary): **the keyboard pointer** (never "cursor mode", "crosshair mode" or "virtual mouse" where a maker
+      reads it); **the list of faces, edges and vertices** (never "topology browser" or "selection view"); a pointer's
+      **step**; **jump**.
+
+    *Done* (piece A, `feat/pick-by-keys`, 4 December 2026): the session's pointer (`ViewerSession.Pointer.cs`), its
+    crosshair drawn by the shared renderer (so the browser draws it too), the click and box by keys through the mouse's
+    own, J, and the list under the pointer's steps; nothing in the app yet, so `MouseByKeys` keeps its gaps until piece B.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or
     focus; every command whose keys are all of one character is in the palette.
   - **The physical keys with three layouts**: UK, German and French written out as Windows gives them (Key, what a plain
@@ -5083,6 +5144,11 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   vertices one by one, so picking, choosing in the view and drawing a sketch need a pointer. Making them navigable would
   take a peer of the view's own with a child for each element of the shown shape (Kerf's numbering, C17), kept in step
   with the scene, keys to move among them and pick, and words for each from the measuring (C25).
+  *Changed* (pick by keys, 4 December 2026, *proposed*): **a hover moved by a key is said**, politely, once each move, as
+  the palette's highlighted result is (a hover moved by the mouse is still never said), and the view's description
+  gains the keyboard pointer's state and what's under it. The elements are reached by **the list of faces, edges and
+  vertices** (real list rows, which a screen reader reads on every desktop platform, Linux included) rather than by
+  children of the view's own peer, which Avalonia 12.1.6 can't give the platform's focus (C15's "Pick by keys").
 - **What each platform does with it** (read from Avalonia 12.1.6's bridges, not heard): Windows raises a live region's
   change as the announcer's name changes, and a list's and a row's selection changes; the Mac's bridge passes the
   announcer's live setting and name changes, and a selection's, to the system; Linux's passes names, values, states and
