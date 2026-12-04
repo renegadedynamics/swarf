@@ -94,6 +94,38 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task The_import_tool_takes_units_for_an_STL_and_without_them_says_the_warning()
+    {
+        var stl = new System.Text.StringBuilder("solid t\n");
+        double[][] v = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        foreach (var t in new[] { new[] { 0, 2, 1 }, new[] { 0, 1, 3 }, new[] { 0, 3, 2 }, new[] { 1, 2, 3 } })
+        {
+            stl.Append("facet normal 0 0 0\nouter loop\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\n");
+            }
+
+            stl.Append("endloop\nendfacet\n");
+        }
+
+        var part = Path.Combine(_folder, "tet.stl");
+        await File.WriteAllTextAsync(part, stl.Append("endsolid t\n").ToString(), Token);
+        var file = Path.Combine(_folder, "part.swarf");
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token);
+        var given = TextOf(await client.CallToolAsync("import", new Dictionary<string, object?> { ["path"] = part, ["units"] = "in", ["file"] = file }, cancellationToken: Token));
+        Assert.Contains("25.4 × 25.4 × 25.4 mm", given, StringComparison.Ordinal);
+        Assert.DoesNotContain("swarf.mesh-unit-assumed", given, StringComparison.Ordinal);
+        var none = TextOf(await client.CallToolAsync("import", new Dictionary<string, object?> { ["path"] = part, ["file"] = file }, cancellationToken: Token));
+        Assert.Contains("1 × 1 × 1 mm", none, StringComparison.Ordinal);
+        Assert.Contains("Give `units` to be sure. (swarf.mesh-unit-assumed)", none, StringComparison.Ordinal);
+        var wrong = await client.CallToolAsync("import", new Dictionary<string, object?> { ["path"] = part, ["units"] = "feet", ["file"] = file }, cancellationToken: Token);
+        Assert.True(wrong.IsError is true);
+        Assert.Contains("swarf.mesh-unit-unknown", TextOf(wrong), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Swarf_mcp_without_Swarf_running_works_on_files()
     {
         var file = Path.Combine(_folder, "part.swarf");

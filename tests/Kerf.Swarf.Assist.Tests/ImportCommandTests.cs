@@ -235,4 +235,46 @@ public sealed class ImportCommandTests : IDisposable
         Assert.DoesNotContain("swarf.mesh-unit-assumed", said, StringComparison.Ordinal);
         Assert.Equal("in", UnitIn(workspace.State.Graph));
     }
+
+    [Fact]
+    public async Task Unit_is_imports_other_name_for_units_and_given_both_is_refused()
+    {
+        var graph = File("tet.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["import", graph, Tetrahedron(), "--unit", "in"], Data);
+        Assert.Equal("in", UnitIn(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token))));
+        var twice = await Assert.ThrowsAsync<UsageException>(() => Program.Run(["import", graph, Tetrahedron("b.stl"), "--unit", "in", "--units", "mm"], Data));
+        Assert.Contains("Give --units once", twice.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("import", "--scale", "its options are --embed, --after, --name, --units, --read-outside")]
+    [InlineData("show", "--units", "its options are --read-outside")]
+    [InlineData("add", "--before", "its options are --after, --into, --name, --read-outside")]
+    [InlineData("new", "--name", "it takes none")]
+    public async Task An_option_a_command_doesnt_take_is_refused_naming_those_it_does_and_nothing_is_done(string command, string option, string said)
+    {
+        var graph = File("g.swarf");
+        if (command != "new")
+        {
+            await Program.Run(["new", graph], Data);
+        }
+
+        var before = command == "new" ? null : await System.IO.File.ReadAllTextAsync(graph, Token);
+        string[] args = command switch
+        {
+            "import" => [command, graph, Tetrahedron(), option, "in"],
+            "add" => [command, graph, "Box", option, "x"],
+            _ => [command, command == "new" ? File("fresh.swarf") : graph, option, "x"],
+        };
+        var refused = await Assert.ThrowsAsync<UsageException>(() => Program.Run(args, Data));
+        Assert.Contains($"swarf {command} has no option {option}; {said}.", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing was done.", refused.Message, StringComparison.Ordinal);
+        if (before is not null)
+        {
+            Assert.Equal(before, await System.IO.File.ReadAllTextAsync(graph, Token));
+        }
+
+        Assert.False(System.IO.File.Exists(File("fresh.swarf")));
+    }
 }
