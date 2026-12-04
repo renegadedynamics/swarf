@@ -96,7 +96,7 @@ public sealed partial class MainView : UserControl
         {
             OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow, AskHandle = (node, parameter) => Model.AskHandle(node, parameter),
-            ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
+            ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)), ReportProblem = ReportAProblem,
             ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
             MakeEditable = () => PaletteItems().First(i => i.Title == Editable.Command).Invoke(Say),
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
@@ -633,7 +633,8 @@ public sealed partial class MainView : UserControl
             TextWrapping = TextWrapping.Wrap, Name = "AboutLicence",
         };
         var guide = Ui.Button("The guide", () => Ui.Observe(OpenGuideAsync("")));
-        var report = Ui.Button("Report a problem", () => Ui.Observe(OpenAddressAsync(AboutInfo.Issues)));
+        var report = Ui.Button(ReportTitle, ReportAProblem);
+        report.Name = "AboutReport";
         Button Link(string label, Uri address, string name)
         {
             var button = Ui.Button(label, () => Ui.Observe(OpenAddressAsync(address.AbsoluteUri)));

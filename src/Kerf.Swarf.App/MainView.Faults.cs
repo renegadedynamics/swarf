@@ -35,7 +35,7 @@ public sealed partial class MainView
         FaultLog = log;
         if (log.TakeEnded())
         {
-            ShowMessage(FaultWords.Ended(log.Where), error: true);
+            ShowMessage(FaultWords.Ended(log.Where), error: true, action: (ReportTitle, "EndedReport", ReportAProblem));
         }
     }
 
@@ -59,7 +59,7 @@ public sealed partial class MainView
         var copy = Ui.Button("Copy the details", () => Ui.Observe(CopyTextAsync(entry)));
         copy.Name = "FaultCopy";
         copy.HorizontalAlignment = HorizontalAlignment.Left;
-        var report = Ui.Button("Report a problem", () => Ui.Observe(OpenAddressAsync(AboutInfo.Issues)));
+        var report = Ui.Button(ReportTitle, ReportAProblem);
         report.Name = "FaultReport";
         report.HorizontalAlignment = HorizontalAlignment.Left;
         var details = new Expander

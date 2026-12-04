@@ -259,7 +259,7 @@ public static class SwarfKeys
     public static IReadOnlyList<string> Commands { get; } =
     [
         "app.step-back", "app.enter", "app.palette", "app.menu",
-        "help.guide", "help.welcome", "help.about",
+        "help.guide", "help.welcome", "help.about", "help.report",
         "file.new", "file.open", "file.save", "file.save-as", "file.import", "file.lengths-mm", "file.lengths-inches",
         "edit.undo", "edit.redo", "edit.accept-assistant", "edit.ask-again",
         "node.name", "node.select-all", "node.delete", "node.duplicate", "node.suppress", "node.unsuppress", "node.suppress-toggle", "node.group", "node.ungroup", "node.remember-all", "pass.next", "pass.previous", "pass.last",

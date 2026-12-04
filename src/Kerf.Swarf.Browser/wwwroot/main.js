@@ -88,6 +88,19 @@ globalThis.swarfDownload = (view, name) => {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
 
+// Report a problem's mail link (C23): followed by a link clicked, which hands it to the maker's mail program without
+// leaving the page or opening an empty tab. False where the page couldn't follow it.
+globalThis.swarfOpenMail = href => {
+  try {
+    const link = document.createElement('a');
+    link.href = href;
+    link.click();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // Web Locks for recovery copies (WebRecoveryStore): a lock taken is held until the tab closes or crashes, when the
 // browser lets go of it, so another tab can tell a copy still in use from one left behind.
 globalThis.swarfHasLocks = () => !!globalThis.navigator?.locks;
