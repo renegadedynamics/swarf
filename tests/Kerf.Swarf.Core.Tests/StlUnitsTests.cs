@@ -187,13 +187,20 @@ public sealed class StlUnitsTests
     [InlineData(5000, null, "mm", "About 5 m across in millimetres, and no unit offered makes it a usual size: check it.")]
     [InlineData(60, "m", "mm", "About 60 mm across in millimetres: a likely size.")]
     [InlineData(3, null, "mm", "About 3 mm across in millimetres: a likely size.")]
-    [InlineData(2.99, null, "in", "About 3 mm across in millimetres, so likely inches (76 mm).")]
+    [InlineData(2.99, null, "in", "About 2.99 mm across in millimetres, so likely inches (76 mm).")]
+    [InlineData(2.996, null, "in", "About 3 mm across in millimetres, so likely inches (76 mm).")]
     public void The_guess_is_the_last_unit_where_the_part_is_a_likely_size_in_it_else_the_first_that_makes_it_one(double across, string? last, string key, string why)
     {
         var guess = MeshImport.Guess(across, last);
         Assert.Equal(key, guess.Key);
         Assert.Equal(why, guess.Why);
     }
+
+    [Theory]
+    [InlineData(30, "30 mm in millimetres, 762 mm in inches or 300 mm in centimetres")]
+    [InlineData(2, "2 mm in millimetres, 51 mm in inches or 20 mm in centimetres")]
+    [InlineData(0.05, "0.05 mm in millimetres, 1.27 mm in inches or 0.5 mm in centimetres")]
+    public void Every_reading_is_said_in_every_unit_asked(double across, string said) => Assert.Equal(said, MeshImport.SizesSaid(across));
 
     [Theory]
     [InlineData("mm", "mm")]
@@ -221,10 +228,17 @@ public sealed class StlUnitsTests
         var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
         var graph = Graph.Of(mesh, solid);
         var code = CSharpExport.Export(graph);
-        Assert.Contains(unit is null ? "ImportedStl(Convert.FromBase64String(" : $"units: \"{unit}\")", code, StringComparison.Ordinal);
-        var warned = new List<IReadOnlyList<string>>();
-        var built = ExportSweep.Build([code], warned);
+        Assert.Contains(unit is null ? "name: \"box.stl\")" : $"units: \"{unit}\")", code, StringComparison.Ordinal);
         var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+        string results0() => results[mesh.Id].Warnings.Single(w => w.Code == MeshImport.UnitAssumed).Message;
+        var warned = new List<IReadOnlyList<string>>();
+        var words = new List<IReadOnlyList<string>>();
+        var built = ExportSweep.Build([code], warned, words: words);
+        if (unit is null)
+        {
+            // The node's own words, its file's name and size among them.
+            Assert.Contains($"{MeshImport.UnitAssumed}: {results0()}", words[0]);
+        }
         Assert.Equal(((PartValue)results[solid.Id]).Part.Volume, ((Shape)(Part)built[0]!).Volume, 6);
         Assert.Equal(unit is null, warned[0].Contains(MeshImport.UnitAssumed));
         Assert.Equal(unit is null, results[mesh.Id].Warnings.Any(w => w.Code == MeshImport.UnitAssumed));

@@ -107,9 +107,10 @@ public static class Importing
     public static bool AsksUnits(string fileName) => fileName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The unit last chosen for an STL on this machine, by key, or null where none has been (or the preference
-    /// holds what isn't one of those asked).</summary>
+    /// holds what isn't one of those asked): read as kept at this moment, so an answer given in another Swarf running at
+    /// once is the default here too.</summary>
     public static string? LastUnits(IPreferences? preferences) =>
-        preferences?.Get(UnitsKey) is { } key && MeshImport.Asked.Contains(key) ? key : null;
+        preferences?.Edit(p => p.Get(UnitsKey)) is { } key && MeshImport.Asked.Contains(key) ? key : null;
 
     /// <summary>Remembers the unit just chosen for an STL, as the next import's default.</summary>
     public static void RememberUnits(IPreferences? preferences, string key)
@@ -121,11 +122,13 @@ public static class Importing
     }
 
     /// <summary>
-    /// What an STL's import asks, and the unit offered first: its size read as millimetres (<paramref name="read"/>, the
-    /// import worked out alone, <see cref="Read"/>) and the last unit chosen give the guess, and the question says why.
-    /// Null where the file isn't an STL, or didn't read as a mesh (its error is said instead).
+    /// What an STL's import asks, and the unit offered first: its largest side read as millimetres (<paramref name="read"/>,
+    /// the import worked out alone, <see cref="Read"/>) said in every unit offered, so no reading hides behind the guess;
+    /// then the guess, from that and the last unit chosen, with why. A file chosen again for a node that has a unit
+    /// (<paramref name="own"/>) offers that unit first, saying so. Null where the file isn't an STL, or didn't read as a mesh
+    /// (its error is said instead).
     /// </summary>
-    public static (string Question, MeshImport.UnitGuess Guess)? UnitsQuestion(FileValue file, Value read, string? last)
+    public static (string Question, MeshImport.UnitGuess Guess)? UnitsQuestion(FileValue file, Value read, string? last, string? own = null)
     {
         if (!AsksUnits(file.Name) || read is not MeshValue mesh)
         {
@@ -133,8 +136,11 @@ public static class Importing
         }
 
         var size = mesh.Health.Size;
-        var guess = MeshImport.Guess(Math.Max(size.X, Math.Max(size.Y, size.Z)), last);
-        return ($"What unit is {file.Name} in? STL says none. {guess.Why}", guess);
+        var across = Math.Max(size.X, Math.Max(size.Y, size.Z));
+        var guess = own is not null && MeshImport.Units.Any(u => u.Key == own)
+            ? new MeshImport.UnitGuess(own, $"The node it replaces the file of is in {MeshImport.NameOf(own)}.")
+            : MeshImport.Guess(across, last);
+        return ($"What unit is {file.Name} in? STL says none. Its largest side is {MeshImport.SizesSaid(across)}. {guess.Why}", guess);
     }
 
     /// <summary>Why a unit given for a file's import is refused, in words with the code; null where it is taken: a unit
@@ -230,7 +236,9 @@ public static class Importing
 
     /// <summary>The state with a node given another file (chosen again): of the same kind of import, one edit; refused for a
     /// file of another kind.</summary>
-    public static AppState Replace(AppState s, NodeId id, FileValue file)
+    /// <param name="units">An STL's unit as the maker answered, set with the file in the same edit; null leaves the
+    /// node's as it is.</param>
+    public static AppState Replace(AppState s, NodeId id, FileValue file, string? units = null)
     {
         if (s.Graph.Find(id)?.Node is not { } node)
         {
@@ -242,7 +250,13 @@ public static class Importing
             return s with { Refusal = $"{file.Name} isn't a kind of file this node imports; import it as a new node instead. (swarf.import-wrong-kind)" };
         }
 
-        return Commands.Edit(s, s.Graph.Replace(node.WithArgument("file", new Literal(file))), id);
+        var changed = node.WithArgument("file", new Literal(file));
+        if (units is not null)
+        {
+            changed = changed.WithArgument("unit", new Literal(new ChoiceValue(units)));
+        }
+
+        return Commands.Edit(s, s.Graph.Replace(changed), id);
     }
 
     /// <summary>

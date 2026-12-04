@@ -73,6 +73,14 @@ public static class MeshImport
         return new UnitGuess(first, $"About {Across(In(first))} across in {lastName}, and no unit offered makes it a usual size: check it.");
     }
 
+    /// <summary>The part's largest side in each unit asked, so the maker sees every reading and not only the guess's:
+    /// "30 mm in millimetres, 762 mm in inches or 300 mm in centimetres".</summary>
+    public static string SizesSaid(double across)
+    {
+        var each = Asked.Select(k => $"{Across(across * Units.First(u => u.Key == k).Millimetres)} in {NameOf(k)}").ToList();
+        return $"{string.Join(", ", each.Take(each.Count - 1))} or {each[^1]}";
+    }
+
     /// <summary>A unit's name as a sentence has it: "inches".</summary>
     public static string NameOf(string key) => Units.First(u => u.Key == key).Name.ToLowerInvariant();
 
@@ -81,7 +89,8 @@ public static class MeshImport
     {
         >= 1000 => Invariant($"{mm / 1000:0.#} m"),
         >= 10 => Invariant($"{mm:0} mm"),
-        >= 0.1 => Invariant($"{mm:0.#} mm"),
+        // Two places below 10 mm, so a size at the edge of a likely one (3 mm) is never shown as on it.
+        >= 0.1 => Invariant($"{mm:0.##} mm"),
         >= 0.0005 => Invariant($"{mm:0.###} mm"),
         _ => "less than 0.001 mm",
     };

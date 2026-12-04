@@ -42,7 +42,6 @@ public static partial class GraphFile
     /// </summary>
     public const int Draft = 36;
 
-
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
     /// other, together. A guard: the reader, the checks and the evaluator walk a graph by recursion, and a file nested

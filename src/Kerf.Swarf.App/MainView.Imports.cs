@@ -99,6 +99,9 @@ public sealed partial class MainView
     /// </summary>
     public async Task ImportAsync(string name, string? path, byte[] data)
     {
+        // The document the import is for, as the maker chose the file: one replaced while the file is read or its unit
+        // asked is never given it.
+        var document = Store.State.Document;
         var local = OperatingSystem.IsBrowser() ? null : path;
         if (local is not null)
         {
@@ -135,19 +138,10 @@ public sealed partial class MainView
             return;
         }
 
-        // An STL says no unit, so every import asks (C28): a wrong one is a part 25.4 or 10 times wrong, which no one should
-        // find at the slicer. Swarf's guess is offered first, said with why; the answer is the next import's default.
-        string? units = null;
-        if (Importing.UnitsQuestion(file, imported, Importing.LastUnits(Preferences)) is var (question, guess))
+        var (go, units) = await UnitsFor(file, imported, document, own: null, "imported");
+        if (!go)
         {
-            units = await AskUnitsAsync(question, guess.Key);
-            if (units is null)
-            {
-                ShowMessage($"{file.Name} wasn't imported: no unit was chosen for it.", error: false);
-                return;
-            }
-
-            Importing.RememberUnits(Preferences, units);
+            return;
         }
 
         var before = Store.State.Graph;
@@ -167,12 +161,48 @@ public sealed partial class MainView
     }
 
     /// <summary>
+    /// An STL's unit, asked (C28): a wrong one is a part 25.4 or 10 times wrong, which no one should find at the slicer.
+    /// Its size in every unit and Swarf's guess are said, the guess offered first (or the node's own unit, for a file
+    /// chosen again), and the answer is the next default. Whether to go on, and the unit: not for a file that isn't an
+    /// STL (null, go on); nothing where it was cancelled, said, or where the document it was for was replaced (before it
+    /// was asked, said here; while it was, withdrawn, which the banner says).
+    /// </summary>
+    private async Task<(bool Go, string? Units)> UnitsFor(FileValue file, Value read, object document, string? own, string done)
+    {
+        if (!ReferenceEquals(Store.State.Document, document))
+        {
+            ShowMessage($"{file.Name} wasn't {done}: the document it was for isn't open any more.", error: false);
+            return (false, null);
+        }
+
+        if (Importing.UnitsQuestion(file, read, Importing.LastUnits(Preferences), own) is not var (question, guess))
+        {
+            return (true, null);
+        }
+
+        var units = await AskUnitsAsync(question, guess.Key, document);
+        if (!ReferenceEquals(Store.State.Document, document))
+        {
+            return (false, null); // withdrawn, and said
+        }
+
+        if (units is null)
+        {
+            ShowMessage($"{file.Name} wasn't {done}: no unit was chosen for it.", error: false);
+            return (false, null);
+        }
+
+        Importing.RememberUnits(Preferences, units);
+        return (true, units);
+    }
+
+    /// <summary>
     /// Asks an STL's unit (C28) in the banner, as every question is asked: the question says the file, that STL says none,
     /// and Swarf's guess with why; its answers are the units, the guess first and marked as the one to take (so the first
     /// Tab reaches it and Enter or Space takes it), then Cancel, which Esc gives. Heard as it is shown, with its answers. The
     /// unit's key, or null where it was cancelled, or withdrawn because the document it was for isn't open any more.
     /// </summary>
-    private Task<string?> AskUnitsAsync(string question, string offered)
+    private Task<string?> AskUnitsAsync(string question, string offered, object document)
     {
         var answer = new TaskCompletionSource<string?>();
         BannerMessage? asked = null;
@@ -186,7 +216,8 @@ public sealed partial class MainView
         text.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         text.Name = "BannerText";
         var answers = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = Tokens.SpaceS };
-        foreach (var key in MeshImport.Asked.OrderBy(k => k == offered ? 0 : 1))
+        // The three the owner named; a node's own unit outside them (Metres, set in the inspector) offered too, first.
+        foreach (var key in MeshImport.Asked.Append(offered).Distinct().OrderBy(k => k == offered ? 0 : 1))
         {
             var unit = Ui.Button(MeshImport.Units.First(u => u.Key == key).Name, () => Answer(key), accent: key == offered);
             unit.Name = $"Units.{key}";
@@ -195,7 +226,7 @@ public sealed partial class MainView
 
         answers.Children.Add(Ui.Button("Cancel", () => Answer(null)).Also(b => b.Name = "Units.Cancel"));
         asked = Ask(question, new StackPanel { Spacing = Tokens.SpaceS, Children = { text, answers } }, unprompted: false, () => Answer(null),
-                    Replaced(Store.State.Document));
+                    Replaced(document));
         return answer.Task;
     }
 
@@ -303,6 +334,7 @@ public sealed partial class MainView
     /// <summary>A node's file chosen again (the inspector's Choose file…): read, and set in place of the one it had.</summary>
     internal async Task ChooseFileAgainAsync(NodeId id)
     {
+        var document = Store.State.Document;
         try
         {
             if (await Files.ChooseImportAsync() is { } chosen)
@@ -327,13 +359,23 @@ public sealed partial class MainView
 
                 var file = Importing.Brought(chosen.Name, local, data, DocumentFolder,
                                              embed: Store.State.Graph.Find(id)?.Node is { } node && Importing.FileOf(node) is { IsEmbedded: true } ? true : null);
-                if (await Task.Run(() => Importing.Unreadable(file, Store.Registry)) is { } problem)
+                var worked = await Task.Run(() => Importing.Read(file, Store.Registry));
+                if (worked is ErrorValue problem)
                 {
                     ShowMessage($"{problem.Message} The file wasn't changed. ({problem.Code})");
                     return;
                 }
 
-                Store.Dispatch(s => Importing.Replace(s, id, file));
+                // An STL chosen again is asked its unit as any is (C28): another file may be in another unit. The node's own
+                // unit is offered first.
+                var own = Store.State.Graph.Find(id)?.Node.Arguments.GetValueOrDefault("unit") is Literal { Value: ChoiceValue { Choice: var key } } ? key : null;
+                var (go, units) = await UnitsFor(file, worked, document, own, "taken");
+                if (!go)
+                {
+                    return;
+                }
+
+                Store.Dispatch(s => Importing.Replace(s, id, file, units));
             }
         }
         catch (ImportException e)

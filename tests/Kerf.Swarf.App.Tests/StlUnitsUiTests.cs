@@ -71,6 +71,27 @@ public sealed class StlUnitsUiTests
         return stream.ToArray();
     }
 
+    /// <summary>A box from the origin to (x, y, z), its twelve triangles facing out, as text: an uneven one shows which
+    /// side the guess reads.</summary>
+    private static byte[] Box(double x, double y, double z)
+    {
+        double[][] v = [[0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0], [0, 0, z], [x, 0, z], [x, y, z], [0, y, z]];
+        int[][] faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+        var stl = new StringBuilder("solid box\n");
+        foreach (var t in faces)
+        {
+            stl.Append("facet normal 0 0 0\nouter loop\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\n");
+            }
+
+            stl.Append("endloop\nendfacet\n");
+        }
+
+        return Encoding.ASCII.GetBytes(stl.Append("endsolid box\n").ToString());
+    }
+
     private static T Find<T>(Avalonia.Visual root, string name) where T : Control =>
         root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
         ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
@@ -79,9 +100,10 @@ public sealed class StlUnitsUiTests
         [.. view.GetVisualDescendants().OfType<Button>().Where(b => b.Name?.StartsWith("Units.", StringComparison.Ordinal) == true && b.IsEffectivelyVisible)];
 
     /// <summary>Starts an import of a file and waits for its unit's question (the file is read off the UI thread first).</summary>
-    private static async Task<Task> Asked(Window window, MainView view)
+    private static Task<Task> Asked(Window window, MainView view) => Asked(window, view, view.ImportAsync());
+
+    private static async Task<Task> Asked(Window window, MainView view, Task importing)
     {
-        var importing = view.ImportAsync();
         var deadline = DateTime.UtcNow.AddSeconds(60);
         while (Answers(view).Count == 0)
         {
@@ -105,7 +127,8 @@ public sealed class StlUnitsUiTests
         var (window, view) = Open();
         _files.ToImport = ("tet.stl", null, Tetrahedron(10));
         var importing = await Asked(window, view);
-        Assert.Contains("What unit is tet.stl in? STL says none. About 10 mm across in millimetres: a likely size.", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("What unit is tet.stl in? STL says none. Its largest side is 10 mm in millimetres, 254 mm in inches or 100 mm in centimetres. " +
+                        "About 10 mm across in millimetres: a likely size.", Banners(view), StringComparison.Ordinal);
         // The units the owner named, the guess first and marked, then Cancel: the question is each answer's help.
         Assert.Equal(["Units.mm", "Units.in", "Units.cm", "Units.Cancel"], Answers(view).Select(b => b.Name));
         Assert.Equal(["Millimetres", "Inches", "Centimetres", "Cancel"], Answers(view).Select(b => b.Content as string));
@@ -320,5 +343,134 @@ public sealed class StlUnitsUiTests
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+    [AvaloniaFact]
+    public async Task The_guess_reads_the_largest_side_of_an_uneven_part()
+    {
+        var (window, view) = Open();
+        // 100 × 100 × 2: by its largest side a likely part in millimetres; by its smallest, it would look like inches.
+        _files.ToImport = ("plate.stl", null, Box(100, 100, 2));
+        var importing = await Asked(window, view);
+        Assert.Contains("About 100 mm across in millimetres: a likely size.", Banners(view), StringComparison.Ordinal);
+        Assert.Equal("Units.mm", Answers(view)[0].Name);
+        Click(Find<Button>(view, "Units.Cancel"));
+        await importing;
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task With_inches_last_a_30_mm_part_offers_inches_first_but_says_every_reading()
+    {
+        // The review's case: likely in both units, so the guess is the last answer; the question must show the other.
+        var (window, view) = Open();
+        _preferences.Set(Importing.UnitsKey, "in");
+        _files.ToImport = ("clip.stl", null, Box(30, 20, 10));
+        var importing = await Asked(window, view);
+        Assert.Contains("Its largest side is 30 mm in millimetres, 762 mm in inches or 300 mm in centimetres. About 762 mm across in inches: a likely size.",
+                        Banners(view), StringComparison.Ordinal);
+        Assert.Equal("Units.in", Answers(view)[0].Name);
+        Click(Find<Button>(view, "Units.mm"));
+        await importing;
+        await Settle(window, view);
+        Assert.Equal("mm", UnitOf(Assert.Single(view.Store.State.Graph.Nodes)));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Taking_a_guess_made_from_the_size_is_remembered_as_the_next_default()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("pin.stl", null, Tetrahedron(2));
+        var importing = await Asked(window, view);
+        Assert.Equal("Units.in", Answers(view)[0].Name);
+        Click(Answers(view)[0]);
+        await importing;
+        await Settle(window, view);
+        Assert.Equal("in", _preferences.Get(Importing.UnitsKey));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_next_default_is_read_from_the_preferences_file_when_asked_not_from_the_copy_read_at_start()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-stl-prefs-").FullName;
+        try
+        {
+            var view = new MainView(new AppStore(OnUi.Post()), _files);
+            view.UsePreferences(new FilePreferences(folder));
+            var window = new Window { Width = 1440, Height = 900, Content = view };
+            window.Show();
+            // Another Swarf running at once answers centimetres after this one started.
+            new FilePreferences(folder).Set(Importing.UnitsKey, "cm");
+            _files.ToImport = ("tet.stl", null, Tetrahedron(10));
+            var importing = await Asked(window, view);
+            Assert.Equal("Units.cm", Answers(view)[0].Name);
+            Click(Answers(view)[^1]);
+            await importing;
+            window.Close();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_document_replaced_while_the_question_waits_withdraws_it_and_gets_no_import()
+    {
+        var (window, view) = Open();
+        var first = view.Store.State.Document;
+        _files.ToImport = ("tet.stl", null, Tetrahedron(10));
+        var importing = await Asked(window, view);
+        _files.ToOpen = ("other.swarf", Encoding.UTF8.GetBytes(GraphFile.Write(Graph.Empty)));
+        await view.OpenAsync();
+        await Settle(window, view);
+        Assert.NotSame(first, view.Store.State.Document);
+        Assert.True(importing.IsCompleted, "The question wasn't withdrawn.");
+        await importing;
+        Assert.Empty(Answers(view));
+        Assert.Empty(view.Store.State.Graph.Nodes);
+        Assert.Contains("Withdrawn: \"What unit is tet.stl in?", Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Choose_file_for_an_STL_asks_its_unit_the_nodes_own_first_and_takes_file_and_unit_in_one_edit()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("tet.stl", null, Tetrahedron(4));
+        var importing = await Asked(window, view);
+        Click(Find<Button>(view, "Units.in"));
+        await importing;
+        await Settle(window, view);
+        var id = view.Store.State.Graph.Nodes[0].Id;
+
+        // A millimetre file of a larger part chosen again: asked, the node's inches first, saying why.
+        _preferences.Set(Importing.UnitsKey, "mm");
+        _files.ToImport = ("bigger.stl", null, Tetrahedron(120));
+        var choosing = await Asked(window, view, view.ChooseFileAgainAsync(id));
+        Assert.Contains("Its largest side is 120 mm in millimetres", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("The node it replaces the file of is in inches.", Banners(view), StringComparison.Ordinal);
+        Assert.Equal("Units.in", Answers(view)[0].Name);
+        Click(Find<Button>(view, "Units.mm"));
+        await choosing;
+        await Settle(window, view);
+        Assert.Equal("mm", UnitOf(view.Store.State.Graph[id]));
+        Assert.Equal(120, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 1e-4);
+        // One edit: undo puts back the old file and its inches together.
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(window, view);
+        Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
+        Assert.Equal(4 * 25.4, Assert.IsType<MeshValue>(view.Store.State.ResultOf(id)).Health.Size.X, 1e-4);
+
+        // Cancelled: the file isn't changed, said.
+        _files.ToImport = ("bigger.stl", null, Tetrahedron(120));
+        choosing = await Asked(window, view, view.ChooseFileAgainAsync(id));
+        Click(Find<Button>(view, "Units.Cancel"));
+        await choosing;
+        await Settle(window, view);
+        Assert.Equal("in", UnitOf(view.Store.State.Graph[id]));
+        Assert.Contains("bigger.stl wasn't taken: no unit was chosen for it.", Banners(view), StringComparison.Ordinal);
+        window.Close();
     }
 }
