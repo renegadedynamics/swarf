@@ -25,6 +25,8 @@ public static class Program
             // Kerf marks its refusals, so they are told in every build.
             ("Kerf's own code refusing a direction of no length", () => Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
             ("Kerf's refusal rethrown across a task", () => Across(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
+            ("Kerf's argument error alone, a colour's component out of range", () => Caught(() => _ = new Kerf.Color(2, 0, 0)), FaultOf.KerfRefused),
+            ("Kerf's measure it couldn't confirm", () => Caught(ThrowUnconfirmed), FaultOf.KerfRefused),
             ("a fault in Kerf already met", () => Task.FromResult<Exception>(new KerfFaulted("a trial", [], asked: false)), FaultOf.KerfBug),
         };
 
@@ -52,6 +54,19 @@ public static class Program
 
         Console.WriteLine(wrong == 0 ? $"trim-probe: all {cases.Length} cases right" : $"trim-probe: {wrong} of {cases.Length} cases wrong");
         return wrong == 0 ? 0 : 1;
+    }
+
+    // Kerf's UnconfirmedMeasureException, made as Kerf makes it (the type is internal, its constructor public; no input is
+    // known to make a measure unconfirmable): what is checked is that its type alone says it is Kerf's, so where it is
+    // thrown from doesn't matter. Kept through trimming by name, so the probe's publish stays free of trim warnings.
+    [System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors,
+        "Kerf.Engine.Foundation.UnconfirmedMeasureException", "Kerf.Kernel.Foundation")]
+    private static void ThrowUnconfirmed()
+    {
+        var type = Type.GetType("Kerf.Engine.Foundation.UnconfirmedMeasureException, Kerf.Kernel.Foundation", throwOnError: true)!;
+        var made = type.GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public,
+                                       [typeof(Kerf.Diagnostic)])!;
+        throw (Exception)made.Invoke([Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("measurement.unconfirmed"), "Planted by the trim probe.")]);
     }
 
     private static Task<Exception> Caught(Action thrower)

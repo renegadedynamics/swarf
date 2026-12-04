@@ -14,8 +14,11 @@
 #   --probe-only  skip the two heads: the probe alone, for a change to the classification.
 #
 # Each of the three starts from a clean obj/ and bin/ of its own (C4: a browser build over one made with other settings
-# can fail at start-up), so it deletes theirs. Needs the wasm-tools workload and Node. Writes under $TMPDIR (or /tmp).
-# Exits non-zero on any failure.
+# can fail at start-up), so it deletes theirs: run it alone in its worktree, with no other build of these projects there
+# (other worktrees are untouched). It keeps the machine's limits (the offline protocol): each publish waits until fewer
+# than two dotnet builds or test runs are going and the load is under 10, the managed heap is capped, MSBuild's worker
+# nodes exit with each publish, and the build server is shut down at the end. Needs the wasm-tools workload and Node.
+# Writes under $TMPDIR (or /tmp). Exits non-zero on any failure.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -31,6 +34,19 @@ for arg in "$@"; do
   esac
 done
 
+export DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x180000000} MSBUILDDISABLENODEREUSE=1
+
+# Waits (up to 30 minutes) for a slot: fewer than two dotnet builds, publishes or test runs, and the load under 10.
+slot() {
+  local n=0
+  while [ $n -lt 90 ] && { [ "$(ps -Ao command | grep -cE '^[^ ]*dotnet (test|build|publish)')" -ge 2 ] ||
+    [ "$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}' || echo 0)" -ge 10 ]; }; do
+    sleep 20
+    n=$((n + 1))
+  done
+}
+trap 'dotnet build-server shutdown >/dev/null 2>&1' EXIT
+
 out=$(mktemp -d "${TMPDIR:-/tmp}/swarf-trim-check.XXXXXX")
 failed=0
 
@@ -43,9 +59,17 @@ publish() {
   local dir="$root/$project"
   [ -f "$dir" ] && dir=$(dirname "$dir")
   rm -rf "$dir/obj" "$dir/bin"
+  slot
+  # Trimmed whatever the project says, so a project that turned trimming off can't pass unchecked.
   dotnet publish "$root/$project" -c Release -nodeReuse:false -o "$out/$name" \
-    -p:RunAOTCompilation=$aot -p:WasmEnableThreads=$threads >"$log" 2>&1
+    -p:PublishTrimmed=true -p:RunAOTCompilation=$aot -p:WasmEnableThreads=$threads >"$log" 2>&1
   local code=$?
+  # And that ILLink ran: its notice is in every trimmed publish's log.
+  if [ $code -eq 0 ] && ! grep -q 'Optimizing assemblies for size' "$log"; then
+    echo "FAILED: $project published, but ILLink didn't run (no trimming); its log: $log"
+    failed=1
+    return 1
+  fi
   # ILLink's and the AOT compiler's codes ("Trim analysis error IL2026", "AOT analysis warning IL3050"), as warnings
   # or as the errors warnings-as-errors makes them.
   local trims
