@@ -101,6 +101,46 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.19
+
+*4 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 78d15941a, which adds to offline.18
+valid faces' boxes (K-40b, decision 12701), copies in a sketch's solve and the nearest other answer (requests 36 and 24,
+decisions 12801 to 12810), the classifier's face index (decisions kidx-1 to kidx-3), and Booleans and measuring with a
+mesh (request 38, decisions 3800 to 3809). Swarf compiled unchanged, with no warnings: neither
+`Operations.BoundingBox` (now a `Result`) nor the sketch's new kinds are used anywhere. What changed in Swarf:*
+
+- *Boxes: Kerf now says where it held a face only by a coarser enclosure than asked (`measurement.box-fallback`),
+  request 66's first half, and the seam reads it (C32, amended): Kerf's box is read as a result, a box Kerf says fell
+  back is unknown whether it is the whole space or, for the tight box, the face's loose one, and the node's
+  `swarf.box-unknown` carries Kerf's words as its detail. Read through `Bounds()`, Kerf's warning would have landed on
+  whichever node or surface first asked for a part's box (they are kept), and on none after. Swarf's words now say "a
+  damaged face, or one Kerf can't work out everywhere".*
+- *Valid parts' boxes hold, and grow by no more than the edges' tolerance: written again from this build, the kept files'
+  only moves are boxes, by a last bit (about 1e-15), or by 1e-7 on seven sides of filleted and shelled parts and the
+  imported filleted plate, where the tight box now cuts a side back to the face's edges only where that is proved. No
+  volume, area, count, error or warning moved. Shapes Swarf makes, probed on offline.18 and offline.19 (the turned bowl
+  and a turned spline, a quarter turn, a sphere, a torus, a filleted box, a sphere cut by a box, a cone, and each of
+  these shelled in and out), give the same boxes to the bit, but for the bowl shelled inwards, whose tight box grows by
+  up to 7e-6 at its rim, still holding.*
+- *One part now says what it didn't: a cone that comes to a point, its side thickened outwards, is a "solid" whose faces
+  reach the whole space (3.7e102 mm³), on both versions, with no word from Kerf (request 68). On offline.18 its loose
+  box was finite, so its node said nothing and its volume was shown; its loose box is now the whole space, so the node
+  warns `swarf.box-unknown`, as Kerf's geometry reaches infinity and Kerf says nothing.*
+- *Meshes: Kerf measures a mesh-only face by its triangles (a closed STL's volume 6000 where it was 0, its centre where it
+  threw, an open one's volume and centre throw `mesh.open`, its box the triangles' exactly where it was 1e-7 larger).
+  Swarf already measured meshes by its own triangles (the inspector, Measure, the print checks, Check fit, exports), so
+  nothing it shows moves: a mesh's size in Measure, read from Kerf's box, loses that 1e-7 margin, below what it shows;
+  its area is the triangles' on both. Swarf never asks Kerf for a mesh's volume or centre, never gives one to a Boolean
+  (a mesh is refused by its kind first, C28) and never writes one to STEP or BREP (refused, `swarf.export-not-a-solid`),
+  so none of Kerf's new `mesh.*` failures can reach a maker unsaid. Mesh to solid is still Swarf's own (20,000 triangles
+  at most).*
+- *Sketches: `IsDimension` and Swarf's every switch over `SketchConstraintKind` mean what they meant, as Swarf makes none
+  of the three new kinds; a sketch holding one (none can be written yet) is refused by name where it would follow its
+  model's edges, as any kind it doesn't know is.*
+- *The classifier's face index gives the same answers. Its one deliberate change, the offset check judging a crossing
+  after a line in a face's plane, moves no result of Swarf's: every Shell and Thicken test, and the kept files, give what
+  they gave.*
+
 ## Taking Kerf 0.10.0-offline.18
 
 *3 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 562561a56, which adds to offline.17
@@ -376,6 +416,26 @@ S-19's). What changed in Swarf:*
   `Bounds(optimal: false)` are ±1e100, with no diagnostic; `Triangulate()` meshes it at 3.46e97 mm (six triangles), and
   `Renderer.DefaultMeshOptions` gives the same deflection.
 - *Raised 3 December 2026 (`kerf/offline-18`).*
+- *(a) answered, unreleased: 0.10.0-offline.19 (decision 12701).* Kerf says `measurement.box-fallback` wherever a box
+  fell back, on `CheckedBoundingBox` (a `Result<BoundingBox>`) and raised by `Bounds()`; the seam reads the result, and
+  the node's warning carries Kerf's words (C32, amended). The warning counts the faces but names none, so Swarf can't say
+  which. Where a face's geometry itself reaches the whole space Kerf says nothing (request 68 found one); the seam still
+  recognises that by its size. *(b) is open:* `MeshTolerances.For` and `Renderer.DefaultMeshOptions` still take a
+  deflection from such a box; Swarf's seam keeps its own.
+
+### 68. A cone's side thickened outwards across its tip is a solid reaching the whole space, unsaid (a bug)
+
+- **What:** `Operations.Thicken` of a cone's side face that comes to a point, outwards, gives a success whose faces reach
+  the whole space: refuse it (as inwards is refused, "comes to a point on its axis"), or build it right.
+- **Why:** Swarf shows the success as a part: on offline.18 with a volume of 3.7e102 mm³ and nothing said; on offline.19
+  its boxes are the whole space, so Swarf warns that it can't be bounded (`swarf.box-unknown`), but Kerf's result and
+  its result check say nothing, and the volume is still a figure.
+- **Example:** `Solid.MakeCone(10, 0, 20)`, its face of `GeomType.Cone`, `Operations.Thicken(face, 2)`: a success with no
+  diagnostic, `Volume` about 3.7e102, `Bounds()` and `Bounds(false)` ±1e100 with no `measurement.box-fallback` (on
+  offline.18 the loose box was ±11.79 by 0 to 24.47). `Thicken(face, -2)` fails, `modeling.thicken-failed` with
+  `offset.too-large`, as it should. Swarf's `ShapingTests.A_cones_side_thickened_out_across_its_tip_is_said_as_Kerf_cant_bound_it`
+  holds today's behaviour.
+- *Raised 4 December 2026 (`kerf/offline-19`).*
 
 ### 67. A turned face read back from Kerf's own STEP file has a loose box short of its own optimal box
 
@@ -806,6 +866,10 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 
 ### 24. How close the nearest other answer of a sketch is
 
+*Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12807 to 12810): `SketchSolveOptions.OtherAnswerWithin`,
+opt-in, and the warning `sketching.other-answer-near`. Swarf's side isn't built yet: Swarf solves with it off, so
+nothing changes until a lane turns it on.
+
 *Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, so a sketch whose other answer lies close is said,
 never quietly either. A Kerf lane from here (C5).
 
@@ -1005,6 +1069,10 @@ is the history.
   each a closed `Kerf.Sketching` ellipse edge; `MakeRegions` of the 100 edges gives 1123 faces in about 0.6 s.
 ### 36. An entity held as a moved, turned or offset image of another, in the solve
 
+*Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12801 to 12806): `Translated`, `Rotated` and `Offset`, with
+`SketchOffsetEnds`. Swarf's side isn't built yet: its pattern and offset copies are still made outside the solve
+(`SketchDerived`), and a sketch can't hold the new kinds.
+
 *Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, and Swarf's pattern and offset copies take part
 in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf's side.
 
@@ -1052,6 +1120,10 @@ in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf
 - *Raised 22 November 2026 (phase 3, Import).*
 
 ### 38. Booleans and measuring with a mesh
+
+*Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 3800 to 3809): a closed mesh takes part in Booleans as its
+solid, checked exactly, `Operations.MeshToSolid` and `MakeMeshSolids`, and a mesh measured by its triangles. Swarf's
+side isn't built yet: a mesh is still triangles, never a solid (C28), and Mesh to solid is still Swarf's own.
 
 *Before 1.0* (owner, 3 December 2026): an STL is cut, joined and measured as a solid is, not only a reference to
 work against. Built as a Kerf lane from here (C5).

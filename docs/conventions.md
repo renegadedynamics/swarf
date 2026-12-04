@@ -468,6 +468,20 @@ no size, and says nothing (Swarf's request 66).
   two such bodies are told apart by the rest of their prints, never by equal boxes.
 - **A node whose result is such a part says so on its value** (`swarf.box-unknown`, a warning), so every head shows it.
   It gives way to Kerf's own warning when request 66 is answered.
+- *Amended* (*proposed*, 4 December 2026, `kerf/offline-19`): **Kerf now says where it fell back, and the seam reads
+  that.** Kerf 0.10.0-offline.19 (its decision 12701, answering request 66's first half) says
+  `measurement.box-fallback` wherever it held a face only by a coarser enclosure than asked: the whole space (a damaged
+  face, a spline continued through a zero of its weight), or, for the tight box, the face's loose one (an offset whose
+  normal isn't defined on the face). The seam reads Kerf's box as a result (`CheckedBoundingBox`), never through
+  `Bounds()`, which raises the warning into whatever capture is open: a part's box is worked out once and kept, so the
+  warning would have landed on whichever node or surface asked first, and on nothing after. **A box Kerf says fell back
+  is unknown**, finite or not, as a box larger than its shape by an amount nobody knows is no size either; a box that is
+  the whole space or open is unknown as before, whether or not Kerf says why (it says nothing where a face's geometry
+  itself reaches infinity). The node's warning keeps Swarf's code and words, which every reader refuses or says with,
+  and carries Kerf's words as its detail (and any face Kerf names as where): Kerf's warning gives way to it, not it to
+  Kerf's, as Swarf's words say what is unknown and what to do, and Kerf's what fell back. The node's warning still reads
+  the loose box alone, so a part whose tight box alone fell back is said by each reader that needs the size, not on its
+  node. Request 66's second half (Kerf's own meshing defaults from such a box) is unanswered: the seam's own stay.
 
 ## The sheet
 
