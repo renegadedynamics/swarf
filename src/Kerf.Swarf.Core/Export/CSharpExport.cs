@@ -241,13 +241,14 @@ public static class CSharpExport
 
         // A mesh as the code holds it (D19): its face of triangles, and where each body's triangles are, so what is made of
         // it (Mesh to solid) makes each body from its own triangles, as the graph does.
-        if (Calls("SwarfMesh"))
+        // An STL's helper (written below) makes one, so its call alone brings it.
+        if (Calls("SwarfMesh", "ImportedStl("))
         {
             Add(BuiltIn.MeshExportedType);
         }
 
         // An import's helpers (D19): only those the code calls.
-        if (Calls("ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        if (Calls("ImportedStep(", "ImportedStl(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
         }
@@ -422,7 +423,7 @@ public static class CSharpExport
         ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
-        ["Imported"] = ["ImportedStep", "MeshSolid", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Imported"] = ["ImportedStep", "ImportedStl", "MeshSolid", "Mended", "DrawingRegions", "DrawingUnited"],
         ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
         ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane",
                       "PlaneBetween", "AxisAlong", "DirectionOf"],
@@ -1771,8 +1772,15 @@ public static class CSharpExport
             var kinds = new Dictionary<string, ValueKind>(StringComparer.Ordinal);
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
-                var argument = arguments.GetValueOrDefault(parameter.Name) ??
-                               parameter.DefaultArgument ?? throw new ExportException("swarf.missing-argument", $"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
+                var written = arguments.GetValueOrDefault(parameter.Name) ?? parameter.DefaultArgument;
+                if (written is null && parameter.Optional)
+                {
+                    // Left out, and the operation does without, as the evaluator runs it (an STL's unit not given): its
+                    // export writes it as not given.
+                    continue;
+                }
+
+                var argument = written ?? throw new ExportException("swarf.missing-argument", $"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
                 if (argument is Literal literal)
                 {
                     // A row of the document's table (a Hole's size, D18) goes with its key: its figures are written as numbers.

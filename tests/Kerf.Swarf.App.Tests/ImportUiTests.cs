@@ -68,11 +68,23 @@ public sealed class ImportUiTests
     }
 
     [AvaloniaFact]
-    public async Task Import_brings_a_mesh_in_with_nothing_asked_said_to_be_a_mesh_and_one_undo_takes_it_out()
+    public async Task Import_brings_a_mesh_in_asking_only_its_unit_said_to_be_a_mesh_and_one_undo_takes_it_out()
     {
         var (window, view) = Open();
         _files.ToImport = ("tet.stl", null, Tetrahedron());
-        await view.ImportAsync();
+        var importing = view.ImportAsync();
+        // An STL says no unit, so it is asked (C28; StlUnitsUiTests has the question in full).
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        Button? mm;
+        while ((mm = view.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "Units.mm")) is null)
+        {
+            Assert.True(DateTime.UtcNow < deadline && !importing.IsCompleted, "The unit was never asked.");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        mm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await importing;
         await Settle(view);
         var s = view.Store.State;
         var node = Assert.Single(s.Graph.Nodes);

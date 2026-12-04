@@ -143,6 +143,8 @@ public sealed class FileTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
+    [InlineData(34)]
+    [InlineData(35)]
     [InlineData(99)]
     public void Another_draft_is_refused_as_a_development_builds(int draft)
     {

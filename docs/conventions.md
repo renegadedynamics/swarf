@@ -96,7 +96,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
-| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
 | (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
 | (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1) | C28 |
@@ -5520,7 +5520,8 @@ body's name ("Kerf warns about this lid's volume."). The app, the command line a
 warning of the file.
 
 **C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
-*changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing:
+*changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an
+STL's unit (below):
 **Import…** in the palette, or a file dropped on the window, brings a STEP, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
 node after the selected one, named after the file, one undo step. Every head imports through one place (`Importing` in
 `Kerf.Swarf.State`): the app, `swarf import` and the assistants' `import` tool.
@@ -5660,14 +5661,43 @@ node after the selected one, named after the file, one undo step. Every head imp
   and touching faces, a corner on a face or faces in one plane are not crossings; checked up to 200,000 triangles, said
   beyond), separate pieces (a shell inside a shell is two). STL says no unit: millimetres, said with the size
   (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. *Changed* (*settled*, owner, 1 December 2026,
-  before 1.0, "Switching, annoyances and reviewers", item 4; not yet built): **every STL import asks its unit**, as an
+  before 1.0, "Switching, annoyances and reviewers", item 4; built 4 December 2026, below): **every STL import asks its unit**, as an
   STL says none: millimetres, inches or centimetres, **Swarf's guess from the mesh's size chosen already**, and the
   answer kept on the machine as the next import's default. The one exception to "the simple case asks nothing" (above):
   a wrong unit is a part 25.4 or 10 times wrong, which no one should find at the slicer. The inspector's Unit still
   changes it afterwards. *Settled* (owner, 2 December 2026): where no one can be asked (the command line, the
   assistants' `import` tool, tests), **an optional `units` argument** gives the unit, and **without it the mesh is read in
   millimetres with a warning** (`swarf.mesh-unit-assumed`: "STL has no unit; read as millimetres. Give `units` to be
-  sure."), never a guess from the size, so the same file always reads the same way. Text with a byte-order mark or a
+  sure."), never a guess from the size, so the same file always reads the same way. *Built* (4 December 2026,
+  `feat/stl-units`, draft 36):
+  - **The question** is the banner's, as every question is: "What unit is part.stl in? STL says none. Its largest side
+    is 2 mm in millimetres, 51 mm in inches or 20 mm in centimetres. Likely inches." Every reading is said, so a guess that is the last answer (likely in two units, as most parts are) never
+    hides the other. Its answers are **Millimetres**, **Inches** and **Centimetres**, the guess
+    first and in the accent (the first Tab reaches it, Enter takes it), then **Cancel**, which Esc gives and which
+    imports nothing, said. It is heard with its answers, each answer's help the question. The answer is kept on the
+    machine (`import.stl-units`, read as kept at the moment of asking) as the next import's default; a unit changed later
+    in the inspector is the node's edit, not an answer. An STL chosen again (Choose file…) is asked too, the node's own
+    unit offered first, its answer and the file one edit. A document replaced while its file is read or the question
+    waits is never given the import: the question is withdrawn, said.
+  - **The guess** (`MeshImport.Guess`, *proposed*): the part's largest side with its numbers read as millimetres; the
+    last answer where the part is a likely size in it (3 mm to a metre across), else the first of millimetres, inches
+    and centimetres that makes it one, else the last answer, said as no unit making it a usual size. Only an offer.
+  - **The node's Unit** (`unit`, mm, cm, m or in) has no default: given is the maker's answer, Millimetres included,
+    and not warned of; not given is millimetres with `swarf.mesh-unit-assumed`. A 3MF is never asked, and its Unit is
+    left out. The routes' **`units`** (`swarf import … --units in`, the assistants' `import` tool's `units`) takes a key
+    or a name in any case; one Swarf doesn't know is refused naming those it does (`swarf.mesh-unit-unknown`), and one
+    given for a file other than an STL is refused (`swarf.import-units-not-stl`), nothing imported either way.
+  - **The scale is Kerf's, as it reads the file** (`Importers.ImportStl` with the unit): Kerf refuses a placement with
+    a scale, and a mesh's precision (a later Kerf's mesh Booleans take a floor from the coordinates read) is then that
+    of its numbers in millimetres, never of the file's numbers scaled afterwards.
+  - **The exported C#** reads an STL through `ImportedStl(file, units: "in")`, the unit left out where the node has
+    none (`ImportedStl(file, name: "part.stl")`), when the program reads millimetres and keeps `swarf.mesh-unit-assumed`
+    in `Warned.Said` as it runs, with the file's name and size, as the node's. **An assistant never guesses `units`**: a
+    unit given is the maker's and nothing warns of it, so the tool, the skill and assistants.md say to ask. The command
+    line refuses an option a command doesn't take, naming those it does (`--unit` is import's other name for `--units`).
+  - **The file** is at draft 36 (format-4.md, D19), and a file of another draft is refused, as D16 says. A released
+    file (format 3, Swarf 0.1) holds no import, as imports came with format 4, and is refused by format 3's own message
+    as before. Text with a byte-order mark or a
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
