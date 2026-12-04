@@ -88,6 +88,19 @@ public static class ConstrainedSketches
             // Its warnings, the fewest constraints Kerf suspects can't hold together among them, name what they're of as places.
             var named = at is null ? [] : InConflict(at.Issues).Select(Explain.Sketch).ToList();
             var failed = ErrorValue.From(solved) with { Where = named };
+            // Where Kerf names what holds a pattern's or an offset's copy (C20, request 36), Swarf's words say which value of
+            // the pattern's can't move and what to do; Kerf's stay as the detail.
+            if (followed.Failed is { } words)
+            {
+                failed = new ErrorValue(words.Code, words.Words + ".")
+                {
+                    Detail = failed.Detail ?? failed.Message, Where = [.. words.Geometry.Select(Explain.Sketch)], KerfCodes = [words.Code],
+                    Try = words.Code == SketchCodes.Degenerate.Value
+                        ? "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger."
+                        : "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve.",
+                };
+            }
+
             return new(at is null ? failed : failed with { Warnings = [.. at.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf)] }, at, Failed: true);
         }
 
@@ -220,14 +233,35 @@ public static class ConstrainedSketches
     public static SketchValue Empty => new(new Sketch(Enumerable.Empty<Shape>()));
 
     // The warning on a solve with freedom left: how much, and what's free.
+    // The warning on a solve with freedom left: how much, and what's free, in the maker's words. A pattern's or an offset's
+    // copies (C20, request 36) move with what they stand for, so they are said with it ("hole (center.x) (and its copies in
+    // row)"), never one by one: a row of a thousand is one phrase. What Swarf adds is said by the pattern's value it holds
+    // ("row's spacing"), never by its id.
     private static Notice Free(SketchSolution solution)
     {
-        var free = solution.FreeEntities.Select(f => $"{f.Id} ({string.Join(", ", f.Coordinates.Select(c => c.StartsWith(f.Id + ".", StringComparison.Ordinal) ? c[(f.Id.Length + 1)..] : c))})");
+        static string RuleOf(string id) => id.Split('/')[0].Split('[')[0];
+        var from = SketchDerived.ShapesOf(solution).ToDictionary(d => d.Id, d => d.From, StringComparer.Ordinal);
+        var own = solution.FreeEntities.Where(f => !f.Id.Contains('/', StringComparison.Ordinal)).ToList();
+        var copies = solution.FreeEntities.Where(f => f.Id.Contains('/', StringComparison.Ordinal) && !SketchDerived.IsOwn(f.Id)).ToList();
+        var steps = solution.FreeEntities.Where(f => SketchDerived.IsOwn(f.Id)).Select(f => Explain.Sketch(f.Id).Description).Distinct(StringComparer.Ordinal).ToList();
+        var said = new List<string>();
+        foreach (var f in own)
+        {
+            var rules = copies.Where(c => from.GetValueOrDefault(c.Id) == f.Id).Select(c => RuleOf(c.Id)).Distinct(StringComparer.Ordinal).ToList();
+            var coordinates = string.Join(", ", f.Coordinates.Select(c => c.StartsWith(f.Id + ".", StringComparison.Ordinal) ? c[(f.Id.Length + 1)..] : c));
+            said.Add($"{f.Id} ({coordinates}){(rules.Count > 0 ? $" (and its copies in {string.Join(", ", rules)})" : "")}");
+        }
+
+        // Copies free where what they stand for isn't (a driven spacing moves them alone): by their pattern.
+        var alone = copies.Where(c => !own.Any(f => f.Id == from.GetValueOrDefault(c.Id))).Select(c => RuleOf(c.Id)).Distinct(StringComparer.Ordinal)
+            .Select(r => $"{r}'s copies").ToList();
+        said.AddRange(steps);
+        said.AddRange(alone);
         return new Notice(NotFullyConstrained, $"Not fully constrained: {solution.DegreesOfFreedom} degree{(solution.DegreesOfFreedom == 1 ? "" : "s")} of freedom left. " +
-                                               $"Free: {string.Join("; ", free)}.")
+                                               $"Free: {string.Join("; ", said)}.")
         {
             Try = "Add dimensions or constraints until nothing is free: a Fix holds a point where it is.",
-            Where = [.. solution.FreeEntities.Select(f => Explain.Sketch(f.Id))],
+            Where = [.. own.Select(f => Explain.Sketch(f.Id)), .. solution.FreeEntities.Where(f => SketchDerived.IsOwn(f.Id)).Select(f => Explain.Sketch(f.Id)).DistinctBy(p => p.Description)],
         };
     }
 
@@ -266,12 +300,62 @@ public static class ConstrainedSketches
         [.. issues.Where(i => i.Severity == Severity.Error || i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal)];
 
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
-    public static Notice NoticeOf(Kerf.Diagnostic issue) => new(issue.Code.Value, Explain.GeneralWarning)
+    public static Notice NoticeOf(Kerf.Diagnostic issue) => issue.Code == SketchCodes.OtherAnswerNear ? Nearness(issue) : new(issue.Code.Value, Explain.GeneralWarning)
     {
         Detail = issue.Message,
         Where = [.. issue.Ids.Select(Explain.Sketch)],
         Unexplained = true,
     };
+
+    /// <summary>
+    /// Another answer near (Kerf request 24, asked of a sketch that follows its model edges, <see cref="SketchFollow.Nearness"/>)
+    /// in Swarf's words, from its values. Where another answer is found or estimated within the distance, how far, and
+    /// which constraints only just tell the two apart; where Kerf can only say it can't prove none is there (a long row of
+    /// copies, or one run along a line, is beyond its proof: C20), plainly that another answer can't be ruled out, never
+    /// that one is near. Either way the patterns and offsets it concerns are named, by what Kerf names or what their
+    /// copies stand for (<paramref name="shapes"/>, the solution's derived geometry).
+    /// </summary>
+    public static Notice Nearness(Kerf.Diagnostic issue)
+    {
+        static string Mm(double x) => $"{x.ToString(x < 0.01 ? "0.######" : "0.###", System.Globalization.CultureInfo.InvariantCulture)} mm";
+        var within = issue.TryGetValue(SketchValues.Within, out var w) ? w : SketchFollow.Distinct;
+        var apart = issue.TryGetValue(SketchValues.Apart, out var a) ? a : (double?)null;
+        var found = issue.TryGetValue(SketchValues.Found, out var f) && f == 1;
+        // What Kerf names, in words: the maker's own by name, what Swarf adds by the pattern's value it holds ("row's
+        // spacing"), a pattern's copies as its copies ("row's copies": never one by one, a row of a thousand one phrase), each once.
+        var named = issue.Ids.Select(i => i.Contains('/', StringComparison.Ordinal) && !SketchDerived.IsOwn(i) ? $"{i.Split('/')[0].Split('[')[0]}'s copies" : Explain.Sketch(i).Description)
+            .Distinct(StringComparer.Ordinal).ToList();
+        var which = named.Count == 0 ? "the sketch's constraints" : string.Join(", ", named);
+        // The patterns and offsets concerned: only those whose own holds Kerf names.
+        var patterns = issue.Ids.Where(SketchDerived.IsOwn).Select(i => i.Split('/')[0].Split('[')[0]).Distinct(StringComparer.Ordinal).ToList();
+        var concerns = patterns.Count == 0 ? "" : $" It concerns {(patterns.Count == 1 ? "the pattern or offset" : "the patterns or offsets")} {string.Join(", ", patterns)}.";
+        var limit = $"the {Mm(within)} Swarf can tell apart when it follows the model's edges";
+        if (apart is { } d && d <= within)
+        {
+            var how = found ? $"lies {Mm(d)} from this one (found by solving there)" : $"lies about {Mm(d)} from this one, by Kerf's estimate";
+            return new Notice(issue.Code.Value, $"Another answer of the sketch {how}, within {limit}: {which} only just tell{(named.Count == 1 ? "s" : "")} them apart, " +
+                                                $"so a change to the model could land the sketch on the other with nothing else said.{concerns}")
+            {
+                Try = "Move the geometry those hold further apart, or dimension the position directly.",
+                Detail = issue.Message,
+                Where = [.. issue.Ids.Select(Explain.Sketch)],
+            };
+        }
+
+        var nearest = apart is { } far ? $" (the nearest Kerf {(found ? "found" : "estimates")} is {Mm(far)} away)" : "";
+        // A long row is the cause where what Kerf names is a pattern's own hold and it can estimate nothing nearer: a long
+        // chain of copies, or a step held at an angle to a line, is beyond Kerf's proof (C20).
+        var longRow = patterns.Count > 0 && apart is null;
+        return new Notice(issue.Code.Value, $"Another answer of the sketch can't be ruled out within {limit}: Kerf can't prove that none lies that near{nearest}, " +
+                                            $"so a change to the model might land the sketch on another with nothing else said. Kerf names {which}.{concerns}")
+        {
+            Try = longRow
+                ? "A long row of copies, or one run along a line, is more than Kerf can prove clear: fewer copies, or a spacing and angle given from the sketch's X rather than driven or along a line, can be."
+                : "Dimension the geometry Kerf names more directly.",
+            Detail = issue.Message,
+            Where = [.. issue.Ids.Select(Explain.Sketch)],
+        };
+    }
 
     /// <summary>One of the solver's errors, as the error of the node it names: its code, its words as the detail.</summary>
     public static ErrorValue ErrorOf(Kerf.Diagnostic issue) => Explain.Error(Operations.Flow.Sketch, "Sketch", null, new ErrorValue(issue.Code.Value, Explain.General)

@@ -182,28 +182,36 @@ public sealed class SketchConstraintTests
     }
 
     /// <summary>
-    /// The kinds Kerf's solver has that the toolbar deliberately doesn't offer yet, each with why. Kerf 0.10.0-offline.19's
-    /// copies (Swarf's request 36): a copy held in the solve is made by the pattern and offset commands, not picked from
-    /// the toolbar, and Swarf still makes its copies outside the solve until request 36's lane turns them into these.
+    /// The kinds Kerf's solver has that the toolbar doesn't offer, as they aren't picked: a pattern's or an offset's copy is
+    /// held to what it copies by its node (C20, Kerf request 36), Pattern in a line by Translated, Pattern round a circle by
+    /// Rotated, Offset by Offset, each made by that node and by nothing else.
     /// </summary>
-    private static readonly Dictionary<SketchConstraintKind, string> NotOfferedYet = new()
+    private static readonly Dictionary<SketchConstraintKind, string> MadeByCopyTools = new()
     {
-        [SketchConstraintKind.Translated] = "request 36's lane: a pattern's copies held in the solve",
-        [SketchConstraintKind.Rotated] = "request 36's lane: a circular pattern's copies held in the solve",
-        [SketchConstraintKind.Offset] = "request 36's lane: an offset's copies held in the solve",
+        [SketchConstraintKind.Translated] = "pattern-line row of c count 2 spacing 10 mm",
+        [SketchConstraintKind.Rotated] = "pattern-circle ring of c count 3",
+        [SketchConstraintKind.Offset] = "offset wall of c distance 1 mm outside",
     };
 
-    /// <summary>The list above covers every kind of constraint Kerf's solver has but those deliberately not offered yet, and
-    /// the toolbar offers nothing that isn't a word of a drawing: so any other kind Kerf adds fails here until it's offered
-    /// or named as not offered, with why.</summary>
+    /// <summary>The list above covers every kind of constraint Kerf's solver has but those the copy tools make, and the
+    /// toolbar offers nothing that isn't a word of a drawing: so any other kind Kerf adds fails here until it's offered or
+    /// named, with why. Each kind the copy tools make is made by its node, Swarf's own, never the maker's.</summary>
     [Fact]
     public void Every_kind_of_constraint_the_solver_has_is_in_the_list_of_pairings()
     {
-        Assert.Empty(NotOfferedYet.Keys.Intersect(Equations.Select(e => e.Kind)));
-        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(NotOfferedYet.Keys).Order(), Equations.Select(e => e.Kind).Distinct().Order());
+        Assert.Empty(MadeByCopyTools.Keys.Intersect(Equations.Select(e => e.Kind)));
+        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(MadeByCopyTools.Keys).Order(), Equations.Select(e => e.Kind).Distinct().Order());
         Assert.Equal(SketchCommands.Relations.Select(r => r.Id).Order(), Equations.Select(e => e.Relation).Distinct().Order());
         Assert.All(SketchCommands.Relations, r =>
             Assert.True(SketchNodes.InSketchOnly(SketchNodes.OperationOf(r.Id == "on-within" ? "on" : r.Id)), $"{r.Id} isn't a word of a drawing"));
+        foreach (var (kind, line) in MadeByCopyTools)
+        {
+            var solving = SketchInput.Of(SketchNodes.Create("circle c (5, 0) 2\nfix c\n" + line)).Input!.Solve(new Dictionary<string, Kerf.Swarf.Core.Values.Value>());
+            Assert.True(solving.Solved!.Value.TryGetValue(out var solution), $"{line}: {solving.Solved.Value.Error?.Message}");
+            var made = solution.Sketch.Constraints.Where(c => c.Kind == kind).ToList();
+            Assert.NotEmpty(made);
+            Assert.All(made, c => Assert.True(SketchDerived.IsOwn(c.Id), $"{kind} is made as {c.Id}, not one of Swarf's own ids"));
+        }
     }
 
     /// <summary>An ellipse tangent to a circle, an arc or another ellipse is offered, though Kerf holds it only where a point

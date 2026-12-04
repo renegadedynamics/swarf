@@ -1,0 +1,21 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 4,
+    "edges": 7,
+    "area": 25.13274122871836,
+    "bounds": [
+      -50,
+      -2,
+      0,
+      100,
+      2,
+      0
+    ],
+    "warnings": [
+      "sketching.redundant",
+      "swarf.sketch-free",
+      "swarf.sketch-curves-cross"
+    ]
+  }
+}

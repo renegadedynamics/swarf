@@ -399,6 +399,33 @@ S-19's). What changed in Swarf:*
 
 ## Open
 
+### 69. Tighter curvature bounds for Angle and Length rows, so long rows of copies can be proved clear
+
+- **What:** in `SketchSolveOptions.OtherAnswerWithin`'s proof (request 24, diagnostics.md "Another answer near"), bounds on
+  the second derivatives of an `Angle` row (and the angle terms of `Parallel`, `Perpendicular`) and a `Length` row tight
+  enough that a sketch whose weak directions are only those rows, with every point held far from where they divide by a
+  length, is proved clear rather than warned "can't rule out". The term-by-term bound 2‖C_u‖‖C_v‖·2/|v|min +
+  ‖C_v‖²·4|u|max/|v|min² over the whole ball grows with how many variables reach the row through copies (each
+  `Translated` copy adds the step line's coordinates to C_v's reach), so a row of 20 or 30 copies is warned however
+  well held.
+- **Why:** Swarf asks whether another answer lies within 0.01 mm of a sketch that follows model edges (C20, request 24's
+  side). With copies in the solve (request 36), a pattern in a line run along a line holds its step by `Angle` and
+  `Length`, and a long row with a driven spacing is held by a long chain of copies: both are warned that another answer
+  can't be ruled out, with no estimate of one (no `apart`), though the sketches are fully dimensioned and nothing else is
+  near. Swarf says so plainly, as it should; a proof that reaches them would let the warning mean something there. A row
+  given its spacing and angle from the sketch's X is already silent (its step is held by fixed points, linear rows).
+- **Example** (Swarf's probe, 4 December 2026, Kerf 0.10.0-offline.19, warm solves without → with the option at 0.01 mm):
+  a slot of two lines and two arcs, fully dimensioned from a model edge `left`, patterned in a line:
+  - spacing and angle given: 5, 15, 30 copies (22, 62, 122 entities): 0.3 → 0.4, 0.7 → 1.8, 2.0 → 4.7 ms, silent;
+  - spacing driven (the last copy dimensioned from the edge, the step's end held `On` a fixed line): 15 copies 1.0 → 8.9 ms,
+    silent; 30 copies (123 entities) 4.2 → 73.8 ms, "can't rule out", naming the slot's arc `r`;
+  - run along the edge (`Angle(left, row/[step]) = 90°`, `Length(row/[step]) = 25`): 15 copies 1.2 → 9.5 ms, silent; 20,
+    25 and 30 copies (82, 102, 122 entities) 1.7 → 30.6, 2.7 → 47.3 and 4.3 → 75.7 ms, "can't rule out", naming
+    `row/[step]-length` (20, 25) and the slot's `tangent4` (30).
+  The step held by `Length` and `Angle` from the sketch's X axis was warned from 5 copies, naming the angle row, with
+  another answer estimated 2055 mm away.
+- *Raised 4 December 2026 (`feat/sketch-copies-in-the-solve`).*
+
 ### 66. A box Kerf can't give is said, never handed back as a plain value
 
 - **What:** (a) where a shape's box (`Bounds()`, either kind) is the whole space or open, because a face of it can't be
@@ -875,8 +902,11 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 ### 24. How close the nearest other answer of a sketch is
 
 *Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12807 to 12810): `SketchSolveOptions.OtherAnswerWithin`,
-opt-in, and the warning `sketching.other-answer-near`. Swarf's side isn't built yet: Swarf solves with it off, so
-nothing changes until a lane turns it on.
+opt-in, and the warning `sketching.other-answer-near`. *Swarf's side built* (4 December 2026, the owner's ruling: only
+for sketches that follow model edges; C20's "as built (another answer near)"): asked within 0.01 mm of the answer
+following ends on, never of a step or a drag frame, and said in Swarf's words. Long driven rows and rows along a line in
+such a sketch are warned that another answer can't be ruled out, which is kept (the directing session, 4 December 2026);
+a tighter proof is asked for as request 69.
 
 *Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, so a sketch whose other answer lies close is said,
 never quietly either. A Kerf lane from here (C5).
@@ -1078,8 +1108,9 @@ is the history.
 ### 36. An entity held as a moved, turned or offset image of another, in the solve
 
 *Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12801 to 12806): `Translated`, `Rotated` and `Offset`, with
-`SketchOffsetEnds`. Swarf's side isn't built yet: its pattern and offset copies are still made outside the solve
-(`SketchDerived`), and a sketch can't hold the new kinds.
+`SketchOffsetEnds`. *Swarf's side built* (4 December 2026, `feat/sketch-copies-in-the-solve`, draft 38; C20's "as built
+(copies in the solve)"): every pattern's and offset's copy is an entity held by these in one solve, a line pattern's
+spacing may be driven, and `swarf.copy-held-to-its-source` and `swarf.copies-not-settled` are retired.
 
 *Before 1.0* (owner, 3 December 2026): built in Kerf.Sketching, and Swarf's pattern and offset copies take part
 in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf's side.

@@ -57,6 +57,14 @@ public static class SketchFollow
     /// step's answer is taken as the one followed when it lies within half this of where it was predicted.</summary>
     public const double Distinct = 0.01;
 
+    /// <summary>
+    /// How the answer of a sketch that follows its model edges is solved (Kerf request 24; C20, proposed 4 December 2026):
+    /// asked whether another answer lies within <see cref="Distinct"/>, the distance following can't tell two answers
+    /// apart below, so a sketch whose answers are that close is said (<c>sketching.other-answer-near</c>), never quietly
+    /// either when the model next changes. Only the answer following ends on is asked, never a step on the way or a drag.
+    /// </summary>
+    public static readonly SketchSolveOptions Nearness = new() { OtherAnswerWithin = Distinct };
+
     /// <summary>The most solves following may take: past this it stops, and the sketch has no answer, saying so. A move or a
     /// growth takes 20 to 40 whatever its size, up to thousands of kilometres (each step may be twice as long as the last
     /// while the answers are where they were predicted), a turn of an ordinary part a few dozen and of a part hundreds of
@@ -234,7 +242,7 @@ public static class SketchFollow
 
         if (paths.Count == 0)
         {
-            return new Followed(sketch.Solve(), [], 1);
+            return new Followed(sketch.Solve(Nearness), [], 1);
         }
 
         // The start: the drawing as stored, its model edges where they were, every dimension measuring what it is there (the
@@ -381,7 +389,9 @@ public static class SketchFollow
             var t0 = history[^1].T;
             var predicted = Predicted(history, next, kept, (id, at) => Carried(ties, paths, t0, next, id, at));
             var trial = Placed(sketch, predicted, paths, next, c => Value(c, next));
-            var solved = trial.Solve();
+            // The last step, the answer following ends on, is asked whether another answer lies near (request 24); the steps
+            // on the way aren't, as they are superseded and the check costs as much again as the solve.
+            var solved = next >= 1 ? trial.Solve(Nearness) : trial.Solve();
             solves++;
             if (!solved.TryGetValue(out var solution))
             {
@@ -1401,6 +1411,11 @@ public static class SketchFollow
                 SketchConstraintKind.Sweep => v is { } s ? made.Sweep(c.Id, r[0], s) : made.Sweep(c.Id, r[0]),
                 SketchConstraintKind.MajorRadius => v is { } ma ? made.MajorRadius(c.Id, r[0], ma) : made.MajorRadius(c.Id, r[0]),
                 SketchConstraintKind.MinorRadius => v is { } mi ? made.MinorRadius(c.Id, r[0], mi) : made.MinorRadius(c.Id, r[0]),
+                // A pattern's or an offset's copy held to what it copies (request 36): its turn and its distance are fixed
+                // values, never followed from one to another.
+                SketchConstraintKind.Translated => made.Translated(c.Id, r[0], r[1], r[2], c.Multiplier),
+                SketchConstraintKind.Rotated => made.Rotated(c.Id, r[0], r[1], r[2], c.Value ?? 0, c.Multiplier),
+                SketchConstraintKind.Offset => made.Offset(c.Id, r[0], r[1], c.Value ?? 0, c.Ends),
                 _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't follow its model edges yet."),
             };
         }

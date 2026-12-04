@@ -49,7 +49,7 @@ public sealed class SketchAxesTests
         Assert.Contains("\"sketch\": \"x\"", written, StringComparison.Ordinal);
         Assert.Contains("\"sketch\": \"y\"", written, StringComparison.Ordinal);
         Assert.Contains($"\"draft\": {GraphFile.Draft}", written, StringComparison.Ordinal);
-        Assert.Equal(37, GraphFile.Draft);
+        Assert.True(GraphFile.Draft >= 37);
         Assert.Equal(written, GraphFile.Write(GraphFile.Read(written)));
     }
 

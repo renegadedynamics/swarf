@@ -53,6 +53,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// node's From, D3 of docs/format-4.md), and nothing says it is missing.</summary>
     public bool Optional { get; init; }
 
+    /// <summary>Whether, left out, it is driven (worked out by a sketch's solve, as a line pattern's spacing is, C20): the
+    /// inspector's box for it, emptied, takes it out.</summary>
+    public bool EmptyIsDriven { get; init; }
+
     /// <summary>For one that is <see cref="Optional"/>: what leaving it out means, in words that stand where a default is
     /// shown (the guide's reference): "not given: millimetres, warned". Null where nothing more is said.</summary>
     public string? NotGiven { get; init; }
