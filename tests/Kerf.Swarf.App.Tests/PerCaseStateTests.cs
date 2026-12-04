@@ -341,7 +341,9 @@ public sealed class PerCaseStateTests
     [Fact]
     public void Only_the_listed_codes_may_be_notes()
     {
-        Assert.Equal([BuiltIn.SelectionNotChecked], Notice.Notes);
+        // The second (C28, 4 December 2026): flat triangles merged into faces within 0.001 mm of their planes, said quietly
+        // with the figures in its detail, as the owner ruled; past 0.001 mm the same code is a warning.
+        Assert.Equal(["swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked], Notice.Notes.Order(StringComparer.Ordinal));
     }
 
     // ----- The problems list folds a body's warnings by call
