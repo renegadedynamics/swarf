@@ -507,15 +507,15 @@ public static partial class SketchCommands
             return s with { Sketching = m with { Clicks = clicks } };
         }
 
-        var (shaped, inferred, next) = Shape(s, m, clicks, snapping, tolerance);
+        var (shaped, inferred, next, held) = Shape(s, m, clicks, snapping, tolerance);
         // What was inferred is added only where it adds cleanly, as the preview showed.
-        var edited = AddHeld(s, m.Node, Admitted(s, m.Node, shaped, inferred), m.Held);
+        var edited = AddHeld(s, m.Node, Admitted(s, m.Node, shaped, inferred), held);
         return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next, Held = [] } };
     }
 
     // The drawing's lines for a finished shape, those of them inferred (joins, and a line's direction), and the clicks to
     // carry on from (a line chain carries on from its end).
-    private static (IReadOnlyList<string> Lines, IReadOnlySet<string> Inferred, IReadOnlyList<SketchClick> Next) Shape(AppState s, SketchMode m, List<SketchClick> c, bool snapping, double tolerance)
+    private static (IReadOnlyList<string> Lines, IReadOnlySet<string> Inferred, IReadOnlyList<SketchClick> Next, IReadOnlyList<(string Kind, Argument Value)> Held) Shape(AppState s, SketchMode m, List<SketchClick> c, bool snapping, double tolerance)
     {
         // New ids, each free among everything the sketch has and every one given here already.
         var naming = DrawingOf(s, m.Node).Namer();
@@ -530,9 +530,56 @@ public static partial class SketchCommands
             inferred.Add(line);
         }
 
+        // The dimensions that hold the sizes typed for it, each's value as typed: those kept for its last click, and the X
+        // and Y typed for its first point (Hold). A line's angle is made here, with the construction line it's measured from.
+        var held = m.Held.Where(h => h.Kind != FromXAxis).ToList();
+
+        // A point placed by a typed X and Y held there by them: each a distance from the origin, or, a plain 0, lined up
+        // with it; both a plain 0, joined to it, as a click there would be. A rounded rectangle's corner is no point of its
+        // own, so its X is held at its upright side's end and its Y at its level side's.
+        void Hold(SketchClick click, string xAt, string yAt)
+        {
+            if (click.Typed is not { } t)
+            {
+                return;
+            }
+
+            var origin = Core.Sketching.SketchNodes.Origin;
+            if (t is { X: not null, XZero: true, Y: not null, YZero: true } && xAt == yAt)
+            {
+                lines.Add($"coincident {xAt} {origin}");
+                return;
+            }
+
+            if (t.X is { } x)
+            {
+                if (t.XZero)
+                {
+                    lines.Add($"vertical {origin} {xAt}");
+                }
+                else
+                {
+                    held.Add(($"hdistance {origin} {xAt}", x));
+                }
+            }
+
+            if (t.Y is { } y)
+            {
+                if (t.YZero)
+                {
+                    lines.Add($"horizontal {origin} {yAt}");
+                }
+                else
+                {
+                    held.Add(($"vdistance {origin} {yAt}", y));
+                }
+            }
+        }
+
         // A point held to what its click was inferred to be on: joined to a point, at a middle, on a curve, at the origin.
         void Join(SketchClick click, string point)
         {
+            Hold(click, point, point);
             switch (click)
             {
                 case { Relation: "midpoint", Reference: { } curve }:
@@ -558,7 +605,20 @@ public static partial class SketchCommands
             {
                 // A starter's shape where the clicks put it, held in shape; placing and sizing it is the maker's to do.
                 var kind = m.Tool == SketchTool.Slot ? "Slot" : "Rounded rectangle";
-                return (Core.Sketching.Starters.Lines(kind, [.. c.Select(x => x.At)], Id, construction), inferred, []);
+                lines.AddRange(Core.Sketching.Starters.Lines(kind, [.. c.Select(x => x.At)], Id, construction));
+                string IdOf(int line) => lines[line].Split(' ')[1];
+                if (m.Tool == SketchTool.Slot)
+                {
+                    Hold(c[0], $"{IdOf(3)}.center", $"{IdOf(3)}.center"); // its first centre, the left arc's
+                }
+                else
+                {
+                    // Its sides in order: bottom, a corner, right, a corner, top, a corner, left.
+                    var (a, b) = (c[0].At, c[1].At);
+                    Hold(c[0], $"{IdOf(a.X <= b.X ? 6 : 2)}.start", $"{IdOf(a.Y <= b.Y ? 0 : 4)}.start");
+                }
+
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.Polygon:
@@ -573,7 +633,7 @@ public static partial class SketchCommands
                     Join(c[1], $"{lines.First(l => l.StartsWith("line ", StringComparison.Ordinal)).Split(' ')[1]}.start");
                 }
 
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.CentreRectangle:
@@ -600,7 +660,7 @@ public static partial class SketchCommands
                 lines.Add($"symmetric {sides[0]}.start {sides[2]}.start about {centre}");
                 Join(c[0], centre);
                 Join(c[1], $"{sides[2]}.start");
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.ThreePointArc:
@@ -618,7 +678,7 @@ public static partial class SketchCommands
                     Infer($"on {through} {id}"); // through a point already there: held through it
                 }
 
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.Ellipse:
@@ -634,7 +694,7 @@ public static partial class SketchCommands
                     Join(c[1], $"{id}.major");
                 }
 
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.Spline:
@@ -654,7 +714,7 @@ public static partial class SketchCommands
                         Join(clicked[i], $"{id}.{Core.Sketching.SketchGeometry.ControlPoint(i, clicked.Count)}");
                     }
 
-                    return (lines, inferred, []);
+                    return (lines, inferred, [], held);
                 }
 
                 var (first, last) = (clicked[0].At, clicked[^1].At);
@@ -672,7 +732,7 @@ public static partial class SketchCommands
                     Join(clicked[i], $"{id}.{Core.Sketching.SketchGeometry.ControlPoint(i + 1, count)}");
                 }
 
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.Point:
@@ -680,7 +740,7 @@ public static partial class SketchCommands
                 var id = Id("point");
                 lines.Add($"point {id} {P(c[0].At)}{construction}");
                 Join(c[0], id);
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.Line:
@@ -690,13 +750,23 @@ public static partial class SketchCommands
                 lines.Add($"line {id} {P(a.At)} {P(b.At)}{construction}");
                 Join(a, $"{id}.start");
                 Join(b, $"{id}.end");
-                if (snapping && Aligned(SketchView.Of(s, m.Node), a, b.At, tolerance) is { } aligned)
+                if (m.Held.FirstOrDefault(h => h.Kind == FromXAxis) is { Value: { } angle })
+                {
+                    // Its angle typed: measured from a construction line along the X axis from its start, as long as it
+                    // (so nothing about it is left free), counter-clockwise; nothing else inferred of its direction.
+                    var axis = Id("line");
+                    var length = Distance(a.At, b.At);
+                    lines.Add($"line {axis} {P(a.At)} {P(new Point2D(a.At.X + length, a.At.Y))} construction");
+                    lines.AddRange([$"horizontal {axis}", $"coincident {axis}.start {id}.start", $"equal {axis} {id}"]);
+                    held.Add(($"angle {axis} {id}", angle));
+                }
+                else if (snapping && Aligned(SketchView.Of(s, m.Node), a, b.At, tolerance) is { } aligned)
                 {
                     Infer(string.Format(CultureInfo.InvariantCulture, aligned, id));
                 }
 
                 // Carry on from the end, unless it joined a point already there: a closed loop, or a join, ends it.
-                return (lines, inferred, b.Reference is null || b.Relation is not null ? [new SketchClick(b.At, $"{id}.end")] : []);
+                return (lines, inferred, b.Reference is null || b.Relation is not null ? [new SketchClick(b.At, $"{id}.end")] : [], held);
             }
 
             case SketchTool.Rectangle:
@@ -720,7 +790,7 @@ public static partial class SketchCommands
                 lines.Add($"vertical {sides[3]}");
                 Join(c[0], $"{sides[0]}.start");
                 Join(c[1], $"{sides[2]}.start");
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.Circle:
@@ -729,7 +799,7 @@ public static partial class SketchCommands
                 var radius = Math.Max(Distance(c[0].At, c[1].At), 1e-3);
                 lines.Add($"circle {id} {P(c[0].At)} {N(radius)}{construction}");
                 Join(c[0], $"{id}.center");
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
 
             case SketchTool.TangentArc:
@@ -743,7 +813,7 @@ public static partial class SketchCommands
                 lines.Add($"tangent {c[0].Reference!.Split('.')[0]} {id}");
                 Join(c[1], to);
                 // Carry on from its far end, as a line chain does, unless that joined a point already there.
-                return (lines, inferred, c[1].Reference is null || c[1].Relation is not null ? [new SketchClick(c[1].At, to)] : []);
+                return (lines, inferred, c[1].Reference is null || c[1].Relation is not null ? [new SketchClick(c[1].At, to)] : [], held);
             }
 
             default:
@@ -753,7 +823,7 @@ public static partial class SketchCommands
                 Join(c[0], $"{id}.center");
                 Join(c[1], $"{id}.start");
                 Join(c[2], $"{id}.end");
-                return (lines, inferred, []);
+                return (lines, inferred, [], held);
             }
         }
     }

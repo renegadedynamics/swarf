@@ -160,7 +160,7 @@ public static partial class SketchCommands
             return said;
         }
 
-        var (lines, inferred, _) = Shape(s, m, clicks, snapping, tolerance);
+        var (lines, inferred, _, _) = Shape(s, m, clicks, snapping, tolerance);
         var admitted = Admitted(s, m.Node, lines, inferred).Where(inferred.Contains).ToList();
         foreach (var line in admitted)
         {

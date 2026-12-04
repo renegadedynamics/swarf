@@ -12,38 +12,60 @@ public static partial class SketchCommands
 
     /// <summary>
     /// The size a key typed now would set, in the words the app speaks of it, or null if the tool isn't drawing a shape
-    /// that takes one: a line's Length once it has started; a rectangle's Width, then (after Tab) its Height, once it has
-    /// its first corner; a circle's Diameter (as the Circle starter and the palette size one) once it has its centre; an
-    /// arc's Radius once it has its centre.
+    /// that takes one: a shape's first point's X, then (after Tab) its Y, before it's placed (pick by keys, piece D); a
+    /// line's Length once it has started, then its Angle; a rectangle's Width, then its Height, once it has its first
+    /// corner; a circle's Diameter (as the Circle starter and the palette size one) once it has its centre; an arc's
+    /// Radius once it has its centre.
     /// </summary>
-    public static string? SizeField(SketchMode m) => (m.Tool, m.Clicks.Count) switch
+    public static string? SizeField(SketchMode m) => Fields(m) is { } fields ? fields[Math.Min(m.Size?.Kept.Count ?? 0, fields.Count - 1)] : null;
+
+    // The sizes typed one after another for where the shape is now, Tab going from each to the next; null for none.
+    private static IReadOnlyList<string>? Fields(SketchMode m) => (m.Tool, m.Clicks.Count) switch
     {
-        (SketchTool.Line, 1) => "Length",
-        (SketchTool.Rectangle or SketchTool.CentreRectangle, 1) => m.Size is { Kept.Count: > 0 } ? "Height" : "Width",
-        (SketchTool.Circle, 1) => "Diameter",
-        (SketchTool.Arc, 1) => "Radius",
-        (SketchTool.ThreePointArc, 2) => "Radius",
+        // A polygon's number of sides, typed before its centre is placed, then where its centre goes; then its size, the
+        // diameter of its circle.
+        (SketchTool.Polygon, 0) => ["Sides", "X", "Y"],
+        (SketchTool.Polygon, 1) => ["Diameter"],
+        // Where a shape's first point goes, typed before it's placed: held by two dimensions from the origin (the owner's
+        // ruling, 4 December 2026). A tangent arc starts from a curve's end, so it has none.
+        (_, 0) when TakesXY(m.Tool) => ["X", "Y"],
+        (SketchTool.Line, 1) => ["Length", "Angle"],
+        (SketchTool.Rectangle or SketchTool.CentreRectangle, 1) => ["Width", "Height"],
+        (SketchTool.Circle, 1) => ["Diameter"],
+        (SketchTool.Arc, 1) => ["Radius"],
+        (SketchTool.ThreePointArc, 2) => ["Radius"],
         // An ellipse's radii, as its dimensions name them: the major once it has its centre, then the minor.
-        (SketchTool.Ellipse, 1) => "Major radius",
-        (SketchTool.Ellipse, 2) => "Minor radius",
-        // A polygon's number of sides, typed before its centre is placed; then its size, the diameter of its circle.
-        (SketchTool.Polygon, 0) => "Sides",
-        (SketchTool.Polygon, 1) => "Diameter",
-        (SketchTool.Fillet, _) when m.Chosen.Count == 2 => "Radius",
+        (SketchTool.Ellipse, 1) => ["Major radius"],
+        (SketchTool.Ellipse, 2) => ["Minor radius"],
+        (SketchTool.Fillet, _) when m.Chosen.Count == 2 => ["Radius"],
         // A pattern's count, and an offset's distance, typed before the click that places it (C20).
-        (SketchTool.PatternLine or SketchTool.PatternCircle, _) => "Count",
-        (SketchTool.Offset, _) => "Distance",
+        (SketchTool.PatternLine or SketchTool.PatternCircle, _) => ["Count"],
+        (SketchTool.Offset, _) => ["Distance"],
         _ => null,
     };
 
-    /// <summary>What a typed size's box says before it: the field, a rectangle's width once it's kept, and which way a
-    /// polygon's diameter goes.</summary>
-    public static string? SizeLabel(SketchMode m) => SizeField(m) switch
+    /// <summary>Whether a tool's first point can be typed as an X and a Y: every tool that draws from a point it's given.</summary>
+    public static bool TakesXY(SketchTool tool) => tool is SketchTool.Line or SketchTool.Rectangle or SketchTool.CentreRectangle or SketchTool.Circle
+        or SketchTool.Arc or SketchTool.ThreePointArc or SketchTool.Ellipse or SketchTool.Point or SketchTool.Polygon or SketchTool.Slot
+        or SketchTool.RoundedRectangle or SketchTool.Spline;
+
+    /// <summary>What a typed size's box says before it: the field, what's kept before it (a rectangle's width, a point's X,
+    /// a line's length; one left empty is the pointer's), and which way a polygon's diameter goes.</summary>
+    public static string? SizeLabel(SketchMode m)
     {
-        null => null,
-        "Diameter" when m.Tool == SketchTool.Polygon => m.Circumscribed ? "Diameter across the flats" : "Diameter across the corners",
-        var field => m.Size is { Kept: [var width] } ? $"Width {width} · {field}" : field,
-    };
+        if (Fields(m) is not { } fields || SizeField(m) is not { } field)
+        {
+            return null;
+        }
+
+        if (field == "Diameter" && m.Tool == SketchTool.Polygon)
+        {
+            return m.Circumscribed ? "Diameter across the flats" : "Diameter across the corners";
+        }
+
+        var kept = (m.Size?.Kept ?? []).Select((k, i) => k.Trim().Length > 0 ? $"{fields[i]} {k}" : $"{fields[i]} {(fields[i] == "Sides" ? m.Sides : "at the pointer")}");
+        return string.Join(" · ", kept.Append(field));
+    }
 
     /// <summary>Text typed while a shape is drawn: a size started (it starts only on a number, so a tool's letter still
     /// chooses the tool until one is typed), or carried on (then letters are part of it: 25 mm, 1 in).</summary>
@@ -54,6 +76,7 @@ public static partial class SketchCommands
             return s;
         }
 
+        typed = typed.Replace('−', '-'); // the typographic minus, as a key may give it, read as the one the reader takes
         var size = m.Size is { } going ? going with { Text = going.Text + typed, Problem = null } : new SketchSize(typed, []);
         return s with { Sketching = m with { Size = size, Said = null } };
     }
@@ -67,9 +90,10 @@ public static partial class SketchCommands
     /// <summary>A typed size let go of, the shape still being drawn (the focus gone elsewhere).</summary>
     public static AppState SizeDrop(AppState s) => s.Sketching is { Size: not null } m ? s with { Sketching = m with { Size = null } } : s;
 
-    /// <summary>Whether a key's text starts a size while a shape is drawn: a figure, or a decimal point.</summary>
+    /// <summary>Whether a key's text starts a size while a shape is drawn: a figure, or a decimal point; or a minus, for a
+    /// point's X (left of the origin), where + and − step nothing.</summary>
     public static bool StartsSize(SketchMode m, string typed) =>
-        SizeField(m) is not null && typed.Length == 1 && (char.IsAsciiDigit(typed[0]) || typed[0] is '.' or ',');
+        SizeField(m) is { } field && typed.Length == 1 && (char.IsAsciiDigit(typed[0]) || typed[0] is '.' or ',' || field == "X" && typed[0] is '-' or '−');
 
     /// <summary>Backspace in a typed size: its last character gone; when it's empty, back to a rectangle's width kept, or
     /// no size at all.</summary>
@@ -85,9 +109,12 @@ public static partial class SketchCommands
         }
         : s;
 
-    /// <summary>Tab in a rectangle's width: kept, and its height typed next.</summary>
-    public static AppState SizeTab(AppState s) => s.Sketching is { Tool: SketchTool.Rectangle or SketchTool.CentreRectangle, Size: { Kept.Count: 0 } size } m && size.Text.Trim().Length > 0
-        ? s with { Sketching = m with { Size = new SketchSize("", [size.Text]) } }
+    /// <summary>Tab in a size followed by another: what's typed kept, and the next typed (a rectangle's width, then its
+    /// height; a point's X, then its Y; a line's length, then its angle; a polygon's sides, then where its centre goes). A
+    /// point's X, or a polygon's sides, may be left empty: the pointer gives the X, the bar the sides.</summary>
+    public static AppState SizeTab(AppState s) => s.Sketching is { Size: { } size } m && Fields(m) is { } fields && size.Kept.Count < fields.Count - 1 &&
+                                                  (size.Text.Trim().Length > 0 || fields[size.Kept.Count] is "X" or "Sides")
+        ? s with { Sketching = m with { Size = new SketchSize("", [.. size.Kept, size.Text.Trim()]) } }
         : s;
 
     /// <summary>
@@ -112,11 +139,38 @@ public static partial class SketchCommands
 
         if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 })
         {
-            // A number of sides, a whole number, before the centre is placed: nothing is drawn yet.
-            return int.TryParse(m.Size.Text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var sides) &&
-                   sides is >= FewestSides and <= MostSides
-                ? Sides(s, sides)
-                : s with { Sketching = m with { Size = m.Size with { Problem = $"Sides must be a whole number from {FewestSides} to {MostSides}: \"{m.Size.Text}\" isn't." } } };
+            // A number of sides, a whole number, before the centre is placed: nothing is drawn yet, unless where the centre
+            // goes was typed after it (Tab).
+            var typedSides = m.Size.Kept.Count > 0 ? m.Size.Kept[0] : m.Size.Text;
+            if (typedSides.Trim().Length > 0 || m.Size.Kept.Count == 0)
+            {
+                if (!int.TryParse(typedSides.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var sides) ||
+                    sides is < FewestSides or > MostSides)
+                {
+                    return s with { Sketching = m with { Size = m.Size with { Problem = $"Sides must be a whole number from {FewestSides} to {MostSides}: \"{typedSides}\" isn't." } } };
+                }
+
+                if (m.Size.Kept.Count == 0)
+                {
+                    return Sides(s, sides);
+                }
+
+                m = m with { Sides = sides };
+            }
+        }
+
+        if (m.Clicks.Count == 0 && TakesXY(m.Tool))
+        {
+            // Where the shape's first point goes, typed: placed there exactly, inferring nothing (it's held by what was
+            // typed, and a join as well would hold it twice), and held by its dimensions once the shape is added.
+            var (click, why) = TypedPoint(s, m, pointer);
+            if (click is null)
+            {
+                return s with { Sketching = m with { Size = m.Size with { Problem = why } } };
+            }
+
+            var placing = m with { Size = null, Said = null };
+            return Place(s with { Sketching = placing }, placing, SketchView.Of(s, m.Node), click, tolerance, snapping, typed: true);
         }
 
         if (m is { Tool: SketchTool.Fillet })
@@ -156,7 +210,9 @@ public static partial class SketchCommands
     /// <summary>Where the typed size puts the next point, for the preview to draw the shape at that size; null while
     /// nothing that can be read is typed.</summary>
     public static Point2D? SizedPoint(AppState s, SketchMode m, Point2D pointer, bool snapping) =>
-        m.Size is null ? null : Sized(s, m, pointer, snapping).At;
+        m.Size is null ? null
+        : m.Clicks.Count == 0 && TakesXY(m.Tool) ? TypedPoint(s, m, pointer).Click?.At
+        : Sized(s, m, pointer, snapping).At;
 
     // Where a typed size puts the next point, and the dimensions it's held by; or why it can't be taken.
     private static (Point2D? At, IReadOnlyList<(string Kind, Argument Value)> Held, string? Problem) Sized(AppState s, SketchMode m, Point2D pointer, bool snapping)
@@ -167,10 +223,24 @@ public static partial class SketchCommands
         }
 
         var texts = size.Text.Trim().Length == 0 && size.Kept.Count > 0 ? size.Kept : [.. size.Kept, size.Text];
+        var fields = Fields(m)!;
         var read = new List<(Argument Argument, double Millimetres)>();
         for (var i = 0; i < texts.Count; i++)
         {
-            var name = m.Tool is SketchTool.Rectangle or SketchTool.CentreRectangle ? (i == 0 ? "Width" : "Height") : field;
+            var name = fields[Math.Min(i, fields.Count - 1)];
+            if (name == "Angle")
+            {
+                // A line's angle, from the sketch's X axis counter-clockwise, any number of degrees (−30° is 330°).
+                var (angle, degrees, wrong) = Read(s, m.Node, texts[i], Core.Values.Dimension.Angle);
+                if (wrong is not null)
+                {
+                    return (null, [], $"{name}: \"{texts[i]}\" can't be read: {wrong}");
+                }
+
+                read.Add((angle!, degrees));
+                continue;
+            }
+
             var (argument, value, problem) = Length(s, m.Node, texts[i]);
             if (problem is not null)
             {
@@ -235,6 +305,16 @@ public static partial class SketchCommands
         var (dx, dy) = (pointer.X - from.X, pointer.Y - from.Y);
         var length = Math.Sqrt(dx * dx + dy * dy);
         var d = length > 1e-12 ? new Point2D(dx / length, dy / length) : new Point2D(1, 0);
+        if (m.Tool == SketchTool.Line && read.Count > 1)
+        {
+            // Its angle typed: that way, whichever side the pointer is; held by an angle from a construction line along
+            // the X axis (Shape), as the drawing has no axis to measure from.
+            var radians = read[1].Millimetres * Math.PI / 180;
+            d = new Point2D(Math.Cos(radians), Math.Sin(radians));
+            return (new Point2D(from.X + d.X * read[0].Millimetres, from.Y + d.Y * read[0].Millimetres),
+                    [("length@0", read[0].Argument), (FromXAxis, read[1].Argument)], null);
+        }
+
         if (snapping && m.Tool == SketchTool.Line && Square(from, pointer) is { } square)
         {
             d = square == "horizontal" ? new Point2D(Math.Sign(dx) is 0 ? 1 : Math.Sign(dx), 0) : new Point2D(0, Math.Sign(dy) is 0 ? 1 : Math.Sign(dy));
@@ -277,10 +357,14 @@ public static partial class SketchCommands
 
     // A length typed, read as the inspector reads a dimension's value (Typing), seen from the end of the sketch where the
     // dimension will go: its argument as typed, and what it comes to in millimetres; or why it can't be read.
-    private static (Argument? Argument, double Millimetres, string? Problem) Length(AppState s, NodeId sketch, string text)
+    private static (Argument? Argument, double Millimetres, string? Problem) Length(AppState s, NodeId sketch, string text) =>
+        Read(s, sketch, text, Core.Values.Dimension.Length);
+
+    // A number of a kind typed (a length in millimetres, an angle in degrees), read so.
+    private static (Argument? Argument, double Value, string? Problem) Read(AppState s, NodeId sketch, string text, Core.Values.Dimension kind)
     {
         var nodes = s.Graph.Find(sketch) is { } place ? SketchNodes.NodesOf(place.Node) : null;
-        var parsed = Typing.Read(s.Graph, nodes is { Count: > 0 } ? nodes[^1].Id : sketch, Core.Values.Dimension.Length, text);
+        var parsed = Typing.Read(s.Graph, nodes is { Count: > 0 } ? nodes[^1].Id : sketch, kind, text);
         if (parsed.Argument is not { } argument)
         {
             return (null, 0, parsed.Problem);
@@ -288,10 +372,10 @@ public static partial class SketchCommands
 
         return Expressions.Value(s, argument) switch
         {
-            NumberValue { Dimension: Core.Values.Dimension.Length } n => (argument, n.Number, null),
+            NumberValue n when n.Dimension == kind && double.IsFinite(n.Number) => (argument, n.Number, null),
             null => (null, 0, "what it names isn't worked out yet."),
             ErrorValue e => (null, 0, e.Message),
-            _ => (null, 0, "it isn't a length."),
+            _ => (null, 0, kind == Core.Values.Dimension.Angle ? "it isn't an angle." : "it isn't a length."),
         };
     }
 
@@ -304,21 +388,32 @@ public static partial class SketchCommands
     /// </summary>
     public static string? SizeWarning(AppState s, SketchMode m, double? bed = null)
     {
-        if (m.Size is not { } size || SizeField(m) is "Sides" or "Count")
+        if (m.Size is not { } size || Fields(m) is not { } fields)
         {
-            return null; // a number of sides is no size
+            return null;
         }
 
+        // Only the lengths typed: a number of sides, a count or an angle is no size.
         var largest = 0.0;
-        foreach (var text in size.Kept.Append(size.Text).Where(t => t.Trim().Length > 0))
+        foreach (var (text, field) in size.Kept.Append(size.Text).Select((t, i) => (t, fields[Math.Min(i, fields.Count - 1)])))
         {
+            if (text.Trim().Length == 0 || field is "Sides" or "Count" or "Angle")
+            {
+                continue;
+            }
+
             var (_, value, problem) = Length(s, m.Node, text);
             if (problem is not null)
             {
                 return null;
             }
 
-            largest = Math.Max(largest, value);
+            largest = Math.Max(largest, Math.Abs(value)); // a point's X or Y, left of the origin or below it, by how far
+        }
+
+        if (largest == 0)
+        {
+            return null;
         }
 
         var settings = s.Graph.Settings;
@@ -345,7 +440,14 @@ public static partial class SketchCommands
 
     /// <summary>The unit a bare number typed as a size is in, to show beside it; none once it has its own, or is a name.</summary>
     public static string? SizeUnit(AppState s, string text) =>
-        text.Trim().Length > 0 && text.Trim().All(c => char.IsAsciiDigit(c) || c is '.' or ',') ? s.Graph.Settings.Length.Written.Trim() : null;
+        text.Trim().Length > 0 && text.Trim().All(c => char.IsAsciiDigit(c) || c is '.' or ',' or '-') ? s.Graph.Settings.Length.Written.Trim() : null;
+
+    /// <summary>The unit beside what's typed in a shape's size box now: a length's, or a degree for a line's angle.</summary>
+    public static string? SizeUnit(AppState s, SketchMode m) =>
+        m.Size is not { } size ? null
+        : SizeField(m) is "Angle" ? size.Text.Trim().Length > 0 && size.Text.Trim().All(c => char.IsAsciiDigit(c) || c is '.' or ',' or '-') ? "°" : null
+        : SizeField(m) is "Sides" or "Count" ? null
+        : SizeUnit(s, size.Text);
 
     // A shape's lines, with a dimension for each size typed for it (kind@n: of the shape's nth entity), each dimension's
     // value set to what was typed: one undo step, so what was typed is held by the drawing.
@@ -366,10 +468,13 @@ public static partial class SketchCommands
         return done.Sketching is { } m ? done with { Sketching = m with { Said = new SketchSaid(said, Problem: true) } } : done with { Refusal = said };
     }
 
+    // Each held is a kind of the shape's nth entity (length@0), or a dimension's whole line (hdistance origin line1.start,
+    // where a typed X and Y hold a point).
     private static AppState AddHeldOrNot(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlyList<(string Kind, Argument Value)> held)
     {
         var entities = lines.Select(l => l.Split(' ')).Where(w => w.Length > 1 && SketchDrawing.Entities.Contains(w[0])).Select(w => w[1]).ToList();
-        var dimensions = held.Select(h => h.Kind.Split('@') is [var kind, var n] && int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) < entities.Count
+        var dimensions = held.Select(h => h.Kind.Contains(' ', StringComparison.Ordinal) ? h.Kind
+            : h.Kind.Split('@') is [var kind, var n] && int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) < entities.Count
             ? $"{kind} {entities[int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)]}"
             : null).ToList();
         if (held.Count == 0 || dimensions.Any(d => d is null))
