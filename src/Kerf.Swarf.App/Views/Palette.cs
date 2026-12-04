@@ -109,15 +109,35 @@ public sealed class Palette : UserControl
         }.Named("Add a node or run a command", Ui.Keys("Ctrl+K"), // the placeholder's words, which a maker sees there
             "Type a few letters; Up and Down move through the results, Enter runs the one highlighted, Esc closes");
         _search.TextChanged += (_, _) => Filter();
-        _search.GotFocus += (_, _) => Open();
+        _search.GotFocus += (_, _) =>
+        {
+            // What had the focus just before the box got it, by whatever route it came (a key, a click, Tab), to have it
+            // back when the palette closes, as a dialog gives it back to its opener. A follow-up choice keeps the first.
+            Opener = _outside;
+
+            Open();
+        };
         _search.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            // Closing after the focus has settled, so a click on a result still lands on it.
+            // Closing after the focus has settled, so a click on a result still lands on it; the focus has gone where it
+            // went (Tab, a click elsewhere), so nothing is handed back.
             if (!IsKeyboardFocusWithin)
             {
                 Close();
+                Opener = null;
             }
         });
+        // Every focus change in the window, to know what had the focus last outside the palette.
+        AttachedToVisualTree += (_, _) =>
+        {
+            _window = TopLevel.GetTopLevel(this);
+            _window?.AddHandler(GotFocusEvent, Outside, RoutingStrategies.Bubble, handledEventsToo: true);
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _window?.RemoveHandler(GotFocusEvent, Outside);
+            _window = null;
+        };
         _search.KeyDown += OnKey;
         _search.AddHandler(KeyDownEvent, (_, _) => _echo = null, RoutingStrategies.Tunnel, handledEventsToo: true);
         _search.AddHandler(TextInputEvent, (_, e) =>
@@ -177,13 +197,6 @@ public sealed class Palette : UserControl
     /// is the character of the key that opened it, if a key did, which isn't typed into the search when it follows.</summary>
     public void Show(string? text = null, string? echo = null)
     {
-        // What had the focus as it opened, to have it back when it closes (as a dialog gives it back to its opener), unless
-        // what was chosen moved the focus itself. A follow-up choice keeps the first opener.
-        if (TopLevel.GetTopLevel(_search)?.FocusManager?.GetFocusedElement() is var focused && !Within(focused))
-        {
-            Opener = focused;
-        }
-
         _search.Focus();
         if (text is not null)
         {
@@ -412,6 +425,7 @@ public sealed class Palette : UserControl
                 MovedFocus = false;
                 Close();
                 Done?.Invoke();
+                Opener = null;
                 e.Handled = true;
                 break;
         }
@@ -435,9 +449,23 @@ public sealed class Palette : UserControl
         MovedFocus = !Within(TopLevel.GetTopLevel(_search)?.FocusManager?.GetFocusedElement());
         Close();
         Done?.Invoke();
+        Opener = null;
     }
 
-    /// <summary>What had the focus when the palette opened (not the palette itself), or null.</summary>
+    // What last had the focus outside the palette, and the window whose focus is followed.
+    private IInputElement? _outside;
+    private TopLevel? _window;
+
+    private void Outside(object? sender, FocusChangedEventArgs e)
+    {
+        if (e.Source is IInputElement element && !Within(element))
+        {
+            _outside = element;
+        }
+    }
+
+    /// <summary>What had the focus just before the palette's box got it, by any route (not the palette itself), until the
+    /// palette closes; null otherwise.</summary>
     public IInputElement? Opener { get; private set; }
 
     /// <summary>Whether the command chosen last moved the focus itself, out of the palette; false after Escape.</summary>

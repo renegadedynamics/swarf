@@ -224,6 +224,12 @@ public sealed partial class ViewerSession
             return false;
         }
 
+        // The platform's menu click (a Mac's Ctrl) takes no box, as a drag with it orbits: never read as a box that replaces.
+        if (keys.HasFlag(Modifiers.Menu))
+        {
+            return false;
+        }
+
         if (StillAClick(to.X - from.X, to.Y - from.Y, Scale))
         {
             return false;

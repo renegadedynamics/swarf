@@ -4287,11 +4287,16 @@ written inline in an argument.
       keyboard (WCAG 2.1's 2.1.2). **The pointer goes away when the focus leaves the view's surface** (the design; the
       directing session's ruling on piece B's review, 4 December 2026), to a control of the view's own too (Orthographic, a
       sketch tool, which keep Enter and Space): its keys act only on the surface itself. **The palette is the one
-      exception**: opened over the view, it gives the focus back to what had it when it opened, as a dialog gives it back
-      to its opener (the ruling: `Palette.Opener`; unless the command chosen moved the focus on purpose,
-      `Palette.MovedFocus`, which then keeps it; else the graph, as before), so the pointer's commands chosen there (Box
-      from the keyboard pointer, the jump: with Single-letter keys off, their only way in) find it still out; if the
-      command leaves the focus elsewhere, the pointer goes then. Every palette command now gives the focus back to its
+      exception**: the focus in the palette open over the view keeps the pointer out. The pointer follows the window's own
+      focus changes by construction (every element getting the focus, the surface losing it), each checked once the change
+      has settled, so every way out of the palette (a choice, Esc, Tab, Shift+Tab, a click elsewhere, a command that fails)
+      ends with the pointer out only if the focus is back on the surface. **The palette gives the focus back to its
+      opener** as it closes by a choice or Esc, as a dialog does (the ruling): the opener is what had the focus just
+      before the palette's box got it, by any route (a key, a click, Tab), forgotten as it closes (`Palette.Opener`); a
+      command that moved the focus on purpose (a box to type a name in) keeps it there (`Palette.MovedFocus`); an opener
+      gone, hidden, disabled or refusing the focus gives way to the graph, as before. Closed by Tab or a click elsewhere,
+      the focus stays where it went. So the pointer's commands chosen there (Box from the keyboard pointer, the jump: with
+      Single-letter keys off, their only way in) find it still out. Every palette command now gives the focus back to its
       opener rather than always to the graph.
     - **The list of faces, edges and vertices** (piece C): real list rows (`ListRow`) beside the view, by node and body,
       each in measured words, a face folding open to its edges and an edge to its faces; the row with the focus is the
@@ -4338,11 +4343,13 @@ written inline in an argument.
     the places it passed over. *Changed* (piece B's review, 4 December 2026, *proposed*): the pointer's keys act only with
     the view's **surface** focused (`ModelView.IsSurface`); **while the list under the pointer is open, Enter is the
     list's**, picking the entry stepped to or nothing, never repeating; Enter's keys are a click's on the desktop's own
-    terms, so **on a Mac Cmd+Enter toggles a box's catch and Ctrl+Enter opens the menu**, as Cmd+click and Ctrl+click do;
+    terms, so **on a Mac Cmd+Enter toggles a box's catch and Ctrl+Enter opens the menu**, as Cmd+click and Ctrl+click do
+    (a box takes no Ctrl+Enter there, said, as a Ctrl+drag orbits; the box's words name Cmd+Enter);
     the pointer's coming out and going away are said ("Keyboard pointer out, on face 5", "Keyboard pointer away"); over
     the toolbar, the level button, a handle, the box of text or the view cube the words say what Enter would press there,
-    never "nothing"; a held key's repeat is a press of a key not let go **within 0.7 s** of its last, so a key-up the
-    window never saw (let go in another window) doesn't speed the next press. `MouseByKeys` names the pointer's commands for picking, a box and the list. The sweep
+    never "nothing"; a held key's repeat is a press of a key not let go **within 2.5 s** of its last (Avalonia 12.1.6
+    marks no press as a repeat; macOS's slowest first delay is about 1.8 s), so a key-up the window never saw doesn't speed
+    a press long after. `MouseByKeys` names the pointer's commands for picking, a box and the list. The sweep
     (`KeyPointerKeysTests`) over every set, head and platform, and the pointer's rows pressed on the UK, German and French
     layouts. Elements are said by kind and number ("face 3") until piece C's measured words.
   - **The Single-letter keys switch**, swept: off, no key of one character acts in any set, context, head, platform or

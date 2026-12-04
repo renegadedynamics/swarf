@@ -705,4 +705,27 @@ public sealed class KeyPointerEdgeTests
             changes = 0;
         }
     }
+
+    [Fact]
+    public void A_box_by_keys_ended_with_the_platforms_menu_click_takes_nothing_and_stays()
+    {
+        var s = Made();
+        var boxes = 0;
+        s.BoxPicked += (_, _) => boxes++;
+        s.PointerMove(60, 60);
+        s.ShowKeyPointer();
+        Assert.True(s.StartKeyBox());
+        for (var i = 0; i < 20; i++)
+        {
+            s.MoveKeyPointer(PointerWay.Right);
+            s.MoveKeyPointer(PointerWay.Down);
+        }
+
+        Assert.False(s.EndKeyBox(Modifiers.Menu));
+        Assert.False(s.KeyClick(Modifiers.Menu));
+        Assert.Equal(0, boxes);
+        Assert.True(s.KeyBoxing);
+        Assert.True(s.EndKeyBox());
+        Assert.Equal(1, boxes);
+    }
 }

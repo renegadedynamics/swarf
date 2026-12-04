@@ -669,8 +669,11 @@ public sealed class KeyPointerUiTests
         }
 
         Assert.Equal([8, 8, 8, 8, 16, 16], steps);
-        // Its key-up never seen (let go in another window, say): a press a second later is a fresh one.
-        clock.Advance(TimeSpan.FromSeconds(1));
+        clock.Advance(TimeSpan.FromSeconds(1.9));
+        Assert.Equal(16, Step());
+        // Its key-up never seen (let go in another window, say): a press longer after than any platform's repeat is a fresh
+        // one. A slow repeat (macOS's slowest, nearly two seconds) is still a repeat.
+        clock.Advance(TimeSpan.FromSeconds(3));
         Assert.Equal(8, Step());
         window.Close();
     }
@@ -697,6 +700,137 @@ public sealed class KeyPointerUiTests
         await Press(window, view, Key.W);
         Assert.Equal("view.pointer-box", view.LastKeyCommand);
         Assert.True(view.Model.Session.KeyBoxing);
+        window.Close();
+    }
+
+    // ----- Every way out of the palette (re-review: the pointer follows the window's focus by construction)
+
+    public static TheoryData<string> WaysOut => ["choice", "esc", "tab", "shift-tab", "click", "failed"];
+
+    [AvaloniaTheory]
+    [MemberData(nameof(WaysOut))]
+    public async Task Every_way_out_of_the_palette_leaves_the_pointer_out_only_with_the_focus_back_on_the_views_surface(string way)
+    {
+        var (window, view, _) = await Plate();
+        var s = view.Model.Session;
+        await Press(window, view, Key.K);
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
+        window.KeyRelease(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
+        await Settle(view);
+        Assert.True(s.KeyPointer); // the focus in the palette opened over the view keeps it out
+        switch (way)
+        {
+            case "choice":
+            case "failed":
+                // A command that moves no focus gives it back to the view: Fit, or Look square with nothing picked, which says why not.
+                window.KeyTextInput(way == "choice" ? "Fit the model in the view" : "Look square at the picked face");
+                await Settle(view);
+                await Press(window, view, Key.Enter);
+                break;
+            case "esc":
+                await Press(window, view, Key.Escape);
+                break;
+            case "tab":
+                await Press(window, view, Key.Tab);
+                break;
+            case "shift-tab":
+                window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+                window.KeyRelease(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+                await Settle(view);
+                break;
+            case "click":
+                // The graph's foot: the palette's results lie over its top.
+                Pointing.Click(window, view.Graph, "the graph's foot", new Avalonia.Point(20, view.Graph.Bounds.Height - 6));
+                break;
+        }
+
+        await Settle(view);
+        await Settle(view);
+        Assert.False(view.GetVisualDescendants().OfType<Palette>().Single().IsOpen);
+        var onSurface = view.Model.IsSurface(Focused(view));
+        Assert.Equal(onSurface, s.KeyPointer);
+        Assert.Equal(way is "choice" or "esc" or "failed", onSurface);
+        if (!s.KeyPointer)
+        {
+            Assert.DoesNotContain("Keyboard pointer:", Status(view), StringComparison.Ordinal);
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_palettes_opener_is_what_had_the_focus_as_its_box_got_it_by_any_route_never_an_earlier_one()
+    {
+        var (window, view, _) = await Plate();
+        window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, "k");
+        await Settle(view);
+        await Press(window, view, Key.Escape);
+        Assert.True(view.Model.IsSurface(Focused(view))); // back to the view it was opened over
+
+        // The graph focused, then the palette's box clicked into rather than Ctrl+K: the opener is the graph.
+        view.Graph.Focus();
+        await Settle(view);
+        var search = view.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "PaletteSearch");
+        Pointing.Click(window, search, "the palette's box");
+        await Settle(view);
+        window.KeyTextInput("Fit the model in the view");
+        await Settle(view);
+        await Press(window, view, Key.Enter);
+        Assert.Same(view.Graph, Focused(view));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Name_the_node_from_the_palette_keeps_the_focus_in_its_box_and_the_pointer_goes()
+    {
+        var (window, view, _) = await Plate();
+        await Press(window, view, Key.K);
+        await Palette(window, view, "Name the node");
+        var focused = Focused(view);
+        Assert.IsType<TextBox>(focused);
+        Assert.NotEqual("PaletteSearch", ((TextBox)focused!).Name);
+        await Settle(view);
+        Assert.False(view.Model.Session.KeyPointer);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Drawing_a_sketch_from_the_palette_opened_over_the_view_gives_the_focus_back_to_it_the_pointer_still_out()
+    {
+        var (window, view) = Open();
+        var sketch = SketchNodes.Create(Starters.Rectangle(40, 20)).WithName("outline");
+        await view.OpenExampleAsync(Graph.Of(sketch), "Example");
+        view.Store.Dispatch(st => Commands.Select(st, sketch.Id));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        FocusView(view);
+        await Press(window, view, Key.K);
+        await Palette(window, view, "Draw the selected sketch in the view");
+        Assert.NotNull(view.Store.State.Sketching);
+        Assert.True(view.Model.IsSurface(Focused(view)));
+        Assert.True(view.Model.Session.KeyPointer);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task On_a_Mac_a_box_takes_no_Ctrl_Enter_which_is_the_menu_and_its_words_name_Cmd_Enter()
+    {
+        var (window, view, plate) = await Plate(platform: KeyPlatform.Mac);
+        var item = view.Model.Session.Scene.Find(plate.Id.Value)!;
+        var top = new ElementRef(item.Id, ElementKind.Face, Enumerable.Range(0, item.FaceCount).First(f => item.BoundsOf(ElementKind.Face, f).Min.Z > item.Bounds.Max.Z - 1e-4f));
+        view.Store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef> { top }));
+        await Settle(view);
+        FocusView(view);
+        view.Model.Session.PointerMove(60, 60);
+        await Press(window, view, Key.K);
+        await Press(window, view, Key.B);
+        await Walk(window, view, new Vector2(900, 700));
+        Assert.Contains("Cmd+Enter toggles", Status(view), StringComparison.Ordinal);
+        Assert.DoesNotContain("Ctrl+Enter toggles", Status(view), StringComparison.Ordinal);
+        await Press(window, view, Key.Enter, RawInputModifiers.Control);
+        Assert.True(view.Model.Session.KeyBoxing); // kept
+        Assert.Equal([top], Picks(view)); // never replaced
+        Assert.Contains("opens the menu on a Mac", Status(view), StringComparison.Ordinal);
         window.Close();
     }
 }

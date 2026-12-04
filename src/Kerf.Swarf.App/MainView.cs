@@ -65,6 +65,7 @@ public sealed partial class MainView : UserControl
         _clock = time ?? TimeProvider.System;
         _palette = new Palette(PaletteItems, () => Preferences);
         Model.PaletteOpen = () => _palette.IsOpen;
+        Model.IsMac = () => Platform == KeyPlatform.Mac;
         ShowToolKeys(); // the sketch tools' buttons name Swarf's own keys until the maker's are read
         // The focus back where it was as the palette opened, as a dialog gives it back to its opener (the keyboard pointer's
         // view among them), unless the command chosen moved it on purpose; the graph where the opener has gone.
@@ -72,17 +73,13 @@ public sealed partial class MainView : UserControl
         {
             if (!_palette.MovedFocus)
             {
-                if (_palette.Opener is Visual { IsEffectivelyVisible: true } opener && TopLevel.GetTopLevel(opener) is not null && opener is InputElement { Focusable: true } input)
-                {
-                    input.Focus();
-                }
-                else
+                // The opener gone, hidden or disabled meanwhile, or refusing the focus: the graph, as before.
+                if (!(_palette.Opener is Visual { IsEffectivelyVisible: true } opener && TopLevel.GetTopLevel(opener) is not null &&
+                      opener is InputElement { Focusable: true, IsEffectivelyEnabled: true } input && input.Focus()))
                 {
                     _graph!.Focus();
                 }
             }
-
-            Model.PointerFocusChecked();
         };
         _palette.Closed += () => _into = null;
         _graph = new GraphPanel(store, into =>

@@ -1,6 +1,8 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer;
 
 namespace Kerf.Swarf.App.Views;
@@ -15,12 +17,18 @@ namespace Kerf.Swarf.App.Views;
 /// </summary>
 public sealed partial class ModelView
 {
+    // The window whose focus changes the pointer follows, while the view is in one.
+    private TopLevel? _focusWindow;
+
     // What was last said of the pointer, so a key that changes nothing says nothing again.
     private string? _pointerSaid;
 
     /// <summary>A hover moved by a key, a box by keys or a step through the list under the pointer, in words, once each
     /// change: said politely by the window's announcer (C26: a hover moved by a key is said; one moved by the mouse never).</summary>
     public event Action<string>? PointerSaid;
+
+    /// <summary>Whether the window's keys are a Mac's (Cmd for Ctrl), set by the window: the words name the keys so.</summary>
+    public Func<bool> IsMac { get; set; } = () => Ui.CommandIsCmd;
 
     /// <summary>Whether the palette is open, set by the window: the focus going to it, opened over the view, doesn't put the
     /// pointer away, as the palette gives the focus back to the view when it closes (unless its command moved it).</summary>
@@ -30,19 +38,18 @@ public sealed partial class ModelView
     /// own buttons (Orthographic, a sketch tool), which keep Enter and Space for themselves.</summary>
     public bool IsSurface(object? focused) => ReferenceEquals(focused, _viewer);
 
-    // The focus leaving the view's surface puts the pointer away (C15: Tab is never the pointer's, so it never traps the
-    // keyboard), but not when it goes to the palette opened over the view: once the move has settled, so the palette is open.
-    private void PointerFocusLost() => Avalonia.Threading.Dispatcher.UIThread.Post(PointerFocusChecked, Avalonia.Threading.DispatcherPriority.Background);
-
-    /// <summary>Puts the pointer away if the focus is neither on the view's surface nor in the palette: asked as the focus
-    /// leaves the view, and as the palette closes (its command may have moved the focus elsewhere).</summary>
-    public void PointerFocusChecked()
-    {
-        if (Session.KeyPointer && !_viewer.IsFocused && PaletteOpen?.Invoke() != true)
+    // The rule, held by construction rather than by each way out of somewhere: on every change of the window's focus (any
+    // element getting it, the view's surface losing it), once the change has settled, so a hop through somewhere on the way
+    // (the palette's box closing as Tab leaves it) is over, the pointer is put away unless the focus is on the view's surface
+    // or in the palette open over it (C15: Tab is never the pointer's, so it never traps the keyboard).
+    private void PointerFocusMoved(object? sender = null, FocusChangedEventArgs? e = null) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            PutPointerAway();
-        }
-    }
+            if (Session.KeyPointer && !_viewer.IsFocused && PaletteOpen?.Invoke() != true)
+            {
+                PutPointerAway();
+            }
+        }, Avalonia.Threading.DispatcherPriority.Background);
 
     // The pointer put away, and said so.
     private void PutPointerAway()
@@ -177,6 +184,15 @@ public sealed partial class ModelView
         if (e.Key == Key.Enter)
         {
             var wasBoxing = Session.KeyBoxing;
+            if (wasBoxing && Clicked(keys, mac).HasFlag(Modifiers.Menu))
+            {
+                // A Mac's Ctrl with the click is the menu, which takes no box (a Ctrl+drag there orbits): said, and the box
+                // kept, never its picks replaced.
+                ShowNote($"{Ui.Keys("Ctrl+Enter", cmd: false)} opens the menu on a Mac, so it doesn't take the box: Enter takes it, Shift+Enter adds, " +
+                         $"{Ui.Keys("Ctrl+Enter", cmd: true)} toggles.");
+                return true;
+            }
+
             if (!Session.KeyClick(Clicked(keys, mac)) && wasBoxing)
             {
                 ShowNote("Move the pointer to make the box larger first: a box no bigger than a click takes nothing.");
@@ -280,7 +296,7 @@ public sealed partial class ModelView
 
         if (Session.KeyBoxInside is { } inside)
         {
-            parts.Add($"Box from the keyboard pointer: {(inside ? "what's wholly inside" : "what it crosses")}; Enter takes it (Shift+Enter adds, Ctrl+Enter toggles), Esc drops it");
+            parts.Add($"Box from the keyboard pointer: {(inside ? "what's wholly inside" : "what it crosses")}; Enter takes it (Shift+Enter adds, {Ui.Keys("Ctrl+Enter", IsMac())} toggles), Esc drops it");
             return;
         }
 

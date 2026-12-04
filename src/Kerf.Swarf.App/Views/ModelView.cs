@@ -432,7 +432,18 @@ public sealed partial class ModelView : UserControl
         Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
         Session.KeyPointerChanged += ShowStatus;
-        _viewer.LostFocus += (_, _) => PointerFocusLost();
+        // The keyboard pointer follows the window's focus, by every route (pick by keys): see PointerFocusMoved.
+        _viewer.LostFocus += (_, _) => PointerFocusMoved();
+        AttachedToVisualTree += (_, _) =>
+        {
+            _focusWindow = TopLevel.GetTopLevel(this);
+            _focusWindow?.AddHandler(GotFocusEvent, PointerFocusMoved, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _focusWindow?.RemoveHandler(GotFocusEvent, PointerFocusMoved);
+            _focusWindow = null;
+        };
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
         // Who a click on the model belongs to, in this order: sketch mode's (the viewer sends it as a click on the drawing
