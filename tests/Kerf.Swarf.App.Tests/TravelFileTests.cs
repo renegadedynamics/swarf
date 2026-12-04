@@ -33,16 +33,18 @@ public sealed class TravelFileTests
     // thread, and Expectation.Checked refuses a selection of nothing as the node does (swarf.selects-nothing, C9). The files
     // are as they were. The file figures moved on 4 December 2026 (feat/stl-units) with the draft alone, 35 to 36: no
     // example holds an Import mesh, and every code figure is as it was. Again with the draft alone, 36 to 37
-    // (feat/pick-by-keys-d, a sketch's own axes): no example names one.
+    // (feat/pick-by-keys-d, a sketch's own axes): no example names one. Five code figures moved on 4 December 2026
+    // (kerf/offline-19), the programs carrying the box seam, which reads Kerf's box as a result and says what is known
+    // (C32, amended); the files are as they were. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("1EE4DA354D797ED4", "53F771D62B1B3E3D"),
+        ["bracket"] = ("1EE4DA354D797ED4", "D14034C1C5146E7E"),
         ["constrained-link"] = ("DE95E595214C0D8F", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "FA339DAA149F547C"),
-        ["flange, the bolt holes suppressed"] = ("", "B4D78FB5E57BFC70"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "AE0282738092852A"),
+        ["flange, the bolt holes suppressed"] = ("", "425EDB2087F96C05"),
         ["hole-plate"] = ("AF542F78E9A2B7D7", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("174A4F5385B29F9D", "BFCD845BADEC804D"),
-        ["spacer"] = ("C8F2B392079DD58C", "18E9F4E52FB58E03"),
+        ["sketched-link"] = ("174A4F5385B29F9D", "EC8C909298452E5B"),
+        ["spacer"] = ("C8F2B392079DD58C", "B4C7B420BB7579D8"),
     };
 
     [Fact]
@@ -131,10 +133,12 @@ public sealed class TravelFileTests
     // 64f5cedf's code without it, worked out there on 3 December 2026: equal, figure for figure. All five moved again that
     // day (feat/export-checks-each-call, its review): Warned, which every program here carries, keeps what it is told with
     // the flow of the work rather than per thread (C9), and constrained-link's header lost a line (above). Text only.
+    // Bracket, sketched-link and spacer moved again on 4 December 2026 (kerf/offline-19): the box seam their programs
+    // carry reads Kerf's box as a result and says what is known (C32, amended). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "670918F1E4E05852", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
-        ["sketched-link"] = "EBBE3E32308E3714", ["spacer"] = "735F4982A5443C5A",
+        ["bracket"] = "B8C1E70478FA8D02", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "2B6310DB445CB43D", ["spacer"] = "A50B6C73507FE290",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
