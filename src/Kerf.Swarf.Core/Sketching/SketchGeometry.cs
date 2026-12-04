@@ -14,11 +14,15 @@ public static class SketchGeometry
 {
     /// <summary>
     /// A solved sketch's geometry as the maker has it: everything but the sketch's own axes (draft 37), which the solve is
-    /// given as fixed lines through the origin only so its constraints and dimensions can name them, and which are never
-    /// drawn, snapped to, selected or grabbed as lines of the drawing.
+    /// given as fixed lines through the origin only so its constraints and dimensions can name them, and a line pattern's
+    /// step (<c>row/[step]</c>, request 36), there only so its copies have a step to be held by: neither is ever drawn,
+    /// snapped to, selected or grabbed as a line of the drawing.
     /// </summary>
     public static IReadOnlyList<SketchEntity> Drawn(SketchSolution solution) =>
-        solution.Entities.Any(e => SketchNodes.IsAxis(e.Id)) ? [.. solution.Entities.Where(e => !SketchNodes.IsAxis(e.Id))] : solution.Entities;
+        solution.Entities.Any(e => Hidden(e.Id)) ? [.. solution.Entities.Where(e => !Hidden(e.Id))] : solution.Entities;
+
+    /// <summary>Whether an entity of a solve is never the maker's to see: one of the sketch's own axes, or a pattern's step.</summary>
+    public static bool Hidden(string id) => SketchNodes.IsAxis(id) || SketchDerived.IsStep(id);
 
     /// <summary>The word for an entity's kind, as the drawing writes it: point, line, circle, arc, ellipse, spline (an
     /// elliptical arc, which only a model edge could be, "elliptical arc").</summary>

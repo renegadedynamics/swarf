@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Kerf.Geometry;
 using Kerf.Sketching;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -24,6 +25,9 @@ public static partial class SketchNodes
     /// <summary>The error of a constraint or dimension held to a copy the pattern no longer makes (its count made smaller), or
     /// to an offset's curve it no longer has.</summary>
     public const string CopyGone = "swarf.copy-gone";
+
+    /// <summary>A pattern in a line's stored step (draft 38): with a driven spacing, one copy's step where the sketch last put it.</summary>
+    public const string StepArgument = "step";
 
     /// <summary>How the text form writes what a pattern or an offset copied that is gone: missing:hole.</summary>
     public const string MissingWord = "missing:";
@@ -68,8 +72,10 @@ public static partial class SketchNodes
                 Count(3),
                 new Parameter("spacing", "Spacing", ValueKind.Number)
                 {
-                    Dimension = Dimension.Length, Default = new NumberValue(10, Dimension.Length),
-                    Documentation = "How far apart the copies are: from one to the next, or, with Spacing is First to last, from the first to the last. Not 0.",
+                    // No default: left out, it is driven, as a dimension's value is.
+                    Dimension = Dimension.Length, EmptyIsDriven = true,
+                    Documentation = "How far apart the copies are: from one to the next, or, with Spacing is First to last, from the first to the last. Not 0. " +
+                                    "Left out, it is driven, as a dimension without a value is: the sketch's solve sets it, so a dimension on a copy places the copies.",
                 },
                 Choice(PatternLine, "spacing-is"),
                 new Parameter("along", "Along", ValueKind.Any)
@@ -82,6 +88,11 @@ public static partial class SketchNodes
                 {
                     Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle),
                     Documentation = "Which way the copies run, counter-clockwise from the sketch's X, or from the line they run Along.",
+                },
+                new Parameter(StepArgument, "Step", ValueKind.Vector)
+                {
+                    Documentation = "With a driven Spacing, where the sketch last put one copy's step from the next: written by Swarf with the drawing's " +
+                                    "positions at every edit, never typed, so the next solve starts there. Not needed: without it, the solve starts 10 mm the copies' way.",
                 },
             ],
             Output = ValueKind.List, Chain = Chain.None,
@@ -253,7 +264,10 @@ public static partial class SketchNodes
             }
         }
 
-        return (new SketchInput.Item(node.Id, kind, names[node.Id]) { Of = of, References = references, Sizes = sizes, Choices = choices, Lost = lost }, null);
+        // A driven spacing's stored step (draft 38), where the next solve starts; kept only while the spacing is driven.
+        var step = kind == PatternLine && !sizes.ContainsKey("spacing") && node.Arguments.GetValueOrDefault(StepArgument) is Literal { Value: VectorValue v }
+            ? new Point2D(v.X, v.Y) : (Point2D?)null;
+        return (new SketchInput.Item(node.Id, kind, names[node.Id]) { Of = of, References = references, Sizes = sizes, Choices = choices, Lost = lost, Step = step }, null);
     }
 
     // The Kerf id a path into a pattern or an offset reaches (row[2]/hole, wall/bottom, grid[1]/row[2]/hole), and a point of
@@ -392,6 +406,14 @@ public static partial class SketchNodes
             words.Add("whole");
         }
 
+        // A driven spacing's step where the sketch last put it, as an entity's points are written where they are.
+        if (item.Kind == PatternLine && item.Step is { } step)
+        {
+            words.Add(StepArgument);
+            static string F(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
+            words.Add($"({F(step.X)}, {F(step.Y)})");
+        }
+
         if (HeldBy(item.Kind) is { } held && item.References.Count > 0)
         {
             words.Add(held == "along" ? "along" : "about");
@@ -488,6 +510,17 @@ public static partial class SketchNodes
                     return (null, where($"there's no number called {bare} that the sketch can see, for {word}."));
                 }
 
+                continue;
+            }
+
+            if (kind == PatternLine && word == StepArgument)
+            {
+                if (w >= words.Count || Drawing.Point(words[w++]) is not { } at)
+                {
+                    return (null, where($"step needs a point after it, one copy's step, as in: {example} step (10, 0)."));
+                }
+
+                arguments.Add((StepArgument, new Literal(new VectorValue(at.X, at.Y, 0))));
                 continue;
             }
 

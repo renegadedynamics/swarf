@@ -88,6 +88,19 @@ public static class ConstrainedSketches
             // Its warnings, the fewest constraints Kerf suspects can't hold together among them, name what they're of as places.
             var named = at is null ? [] : InConflict(at.Issues).Select(Explain.Sketch).ToList();
             var failed = ErrorValue.From(solved) with { Where = named };
+            // Where Kerf names what holds a pattern's or an offset's copy (C20, request 36), Swarf's words say which value of
+            // the pattern's can't move and what to do; Kerf's stay as the detail.
+            if (followed.Failed is { } words)
+            {
+                failed = new ErrorValue(words.Code, words.Message)
+                {
+                    Detail = failed.Detail ?? failed.Message, Where = words.Where, KerfCodes = [words.Code],
+                    Try = words.Code == SketchCodes.Degenerate.Value
+                        ? "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger."
+                        : "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve.",
+                };
+            }
+
             return new(at is null ? failed : failed with { Warnings = [.. at.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf)] }, at, Failed: true);
         }
 
@@ -266,12 +279,42 @@ public static class ConstrainedSketches
         [.. issues.Where(i => i.Severity == Severity.Error || i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal)];
 
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
-    public static Notice NoticeOf(Kerf.Diagnostic issue) => new(issue.Code.Value, Explain.GeneralWarning)
+    public static Notice NoticeOf(Kerf.Diagnostic issue) => issue.Code == SketchCodes.OtherAnswerNear ? Nearness(issue) : new(issue.Code.Value, Explain.GeneralWarning)
     {
         Detail = issue.Message,
         Where = [.. issue.Ids.Select(Explain.Sketch)],
         Unexplained = true,
     };
+
+    /// <summary>
+    /// Another answer near (Kerf request 24, asked of a sketch that follows its model edges, <see cref="SketchFollow.Nearness"/>)
+    /// in Swarf's words, from its values: how far it is asked, how far the other answer is and whether it was found by
+    /// solving there or only estimated, or that it can't be judged; what tells the two apart, by the constraints it names.
+    /// </summary>
+    public static Notice Nearness(Kerf.Diagnostic issue)
+    {
+        static string Mm(double x) => $"{x.ToString(x < 0.01 ? "0.######" : "0.###", System.Globalization.CultureInfo.InvariantCulture)} mm";
+        var within = issue.TryGetValue(SketchValues.Within, out var w) ? w : SketchFollow.Distinct;
+        var apart = issue.TryGetValue(SketchValues.Apart, out var a) ? a : (double?)null;
+        var found = issue.TryGetValue(SketchValues.Found, out var f) && f == 1;
+        var named = issue.Ids.Where(i => !SketchDerived.IsOwn(i)).ToList();
+        var which = named.Count == 0 ? "the sketch's constraints" : string.Join(", ", named);
+        var limit = $"the {Mm(within)} Swarf can tell apart when it follows the model's edges";
+        var words = apart switch
+        {
+            { } d when d <= within && found => $"Another answer of the sketch lies {Mm(d)} from this one (found by solving there), within {limit}",
+            { } d when d <= within => $"Another answer of the sketch lies about {Mm(d)} from this one, by Kerf's estimate, within {limit}",
+            { } d => $"Kerf can't rule out another answer of the sketch within {limit}: the nearest it {(found ? "found" : "estimates")} is {Mm(d)} away, and there may be nearer",
+            null => $"Kerf can't judge whether another answer of the sketch lies within {limit}",
+        };
+        return new Notice(issue.Code.Value, $"{words}. {which} only just tell{(named.Count == 1 ? "s" : "")} them apart, so a change to the model could land the sketch on the " +
+                                            "other with nothing else said.")
+        {
+            Try = "Move the geometry those hold further apart, or dimension the position directly.",
+            Detail = issue.Message,
+            Where = [.. issue.Ids.Select(Explain.Sketch)],
+        };
+    }
 
     /// <summary>One of the solver's errors, as the error of the node it names: its code, its words as the detail.</summary>
     public static ErrorValue ErrorOf(Kerf.Diagnostic issue) => Explain.Error(Operations.Flow.Sketch, "Sketch", null, new ErrorValue(issue.Code.Value, Explain.General)

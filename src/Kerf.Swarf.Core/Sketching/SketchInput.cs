@@ -64,6 +64,10 @@ public sealed partial class SketchInput
         /// given to the solve by where it refers to something (as a dimension's value is).</summary>
         public IReadOnlyDictionary<string, (Literal? Typed, string? Key)> Sizes { get; init; } = new Dictionary<string, (Literal?, string?)>();
 
+        /// <summary>A pattern in a line with a driven spacing (C20, draft 38): one copy's step where the sketch last put it,
+        /// where the next solve starts from; null where none is stored.</summary>
+        public Point2D? Step { get; init; }
+
         /// <summary>For a pattern or an offset: each of its choices by key (spacing-is, side, corners).</summary>
         public IReadOnlyDictionary<string, string> Choices { get; init; } = new Dictionary<string, string>();
 
@@ -197,6 +201,10 @@ public sealed partial class SketchInput
         /// <summary>Why a pattern or an offset couldn't be made, or what is held to one couldn't be: the sketch's error, at
         /// the node at fault. <see cref="Solved"/> is then the sketch solved without what couldn't be made, to be shown.</summary>
         public Refusal? DerivedRefused { get; init; }
+
+        /// <summary>A failed solve in Swarf's words, where Kerf names what holds a copy (<see cref="SketchDerived.Explained"/>):
+        /// the sketch's error in place of Kerf's own words, which stay as its detail.</summary>
+        public Notice? Failed { get; init; }
     }
 
     /// <summary>
@@ -226,27 +234,29 @@ public sealed partial class SketchInput
             return Plain(sketch);
         }
 
-        // Solved without its derived geometry first (following its model edges), served from what was kept where nothing that
-        // solve reads has changed, so a pattern's count changed solves the rest of the sketch no more.
+        // Solved in one go with its derived geometry in it (C20, request 36): each copy an entity held to what it copies, so
+        // the solve (following its model edges where it has them) places copies and originals together.
         Solving? first = null;
-        Kerf.Result<SketchSolution> First(ConstrainedSketch s) => (first = Plain(s)).Solved!.Value;
+        Kerf.Result<SketchSolution> Whole(ConstrainedSketch s) => (first = Plain(s)).Solved!.Value;
         var held = Items.Where(i => !i.IsEntity && !i.IsDerived && Holds(i)).ToList();
         try
         {
-            var solved = SketchDerived.Solve(sketch, [.. rules.Select(r => r.Rule)], s => Held(s, held, values), First,
+            var solved = SketchDerived.Solve(sketch, [.. rules.Select(r => r.Rule)], s => Held(s, held, values), Whole,
                 [.. held.Select(h => new SketchDerived.Hold(h.Id, [.. h.References]))]);
             var at = solved.Refused is { } trouble ? Items.First(i => trouble.Geometry.Contains(i.Id) && (i.IsDerived || !i.IsEntity)).Node : (NodeId?)null;
             var said = first!.Said.Concat(solved.Said.Select(t => new Notice(t.Code, t.Words + ".") { Where = [.. t.Geometry.Select(Explain.Sketch)] })).ToList();
             var sketched = solved.Result.TryGetValue(out var final) ? final.Sketch : sketch;
-            if (final is not null && solved.Refused is null)
+            if (final is not null && solved.Refused is null && solved.Built is { } built)
             {
-                // So a drag from this solution makes its copies again as it goes (SketchDerived.Again).
-                SketchDerived.Keep(final, [.. rules.Select(r => r.Rule)]);
+                // So a drag from this solution is checked against its rules as it goes (SketchDerived.Again).
+                SketchDerived.Keep(final, [.. rules.Select(r => r.Rule)], built);
             }
+
             return new Solving(sketched, null, solved.Result, said)
             {
                 Solves = first.Solves + solved.Solves - 1, Unfinished = first.Unfinished, Derived = solved.Shapes,
                 DerivedRefused = solved.Refused is { } t2 ? new Refusal(at!.Value, t2.Words + ".") { Code = t2.Code } : null,
+                Failed = solved.Failed is { } f ? new Notice(f.Code, f.Words + ".") { Where = [.. f.Geometry.Select(Explain.Sketch)] } : null,
             };
         }
         catch (HeldGone gone)
@@ -350,10 +360,12 @@ public sealed partial class SketchInput
             string? p1 = null, p2 = null, p3 = null;
             SketchDerived.Rule? rule = item.Kind switch
             {
-                SketchNodes.PatternLine when Size("count", Dimension.None, 3, out p1) is { } count && Size("spacing", Dimension.Length, 10, out p2) is { } spacing &&
+                // A spacing left out is driven (draft 38): the solve sets it, from where the sketch last put the step.
+                SketchNodes.PatternLine when Size("count", Dimension.None, 3, out p1) is { } count &&
+                                             (!item.Sizes.ContainsKey("spacing") || Size("spacing", Dimension.Length, 10, out p2) is not null) &&
                                              Size("angle", Dimension.Angle, 0, out p3) is { } angle =>
-                    new SketchDerived.Line(item.Id, [.. item.Of], count, spacing, angle, item.References.Count > 0 ? item.References[0] : null,
-                        item.Choices.GetValueOrDefault("spacing-is") == "whole"),
+                    new SketchDerived.Line(item.Id, [.. item.Of], count, item.Sizes.ContainsKey("spacing") ? Size("spacing", Dimension.Length, 10, out _) : null, angle,
+                        item.References.Count > 0 ? item.References[0] : null, item.Choices.GetValueOrDefault("spacing-is") == "whole", item.Step),
                 SketchNodes.PatternCircle when Size("count", Dimension.None, 6, out p1) is { } count && Size("angle", Dimension.Angle, 360, out p2) is { } angle =>
                     new SketchDerived.Circle(item.Id, [.. item.Of], count, item.References.Count > 0 ? item.References[0] : SketchNodes.Origin, angle),
                 SketchNodes.OffsetKind when Size("distance", Dimension.Length, 2, out p1) is { } distance =>
@@ -381,8 +393,8 @@ public sealed partial class SketchInput
     public static IReadOnlyList<string> PointsWith(IReadOnlyList<string> points, IEnumerable<SketchDerived.Shape> derived) =>
         [.. points, .. derived.Where(d => d.Kind == "point" && points.Contains(d.From)).Select(d => d.Id)];
 
-    // A sketch as built solved in one go, kept where the same sketch was solved before (a pattern's count changed, which
-    // changes nothing that solve reads).
+    // A sketch as built solved in one go, kept where the same sketch was solved before (the evaluation, the view and an
+    // edit's snapshot asking for the same solve).
     private static readonly List<(ConstrainedSketch Sketch, Kerf.Result<SketchSolution> Solved)> Once = [];
 
     private static Kerf.Result<SketchSolution> Solved(ConstrainedSketch sketch)

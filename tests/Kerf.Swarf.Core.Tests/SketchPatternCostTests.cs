@@ -36,12 +36,12 @@ public sealed class SketchPatternCostTests(ITestOutputHelper output)
         var (patterned, solving) = Solve("circle c (0, 0) 1\nfix c\npattern-line row of c count 100 spacing 3 mm");
         Assert.Equal(99, solving.Derived.Count);
 
-        // A drag step of the circle (free here), its 99 copies made again.
+        // A drag step of the circle (free here), its 99 copies in the solve, checked against their rule.
         var (_, free) = Solve("circle c (0, 0) 1\nradius c = 1 mm\npattern-line row of c count 100 spacing 3 mm");
         Assert.True(free.Solved!.Value.TryGetValue(out var start));
         var clock = Stopwatch.StartNew();
         var step = start.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("c.center", new Kerf.Geometry.Point2D(1, 1))] }, TestContext.Current.CancellationToken).Value;
-        var again = SketchDerived.Again(step, SketchDerived.RulesOf(start));
+        var again = SketchDerived.Again(step, start);
         var dragged = clock.Elapsed.TotalMilliseconds;
         Assert.NotNull(again);
         Assert.Equal(298, ((SketchCircle)again.Entity("row[99]/c")).Center.X, 6);

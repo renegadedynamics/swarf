@@ -1,8 +1,0 @@
-{
-  "1": {
-    "kind": "error",
-    "code": "swarf.copy-held-to-its-source",
-    "cause": "1",
-    "warnings": []
-  }
-}

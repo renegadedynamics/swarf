@@ -294,34 +294,6 @@ public sealed class SketchPatternTests
                                                                           "on hole.center base", .. more]);
 
     [Theory]
-    // A distance from the hole to its own first copy: always true, and it would pin the hole by itself.
-    [InlineData("pattern-line row of hole count 2 spacing 10 mm", "distance hole.center row[1]/hole.center = 10 mm")]
-    // Copy 2 on a fixed line at x = 25: it would hold the hole at x = 5 through its own copy.
-    [InlineData("pattern-line row of hole count 3 spacing 10 mm", "line post (25, -10) (25, 10)\nfix post\non row[2]/hole.center post")]
-    // A hole symmetric with its own copy, tangent to its own copy, and an offset's curve dimensioned from its own source.
-    [InlineData("pattern-line row of hole count 3 spacing 10 mm", "symmetric hole.center row[1]/hole.center about base")]
-    [InlineData("pattern-line row of hole count 3 spacing 10 mm", "line t (0, 5) (40, 5) construction\ntangent t row[1]/hole\ntangent t hole")]
-    public async Task A_copy_held_to_what_moves_its_own_original_is_refused_saying_so(string pattern, string held)
-    {
-        var value = await Of(Sketch(Free(pattern, held)));
-        var error = Assert.IsType<ErrorValue>(value);
-        Assert.Equal(SketchDerived.HeldToItsSource, error.Code);
-        Assert.Contains("follows", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("conflict", error.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task An_offsets_curve_dimensioned_from_its_own_source_is_refused()
-    {
-        var drawing = string.Join('\n',
-            "line bottom (0, 0) (40, 0)", "line right (40, 0) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
-            "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
-            "fix bottom", "fix left", "horizontal top", "vertical right", "offset wall of bottom right top left distance 2 mm outside",
-            "distance wall/top.start top = 2 mm");
-        Assert.Equal(SketchDerived.HeldToItsSource, Assert.IsType<ErrorValue>(await Of(Sketch(drawing))).Code);
-    }
-
-    [Theory]
     // Each a sketch whose freedoms are counted by hand, with what is held to a copy free of what the copy follows.
     // The free hole (1) patterned: 1.
     [InlineData(1, "pattern-line row of hole count 4 spacing 10 mm")]

@@ -21,10 +21,7 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
     private static readonly string[] NodeFolders = ["Operations", "Sketching", "Evaluation", "Selection", "Imports", "Values"];
 
     // Where an unkept join, or a trial that gives back a result, is allowed, by its member, how many times, and why.
-    private static readonly Dictionary<string, (int Count, string Why)> Allowed = new(StringComparer.Ordinal)
-    {
-        ["SketchDerived.FirstSolve"] = (1, "a derived sketch's first solve, tried as the node's is: SketchDerived.Solve gives it back only where it failed, and else solves again"),
-    };
+    private static readonly Dictionary<string, (int Count, string Why)> Allowed = new(StringComparer.Ordinal);
 
     // Swarf's core compiled from its source, with the usings the project has implicitly, against what the test process
     // loads but Swarf's own assemblies (the source is the core here).
