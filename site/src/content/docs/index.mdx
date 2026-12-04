@@ -1,21 +1,105 @@
 ---
 title: Swarf
-description: A CAD application for makers, built on Kerf.
+description: An open-source CAD application for makers, built on Kerf.
 template: splash
 hero:
-  tagline: Design parts for 3D printing and making, as a graph of steps you can read, change and share.
+  tagline: Parametric parts for 3D printing, CNC routing and laser cutting, made as a graph of steps you can read, change and share. Open source, for Windows, macOS and Linux.
   actions:
-    - text: Get started
-      link: /swarf/start/install/
+    - text: Download
+      link: /swarf/download/
       icon: right-arrow
-    - text: The first tutorial
-      link: /swarf/tutorials/a-bracket/
+    - text: Read the guide
+      link: /swarf/start/install/
+      variant: minimal
+    - text: Examples
+      link: /swarf/about/examples/
       variant: minimal
 ---
 
-Swarf is a CAD application for makers. A model is a **graph**: a list of nodes, each an operation with its result, in
-the order you made them. Change a size at the top and everything after it follows.
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-This guide has [tutorials](/swarf/tutorials/a-bracket/) that build parts step by step, [how-to guides](/swarf/how-to/shell-an-enclosure/) for single
-tasks, the [concepts](/swarf/concepts/the-graph/) behind the graph, and a [reference](/swarf/reference/operations/) to every
-operation.
+## What Swarf is
+
+Swarf is an open-source CAD application for makers and hobbyists: people with a 3D printer, a CNC router or a laser
+cutter who want parametric models without a professional CAD package's cost and weight. It is built in C# on
+[Kerf](https://github.com/renegadedynamics/kerf), a CAD kernel written wholly in managed code, so the same Swarf runs on
+the desktop and, through WebAssembly, in a browser.
+
+A Swarf model is a **graph**: a list of nodes, each an operation and its result, in the order you made them. A node
+works on the node before it unless it names another, so a model reads top to bottom like a recipe. Every node's result
+is kept, so you can look at the model as it stood at any node, and a change to a size near the top flows through
+everything after it.
+
+![Swarf with the bracket example open: the graph of nodes at the top left, the selected node's inspector below it, and the bracket in the view on the right.](../../assets/generated/screens/window.png)
+
+## Who it's for
+
+- **Makers, not drawing offices.** Millimetres and degrees, sensible defaults, plain words and few modes. Swarf exports
+  3MF and STL for your slicer, and STEP for other CAD and CAM programs. Workshop drawings and tolerances matter less
+  here than in engineering CAD, and Swarf doesn't make drawings
+  ([what Swarf isn't, yet](/swarf/about/what-swarf-isnt-yet/)).
+- **People who change their minds.** Name a size, use it everywhere, and change it once: "make it 5 mm wider" is what
+  the graph is for.
+- **People who want to know when something went wrong.** When a step fails, Swarf says so on the node, in the problems
+  list and on the model, rather than carrying on with something quietly wrong.
+
+![A box with a fillet too large for its top long edges: the two edges drawn heavy in red, labelled "edge 9" and "edge 11", with a legend in the view's corner saying "Edges 9 and 11: where Kerf says the fillet failed".](../../assets/generated/screens/failure-on-the-model.png)
+
+## How it works
+
+- **Picks are selectors, not numbers.** When you pick edges to round, Swarf stores a rule ("the edges parallel to Z")
+  rather than "edge 7", and remembers what it selected. If a change upstream makes it select something different, the
+  node says so ([picking and selectors](/swarf/concepts/picking-and-selectors/)).
+- **Sketches with constraints**, and a count of what is still free to move
+  ([sketches](/swarf/concepts/sketches/)).
+- **The graph is a program** when you need one: groups, loops, conditions and functions
+  ([programs in the graph](/swarf/concepts/programs-in-the-graph/)). A graph can be exported as readable C# code.
+- **Checks before you print:** your printer's bed in the view, overhangs and thin walls
+  ([will it print](/swarf/how-to/will-it-print/)), and whether parts fit together
+  ([check that parts fit](/swarf/how-to/check-that-parts-fit/)).
+- **Claude, if you want it:** the desktop app's chat panel, and the `swarf` command line for Claude Code
+  ([Swarf with Claude](/swarf/claude/the-chat-panel/)). Swarf works without it.
+
+![A 60 by 40 by 30 mm block on the grid, with the X, Y and Z axes at the origin in red, green and blue, inside the outline and build volume of a Prusa MK4's bed, centred on the origin.](../../assets/generated/screens/view-bed.png)
+
+## Where it stands
+
+Swarf hasn't reached 1.0. The releases so far are previews: a file saved by one isn't promised to open in every later
+version until 1.0, which brings that promise. The desktop app is the whole of Swarf; the web app is a beta, by
+invitation, and slower. [Download](/swarf/download/) says what there is for each platform, and what isn't done yet.
+
+## Coming from another program
+
+If you know another CAD program, these pages set its ideas and keys beside Swarf's:
+
+<CardGrid>
+  <LinkCard title="Coming from Fusion" href="/swarf/coming-from/fusion/" />
+  <LinkCard title="Coming from Onshape" href="/swarf/coming-from/onshape/" />
+  <LinkCard title="Coming from SOLIDWORKS" href="/swarf/coming-from/solidworks/" />
+  <LinkCard title="Coming from FreeCAD" href="/swarf/coming-from/freecad/" />
+  <LinkCard title="Coming from Tinkercad or Shapr3D" href="/swarf/coming-from/tinkercad-and-shapr3d/" />
+  <LinkCard title="What Swarf isn't (yet)" href="/swarf/about/what-swarf-isnt-yet/" />
+</CardGrid>
+
+## The guide
+
+[Installing](/swarf/start/install/) and [the window](/swarf/start/the-window/) come first. Then the
+[tutorials](/swarf/tutorials/a-bracket/) build parts step by step, [how-to guides](/swarf/how-to/shell-an-enclosure/)
+cover single tasks, the [concepts](/swarf/concepts/the-graph/) explain the graph, and the
+[reference](/swarf/reference/operations/) covers every operation.
+
+## About these pictures
+
+Every picture of Swarf's window on this site is made by Swarf itself, not drawn or retouched. When the site is built, a script
+starts the browser build of Swarf in a headless Chrome (one with no window on screen), opens each scene (a small model
+written for the guide, or one of the [examples](/swarf/about/examples/)), waits until Swarf says it has worked the model
+out and drawn it, and saves the page as a picture. So the pictures show the Swarf the site was built with, and are made
+again each time it's built. The 3D view in them is drawn by WebGL in software. The reference's small picture of each
+operation is made by the same build too, drawn by Kerf's own renderer in Swarf's colours rather than taken of the
+window.
+
+## Open source
+
+Swarf is free, under the Apache License 2.0. Its code is on [GitHub](https://github.com/renegadedynamics/swarf), and so
+is Kerf's. To report a problem, use **Report a problem…** in the app, or write to
+[swarf@renegadedynamics.co.uk](mailto:swarf@renegadedynamics.co.uk) ([reporting a problem](/swarf/help/reporting-a-problem/)).

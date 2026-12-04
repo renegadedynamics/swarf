@@ -42,7 +42,7 @@ curves beside faces are kept too, but warned about, as they're most often a gap 
 
 A sketch with curves and **no face**, where one looks meant, says why, naming the curves and where: curves that cross
 where neither ends (four lines like a #), ends that nearly meet, or an end lying on another curve without being joined
-to it. Join ends that are apart (drag one onto the other); trim back to a crossing (Trim, X) so the ends meet; or add
+to it. Join ends that are apart (drag one onto the other); trim back to a crossing (Trim, T) so the ends meet; or add
 a Regions node, below, to take the areas the curves enclose as they are.
 
 **Curves that cross where they aren't joined**, in a sketch with faces, are warned about too: a sketch's faces are the
@@ -157,11 +157,11 @@ work on: a line, or a point near where you clicked. (A double-click on a solid's
 turns the view to face it, as it always does.) The view looks square at the sketch's plane (straight down, on XY), and
 gives you back the view you had when you click **Finish**, or press **Esc** until you're out. A bar above it has the
 tools: Select (S), Line (L), Spline (Shift+L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Ellipse
-(Shift+C), Arc (A), Three-point arc (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle
+(Shift+C), Arc (A), Three-point arc, Tangent arc (Shift+A), Point (P), Polygon (G), Slot and Rounded rectangle
 (U), then the tools that change
-what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, then
-Pattern in a line (Shift+I), Pattern round a circle and Offset, with
-Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
+what's drawn, Fillet (Shift+F), Mirror (M), Trim (T) and Extend (X), and Model edge (N) for the model's edges, then
+Pattern in a line (Shift+I), Pattern round a circle and Offset (O), with
+Construction (Q) for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
 **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
 arcs tangent, a polygon's sides equal) for you to size and place. Points that aren't construction stay in the sketch
