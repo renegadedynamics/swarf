@@ -480,7 +480,8 @@ public sealed partial class MainView : UserControl
     /// </summary>
     public Func<Task<Uri>> GuideAddress { get; set; } = () => Task.FromResult(new Uri(Guide.Site));
 
-    /// <summary>Opens a page of the user guide in the browser, by its path under the guide ("" for its front page).</summary>
+    /// <summary>Opens a page of the user guide in the browser, by its path under the guide
+    /// (<see cref="Guide.Start"/> for where it starts).</summary>
     public async Task OpenGuideAsync(string page)
     {
         Uri? address = null;
@@ -498,9 +499,9 @@ public sealed partial class MainView : UserControl
         }
     }
 
-    /// <summary>F1: the selected node's operation in the guide, or the guide's front page.</summary>
+    /// <summary>F1: the selected node's operation in the guide, or where the guide starts.</summary>
     private Task HelpAsync() =>
-        OpenGuideAsync(Store.State.SelectedNode is { } node && Store.Registry.Find(node.Operation) is { } op ? Guide.OperationPage(op) : "");
+        OpenGuideAsync(Store.State.SelectedNode is { } node && Store.Registry.Find(node.Operation) is { } op ? Guide.OperationPage(op) : Guide.Start);
 
     /// <summary>The maker's preferences, set by the head; without them (the tests) there's no welcome.</summary>
     public IPreferences? Preferences { get; private set; }
@@ -609,7 +610,7 @@ public sealed partial class MainView : UserControl
                     Ui.Observe(OpenExampleAsync());
                 }),
                 Choice("Start the first tutorial", Icons.BookOpen, "WelcomeTutorial", () => Ui.Observe(OpenGuideAsync("tutorials/a-bracket/"))),
-                Choice("Read the guide", Icons.BookOpen, "WelcomeGuide", () => Ui.Observe(OpenGuideAsync(""))),
+                Choice("Read the guide", Icons.BookOpen, "WelcomeGuide", () => Ui.Observe(OpenGuideAsync(Guide.Start))),
                 Choice("Design with Claude", Icons.Sparkles, "WelcomeClaude", () => Ui.Observe(OpenGuideAsync("claude/the-chat-panel/"))),
             },
         };
@@ -636,7 +637,7 @@ public sealed partial class MainView : UserControl
             Text = string.Join(' ', new[] { about.KernelText, about.NoCommitText, about.ChangedKerfText }.OfType<string>()),
             TextWrapping = TextWrapping.Wrap, Name = "AboutLicence",
         };
-        var guide = Ui.Button("The guide", () => Ui.Observe(OpenGuideAsync("")));
+        var guide = Ui.Button("The guide", () => Ui.Observe(OpenGuideAsync(Guide.Start)));
         var report = Ui.Button(ReportTitle, ReportAProblem);
         report.Name = "AboutReport";
         Button Link(string label, Uri address, string name)

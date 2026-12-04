@@ -255,7 +255,8 @@ After the expressions and the later list, in this order:
 3. **Trimming the evaluator's cache** (#132).
 4. **The VS Code extension:** planned in [vscode-extension.md](vscode-extension.md).
 
-Then the 0.2.0 release. **Assemblies** are the big feature for 0.3.0: planned in [assemblies.md](assemblies.md).
+Then the 0.2.0 release. **Assemblies** come soon after 1.0, once one part is right (owner, 4 December 2026; once
+0.3.0's big feature): planned in [assemblies.md](assemblies.md).
 
 *Done so far:* orthographic views (**5**, or the toggle under the view): the camera keeps what's at the pivot, or the
 scene's middle, the same size as it changes; zooming changes the scale and slides the eye sideways, so the point

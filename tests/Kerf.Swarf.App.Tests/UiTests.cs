@@ -222,6 +222,30 @@ public sealed class UiTests
         Assert.Equal(2, asked);
     }
 
+    [AvaloniaTheory]
+    [InlineData("F1")]
+    [InlineData("WelcomeGuide")]
+    public async Task F1_with_nothing_selected_and_read_the_guide_open_the_window_page_not_the_landing_page(string how)
+    {
+        // The site's front page is the website's landing page, for someone who hasn't got Swarf yet (owner, 4 December
+        // 2026): from inside Swarf the guide starts at the window.
+        var (window, view) = Open();
+        view.GuideAddress = () => Task.FromResult(new Uri("http://localhost:1234/swarf/"));
+        if (how == "F1")
+        {
+            window.KeyPress(Key.F1, RawInputModifiers.None, PhysicalKey.F1, null);
+        }
+        else
+        {
+            view.ShowWelcome();
+            Click(Find<Button>(view, how));
+        }
+
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+            t => t.Text?.Contains("http://localhost:1234/swarf/start/the-window/", StringComparison.Ordinal) == true);
+    }
+
     [AvaloniaFact]
     public void The_palette_says_what_the_highlighted_operation_does()
     {
