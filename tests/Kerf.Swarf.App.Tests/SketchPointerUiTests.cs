@@ -176,6 +176,21 @@ public sealed class SketchPointerUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_turn_or_zoom_of_the_view_keeps_the_pointer_on_its_point()
+    {
+        var (window, view) = await Sketch(SketchTool.Line);
+        await Press(window, view, Key.K);
+        await Press(window, view, Key.Right);
+        var at = view.Model.SketchKeyPoint()!.Value;
+        var pixel = view.Model.Session.PointerAt!.Value;
+        view.Model.Session.Fit(new Kerf.Swarf.Scene.Bounds(new(-8, -12, 0), new(30, 12, 0)), animate: false);
+        await Settle(view);
+        Assert.NotEqual(pixel, view.Model.Session.PointerAt!.Value); // its pixel moved with the view
+        Assert.Equal(at, view.Model.SketchKeyPoint()); // still on its point, so Enter clicks there
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task J_goes_to_the_sketchs_points_and_Enter_there_joins_one_as_the_mouses_click_does()
     {
         var (window, view) = await Sketch(SketchTool.Line);

@@ -618,7 +618,7 @@ public sealed partial class ModelView : UserControl
         };
         Session.PlanePointer += point =>
         {
-            _pointer = point is { } p ? ExactOnPlane(p) : null;
+            _pointer = point;
             PointerKeys(); // Alt as the pointer says, so the preview agrees with the click
             ShowPreview();
         };

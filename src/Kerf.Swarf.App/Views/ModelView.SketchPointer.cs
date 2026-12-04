@@ -109,7 +109,7 @@ public sealed partial class ModelView
         }
 
         var was = _sketchKeyAt;
-        _sketchKeyAt = (to, pixel); // before it moves, so the plane's pointer event finds the exact point
+        _sketchKeyAt = (to, pixel);
         if (!Session.PlacePointer(pixel.X, pixel.Y))
         {
             _sketchKeyAt = was;
@@ -120,9 +120,6 @@ public sealed partial class ModelView
         ShowPreview();
         return true;
     }
-
-    // Where the pointer is on the plane for the preview and a click: its exact point, where the keys put it.
-    private System.Numerics.Vector3 ExactOnPlane(System.Numerics.Vector3 point) => SketchKeyPoint() is { } exact ? World(exact) : point;
 
     // The camera changed under a pointer the keys put at an exact point: it follows the point, so it's still on it.
     private void SketchPointerFollowsCamera()
