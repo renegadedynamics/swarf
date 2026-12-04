@@ -5030,6 +5030,44 @@ says the same.
   new issue in the browser with the versions and the log as text, and the email route stays for a document the maker
   would rather not make public.
 
+*Built* (4 December 2026, `feat/report-a-problem`; the choices below the rulings are *proposed*, 4 December 2026):
+
+- **One report, gathered and shown first** (`ProblemReport`, in the app, pure). The document is written afresh from the
+  graph as it stands (`GraphFile.Write`) into the zip, never read from or written to the maker's file; one never saved
+  is `untitled.swarf`, and its name in the zip carries no folder. "No document open" is a new, empty graph with no file.
+  A graph the file's checks refuse is said in the preview and the zip made without it. Files the document reads by path
+  (D19) are counted and said, not included. The log is the head's (`IFaultLog.Read`): `faults.old.log` then
+  `faults.log` on the desktop; in the browser, this run's entries, which the console log now keeps as well as writing.
+  A log that can't be read is said, and the report made without it. `versions.txt` holds Swarf's version and commit,
+  Kerf's, the head ("the desktop app", "the web app"), the system, the runtime, when, and whether the document is in.
+  **The maker's home folder is written as `~`** in the log and the versions, only where it is a whole folder; nothing
+  else is changed, and what is shown is exactly what goes in.
+- **The preview** is a question in the banner, shown at once (C23's messages): the document's tick, the versions, and
+  the log whole in a read-only text box (focusable, read line by line, a megabyte laid out unwrapped), then **Make the
+  zip and write the mail** (**Download the zip…** in the browser) and **Cancel**. Esc cancels; the first Tab goes to the
+  tick, then through the log to the answers (C26). Nothing is written before the maker goes on.
+- **Where it goes** is the head's (`IReportOutlet`): the desktop writes `reports/swarf-report-<when>.zip` in Swarf's own
+  folder (beside the log, so nothing is written outside it unasked), opens the mail link with the system's own way
+  (`open`, the shell, `xdg-open`) and shows the zip with Finder (`open -R`), Explorer (`/select,`) or, on Linux, its
+  folder with `xdg-open` (`ReportLaunches`, `FileReportOutlet`); the browser downloads the zip and follows the mail link
+  from the page. The tests give an outlet of their own, so no program or window opens.
+- **The mail link** is to swarf@renegadedynamics.co.uk, its subject "A problem in Swarf <version>" and its body the
+  zip's name (never its place), headings for the steps, what was expected and what happened, a note asking for a
+  smaller graph where the document was left out, and the versions, encoded with `%20` and CRLF. It is at most 2,000
+  characters (Windows' shell stops at 2,048): a longer body is cut at a whole character and says so, never refused.
+- **Each step that fails is said**, in the error colour, waiting: a zip that can't be written (nothing else is then
+  done), a mail program that can't be opened, a folder that can't be shown; always with **Copy the address**, and **Copy
+  the zip's place** and **Copy the message** where they help. Success says where the zip is and that nothing has been
+  sent.
+- **Which problems offer it** (`FaultCodes`, in Core): Swarf's own codes (`swarf.operation-failed`,
+  `swarf.evaluator-failed`, `swarf.internal`, `swarf.measure-fault`) and Kerf's report of a bug (`KerfFaults.IsBug`),
+  on an error's own code or any code Kerf gave with it, and a warning's; never a refusal, Swarf's or Kerf's, and never a
+  "not run", whose cause offers it. The inspector shows **Report a problem…** beside **Copy** under each such error or
+  warning; the banner's fault and the start-up notice of a run that ended because of one offer it too.
+- **The Help menu** is the palette's Help group, where it is listed (`help.report`): Swarf has no menu bar. About keeps a
+  button for it. **The GitHub route** has its place in `ProblemReport`'s remarks: a second way out of the same report,
+  chosen in the preview, built when GitHub is back.
+
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
 "Legible failure"; its keys accepted by the owner the same day). On D17's data (C10), in both heads; the command
