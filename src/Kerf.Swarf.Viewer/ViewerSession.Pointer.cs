@@ -149,6 +149,28 @@ public sealed partial class ViewerSession
     }
 
     /// <summary>
+    /// Puts the keyboard pointer at a pixel exactly, for a host that steps it its own way (sketch mode's grid, on the
+    /// sketch's plane; a jump to a sketch's point): as a move by keys there, hovering what's under it. False, and nothing
+    /// moves, where the pixel is outside the view, the pointer isn't out, the list under it is open (its own keys step
+    /// it), or a mouse's press is under way.
+    /// </summary>
+    public bool PlacePointer(double x, double y)
+    {
+        if (!_keyPointer || _stack is not null || _button is not null || !Inside(x, y))
+        {
+            return false;
+        }
+
+        (_pointerRun, _jumps, _jumpedTo) = (null, null, null);
+        PointTo(x, y);
+        return true;
+    }
+
+    /// <summary>Whether the click under way is the keyboard pointer's (Enter), not the mouse's: a host that placed the
+    /// pointer at an exact point of its own (<see cref="PlacePointer"/>) clicks there, not where its pixel's ray lands.</summary>
+    public bool KeyClicking => _keyClicking;
+
+    /// <summary>
     /// A click where the pointer is, by a key (Enter): the mouse's left click there, with these keys held, through the very
     /// press and release a mouse makes, so it picks, chooses, presses a toolbar's button, turns the view cube or clicks the
     /// drawing plane exactly as one would. Two differences, on purpose: it is never half of a double-click (two quick
@@ -265,9 +287,9 @@ public sealed partial class ViewerSession
     /// <summary>
     /// Jumps the keyboard pointer to the next thing nearest it (J): each visible face, edge and vertex the selection filter
     /// lets be picked, at a point of it where the pointer then hovers it and a press there would be the view's (not the
-    /// toolbar's, the cube's, the level button's, the box of text's or a handle's), taken nearest first by distance on
-    /// screen from where the first jump began, the thing under the pointer then left out. Each press goes one further,
-    /// round to the first after the last. A move by any other way, or a change of the camera, the scene, the filter or
+    /// toolbar's, the cube's, the level button's, the box of text's or a handle's; a sketch's grab is a click there, so it's
+    /// the view's too), taken nearest first by distance on screen from where the first jump began, the thing under the
+    /// pointer then left out. Each press goes one further, round to the first after the last. A move by any other way, or a change of the camera, the scene, the filter or
     /// what's shown, starts the order afresh. Returns the element jumped to, or null (and the pointer stays) where there's
     /// nothing to jump to.
     /// </summary>
@@ -302,8 +324,10 @@ public sealed partial class ViewerSession
 
                 // What a mouse there would hover (nothing over the toolbar, the cube or the level button), and a press there
                 // the view's: asked first, so the pointer moves once, and only where it lands.
+                // A sketch's grab there is no other taker: Enter there clicks, as a press let go unmoved does (NIT 2 of
+                // piece A's review: a jump goes where Enter would do what a click does).
                 if (!HoverHiddenAt(place.X, place.Y) && PickAt(place.X, place.Y, Filter).Top?.Element == place.Element &&
-                    LeftPressTakes(place.X, place.Y, second: false) == PressTaker.View)
+                    LeftPressTakes(place.X, place.Y, second: false) is PressTaker.View or PressTaker.Grab)
                 {
                     PointTo(place.X, place.Y);
                     if (Hover.Top?.Element == place.Element)
