@@ -303,7 +303,7 @@ public sealed class AppStore
                     return null;
                 }
 
-                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault.Message} This is a fault in Swarf; please report it.";
+                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault.Message} This is a fault in Swarf; please report it. ({Core.Values.FaultCodes.UnsaveableChange})";
                 if (Strict)
                 {
                     throw new InvalidOperationException(said);

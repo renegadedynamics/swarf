@@ -412,7 +412,7 @@ public static class Telling
         var noun = kept.Picked == 1 ? kind[..^1] : kind;
         var picks = $"the {(kept.Picked == 1 ? "" : $"{kept.Picked} ")}{noun} you picked for {name}";
         var them = kept.Picked == 1 ? "It is" : "They are";
-        return $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({kept.Fault}). {them} kept by number, so {name} warns: " +
+        return $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({Core.Values.FaultCodes.RuleNotFound}: {kept.Fault}). {them} kept by number, so {name} warns: " +
                $"after a change above, the numbers can mean other {kind}. For a rule, select {name} and press Choose in the view: the picks begin as these, and their rule is found again.";
     }
 

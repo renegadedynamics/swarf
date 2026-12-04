@@ -107,6 +107,8 @@ public sealed partial class MainView : UserControl
         Model.PlaceHovered += inspector.HighlightPlace;
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
         Model.Measures.Failed += message => ShowMessage(message);
+        Model.Problems.ReportProblem = ReportAProblem;
+        Model.Choosing.ReportProblem = ReportAProblem;
         Model.Problems.Home = () => _graph.Focus();
         // The bar's Delete in sketch mode deletes as the key does, asking where something uses what goes.
         Model.SketchDelete = () => Ui.Observe(SketchDeleteAsync());

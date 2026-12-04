@@ -17,6 +17,10 @@ public sealed record Figure(string Text, string? Prefix = null);
 /// them that says something about them ("the other way") but isn't a number to copy.</summary>
 public sealed record Reading(string Label, IReadOnlyList<Figure> Figures, string? Note = null)
 {
+    /// <summary>Whether a figure wasn't measured for a fault, a bug in Kerf or Swarf's own: Report a problem… is offered
+    /// beside it (C23).</summary>
+    public bool Fault { get; init; }
+
     public Reading(string label, string figure, string? note = null) : this(label, [new Figure(figure)], note)
     {
     }
@@ -938,7 +942,7 @@ public static partial class Measuring
             {
                 // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
                 var volume = Core.Operations.Volumes.Of(part);
-                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))));
+                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))) { Fault = volume.Faulted });
             }
             else if (parts is not null)
             {
@@ -949,7 +953,7 @@ public static partial class Measuring
             var area = Core.Operations.Volumes.AreaOf(shape);
             if (area.Value > 0)
             {
-                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null));
+                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null) { Fault = area.Faulted });
             }
 
             if (!known)

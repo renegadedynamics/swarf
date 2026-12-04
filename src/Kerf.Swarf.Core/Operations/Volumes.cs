@@ -74,6 +74,10 @@ public static class Volumes
         /// <summary>Whether Kerf failed to measure it at all (<see cref="FailedWith"/>): no figure.</summary>
         public bool Failed => double.IsNaN(Value);
 
+        /// <summary>Whether it failed for a fault, a bug in Kerf or Swarf's own, to be reported (<see cref="Values.FaultCodes"/>),
+        /// rather than Kerf's refusal.</summary>
+        public bool Faulted => Failed && Warnings.FirstOrDefault()?.Code.Value is { } code && Values.FaultCodes.IsFault(code);
+
         /// <summary>The figure as a place says it, marked where it isn't confirmed, and where Kerf warned in measuring it (a
         /// summary has no room for the words, which the inspector, Measure and the assistants' describe say in full). Why it
         /// isn't confirmed (<see cref="IsDoubt"/>) is among the warnings, so every place that says them says it, but it is

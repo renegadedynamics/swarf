@@ -132,7 +132,7 @@ public sealed partial class Inspector : UserControl
 
         if (measures is not null)
         {
-            panels.Children.Insert(0, new MeasurePanel(measures));
+            panels.Children.Insert(0, new MeasurePanel(measures, () => ReportProblem));
         }
 
         Content = new ScrollViewer
@@ -1106,6 +1106,14 @@ public sealed partial class Inspector : UserControl
         // As the volume is: never measured on the app's thread ("working…" until it is, off it), and marked unconfirmed where
         // Kerf couldn't confirm it, its words among the warnings below.
         _properties.Children.Add(Property("Surface area", area is { } shownArea ? shownArea.Said(S.Graph.Settings.Area(shownArea.Value)) : "working…"));
+        if ((shownVolume is { Faulted: true } || area is { Faulted: true }) && ReportProblem is { } report)
+        {
+            // Not measured for a bug in Kerf or a fault in Swarf: reported, as any fault is (C23).
+            var reportButton = SmallButton(Icons.CircleAlert, "Report a problem…", report, "Property.report");
+            reportButton.HorizontalAlignment = HorizontalAlignment.Left;
+            _properties.Children.Add(reportButton);
+        }
+
         var ofVolume = KerfWarnings.Said(shownVolume?.Warnings ?? [], "measure", "volume");
         IReadOnlyList<Notice> said = [.. ofVolume, .. KerfWarnings.Said(taken.Warnings, "measure", already: ofVolume)];
         for (var i = 0; i < said.Count; i++)
