@@ -170,6 +170,11 @@ public static class DocScenes
         // Tutorial 5, patterns and programs (Examples.HolePlate).
         ["hole-plate"] = v => Example(v, Examples.HolePlate(), nodes: 6, select: 6),
 
+        // The examples page's sample models, each opened as the palette opens it, its last node selected.
+        ["gridfinity-bin"] = v => Sample(v, Examples.GridfinityBin()),
+        ["insert-mount"] = v => Sample(v, Examples.InsertMount()),
+        ["lidded-box"] = v => Sample(v, Examples.LiddedBox()),
+
         // The how-to pages: each scene is the page's own recipe, step by step, as the assistants' tools take it.
         ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=2 mm"),
         ["engraved-plate"] = v => Script(v,
@@ -806,6 +811,16 @@ public static class DocScenes
         view.Store.Dispatch(Commands.ExpandAll);
         var node = view.Store.State.Graph.Nodes[select - 1];
         view.Store.Dispatch(s => Commands.Select(s, node.Id));
+        await Settled(view);
+    }
+
+    /// <summary>A sample model opened as the palette opens it (collapsed, as an opened graph starts), its last node, the
+    /// part, selected so the view shows it whole and the inspector its result.</summary>
+    private static async Task Sample(MainView view, Graph sample)
+    {
+        await view.OpenExampleAsync(sample, "Example");
+        var last = view.Store.State.Graph.Nodes[^1];
+        view.Store.Dispatch(s => Commands.Select(s, last.Id));
         await Settled(view);
     }
 

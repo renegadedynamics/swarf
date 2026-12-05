@@ -89,7 +89,7 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed"];
+                                                "holed", "insert-mount"];
 
     private static Graph GraphOf(string name) => name switch
     {
@@ -105,6 +105,10 @@ public sealed class EditSweepTests
         "constrained-link" => Examples.ConstrainedLink(),
         "hole-plate" => Examples.HolePlate(),
         "spacer" => Examples.Spacer(),
+        // Of the sample models, the board mount. The Gridfinity bin is too large to sweep (its hundred nodes, each edited
+        // two dozen ways, each a few seconds' work); the lidded box's edits found moves and pastes into a List holding a
+        // group that don't say the swarf.part-again they raise (5 December 2026), which is to be mended before it joins.
+        "insert-mount" => Examples.InsertMount(),
         "switched" => Switched(),
         _ => Program(),
     };

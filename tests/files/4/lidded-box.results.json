@@ -1,0 +1,22 @@
+{
+  "1": {
+    "kind": "group",
+    "count": 8,
+    "warnings": []
+  },
+  "2": {
+    "kind": "group",
+    "count": 3,
+    "warnings": []
+  },
+  "3": {
+    "kind": "group",
+    "count": 2,
+    "warnings": []
+  },
+  "4": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  }
+}
