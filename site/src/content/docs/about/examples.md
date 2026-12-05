@@ -70,7 +70,8 @@ stacking lip, holes for magnets and a label tab along the back.
 Change it at the top of the graph. **units_wide**, **units_deep** and **units_high** are its size in grid units, and
 **dividers** is how many dividers it has. In the **options** group, each of **stacking_lip**, **magnet_holes**,
 **screw_holes** and **label_tab** is yes or no. The standard's own figures are in the **gridfinity** group, and the
-choices it leaves to you, such as the wall's thickness, are in **design**.
+choices it leaves to you, such as the wall's thickness, are in **design**. A bin must be at least 2 units high: the
+floor is 7 mm up, a whole unit, so one 1 unit high has no inside, and the inside's Loft says it can't be made.
 
 It's built as you might build it yourself, and shows Swarf's [programs](/swarf/concepts/programs-in-the-graph/) at work:
 
@@ -99,9 +100,10 @@ The walls are 1.2 mm thick and the label shelf 12 mm deep: the standard doesn't 
 the MIT licence. Swarf's bin is built from these figures alone; it copies no one's model or code.
 
 **What Swarf says of it.** Measure gives the standard's figures on the bin itself: 83.5 × 41.5 mm across, the floor 7 mm
-up, the walls' top 21 mm, the foot 35.6 mm square on the bed, the magnet holes 6.5 mm across and 26 mm apart. Put a
-second bin 21 mm above the first, in a List, and [Check fit](/swarf/how-to/check-that-parts-fit/) says they touch, the
-upper one resting on the walls' top, and overlap nowhere. The
+up, the walls' top 21 mm, the foot 35.6 mm square on the bed, the magnet holes 6.5 mm across and 26 mm apart. Stack a
+second bin on the first, in a List: its feet sit 0.35 mm below the walls' top, the dividers and the label tab stopping
+1 mm below it to leave them room, and [Check fit](/swarf/how-to/check-that-parts-fit/) says the two touch face to face,
+each foot's lower slope on the lip's, and overlap nowhere. The
 [print checks](/swarf/how-to/will-it-print/) find one thin wall: the stacking lip, which the standard makes 0.7 mm
 across where it stands upright. A slicer that varies its line width can print it; if yours leaves it out, turn off
 stacking_lip. Everything else prints as it stands, its slopes at 45° and the magnet holes' ceilings short bridges. It

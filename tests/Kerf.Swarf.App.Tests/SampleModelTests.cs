@@ -87,12 +87,16 @@ public sealed class SampleModelTests
         Assert.Equal("83.5 mm", Apart(Side(1, 0), Side(-1, 0)));
         Assert.Equal("41.5 mm", Apart(Side(0, 1), Side(0, -1)));
 
-        // Heights from the bed: the floor at 7 mm, the walls' top 7 mm a height unit (21 mm for 3; the label tab and the
-        // divider reach it), the lip's flat top 3.8 mm above that, its 4.4 mm profile cut flat.
+        // Heights from the bed: the floor at 7 mm; the walls' top 7 mm a height unit, 21 mm for 3, where the lip's profile
+        // starts, at the edge round its narrowest; the lip's flat top 3.8 mm above that, its 4.4 mm profile cut flat; the
+        // label tab 1 mm below the walls' top.
         var bed = Flat(0, -1);
         Assert.Equal("7 mm", Apart(bed, Flat(7, 1)));
-        Assert.Equal("21 mm", Apart(bed, Flat(21, 1)));
+        var narrowest = Measuring.Picks(bin, [Face(bin, bed), Edge(bin, e => e.GeomType == GeomType.Line && Near(e.Center().Z, 21) && Near(e.Center().X, 0) &&
+                                                                         Near(Math.Abs(e.Center().Y), 41.5 / 2 - 2.6))], Mm, "bin");
+        Assert.Equal("21 mm", narrowest.Readings[0].Figures[0].Text);
         Assert.Equal("24.8 mm", Apart(bed, Flat(24.8, 1)));
+        Assert.Equal("20 mm", Apart(bed, Flat(20, 1)));
 
         // The foot on the bed: 35.6 mm square with corners of 0.8 mm (41.5 less twice its two slopes, 0.8 and 2.15), so its
         // straight sides are 34 mm.
@@ -133,26 +137,28 @@ public sealed class SampleModelTests
     }
 
     [Fact]
-    public async Task Two_gridfinity_bins_stack_one_in_the_others_lip_touching_and_nowhere_overlapping()
+    public async Task Two_gridfinity_bins_stack_the_upper_ones_feet_resting_on_the_lower_ones_lip()
     {
-        // The bin above stands in the lip of the one below, its feet resting on the walls' top (the divider and the label
-        // tab), with nothing shared: the lip's profile clears the foot's.
+        // The bin above stands in the lip of the one below, the lower slope of each foot flat on the lip's lower slope, both
+        // 45°: so its feet come 0.35 mm below the walls' top (the foot's 2.95 mm inset at the bed less the lip's narrowest,
+        // 2.6), clear of the dividers and the label tab 1 mm below it, and nothing is shared.
         var graph = Examples.GridfinityBin();
         var bin = graph.Nodes[^1];
         var below = Node.Create("op.move", 1, ("shape", new NodeReference(bin.Id)), ("by", Literals.Vector(0, 0, 0)));
-        var above = Node.Create("op.move", 1, ("shape", new NodeReference(bin.Id)), ("by", Literals.Vector(0, 0, 21)));
+        var above = Node.Create("op.move", 1, ("shape", new NodeReference(bin.Id)), ("by", Literals.Vector(0, 0, 21 - 0.35)));
         var stack = Node.Create(Flow.List, 1).WithName("stack").WithBlocks(Block.Of("items", below, above));
         var s = await Worked(graph.Append(stack));
 
         var report = FitChecks.Run(s, 0.2, cancellationToken: Token);
         var pair = Assert.Single(report.Pairs);
         Assert.Equal(FitKind.Touching, pair.Kind);
-        Assert.DoesNotContain(report.Pairs, p => p.Kind == FitKind.Overlap);
+        Assert.Contains("face to face", pair.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("units_wide", 3, null)]
     [InlineData("units_deep", 2, null)]
+    [InlineData("units_high", 2, null)]
     [InlineData("units_high", 6, null)]
     [InlineData("dividers", 0, null)]
     [InlineData("dividers", 3, null)]
@@ -182,6 +188,17 @@ public sealed class SampleModelTests
         Assert.Equal(42 * wide - 0.5, bin.Max.X - bin.Min.X, 5);
         Assert.Equal(42 * deep - 0.5, bin.Max.Y - bin.Min.Y, 5);
         Assert.Equal(7 * high + (option == "stacking_lip" ? 0 : 3.8), bin.Max.Z - bin.Min.Z, 5);
+    }
+
+    [Fact]
+    public async Task A_gridfinity_bin_1_unit_high_has_no_inside_and_says_so()
+    {
+        // The floor is 7 mm up, a whole unit: the inside's loft would fold back on itself, and is refused, loudly.
+        var s = AppState.Empty with { Graph = Examples.GridfinityBin() };
+        s = Commands.SetArgument(s, Named(s.Graph, "units_high").Id, "value", new Literal(new NumberValue(1, Dimension.None)));
+        var results = await new Evaluator().Evaluate(s.Graph, Token);
+        Assert.Equal("construction.loft-folds", Assert.IsType<ErrorValue>(results[Named(s.Graph, "hollow").Id]).Code);
+        Assert.IsType<ErrorValue>(results[s.Graph.Nodes[^1].Id]);
     }
 
     [Fact]

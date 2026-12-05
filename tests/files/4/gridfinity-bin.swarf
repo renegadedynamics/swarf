@@ -404,6 +404,17 @@
             },
             {
               "id": "zx9y373963",
+              "name": "below_top",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 1,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "32zbvgt6in",
               "name": "lip_height",
               "operation": "value.number",
               "arguments": {
@@ -418,7 +429,7 @@
       ]
     },
     {
-      "id": "32zbvgt6in",
+      "id": "96y73u5vtn",
       "name": "size",
       "operation": "value.group",
       "arguments": {},
@@ -427,7 +438,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "96y73u5vtn",
+              "id": "h96xzavpb9",
               "name": "width",
               "operation": "value.number",
               "arguments": {
@@ -467,7 +478,7 @@
               }
             },
             {
-              "id": "h96xzavpb9",
+              "id": "2wev2b22d2",
               "name": "depth",
               "operation": "value.number",
               "arguments": {
@@ -507,7 +518,7 @@
               }
             },
             {
-              "id": "2wev2b22d2",
+              "id": "ausbqp6fcy",
               "name": "top",
               "operation": "value.number",
               "arguments": {
@@ -532,41 +543,8 @@
               }
             },
             {
-              "id": "ausbqp6fcy",
-              "name": "inside_width",
-              "operation": "value.number",
-              "arguments": {
-                "value": {
-                  "call": "math.subtract",
-                  "arguments": {
-                    "a": {
-                      "node": "96y73u5vtn"
-                    },
-                    "b": {
-                      "call": "math.multiply",
-                      "arguments": {
-                        "a": {
-                          "number": 2
-                        },
-                        "b": {
-                          "path": {
-                            "root": {
-                              "node": "fyg9e4jcge"
-                            },
-                            "steps": [
-                              "wall"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            {
               "id": "yma2eabxpy",
-              "name": "inside_depth",
+              "name": "inside_width",
               "operation": "value.number",
               "arguments": {
                 "value": {
@@ -596,13 +574,46 @@
                   }
                 }
               }
+            },
+            {
+              "id": "cd6vwgc2qv",
+              "name": "inside_depth",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "call": "math.subtract",
+                  "arguments": {
+                    "a": {
+                      "node": "2wev2b22d2"
+                    },
+                    "b": {
+                      "call": "math.multiply",
+                      "arguments": {
+                        "a": {
+                          "number": 2
+                        },
+                        "b": {
+                          "path": {
+                            "root": {
+                              "node": "fyg9e4jcge"
+                            },
+                            "steps": [
+                              "wall"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           ]
         }
       ]
     },
     {
-      "id": "cd6vwgc2qv",
+      "id": "cf7dmt6c35",
       "name": "foot_profile",
       "operation": "value.list",
       "arguments": {},
@@ -611,7 +622,7 @@
           "name": "items",
           "nodes": [
             {
-              "id": "cf7dmt6c35",
+              "id": "w8ikreszgk",
               "operation": "fn.outline",
               "arguments": {
                 "corner": {
@@ -676,7 +687,7 @@
               }
             },
             {
-              "id": "w8ikreszgk",
+              "id": "v2hp2ce4zc",
               "operation": "fn.outline",
               "arguments": {
                 "corner": {
@@ -732,7 +743,7 @@
               }
             },
             {
-              "id": "v2hp2ce4zc",
+              "id": "7jbqjw54us",
               "operation": "fn.outline",
               "arguments": {
                 "corner": {
@@ -803,7 +814,7 @@
               }
             },
             {
-              "id": "7jbqjw54us",
+              "id": "6p2ymn76wu",
               "operation": "fn.outline",
               "arguments": {
                 "corner": {
@@ -857,12 +868,12 @@
       ]
     },
     {
-      "id": "6p2ymn76wu",
+      "id": "3h33gexrb4",
       "name": "foot",
       "operation": "op.loft",
       "arguments": {
         "sections": {
-          "node": "cd6vwgc2qv"
+          "node": "cf7dmt6c35"
         },
         "ruled": {
           "boolean": true
@@ -870,7 +881,7 @@
       }
     },
     {
-      "id": "3h33gexrb4",
+      "id": "syq2j56srz",
       "name": "hole_tools",
       "operation": "value.group",
       "arguments": {},
@@ -879,7 +890,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "syq2j56srz",
+              "id": "j3qzj7vg6q",
               "operation": "part.cylinder",
               "arguments": {
                 "diameter": {
@@ -916,11 +927,11 @@
               }
             },
             {
-              "id": "j3qzj7vg6q",
+              "id": "bxvpmwe4rk",
               "operation": "op.move",
               "arguments": {
                 "shape": {
-                  "node": "syq2j56srz"
+                  "node": "j3qzj7vg6q"
                 },
                 "by": {
                   "call": "value.vector",
@@ -970,12 +981,12 @@
               }
             },
             {
-              "id": "bxvpmwe4rk",
+              "id": "c7ekivqxae",
               "name": "magnets",
               "operation": "op.pattern-circle",
               "arguments": {
                 "shape": {
-                  "node": "j3qzj7vg6q"
+                  "node": "bxvpmwe4rk"
                 },
                 "count": {
                   "number": 4
@@ -986,7 +997,7 @@
               }
             },
             {
-              "id": "c7ekivqxae",
+              "id": "d6huvs7bxf",
               "operation": "part.cylinder",
               "arguments": {
                 "diameter": {
@@ -1023,11 +1034,11 @@
               }
             },
             {
-              "id": "d6huvs7bxf",
+              "id": "34n9rkxgpm",
               "operation": "op.move",
               "arguments": {
                 "shape": {
-                  "node": "c7ekivqxae"
+                  "node": "d6huvs7bxf"
                 },
                 "by": {
                   "call": "value.vector",
@@ -1077,12 +1088,12 @@
               }
             },
             {
-              "id": "34n9rkxgpm",
+              "id": "zqycd7hmx8",
               "name": "screws",
               "operation": "op.pattern-circle",
               "arguments": {
                 "shape": {
-                  "node": "d6huvs7bxf"
+                  "node": "34n9rkxgpm"
                 },
                 "count": {
                   "number": 4
@@ -1097,7 +1108,7 @@
       ]
     },
     {
-      "id": "zqycd7hmx8",
+      "id": "ay5v745cgm",
       "name": "outer",
       "operation": "fn.outline",
       "arguments": {
@@ -1114,7 +1125,7 @@
         "depth": {
           "path": {
             "root": {
-              "node": "32zbvgt6in"
+              "node": "96y73u5vtn"
             },
             "steps": [
               "depth"
@@ -1138,7 +1149,7 @@
         "width": {
           "path": {
             "root": {
-              "node": "32zbvgt6in"
+              "node": "96y73u5vtn"
             },
             "steps": [
               "width"
@@ -1148,12 +1159,12 @@
       }
     },
     {
-      "id": "ay5v745cgm",
+      "id": "gm7afqbktc",
       "name": "body",
       "operation": "op.extrude",
       "arguments": {
         "profile": {
-          "node": "zqycd7hmx8"
+          "node": "ay5v745cgm"
         },
         "distance": {
           "call": "math.subtract",
@@ -1161,7 +1172,7 @@
             "a": {
               "path": {
                 "root": {
-                  "node": "32zbvgt6in"
+                  "node": "96y73u5vtn"
                 },
                 "steps": [
                   "top"
@@ -1183,114 +1194,8 @@
       }
     },
     {
-      "id": "gm7afqbktc",
+      "id": "vyv9crxtep",
       "name": "lipped",
-      "operation": "flow.if",
-      "arguments": {
-        "condition": {
-          "path": {
-            "root": {
-              "node": "tztny3xtie"
-            },
-            "steps": [
-              "stacking_lip"
-            ]
-          }
-        },
-        "from": {
-          "node": "ay5v745cgm"
-        }
-      },
-      "blocks": [
-        {
-          "name": "then",
-          "nodes": [
-            {
-              "id": "vyv9crxtep",
-              "operation": "fn.outline",
-              "arguments": {
-                "corner": {
-                  "path": {
-                    "root": {
-                      "node": "q95jm8umq6"
-                    },
-                    "steps": [
-                      "corner"
-                    ]
-                  }
-                },
-                "depth": {
-                  "path": {
-                    "root": {
-                      "node": "32zbvgt6in"
-                    },
-                    "steps": [
-                      "depth"
-                    ]
-                  }
-                },
-                "inset": {
-                  "number": 0,
-                  "unit": "mm"
-                },
-                "level": {
-                  "path": {
-                    "root": {
-                      "node": "32zbvgt6in"
-                    },
-                    "steps": [
-                      "top"
-                    ]
-                  }
-                },
-                "width": {
-                  "path": {
-                    "root": {
-                      "node": "32zbvgt6in"
-                    },
-                    "steps": [
-                      "width"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "82cip28yqz",
-              "operation": "op.extrude",
-              "arguments": {
-                "profile": {
-                  "node": "vyv9crxtep"
-                },
-                "distance": {
-                  "path": {
-                    "root": {
-                      "node": "fyg9e4jcge"
-                    },
-                    "steps": [
-                      "lip_height"
-                    ]
-                  }
-                },
-                "result": {
-                  "choice": "join"
-                },
-                "target": {
-                  "node": "gm7afqbktc"
-                }
-              }
-            }
-          ]
-        },
-        {
-          "name": "else",
-          "nodes": []
-        }
-      ]
-    },
-    {
-      "id": "n34ykpt94c",
-      "name": "inside",
       "operation": "flow.if",
       "arguments": {
         "condition": {
@@ -1312,7 +1217,113 @@
           "name": "then",
           "nodes": [
             {
-              "id": "f5hiwad9zd",
+              "id": "82cip28yqz",
+              "operation": "fn.outline",
+              "arguments": {
+                "corner": {
+                  "path": {
+                    "root": {
+                      "node": "q95jm8umq6"
+                    },
+                    "steps": [
+                      "corner"
+                    ]
+                  }
+                },
+                "depth": {
+                  "path": {
+                    "root": {
+                      "node": "96y73u5vtn"
+                    },
+                    "steps": [
+                      "depth"
+                    ]
+                  }
+                },
+                "inset": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "level": {
+                  "path": {
+                    "root": {
+                      "node": "96y73u5vtn"
+                    },
+                    "steps": [
+                      "top"
+                    ]
+                  }
+                },
+                "width": {
+                  "path": {
+                    "root": {
+                      "node": "96y73u5vtn"
+                    },
+                    "steps": [
+                      "width"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "n34ykpt94c",
+              "operation": "op.extrude",
+              "arguments": {
+                "profile": {
+                  "node": "82cip28yqz"
+                },
+                "distance": {
+                  "path": {
+                    "root": {
+                      "node": "fyg9e4jcge"
+                    },
+                    "steps": [
+                      "lip_height"
+                    ]
+                  }
+                },
+                "result": {
+                  "choice": "join"
+                },
+                "target": {
+                  "node": "vyv9crxtep"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "else",
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "id": "f5hiwad9zd",
+      "name": "inside",
+      "operation": "flow.if",
+      "arguments": {
+        "condition": {
+          "path": {
+            "root": {
+              "node": "tztny3xtie"
+            },
+            "steps": [
+              "stacking_lip"
+            ]
+          }
+        },
+        "from": {
+          "node": "vyv9crxtep"
+        }
+      },
+      "blocks": [
+        {
+          "name": "then",
+          "nodes": [
+            {
+              "id": "zbtbytkk86",
               "operation": "value.list",
               "arguments": {},
               "blocks": [
@@ -1320,7 +1331,7 @@
                   "name": "items",
                   "nodes": [
                     {
-                      "id": "zbtbytkk86",
+                      "id": "v3gqbvn9cs",
                       "operation": "fn.outline",
                       "arguments": {
                         "corner": {
@@ -1336,7 +1347,7 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1366,7 +1377,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1376,7 +1387,7 @@
                       }
                     },
                     {
-                      "id": "v3gqbvn9cs",
+                      "id": "etumhty7zi",
                       "operation": "fn.outline",
                       "arguments": {
                         "corner": {
@@ -1392,7 +1403,7 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1415,7 +1426,7 @@
                             "a": {
                               "path": {
                                 "root": {
-                                  "node": "32zbvgt6in"
+                                  "node": "96y73u5vtn"
                                 },
                                 "steps": [
                                   "top"
@@ -1467,7 +1478,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1477,7 +1488,7 @@
                       }
                     },
                     {
-                      "id": "etumhty7zi",
+                      "id": "g3p2egjq6e",
                       "operation": "fn.outline",
                       "arguments": {
                         "corner": {
@@ -1493,7 +1504,7 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1528,7 +1539,7 @@
                         "level": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "top"
@@ -1538,78 +1549,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
-                            },
-                            "steps": [
-                              "width"
-                            ]
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "id": "g3p2egjq6e",
-                      "operation": "fn.outline",
-                      "arguments": {
-                        "corner": {
-                          "path": {
-                            "root": {
-                              "node": "q95jm8umq6"
-                            },
-                            "steps": [
-                              "corner"
-                            ]
-                          }
-                        },
-                        "depth": {
-                          "path": {
-                            "root": {
-                              "node": "32zbvgt6in"
-                            },
-                            "steps": [
-                              "depth"
-                            ]
-                          }
-                        },
-                        "inset": {
-                          "path": {
-                            "root": {
-                              "node": "q95jm8umq6"
-                            },
-                            "steps": [
-                              "lip_upper_slope"
-                            ]
-                          }
-                        },
-                        "level": {
-                          "call": "math.add",
-                          "arguments": {
-                            "a": {
-                              "path": {
-                                "root": {
-                                  "node": "32zbvgt6in"
-                                },
-                                "steps": [
-                                  "top"
-                                ]
-                              }
-                            },
-                            "b": {
-                              "path": {
-                                "root": {
-                                  "node": "q95jm8umq6"
-                                },
-                                "steps": [
-                                  "lip_lower_slope"
-                                ]
-                              }
-                            }
-                          }
-                        },
-                        "width": {
-                          "path": {
-                            "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1635,7 +1575,78 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
+                            },
+                            "steps": [
+                              "depth"
+                            ]
+                          }
+                        },
+                        "inset": {
+                          "path": {
+                            "root": {
+                              "node": "q95jm8umq6"
+                            },
+                            "steps": [
+                              "lip_upper_slope"
+                            ]
+                          }
+                        },
+                        "level": {
+                          "call": "math.add",
+                          "arguments": {
+                            "a": {
+                              "path": {
+                                "root": {
+                                  "node": "96y73u5vtn"
+                                },
+                                "steps": [
+                                  "top"
+                                ]
+                              }
+                            },
+                            "b": {
+                              "path": {
+                                "root": {
+                                  "node": "q95jm8umq6"
+                                },
+                                "steps": [
+                                  "lip_lower_slope"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "width": {
+                          "path": {
+                            "root": {
+                              "node": "96y73u5vtn"
+                            },
+                            "steps": [
+                              "width"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "xxn5wh5vwk",
+                      "operation": "fn.outline",
+                      "arguments": {
+                        "corner": {
+                          "path": {
+                            "root": {
+                              "node": "q95jm8umq6"
+                            },
+                            "steps": [
+                              "corner"
+                            ]
+                          }
+                        },
+                        "depth": {
+                          "path": {
+                            "root": {
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1661,7 +1672,7 @@
                                 "a": {
                                   "path": {
                                     "root": {
-                                      "node": "32zbvgt6in"
+                                      "node": "96y73u5vtn"
                                     },
                                     "steps": [
                                       "top"
@@ -1695,7 +1706,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1705,7 +1716,7 @@
                       }
                     },
                     {
-                      "id": "xxn5wh5vwk",
+                      "id": "44bjxd2zme",
                       "operation": "fn.outline",
                       "arguments": {
                         "corner": {
@@ -1721,7 +1732,7 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1744,7 +1755,7 @@
                                     "a": {
                                       "path": {
                                         "root": {
-                                          "node": "32zbvgt6in"
+                                          "node": "96y73u5vtn"
                                         },
                                         "steps": [
                                           "top"
@@ -1790,7 +1801,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1809,7 +1820,7 @@
           "name": "else",
           "nodes": [
             {
-              "id": "44bjxd2zme",
+              "id": "g6bxu4gbmf",
               "operation": "value.list",
               "arguments": {},
               "blocks": [
@@ -1817,7 +1828,7 @@
                   "name": "items",
                   "nodes": [
                     {
-                      "id": "g6bxu4gbmf",
+                      "id": "8hfusfqizd",
                       "operation": "fn.outline",
                       "arguments": {
                         "corner": {
@@ -1833,7 +1844,7 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1863,7 +1874,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1873,7 +1884,7 @@
                       }
                     },
                     {
-                      "id": "8hfusfqizd",
+                      "id": "zrxvrre2xj",
                       "operation": "fn.outline",
                       "arguments": {
                         "corner": {
@@ -1889,7 +1900,7 @@
                         "depth": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "depth"
@@ -1912,7 +1923,7 @@
                             "a": {
                               "path": {
                                 "root": {
-                                  "node": "32zbvgt6in"
+                                  "node": "96y73u5vtn"
                                 },
                                 "steps": [
                                   "top"
@@ -1928,7 +1939,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "width"
@@ -1946,12 +1957,12 @@
       ]
     },
     {
-      "id": "zrxvrre2xj",
+      "id": "qr2v6druj4",
       "name": "hollow",
       "operation": "op.loft",
       "arguments": {
         "sections": {
-          "node": "n34ykpt94c"
+          "node": "f5hiwad9zd"
         },
         "ruled": {
           "boolean": true
@@ -1960,12 +1971,12 @@
           "choice": "cut"
         },
         "target": {
-          "node": "gm7afqbktc"
+          "node": "vyv9crxtep"
         }
       }
     },
     {
-      "id": "qr2v6druj4",
+      "id": "zsqme9hm2a",
       "name": "divided",
       "operation": "flow.if",
       "arguments": {
@@ -1981,7 +1992,7 @@
           }
         },
         "from": {
-          "node": "zrxvrre2xj"
+          "node": "qr2v6druj4"
         }
       },
       "blocks": [
@@ -1989,7 +2000,7 @@
           "name": "then",
           "nodes": [
             {
-              "id": "zsqme9hm2a",
+              "id": "dqgxymb8x8",
               "name": "spread",
               "operation": "flow.repeat",
               "arguments": {
@@ -1997,7 +2008,7 @@
                   "node": "kpam9a2nyx"
                 },
                 "from": {
-                  "node": "qr2v6druj4"
+                  "node": "zsqme9hm2a"
                 }
               },
               "blocks": [
@@ -2005,7 +2016,7 @@
                   "name": "body",
                   "nodes": [
                     {
-                      "id": "dqgxymb8x8",
+                      "id": "sdrsg53auz",
                       "name": "x",
                       "operation": "value.number",
                       "arguments": {
@@ -2022,7 +2033,7 @@
                                       "call": "math.add",
                                       "arguments": {
                                         "a": {
-                                          "loop": "zsqme9hm2a"
+                                          "loop": "dqgxymb8x8"
                                         },
                                         "b": {
                                           "number": 1
@@ -2032,7 +2043,7 @@
                                     "b": {
                                       "path": {
                                         "root": {
-                                          "node": "32zbvgt6in"
+                                          "node": "96y73u5vtn"
                                         },
                                         "steps": [
                                           "inside_width"
@@ -2060,7 +2071,7 @@
                                 "a": {
                                   "path": {
                                     "root": {
-                                      "node": "32zbvgt6in"
+                                      "node": "96y73u5vtn"
                                     },
                                     "steps": [
                                       "inside_width"
@@ -2077,7 +2088,7 @@
                       }
                     },
                     {
-                      "id": "sdrsg53auz",
+                      "id": "7my53j8aft",
                       "operation": "part.box",
                       "arguments": {
                         "length": {
@@ -2093,7 +2104,7 @@
                         "width": {
                           "path": {
                             "root": {
-                              "node": "32zbvgt6in"
+                              "node": "96y73u5vtn"
                             },
                             "steps": [
                               "inside_depth"
@@ -2104,13 +2115,28 @@
                           "call": "math.subtract",
                           "arguments": {
                             "a": {
-                              "path": {
-                                "root": {
-                                  "node": "32zbvgt6in"
+                              "call": "math.subtract",
+                              "arguments": {
+                                "a": {
+                                  "path": {
+                                    "root": {
+                                      "node": "96y73u5vtn"
+                                    },
+                                    "steps": [
+                                      "top"
+                                    ]
+                                  }
                                 },
-                                "steps": [
-                                  "top"
-                                ]
+                                "b": {
+                                  "path": {
+                                    "root": {
+                                      "node": "fyg9e4jcge"
+                                    },
+                                    "steps": [
+                                      "below_top"
+                                    ]
+                                  }
+                                }
                               }
                             },
                             "b": {
@@ -2128,17 +2154,17 @@
                       }
                     },
                     {
-                      "id": "7my53j8aft",
+                      "id": "cwghncd7mp",
                       "operation": "op.move",
                       "arguments": {
                         "shape": {
-                          "node": "sdrsg53auz"
+                          "node": "7my53j8aft"
                         },
                         "by": {
                           "call": "value.vector",
                           "arguments": {
                             "x": {
-                              "node": "dqgxymb8x8"
+                              "node": "sdrsg53auz"
                             },
                             "y": {
                               "number": 0,
@@ -2159,14 +2185,14 @@
                       }
                     },
                     {
-                      "id": "cwghncd7mp",
+                      "id": "bfdexn98cs",
                       "operation": "op.join",
                       "arguments": {
                         "target": {
-                          "node": "zsqme9hm2a"
+                          "node": "dqgxymb8x8"
                         },
                         "tool": {
-                          "node": "7my53j8aft"
+                          "node": "cwghncd7mp"
                         }
                       }
                     }
@@ -2183,7 +2209,7 @@
       ]
     },
     {
-      "id": "bfdexn98cs",
+      "id": "zbkxq6aas9",
       "name": "labelled",
       "operation": "flow.if",
       "arguments": {
@@ -2198,7 +2224,7 @@
           }
         },
         "from": {
-          "node": "qr2v6druj4"
+          "node": "zsqme9hm2a"
         }
       },
       "blocks": [
@@ -2206,7 +2232,7 @@
           "name": "then",
           "nodes": [
             {
-              "id": "zbkxq6aas9",
+              "id": "rix9ytcafb",
               "operation": "part.wedge",
               "arguments": {
                 "length": {
@@ -2222,7 +2248,7 @@
                 "width": {
                   "path": {
                     "root": {
-                      "node": "32zbvgt6in"
+                      "node": "96y73u5vtn"
                     },
                     "steps": [
                       "inside_width"
@@ -2246,11 +2272,11 @@
               }
             },
             {
-              "id": "rix9ytcafb",
+              "id": "ykjh78vdmi",
               "operation": "op.rotate",
               "arguments": {
                 "shape": {
-                  "node": "zbkxq6aas9"
+                  "node": "rix9ytcafb"
                 },
                 "axis": {
                   "axis": "X"
@@ -2262,11 +2288,11 @@
               }
             },
             {
-              "id": "ykjh78vdmi",
+              "id": "mvnc9jh56v",
               "operation": "op.rotate",
               "arguments": {
                 "shape": {
-                  "node": "rix9ytcafb"
+                  "node": "ykjh78vdmi"
                 },
                 "axis": {
                   "axis": "Z"
@@ -2278,11 +2304,11 @@
               }
             },
             {
-              "id": "mvnc9jh56v",
+              "id": "hb43hk28wt",
               "operation": "op.move",
               "arguments": {
                 "shape": {
-                  "node": "ykjh78vdmi"
+                  "node": "mvnc9jh56v"
                 },
                 "by": {
                   "call": "value.vector",
@@ -2300,7 +2326,7 @@
                             "a": {
                               "path": {
                                 "root": {
-                                  "node": "32zbvgt6in"
+                                  "node": "96y73u5vtn"
                                 },
                                 "steps": [
                                   "inside_depth"
@@ -2333,13 +2359,28 @@
                       }
                     },
                     "z": {
-                      "path": {
-                        "root": {
-                          "node": "32zbvgt6in"
+                      "call": "math.subtract",
+                      "arguments": {
+                        "a": {
+                          "path": {
+                            "root": {
+                              "node": "96y73u5vtn"
+                            },
+                            "steps": [
+                              "top"
+                            ]
+                          }
                         },
-                        "steps": [
-                          "top"
-                        ]
+                        "b": {
+                          "path": {
+                            "root": {
+                              "node": "fyg9e4jcge"
+                            },
+                            "steps": [
+                              "below_top"
+                            ]
+                          }
+                        }
                       }
                     }
                   }
@@ -2347,14 +2388,14 @@
               }
             },
             {
-              "id": "hb43hk28wt",
+              "id": "fk8jgafdbh",
               "operation": "op.join",
               "arguments": {
                 "target": {
-                  "node": "bfdexn98cs"
+                  "node": "zbkxq6aas9"
                 },
                 "tool": {
-                  "node": "mvnc9jh56v"
+                  "node": "hb43hk28wt"
                 }
               }
             }
@@ -2367,7 +2408,7 @@
       ]
     },
     {
-      "id": "fk8jgafdbh",
+      "id": "88qb3vbuzi",
       "name": "bin",
       "operation": "flow.repeat",
       "arguments": {
@@ -2383,7 +2424,7 @@
           }
         },
         "from": {
-          "node": "bfdexn98cs"
+          "node": "zbkxq6aas9"
         }
       },
       "blocks": [
@@ -2391,7 +2432,7 @@
           "name": "body",
           "nodes": [
             {
-              "id": "88qb3vbuzi",
+              "id": "ze775s8c4i",
               "name": "column",
               "operation": "value.number",
               "arguments": {
@@ -2399,7 +2440,7 @@
                   "call": "math.subtract",
                   "arguments": {
                     "a": {
-                      "loop": "fk8jgafdbh"
+                      "loop": "88qb3vbuzi"
                     },
                     "b": {
                       "call": "math.multiply",
@@ -2411,7 +2452,7 @@
                               "call": "math.divide",
                               "arguments": {
                                 "a": {
-                                  "loop": "fk8jgafdbh"
+                                  "loop": "88qb3vbuzi"
                                 },
                                 "b": {
                                   "node": "tmejwdq7gq"
@@ -2433,7 +2474,7 @@
               }
             },
             {
-              "id": "ze775s8c4i",
+              "id": "u89mfgd2y3",
               "name": "row",
               "operation": "value.number",
               "arguments": {
@@ -2444,7 +2485,7 @@
                       "call": "math.divide",
                       "arguments": {
                         "a": {
-                          "loop": "fk8jgafdbh"
+                          "loop": "88qb3vbuzi"
                         },
                         "b": {
                           "node": "tmejwdq7gq"
@@ -2459,7 +2500,7 @@
               }
             },
             {
-              "id": "u89mfgd2y3",
+              "id": "ken7ydna7t",
               "name": "at",
               "operation": "value.vector",
               "arguments": {
@@ -2470,7 +2511,7 @@
                       "call": "math.subtract",
                       "arguments": {
                         "a": {
-                          "node": "88qb3vbuzi"
+                          "node": "ze775s8c4i"
                         },
                         "b": {
                           "call": "math.divide",
@@ -2512,7 +2553,7 @@
                       "call": "math.subtract",
                       "arguments": {
                         "a": {
-                          "node": "ze775s8c4i"
+                          "node": "u89mfgd2y3"
                         },
                         "b": {
                           "call": "math.divide",
@@ -2554,31 +2595,31 @@
               }
             },
             {
-              "id": "ken7ydna7t",
+              "id": "pg4bavwb79",
               "operation": "op.move",
               "arguments": {
                 "shape": {
-                  "node": "6p2ymn76wu"
+                  "node": "3h33gexrb4"
                 },
                 "by": {
-                  "node": "u89mfgd2y3"
-                }
-              }
-            },
-            {
-              "id": "pg4bavwb79",
-              "operation": "op.join",
-              "arguments": {
-                "target": {
-                  "node": "fk8jgafdbh"
-                },
-                "tool": {
                   "node": "ken7ydna7t"
                 }
               }
             },
             {
               "id": "t6dfyaymj4",
+              "operation": "op.join",
+              "arguments": {
+                "target": {
+                  "node": "88qb3vbuzi"
+                },
+                "tool": {
+                  "node": "pg4bavwb79"
+                }
+              }
+            },
+            {
+              "id": "kc32fjp3zb",
               "name": "magnet_cut",
               "operation": "flow.if",
               "arguments": {
@@ -2593,7 +2634,7 @@
                   }
                 },
                 "from": {
-                  "node": "pg4bavwb79"
+                  "node": "t6dfyaymj4"
                 }
               },
               "blocks": [
@@ -2601,13 +2642,13 @@
                   "name": "then",
                   "nodes": [
                     {
-                      "id": "kc32fjp3zb",
+                      "id": "qu9vtmyfcp",
                       "operation": "op.move",
                       "arguments": {
                         "shape": {
                           "path": {
                             "root": {
-                              "node": "3h33gexrb4"
+                              "node": "syq2j56srz"
                             },
                             "steps": [
                               "magnets"
@@ -2615,19 +2656,19 @@
                           }
                         },
                         "by": {
-                          "node": "u89mfgd2y3"
+                          "node": "ken7ydna7t"
                         }
                       }
                     },
                     {
-                      "id": "qu9vtmyfcp",
+                      "id": "qnxbsvp7n5",
                       "operation": "op.cut",
                       "arguments": {
                         "target": {
-                          "node": "t6dfyaymj4"
+                          "node": "kc32fjp3zb"
                         },
                         "tool": {
-                          "node": "kc32fjp3zb"
+                          "node": "qu9vtmyfcp"
                         }
                       }
                     }
@@ -2640,7 +2681,7 @@
               ]
             },
             {
-              "id": "qnxbsvp7n5",
+              "id": "qbs9mabdm6",
               "name": "screw_cut",
               "operation": "flow.if",
               "arguments": {
@@ -2655,7 +2696,7 @@
                   }
                 },
                 "from": {
-                  "node": "t6dfyaymj4"
+                  "node": "kc32fjp3zb"
                 }
               },
               "blocks": [
@@ -2663,13 +2704,13 @@
                   "name": "then",
                   "nodes": [
                     {
-                      "id": "qbs9mabdm6",
+                      "id": "6zqax7hp78",
                       "operation": "op.move",
                       "arguments": {
                         "shape": {
                           "path": {
                             "root": {
-                              "node": "3h33gexrb4"
+                              "node": "syq2j56srz"
                             },
                             "steps": [
                               "screws"
@@ -2677,19 +2718,19 @@
                           }
                         },
                         "by": {
-                          "node": "u89mfgd2y3"
+                          "node": "ken7ydna7t"
                         }
                       }
                     },
                     {
-                      "id": "6zqax7hp78",
+                      "id": "8kcd8cbdcg",
                       "operation": "op.cut",
                       "arguments": {
                         "target": {
-                          "node": "qnxbsvp7n5"
+                          "node": "qbs9mabdm6"
                         },
                         "tool": {
-                          "node": "qbs9mabdm6"
+                          "node": "6zqax7hp78"
                         }
                       }
                     }
@@ -2759,7 +2800,7 @@
       ],
       "nodes": [
         {
-          "id": "8kcd8cbdcg",
+          "id": "4nwyzbtahx",
           "name": "outline",
           "operation": "sketch.drawn",
           "arguments": {
@@ -2780,7 +2821,7 @@
               "name": "nodes",
               "nodes": [
                 {
-                  "id": "4nwyzbtahx",
+                  "id": "prkqjzbk3r",
                   "name": "bottom",
                   "operation": "geometry.line",
                   "arguments": {
@@ -2799,7 +2840,7 @@
                   }
                 },
                 {
-                  "id": "prkqjzbk3r",
+                  "id": "yrtjt3nxf5",
                   "name": "corner1",
                   "operation": "geometry.arc",
                   "arguments": {
@@ -2824,7 +2865,7 @@
                   }
                 },
                 {
-                  "id": "yrtjt3nxf5",
+                  "id": "h85jkjstiv",
                   "name": "right",
                   "operation": "geometry.line",
                   "arguments": {
@@ -2843,7 +2884,7 @@
                   }
                 },
                 {
-                  "id": "h85jkjstiv",
+                  "id": "bydh26axge",
                   "name": "corner2",
                   "operation": "geometry.arc",
                   "arguments": {
@@ -2868,7 +2909,7 @@
                   }
                 },
                 {
-                  "id": "bydh26axge",
+                  "id": "durwd43rvh",
                   "name": "top",
                   "operation": "geometry.line",
                   "arguments": {
@@ -2887,7 +2928,7 @@
                   }
                 },
                 {
-                  "id": "durwd43rvh",
+                  "id": "2x87df7j9w",
                   "name": "corner3",
                   "operation": "geometry.arc",
                   "arguments": {
@@ -2912,7 +2953,7 @@
                   }
                 },
                 {
-                  "id": "2x87df7j9w",
+                  "id": "3dxfehr89e",
                   "name": "left",
                   "operation": "geometry.line",
                   "arguments": {
@@ -2931,7 +2972,7 @@
                   }
                 },
                 {
-                  "id": "3dxfehr89e",
+                  "id": "b5g7ctgtt8",
                   "name": "corner4",
                   "operation": "geometry.arc",
                   "arguments": {
@@ -2956,13 +2997,13 @@
                   }
                 },
                 {
-                  "id": "b5g7ctgtt8",
+                  "id": "gjt6qq8fmi",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
                       "path": {
                         "root": {
-                          "node": "4nwyzbtahx"
+                          "node": "prkqjzbk3r"
                         },
                         "steps": [
                           "end"
@@ -2972,55 +3013,17 @@
                     "b": {
                       "path": {
                         "root": {
-                          "node": "prkqjzbk3r"
+                          "node": "yrtjt3nxf5"
                         },
                         "steps": [
                           "start"
                         ]
                       }
-                    }
-                  }
-                },
-                {
-                  "id": "gjt6qq8fmi",
-                  "operation": "constraint.tangent",
-                  "arguments": {
-                    "a": {
-                      "node": "4nwyzbtahx"
-                    },
-                    "b": {
-                      "node": "prkqjzbk3r"
                     }
                   }
                 },
                 {
                   "id": "sth535runs",
-                  "operation": "constraint.coincident",
-                  "arguments": {
-                    "a": {
-                      "path": {
-                        "root": {
-                          "node": "prkqjzbk3r"
-                        },
-                        "steps": [
-                          "end"
-                        ]
-                      }
-                    },
-                    "b": {
-                      "path": {
-                        "root": {
-                          "node": "yrtjt3nxf5"
-                        },
-                        "steps": [
-                          "start"
-                        ]
-                      }
-                    }
-                  }
-                },
-                {
-                  "id": "2z4mep8mi4",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
@@ -3032,7 +3035,7 @@
                   }
                 },
                 {
-                  "id": "ymp4zda6ik",
+                  "id": "2z4mep8mi4",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
@@ -3058,7 +3061,7 @@
                   }
                 },
                 {
-                  "id": "nekp878u45",
+                  "id": "ymp4zda6ik",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
@@ -3070,7 +3073,7 @@
                   }
                 },
                 {
-                  "id": "2fismva7qu",
+                  "id": "nekp878u45",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
@@ -3096,7 +3099,7 @@
                   }
                 },
                 {
-                  "id": "2vzuy9aahp",
+                  "id": "2fismva7qu",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
@@ -3108,7 +3111,7 @@
                   }
                 },
                 {
-                  "id": "gut9sa8bwm",
+                  "id": "2vzuy9aahp",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
@@ -3134,7 +3137,7 @@
                   }
                 },
                 {
-                  "id": "ed3w76csdr",
+                  "id": "gut9sa8bwm",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
@@ -3146,7 +3149,7 @@
                   }
                 },
                 {
-                  "id": "33w7z7nqb7",
+                  "id": "ed3w76csdr",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
@@ -3172,7 +3175,7 @@
                   }
                 },
                 {
-                  "id": "srme3udy7v",
+                  "id": "33w7z7nqb7",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
@@ -3184,7 +3187,7 @@
                   }
                 },
                 {
-                  "id": "juygq92t5z",
+                  "id": "srme3udy7v",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
@@ -3210,7 +3213,7 @@
                   }
                 },
                 {
-                  "id": "8d4w6b79ed",
+                  "id": "juygq92t5z",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
@@ -3222,7 +3225,7 @@
                   }
                 },
                 {
-                  "id": "ik7jhs8reu",
+                  "id": "8d4w6b79ed",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
@@ -3238,7 +3241,7 @@
                     "b": {
                       "path": {
                         "root": {
-                          "node": "4nwyzbtahx"
+                          "node": "b5g7ctgtt8"
                         },
                         "steps": [
                           "start"
@@ -3248,23 +3251,52 @@
                   }
                 },
                 {
-                  "id": "p37amxmmm9",
+                  "id": "ik7jhs8reu",
                   "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
                       "node": "3dxfehr89e"
                     },
                     "b": {
-                      "node": "4nwyzbtahx"
+                      "node": "b5g7ctgtt8"
+                    }
+                  }
+                },
+                {
+                  "id": "p37amxmmm9",
+                  "operation": "constraint.coincident",
+                  "arguments": {
+                    "a": {
+                      "path": {
+                        "root": {
+                          "node": "b5g7ctgtt8"
+                        },
+                        "steps": [
+                          "end"
+                        ]
+                      }
+                    },
+                    "b": {
+                      "path": {
+                        "root": {
+                          "node": "prkqjzbk3r"
+                        },
+                        "steps": [
+                          "start"
+                        ]
+                      }
                     }
                   }
                 },
                 {
                   "id": "6mtxkz4ifh",
-                  "operation": "constraint.horizontal",
+                  "operation": "constraint.tangent",
                   "arguments": {
                     "a": {
-                      "node": "4nwyzbtahx"
+                      "node": "b5g7ctgtt8"
+                    },
+                    "b": {
+                      "node": "prkqjzbk3r"
                     }
                   }
                 },
@@ -3273,16 +3305,16 @@
                   "operation": "constraint.horizontal",
                   "arguments": {
                     "a": {
-                      "node": "bydh26axge"
+                      "node": "prkqjzbk3r"
                     }
                   }
                 },
                 {
                   "id": "mkkuf92fm4",
-                  "operation": "constraint.vertical",
+                  "operation": "constraint.horizontal",
                   "arguments": {
                     "a": {
-                      "node": "2x87df7j9w"
+                      "node": "durwd43rvh"
                     }
                   }
                 },
@@ -3291,18 +3323,15 @@
                   "operation": "constraint.vertical",
                   "arguments": {
                     "a": {
-                      "node": "yrtjt3nxf5"
+                      "node": "3dxfehr89e"
                     }
                   }
                 },
                 {
                   "id": "stmz3tvqxy",
-                  "operation": "constraint.equal",
+                  "operation": "constraint.vertical",
                   "arguments": {
                     "a": {
-                      "node": "prkqjzbk3r"
-                    },
-                    "b": {
                       "node": "h85jkjstiv"
                     }
                   }
@@ -3312,10 +3341,10 @@
                   "operation": "constraint.equal",
                   "arguments": {
                     "a": {
-                      "node": "prkqjzbk3r"
+                      "node": "yrtjt3nxf5"
                     },
                     "b": {
-                      "node": "durwd43rvh"
+                      "node": "bydh26axge"
                     }
                   }
                 },
@@ -3324,15 +3353,27 @@
                   "operation": "constraint.equal",
                   "arguments": {
                     "a": {
-                      "node": "prkqjzbk3r"
+                      "node": "yrtjt3nxf5"
                     },
                     "b": {
-                      "node": "3dxfehr89e"
+                      "node": "2x87df7j9w"
                     }
                   }
                 },
                 {
                   "id": "a3txfa69pp",
+                  "operation": "constraint.equal",
+                  "arguments": {
+                    "a": {
+                      "node": "yrtjt3nxf5"
+                    },
+                    "b": {
+                      "node": "b5g7ctgtt8"
+                    }
+                  }
+                },
+                {
+                  "id": "3p6ss8g6bm",
                   "name": "centre",
                   "operation": "geometry.point",
                   "arguments": {
@@ -3348,11 +3389,11 @@
                   }
                 },
                 {
-                  "id": "3p6ss8g6bm",
+                  "id": "pyiycpqqjy",
                   "operation": "constraint.coincident",
                   "arguments": {
                     "a": {
-                      "node": "a3txfa69pp"
+                      "node": "3p6ss8g6bm"
                     },
                     "b": {
                       "sketch": "origin"
@@ -3360,13 +3401,13 @@
                   }
                 },
                 {
-                  "id": "pyiycpqqjy",
+                  "id": "i92e3yjsq9",
                   "operation": "constraint.symmetric",
                   "arguments": {
                     "a": {
                       "path": {
                         "root": {
-                          "node": "prkqjzbk3r"
+                          "node": "yrtjt3nxf5"
                         },
                         "steps": [
                           "center"
@@ -3376,7 +3417,7 @@
                     "b": {
                       "path": {
                         "root": {
-                          "node": "durwd43rvh"
+                          "node": "2x87df7j9w"
                         },
                         "steps": [
                           "center"
@@ -3384,19 +3425,19 @@
                       }
                     },
                     "about": {
-                      "node": "a3txfa69pp"
+                      "node": "3p6ss8g6bm"
                     }
                   }
                 },
                 {
-                  "id": "i92e3yjsq9",
+                  "id": "imssnm877x",
                   "name": "width",
                   "operation": "dimension.distance",
                   "arguments": {
                     "a": {
                       "path": {
                         "root": {
-                          "node": "2x87df7j9w"
+                          "node": "3dxfehr89e"
                         },
                         "steps": [
                           "start"
@@ -3404,7 +3445,7 @@
                       }
                     },
                     "b": {
-                      "node": "yrtjt3nxf5"
+                      "node": "h85jkjstiv"
                     },
                     "value": {
                       "call": "math.subtract",
@@ -3428,14 +3469,14 @@
                   }
                 },
                 {
-                  "id": "imssnm877x",
+                  "id": "5h9edbz8kc",
                   "name": "height",
                   "operation": "dimension.distance",
                   "arguments": {
                     "a": {
                       "path": {
                         "root": {
-                          "node": "4nwyzbtahx"
+                          "node": "prkqjzbk3r"
                         },
                         "steps": [
                           "start"
@@ -3443,7 +3484,7 @@
                       }
                     },
                     "b": {
-                      "node": "bydh26axge"
+                      "node": "durwd43rvh"
                     },
                     "value": {
                       "call": "math.subtract",
@@ -3467,12 +3508,12 @@
                   }
                 },
                 {
-                  "id": "5h9edbz8kc",
+                  "id": "95i8n4pst4",
                   "name": "radius",
                   "operation": "dimension.radius",
                   "arguments": {
                     "curve": {
-                      "node": "prkqjzbk3r"
+                      "node": "yrtjt3nxf5"
                     },
                     "value": {
                       "call": "math.subtract",

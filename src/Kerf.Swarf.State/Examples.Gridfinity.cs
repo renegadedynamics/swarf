@@ -93,11 +93,14 @@ public static partial class Examples
             Number("hole_spacing", Mm(26)));
 
         // The maker's own choices, which the standard leaves open. The lip's 45° top would come to a knife edge: cut flat at
-        // 3.8 mm, it is 0.6 mm across, as many published bins have it.
+        // 3.8 mm, it is 0.6 mm across, as many published bins have it. A bin stacked above rests its feet's lower slopes on
+        // the lip's lower slope, its feet 0.35 mm below the walls' top (their 2.95 mm inset less the lip's 2.6 mm): the
+        // dividers and the label tab stop 1 mm below the top, clear of them.
         var design = Group("design",
             Number("wall", Mm(1.2)),
             Number("divider", Mm(1.2)),
             Number("label", Mm(12)),
+            Number("below_top", Mm(1)),
             Number("lip_height", Mm(3.8)));
 
         var size = Group("size",
@@ -151,24 +154,24 @@ public static partial class Examples
                 Bin("design.wall", "size.top + 1 mm"))));
         var hollow = Node("op.loft", ("sections", Ref(inside)), ("ruled", Yes(true)), ("result", Choice("cut")), ("target", Ref(lipped))).WithName("hollow");
 
-        // Dividers, spread evenly across the inside, each standing on the floor up to the top of the walls. In an If, so a
-        // bin of none runs no loop, which would say its nodes didn't run.
+        // Dividers, spread evenly across the inside, each standing on the floor to just below the top of the walls. In an If,
+        // so a bin of none runs no loop, which would say its nodes didn't run.
         var divided = Node(Flow.If, ("condition", Typed("dividers > 0", null)), ("from", Ref(hollow))).WithName("divided");
         var spread = Node(Flow.Repeat, ("count", Ref(dividers)), ("from", Ref(divided))).WithName("spread");
         var x = Number("x", Typed("(pass + 1) * size.inside_width / (dividers + 1) - size.inside_width / 2", null));
-        var wall = Node("part.box", ("length", Typed("design.divider")), ("width", Typed("size.inside_depth")), ("height", Typed("size.top - gridfinity.floor")));
+        var wall = Node("part.box", ("length", Typed("design.divider")), ("width", Typed("size.inside_depth")), ("height", Typed("size.top - design.below_top - gridfinity.floor")));
         var placed = Node("op.move", ("shape", Ref(wall)), ("by", Vector("x", "0 mm", "gridfinity.floor")));
         var joined = Node("op.join", ("target", Ref(spread)), ("tool", Ref(placed)));
         spread = spread.WithBlocks(Block.Of("body", x, wall, placed, joined));
         divided = divided.WithBlocks(Block.Of("then", spread), Block.Of("else"));
 
-        // The label tab: a shelf along the back wall, as wide as the inside, flush with the top of the walls, its underside
+        // The label tab: a shelf along the back wall, as wide as the inside, just below the top of the walls, its underside
         // at 45° so it prints without support. A wedge, turned over and round so its upright face is against the wall.
         var labelled = Node(Flow.If, ("condition", Typed("options.label_tab", null)), ("from", Ref(divided))).WithName("labelled");
         var ramp = Node("part.wedge", ("length", Typed("design.label")), ("width", Typed("size.inside_width")), ("height", Typed("design.label")), ("top", Mm(0)));
         var over = Node("op.rotate", ("shape", Ref(ramp)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(180, Dimension.Angle))));
         var round = Node("op.rotate", ("shape", Ref(over)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", new Literal(new NumberValue(-90, Dimension.Angle))));
-        var shelf = Node("op.move", ("shape", Ref(round)), ("by", Vector("0 mm", "size.inside_depth / 2 - design.label / 2", "size.top")));
+        var shelf = Node("op.move", ("shape", Ref(round)), ("by", Vector("0 mm", "size.inside_depth / 2 - design.label / 2", "size.top - design.below_top")));
         var tab = Node("op.join", ("target", Ref(labelled)), ("tool", Ref(shelf)));
         labelled = labelled.WithBlocks(Block.Of("then", ramp, over, round, shelf, tab), Block.Of("else"));
 
