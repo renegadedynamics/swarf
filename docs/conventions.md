@@ -6269,7 +6269,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     the ten items it says. Every loop over objects, links, shapes, causes and notes, and the reading of the XML itself,
     stops when asked. Measured (Release, a busy machine): review 3's 101e in 1.4 s, a 10-million-character error on
     10,000 shapes in 0.4 s, a Part named with a million characters holding 10,000 shapes in 0.7 s (9.6 s before); Cancel
-    stops within milliseconds wherever it is asked. The XML is read by .NET's loader that hears Cancel, which costs about
+    stops within milliseconds wherever it is asked in Swarf's own reading, not inside Kerf's work on one solid (below;
+    *corrected* by review 5, N1). The XML is read by .NET's loader that hears Cancel, which costs about
     half as much again as the one that doesn't, more on large documents (review 4's measure, best of 21: +44% to +47%
     from 17 KB to 1.7 MB of Document.xml, +87% at 13 MB; 1 to 10 ms for an ordinary document, far below its shapes;
     *changed* by review 4, N2: this said "a quarter"); reading from bytes in memory, it completes as it is called and
@@ -6288,9 +6289,28 @@ node after the selected one, named after the file, one undo step. Every head imp
     and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
     20 array of that part about 2 million, 20,000 boxes 1.7 million), each refused past (`swarf.import-too-large`, "…
     shapes hold at least 100,000 solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as
-    “Array”)"). The parts' bound was chosen so ordinary arrays of arrays come in and the costs within it stay seconds:
-    at the bounds, 19,000 shared boxes read in 4 s, 10,000 in 1.6 s; a solid of a million edges by sharing about 0.9 s,
-    of which up to 0.4 s is Kerf's own work on one solid, unheard. **Each stored shape is read once**, for the first
+    “Array”)", with the advice to split the document or import its parts separately, and to bring one copy of a pattern
+    in and repeat it in Swarf, never to export it as STEP, which holds the same faces; *changed* by review 5, N3). The
+    parts' bound was chosen so ordinary arrays of arrays come in: a face of a real part costs 14 to 22 parts (a box 14.3,
+    a plate with 100 holes 21.6), and a triangle of a mesh made a shape about 11, so the bound is **about 230,000 to
+    350,000 faces of real parts**, or about 450,000 triangles of a converted mesh (review 5's measure). A 20 by 20 array
+    of a 300-face part, or 500 screws with modelled threads, comes in; a whole printer's assembly brought into FreeCAD
+    from STEP (a million faces and more) is refused. **What the bounds bound, and what they don't yet** (*corrected* by
+    review 5, M1 and N1, 5 December 2026: this said "the costs within it stay seconds", measured only on boxes, whose
+    geometry is a plane a face). They bound the **topology**, so every walk over a shape (Kerf's check as it reads, its
+    solids, a solid's faces) costs at most what they allow: 19,000 shared boxes read in 4 s, 10,000 in 1.6 s, a solid of
+    a million edges by sharing about 0.9 s, a shell listing a box's six faces 59,000 times (4.96 million parts) 0.9 s.
+    They don't bound **geometry**. BREP shares a surface or a curve by number as it shares a sub-shape, so one solid
+    holding a large spline, placed many times, is many solids to check (each one's volume, bounds and validity), and each
+    check costs what the spline holds, however small the file: with a spline of 10,000 points about 110 ms a solid, so
+    1,000 copies (524 KB) take 110 s and 19,000 copies (618 KB) about 35 minutes; with 50,000 points, 19,000 copies (2.6
+    MB) about 2.7 hours. An honest neighbour, a Draft array of 1,000 copies of a part with an imported logo outline of
+    thousands of poles, takes about a minute and a half. Such a document is slow, not refused: how far the importer must
+    go against such files is the owner's decision (review 5, M1), and until then nothing bounds it. **Cancel is heard
+    throughout**, between solids too, except inside Kerf's own work on one solid (its volume, its bounds and its
+    validity), which lasts as long as that solid's geometry takes: a solid of a 200,000-point spline (a 24 MB BREP, 9.5
+    MB zipped) held Cancel for 1.06 s, and the 256 MB bound on a shape allows about ten times that (a Kerf request to hear
+    Cancel there would end it). **Each stored shape is read once**, for the first
     object naming it: a second object naming it, which FreeCAD never writes, is left out and said
     (`swarf.import-freecad-same-shape`; a 93 KB document whose 2,000 objects named one compound took 8.4 minutes). What
     isn't a solid and what lies beside a shape's solids are counted from the table too, and the solids found and a
@@ -6310,7 +6330,15 @@ node after the selected one, named after the file, one undo step. Every head imp
     said as lying farther than Swarf imports (a site's survey coordinates aren't a part Swarf models; *reworded* by
     review 2). A solid stored mirrored
     or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said
-    (`swarf.import-freecad-mirrored`), never brought in inside out or the wrong size.
+    (`swarf.import-freecad-mirrored`), never brought in inside out or the wrong size. That includes a **shape placed as
+    a whole** with a scale or a mirror (*changed* by review 5, S1): Kerf's `Brep.Read` makes a scale on the root's own
+    placement part of the geometry without a word (it refuses one only below the root), so a box placed with a scale of 2
+    came in at twice its size, said nothing. So the BREP's own table of placements is read, as Kerf reads it, before Kerf
+    reads the shape: the root's number is followed through the chain it composes (items to powers, multiplied), numbered
+    as Kerf numbers them (a placement that is nothing, or the same chain as one before it, takes no number), and a scale
+    other than 1 by more than a part in a billion, or a negative one, leaves the shape out, said, without Kerf reading
+    it. Checked against Kerf on 10,000 random tables, text and binary: no shape of the wrong size read, no right one left
+    out.
   - **Stale shapes** (*changed* by review 1; *redesigned* by review 2, *proposed*): **one state, "may be stale"**,
     with four causes, each an object's own: `Touched` (changed and not recomputed, `swarf.import-freecad-not-recomputed`),
     `Invalid` or an `Error` written (its last recompute failed, `swarf.import-freecad-failed`, FreeCAD's errors the
