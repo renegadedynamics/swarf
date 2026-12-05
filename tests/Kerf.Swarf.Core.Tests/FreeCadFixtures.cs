@@ -59,11 +59,11 @@ internal static class FreeCadFixtures
 
     private static string X(string text) => SecurityElement.Escape(text);
 
-    /// <summary>Kerf's text BREP of a shape, as FreeCAD stores each object's.</summary>
-    internal static byte[] Brep(Shape shape)
+    /// <summary>Kerf's text BREP of a shape, as FreeCAD stores each object's, or its binary BREP.</summary>
+    internal static byte[] Brep(Shape shape, bool binary = false)
     {
         using var stream = new MemoryStream();
-        Kerf.Exchange.Brep.Write(shape, stream, new Kerf.Exchange.BrepWriteOptions());
+        Kerf.Exchange.Brep.Write(shape, stream, new Kerf.Exchange.BrepWriteOptions { Binary = binary });
         return stream.ToArray();
     }
 

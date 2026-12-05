@@ -1089,22 +1089,42 @@ public sealed class FreeCadImportTests
     // is the best of up to five, under a bound well clear of the time the multiplied cost took, so a machine busy with
     // other runs doesn't fail it. And Cancel, asked a fifth, half and four fifths of the way through, stops it promptly: the
     // quickest of up to five tries at each point within a quarter of a second (it was seconds to minutes).
-    private static FreeCadDocument.FreeCadRead ReadBounded(byte[] bytes, long mostMegabytes, TimeSpan most)
+    private static FreeCadDocument.FreeCadRead ReadBounded(byte[] bytes, long mostMegabytes, TimeSpan most) =>
+        Assert.IsType<FreeCadDocument.FreeCadRead>(Bounded(bytes, mostMegabytes, most));
+
+    // The same for a document refused: refused as quickly, in as little, and as promptly stopped.
+    private static Refused RefusedBounded(byte[] bytes, long mostMegabytes, TimeSpan most) => Assert.IsType<Refused>(Bounded(bytes, mostMegabytes, most));
+
+    // A read, or its refusal.
+    private static object ReadOrRefused(byte[] bytes, CancellationToken token)
+    {
+        try
+        {
+            return FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", token);
+        }
+        catch (Refused refused)
+        {
+            return refused;
+        }
+    }
+
+    private static object Bounded(byte[] bytes, long mostMegabytes, TimeSpan most)
     {
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        var read = FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", Token);
+        var read = ReadOrRefused(bytes, Token);
         var used = (GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024);
         Assert.True(used < mostMegabytes, $"{used} MB");
         var best = TimeSpan.MaxValue;
         for (var i = 0; i < 5 && best >= most; i++)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", Token);
+            ReadOrRefused(bytes, Token);
             best = clock.Elapsed < best ? clock.Elapsed : best;
         }
 
         Assert.True(best < most, $"{best.TotalMilliseconds} ms at best");
-        foreach (var part in new[] { 0.2, 0.5, 0.8 })
+        // A reading over in a few milliseconds has nothing to stop part-way.
+        foreach (var part in best < TimeSpan.FromMilliseconds(20) ? [] : new[] { 0.2, 0.5, 0.8 })
         {
             var after = best * part;
             var quickest = TimeSpan.MaxValue;
@@ -1122,7 +1142,7 @@ public sealed class FreeCadImportTests
                 }, Token);
                 try
                 {
-                    FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", stop.Token);
+                    ReadOrRefused(bytes, stop.Token);
                     after /= 2; // read before it was asked: ask sooner on the next try
                 }
                 catch (OperationCanceledException)
@@ -1365,6 +1385,254 @@ public sealed class FreeCadImportTests
         Assert.All(read.Bodies, b => Assert.True(b.Name.Length <= ImportNames.MaxLength));
     }
 
+    // ----- Review 4: the work on shapes bounded by what they hold, not by their bytes (M1)
+
+    // A compound of `fans[0]` placed boxes, in a compound of `fans[1]` placed copies of that, and so on: Kerf's BREP keeps each
+    // shape once, so it is a few kilobytes however many solids it holds.
+    private static Shape Shared(params int[] fans)
+    {
+        Shape s = Box(1, 1, 1);
+        for (var level = 0; level < fans.Length; level++)
+        {
+            var below = s;
+            var step = 2.0 * Math.Pow(10, level);
+            s = Compound.Make(Enumerable.Range(0, fans[level]).Select(i => below.Moved(new Location(new Vector3D(i * step, level * 0.1, 0)))));
+        }
+
+        return s;
+    }
+
+    // A BREP made `levels` compounds deeper, each of ten placed copies of the one below (review 4's deepen.py). Kerf can't
+    // make these (Compound.Make refuses a walk of over 10^8 shapes), so they are written by hand: the new compounds go at the
+    // end of the table, where OCCT writes what holds after what it holds, so every reference before them, counted from the
+    // end, moves by as many, and the root becomes the last.
+    private static byte[] Deeper(byte[] brep, int levels)
+    {
+        var text = Encoding.Latin1.GetString(brep).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var at = text.IndexOf("TShapes ", StringComparison.Ordinal);
+        var end = text.IndexOf('\n', at);
+        var count = int.Parse(text[(at + 8)..end], System.Globalization.CultureInfo.InvariantCulture);
+        var lines = text[(end + 1)..].TrimEnd().Split('\n').ToList();
+        lines.RemoveAt(lines.Count - 1);
+        var inList = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(lines[i], "^[01]{7}$"))
+            {
+                inList = true;
+                continue;
+            }
+
+            if (inList)
+            {
+                lines[i] = System.Text.RegularExpressions.Regex.Replace(lines[i], @"([+\-ie])(\d+) (\d+)",
+                    m => $"{m.Groups[1].Value}{int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) + levels} {m.Groups[3].Value}");
+                inList = !lines[i].Contains('*', StringComparison.Ordinal);
+            }
+        }
+
+        for (var level = 1; level <= levels; level++)
+        {
+            lines.AddRange(["Co", "", "1100000", string.Join(" ", Enumerable.Range(2, 10).Select(l => $"+{levels - level + 2} {l}")) + " ", "*"]);
+        }
+
+        lines.AddRange(["", "+1 0"]);
+        return Encoding.Latin1.GetBytes($"{text[..(at + 8)]}{count + levels}\n{string.Join('\n', lines)}\n");
+    }
+
+    private static byte[] Holding(byte[] brep) => Fcstd([new Fc("C", "Part::Compound") { Label = "Array", ShapeBytes = brep }], gui: false);
+
+    [Fact]
+    public void A_compound_sharing_what_it_holds_is_counted_before_Kerf_reads_it_and_refused_past_the_bounds()
+    {
+        // Review 4, M1 (probes 230 and 231): 1 KB documents nesting placed copies. 4 deep (10,000 boxes) is an ordinary array
+        // of arrays, and comes in; 5 deep took 19.7 s and 17.5 GB; 6 deep ran 43 s past Cancel; 7 deep never heard Cancel and
+        // ran out of memory, said as damaged. Each is counted from its BREP's table first, linearly, and refused at once.
+        var three = ReadBounded(Holding(Brep(Shared(10, 10, 10))), 600, TimeSpan.FromSeconds(5));
+        Assert.Equal(1_000, three.Bodies.Count);
+        var four = Brep(Shared(10, 10, 10, 10));
+        Assert.True(four.Length < 16_000);
+        Assert.Equal(10_000, ReadBounded(Holding(four), 4_000, TimeSpan.FromSeconds(15)).Bodies.Count);
+        foreach (var (levels, solids) in new[] { (1, "100,000"), (2, "1,000,000"), (3, "10,000,000") })
+        {
+            var deeper = Holding(Deeper(four, levels));
+            Assert.True(deeper.Length < 8_000, $"{deeper.Length} bytes");
+            var refused = RefusedBounded(deeper, 64, TimeSpan.FromSeconds(1));
+            Assert.Equal("swarf.import-too-large", refused.Code);
+            Assert.Equal($"b.FCStd's shapes hold at least {solids} solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as \"Array\" (C)).", refused.Said);
+        }
+
+        // The same, written as binary BREP.
+        Assert.Equal(1_000, ReadBounded(Holding(Brep(Shared(10, 10, 10), binary: true)), 600, TimeSpan.FromSeconds(5)).Bodies.Count);
+        Assert.Contains("at least 100,000 solids", RefusedBounded(Holding(Brep(Shared(10, 10, 10, 10, 10), binary: true)), 64, TimeSpan.FromSeconds(1)).Said, StringComparison.Ordinal);
+    }
+
+    // A box's BREP with the list of each of its shapes of `type` (its shell, "Sh", or its wires, "Wi") made its first entry
+    // `n` times.
+    private static byte[] Repeated(byte[] brep, string type, int n)
+    {
+        var text = Encoding.Latin1.GetString(brep);
+        for (var at = text.LastIndexOf("\n" + type + "\n", StringComparison.Ordinal); at >= 0; at = at == 0 ? -1 : text.LastIndexOf("\n" + type + "\n", at - 1, StringComparison.Ordinal))
+        {
+            var flags = text.IndexOf('\n', text.IndexOf('\n', at + type.Length + 2) + 1);
+            var end = text.IndexOf('*', flags);
+            var first = text[(flags + 1)..end].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var list = new StringBuilder();
+            for (var i = 0; i < n; i++)
+            {
+                list.Append(first[0]).Append(' ').Append(first[1]).Append(i % 10 == 9 ? '\n' : ' ');
+            }
+
+            text = text[..(flags + 1)] + list + text[end..];
+        }
+
+        return Encoding.Latin1.GetBytes(text);
+    }
+
+    [Fact]
+    public void A_solid_listing_one_face_millions_of_times_is_refused_and_Cancel_is_heard_as_it_is_counted()
+    {
+        // Within one solid too: its shell names one face 4,000,000 times (24 MB of BREP, kilobytes zipped), 56 million parts.
+        var wide = Holding(Repeated(Brep(Box(1, 1, 1)), "Sh", 4_000_000));
+        Assert.True(wide.Length < 200_000, $"{wide.Length} bytes");
+        Assert.Contains("faces, edges and other parts (each counted every place it is used), more than the 5,000,000",
+            RefusedBounded(wide, 600, TimeSpan.FromSeconds(4)).Said, StringComparison.Ordinal);
+
+        // Each wire naming one edge 2,000 times, in a shell naming one face 1,000 times: six million edges and vertices.
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Holding(Repeated(Repeated(Brep(Box(1, 1, 1)), "Wi", 2_000), "Sh", 1_000)), 64, TimeSpan.FromSeconds(1)).Code);
+
+        // The bounds are the document's, over every shape read: five shapes of 8,611 parts (100 solids) each come in, and a
+        // sixth is past them. The tests' bounds are smaller; the rule is the same.
+        var limits = new FreeCadDocument.FreeCadLimits { MaxShapeParts = 50_000 };
+        var shape = Brep(Shared(10, 10));
+        var five = Fcstd([.. Enumerable.Range(0, 5).Select(i => new Fc($"C{i}", "Part::Compound") { ShapeBytes = shape })], gui: false);
+        Assert.Equal(500, FreeCadDocument.OpenFreeCad(five, "five.FCStd", Token, limits with { MaxSolids = 500 }).Bodies.Count);
+        var six = Fcstd([.. Enumerable.Range(0, 6).Select(i => new Fc($"C{i}", "Part::Compound") { ShapeBytes = shape })], gui: false);
+        var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(six, "six.FCStd", Token, limits));
+        Assert.Equal("six.FCStd's shapes hold at least 51,666 faces, edges and other parts (each counted every place it is used), more than the 50,000 Swarf reads in a FreeCAD document (counted as far as \"C5\").", refused.Said);
+        Assert.Contains("at least 600 solids, more than the 500", Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(six, "six.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxSolids = 500 })).Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void One_stored_shape_named_by_many_objects_is_read_once_and_the_others_said()
+    {
+        // Review 4, M1 (b) (probes 232a and b): FreeCAD gives each object its own file. A 192 KB document whose 19,000 shown
+        // objects named one box took 15.7 s and 9.6 GB; a 93 KB one whose 2,000 named a compound of 200 boxes, 8.4 minutes.
+        // The first object naming each file is read; the others are said, and left out.
+        static byte[] Naming(int objects, byte[] shape) =>
+            Zip([("Document.xml", Encoding.UTF8.GetBytes(Document([.. Enumerable.Range(0, objects).Select(i => new Fc($"B{i}", "Part::Box") { ShapeFile = "S.brp" })]))), ("S.brp", shape)]);
+
+        var boxes = ReadBounded(Naming(19_000, Brep(Box(1, 1, 1))), 600, TimeSpan.FromSeconds(4));
+        Assert.Single(boxes.Bodies);
+        var same = Assert.Single(boxes.Notes, n => n.Code == "swarf.import-freecad-same-shape");
+        Assert.StartsWith("\"B1\" (S.brp, as \"B0\"), \"B2\" (S.brp, as \"B0\")", same.Words, StringComparison.Ordinal);
+        Assert.Contains("and 18989 more in b.FCStd name stored shapes other objects name, which FreeCAD never writes", same.Words, StringComparison.Ordinal);
+        Assert.Equal(200, ReadBounded(Naming(2_000, Brep(Compound.Make(Enumerable.Range(0, 200).Select(i => Box(1, 1, 1, i * 2))))), 400, TimeSpan.FromSeconds(4)).Bodies.Count);
+    }
+
+    [Fact]
+    public void A_BREP_whose_table_cant_be_counted_is_said_unreadable_and_never_handed_to_Kerf()
+    {
+        // OCCT writes one table of shapes, found by its word: a BREP holding the word twice isn't counted, so not read.
+        var box = Encoding.Latin1.GetString(Brep(Box(1, 1, 1)));
+        var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("Good", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("Two", "Part::Box") { ShapeBytes = Encoding.Latin1.GetBytes(box + "\nTShapes 0\n") }]), "t.FCStd", Token);
+        var unreadable = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-shape-unreadable");
+        Assert.Contains("\"Two\"", unreadable.Words, StringComparison.Ordinal);
+        Assert.Equal("It holds two tables of shapes, which OCCT never writes.", unreadable.Detail);
+
+        // Kerf compares the table's word as a C string, to a NUL: the count does too, so it reads what Kerf reads.
+        Assert.Single(FreeCadDocument.OpenFreeCad(Holding(Encoding.Latin1.GetBytes(box.Replace("TShapes ", "TShapes\0junk ", StringComparison.Ordinal))), "n.FCStd", Token).Bodies);
+    }
+
+    [Fact]
+    public void Two_long_names_alike_to_any_hash_stay_two_and_one_name_defined_twice_is_refused()
+    {
+        // Review 4, S1 (probes 201a and b): two names whose 64-bit FNV-1a hashes were equal, found in seconds, were one object,
+        // silently. Long names are now kept by a dictionary of the whole texts, exactly.
+        var a = new string('A', 200) + "\u58D4\u7D85\u8CFE\u9E19\u4E00";
+        var b = new string('A', 200) + "\u7368\u88B6\u78B1\u8FF0\u18B5";
+        var two = FreeCadDocument.OpenFreeCad(Fcstd([new Fc(a, "Part::Box") { Label = "Left", Shape = Box(1, 1, 1) }, new Fc(b, "Part::Box") { Label = "Right", Shape = Box(1, 1, 1, 5) }]), "h.FCStd", Token);
+        Assert.Equal(["Left", "Right"], two.Bodies.Select(x => x.Name));
+        var cut = FreeCadDocument.OpenFreeCad(Fcstd([new Fc(a, "Part::Box") { Shape = Box(1, 1, 1), Shown = false }, new Fc("Cut", "Part::Cut") { Shape = Box(1, 1, 1), Extra = Link("Base", b) }]), "h.FCStd", Token);
+        Assert.Contains("\"Cut\" (naming \"" + new string('A', 200) + "…\", which the document doesn't hold)", Assert.Single(cut.Notes, n => n.Code == "swarf.import-freecad-missing-dependency").Words, StringComparison.Ordinal);
+
+        // Probe 202: two objects of one name, which FreeCAD never writes, merged into one silently. Refused, in each list.
+        var objects = new List<Fc> { new("Box", "Part::Box") { Label = "Left", Shape = Box(1, 1, 1) } };
+        var twice = Document([.. objects, new Fc("Box", "Part::Box") { Label = "Right" }]);
+        foreach (var (document, gui, where) in new[]
+                 {
+                     (twice, Gui(objects), "Document.xml's list of objects"),
+                     (Document(objects).Replace("</ObjectData>", "<Object name=\"Box\"><Properties Count=\"0\"></Properties></Object></ObjectData>", StringComparison.Ordinal), Gui(objects), "Document.xml's properties of objects"),
+                     (Document(objects), Gui(objects).Replace("</ViewProviderData>", "<ViewProvider name=\"Box\"><Properties Count=\"0\"></Properties></ViewProvider></ViewProviderData>", StringComparison.Ordinal), "GuiDocument.xml"),
+                 })
+        {
+            var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(Zip([("Document.xml", Encoding.UTF8.GetBytes(document)), ("GuiDocument.xml", Encoding.UTF8.GetBytes(gui)), ("PartShapeBox.brp", Brep(Box(1, 1, 1)))]), "d.FCStd", Token));
+            Assert.Equal("swarf.import-freecad-unreadable", refused.Code);
+            Assert.Equal($"d.FCStd holds two objects named \"Box\" in its {where}, which FreeCAD never writes, so which is meant can't be told.", refused.Said);
+        }
+    }
+
+    [Fact]
+    public async Task A_Python_feature_of_another_class_holding_by_a_hidden_Group_still_warns()
+    {
+        // Review 4, S2 (probe 260a): the Draft Layer's structural form (a hidden-scope Group, no class written) silenced any
+        // Python feature so holding. Where a Proxy class is written, it decides.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Ctl", "App::FeaturePython") { Touched = true,
+                Extra = "<Property name=\"Group\" type=\"App::PropertyLinkListHidden\"><LinkList count=\"1\"><Link value=\"Box\"/></LinkList></Property>\n" +
+                        "<Property name=\"Proxy\" type=\"App::PropertyPythonObject\"><Python value=\"e30=\" encoded=\"yes\" module=\"mywb.controller\" class=\"Controller\"/></Property>\n" },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Contains("\"Ctl\", changed and not recomputed", Warned(value, "swarf.import-freecad-stale-elsewhere").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_expression_of_millions_of_one_word_keeps_it_once_and_stops_when_asked()
+    {
+        // Review 4, N1 (probes 240a and b): 25 million copies of "a" in one 50 MB expression were 25 million strings (1.9 GB)
+        // and Cancel waited 0.67 s. Each word is kept once for its object, and Cancel is heard every 64K characters.
+        var expression = string.Concat(Enumerable.Repeat("a+", 25_000_000)) + "a";
+        var bytes = Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1), Extra = Expression("Length", expression) }, new Fc("a", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true }], gui: false);
+        var read = ReadBounded(bytes, 1_200, TimeSpan.FromSeconds(5));
+        Assert.Contains("\"Box\", through \"a\"", Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-not-recomputed").Words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_body_is_numbered_into_another_objects_label_and_a_number_isnt_said_as_a_change()
+    {
+        // Review 4, N3 (probe 280): "Plate" numbered in turn became "Plate 2", which another object is labelled. Every
+        // object's own name is kept from the numbers first. And a label changed by the rule for names is said without the
+        // number added after it.
+        var read = FreeCadDocument.OpenFreeCad(Fcstd(
+        [
+            new Fc("A", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1) },
+            new Fc("B", "Part::Compound") { Label = "Plate 2", Shape = Compound.Make([Box(1, 1, 1, 5), Box(1, 1, 1, 10)]) },
+            new Fc("C", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1, 15) },
+            new Fc("D", "Part::Compound") { Label = "Plate", Shape = Compound.Make([Box(1, 1, 1, 20), Box(1, 1, 1, 25)]) },
+            new Fc("E", "Part::Box") { Label = "Plate 3", Shape = Box(1, 1, 1, 30) },
+            new Fc("F", "Part::Box") { Label = "Plate\u2028", Shape = Box(1, 1, 1, 35) },
+        ]), "n.FCStd", Token);
+        Assert.Equal(["Plate 1", "Plate 2 1", "Plate 2 2", "Plate 4", "Plate 5", "Plate 6", "Plate 3", "Plate 7"], read.Bodies.Select(b => b.Name));
+        Assert.EndsWith("so it was changed: \"Plate \" is \"Plate\" (a control character or a line's end made a space).", Assert.Single(read.Notes, n => n.Code == "swarf.import-name-changed").Words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_datum_or_sketch_left_shown_in_a_Body_is_said_as_not_a_solid()
+    {
+        // Review 4, N4 (probe 270f): a kind that is never a solid isn't a step of the Body's solid: said as what it is.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Label = "Plate", Shape = Box(10, 10, 10), Group = ["DatumPlane", "Sketch", "Pad"], Extra = Link("Tip", "Pad") },
+            new Fc("DatumPlane", "PartDesign::Plane") { Shape = Box(1, 1, 1) },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shape = Box(1, 1, 1) },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 10) },
+        ]));
+        Assert.Equal("\"DatumPlane\" in \"Plate\" (Body), \"Sketch\" in \"Plate\" (Body) in part.FCStd aren't solids (a sketch, a surface or a wire), so they are left out: Swarf imports solids.",
+            Warned(value, "swarf.import-freecad-not-solid").Message);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-tip");
+    }
+
     // ----- The exported C#
 
     [Fact]
@@ -1377,6 +1645,8 @@ public sealed class FreeCadImportTests
             new Fc("Spare", "Part::Box") { Shape = Box(1, 1, 1, at: 50), Shown = false },
             new Fc("Part", "App::Part") { Group = ["Pin"], Placement = [0, 0, 20, 0, 0, 0, 1] },
             new Fc("Pin", "Part::Cylinder") { Shape = Solid.MakeCylinder(1, 2) },
+            // Review 4: a second object naming the pin's stored shape, left out and said.
+            new Fc("Copy", "Part::Feature") { ShapeFile = "PartShapePin.brp" },
             // Review 3: a Body with a feature left shown that isn't its Tip, and a label it shares with the pin.
             new Fc("Body", "PartDesign::Body") { Label = "Pin", Shape = Box(2, 2, 2, at: -10), Group = ["Pad", "Pocket"], Extra = Link("Tip", "Pocket") },
             new Fc("Pad", "PartDesign::Pad") { Shape = Box(2, 2, 3, at: -10) },
@@ -1401,6 +1671,7 @@ public sealed class FreeCadImportTests
         Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-not-recomputed");
         Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-other-document" && w.Item2.Contains("through \"Tool\" (from frame.FCStd)", StringComparison.Ordinal));
         Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-not-tip");
+        Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-same-shape");
         Assert.Equal(["Base plate", "Pin 1", "Pin 2"], value.BodyNames);
     }
 
@@ -1413,5 +1684,13 @@ public sealed class FreeCadImportTests
         var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(code)).InnerException!;
         Assert.Equal("Refused", thrown.GetType().Name);
         Assert.Equal("swarf.import-freecad-newer", thrown.GetType().GetProperty("Code")!.GetValue(thrown));
+
+        // Review 4: a document past the bounds is refused by the program too, in the node's words, having read nothing.
+        var shared = Holding(Deeper(Brep(Shared(10, 10, 10, 10)), 1));
+        var said = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(shared, "many.FCStd", Token)).Said;
+        var program = CSharpExport.Export(Graph.Of(Graphs.Node.Create(BuiltIn.ImportFreeCadId, 1, ("file", new Literal(ImportFiles.Embedded("many.FCStd", shared))))));
+        var refused = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(program)).InnerException!;
+        Assert.Equal("swarf.import-too-large", refused.GetType().GetProperty("Code")!.GetValue(refused));
+        Assert.Equal(said, refused.GetType().GetProperty("Said")!.GetValue(refused));
     }
 }

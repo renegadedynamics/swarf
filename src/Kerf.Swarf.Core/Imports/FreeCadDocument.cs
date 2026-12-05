@@ -60,6 +60,17 @@ public static class FreeCadDocument
         /// <summary>The most objects a document may hold.</summary>
         public int MaxObjects { get; init; } = 20_000;
 
+        /// <summary>The most solids the shapes read may hold together, each counted every place it is used, as many as
+        /// <see cref="MaxObjects"/>.</summary>
+        public long MaxSolids { get; init; } = 20_000;
+
+        /// <summary>The most parts the shapes read may hold together: every solid, shell, face, wire, edge and vertex
+        /// counted each place it is used, the shapes themselves and their compounds too. What reading a shape costs
+        /// (Kerf's check as it reads, the solids found, each solid checked) follows this count, not the shape's bytes,
+        /// as a compound of placed copies of a compound of copies is a few hundred bytes a level. A box is 86; a part of
+        /// 300 faces about 5,000; a 20 by 20 array of that part about 2 million; 20,000 boxes 1.7 million.</summary>
+        public long MaxShapeParts { get; init; } = 5_000_000;
+
         /// <summary>The farthest from the origin, in millimetres, a container may be placed or a solid may reach (10 km): what
         /// lies farther (a site's survey coordinates, a placement gone wrong) isn't a part Swarf models, so it is left out and
         /// said, never brought in.</summary>
@@ -101,6 +112,12 @@ public static class FreeCadDocument
         try
         {
             return FreeCadReadAll(bytes, fileName, limits ?? FreeCadLimits.Default, where, cancellationToken);
+        }
+        catch (System.OutOfMemoryException)
+        {
+            // Never said as damage (review 4, N5): the file may be whole, and too much to read.
+            throw new Refused("swarf.import-too-large", $"{fileName} needs more memory to read ({where[0]}) than Swarf has, so it isn't read.",
+                "Export the solids you need from FreeCAD as STEP and import that.");
         }
         catch (System.Exception e) when (e is not (Refused or System.OperationCanceledException))
         {
@@ -195,6 +212,7 @@ public static class FreeCadDocument
         public System.Collections.Generic.List<string> Elements { get; } = [];
         public System.Collections.Generic.List<string> Uses { get; } = [];
         public System.Collections.Generic.List<string> Named { get; } = [];
+        public System.Collections.Generic.HashSet<string>? NamedOnce { get; set; } // what Named holds: each word kept once
         public System.Collections.Generic.List<string> OtherFiles { get; } = [];   // distinct, at most ten, each cut
         public bool MoreOtherFiles { get; set; }
         public System.Collections.Generic.List<string> Missing { get; } = [];      // distinct keys, at most ten
@@ -202,7 +220,8 @@ public static class FreeCadDocument
         public string? Tip { get; set; }
         public string? LinkedTo { get; set; }
         public string? LinkedFile { get; set; }
-        public bool DraftLayer { get; set; }
+        public bool HiddenGroup { get; set; }    // holds by a Group of FreeCAD's hidden scope, as a Draft Layer does
+        public bool? LayerClass { get; set; }    // whether its Python class is Draft's Layer; null where no class is written
         public string Said { get; set; } = "";
         public string FromWords { get; set; } = "";     // " (from a.FCStd, b.FCStd)", made once
         public string MissingWords { get; set; } = "";  // " (naming “X”, which the document doesn't hold)", made once
@@ -257,17 +276,828 @@ public static class FreeCadDocument
     // zip, so its name is kept only to be said.
     private const int FreeCadLongestEntry = 65_535;
 
-    // A text marked with a hash of the whole of it (64-bit FNV-1a over its characters): what a long name or label is kept as,
-    // cut, so that two long names stay two and a link still finds its object, each text paid for once as it is read.
-    private static string FreeCadHashed(string text)
+    // What a shape's BREP holds, counted from its own table of shapes before Kerf reads it (review 4, M1): Parts, every
+    // sub-shape each place it is used, the shape too; Solids, each solid likewise; Loose, each face, edge or vertex held
+    // other than by a solid (what is said as left out beside a shape's solids). BREP stores each sub-shape once and refers to
+    // it by number, each time with a placement, so a compound of ten placed copies of a compound of ten copies of … a box is
+    // a few hundred bytes a level and holds ten to the power of its depth. Every walk over a shape (Kerf's own check as it
+    // reads, its solids, a solid's faces) costs what it holds, not what it weighs: so it is counted first, linearly, each
+    // sub-shape's counts the sums of its own sub-shapes', worked out once in the order the table lists them (each after
+    // what it holds), and a shape past the bounds is never handed to Kerf. A count stops growing at 2^60, so never wraps.
+    private readonly record struct FreeCadHeld(long Parts, long Solids, long Loose);
+
+    // How a shape's table was counted: Held where it was; NoTable where the data holds no table Kerf could read (so Kerf, which
+    // then makes no shape and walks nothing, says why); Why where it can't be followed as Kerf follows it, which Kerf would
+    // refuse too (but Swarf never hands Kerf what it couldn't count).
+    private readonly record struct FreeCadCounted(FreeCadHeld? Held, bool NoTable, string? Why);
+
+    // Counts a BREP's table of shapes as Kerf reads it, text or binary (Kerf tells them apart by the first line, as here). The
+    // table follows the geometry, whose layout is long to follow; it is found instead by its word, "TShapes", which a table
+    // Kerf reads starts with and which OCCT writes once: data holding it twice isn't counted. From there it is read exactly as
+    // Kerf's reader reads it (OCCT's BRepTools_ShapeSet and BinTools_ShapeSet, ported), character by character for text, so
+    // the shapes counted are the ones Kerf would build: each shape's type, its geometry's fields (skipped, as only their
+    // layout matters), its flags and its list of sub-shapes, each "orientation, number from the end, placement", ending "*".
+    private static FreeCadCounted FreeCadCount(byte[] data, System.Threading.CancellationToken token)
     {
-        var hash = 14695981039346656037UL;
-        foreach (var c in text)
+        var start = 0;
+        while (start < data.Length && data[start] is (byte)'\r' or (byte)'\n')
         {
-            hash = (hash ^ c) * 1099511628211UL;
+            start++;
         }
 
-        return "#" + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+        var binary = new System.ReadOnlySpan<byte>(data, start, data.Length - start).StartsWith("Open CASCADE Topology V"u8);
+        var table = System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data), "TShapes"u8);
+        if (table < 0)
+        {
+            return new FreeCadCounted(null, true, null);
+        }
+
+        if (System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data, table + 1, data.Length - table - 1), "TShapes"u8) >= 0)
+        {
+            return new FreeCadCounted(null, false, "It holds two tables of shapes, which OCCT never writes.");
+        }
+
+        var reader = new FreeCadBrep(data, token);
+        try
+        {
+            return binary ? reader.Binary(table) : reader.Text(table);
+        }
+        catch (FreeCadBrep.Stop)
+        {
+            return new FreeCadCounted(null, false, "Its table of shapes can't be followed as OCCT writes one.");
+        }
+    }
+
+    // OCCT's BREP read as Kerf reads it, to count its shapes and nothing more (FreeCadCount).
+    private sealed class FreeCadBrep(byte[] data, System.Threading.CancellationToken token)
+    {
+        // Where Kerf's reader would throw, or its stream fail and then throw: the table can't be followed.
+        public sealed class Stop : System.Exception;
+
+        private const long Most = 1L << 60;
+        private const int Compound = 0, CompSolid = 1, Solid = 2, Shell = 3, Face = 4, Wire = 5, Edge = 6, Vertex = 7;
+        private int _at;
+        private bool _fail, _eof;
+        private int _format;
+        private long[] _parts = [];
+        private long[] _solids = [];
+        private long[] _loose = [];
+        private int _shapes;
+        private int _steps;
+
+        // Each loop of the reading takes a step: Cancel is heard every few thousand.
+        private void Step()
+        {
+            if (++_steps % 4096 == 0)
+            {
+                token.ThrowIfCancellationRequested();
+            }
+        }
+
+        private static bool Space(int c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
+
+        private static long Sum(long a, long b) => System.Math.Min(a + b, Most);
+
+        // A shape of the table read (its number from the start, 1 on), from its type and the numbers of what it holds.
+        private void Add(int type, System.Collections.Generic.List<int> held)
+        {
+            long p = 1, s = type == Solid ? 1 : 0, l = type is Face or Edge or Vertex ? 1 : 0;
+            foreach (var h in held)
+            {
+                p = Sum(p, _parts[h]);
+                if (type != Solid)
+                {
+                    s = Sum(s, _solids[h]);
+                    l = Sum(l, _loose[h]);
+                }
+            }
+
+            _shapes++;
+            _parts[_shapes] = p;
+            _solids[_shapes] = s;
+            _loose[_shapes] = type == Solid ? 0 : l;
+        }
+
+        // A sub-shape of the shape being read; a list may be long, so Cancel is heard along it.
+        private void Held(System.Collections.Generic.List<int> held, int sub)
+        {
+            held.Add(sub);
+            Step();
+        }
+
+        private FreeCadCounted Counted(int root) =>
+            new(root == 0 ? new FreeCadHeld(0, 0, 0) : new FreeCadHeld(_parts[root], _solids[root], _loose[root]), false, null);
+
+        private void Begin(int count)
+        {
+            _parts = new long[count + 1];
+            _solids = new long[count + 1];
+            _loose = new long[count + 1];
+        }
+
+        // ----- Text: OCCT's C++ stream reading, as Kerf's StreamUtilities emulates it, and BRepTools_ShapeSet's order.
+
+        private static readonly string[] TextVersions = ["CASCADE Topology V1, (c) Matra-Datavision", "CASCADE Topology V2, (c) Matra-Datavision", "CASCADE Topology V3, (c) Open Cascade"];
+
+        // A formatted read's start: fails on a stream that isn't good, then skips white space.
+        private bool Sentry()
+        {
+            if (_fail || _eof)
+            {
+                _fail = true;
+                return false;
+            }
+
+            while (_at < data.Length && Space(data[_at]))
+            {
+                _at++;
+            }
+
+            if (_at >= data.Length)
+            {
+                _eof = _fail = true;
+                return false;
+            }
+
+            return true;
+        }
+
+        // A word of at most `most` characters: its first character's place and its length, or -1 where there is none.
+        private int Word(int most, out int first)
+        {
+            first = _at;
+            if (!Sentry())
+            {
+                return -1;
+            }
+
+            first = _at;
+            while (_at - first < most)
+            {
+                if (_at >= data.Length)
+                {
+                    _eof = true;
+                    break;
+                }
+
+                if (Space(data[_at]))
+                {
+                    break;
+                }
+
+                _at++;
+            }
+
+            return _at - first;
+        }
+
+        // A word into OCCT's buffer of 255: one that doesn't fit is refused by Kerf; none fails the stream.
+        private int Buffer(out int first)
+        {
+            var length = Word(255, out first);
+            if (length >= 255)
+            {
+                throw new Stop();
+            }
+
+            if (_fail)
+            {
+                throw new Stop();
+            }
+
+            return length;
+        }
+
+        // `IS >> int`: an optional sign and digits; none, or too many for an int, fails the stream.
+        private int Int()
+        {
+            if (!Sentry())
+            {
+                throw new Stop();
+            }
+
+            var negative = false;
+            if (data[_at] is (byte)'+' or (byte)'-')
+            {
+                negative = data[_at] == '-';
+                _at++;
+            }
+
+            long value = 0;
+            var digits = false;
+            while (_at < data.Length && data[_at] is >= (byte)'0' and <= (byte)'9')
+            {
+                digits = true;
+                value = System.Math.Min((value * 10) + (data[_at] - '0'), (long)int.MaxValue + 2);
+                _at++;
+            }
+
+            if (_at >= data.Length)
+            {
+                _eof = true;
+            }
+
+            value = negative ? -value : value;
+            if (!digits || value > int.MaxValue || value < int.MinValue)
+            {
+                throw new Stop();
+            }
+
+            return (int)value;
+        }
+
+        // GeomTools::GetReal: nothing at the end of the text, else a word of at most 30 characters (its value doesn't matter
+        // here: one Kerf refuses ends its reading, which only makes this count one more than Kerf would build).
+        private void Real()
+        {
+            if (!_eof)
+            {
+                Word(30, out _);
+            }
+        }
+
+        // `IS.getline(buffer, count, '\n')`: the line's first character, or -1 where it is empty.
+        private int Line(int count)
+        {
+            int stored = 0, taken = 0, firstChar = -1;
+            if (!_fail && !_eof)
+            {
+                while (true)
+                {
+                    if (_at >= data.Length)
+                    {
+                        _eof = true;
+                        break;
+                    }
+
+                    if (data[_at] == '\n')
+                    {
+                        _at++;
+                        taken++;
+                        break;
+                    }
+
+                    if (stored >= count - 1)
+                    {
+                        _fail = true;
+                        break;
+                    }
+
+                    if (stored == 0)
+                    {
+                        firstChar = data[_at];
+                    }
+
+                    _at++;
+                    stored++;
+                    taken++;
+                }
+            }
+
+            if (taken == 0)
+            {
+                _fail = true;
+            }
+
+            return firstChar;
+        }
+
+        // The C string from a buffer's second character, by atoi.
+        private int Atoi(int first, int length)
+        {
+            var i = first + 1;
+            var end = first + length;
+            var negative = false;
+            if (i < end && data[i] is (byte)'+' or (byte)'-')
+            {
+                negative = data[i] == '-';
+                i++;
+            }
+
+            long value = 0;
+            for (; i < end && data[i] is >= (byte)'0' and <= (byte)'9'; i++)
+            {
+                value = System.Math.Min((value * 10) + (data[i] - '0'), (long)int.MaxValue + 1);
+            }
+
+            return (int)System.Math.Clamp(negative ? -value : value, int.MinValue, int.MaxValue);
+        }
+
+        // A reference to a shape read: its number from the start, or 0 for "*", the end of a list. The root's placement
+        // number may be missing: Kerf then places it at none and builds it all the same, where in a list it stops.
+        private int TextReference(int count, bool root = false)
+        {
+            var length = Buffer(out var first);
+            if (data[first] == '*')
+            {
+                return 0;
+            }
+
+            var index = (long)count - Atoi(first, length) + 1;
+            if (index < 1 || index > _shapes)
+            {
+                throw new Stop();
+            }
+
+            if (!root)
+            {
+                Int(); // its placement's number
+            }
+
+            return (int)index;
+        }
+
+        public FreeCadCounted Text(int table)
+        {
+            // The version, from the lines before the table, as Kerf finds it: the first line that is one (after a Draw header).
+            _format = 0;
+            while (_format == 0)
+            {
+                Step();
+                var from = _at;
+                Line(100);
+                if (_fail || from >= table)
+                {
+                    return new FreeCadCounted(null, true, null);
+                }
+
+                var length = _at - from;
+                if (length > 0 && data[_at - 1] == '\n')
+                {
+                    length--;
+                }
+
+                var nul = System.Array.IndexOf(data, (byte)0, from, length);
+                length = nul >= 0 ? nul - from : length;
+                while (length > 1 && data[from + length - 1] is (byte)'\r' or (byte)'\n')
+                {
+                    length--;
+                }
+
+                _format = System.Array.IndexOf(TextVersions, System.Text.Encoding.Latin1.GetString(data, from, length)) + 1;
+            }
+
+            // The table's word as Kerf compares it, a C string: up to a NUL, if the word holds one.
+            _at = table;
+            _fail = _eof = false;
+            var wordLength = Word(255, out _);
+            if (wordLength >= 255)
+            {
+                throw new Stop();
+            }
+
+            if (wordLength != 7 && data[table + 7] != 0)
+            {
+                return new FreeCadCounted(null, true, null);
+            }
+
+            var count = Int();
+            if (count < 0 || count > data.Length / 8)
+            {
+                throw new Stop();
+            }
+
+            Begin(count);
+            var held = new System.Collections.Generic.List<int>();
+            for (var i = 1; i <= count; i++)
+            {
+                Step();
+                var length = Buffer(out var first);
+                var c0 = data[first];
+                var c1 = length > 1 ? data[first + 1] : 0;
+                var type = c0 switch
+                {
+                    (byte)'V' => Vertex,
+                    (byte)'E' => Edge,
+                    (byte)'W' => Wire,
+                    (byte)'F' => Face,
+                    (byte)'S' => c1 == 'h' ? Shell : Solid,
+                    _ => c0 == 'C' && c1 == 'S' ? CompSolid : Compound,
+                };
+                TextGeometry(type);
+                Buffer(out _); // the flags
+                held.Clear();
+                for (int sub; (sub = TextReference(count)) != 0;)
+                {
+                    Held(held, sub);
+                }
+
+                Add(type, held);
+            }
+
+            return Counted(count < 1 ? 0 : TextReference(count, root: true));
+        }
+
+        // BRepTools_ShapeSet::ReadGeometry's reading, field by field: what it reads decides where the next field starts.
+        private void TextGeometry(int type)
+        {
+            switch (type)
+            {
+                case Vertex:
+                    Real();
+                    Real();
+                    Real();
+                    Real();
+                    for (var kind = 1; kind > 0;)
+                    {
+                        Step();
+                        Real();
+                        kind = Int();
+                        switch (kind)
+                        {
+                            case 1:
+                                Int();
+                                break;
+                            case 2:
+                                Int();
+                                Int();
+                                break;
+                            case 3:
+                                Real();
+                                Int();
+                                break;
+                        }
+
+                        if (kind > 0)
+                        {
+                            Int();
+                        }
+                    }
+
+                    break;
+                case Edge:
+                    Real();
+                    Int();
+                    Int();
+                    Int();
+                    for (var kind = 1; kind > 0;)
+                    {
+                        Step();
+                        kind = Int();
+                        switch (kind)
+                        {
+                            case 1:
+                                Int();
+                                Int();
+                                Real();
+                                Real();
+                                break;
+                            case 2:
+                            case 3:
+                                Int();
+                                if (kind == 3)
+                                {
+                                    Int();
+                                    Buffer(out _); // the regularity
+                                }
+
+                                Int();
+                                Int();
+                                Real();
+                                Real();
+                                if (_format == 2)
+                                {
+                                    Real();
+                                    Real();
+                                    Real();
+                                    Real();
+                                }
+
+                                break;
+                            case 4:
+                                Buffer(out _);
+                                Int();
+                                Int();
+                                Int();
+                                Int();
+                                break;
+                            case 5:
+                                Int();
+                                Int();
+                                break;
+                            case 6:
+                            case 7:
+                                Int();
+                                if (kind == 7)
+                                {
+                                    Int();
+                                }
+
+                                Int();
+                                Int();
+                                break;
+                        }
+                    }
+
+                    break;
+                case Face:
+                    var restriction = Int();
+                    if (restriction is 0 or 1)
+                    {
+                        Real();
+                        Int();
+                        Int();
+                    }
+                    else if (restriction == 2)
+                    {
+                        Int();
+                        break;
+                    }
+
+                    Line(256);
+                    Line(256);
+                    if (_fail)
+                    {
+                        throw new Stop();
+                    }
+
+                    break;
+            }
+        }
+
+        // ----- Binary: BinTools_ShapeSet's order, over the bytes as Kerf's BinTools reads them.
+
+        private static readonly string[] BinaryVersions = ["Open CASCADE Topology V1 (c)", "Open CASCADE Topology V2 (c)", "Open CASCADE Topology V3 (c)", "Open CASCADE Topology V4, (c) Open Cascade"];
+
+        private int Get() => _at < data.Length ? data[_at++] : throw new Stop();
+
+        private void Skip(int bytes)
+        {
+            if (data.Length - _at < bytes)
+            {
+                throw new Stop();
+            }
+
+            _at += bytes;
+        }
+
+        private int Integer()
+        {
+            Skip(4);
+            return System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(new System.ReadOnlySpan<byte>(data, _at - 4, 4));
+        }
+
+        // A reference to a shape: its number from the start, or 0 for "*".
+        private int BinaryReference(int count)
+        {
+            int c;
+            do
+            {
+                c = Get();
+            }
+            while (Space(c));
+
+            if (c == '*')
+            {
+                return 0;
+            }
+
+            if (c > 3)
+            {
+                throw new Stop();
+            }
+
+            var index = (long)count - Integer() + 1;
+            if (index < 1 || index > _shapes)
+            {
+                throw new Stop();
+            }
+
+            Integer(); // its placement's number
+            return (int)index;
+        }
+
+        public FreeCadCounted Binary(int table)
+        {
+            // The version line, as BinTools finds it.
+            _format = 0;
+            while (_format == 0)
+            {
+                Step();
+                var from = _at;
+                var length = 0;
+                var failed = false;
+                while (true)
+                {
+                    if (_at >= data.Length)
+                    {
+                        failed = length == 0;
+                        break;
+                    }
+
+                    if (data[_at] == '\n')
+                    {
+                        _at++;
+                        break;
+                    }
+
+                    if (length == 99)
+                    {
+                        failed = true;
+                        break;
+                    }
+
+                    _at++;
+                    length++;
+                }
+
+                if (failed || from >= table)
+                {
+                    return new FreeCadCounted(null, true, null);
+                }
+
+                var nul = System.Array.IndexOf(data, (byte)0, from, length);
+                length = nul >= 0 ? nul - from : length;
+                while (length > 1 && data[from + length - 1] is (byte)'\r' or (byte)'\n')
+                {
+                    length--;
+                }
+
+                _format = System.Array.IndexOf(BinaryVersions, System.Text.Encoding.Latin1.GetString(data, from, length)) + 1;
+                if (_at >= data.Length && _format == 0)
+                {
+                    return new FreeCadCounted(null, true, null);
+                }
+            }
+
+            // "TShapes", the white space after it, the count as text, then the line's end.
+            _at = table + 7;
+            if (_at >= data.Length || !Space(data[_at]))
+            {
+                return new FreeCadCounted(null, true, null);
+            }
+
+            _at++;
+            while (_at < data.Length && Space(data[_at]))
+            {
+                _at++;
+            }
+
+            var negative = _at < data.Length && data[_at] == '-';
+            if (_at < data.Length && data[_at] is (byte)'+' or (byte)'-')
+            {
+                _at++;
+            }
+
+            long count = 0;
+            var digits = false;
+            while (_at < data.Length && data[_at] is >= (byte)'0' and <= (byte)'9')
+            {
+                digits = true;
+                count = (count * 10) + (data[_at] - '0');
+                if (count > (long)int.MaxValue + 1)
+                {
+                    throw new Stop();
+                }
+
+                _at++;
+            }
+
+            count = negative ? -count : count;
+            if (!digits || count < 0 || count > int.MaxValue)
+            {
+                throw new Stop();
+            }
+
+            Get(); // the line's end
+            if (count > (data.Length - _at) / 9)
+            {
+                throw new Stop();
+            }
+
+            Begin((int)count);
+            var held = new System.Collections.Generic.List<int>();
+            for (var i = 1; i <= count; i++)
+            {
+                Step();
+                var type = Get();
+                if (type > Vertex)
+                {
+                    throw new Stop();
+                }
+
+                BinaryGeometry(type);
+                Skip(7); // the flags
+                held.Clear();
+                for (int sub; (sub = BinaryReference((int)count)) != 0;)
+                {
+                    Held(held, sub);
+                }
+
+                Add(type, held);
+            }
+
+            return Counted(BinaryReference((int)count));
+        }
+
+        // BinTools_ShapeSet::ReadShape's reading, field by field.
+        private void BinaryGeometry(int type)
+        {
+            switch (type)
+            {
+                case Vertex:
+                    Skip(32);
+                    for (var kind = 1; kind > 0;)
+                    {
+                        Step();
+                        if (_format == 3)
+                        {
+                            kind = Get();
+                            if (kind is > 0 and <= 3)
+                            {
+                                Skip(8);
+                            }
+                        }
+                        else
+                        {
+                            // The parameter first, as older files store it, stepping back where the byte after it isn't a kind.
+                            var from = _at;
+                            Skip(8);
+                            kind = Get();
+                            if (kind is not (1 or 2 or 3))
+                            {
+                                _at = from;
+                                kind = Get();
+                                if (kind is > 0 and <= 3)
+                                {
+                                    Skip(8);
+                                }
+                            }
+                        }
+
+                        switch (kind)
+                        {
+                            case 0:
+                                break;
+                            case 1:
+                                Skip(4);
+                                break;
+                            case 2:
+                                Skip(8);
+                                break;
+                            case 3:
+                                Skip(12);
+                                break;
+                            default:
+                                throw new Stop();
+                        }
+
+                        if (kind > 0)
+                        {
+                            Skip(4);
+                        }
+                    }
+
+                    break;
+                case Edge:
+                    Skip(11);
+                    for (var kind = 1; kind > 0;)
+                    {
+                        Step();
+                        kind = Get();
+                        switch (kind)
+                        {
+                            case 0:
+                                break;
+                            case 1:
+                                Skip(24);
+                                break;
+                            case 2:
+                            case 3:
+                                Skip(kind == 3 ? 9 : 4);
+                                Skip(24);
+                                if (_format is 2 or 3)
+                                {
+                                    Skip(32);
+                                }
+
+                                break;
+                            case 4:
+                                Skip(17);
+                                break;
+                            case 5:
+                                Skip(8);
+                                break;
+                            case 6:
+                            case 7:
+                                Skip(kind == 7 ? 16 : 12);
+                                break;
+                            default:
+                                throw new Stop();
+                        }
+                    }
+
+                    break;
+                case Face:
+                    Skip(17);
+                    if (Get() == 2)
+                    {
+                        Skip(4);
+                    }
+
+                    break;
+            }
+        }
     }
 
     private static readonly string[] FreeCadPlacingExtensions = ["App::GeoFeatureGroupExtension", "App::GeoFeatureGroupExtensionPython", "App::OriginGroupExtension", "App::OriginGroupExtensionPython"];
@@ -331,13 +1161,38 @@ public static class FreeCadDocument
         return text[..at] + "…";
     }
 
-    // What an expression names: each object by its name or its label (<<label>>), each word kept as a name is (key). A
-    // property's name after a dot, a unit after a number and a word in a string are names too, often: an object of that name
-    // found by one is a dependency too many, which can only add a warning, never lose one.
-    private static void FreeCadExpressionNames(string expression, System.Collections.Generic.List<string> names, System.Func<string, string> key)
+    // What an expression names: each object by its name or its label (<<label>>), each word kept as a name is (key), and kept
+    // once for its object however often it is written (review 4, N1: 25 million copies of "a" are one word). A property's name
+    // after a dot, a unit after a number and a word in a string are names too, often: an object of that name found by one is
+    // a dependency too many, which can only add a warning, never lose one. Cancel is heard every 64K characters.
+    private static void FreeCadExpressionNames(string expression, FreeCadObject o, System.Func<string, string> key, int most, System.Threading.CancellationToken token)
     {
+        var once = o.NamedOnce ??= new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        var known = once.GetAlternateLookup<System.ReadOnlySpan<char>>();
+        void Name(System.ReadOnlySpan<char> word)
+        {
+            // A word kept whole is its own key, so one seen before is found without being made a string again.
+            if (word.Length <= most && known.Contains(word))
+            {
+                return;
+            }
+
+            var named = key(word.ToString());
+            if (once.Add(named))
+            {
+                o.Named.Add(named);
+            }
+        }
+
+        var heard = 0;
         for (var i = 0; i < expression.Length;)
         {
+            if (i >= heard)
+            {
+                token.ThrowIfCancellationRequested();
+                heard = i + 65_536;
+            }
+
             var c = expression[i];
             if (c == '<' && i + 1 < expression.Length && expression[i + 1] == '<')
             {
@@ -347,7 +1202,7 @@ public static class FreeCadDocument
                     return;
                 }
 
-                names.Add(key(expression[(i + 2)..end]));
+                Name(expression.AsSpan(i + 2, end - i - 2));
                 i = end + 2;
             }
             else if (char.IsLetter(c) || c == '_')
@@ -358,7 +1213,7 @@ public static class FreeCadDocument
                     i++;
                 }
 
-                names.Add(key(expression[start..i]));
+                Name(expression.AsSpan(start, i - start));
             }
             else if (char.IsDigit(c))
             {
@@ -498,11 +1353,37 @@ public static class FreeCadDocument
 
         string Cut(string text) => FreeCadCut(text, limits.MaxSaid);
 
-        // A name, a label or an expression's word, as the reading keeps it: whole up to MaxSaid characters, else cut and marked
-        // with a hash of the whole (review 3, M1). So no text from the file is longer than a few hundred characters past the
-        // point it is read, a long name still finds its object, and what is said of it (Cut) is its first characters, as
-        // before. A short name can't be taken for a long one's key: the key is longer than any name kept whole.
-        string Key(string text) => text.Length <= limits.MaxSaid ? text : Cut(text) + FreeCadHashed(text);
+        // A name, a label or an expression's word, as the reading keeps it: whole up to MaxSaid characters, else its first
+        // characters (Cut) and a number, given in the order the long texts are first read, from a dictionary of the whole texts
+        // (review 4, S1): so two long texts that differ anywhere are two keys, exactly, and the same text is always the same
+        // key. No text from the file is longer than a few hundred characters past the point it is read, a long name still finds
+        // its object, and what is said of it (Cut) is its first characters. A short name can't be taken for a long one's key:
+        // the key is longer than any name kept whole. The number depends only on the file, and is never said.
+        var interned = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
+        string Key(string text)
+        {
+            if (text.Length <= limits.MaxSaid)
+            {
+                return text;
+            }
+
+            if (!interned.TryGetValue(text, out var key))
+            {
+                interned[text] = key = Cut(text) + "#" + (interned.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return key;
+        }
+
+        // A second definition of one name, which FreeCAD never writes: two objects merged into one would lose one silently.
+        void Once(System.Collections.Generic.HashSet<string> defined, string key, string name, string where)
+        {
+            if (!defined.Add(key))
+            {
+                throw new Refused("swarf.import-freecad-unreadable", $"{fileName} holds two objects named \"{Cut(name)}\" in its {where}, which FreeCAD never writes, so which is meant can't be told.",
+                    "Open it in FreeCAD and save it again.");
+            }
+        }
         var notes = new System.Collections.Generic.List<FreeCadNote>();
 
         // A version is a whole number: digits alone, which a number too large for an int is too (so it is newer, not
@@ -587,6 +1468,7 @@ public static class FreeCadDocument
             }
         }
 
+        var listed = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
         foreach (var e in System.Xml.Linq.Extensions.Elements(root.Elements("Objects"), "Object"))
         {
             token.ThrowIfCancellationRequested();
@@ -595,6 +1477,7 @@ public static class FreeCadDocument
                 continue;
             }
 
+            Once(listed, Key(name), name, "Document.xml's list of objects");
             var o = Object(Key(name));
             o.Type = Cut((string?)e.Attribute("type") ?? "");
             o.Touched |= Flag(e, "Touched");
@@ -651,6 +1534,7 @@ public static class FreeCadDocument
             return values.All(double.IsFinite) ? values : [double.NaN];
         }
 
+        var described = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
         foreach (var e in System.Xml.Linq.Extensions.Elements(root.Elements("ObjectData"), "Object"))
         {
             token.ThrowIfCancellationRequested();
@@ -659,6 +1543,7 @@ public static class FreeCadDocument
                 continue;
             }
 
+            Once(described, Key(name), name, "Document.xml's properties of objects");
             var o = Object(Key(name));
             o.Touched |= Flag(e, "Touched");
             o.Invalid |= Flag(e, "Invalid");
@@ -699,14 +1584,19 @@ public static class FreeCadDocument
                         foreach (var expression in property.Descendants("Expression"))
                         {
                             token.ThrowIfCancellationRequested();
-                            FreeCadExpressionNames((string?)expression.Attribute("expression") ?? "", o.Named, Key);
+                            FreeCadExpressionNames((string?)expression.Attribute("expression") ?? "", o, Key, limits.MaxSaid, token);
                         }
 
                         break;
                     case "Proxy" when property.Element("Python") is { } python:
                         // Draft's Layer: a Python object of that class, by the module FreeCAD 0.19 on keeps it in (0.18's too).
-                        o.DraftLayer |= (string?)python.Attribute("class") == "Layer" &&
-                                        (string?)python.Attribute("module") is "draftobjects.layer" or "DraftLayer" or "Draft";
+                        // Where a class is written, it decides (review 4, S2).
+                        if ((string?)python.Attribute("class") is { Length: > 0 } pythonClass)
+                        {
+                            o.LayerClass = o.LayerClass is true ||
+                                           (pythonClass == "Layer" && (string?)python.Attribute("module") is "draftobjects.layer" or "DraftLayer" or "Draft");
+                        }
+
                         break;
                 }
 
@@ -718,7 +1608,7 @@ public static class FreeCadDocument
                         token.ThrowIfCancellationRequested();
                         if ((string?)cell.Attribute("content") is { } content && content.StartsWith('='))
                         {
-                            FreeCadExpressionNames(content, o.Named, Key);
+                            FreeCadExpressionNames(content, o, Key, limits.MaxSaid, token);
                         }
                     }
                 }
@@ -729,8 +1619,8 @@ public static class FreeCadDocument
                 // dependency here either (review 2, S1), so a hidden Body is still named.
                 var hiddenScope = ptype.EndsWith("Hidden", System.StringComparison.Ordinal) || pname == "_Body";
                 // A Draft Layer holds its objects by a Group of the hidden scope, in an App::FeaturePython: one written without
-                // its Python class is known by that.
-                o.DraftLayer |= pname == "Group" && hiddenScope;
+                // its Python class is known by that, and only then (review 4, S2).
+                o.HiddenGroup |= pname == "Group" && hiddenScope;
                 foreach (var link in property.Descendants())
                 {
                     token.ThrowIfCancellationRequested();
@@ -797,6 +1687,7 @@ public static class FreeCadDocument
         {
             where[0] = "its GuiDocument.xml";
             var gui = Xml(guiEntry).Root;
+            var viewed = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
             foreach (var view in gui is null ? [] : System.Xml.Linq.Extensions.Elements(gui.Elements("ViewProviderData"), "ViewProvider"))
             {
                 token.ThrowIfCancellationRequested();
@@ -804,6 +1695,8 @@ public static class FreeCadDocument
                 {
                     continue;
                 }
+
+                Once(viewed, o.Name, name, "GuiDocument.xml");
 
                 foreach (var property in System.Xml.Linq.Extensions.Elements(view.Elements("Properties"), "Property"))
                 {
@@ -1160,7 +2053,13 @@ public static class FreeCadDocument
         // node and the exported program say it alike; each label once, found in a set, so many solids cost no more each.
         var renamed = new System.Collections.Generic.List<(string From, string To)>();
         var renamedFrom = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        var renamedObjects = new System.Collections.Generic.HashSet<FreeCadObject>();
         var intermediate = 0;
+        // Each stored shape read once, for the first object naming it; a second object naming it, said. And what the shapes
+        // read hold together, against the document's bounds.
+        var readFor = new System.Collections.Generic.Dictionary<string, FreeCadObject>(System.StringComparer.Ordinal);
+        var sameShape = new System.Collections.Generic.List<string>();
+        long solidsHeld = 0, partsHeld = 0;
         // Each solid kept, named once every one is known: its object, its number in that object's shape, and whether that
         // shape holds several.
         var kept = new System.Collections.Generic.List<(FreeCadObject Of, global::Kerf.Topology.Shape Solid, int Index, bool Several)>();
@@ -1177,7 +2076,8 @@ public static class FreeCadDocument
                 if (o.HasShape && Shown(o) && !frame.Hidden && frame.LinkGroup is null &&
                     holder.TryGetValue(o.Name, out var body) && body.Holds == FreeCadHolding.Body && body.Tip != o.Name && Shown(body))
                 {
-                    notTip.Add($"{o.Said} in {body.Said}");
+                    // A datum or a sketch left shown isn't a step of the solid: said as what it is, not a solid (review 4, N4).
+                    (FreeCadNeverSolid(o.Type) ? notSolid : notTip).Add($"{o.Said} in {body.Said}");
                 }
 
                 continue;
@@ -1276,8 +2176,41 @@ public static class FreeCadDocument
                 continue;
             }
 
+            // One read for each stored shape (review 4, M1): FreeCAD gives every object its own file, so a second object naming
+            // one already read is someone else's data, and reading it again for each would multiply the work by their number.
+            if (!readFor.TryAdd(shapeFile, o))
+            {
+                sameShape.Add($"{o.Said} ({Cut(shapeFile)}, as {readFor[shapeFile].Said})");
+                continue;
+            }
+
             where[0] = $"the shape of {o.Said}, {Cut(shapeFile)}";
             var brep = Bytes(shapeEntry, limits.MaxShapeBytes);
+
+            // What it holds, counted before Kerf reads it (review 4, M1): reading it, finding its solids and checking each cost
+            // what it holds, which a few bytes can make millions, so the document is refused past its bounds before any of that.
+            var counted = FreeCadCount(brep, token);
+            if (counted.Why is { } cannot)
+            {
+                unreadable.Add((o.Said, cannot));
+                continue;
+            }
+
+            if (counted.Held is { } held)
+            {
+                solidsHeld = System.Math.Min(solidsHeld + held.Solids, 1L << 61);
+                partsHeld = System.Math.Min(partsHeld + held.Parts, 1L << 61);
+                if (solidsHeld > limits.MaxSolids || partsHeld > limits.MaxShapeParts)
+                {
+                    var (what, count, most) = solidsHeld > limits.MaxSolids
+                        ? ("solids", solidsHeld, limits.MaxSolids)
+                        : ("faces, edges and other parts (each counted every place it is used)", partsHeld, limits.MaxShapeParts);
+                    throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"{fileName}'s shapes hold at least {count:N0} {what}, more than the {most:N0} Swarf reads in a FreeCAD document (counted as far as {o.Said})."),
+                        "If it is a real document, export the solids you need from FreeCAD as STEP and import that; a pattern of many copies is better imported once and repeated in Swarf.");
+                }
+            }
+
             using var stream = new System.IO.MemoryStream(brep, writable: false);
             var read = global::Kerf.Exchange.Brep.Read(stream, new global::Kerf.Exchange.ReadLimits { MaxBytes = limits.MaxShapeBytes }, token);
             // What Kerf warns of as it reads a shape is kept as every Kerf warning is: the node's, and the program's to say.
@@ -1288,30 +2221,45 @@ public static class FreeCadDocument
                 continue;
             }
 
+            if (counted.Held is not { } holds)
+            {
+                // Kerf found a table where none was counted: what wasn't counted is never walked.
+                unreadable.Add((o.Said, "Its table of shapes can't be followed as OCCT writes one."));
+                continue;
+            }
+
             if (frame.Unknown is { } unknown)
             {
                 unknownHeld.Add($"{o.Said}, in {unknown.Said} ({Cut(unknown.Type)})");
             }
 
+            // Its solids, distinct as Kerf's Solids() gives them, found by a walk that hears Cancel.
             var placed = frame.Place is { } moved ? shape.Moved(new global::Kerf.Topology.Placement(moved)) : shape;
-            var solids = placed.Solids();
-            if (solids.Count == 0)
+            var solids = new System.Collections.Generic.List<global::Kerf.Topology.Shape>();
+            var distinct = new System.Collections.Generic.HashSet<global::Kerf.Topology.Shape>(global::Kerf.Topology.ShapeComparer.Same);
+            var walked = 0;
+            foreach (var found in placed.Explore<global::Kerf.Topology.Solid>())
             {
-                if (placed.Faces().Count == 0 && placed.Edges().Count == 0 && placed.Vertices().Count == 0)
+                if (++walked % 1024 == 0)
                 {
-                    noShape.Add(o.Said);
-                }
-                else
-                {
-                    notSolid.Add(o.Said);
+                    token.ThrowIfCancellationRequested();
                 }
 
+                if (distinct.Add(found))
+                {
+                    solids.Add(found);
+                }
+            }
+
+            // What isn't a solid, from the count: a shape with no face, edge or vertex held outside a solid is empty.
+            if (solids.Count == 0)
+            {
+                (holds.Loose == 0 ? noShape : notSolid).Add(o.Said);
                 continue;
             }
 
             // Faces, wires or points beside its solids (a compound of a solid and a loose face) are left out: said.
-            var ofSolids = global::Kerf.Topology.Compound.Make(solids.Select(s => (global::Kerf.Topology.Shape)s));
-            if (placed.Faces().Count > ofSolids.Faces().Count || placed.Edges().Count > ofSolids.Edges().Count || placed.Vertices().Count > ofSolids.Vertices().Count)
+            if (holds.Loose > 0)
             {
                 loose.Add(o.Said);
             }
@@ -1319,14 +2267,31 @@ public static class FreeCadDocument
             for (var i = 0; i < solids.Count; i++)
             {
                 token.ThrowIfCancellationRequested();
-                var solid = (global::Kerf.Topology.Shape)solids[i];
+                var solid = solids[i];
                 var said = solids.Count == 1 ? o.Said : $"{o.Said}, solid {i + 1}";
 
                 // A solid stored mirrored or scaled (a location FreeCAD never writes, as it sets the shape's place from its
-                // rigid Placement) is inside out or the wrong size: left out, never shown as right.
-                var volume = solid.Volume;
-                if (!(volume > 0) || solid.Faces().Any(f => ((global::Kerf.Topology.Shape)f).Placement.Transformation is var t &&
-                                                           (t.IsNegative || System.Math.Abs(System.Math.Abs(t.ScaleFactor) - 1) > 1e-9)))
+                // rigid Placement) is inside out or the wrong size: left out, never shown as right. Its faces are walked
+                // hearing Cancel.
+                var inverted = !(solid.Volume > 0);
+                var faces = 0;
+                foreach (var face in solid.Explore<global::Kerf.Topology.Face>())
+                {
+                    if (inverted)
+                    {
+                        break;
+                    }
+
+                    if (++faces % 1024 == 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                    }
+
+                    var t = ((global::Kerf.Topology.Shape)face).Placement.Transformation;
+                    inverted = t.IsNegative || System.Math.Abs(System.Math.Abs(t.ScaleFactor) - 1) > 1e-9;
+                }
+
+                if (inverted)
                 {
                     mirrored.Add(said);
                     continue;
@@ -1365,7 +2330,9 @@ public static class FreeCadDocument
         // numbered in turn in the document's order, from 1, passing over a name taken ("Plate 2", "Plate 3"). Numbers in turn
         // are counted by the name's first 72 characters, which a number never cuts, so names that differ only past them share
         // one count, and each number is found free in a step or two however many bodies there are, never by trying every
-        // name before it.
+        // name before it. Every object's own name is kept from the numbers first (review 4, N3), a shape of several solids'
+        // and a shared one's too, so no body is numbered into another object's label ("Plate" numbered past "Plate 2", which
+        // another object is labelled).
         static string Numbered(string stem, int number)
         {
             if (number == 0)
@@ -1400,10 +2367,7 @@ public static class FreeCadDocument
         foreach (var k in kept)
         {
             token.ThrowIfCancellationRequested();
-            if (!k.Several && !shared.Contains(k.Of.Stem))
-            {
-                names.Add(k.Of.Stem);
-            }
+            names.Add(k.Of.Stem);
         }
 
         var inTurn = new System.Collections.Generic.HashSet<string>(shared, System.StringComparer.Ordinal);
@@ -1437,11 +2401,21 @@ public static class FreeCadDocument
             var name = Numbered(of.Stem, n);
 
             var number = n == 0 ? "" : " " + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var bodyLabel = (of.LabelKey is null ? Cut(of.Name) : of.Label) + number;
+            var label = of.LabelKey is null ? Cut(of.Name) : of.Label;
+            var bodyLabel = label + number;
             bodies.Add(new FreeCadBody(bodyLabel, name, solid, of.Name));
-            if ((of.StemChanged || name.Length != of.Stem.Length + number.Length) && renamedFrom.Add(bodyLabel))
+            // Said as what changed (review 4, N3): a number cutting the name, with the number; else the label's own change,
+            // once for its object, without the number, which the rule for names didn't make.
+            if (name.Length != of.Stem.Length + number.Length)
             {
-                renamed.Add((bodyLabel, name));
+                if (renamedFrom.Add(bodyLabel))
+                {
+                    renamed.Add((bodyLabel, name));
+                }
+            }
+            else if (of.StemChanged && renamedObjects.Add(of))
+            {
+                renamed.Add((label, of.Stem));
             }
         }
 
@@ -1470,7 +2444,7 @@ public static class FreeCadDocument
         bool Holding(FreeCadObject o) =>
             !o.HasShape && (o.Holds is FreeCadHolding.Plain or FreeCadHolding.Origin ||
                             (holder.TryGetValue(o.Name, out var h) && h.Holds == FreeCadHolding.Origin) ||
-                            (o.DraftLayer && o.Type.StartsWith("App::FeaturePython", System.StringComparison.Ordinal)));
+                            ((o.LayerClass ?? o.HiddenGroup) && o.Type.StartsWith("App::FeaturePython", System.StringComparison.Ordinal)));
 
         var staleElsewhere = new System.Collections.Generic.List<(FreeCadObject Of, FreeCadStale Cause)>();
         foreach (var o in order)
@@ -1552,6 +2526,13 @@ public static class FreeCadDocument
             notes.Add(new FreeCadNote("swarf.import-freecad-shape-unreadable",
                 $"Kerf couldn't read the shape of {ListedOf(unreadable, x => x.Said)} in {fileName}; left out.",
                 "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again.", Details(unreadable.Select(x => ((FreeCadObject?)null, x.Detail)))));
+        }
+
+        if (sameShape.Count > 0)
+        {
+            notes.Add(new FreeCadNote("swarf.import-freecad-same-shape",
+                $"{Listed(sameShape)} in {fileName} {(sameShape.Count == 1 ? "names a stored shape another object names" : "name stored shapes other objects name")}, which FreeCAD never writes (each object stores its own), so {(sameShape.Count == 1 ? "it is" : "they are")} left out; the first object naming each is read.",
+                "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again."));
         }
 
         if (inline.Count > 0)
