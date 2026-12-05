@@ -286,6 +286,21 @@ public sealed class SampleModelTests
         Assert.Equal(2, mount.Faces().Count(f => f.GeomType == GeomType.Cone));
     }
 
+    [Theory]
+    [InlineData(7.2, false)]
+    [InlineData(7, true)]
+    public async Task The_board_mount_warns_when_a_standoff_leaves_its_insert_too_thin_a_wall(double standoff, bool warns)
+    {
+        // The datasheet's least wall for an M3 insert is 1.6 mm, round a 4 mm pocket: a standoff of 7.2 mm is just enough,
+        // as the examples page says, and a thinner one is warned of by the Hole.
+        var s = AppState.Empty with { Graph = Examples.InsertMount() };
+        s = Commands.SetArgument(s, Named(s.Graph, "standoff").Id, "value", new Literal(new NumberValue(standoff, Dimension.Length)));
+        var results = await new Evaluator().Evaluate(s.Graph, Token);
+        var inserts = results[Named(s.Graph, "inserts").Id];
+        Assert.IsType<PartValue>(inserts);
+        Assert.Equal(warns, inserts.Warnings.Count > 0);
+    }
+
     [Fact]
     public async Task The_boxs_lid_sits_on_its_rim_with_the_clearance_all_round_its_plug()
     {

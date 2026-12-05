@@ -1076,7 +1076,15 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   millimetres with a warning (owner, 2 December 2026). *Built* (4 December 2026, `feat/stl-units`, draft 36): the
   question in the banner with the guess first and why, by keyboard and screen reader as every question; `--units` and
   the `import` tool's `units`; `ImportedStl(file, units: …)` in the exported C# (C28 has it in full).
-- **Sample models**, among them a **Gridfinity bin generator**, beside the examples Swarf ships.
+- **Sample models**, among them a **Gridfinity bin generator**, beside the examples Swarf ships. *Built* (5 December
+  2026, `feat/sample-models`): three, each in the palette, kept with the examples' files and on the examples page with
+  its picture. **A Gridfinity bin** (`Examples.GridfinityBin`): its size in grid units as parameters, the standard's
+  figures in a group, each cited on the page with its source (MIT licence; no model or code copied), one function
+  drawing every rounded rectangle, ruled lofts for the foot and the stacking lip, Ifs for the options and Repeat loops for
+  the dividers and the feet; measured against the standard by Measure, two stacked by Check fit, its print checks finding
+  only the lip's thin upright, STL and 3MF. **A board mount with heat-set inserts** (`Examples.InsertMount`) and **a box
+  with a lid that fits** (`Examples.LiddedBox`: Place against, a List, Check fit). *Not yet:* a sample from an imported
+  mesh cut with Booleans.
 - **The website**, built on the guide's site: a landing page, downloads, an examples gallery, the Coming from… pages, the
   STEP export guides, and **What Swarf isn't (yet)**: 2D drawings, assemblies and relief from an image, each with why
   and when. Built now, published with the first full release after GitHub returns, as `guide.yml` publishes only on a
@@ -1090,8 +1098,8 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   pictured by the guide's own scenes); and **What Swarf isn't (yet)** (`about/what-swarf-isnt-yet`: 2D drawings,
   assemblies, relief from an image and a screen reader in the browser, each with why and when, then what is planned
   before 1.0, after it, and not at all). Every picture is the guide's: a scene photographed by `npm run screens` in
-  headless Chrome, so none is committed. *Not yet:* the Gridfinity bin and other sample models for the gallery; the
-  pages' translation (C31, before 1.0).
+  headless Chrome, so none is committed. The sample models joined the page on 5 December 2026. *Not yet:* the pages'
+  translation (C31, before 1.0).
 - **Report a problem** (C23): one entry builds a zip (the document, the fault log, the versions), shows what it holds,
   opens the mail program on a message to swarf@renegadedynamics.co.uk with its subject and body filled in, and opens the
   zip's folder to attach by hand; the browser downloads the zip. Nothing is sent without the maker. The guide's
