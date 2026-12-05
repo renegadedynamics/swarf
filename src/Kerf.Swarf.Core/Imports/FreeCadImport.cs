@@ -5,8 +5,8 @@ namespace Kerf.Swarf.Core.Imports;
 
 /// <summary>
 /// A FreeCAD document as Swarf's node gives it (C28): its final solids read by <see cref="FreeCadDocument"/>, the code the
-/// exported C# runs too, each a body named from its Label by Swarf's rule for names from a file (<see cref="ImportNames"/>),
-/// with everything the reading said as the node's warnings, and a refusal as the node's error.
+/// exported C# runs too, each a body named from its Label by Swarf's rule for names from a file (<see cref="ImportNames"/>,
+/// applied by the reader), with everything the reading said as the node's warnings, and a refusal as the node's error.
 /// </summary>
 public static class FreeCadImport
 {
@@ -29,28 +29,12 @@ public static class FreeCadImport
             Detail = string.IsNullOrEmpty(n.Detail) ? null : ErrorValue.Words(n.Detail),
         }).ToList();
 
-        var renamed = new List<(string From, string To)>();
-        var names = new List<string?>();
-        foreach (var body in read.Bodies)
-        {
-            var name = ImportNames.Body(body.Label, out var changed);
-            if (changed && renamed.All(r => r.From != body.Label))
-            {
-                renamed.Add((body.Label, name));
-            }
-
-            names.Add(name);
-        }
-
-        if (renamed.Count > 0)
-        {
-            warnings.Add(ImportNames.Said(file.Name, renamed));
-        }
-
+        // Each body's name is its label by Swarf's one rule for names from a file, a change said among the reading's notes,
+        // so the exported program, which reads by the same code, says it too.
         return new PartValue(new Part(read.Bodies.Select(b => b.Solid)))
         {
             Warnings = warnings,
-            BodyNames = names,
+            BodyNames = [.. read.Bodies.Select(b => (string?)b.Name)],
             Imported = read.Summary,
         };
     }

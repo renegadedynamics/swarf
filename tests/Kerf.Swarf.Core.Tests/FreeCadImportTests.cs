@@ -34,6 +34,16 @@ public sealed class FreeCadImportTests
 
     private static Notice Warned(PartValue value, string code) => Assert.Single(value.Warnings, w => w.Code == code);
 
+    private static string Link(string property, string target) =>
+        $"<Property name=\"{property}\" type=\"App::PropertyLink\"><Link value=\"{target}\"/></Property>\n";
+
+    private static string Expression(string path, string expression) =>
+        $"<Property name=\"ExpressionEngine\" type=\"App::PropertyExpressionEngine\"><ExpressionEngine count=\"1\"><Expression path=\"{path}\" expression=\"{expression}\"/></ExpressionEngine></Property>\n";
+
+    // A document's Document.xml as FreeCadFixtures writes it, changed by hand, with each object's shape beside it.
+    private static byte[] Edited(IReadOnlyList<Fc> objects, Func<string, string> edit) =>
+        Zip([("Document.xml", Encoding.UTF8.GetBytes(edit(Document(objects)))), .. objects.Where(o => o.Shape is not null).Select(o => ($"PartShape{o.Name}.brp", Brep(o.Shape.GetValueOrDefault())))]);
+
     // ----- What comes in
 
     [Fact]
@@ -167,7 +177,7 @@ public sealed class FreeCadImportTests
         var hidden = Warned(value, "swarf.import-freecad-hidden");
         Assert.Contains("\"Spare block\" (Spare)", hidden.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("Tool", hidden.Message, StringComparison.Ordinal);
-        Assert.Contains("2 hidden shapes used by others", value.Imported, StringComparison.Ordinal);
+        Assert.Contains("2 hidden shapes that others use (a tool, a profile, a step or a reference) left out", value.Imported, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -502,6 +512,369 @@ public sealed class FreeCadImportTests
             FreeCadDocument.OpenFreeCad(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }]), "c.FCStd", cancelled.Token));
     }
 
+    // ----- Stale shapes: what a shape imported depends on, changed or failed and not recomputed (review 1, M1)
+
+    [Fact]
+    public async Task A_Body_whose_hidden_feature_changed_and_wasnt_recomputed_is_said_through_it()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Label = "Plate", Shape = Box(10, 10, 10), Group = ["Sketch", "Pad"], Extra = Link("Tip", "Pad") },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shown = false },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 10), Shown = false, Touched = true },
+        ]));
+        Assert.Equal(["Plate"], value.BodyNames);
+        Assert.Contains("\"Plate\" (Body), through \"Pad\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-recomputed-elsewhere");
+    }
+
+    [Fact]
+    public async Task A_Body_whose_feature_failed_is_said_with_FreeCADs_error()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Label = "Plate", Shape = Box(10, 10, 10), Group = ["Pad"], Extra = Link("Tip", "Pad") },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 10), Shown = false, Invalid = true, Error = "Pad: Resulting shape is not a solid" },
+        ]));
+        var failed = Warned(value, "swarf.import-freecad-failed");
+        Assert.Contains("\"Plate\" (Body), through \"Pad\"", failed.Message, StringComparison.Ordinal);
+        Assert.Equal("Pad: Resulting shape is not a solid", failed.Detail);
+    }
+
+    [Fact]
+    public async Task A_Boolean_whose_hidden_tool_changed_is_said_through_it_and_the_tool_still_counted()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10), Shown = false, Touched = true },
+            new Fc("Cyl", "Part::Cylinder") { Shape = Solid.MakeCylinder(2, 10), Shown = false },
+            new Fc("Cut", "Part::Cut") { Shape = Box(10, 10, 10), Extra = Link("Base", "Box") + Link("Tool", "Cyl") },
+        ]));
+        Assert.Contains("\"Cut\", through \"Box\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+        Assert.Contains("2 hidden shapes that others use", value.Imported, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_change_that_reaches_a_shape_far_down_its_dependencies_is_said()
+    {
+        // Cut ← Fuse (hidden) ← Box (hidden, changed): two steps away.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true },
+            new Fc("Fuse", "Part::MultiFuse") { Shape = Box(1, 1, 1), Shown = false, Extra = Link("Shapes", "Box") },
+            new Fc("Cut", "Part::Cut") { Label = "Bracket", Shape = Box(1, 1, 1), Extra = Link("Base", "Fuse") },
+        ]));
+        Assert.Contains("\"Bracket\" (Cut), through \"Box\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_change_reaching_a_shape_only_by_an_expression_is_said_by_name_or_by_label()
+    {
+        // A spreadsheet's cell drives the box's length, by its name and then by its label (<<Sizes>>, escaped in the XML).
+        foreach (var expression in new[] { "Spreadsheet.L", "&lt;&lt;Sizes&gt;&gt;.L * 2" })
+        {
+            var value = await Part(Fcstd(
+            [
+                new Fc("Spreadsheet", "Spreadsheet::Sheet") { Label = "Sizes", Touched = true },
+                new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10), Extra = Expression("Length", expression) },
+            ]));
+            Assert.Contains("\"Box\", through \"Sizes\" (Spreadsheet)", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-recomputed-elsewhere");
+        }
+    }
+
+    [Fact]
+    public async Task A_change_nothing_imported_is_known_to_depend_on_is_still_said()
+    {
+        // Probe 04: a spreadsheet changed, no expression naming it: something may depend on it in a way Swarf doesn't follow.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Spreadsheet", "Spreadsheet::Sheet") { Label = "Sizes", Touched = true },
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
+        ]));
+        Assert.Contains("\"Sizes\" (Spreadsheet)", Warned(value, "swarf.import-freecad-not-recomputed-elsewhere").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-recomputed");
+    }
+
+    // ----- Containers: decided by the extensions Document.xml lists (review 1, M2 and S7)
+
+    [Fact]
+    public async Task An_Assembly_places_and_hides_what_it_holds_and_isnt_said_as_not_a_shape()
+    {
+        var placed = await Part(Fcstd(
+        [
+            new Fc("Assembly", "Assembly::AssemblyObject") { Group = ["Box"], Placement = [100, 0, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
+        ]));
+        Assert.Equal(100, ((Shape)placed.Part).Bounds().Min.X, 6);
+        Assert.Empty(placed.Warnings);
+
+        var hidden = await Part(Fcstd(
+        [
+            new Fc("Assembly", "Assembly::AssemblyObject") { Group = ["Box"], Shown = false },
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Other"], hidden.BodyNames);
+        Assert.Contains("\"Box\"", Warned(hidden, "swarf.import-freecad-hidden").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_Python_container_with_a_GeoFeatureGroup_extension_places_and_hides_what_it_holds()
+    {
+        var placed = await Part(Fcstd(
+        [
+            new Fc("Container", "App::FeaturePython") { Group = ["Box"], Placement = [100, 0, 0, 0, 0, 0, 1], Extensions = ["App::GeoFeatureGroupExtensionPython"] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Equal(100, ((Shape)placed.Part).Bounds().Min.X, 6);
+        Assert.Empty(placed.Warnings);
+
+        var hidden = await Error(Fcstd(
+        [
+            new Fc("Container", "App::FeaturePython") { Group = ["Box"], Shown = false, Extensions = ["App::OriginGroupExtensionPython"] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Contains("\"Box\" is hidden", hidden.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Nested_containers_of_every_kind_compose_their_placements_outermost_first()
+    {
+        // An App::Part as FreeCAD writes it (its extension listed) in an Assembly in a Python container: 100 + 20 + 3 along X.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Outer", "App::FeaturePython") { Group = ["Assembly"], Placement = [100, 0, 0, 0, 0, 0, 1], Extensions = ["App::GeoFeatureGroupExtensionPython"] },
+            new Fc("Assembly", "Assembly::AssemblyObject") { Group = ["Part"], Placement = [20, 0, 0, 0, 0, 0, 1], Extensions = ["App::OriginGroupExtension"] },
+            new Fc("Part", "App::Part") { Group = ["Box"], Placement = [3, 0, 0, 0, 0, 0, 1], Extensions = ["App::OriginGroupExtension"] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Equal(123, ((Shape)value.Part).Bounds().Min.X, 6);
+    }
+
+    [Fact]
+    public async Task A_plain_group_by_its_extension_neither_places_nor_hides_and_an_App_Part_in_it_still_does()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Folder", "App::FeaturePython") { Group = ["Part", "Loose"], Placement = [500, 0, 0, 0, 0, 0, 1], Shown = false, Extensions = ["App::GroupExtensionPython"] },
+            new Fc("Part", "App::Part") { Group = ["Box"], Placement = [10, 0, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+            new Fc("Loose", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Box", "Loose"], value.BodyNames);
+        Assert.Equal(10, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Empty(value.Warnings);
+    }
+
+    [Fact]
+    public async Task An_object_a_plain_group_and_an_App_Part_both_list_is_placed_by_the_Part()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Group", "App::DocumentObjectGroup") { Group = ["Box"] },
+            new Fc("Part", "App::Part") { Group = ["Box"], Placement = [10, 0, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Equal(10, ((Shape)value.Part).Bounds().Min.X, 6);
+    }
+
+    [Fact]
+    public async Task A_placed_container_of_a_kind_Swarf_doesnt_know_is_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Holder", "Custom::Holder") { Group = ["Box"], Placement = [100, 0, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Contains("\"Box\", in \"Holder\" (Custom::Holder)", Warned(value, "swarf.import-freecad-unknown-container").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_a_link_group_holds_is_left_out_and_named_never_placed_by_guess()
+    {
+        // FreeCAD's documentation couldn't be read to establish how a link group places its members (S7): left out, named.
+        var value = await Part(Fcstd(
+        [
+            new Fc("LinkGroup", "App::LinkGroup") { Label = "Kit", Placement = [100, 0, 0, 0, 0, 0, 1],
+                Extra = "<Property name=\"ElementList\" type=\"App::PropertyLinkList\"><LinkList count=\"1\"><Link value=\"Box\"/></LinkList></Property>\n" },
+            new Fc("Box", "Part::Box") { Label = "Bolt", Shape = Box(10, 10, 10) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Other"], value.BodyNames);
+        Assert.Contains("\"Kit\" (LinkGroup), a link group holding \"Bolt\" (Box)", Warned(value, "swarf.import-freecad-link").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Containers_that_hold_each_other_in_a_loop_leave_what_they_hold_out_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("A", "App::Part") { Group = ["B"], Placement = [10, 0, 0, 0, 0, 0, 1] },
+            new Fc("B", "App::Part") { Group = ["A", "Box"], Placement = [0, 10, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Other"], value.BodyNames);
+        Assert.Contains("in a loop", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Twenty_thousand_nested_groups_read_in_well_under_a_second()
+    {
+        // Each holder's frame is worked out once (S4): 15.6 GB and 8 s before, by walking every object's holders afresh.
+        var list = new List<Fc>();
+        for (var i = 0; i < 19_998; i++)
+        {
+            list.Add(new Fc($"G{i}", i % 2 == 0 ? "App::DocumentObjectGroup" : "App::Part") { Group = [$"G{i + 1}"], Placement = i % 2 == 0 ? null : [0.001, 0, 0, 0, 0, 0, 1] });
+        }
+
+        list.Add(new Fc("G19998", "App::DocumentObjectGroup") { Group = ["Box"] });
+        list.Add(new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) });
+        var bytes = Fcstd(list, gui: false);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var read = FreeCadDocument.OpenFreeCad(bytes, "deep.FCStd", Token);
+        clock.Stop();
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{clock.Elapsed.TotalMilliseconds} ms");
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 500L * 1024 * 1024);
+        // 9,999 App::Parts each 0.001 mm along X.
+        Assert.Equal(9.999, read.Bodies.Single().Solid.Bounds().Min.X, 6);
+    }
+
+    // ----- Placements (review 1, S3 and N1)
+
+    [Fact]
+    public async Task A_placement_by_angle_and_axis_is_read_first_as_FreeCAD_reads_it()
+    {
+        // The quaternion says no turn; A and the axis say 90° about Z, which FreeCAD takes.
+        Fc[] objects =
+        [
+            new Fc("Part", "App::Part") { Group = ["Box"], Placement = [0, 0, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(10, 20, 30) },
+        ];
+        var value = await Part(Edited(objects, d => d.Replace("A=\"0\" Ox=\"0\" Oy=\"0\" Oz=\"1\"", "A=\"1.5707963267948966\" Ox=\"0\" Oy=\"0\" Oz=\"1\"", StringComparison.Ordinal)));
+        var bounds = ((Shape)value.Part).Bounds();
+        Assert.Equal(-20, bounds.Min.X, 6);
+        Assert.Equal(10, bounds.Max.Y, 6);
+    }
+
+    [Fact]
+    public async Task A_container_placed_absurdly_far_leaves_what_it_holds_out_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Part", "App::Part") { Group = ["Box"], Placement = [1e300, 0, 0, 0, 0, 0, 1] },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Other"], value.BodyNames);
+        Assert.Contains("\"Box\" (\"Part\", which holds it, is placed more than 10 km away)", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_shape_whose_own_BREP_places_it_absurdly_far_is_left_out_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Far", "Part::Box") { Shape = Box(1, 1, 1, at: 1e9) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Equal(["Other"], value.BodyNames);
+        Assert.Contains("\"Far\" (it reaches more than 10 km", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_shape_stored_mirrored_is_left_out_said_never_imported_inside_out()
+    {
+        var mirrored = Box(10, 10, 10).Moved(new Location(Transform3D.Values(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)));
+        var value = await Part(Fcstd(
+        [
+            new Fc("Mirror", "Part::Box") { Shape = mirrored },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Other"], value.BodyNames);
+        Assert.Equal(1, value.Part.Volume, 6);
+        Assert.Contains("\"Mirror\"", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
+        var alone = await Error(Fcstd([new Fc("Mirror", "Part::Box") { Shape = mirrored }]));
+        Assert.Contains("mirrored", alone.Message, StringComparison.Ordinal);
+    }
+
+    // ----- What is left out, said (review 1, S1, S2 and N3)
+
+    [Fact]
+    public async Task A_shown_sketch_is_said_as_left_out()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shape = (Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0)) },
+        ]));
+        Assert.Contains("\"Sketch\"", Warned(value, "swarf.import-freecad-not-solid").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Loose_faces_beside_a_shapes_solids_are_said_as_left_out()
+    {
+        var face = (Shape)Face.MakeRect(5, 5).Moved(new Location(new Vector3D(20, 0, 0)));
+        var value = await Part(Fcstd([new Fc("Compound", "Part::Compound") { Shape = Compound.Make([Box(1, 1, 1), face]) }]));
+        Assert.Equal(["Compound"], value.BodyNames);
+        Assert.Contains("the faces, wires or points of \"Compound\"", Warned(value, "swarf.import-freecad-not-solid").Message, StringComparison.Ordinal);
+
+        // Two solids sharing nothing loose: nothing said.
+        var two = await Part(Fcstd([new Fc("Pair", "Part::Compound") { Shape = Compound.Make([Box(1, 1, 1), Box(1, 1, 1, at: 1)]) }]));
+        Assert.Empty(two.Warnings);
+    }
+
+    [Fact]
+    public async Task A_shape_kept_inside_Document_xml_is_said_as_such()
+    {
+        Fc[] objects = [new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("Inline", "Part::Box") { ShapeFile = "x" }];
+        var value = await Part(Edited(objects, d => d.Replace("<Part file=\"x\"/>", "<Part ElementMap=\"\" brep=\"1\">CASCADE Topology V1</Part>", StringComparison.Ordinal)));
+        Assert.Contains("\"Inline\" inside its Document.xml", Warned(value, "swarf.import-freecad-inline-shape").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-no-shape");
+    }
+
+    // ----- Visibility, labels and versions (review 1, N2, S5 and S6)
+
+    [Fact]
+    public async Task The_objects_own_visibility_wins_over_GuiDocuments_as_in_FreeCAD()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Shown", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Visible = true },
+            new Fc("Hidden", "Part::Box") { Shape = Box(1, 1, 1, at: 5), Shown = true, Visible = false },
+        ]));
+        Assert.Equal(["Shown"], value.BodyNames);
+    }
+
+    [Fact]
+    public async Task A_label_of_millions_of_characters_is_cut_in_what_is_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Label = new string('x', 4_000_000), Shape = Box(1, 1, 1), Shown = false },
+            new Fc("Box001", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        var hidden = Warned(value, "swarf.import-freecad-hidden");
+        Assert.True(hidden.Message.Length < 1000);
+        Assert.Contains(new string('x', 200) + "…\" (Box)", hidden.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_version_that_isnt_a_whole_number_is_said_as_unknown_never_older()
+    {
+        foreach (var head in new[] { "SchemaVersion=\"4.0\" FileVersion=\"1\"", "FileVersion=\"1\"", "SchemaVersion=\"4\" FileVersion=\"one\"" })
+        {
+            var value = await Part(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }], head: head));
+            Warned(value, "swarf.import-freecad-unknown-version");
+            Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-older");
+        }
+
+        // Too large for an int is newer still: refused.
+        Assert.Equal("swarf.import-freecad-newer", (await Error(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }], head: "SchemaVersion=\"99999999999\""))).Code);
+    }
+
     // ----- The exported C#
 
     [Fact]
@@ -509,7 +882,8 @@ public sealed class FreeCadImportTests
     {
         var bytes = Fcstd(
         [
-            new Fc("Box", "Part::Box") { Label = "Base", Shape = Box(10, 10, 10) },
+            new Fc("Box", "Part::Box") { Label = "Base\u2028plate", Shape = Box(10, 10, 10), Extra = Link("Base", "Tool") },
+            new Fc("Tool", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true },
             new Fc("Spare", "Part::Box") { Shape = Box(1, 1, 1, at: 50), Shown = false },
             new Fc("Part", "App::Part") { Group = ["Pin"], Placement = [0, 0, 20, 0, 0, 0, 1] },
             new Fc("Pin", "Part::Cylinder") { Shape = Solid.MakeCylinder(1, 2) },
@@ -529,6 +903,8 @@ public sealed class FreeCadImportTests
         var said = (System.Collections.IEnumerable)assembly.GetType("Model+Warned")!.GetProperty("Said")!.GetValue(null)!;
         var words = said.Cast<object>().Select(w => ((string)w.GetType().GetProperty("Code")!.GetValue(w)!, (string)w.GetType().GetProperty("Said")!.GetValue(w)!)).ToList();
         Assert.Equal(value.Warnings.Select(w => (w.Code, w.Message)), words);
+        Assert.Contains(words, w => w.Item1 == "swarf.import-name-changed");
+        Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-not-recomputed");
     }
 
     [Fact]

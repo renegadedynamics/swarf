@@ -14,14 +14,15 @@ namespace Kerf.Swarf.Core.Imports;
 /// </summary>
 public static class ImportNames
 {
+    // <exported>
     /// <summary>The most characters a body's name from a file keeps.</summary>
     public const int MaxLength = 80;
 
     /// <summary>The extensions of model files a slicer may leave on an object's name, dropped from its end.</summary>
-    public static IReadOnlyList<string> ModelExtensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".amf", ".ply"];
+    public static System.Collections.Generic.IReadOnlyList<string> ModelExtensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".amf", ".ply"];
 
     /// <summary>How a name from a file was changed.</summary>
-    [Flags]
+    [System.Flags]
     public enum Change
     {
         None = 0,
@@ -49,7 +50,7 @@ public static class ImportNames
     public static string Changed(string raw, out Change how)
     {
         how = Change.None;
-        var name = new StringBuilder(Math.Min(raw.Length, MaxLength));
+        var name = new System.Text.StringBuilder(System.Math.Min(raw.Length, MaxLength));
         var space = false;
         foreach (var c in raw)
         {
@@ -91,8 +92,9 @@ public static class ImportNames
     }
 
     /// <summary>What is said of the names a file gave that were changed: how many, the first few before and after, and
-    /// why each was.</summary>
-    public static Notice Said(string file, IReadOnlyList<(string From, string To)> renamed)
+    /// why each was. The exported C# says it in these words too, where it reads a file whose bodies it names (a FreeCAD
+    /// document's).</summary>
+    public static string SaidWords(string file, System.Collections.Generic.IReadOnlyList<(string From, string To)> renamed)
     {
         static string Quoted(string s) => "\"" + new string([.. s.Take(40).Select(c => Held(c) ? c : ' ')]) + (s.Length > 40 ? "…" : "") + "\"";
         static string Why(string from)
@@ -107,8 +109,11 @@ public static class ImportNames
         }
 
         var examples = string.Join("; ", renamed.Take(3).Select(r => $"{Quoted(r.From)} is {Quoted(r.To)} ({Why(r.From)})"));
-        return new Notice("swarf.import-name-changed",
-            $"{file} names {(renamed.Count == 1 ? "a body" : $"{renamed.Count} bodies")} as a body's name can't be (it shows no control character or line's end, and has at most {MaxLength} characters), " +
-            $"so {(renamed.Count == 1 ? "it was" : "they were")} changed: {examples}{(renamed.Count > 3 ? "; …" : "")}.");
+        return $"{file} names {(renamed.Count == 1 ? "a body" : $"{renamed.Count} bodies")} as a body's name can't be (it shows no control character or line's end, and has at most {MaxLength} characters), " +
+               $"so {(renamed.Count == 1 ? "it was" : "they were")} changed: {examples}{(renamed.Count > 3 ? "; …" : "")}.";
     }
+    // </exported>
+
+    /// <summary>What is said of the names a file gave that were changed (<see cref="SaidWords"/>), as a warning.</summary>
+    public static Notice Said(string file, IReadOnlyList<(string From, string To)> renamed) => new("swarf.import-name-changed", SaidWords(file, renamed));
 }

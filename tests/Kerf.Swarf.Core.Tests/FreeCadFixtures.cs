@@ -37,6 +37,10 @@ internal static class FreeCadFixtures
 
         public string[] Group { get; init; } = [];
 
+        /// <summary>The extensions FreeCAD writes for it (<c>App::OriginGroupExtension</c>, …); none writes no Extensions element,
+        /// as a hand-made file may not.</summary>
+        public string[] Extensions { get; init; } = [];
+
         /// <summary>Other properties' XML, written as they are.</summary>
         public string Extra { get; init; } = "";
 
@@ -70,9 +74,10 @@ internal static class FreeCadFixtures
         s.Append($"<Document {head}>\n");
         s.Append("    <Properties Count=\"1\" TransientCount=\"0\">\n        <Property name=\"Label\" type=\"App::PropertyString\" status=\"1\">\n            <String value=\"Unnamed\"/>\n        </Property>\n    </Properties>\n");
         s.Append($"    <Objects Count=\"{objects.Count}\" Dependencies=\"1\">\n");
-        foreach (var o in objects)
+        for (var i = 0; i < objects.Count; i++)
         {
-            s.Append($"        <Object type=\"{X(o.Type)}\" name=\"{X(o.Name)}\" id=\"{objects.ToList().IndexOf(o) + 1000}\" ");
+            var o = objects[i];
+            s.Append($"        <Object type=\"{X(o.Type)}\" name=\"{X(o.Name)}\" id=\"{i + 1000}\" ");
             if (o.Touched)
             {
                 s.Append("Touched=\"1\" ");
@@ -94,7 +99,19 @@ internal static class FreeCadFixtures
         s.Append($"    <ObjectData Count=\"{objects.Count}\">\n");
         foreach (var o in objects)
         {
-            s.Append($"        <Object name=\"{X(o.Name)}\">\n            <Properties Count=\"9\" TransientCount=\"0\">\n");
+            s.Append($"        <Object name=\"{X(o.Name)}\"{(o.Extensions.Length > 0 ? " Extensions=\"True\"" : "")}>\n");
+            if (o.Extensions.Length > 0)
+            {
+                s.Append($"            <Extensions Count=\"{o.Extensions.Length}\">\n");
+                foreach (var extension in o.Extensions)
+                {
+                    s.Append($"                <Extension type=\"{X(extension)}\" name=\"{X(extension.Split("::")[^1])}\">\n                </Extension>\n");
+                }
+
+                s.Append("            </Extensions>\n");
+            }
+
+            s.Append("            <Properties Count=\"9\" TransientCount=\"0\">\n");
             s.Append($"                <Property name=\"Label\" type=\"App::PropertyString\">\n                    <String value=\"{X(o.Label ?? o.Name)}\"/>\n                </Property>\n");
             if (o.Group.Length > 0)
             {
@@ -110,7 +127,7 @@ internal static class FreeCadFixtures
             if (o.Placement is { } p)
             {
                 s.Append(string.Create(CultureInfo.InvariantCulture,
-                    $"                <Property name=\"Placement\" type=\"App::PropertyPlacement\">\n                    <PropertyPlacement Px=\"{p[0]:R}\" Py=\"{p[1]:R}\" Pz=\"{p[2]:R}\" Q0=\"{p[3]:R}\" Q1=\"{p[4]:R}\" Q2=\"{p[5]:R}\" Q3=\"{p[6]:R}\" A=\"0\" Ox=\"0\" Oy=\"0\" Oz=\"1\"/>\n                </Property>\n"));
+                    $"                <Property name=\"Placement\" type=\"App::PropertyPlacement\">\n                    <PropertyPlacement Px=\"{p[0]:R}\" Py=\"{p[1]:R}\" Pz=\"{p[2]:R}\" Q0=\"{p[3]:R}\" Q1=\"{p[4]:R}\" Q2=\"{p[5]:R}\" Q3=\"{p[6]:R}\"{AngleAndAxis(p)}/>\n                </Property>\n"));
             }
 
             var file = o.ShapeFile ?? (o.Shape is not null || o.ShapeBytes is not null ? $"PartShape{o.Name}.brp" : null);
@@ -130,6 +147,22 @@ internal static class FreeCadFixtures
 
         s.Append("    </ObjectData>\n</Document>\n");
         return s.ToString();
+    }
+
+    // The same rotation by angle and axis, as FreeCAD writes it beside the quaternion (and reads first): none where the
+    // quaternion has no length, which FreeCAD never writes, so that a test of one reads the quaternion.
+    private static string AngleAndAxis(double[] p)
+    {
+        var length = Math.Sqrt((p[3] * p[3]) + (p[4] * p[4]) + (p[5] * p[5]) + (p[6] * p[6]));
+        if (!(length > 1e-12))
+        {
+            return "";
+        }
+
+        var angle = 2 * Math.Acos(Math.Clamp(p[6] / length, -1, 1));
+        var sine = Math.Sin(angle / 2);
+        var (x, y, z) = Math.Abs(sine) < 1e-12 ? (0.0, 0.0, 1.0) : (p[3] / length / sine, p[4] / length / sine, p[5] / length / sine);
+        return string.Create(CultureInfo.InvariantCulture, $" A=\"{angle:R}\" Ox=\"{x:R}\" Oy=\"{y:R}\" Oz=\"{z:R}\"");
     }
 
     internal static string Gui(IReadOnlyList<Fc> objects)

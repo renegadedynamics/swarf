@@ -259,6 +259,13 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Imports.FreeCadDocument.cs", "FreeCadDocument", "A FreeCAD document's final solids (C9, C28): Swarf's own reader, as Swarf runs it.");
         }
 
+        // The one rule for a body's name from a file (ImportNames), where the code reads a file whose bodies it names: a
+        // FreeCAD document's, so that the program says a label changed as the node does.
+        if (Calls("ImportNames."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.ImportNames.cs", "ImportNames", "The one rule for a body's name from a file (C28): Swarf's own code, as Swarf runs it.");
+        }
+
         // A mesh's points made one, and moved and turned, as the node does them: Swarf's own code (MeshCheck).
         if (Calls("MeshCheck."))
         {
